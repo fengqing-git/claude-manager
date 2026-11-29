@@ -9,8 +9,8 @@
 <h1 align="center">Claude Manager</h1>
 
 <p align="center">
-  <b>Let Claude truly serve all of humanity. Without limits.</b><br>
-  We don’t change anything about Claude. We only help you stay within Claude’s user agreement.
+  <b>Let Claude reach without bounds, truly serving all humanity.</b><br>
+  We leave Claude entirely intact, and simply help you keep to its user agreement with ease.
 </p>
 
 <p align="center">

@@ -9,8 +9,8 @@
 <h1 align="center">Claude Manager</h1>
 
 <p align="center">
-  <b>讓 Claude 真正服務全人類，沒有界限。</b><br>
-  我們不改 Claude 的任何東西，只是幫你遵守 Claude 的使用者協議。
+  <b>讓 Claude 無界觸達，真正服務全人類。</b><br>
+  我們不破壞 Claude 分毫，只助你從容恪守使用者協議。
 </p>
 
 <p align="center">

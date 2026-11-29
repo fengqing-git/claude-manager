@@ -9,8 +9,8 @@
 <h1 align="center">Claude Manager</h1>
 
 <p align="center">
-  <b>Claude を、真にすべての人のために。境界なく。</b><br>
-  Claude には一切手を加えません。Claude の利用規約を守れるようにするだけです。
+  <b>Claude を境界なく届け、真にすべての人のために。</b><br>
+  Claude を少しも損なうことなく、利用規約を無理なく守れるようお手伝いします。
 </p>
 
 <p align="center">
