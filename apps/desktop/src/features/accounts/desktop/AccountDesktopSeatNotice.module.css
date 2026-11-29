@@ -1,0 +1,48 @@
+/* The same warm notice as an ended sign-in beside it: something to do in the terminal. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 7px 7px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text);
+  background: var(--color-tint-warn);
+}
+
+.icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-warn);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Narrow rows: the words take the whole line and the buttons go under them, to the right. */
+@container accounts (width < 560px) {
+  .notice {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .text {
+    flex-basis: calc(100% - 25px);
+  }
+
+  .actions {
+    margin-inline-start: auto;
+  }
+}

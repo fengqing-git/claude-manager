@@ -1,0 +1,59 @@
+.toggle {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  outline: none;
+  transition:
+    background var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.toggle svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.85;
+}
+
+.toggle[data-hovered] {
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.toggle[data-pressed] {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}
+
+.toggle[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Sits on the icon's top right corner, cut out of it by a ring of the card's own color. */
+.signal {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface);
+  animation: var(--motion-pop-in);
+}
+
+.signal[data-activity="waiting"] {
+  background: var(--color-warn-dot);
+}
+
+.signal[data-activity="unseen"] {
+  background: var(--color-accent);
+}

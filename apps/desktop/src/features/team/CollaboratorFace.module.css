@@ -1,0 +1,29 @@
+.nobody {
+  --_size: 18px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: calc(var(--_size) * 0.28);
+  background: var(--color-control);
+  color: var(--color-text-tertiary);
+}
+
+.nobody[data-size="tiny"] {
+  --_size: 14px;
+}
+
+.nobody[data-size="medium"] {
+  --_size: 30px;
+}
+
+.nobody[data-size="large"] {
+  --_size: 34px;
+}
+
+.nobody svg:global(.lucide) {
+  width: calc(var(--_size) * 0.62);
+  height: calc(var(--_size) * 0.62);
+}

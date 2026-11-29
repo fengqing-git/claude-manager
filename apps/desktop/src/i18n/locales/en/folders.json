@@ -1,0 +1,165 @@
+{
+  "folders": {
+    "title": "Shared folders",
+    "count": "{count, plural, one {# folder} other {# folders}}",
+    "share": "Share folder…",
+    "list": "Shared folders",
+    "access": "Accounts with access",
+    "accessToggle": "{name} has access",
+    "accessSummary": "Shared with {accounts}",
+    "noAccess": "No account has access",
+    "readersSummary": "{accounts} can only read",
+    "taskSummary": "{accounts} got access through collaboration",
+    "task": {
+      "shared": "Shared automatically by collaboration ({task})",
+      "madeWritable": "Allowed to change it by collaboration ({task})",
+      "name": "{label} from {leader}",
+      "fromLeader": "a task from {leader}"
+    },
+    "concurrentWriters": "Several accounts can change this folder at the same time. When two change the same file, the later save replaces the earlier one, so work on separate git branches or worktrees.",
+    "mode": {
+      "label": "Access for {name}",
+      "write": "Can change",
+      "read": "Read-only"
+    },
+    "showInFinder": "Show in Finder",
+    "more": "Actions for {name}",
+    "recheck": "Check again",
+    "reshare": "Share again",
+    "rechecked": "“{name}” can be used again.",
+    "openSettings": "Open System Settings",
+    "stopSharing": "Stop sharing…",
+    "stopSharingTitle": "Stop sharing “{name}”?",
+    "stopSharingBody": "{accounts} will lose access to this folder. Files on your Mac aren’t touched.",
+    "stopSharingNobody": "Files on your Mac aren’t touched.",
+    "stopSharingConfirm": "Stop sharing",
+    "stopped": "Stopped sharing “{name}”.",
+    "emptyTitle": "No shared folders yet",
+    "emptyDescription": "A shared folder has the same path in the sandbox as on your Mac.",
+    "states": {
+      "missing": "Missing",
+      "diskMissing": "Disk not connected",
+      "changed": "Changed",
+      "refused": "Blocked by macOS",
+      "noPermission": "No permission",
+      "inaccessible": "Can’t open",
+      "unreachable": "Unreachable for now",
+      "windows": {
+        "inaccessible": "Can’t access"
+      }
+    },
+    "problem": {
+      "missing": "This folder can’t be found",
+      "missingHint": "Put it back where it was, or stop sharing it.",
+      "diskMissing": "The disk “{disk}” isn’t connected",
+      "diskMissingHint": "Connect it, and accounts get this folder back by themselves.",
+      "changed": "A different folder is now at this path",
+      "changedHint": "If it’s the one you want, share it again.",
+      "refused": "macOS refused Claude Manager’s background service",
+      "refusedHint": "A Privacy & Security › Files & Folders setting, security software, or a passing refusal can cause this. Check them, then choose Check again.",
+      "noPermission": "Your user account has no permission for this folder",
+      "noPermissionHint": "In Finder, select “{name}”, choose File › Get Info, and give yourself Read & Write under Sharing & Permissions. Then choose Check again.",
+      "inaccessible": "Claude Manager can’t open this folder",
+      "inaccessibleHint": "The disk may not be answering. Make sure “{name}” opens in Finder, then choose Check again.",
+      "unreachableSince": "Unreachable since {time}",
+      "unreachable": {
+        "refused": "macOS is refusing Claude Manager’s background service, as a Privacy & Security setting, security software, or a passing refusal can. Accounts get the folder back by themselves once it opens.",
+        "noPermission": "Your user account has no permission for this folder. Once you give yourself Read & Write in Finder’s Get Info, accounts get it back by themselves.",
+        "diskMissing": "The disk “{disk}” isn’t connected. Once it is, accounts get the folder back by themselves.",
+        "inaccessible": "The disk may not be answering. Accounts get the folder back by themselves once it opens."
+      },
+      "windows": {
+        "inaccessible": "Windows doesn’t let Claude Manager open this folder",
+        "inaccessibleHint": "In File Explorer, right-click “{name}” › Properties › Security, choose Edit to give your user account Read and Write, then choose Check again."
+      }
+    },
+    "errors": {
+      "refused": {
+        "title": "macOS refused Claude Manager’s background service access to “{path}”",
+        "hint": "A Privacy & Security setting, security software, or a passing refusal can cause this. If it opens in Finder, wait a moment and try again."
+      },
+      "noPermission": {
+        "title": "Your user account has no permission for “{path}”",
+        "hint": "In Finder, choose File › Get Info and give yourself Read & Write under Sharing & Permissions, then try again."
+      },
+      "diskMissing": {
+        "title": "The disk with “{path}” isn’t connected",
+        "hint": "Connect it, then try again."
+      }
+    },
+    "overlap": {
+      "useOuter": "Share “{folder}” instead",
+      "replaceInner": "Replace {count, plural, one {# shared folder} other {# shared folders}} inside"
+    },
+    "sheet": {
+      "title": "Share folder",
+      "choose": "Choose folder…",
+      "change": "Change…",
+      "chooseTitle": "Choose a folder to share",
+      "chooseDescription": "You can share any folder except Claude Manager’s own folders and folders that would cover the sandbox’s system folders, such as /usr. The sandbox never sees Claude Manager’s folders, even inside a folder you share.",
+      "accounts": "Share with",
+      "noAccounts": "Choose at least one account",
+      "everyoneWrites": "Accounts newly given this folder can change it. You can make one read-only later in the folder’s settings.",
+      "share": "Share",
+      "shared": "Shared “{name}” with {accounts}.",
+      "windows": {
+        "chooseDescription": "You can share any folder on this PC’s drives except Claude Manager’s own folders. The sandbox never sees them, even inside a folder you share."
+      }
+    },
+    "windows": {
+      "showInFinder": "Show in File Explorer",
+      "stopSharingBody": "{accounts} will lose access to this folder. Files on this PC aren’t touched.",
+      "stopSharingNobody": "Files on this PC aren’t touched.",
+      "emptyDescription": "A shared folder sits at the matching path under /mnt/cm-host in the sandbox."
+    }
+  },
+  "guard": {
+    "listTitle": "Git guard",
+    "detail": {
+      "config": "{account} added {keys}",
+      "hook": "{account} added {hooks}",
+      "link": "Pointed to “{target}”"
+    },
+    "config": {
+      "title": "Took a git setting that runs programs out of “{repo}”",
+      "description": "{account} added {keys} in the sandbox. Nothing ran on your Mac; restore it if you meant to set it.",
+      "windows": {
+        "description": "{account} added {keys} in the sandbox. Nothing ran on this PC; restore it if you meant to set it."
+      }
+    },
+    "hook": {
+      "title": "Moved git hooks out of “{repo}”",
+      "description": "{account} added {hooks} in the sandbox. Nothing ran on your Mac; restore them if you need them.",
+      "windows": {
+        "description": "{account} added {hooks} in the sandbox. Nothing ran on this PC; restore them if you need them."
+      }
+    },
+    "link": {
+      "title": "Moved away a .git link in “{repo}” that pointed elsewhere",
+      "description": "It pointed to “{target}”. Nothing ran on your Mac; restore it if you need it.",
+      "windows": {
+        "description": "It pointed to “{target}”. Nothing ran on this PC; restore it if you need it."
+      }
+    },
+    "failed": {
+      "title": "Couldn’t undo a risky change in “{repo}”",
+      "description": "Don’t run git in this repository until you’ve checked “{path}”."
+    },
+    "throttled": {
+      "title": "Handled {count, plural, one {# more change} other {# more changes}} in shared repositories",
+      "description": "Nothing ran on your Mac. They’re all listed under Git guard in Shared Folders.",
+      "windows": {
+        "description": "Nothing ran on this PC. They’re all listed under Git guard in Shared Folders."
+      }
+    },
+    "states": {
+      "quarantined": "Taken out",
+      "restored": "Restored",
+      "expired": "Copy removed"
+    },
+    "restore": "Restore",
+    "view": "View",
+    "restored": "Put the change back in “{repo}”.",
+    "restoredShort": "Restored."
+  }
+}

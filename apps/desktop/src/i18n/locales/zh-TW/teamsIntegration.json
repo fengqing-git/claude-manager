@@ -1,0 +1,202 @@
+{
+  "teamsIntegration": {
+    "someTask": "一個任務",
+    "panel": {
+      "label": "{branch} 的整合狀態",
+      "merged": "已合 {merged}／{total}",
+      "mergedLabel": "已合進 {merged} 個任務，共 {total} 個",
+      "details": "顯示詳情",
+      "hideDetails": "收起詳情",
+      "folder": "資料夾 {name}",
+      "queue": "合併順序",
+      "pushNever": "只合到這台電腦上的 {branch}，不會推送。"
+    },
+    "status": {
+      "empty": "還沒有任務合進來",
+      "waiting": "驗收過的都合進來了，等其他任務完成",
+      "queued": "{title}排隊等合併",
+      "syncing": "正在帶進 {branch} 的新提交",
+      "merging": "正在合併{title}",
+      "checkingMerge": "正在驗收{title}合併後的結果",
+      "checkingFinal": "正在跑總驗收",
+      "conflict": "{title}合併時衝突，等{fix}解決",
+      "conflictNoFix": "{title}合併時衝突，還沒有人接手",
+      "checkFailed": "{title}合併後驗收沒過，等{fix}修好",
+      "checkFailedNoFix": "{title}合併後驗收沒過，還沒有人接手",
+      "mergeFailed": "{title}沒能合併",
+      "passed": "總驗收通過，可以合到 {branch}",
+      "passedNoChecks": "都合進來了，可以合到 {branch}",
+      "failed": "總驗收沒過",
+      "failedCheck": "總驗收沒過：{check}",
+      "failedFix": "總驗收沒過：{check}，已派出{fix}",
+      "landed": "已合到 {branch}",
+      "landedFast": "已合到 {branch}（快轉）"
+    },
+    "problem": {
+      "no_git_account": {
+        "title": "團隊裡沒有帳號能修改這個資料夾",
+        "fix": "到陣容加入一個共享了這個資料夾的帳號，合併就會繼續。"
+      },
+      "worktree_failed": {
+        "title": "建不起驗收用的工作樹",
+        "fix": "Claude Manager 會再試；一直不行時，看看磁碟空間。"
+      },
+      "sync_conflict": {
+        "title": "{branch} 的新提交和整合分支衝突",
+        "fix": "合到 {branch} 之前，請監工派一個任務把 {branch} 合進整合分支。要解的檔案："
+      },
+      "git_failed": {
+        "title": "git 回報錯誤",
+        "fix": "Claude Manager 會再試。"
+      },
+      "note": "git 的訊息"
+    },
+    "checks": {
+      "final": "總驗收",
+      "merge": "合併後驗收",
+      "task": "驗收",
+      "ran": "{time} 在 {commit} 跑",
+      "mergeOf": "{title}合併後",
+      "none": "專案沒有設總驗收，都合進來就算通過。",
+      "outcome": {
+        "passed": "通過",
+        "failed": "沒過",
+        "timed_out": "逾時",
+        "did_not_run": "沒有執行"
+      },
+      "exit": "結束碼 {code}",
+      "output": "看輸出結尾",
+      "hideOutput": "收起輸出",
+      "outputLabel": "{name} 的輸出結尾",
+      "noOutput": "沒有輸出"
+    },
+    "land": {
+      "button": "合併到 {branch}",
+      "confirmTitle": "總驗收還沒通過，仍要合併嗎？",
+      "confirmTitleNoChecks": "還有任務沒合進來，仍要合併嗎？",
+      "confirmFailed": "最近一次總驗收沒過。合併後，{branch} 會帶著沒過的地方。",
+      "confirmPending": "{count, plural, other {還有任務沒合進來，或總驗收還沒跑。現在合併，只會帶進已合的 # 個任務。}}",
+      "confirmPendingNoChecks": "{count, plural, other {現在合併，只會帶進已合的 # 個任務。}}",
+      "confirm": "仍要合併",
+      "cancel": "先不要",
+      "done": "已合到 {branch}",
+      "doneFast": "已合到 {branch}（快轉）",
+      "refusedTitle": "沒有合併",
+      "reason": {
+        "busy": "整合分支正在合併或驗收，等它完成再合併。",
+        "no_work_branch": "這個資料夾開始時不在任何分支上，沒有可以合進去的分支。",
+        "branch_changed": "資料夾現在在 {branch}，切回 {into} 再合併。",
+        "branchChangedNone": "資料夾現在不在任何分支上，切回 {into} 再合併。",
+        "dirty": "{count, plural, other {資料夾有 # 個檔案還沒提交，先提交或收起來再合併。}}",
+        "nothing_to_land": "{into} 已經有整合分支的全部內容，不用再合併。",
+        "conflict": "{count, plural, other {整合分支和 {into} 有 # 個檔案衝突，資料夾沒有動。請監工派一個任務把 {into} 合進整合分支後再試。}}",
+        "no_git_account": "團隊裡沒有帳號能修改這個資料夾，資料夾沒有動。",
+        "git_failed": "git 沒能完成合併，資料夾沒有動。",
+        "other": "這次沒有合併，資料夾沒有動。"
+      },
+      "dismiss": "知道了"
+    },
+    "retry": {
+      "button": "再合併一次",
+      "done": "{title}重新排入合併",
+      "label": "再合併一次{title}",
+      "busy": "正在合併或驗收，稍後再試。",
+      "notRetryable": "這個任務的合併沒有停下來，不用再合併。"
+    },
+    "mark": {
+      "queued": "排隊合併",
+      "merging": "合併中",
+      "checking": "合併後驗收中",
+      "merged": "已合併",
+      "conflict": "{count, plural, =0 {合併衝突} other {衝突 # 個檔案}}",
+      "check_failed": "合併後驗收沒過",
+      "failed": "合併失敗",
+      "reviewOpen": "交叉審查中 · 第 {round} 輪",
+      "reviewPass": "審查通過",
+      "reviewChanges": "審查要修改 · 第 {round} 輪",
+      "escalated": "已升級 · 第 {level} 級",
+      "integrates": "整合{title}",
+      "reviews": "審查{title}"
+    },
+    "detail": {
+      "title": "合併與審查",
+      "byCheck": "Claude Manager 派出 · {time}",
+      "open": "打開{title}",
+      "integrates": {
+        "conflict": "這是整合任務：{title}合併時有檔案衝突，由它解開。",
+        "check_failed": "這是整合任務：{title}合併後驗收沒過，由它修好。",
+        "round": "第 {round} 次整合"
+      },
+      "reviews": "這是交叉審查：看{title}第 {round} 輪的改動，只給結論、不改檔案。",
+      "merge": {
+        "queued": "排隊等合進 {branch}",
+        "merging": "正在合進 {branch}",
+        "checking": "合進 {branch} 前，正在跑合併後驗收",
+        "merged": "已合進 {branch} · {time}",
+        "conflict": "{count, plural, =0 {合進 {branch} 時衝突} other {合進 {branch} 時有 # 個檔案衝突}}",
+        "check_failed": "合進 {branch} 前，合併後驗收沒過",
+        "failed": "沒能合進 {branch}",
+        "fixBy": "由{title}處理",
+        "noFix": "還沒有人接手。可以再合併一次，或請監工處理。",
+        "rounds": "已試過 {count} 次整合"
+      },
+      "review": {
+        "title": "交叉審查",
+        "by": "{name} · 第 {round} 輪",
+        "sameEngine": "找不到另一種 AI，由同一種 AI 審查",
+        "pending": "審查中",
+        "pass": "通過",
+        "changes": "要修改",
+        "findings": "第 {round} 輪的意見",
+        "openReview": "打開審查任務",
+        "skipped": "沒有合適的審查者，跳過了交叉審查",
+        "no_verdict": "審查者沒有給結論"
+      },
+      "escalation": {
+        "title": "升級",
+        "level2": "第 2 級：{from} 被退回兩次，改由 {to} 接手",
+        "level2Plain": "第 2 級：改由另一位成員接手",
+        "level2Next": "第 2 級：{from} 被退回兩次，改由另一位成員接手",
+        "level3": "升級後仍沒能通過驗收。監工會重新拆解或改寫，仍不行時會問你。",
+        "rejections": "{count, plural, other {這一級已退回 # 次}}"
+      }
+    },
+    "activity": {
+      "crossReviewed": {
+        "pass": "交叉審查通過（第 {round} 輪）",
+        "changes": "交叉審查要修改（第 {round} 輪）",
+        "skipped": "沒有合適的審查者，跳過交叉審查",
+        "no_verdict": "審查者沒有給結論"
+      },
+      "escalated": {
+        "level2": "升到第 2 級",
+        "level3": "升級後仍沒能通過驗收",
+        "other": "升到第 {level} 級"
+      },
+      "merged": "合進 {branch}",
+      "mergeStopped": {
+        "conflict": "{count, plural, =0 {合併時衝突} other {合併時衝突（# 個檔案）}}",
+        "check_failed": "合併後驗收沒過"
+      },
+      "finalChecked": {
+        "passed": "總驗收通過",
+        "failed": "總驗收沒過"
+      },
+      "landed": "已合到 {into}",
+      "line": {
+        "conflict": "{title}合併時衝突，Claude Manager 派人處理 · {time}",
+        "check_failed": "{title}合併後驗收沒過，Claude Manager 派人處理 · {time}",
+        "finalPassed": "總驗收通過，可以合併了 · {time}",
+        "finalFailed": "總驗收沒過 · {time}",
+        "landed": "已合到 {into} · {time}"
+      }
+    },
+    "speaker": {
+      "reviewer": "交叉審查",
+      "check": "Claude Manager"
+    },
+    "files": {
+      "more": "{count, plural, other {還有 # 個檔案}}"
+    }
+  }
+}

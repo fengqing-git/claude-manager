@@ -1,0 +1,67 @@
+.avatar {
+  --_size: 18px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: calc(var(--_size) * 0.28);
+  font: var(--weight-bold) calc(var(--_size) * 0.58) / 1 var(--font-display);
+  /* The account color's fill (tokens.css), deep enough that the white initial reads on it. */
+  --_fill: var(--hue-fill);
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%), var(--_fill);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 1px 2px color-mix(in srgb, var(--_fill) 30%, transparent);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.avatar[data-size="tiny"] {
+  --_size: 14px;
+  font-size: 9px;
+}
+
+.avatar[data-size="medium"] {
+  --_size: 30px;
+}
+
+.avatar[data-size="large"] {
+  --_size: 34px;
+}
+
+.avatar[data-size="xlarge"] {
+  --_size: 56px;
+  font-weight: var(--weight-semibold);
+  font-size: 26px;
+}
+
+/* The picture fills the same square; until it loads, the initial shows on the color. */
+.picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.avatar[data-picture] {
+  background: var(--color-control);
+  box-shadow: 0 1px 2px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.3));
+}
+
+/* A hairline over the picture keeps a light or dark photo's edge in both appearances. */
+.avatar[data-picture]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
+  pointer-events: none;
+}

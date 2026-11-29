@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-archive-pick"
+description = "Enables the account_archive_pick command without any pre-configured scope."
+commands.allow = ["account_archive_pick"]
+
+[[permission]]
+identifier = "deny-account-archive-pick"
+description = "Denies the account_archive_pick command without any pre-configured scope."
+commands.deny = ["account_archive_pick"]

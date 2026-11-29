@@ -1,0 +1,219 @@
+/* A suggestion card in the conversation: a lit tile, what nobody could take, one press to fix. */
+.box {
+  min-width: 0;
+}
+
+.card {
+  --teams-ring-gap: var(--teams-pane);
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 14px 14px;
+  border-radius: 14px;
+  background: var(--teams-pane);
+  box-shadow:
+    var(--teams-shadow-card),
+    inset 0 0 0 1px color-mix(in srgb, var(--teams-rest) 26%, transparent);
+}
+
+.card[data-arrived] {
+  animation: var(--motion-row-in);
+}
+
+.card[data-compact] {
+  padding: 12px 14px 12px 12px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teams-rest) 30%, transparent);
+  background: var(--teams-rest-tint);
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--teams-rest-tint);
+  color: var(--teams-rest-ink);
+}
+
+.card[data-compact] .tile {
+  background: color-mix(in srgb, var(--teams-rest) 18%, transparent);
+}
+
+.tile svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--teams-text);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  outline: none;
+}
+
+.title:focus-visible {
+  border-radius: 4px;
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.time {
+  flex: none;
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  margin: 0;
+  color: var(--teams-text-2);
+  font-size: 13px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--teams-well);
+}
+
+.count {
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task {
+  display: block;
+  max-width: 100%;
+  padding: 1px 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+
+.task:hover {
+  color: var(--teams-live-ink);
+  text-decoration: underline;
+}
+
+.task:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.more {
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* Decided: one quiet line, hairlines either side, as the lead's own lines. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.line::before,
+.line::after {
+  content: "";
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--teams-line);
+}
+
+.lineText {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.lineIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
+}
+
+.line[data-state="applied"] .lineIcon {
+  color: var(--teams-ok-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-arrived] {
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow:
+      var(--teams-shadow-card),
+      inset 0 0 0 1px var(--teams-rest-ink);
+  }
+}

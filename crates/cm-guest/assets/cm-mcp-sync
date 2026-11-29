@@ -1,0 +1,524 @@
+#!/usr/bin/python3 -I
+"""Registers host MCP servers while preserving guest-owned Claude Code settings."""
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import stat
+import sys
+import time
+
+
+MAX_INPUT = 4 * 1024 * 1024
+MAX_CONFIG = 64 * 1024 * 1024
+MAX_STATE = 4 * 1024 * 1024
+MAX_ENTRIES = 4096
+LOCK_WAIT = 5.0
+RETRIES = 4
+STATE = "registration.json"
+JOURNAL = "registration-journal.json"
+LOCK = "registration.lock"
+ACCOUNT_STATE = "account.json"
+ACCOUNT_JOURNAL = "account-journal.json"
+HEX = re.compile(r"[0-9a-f]{64}")
+TEMP = re.compile(r"\.cm-mcp-sync-[0-9a-f]{32}\.tmp")
+
+
+class Failure(Exception):
+    pass
+
+
+class Changed(Failure):
+    pass
+
+
+def clean_path(value):
+    return isinstance(value, str) and len(value.encode("utf-8", errors="surrogatepass")) <= 4096 and (
+        value == "/" or value.startswith("/") and all(
+            part and part not in (".", "..") and not any(
+                ord(c) < 32 or 127 <= ord(c) < 160 or 0xD800 <= ord(c) <= 0xDFFF for c in part)
+            for part in value[1:].split("/")
+        )
+    )
+
+
+def open_directory(path, create=False, private=False):
+    if not clean_path(path):
+        raise Failure("a configuration folder is not a clean absolute path")
+    descriptor = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in path[1:].split("/") if path != "/" else []:
+            if create:
+                try:
+                    os.mkdir(part, 0o700, dir_fd=descriptor)
+                except FileExistsError:
+                    pass
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        if private:
+            if os.fstat(descriptor).st_uid != os.geteuid():
+                raise Failure("a private configuration folder has unsafe ownership")
+            os.fchmod(descriptor, 0o700)
+        return descriptor
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def fingerprint(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+            info.st_mode, info.st_uid, info.st_nlink)
+
+
+def regular(info):
+    return stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and info.st_nlink == 1
+
+
+class Snapshot:
+    def __init__(self, data, identity=None):
+        self.data = data
+        self.identity = identity
+        self.digest = None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def read_snapshot(folder, name, limit):
+    try:
+        before = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return Snapshot(None)
+    if not regular(before) or before.st_size > limit:
+        raise Failure("a configuration file has an unsafe type, owner, or size")
+    descriptor = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=folder)
+    try:
+        opened = os.fstat(descriptor)
+        if not regular(opened) or fingerprint(opened) != fingerprint(before):
+            raise Changed("a configuration file changed while it was opened")
+        data = bytearray()
+        while len(data) <= limit:
+            chunk = os.read(descriptor, min(65536, limit + 1 - len(data)))
+            if not chunk:
+                break
+            data.extend(chunk)
+        after = os.fstat(descriptor)
+        current = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        if fingerprint(opened) != fingerprint(after) or fingerprint(after) != fingerprint(current):
+            raise Changed("a configuration file changed while it was read")
+        if len(data) > limit:
+            raise Failure("a configuration file exceeds its size limit")
+        return Snapshot(bytes(data), fingerprint(after))
+    finally:
+        os.close(descriptor)
+
+
+def files_token(cache, config_identity):
+    """Names the state of every file a registration reads, the configuration as `config_identity`
+    (None while it is missing): while it stays the same, registering the same servers again
+    would find nothing to do. The files in `cache` change only under the registration lock.
+    cm-mcp-files prints the same lines for the host to hash: keep the two in step."""
+    lines = ["-" if config_identity is None else " ".join(str(value) for value in config_identity)]
+    for name in (STATE, JOURNAL, ACCOUNT_STATE, ACCOUNT_JOURNAL):
+        try:
+            info = os.stat(name, dir_fd=cache, follow_symlinks=False)
+        except FileNotFoundError:
+            lines.append("-")
+            continue
+        except OSError:
+            # What cannot be seen cannot be vouched for.
+            return None
+        lines.append(" ".join(str(value) for value in fingerprint(info)))
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def unchanged(folder, name, previous, limit):
+    current = read_snapshot(folder, name, limit)
+    if current.identity != previous.identity or current.digest != previous.digest:
+        raise Changed("a configuration file changed concurrently")
+
+
+def encode(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                       allow_nan=False) + "\n").encode()
+
+
+def digest(value):
+    return hashlib.sha256(encode(value)).hexdigest()
+
+
+def pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise Failure("a configuration contains duplicate JSON keys")
+        result[key] = value
+    return result
+
+
+def decode(data):
+    def invalid_constant(_):
+        raise ValueError()
+
+    try:
+        value = json.loads(data, object_pairs_hook=pairs,
+                           parse_constant=invalid_constant)
+    except (ValueError, UnicodeError, RecursionError) as error:
+        raise Failure("a configuration is not valid JSON") from error
+    if not isinstance(value, dict):
+        raise Failure("a configuration is not a JSON object")
+    return value
+
+
+def server_map(value, hashes=False):
+    if not isinstance(value, dict):
+        raise Failure("an MCP server list is not an object")
+    for name, server in value.items():
+        if not isinstance(name, str) or not name or len(name) > 256 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+            raise Failure("an MCP server name is invalid")
+        if hashes:
+            if not isinstance(server, str) or not HEX.fullmatch(server):
+                raise Failure("an ownership digest is invalid")
+            continue
+        if not isinstance(server, dict):
+            raise Failure("an MCP transport is not an object")
+        kind = server.get("type", "stdio")
+        if kind == "stdio":
+            if not isinstance(server.get("command"), str) or not server["command"]:
+                raise Failure("an MCP stdio command is invalid")
+            if set(server) - {"type", "command", "args", "env"}:
+                raise Failure("an MCP stdio transport contains unsupported fields")
+            if not isinstance(server.get("args", []), list) or not all(isinstance(arg, str) for arg in server.get("args", [])):
+                raise Failure("an MCP stdio argument list is invalid")
+            values = server.get("env", {})
+        elif kind in ("http", "sse"):
+            if not isinstance(server.get("url"), str) or not server["url"].startswith(("http://", "https://")):
+                raise Failure("an MCP remote URL is invalid")
+            if set(server) - {"type", "url", "headers"}:
+                raise Failure("an MCP remote transport contains unsupported fields")
+            values = server.get("headers", {})
+        else:
+            raise Failure("an MCP transport type is unsupported")
+        if not isinstance(values, dict) or not all(isinstance(key, str) and isinstance(item, str) for key, item in values.items()):
+            raise Failure("an MCP transport value list is invalid")
+    return value
+
+
+def validate(payload):
+    if set(payload) != {"version", "mcpServers", "projects"} or type(payload["version"]) is not int or payload["version"] != 1:
+        raise Failure("the registration protocol version or fields are invalid")
+    server_map(payload["mcpServers"])
+    if not isinstance(payload["projects"], dict):
+        raise Failure("the registration project list is invalid")
+    total = len(payload["mcpServers"])
+    for path, project in payload["projects"].items():
+        if not clean_path(path) or not isinstance(project, dict) or set(project) != {"mcpServers"}:
+            raise Failure("a registration project path or entry is invalid")
+        total += len(server_map(project["mcpServers"]))
+    if total > MAX_ENTRIES:
+        raise Failure("the registration has too many MCP servers")
+
+
+def ownership(value, config_path):
+    if not isinstance(value, dict) or set(value) != {"version", "configPath", "mcpServers", "projects"} or type(value["version"]) is not int or value["version"] != 1:
+        raise Failure("the ownership record is invalid")
+    if not clean_path(value["configPath"]) or not isinstance(value["projects"], dict):
+        raise Failure("the ownership record path is invalid")
+    server_map(value["mcpServers"], hashes=True)
+    for path, servers in value["projects"].items():
+        if not clean_path(path):
+            raise Failure("an ownership project path is invalid")
+        server_map(servers, hashes=True)
+    if value["configPath"] != config_path:
+        return empty_ownership(config_path)
+    return value
+
+
+def empty_ownership(config_path):
+    return {"version": 1, "configPath": config_path, "mcpServers": {}, "projects": {}}
+
+
+def atomic_write(folder, name, data, check):
+    temporary = ".cm-mcp-sync-" + secrets.token_hex(16) + ".tmp"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=folder)
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        check()
+        os.replace(temporary, name, src_dir_fd=folder, dst_dir_fd=folder)
+        os.fsync(folder)
+    finally:
+        try:
+            os.unlink(temporary, dir_fd=folder)
+        except FileNotFoundError:
+            pass
+
+
+def cleanup_temporary(folder):
+    for name in os.listdir(folder):
+        if TEMP.fullmatch(name):
+            info = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            if regular(info) and stat.S_IMODE(info.st_mode) == 0o600:
+                os.unlink(name, dir_fd=folder)
+
+
+def acquire(folder):
+    descriptor = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         0o600, dir_fd=folder)
+    try:
+        if not regular(os.fstat(descriptor)):
+            raise Failure("the registration lock is unsafe")
+        os.fchmod(descriptor, 0o600)
+        deadline = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return descriptor
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise Failure("the registration lock timed out")
+                time.sleep(0.05)
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def locked(folder, descriptor):
+    current = os.stat(LOCK, dir_fd=folder, follow_symlinks=False)
+    held = os.fstat(descriptor)
+    if not regular(current) or (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino):
+        raise Changed("the registration lock changed concurrently")
+
+
+def recover(cache, config, config_name, config_path, lock):
+    journal = read_snapshot(cache, JOURNAL, MAX_STATE)
+    if journal.data is None:
+        return
+    entry = decode(journal.data)
+    if set(entry) != {"version", "configPath", "before", "after", "stateBefore", "stateAfter"} or type(entry["version"]) is not int or entry["version"] != 1:
+        raise Failure("the registration journal is invalid")
+    if entry["configPath"] != config_path:
+        raise Failure("the registration journal belongs to another configuration")
+    if not isinstance(entry["after"], str) or not HEX.fullmatch(entry["after"]):
+        raise Failure("the registration journal has no valid target digest")
+    for key in ("before", "after", "stateBefore"):
+        if entry[key] is not None and (not isinstance(entry[key], str) or not HEX.fullmatch(entry[key])):
+            raise Failure("a registration journal digest is invalid")
+    if not isinstance(entry["stateAfter"], dict) or entry["stateAfter"].get("configPath") != config_path:
+        raise Failure("the registration journal ownership path is invalid")
+    after = ownership(entry["stateAfter"], config_path)
+    state = read_snapshot(cache, STATE, MAX_STATE)
+    encoded = encode(after)
+    if state.digest not in (entry["stateBefore"], hashlib.sha256(encoded).hexdigest()):
+        raise Changed("the ownership record changed during recovery")
+    current = read_snapshot(config, config_name, MAX_CONFIG)
+    if current.digest == entry["after"]:
+        def check():
+            locked(cache, lock)
+            unchanged(cache, STATE, state, MAX_STATE)
+            unchanged(config, config_name, current, MAX_CONFIG)
+        atomic_write(cache, STATE, encoded, check)
+    locked(cache, lock)
+    unchanged(cache, JOURNAL, journal, MAX_STATE)
+    os.unlink(JOURNAL, dir_fd=cache)
+    os.fsync(cache)
+
+
+def account_reservations(cache, config_path):
+    if read_snapshot(cache, ACCOUNT_JOURNAL, 8 * 1024 * 1024).data is not None:
+        raise Failure("an account MCP update is awaiting recovery")
+    snapshot = read_snapshot(cache, ACCOUNT_STATE, 8 * 1024 * 1024)
+    blocked = {"mcpServers": set(), "projects": {}}
+    if snapshot.data is None:
+        return blocked
+    state = decode(snapshot.data)
+    if (set(state) != {"version", "configPath", "disabled"}
+            or type(state["version"]) is not int or state["version"] != 1
+            or not clean_path(state["configPath"]) or not isinstance(state["disabled"], dict)
+            or len(state["disabled"]) > MAX_ENTRIES):
+        raise Failure("the account MCP state is invalid")
+    if state["configPath"] != config_path:
+        return blocked
+    for key, item in state["disabled"].items():
+        if (not isinstance(item, dict) or set(item) not in ({"target", "entry"}, {"target", "entry", "removed"})
+                or not isinstance(item["entry"], dict)
+                or ("removed" in item and type(item["removed"]) is not bool)):
+            raise Failure("an account MCP reservation is invalid")
+        target = item["target"]
+        if (not isinstance(target, dict) or set(target) != {"scope", "path", "name"}
+                or target["scope"] not in ("user", "local", "project")
+                or not isinstance(target["name"], str) or not target["name"] or len(target["name"]) > 256
+                or any(ord(c) < 32 or 127 <= ord(c) < 160 for c in target["name"])
+                or (target["path"] is not None if target["scope"] == "user" else
+                    not clean_path(target["path"]) or target["path"] == "/")
+                or key != hashlib.sha256((target["scope"] + "\0" + (target["path"] or "")
+                                          + "\0" + target["name"]).encode()).hexdigest()):
+            raise Failure("an account MCP target is invalid")
+        if target["scope"] == "user":
+            blocked["mcpServers"].add(target["name"])
+        elif target["scope"] in ("local", "project"):
+            blocked["projects"].setdefault(target["path"], set()).add(target["name"])
+    return blocked
+
+
+def merge_servers(existing, wanted, previous, blocked=frozenset()):
+    managed = {}
+    registered = conflicts = 0
+    for name in sorted(set(wanted) | set(previous)):
+        if name in blocked:
+            conflicts += 1
+            continue
+        present = name in existing
+        owned = present and previous.get(name) == digest(existing[name])
+        if name in wanted:
+            if not present or owned:
+                existing[name] = wanted[name]
+                managed[name] = digest(wanted[name])
+                registered += 1
+            else:
+                conflicts += 1
+        elif owned:
+            del existing[name]
+        elif present:
+            conflicts += 1
+    return managed, registered, conflicts
+
+
+def merged(config, payload, previous, config_path, blocked=None):
+    blocked = blocked or {"mcpServers": set(), "projects": {}}
+    after = empty_ownership(config_path)
+    if "mcpServers" not in config:
+        config["mcpServers"] = {}
+    if not isinstance(config["mcpServers"], dict):
+        raise Failure("the existing Claude MCP configuration is not an object")
+    after["mcpServers"], registered, conflicts = merge_servers(
+        config["mcpServers"], payload["mcpServers"], previous["mcpServers"], blocked["mcpServers"])
+    projects = config.get("projects", {})
+    if not isinstance(projects, dict):
+        raise Failure("the existing Claude project configuration is not an object")
+    for path in sorted(set(payload["projects"]) | set(previous["projects"])):
+        wanted = payload["projects"].get(path, {}).get("mcpServers", {})
+        old = previous["projects"].get(path, {})
+        if path not in projects:
+            if not wanted:
+                continue
+            projects[path] = {"mcpServers": {}}
+        project = projects[path]
+        if not isinstance(project, dict) or not isinstance(project.get("mcpServers", {}), dict):
+            conflicts += len(set(wanted) | set(old))
+            continue
+        project.setdefault("mcpServers", {})
+        owned, count, skipped = merge_servers(project["mcpServers"], wanted, old,
+                                               blocked["projects"].get(path, set()))
+        if owned:
+            after["projects"][path] = owned
+        registered += count
+        conflicts += skipped
+    if projects or "projects" in config:
+        config["projects"] = projects
+    return after, {"registered": registered, "conflicts": conflicts}
+
+
+def synchronize(payload, cache, config, config_name, config_path, lock):
+    recover(cache, config, config_name, config_path, lock)
+    blocked = account_reservations(cache, config_path)
+    cleanup_temporary(cache)
+    cleanup_temporary(config)
+    for _ in range(RETRIES):
+        try:
+            locked(cache, lock)
+            source = read_snapshot(config, config_name, MAX_CONFIG)
+            state = read_snapshot(cache, STATE, MAX_STATE)
+            previous = empty_ownership(config_path) if state.data is None else ownership(decode(state.data), config_path)
+            value = {} if source.data is None else decode(source.data)
+            original = encode(value)
+            after, counts = merged(value, payload, previous, config_path, blocked)
+            target = encode(value)
+            encoded = encode(after)
+            if len(target) > MAX_CONFIG or len(encoded) > MAX_STATE:
+                raise Failure("the registered configuration exceeds its size limit")
+
+            def check_source():
+                locked(cache, lock)
+                unchanged(config, config_name, source, MAX_CONFIG)
+                unchanged(cache, STATE, state, MAX_STATE)
+
+            if (source.data is not None and target == original
+                    and stat.S_IMODE(source.identity[5]) == 0o600
+                    and state.data is not None and encoded == encode(decode(state.data))
+                    and stat.S_IMODE(state.identity[5]) == 0o600):
+                check_source()
+                return counts, source.identity
+            journal = encode({"version": 1, "configPath": config_path, "before": source.digest,
+                              "after": hashlib.sha256(target).hexdigest(),
+                              "stateBefore": state.digest, "stateAfter": after})
+            if len(journal) > MAX_STATE:
+                raise Failure("the registration journal exceeds its size limit")
+
+            def check_journal():
+                check_source()
+                if read_snapshot(cache, JOURNAL, MAX_STATE).data is not None:
+                    raise Changed("a registration journal appeared concurrently")
+
+            atomic_write(cache, JOURNAL, journal, check_journal)
+            atomic_write(config, config_name, target, check_source)
+            committed = read_snapshot(config, config_name, MAX_CONFIG)
+            if committed.digest != hashlib.sha256(target).hexdigest():
+                raise Changed("the Claude configuration changed during registration")
+
+            def check_state():
+                locked(cache, lock)
+                unchanged(cache, STATE, state, MAX_STATE)
+                unchanged(config, config_name, committed, MAX_CONFIG)
+
+            atomic_write(cache, STATE, encoded, check_state)
+            locked(cache, lock)
+            os.unlink(JOURNAL, dir_fd=cache)
+            os.fsync(cache)
+            return counts, committed.identity
+        except Changed:
+            recover(cache, config, config_name, config_path, lock)
+    raise Failure("the Claude configuration keeps changing; registration was deferred")
+
+
+def main():
+    if len(sys.argv) != 1 or sys.version_info < (3, 9):
+        raise Failure("registration needs Python 3.9 or later and takes its input on stdin")
+    data = sys.stdin.buffer.read(MAX_INPUT + 1)
+    if len(data) > MAX_INPUT:
+        raise Failure("the registration input exceeds its size limit")
+    payload = decode(data)
+    validate(payload)
+    home = os.path.expanduser("~")
+    base = os.environ.get("CLAUDE_CONFIG_DIR", home)
+    if not clean_path(home) or not clean_path(base):
+        raise Failure("the Claude configuration folder is not a clean absolute path")
+    config_path = base.rstrip("/") + "/.claude.json"
+    config = open_directory(base, create=True, private=base != home)
+    cache = lock = None
+    try:
+        cache = open_directory(home.rstrip("/") + "/.cache/cm-mcp", create=True, private=True)
+        lock = acquire(cache)
+        counts, identity = synchronize(payload, cache, config, ".claude.json", config_path, lock)
+        # The configuration as this registration last checked it: a later write by someone
+        # else must not look like one it took in.
+        counts["files"] = files_token(cache, identity)
+        sys.stdout.write(json.dumps(counts, separators=(",", ":")) + "\n")
+    finally:
+        if lock is not None:
+            os.close(lock)
+        if cache is not None:
+            os.close(cache)
+        os.close(config)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        sys.stderr.write("cm-mcp-sync: registration could not safely update the Claude configuration\n")
+        sys.exit(1)

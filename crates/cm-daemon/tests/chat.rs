@@ -1,0 +1,38 @@
+//! The daemon's chat service (docs/daemon-chat/stage2.md) through the local protocol, on
+//! scripted runners in place of package D's: the engine runs on bridge lines a test plays, and
+//! nothing starts in an account.
+#![cfg(all(feature = "fake", unix))]
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+#[path = "chat/clear.rs"]
+mod clear;
+#[path = "chat/desktop.rs"]
+mod desktop;
+#[path = "chat/events.rs"]
+mod events;
+#[path = "chat/fork.rs"]
+mod fork;
+#[path = "chat/lifecycle.rs"]
+mod lifecycle;
+#[path = "chat/lines.rs"]
+mod lines;
+#[path = "chat/list.rs"]
+mod list;
+#[path = "chat/memory.rs"]
+mod memory;
+#[path = "chat/replies.rs"]
+mod replies;
+#[path = "chat/replies_across.rs"]
+mod replies_across;
+#[path = "chat/requests.rs"]
+mod requests;
+#[path = "chat/support.rs"]
+mod support;
+#[path = "chat/switch.rs"]
+mod switch;
+#[path = "chat/tasks.rs"]
+mod tasks;
+#[path = "chat/texts.rs"]
+mod texts;

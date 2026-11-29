@@ -1,0 +1,24 @@
+/* A run of calls: 28px lines close together, each joining the run as it starts. */
+.run {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.part {
+  min-width: 0;
+  animation: var(--motion-row-in);
+}
+
+.panel {
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+/* The calls of a shared line, 16px in, as everything opened under a line is. */
+.calls {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0 4px 16px;
+}

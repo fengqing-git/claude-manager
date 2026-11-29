@@ -1,0 +1,470 @@
+{
+  "invalid_request": {
+    "title": "リクエストの内容が正しくありません",
+    "hint": "入力内容を確認して、もう一度お試しください。"
+  },
+  "not_found": {
+    "title": "「{reference}」が見つかりません",
+    "hint": "名前が正しいか確認して、もう一度お試しください。"
+  },
+  "busy": {
+    "title": "Claude Manager は処理中です",
+    "hint": "実行中のアカウントがあるか、ほかの変更を処理しています。アカウントを停止するか少し待ってから、もう一度お試しください。"
+  },
+  "internal": {
+    "title": "予期しない問題が発生しました",
+    "hint": "Claude Manager 自体の問題です。詳細はログファイルに記録されています。"
+  },
+  "cancelled": {
+    "title": "操作はキャンセルされました",
+    "hint": "準備ができたら、もう一度お試しください。"
+  },
+  "disconnected": {
+    "title": "バックグラウンドサービスとの接続が切れました",
+    "hint": "もう一度お試しください。繰り返し発生する場合は、ログファイルを確認してください。"
+  },
+  "incompatible_version": {
+    "title": "バックグラウンドサービスのバージョンが異なります（{daemonVersion}）",
+    "hint": "実行中のアカウントがあるため、バックグラウンドサービスは再起動されませんでした。すべてのアカウントを停止してから、もう一度お試しください。"
+  },
+  "invalid_name": {
+    "title": "「{name}」は名前として使用できません",
+    "hint": "1〜40 文字で入力してください。数字だけの名前、claude2 のようなコマンドに見える名前、制御文字を含む名前は使用できません。"
+  },
+  "name_taken": {
+    "title": "名前「{name}」はすでに使用されています",
+    "hint": "別の名前を選択してください。大文字と小文字は区別されません。"
+  },
+  "invalid_host": {
+    "title": "「{host}」は有効なサーバアドレスではありません",
+    "hint": "proxy.example.com のようなホスト名か、IP アドレスを入力してください。"
+  },
+  "invalid_port": {
+    "title": "ポート番号が正しくありません",
+    "hint": "1〜65535 の数字を入力してください。"
+  },
+  "invalid_resources": {
+    "title": "このリソース設定は使用できません",
+    "hint": "CPU：1〜64 個。メモリ：2〜256 GB。ディスク：16〜8192 GB。ディスクは拡大のみ可能です。"
+  },
+  "invalid_timezone": {
+    "title": "「{timezone}」は認識できる時間帯ではありません",
+    "hint": "Asia/Tokyo や America/New_York のような時間帯の名前を使用してください。"
+  },
+  "invalid_locale": {
+    "title": "「{locale}」は有効なロケールではありません",
+    "hint": "en_US.UTF-8 や ja_JP.UTF-8 のような形式で指定してください。"
+  },
+  "invalid_claude_version": {
+    "title": "「{version}」は Claude Code のバージョン番号ではありません",
+    "hint": "2.1.325 のようなバージョン番号を入力するか、最新版を選択してください。"
+  },
+  "claude_version_too_old": {
+    "title": "Claude Code {version} は古すぎます",
+    "hint": "{minimum} 以降のバージョンか、最新版を選択してください。"
+  },
+  "confirmation_mismatch": {
+    "title": "確認用の入力が一致しません",
+    "hint": "確認のため {expected} と正確に入力してください。"
+  },
+  "proxy_unreachable": {
+    "title": "プロキシサーバ「{proxy}」に接続できません",
+    "hint": "プロキシサーバが動作していて、アドレスとポートが正しいことを確認してください。"
+  },
+  "proxy_auth_failed": {
+    "title": "プロキシサーバ「{proxy}」にユーザ名またはパスワードを拒否されました",
+    "hint": "プロキシの設定でユーザ名とパスワードを確認してください。"
+  },
+  "proxy_rejected": {
+    "title": "プロキシサーバ「{proxy}」に接続を拒否されました",
+    "hint": "このプロキシでは接続先が許可されていない可能性があります。プロキシのルールを確認するか、別のプロキシを選択してください。"
+  },
+  "proxy_timeout": {
+    "title": "プロキシサーバ「{proxy}」から時間内に応答がありませんでした",
+    "hint": "ネットワーク接続とプロキシを確認してから、もう一度お試しください。"
+  },
+  "proxy_in_use": {
+    "title": "プロキシサーバ「{proxy}」はまだ使用中です",
+    "hint": "使用中のアカウント：{accounts}。先にこれらのアカウントに別のプロキシを設定してください。"
+  },
+  "proxy_not_set": {
+    "title": "「{account}」にプロキシサーバが設定されていません",
+    "hint": "アカウントの設定でプロキシサーバを選択してください。プロキシがないと、アカウントはインターネットに接続できません。"
+  },
+  "proxy_managed": {
+    "title": "このアカウントのプロキシは会社が管理しています",
+    "hint": "変更が必要な場合は管理者に連絡してください。"
+  },
+  "proxy_link_invalid": {
+    "title": "このプロキシリンクは使用できません",
+    "hint": "リンク全体がコピーされているか確認してください。SOCKS5、HTTP、HTTPS、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard に対応しています。"
+  },
+  "proxy_core_failed": {
+    "title": "プロキシエンジンを起動できませんでした",
+    "hint": "Claude Manager を再インストールしてください。繰り返し発生する場合は診断レポートを送信してください。"
+  },
+  "virtualization_unavailable": {
+    "title": "この Mac ではサンドボックスを実行できません",
+    "hint": "Claude Manager には Apple の仮想化機能が必要ですが、この Mac では使用できません。"
+  },
+  "vm_start_failed": {
+    "title": "「{account}」のサンドボックスを起動できませんでした",
+    "hint": "アカウントをもう一度起動してください。繰り返し失敗する場合は、ログファイルを確認してください。"
+  },
+  "vm_crashed": {
+    "title": "「{account}」のサンドボックスが予期せず停止しました",
+    "hint": "アカウントをもう一度起動してください。ファイルは保持されています。"
+  },
+  "guest_unreachable": {
+    "title": "「{account}」のサンドボックスに接続できません",
+    "hint": "アカウントを再起動してください。繰り返し発生する場合は、ログファイルを確認してください。"
+  },
+  "not_enough_disk": {
+    "title": "ディスクの空き容量が足りません",
+    "hint": "Mac の空き容量を増やしてから、もう一度お試しください。"
+  },
+  "instance_not_running": {
+    "title": "「{account}」は実行されていません",
+    "hint": "先にアカウントを起動してください。"
+  },
+  "claude_not_installed": {
+    "title": "「{account}」に Claude Code がインストールされていません",
+    "hint": "アカウントを再起動して、セットアップを完了してください。"
+  },
+  "claude_version_unavailable": {
+    "title": "「{account}」に Claude Code {version} をインストールできませんでした",
+    "hint": "Claude Code にこのバージョンはありません。アカウント設定でほかのバージョンか最新版を選択してください。次にアカウントを起動したときに適用されます。"
+  },
+  "claude_version_switch_failed": {
+    "title": "「{account}」を Claude Code {version} に切り替えられませんでした",
+    "hint": "以前のバージョンはそのまま残っています。プロキシが回復したときや Claude を開いたときにもう一度試します。アカウントを再起動するか、アカウント設定でほかのバージョンを選ぶこともできます。"
+  },
+  "component_missing": {
+    "title": "必要なダウンロード項目がありません：{component}",
+    "hint": "設定でダウンロードしてから、もう一度お試しください。"
+  },
+  "download_failed": {
+    "title": "{component} をダウンロードできませんでした",
+    "hint": "インターネット接続を確認してから、もう一度お試しください。"
+  },
+  "checksum_mismatch": {
+    "title": "ダウンロードした {component} が破損しています",
+    "hint": "もう一度ダウンロードしてください。"
+  },
+  "folder_not_shared": {
+    "title": "「{path}」は {account} と共有されていません",
+    "hint": "このフォルダをこのアカウントと共有してから、もう一度お試しください。"
+  },
+  "folder_missing": {
+    "title": "フォルダ「{path}」はもう存在しません",
+    "hint": "フォルダを元の場所に戻すか、共有フォルダから取り除いてください。"
+  },
+  "folder_changed": {
+    "title": "フォルダ「{path}」が置き換えられました",
+    "hint": "このパスには別のフォルダがあります。アクセスを許可するには、もう一度共有してください。"
+  },
+  "folder_forbidden": {
+    "title": "「{path}」は共有できません",
+    "hint": "Claude Manager 自身のフォルダ（データ、ログ、claude コマンドのフォルダ）か、その中にあるフォルダです。これらはサンドボックスから見えてはいけません。別のフォルダを選択してください。ホームフォルダなど、これらを含むフォルダは共有できます。その場合、中にある Claude Manager のフォルダはサンドボックスからは見えません。"
+  },
+  "folder_replaces_linux": {
+    "title": "「{path}」は共有できません",
+    "hint": "共有フォルダはサンドボックス内でも同じパスに表示されるため、このフォルダはサンドボックスの動作に必要な {linux_path} を覆ってしまいます。別のフォルダを選択してください。"
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager は「{path}」を開けません",
+    "hint": "「システム設定」›「プライバシーとセキュリティ」、セキュリティソフト、Finder でのフォルダのアクセス権を確認してから、もう一度お試しください。"
+  },
+  "not_a_directory": {
+    "title": "「{path}」はフォルダではありません",
+    "hint": "ファイルではなくフォルダを選択してください。"
+  },
+  "too_many_folders": {
+    "title": "共有できるフォルダは {limit} 個までです",
+    "hint": "不要になった共有フォルダを取り除いてから、もう一度お試しください。"
+  },
+  "folder_inside_shared": {
+    "title": "「{path}」は共有フォルダ「{folder}」の中にあります",
+    "hint": "共有フォルダは重ねられません。{accounts} が使えるようにするには、「{folder}」をこれらのアカウントと共有してください。"
+  },
+  "folder_contains_shared": {
+    "title": "「{path}」の中に共有フォルダがあります：{folders}",
+    "hint": "共有するとこれらは置き換えられ、それらを使っているアカウントはフォルダ全体にアクセスできるようになります。続けるには確認してください。"
+  },
+  "workspace_overlaps_shared": {
+    "title": "「{path}」はこのアカウント専用のフォルダにできません",
+    "hint": "共有フォルダ「{folder}」と重なっています。「このコンピュータ」のフォルダは 1 つのアカウント専用なので、共有フォルダの中に置いたり、共有フォルダを含めたりできません。「{folder}」の共有をやめるか別の場所に移してから、もう一度お試しください。"
+  },
+  "shortcut_conflict": {
+    "title": "コマンド {command} はすでに {path} にあります",
+    "hint": "Claude Manager は自分で作成していないファイルを置き換えません。削除するか名前を変更してから、コマンドをもう一度インストールしてください。"
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} は PATH に含まれていません",
+    "hint": "Claude Manager が自動で追加できるのは zsh、bash、fish だけです。claude コマンドをすべてのターミナルで使えるように、自分で PATH に追加してください。"
+  },
+  "shortcut_dir_not_writable": {
+    "title": "{dir} に書き込めません",
+    "hint": "コマンド用に別のフォルダを選択するか、このフォルダのアクセス権を修正してください。"
+  },
+  "shell_config_not_writable": {
+    "title": "{file} の PATH の行を更新できませんでした",
+    "hint": "このファイルがホームフォルダの外を指している、ほかのユーザが所有している、通常のファイルではない、1 MiB を超えている、ほかのハードリンクがある、または書き込めない可能性があります。ファイルを修正してもう一度お試しいただくか、{dir} を自分で PATH に追加してください。"
+  },
+  "keychain_denied": {
+    "title": "キーチェーンへのアクセスが拒否されました",
+    "hint": "macOS から確認されたらアクセスを許可して、もう一度お試しください。"
+  },
+  "keychain_failed": {
+    "title": "プロキシのパスワードを読み書きできませんでした",
+    "hint": "ログインキーチェーンのロックが解除されていることを確認してから、もう一度お試しください。"
+  },
+  "login_expired": {
+    "title": "「{account}」のサインインの有効期限が切れました",
+    "hint": "もう一度サインインしてください。"
+  },
+  "login_callback_failed": {
+    "title": "「{account}」のサインインを完了できませんでした",
+    "hint": "もう一度お試しください。繰り返し失敗する場合は、代わりにコードを使ってサインインしてください。"
+  },
+  "gui_unavailable": {
+    "title": "Claude Manager アプリを開けませんでした",
+    "hint": "アプリを手動で開いてから、もう一度お試しください。"
+  },
+  "backup_wrong_password": {
+    "title": "バックアップのパスワードが正しくありません",
+    "hint": "パスワードを確認して、もう一度お試しください。"
+  },
+  "backup_corrupt": {
+    "title": "バックアップファイルが破損しています",
+    "hint": "別のバックアップファイルを選択してください。"
+  },
+  "backup_unsupported_version": {
+    "title": "このバックアップは新しいバージョンで作成されています",
+    "hint": "Claude Manager をアップデートしてから、もう一度バックアップを復元してください。"
+  },
+  "backup_password_too_short": {
+    "title": "バックアップのパスワードが短すぎます",
+    "hint": "{min} 文字以上にしてください。"
+  },
+  "backup_file_exists": {
+    "title": "「{path}」はすでに存在します",
+    "hint": "別のファイル名を選択するか、ファイルを置き換えることを確認してください。"
+  },
+  "exit_ip_unavailable": {
+    "title": "プロキシサーバ「{proxy}」は動作していますが、出口 IP を確認できませんでした",
+    "hint": "IP アドレスを返すサービスから、このプロキシ経由で応答がありませんでした。アカウントはこのプロキシサーバを引き続き使用できます。しばらくしてからもう一度確認してください。"
+  },
+  "folder_unresponsive": {
+    "title": "「{path}」があるディスクが応答していません",
+    "hint": "ディスクまたはネットワークボリュームが接続されたままになっていることを確認してから、もう一度お試しください。"
+  },
+  "guard_file_changed": {
+    "title": "Claude Manager が変更を退避したあとで「{path}」が変更されました",
+    "hint": "何も復元していないため、新しい内容はそのまま残っています。比較する場合、保存したコピーは「{saved}」にあります。"
+  },
+  "guard_not_restorable": {
+    "title": "項目 {id} は復元できません",
+    "hint": "すでに復元済みか、新しいコピーの保存場所を空けるために、保存したコピーが削除されています。"
+  },
+  "instructions_changed": {
+    "title": "編集中に CLAUDE.md が変更されました",
+    "hint": "Claude Code がメモリを保存した場合など、サンドボックス内のほかのプログラムが新しいバージョンを書き込みました。再読み込みして確認するか、自分のバージョンを残して上書きしてください。"
+  },
+  "instructions_unsupported": {
+    "title": "「{path}」はここでは編集できません",
+    "hint": "このファイルはシンボリックリンクか、通常のファイルではないか、UTF-8 のテキストではないか、ほかのユーザが所有するフォルダにあります。安全のため、Claude Manager はこのファイルをたどったり置き換えたりしません。サンドボックスのターミナルで変更してください。"
+  },
+  "instructions_too_large": {
+    "title": "「{path}」が {limit} を超えています",
+    "hint": "{limit} 以内にしてください。これらの指示はすべての会話で読み込まれるため、長いと Claude Code のコンテキストも消費します。"
+  },
+  "account_archive_conflict": {
+    "title": "このアカウントはすでに存在します",
+    "hint": "別のインストール環境で読み込んでください。既存のアカウントとデバイスの識別情報が上書きされることはありません。"
+  },
+  "account_archive_unsupported": {
+    "title": "このアカウントはここに移行できません",
+    "hint": "サポートされているサンドボックスのディスク構成と、同じ OS・CPU アーキテクチャを使用し、アプリのバージョンの差を 10 以内にしてください。書き出しには、Claude Code の履歴を除いた検証済みのコピーも必要です。"
+  },
+  "account_archive_source_changed": {
+    "title": "コピー中にアカウントのファイルが変更されました",
+    "hint": "アカウントが停止し、ブラウザが閉じていることを確認してから、もう一度書き出してください。"
+  },
+  "account_copy_restricted": {
+    "title": "このアカウントは会社が管理する Claude アカウントでログインしています",
+    "hint": "会社は、このようなアカウントのコピーの書き出し、読み込み、ここでの使用を許可していません。必要な場合は会社に問い合わせてください。"
+  },
+  "file_in_use": {
+    "title": "Claude Manager が必要とするファイルを別のプログラムが使用しています",
+    "hint": "少し待ってから、使用している可能性のあるプログラム（バックアップツールやウイルススキャンなど）を閉じて、もう一度お試しください。"
+  },
+  "file_name_invalid": {
+    "title": "このファイル名または場所は使用できません",
+    "hint": "名前やフォルダのパスが長すぎるか、このディスクで使えない文字が含まれています。短い名前にするか、別のフォルダを選んでください。"
+  },
+  "file_too_large": {
+    "title": "このディスクにはこの大きさのファイルを保存できません",
+    "hint": "このディスクの形式（FAT32 など）では、1 つのファイルは 4 GB までです。別のディスクに保存するか、ディスクを exFAT でフォーマットしてください。"
+  },
+  "browser_core_damaged": {
+    "title": "このインストールのブラウザファイルが不完全です",
+    "hint": "Claude Manager を再インストールしてから、もう一度お試しください。"
+  },
+  "auth_required": {
+    "title": "先にサインインしてください",
+    "hint": "Claude Manager を使用するには、サインインまたは登録してください。"
+  },
+  "server_unreachable": {
+    "title": "Claude Manager のサーバに接続できませんでした",
+    "hint": "インターネット接続を確認して、もう一度お試しください。"
+  },
+  "email_taken": {
+    "title": "このメールアドレスはすでに登録されています",
+    "hint": "代わりにサインインしてください。"
+  },
+  "email_not_registered": {
+    "title": "このメールアドレスは登録されていません",
+    "hint": "先に登録してください。"
+  },
+  "email_code_invalid": {
+    "title": "確認コードが正しくありません",
+    "hint": "メールに記載された 6 桁のコードを確認してください。"
+  },
+  "email_code_expired": {
+    "title": "確認コードの有効期限が切れました",
+    "hint": "新しいコードを送信してください。"
+  },
+  "rate_limited": {
+    "title": "試行回数が多すぎます",
+    "hint": "{retryAfter} 秒後にもう一度お試しください。"
+  },
+  "turnstile_failed": {
+    "title": "人間であることの確認に失敗しました",
+    "hint": "もう一度確認を完了してから、再試行してください。"
+  },
+  "user_banned": {
+    "title": "このメンバーシップは無効になっています",
+    "hint": "サポートにお問い合わせください。"
+  },
+  "avatar_invalid": {
+    "title": "この画像は使用できません",
+    "hint": "5 MB 以下の PNG、JPEG、WebP 画像を使用してください。"
+  },
+  "update_required": {
+    "title": "続けるには Claude Manager をアップデートしてください",
+    "hint": "このバージョンはサポートが終了しました。バージョン {minimumVersion} 以降をインストールしてください。"
+  },
+  "update_invalid": {
+    "title": "ダウンロードしたアップデートは正規のものではありません",
+    "hint": "署名されたリリースと一致しなかったため、破棄しました。しばらくしてからもう一度お試しください。"
+  },
+  "update_failed": {
+    "title": "Claude Manager をアップデートできませんでした",
+    "hint": "{detail}"
+  },
+  "update_location_read_only": {
+    "title": "Claude Manager を自動でアップデートできません",
+    "hint": "読み出し専用の場所（ダウンロードしたファイルやディスクイメージから直接開いた場合など）で実行されています。Claude Manager を「アプリケーション」フォルダにドラッグし、そこから開いてからアップデートしてください。"
+  },
+  "app_move_failed": {
+    "title": "Claude Manager を「アプリケーション」フォルダに移動できませんでした",
+    "hint": "Finder で Claude Manager を「アプリケーション」フォルダにドラッグし、そこから開いてください。"
+  },
+  "ssh_access_disabled": {
+    "title": "このアカウントの SSH アクセスはオフになっています",
+    "hint": "Claude Manager でこのアカウントの SSH アクセスをオンにしてから、もう一度接続してください。"
+  },
+  "ssh_config_not_writable": {
+    "title": "{file} の SSH 設定を更新できませんでした",
+    "hint": "このファイルがホームフォルダの外を指している、ほかのユーザが所有している、通常のファイルではない、1 MiB を超えている、ほかのハードリンクがある、または書き込めない可能性があります。ファイルを修正してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_alias_conflict": {
+    "title": "SSH 設定にはすでに {alias} という名前のホストがあります",
+    "hint": "Claude Manager は、ユーザが自分で設定したホストを置き換えることはありません。~/.ssh/config の「Host {alias}」の名前を変更するか削除してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_client_missing": {
+    "title": "この Mac には ssh プログラムがありません",
+    "hint": "Claude Manager は macOS に付属する /usr/bin/ssh で接続します。このファイルがあり実行できることを確認してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_host_key_unknown": {
+    "title": "このサーバの身元はまだ確認されていません",
+    "hint": "ホスト鍵は {fingerprint} です。Claude Manager で接続をテストし、鍵を確認して信頼してから、サインインします。"
+  },
+  "ssh_host_key_changed": {
+    "title": "このサーバのホスト鍵が変わりました",
+    "hint": "信頼済みの {expected} ではなく {fingerprint} が提示されました。接続が傍受されているか、サーバが再インストールされた可能性があります。サインインはしていません。理由がわかっている場合は、接続をテストして新しい鍵を信頼してください。"
+  },
+  "ssh_auth_failed": {
+    "title": "サーバが {user} のサインインを許可しませんでした",
+    "hint": "ユーザ名と、パスワードまたは鍵を確認してください。鍵を使う場合、公開鍵がサーバの ~/.ssh/authorized_keys に登録されている必要があります。"
+  },
+  "ssh_connect_failed": {
+    "title": "{host} に接続できません",
+    "hint": "{detail}"
+  },
+  "ssh_key_invalid": {
+    "title": "この秘密鍵は使用できません",
+    "hint": "{detail}"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "この秘密鍵にはパスフレーズが必要です",
+    "hint": "鍵を保護しているパスフレーズを入力してください。Claude Manager は鍵と一緒にキーチェーンに保存します。"
+  },
+  "ssh_key_install_failed": {
+    "title": "鍵をサーバに追加できませんでした",
+    "hint": "{detail} 公開鍵をコピーして、サーバの ~/.ssh/authorized_keys に自分で追加することもできます。"
+  },
+  "ssh_server_in_use": {
+    "title": "「{name}」はこのサーバを経由して接続します",
+    "hint": "先に「{name}」の接続方法を変更してから、もう一度お試しください。"
+  },
+  "ssh_server_name_invalid": {
+    "title": "「{name}」はサーバ名として使用できません",
+    "hint": "1〜64 文字の英字、数字、ピリオド（.）、アンダースコア（_）、ハイフン（-）を使用してください。Claude はこの名前でサーバを指定します。"
+  },
+  "feedback_too_large": {
+    "title": "このレポートは大きすぎて送信できません",
+    "hint": "添付ファイルを含めて {size} あり、上限は {limit} です。スクリーンショットや古いログをいくつか外してから、もう一度送信してください。"
+  },
+  "conversation_in_use": {
+    "title": "この会話はまだ開いています",
+    "hint": "開いている場所で閉じてから、もう一度お試しください。"
+  },
+  "conflict": {
+    "title": "その間に内容が変わりました",
+    "hint": "別のウィンドウが先に新しい版を保存しました。読み込み直してから、もう一度お試しください。"
+  },
+  "phone_limit_reached": {
+    "title": "このコンピュータのスマートフォンは上限に達しています",
+    "hint": "1 台のコンピュータとペアリングできるスマートフォンは {limit} 台までです。「設定 › スマートフォン」で 1 台削除してから追加してください。"
+  },
+  "presence_cancelled": {
+    "title": "本人確認をキャンセルしました",
+    "hint": "何も変更されていません。準備ができたら、もう一度押してください。"
+  },
+  "presence_failed": {
+    "title": "本人であることを確認できませんでした",
+    "hint": "何も変更されていません。Touch ID またはこの Mac のログインパスワードでもう一度お試しください。"
+  },
+  "presence_timed_out": {
+    "title": "本人確認がタイムアウトしました",
+    "hint": "{seconds} 秒以内に本人確認が終わらなかったため、何も変更されていません。続けるには、もう一度押してください。"
+  },
+  "phone_remote_off": {
+    "title": "スマートフォン連携は一時停止中です",
+    "hint": "Claude Manager サーバーが現在すべての人のスマートフォン連携を一時停止しているため、スマートフォンの追加や接続はできません。しばらくしてからもう一度お試しください。"
+  },
+  "desktop_install_failed": {
+    "title": "「{account}」のサンドボックスに Claude Desktop をインストールできませんでした",
+    "hint": "アカウントのプロキシに接続できることを確認してから、もう一度お試しください。繰り返し失敗する場合は、ログファイルを確認してください。"
+  },
+  "desktop_unsupported": {
+    "title": "「{account}」のサンドボックスでは Claude Desktop を実行できません",
+    "hint": "Anthropic の Linux 版 Claude Desktop は 64 ビットの Intel、AMD、Arm プロセッサにのみ対応しており、このサンドボックスは {architecture} です。"
+  },
+  "desktop_keyring_failed": {
+    "title": "Claude Desktop のサインイン情報を守るパスワードを読み書きできませんでした",
+    "hint": "ログインキーチェーンのロックが解除されていることを確認してから、もう一度お試しください。"
+  }
+}

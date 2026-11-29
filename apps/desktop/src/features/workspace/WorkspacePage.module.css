@@ -1,0 +1,29 @@
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* The terminal card. The 2px on each side keep its shadow in view. */
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 2px 2px;
+  animation: var(--motion-rise-in);
+}
+
+.missing {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  /* Centers the message in the whole window, not just under the header's line. */
+  padding-bottom: var(--page-header-height);
+}
+
+/* Keeps the window draggable from the header's line, as on every page. */
+.dragStrip {
+  flex: none;
+  height: var(--page-header-height);
+}

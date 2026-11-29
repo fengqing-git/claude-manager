@@ -1,0 +1,201 @@
+import './chatTheme.css';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
+import { useHost } from '@/ipc/DaemonProvider';
+import { joinDraft, takeHandover, useHandoverSerial } from './branch/handover';
+import { BranchContext } from './branch/MessageActions';
+import { showChatPane } from './bridgeSession';
+import { ChatTranscript } from './ChatTranscript';
+import styles from './ChatView.module.css';
+import { Composer, type ComposerHandle } from './Composer';
+import type { ChatItem } from './chatModel';
+import { useChatStore } from './chatStore';
+import { EmptyChat } from './EmptyChat';
+import { useHistoryStore } from './history/historyStore';
+import {
+  focusPreviewBar,
+  HistoryLoading,
+  PreviewBar,
+  SessionPreviewView,
+} from './history/SessionPreview';
+import { savedImage } from './history/useSavedImages';
+import { isShown } from './kit/isShown';
+import { syncMode } from './modeControl';
+import { readModelChoices } from './modelDialog';
+import { useRepairNotice } from './org/useRepairNotice';
+import { RequestCard, type RequestItem } from './PermissionCard';
+import { RecoveryNote } from './recovery/RecoveryNote';
+import { RewindFollowUp } from './rewind/RewindFollowUp';
+import { TasksPanel } from './tasks/TasksPanel';
+import { useTasksPanelStore } from './tasks/tasksPanelStore';
+import { useChatEscape } from './useChatEscape';
+
+const NO_ITEMS: readonly ChatItem[] = [];
+
+function isTypingKey(event: KeyboardEvent): boolean {
+  return (
+    event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey
+  );
+}
+
+/** Focus left on a button by a closed menu shouldn't swallow what the person types next. */
+function takesTyping(element: Element | null): boolean {
+  if (!element || element === document.body) return false;
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable) ||
+    element.closest('[role="menu"], [role="dialog"], [role="alertdialog"], .xterm') !== null
+  );
+}
+
+/**
+ * The chat over one tab's running session; the terminal stays live underneath it. Where the
+ * session runs comes from the tab itself (folder/FolderChip), not from `folder`, its title.
+ */
+export function ChatView({ tabId }: { tabId: string; folder: string }) {
+  const { t } = useTranslation();
+  const host = useHost();
+  const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
+  const composer = useRef<ComposerHandle>(null);
+  const root = useRef<HTMLElement>(null);
+
+  const isLoadingHistory = useChatStore((state) => state.chats[tabId]?.isLoadingHistory === true);
+  const preview = useHistoryStore((state) => state.tabs[tabId]?.preview ?? null);
+  const isPreviewing = preview !== null;
+  // On the daemon's engine a conversation with a past holds it in the record, a page away.
+  const hasEarlier = useChatStore(
+    (state) => (state.viewers[tabId]?.viewer.earlier ?? null) !== null,
+  );
+  // Where the session's worktree changed is no conversation yet: the first page stays up.
+  // Read as what they come to, not as the items: a streamed chunk leaves this view as it is.
+  const isEmpty = useChatStore(
+    (state) =>
+      state.chats[tabId]?.isRunning !== true &&
+      (state.chats[tabId]?.items ?? NO_ITEMS).every((item) => item.kind === 'worktree'),
+  );
+  const pending = useChatStore(
+    useShallow((state) =>
+      (state.chats[tabId]?.items ?? NO_ITEMS).filter(
+        (item): item is RequestItem => item.kind === 'request' && item.state === 'pending',
+      ),
+    ),
+  );
+  // What waits in the terminal waits on the person just as a card here does.
+  const isAwaitedInTerminal = useChatStore((state) => state.chats[tabId]?.attention != null);
+  const isCovered = useTasksPanelStore((state) => {
+    const panel = state.tabs[tabId];
+    return panel?.isOpen === true && panel.isWide;
+  });
+  const showTerminal = useCallback(() => showChatPane(tabId, 'terminal'), [tabId]);
+  useRepairNotice(tabId);
+  useChatEscape(tabId, root);
+
+  // A turn can change the mode (leaving plan mode), and so can the terminal's own keys.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each turn's end is the moment to look.
+  useEffect(() => {
+    syncMode(tabId);
+  }, [tabId, isRunning]);
+
+  // A tab opened to go back to a message starts with it in the box, images and all.
+  const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
+  const handoverSerial = useHandoverSerial((state) => state.serial[tabId] ?? 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new handover is what to look for.
+  useEffect(() => {
+    if (!isActive) return;
+    const handover = takeHandover(tabId);
+    if (!handover) return;
+    // What was sent from a tab that started this one in a worktree goes on its way by itself.
+    if (handover.send) {
+      void composer.current?.sendDraft({ text: handover.text, images: handover.waiting });
+      return;
+    }
+    // What the person had already typed stays, after what was handed over.
+    composer.current?.fill(joinDraft(handover.text, composer.current.read().text));
+    void (async () => {
+      const images: Blob[] = [];
+      const { saved } = handover;
+      for (let index = 0; saved && index < saved.count; index += 1) {
+        const image = await savedImage(tabId, saved, index);
+        if (image) images.push(image);
+      }
+      composer.current?.attach([...images, ...handover.waiting]);
+    })();
+  }, [isActive, tabId, handoverSerial]);
+
+  const branching = useMemo(() => ({ readDraft: () => composer.current?.read() ?? null }), []);
+
+  const needsModels = useChatStore((state) => state.chats[tabId]?.modelRead === 'none');
+  useEffect(() => {
+    if (needsModels) void readModelChoices(tabId);
+  }, [tabId, needsModels]);
+
+  // Typing anywhere in the view goes to the message box.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTypingKey(event) && !takesTyping(document.activeElement) && isShown(root.current)) {
+        composer.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Back from reading a past session, the person is where they left off: at the box.
+  const wasPreviewing = useRef(false);
+  useEffect(() => {
+    if (wasPreviewing.current && !isPreviewing) composer.current?.focus();
+    wasPreviewing.current = isPreviewing;
+  }, [isPreviewing]);
+
+  /** Where the keyboard goes when something above or beside the conversation closes. */
+  const returnFocus = () => (preview ? focusPreviewBar(tabId) : composer.current?.focus());
+
+  const body = preview ? (
+    <SessionPreviewView key={preview.requestId} tabId={tabId} preview={preview} />
+  ) : isEmpty && isLoadingHistory ? (
+    <HistoryLoading />
+  ) : isEmpty && !hasEarlier ? (
+    <EmptyChat tabId={tabId} />
+  ) : (
+    <BranchContext.Provider value={branching}>
+      <ChatTranscript
+        tabId={tabId}
+        isRunning={isRunning}
+        isAwaiting={pending.length > 0 || isAwaitedInTerminal}
+        onShowTerminal={showTerminal}
+      />
+    </BranchContext.Provider>
+  );
+
+  return (
+    <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
+      <div className={styles.main} data-covered={isCovered || undefined}>
+        {body}
+        <div className={styles.bottom}>
+          <div className={styles.stack}>
+            {pending.map((item, index) => (
+              <RequestCard
+                key={item.id}
+                tabId={tabId}
+                item={item}
+                position={index + 1}
+                total={pending.length}
+                onLink={(url) => void host.openExternal(url)}
+              />
+            ))}
+            <RewindFollowUp tabId={tabId} readDraft={branching.readDraft} onClosed={returnFocus} />
+            <RecoveryNote tabId={tabId} />
+            {preview && <PreviewBar tabId={tabId} preview={preview} />}
+            {/* Hidden, not removed: what the person was writing waits here for them. */}
+            <div hidden={isPreviewing}>
+              <Composer ref={composer} tabId={tabId} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <TasksPanel tabId={tabId} onClosed={returnFocus} />
+    </section>
+  );
+}

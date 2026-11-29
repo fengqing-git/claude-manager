@@ -1,0 +1,18 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Restore the settings in a backup. Its accounts and proxy servers replace the same ones here; nothing else is removed
+
+Usage: cm backup restore [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+          The backup file
+
+Options:
+  -y, --yes
+          Restore without asking first
+
+  -h, --help
+          Print help

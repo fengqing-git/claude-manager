@@ -1,0 +1,1 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": [{"type": "text", "text": "look [Image #1]"}, {"type": "image", "source": {"data": "QUJD"}}]}}

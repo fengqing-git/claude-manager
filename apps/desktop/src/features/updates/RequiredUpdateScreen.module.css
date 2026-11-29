@@ -1,0 +1,33 @@
+.release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: -6px;
+}
+
+.version {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.meta {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.waiting {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.noRelease {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}

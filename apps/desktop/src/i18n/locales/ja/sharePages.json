@@ -1,0 +1,77 @@
+{
+  "sharePages": {
+    "lead": "アカウントの Claude は内蔵ツールで Web ページを共有リンクとして公開できます。リンクを知っている人なら誰でも開けます。",
+    "loading": "共有リンクを読み込んでいます…",
+    "loadFailed": "共有リンクを読み込めません",
+    "refreshFailed": "一覧を更新できません",
+    "usage": {
+      "label": "使用容量",
+      "used": "{quota} 中 {used} を使用",
+      "pages": "{count, plural, other {# ページ}}",
+      "pagesOfMax": "{count, plural, other {# ページ}}（上限 {max} ページ）",
+      "near": "容量が残りわずかです。不要なページを削除すると、Claude が引き続き公開できます。",
+      "full": "容量がいっぱいのため、Claude は新しいページを公開できません。不要なページを削除して空きを作ってください。",
+      "pagesFull": "ページ数が上限に達しました。不要なページを削除すると再び公開できます。"
+    },
+    "list": {
+      "title": "公開中のページ"
+    },
+    "status": {
+      "disabled": "停止中",
+      "expired": "期限切れ",
+      "locked": "管理者が停止"
+    },
+    "page": {
+      "byAccount": "{account} が公開",
+      "updated": "{time}に更新",
+      "files": "{count, plural, other {# ファイル}}",
+      "never": "無期限",
+      "expiresOn": "{date}まで",
+      "expiresAt": "{time} まで",
+      "expiredOn": "{date}に期限切れ",
+      "switch": "「{title}」のリンクを公開",
+      "openLink": "「{title}」をブラウザで開く",
+      "copy": "「{title}」のリンクをコピー",
+      "more": "「{title}」の操作",
+      "lockedNote": "管理者がこのページを停止しました。再開できるのは管理者だけです。"
+    },
+    "menu": {
+      "open": "ブラウザで開く",
+      "copy": "リンクをコピー",
+      "expiry": "有効期限",
+      "delete": "削除…"
+    },
+    "copied": "「{title}」のリンクをコピーしました",
+    "expiry": {
+      "never": "無期限",
+      "day": "1 日後",
+      "week": "7 日後",
+      "month": "30 日後",
+      "changed": "「{title}」の有効期限：{date}",
+      "changedNever": "「{title}」を無期限にしました"
+    },
+    "delete": {
+      "title": "「{title}」を削除しますか？",
+      "body": "リンク {link} はすぐに使えなくなり、開いた人にはページが見つからないと表示されます。この操作は取り消せません。",
+      "confirm": "削除",
+      "done": "「{title}」を削除しました"
+    },
+    "empty": {
+      "title": "共有リンクはまだありません",
+      "description": "アカウントの Claude に Web ページを作ってもらいましょう。たとえば：",
+      "prompt": "このレポートを Web ページにして共有リンクをちょうだい",
+      "copy": "この文をコピー",
+      "footnote": "すべてのページで {quota} まで使えます。"
+    },
+    "signedOut": {
+      "title": "共有リンクの管理にはサインインが必要です",
+      "description": "共有リンクは Claude Manager のメンバーアカウントに属します。サインインするとここで確認・管理できます。"
+    },
+    "errors": {
+      "lockedTitle": "管理者がこのページを停止しました",
+      "lockedHint": "再開できるのは管理者だけです。ご不明な点は Claude Manager のサポートにお問い合わせください。",
+      "goneTitle": "「{title}」はもうありません",
+      "goneHint": "別の場所で削除された可能性があります。一覧を更新しました。"
+    }
+  }
+}

@@ -1,0 +1,68 @@
+/* The window is the Linux app's pixels and nothing else; the shell picks the window's color. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Stronger than the app's base styles, which the folder picker brings along. */
+:root,
+:root body {
+  background: transparent;
+}
+
+#screen {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  outline: none;
+  touch-action: none;
+  cursor: default;
+}
+
+/* The title strip on macOS: Tauri drags the window from it and zooms it on a double click. */
+#title-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+}
+
+#title-bar[hidden] {
+  display: none;
+}
+
+/*
+ * The input method's field: on Linux's caret, invisible, and squeezed to almost no width so
+ * the candidate window stays at the caret however much is being composed.
+ */
+#field {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 4096px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  opacity: 0;
+  color: transparent;
+  background: transparent;
+  caret-color: transparent;
+  pointer-events: none;
+  transform-origin: 0 0;
+  font-family: system-ui, sans-serif;
+}

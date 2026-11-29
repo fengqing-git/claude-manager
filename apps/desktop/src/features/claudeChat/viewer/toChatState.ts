@@ -1,0 +1,261 @@
+// A conversation the daemon runs, as the `ChatState` the chat's views read today: the viewer's
+// contract state, the desktop's frame and this window's own state, put together. `ChatView`,
+// `Composer`, `ChatTranscript` and the cards draw it as they draw the app's own engine's.
+import type {
+  ChatControls,
+  ChatImage,
+  ChatItem,
+  DesktopTask,
+  PermissionModeId,
+  QueuedMessage,
+} from '@/gen/proto';
+import type { ChatMode, ChatState, QueuedPrompt, ChatItem as ShownItem } from '../chatModel';
+import { imageExtension } from '../composerFiles';
+import type { ModelChoice } from '../modelCatalog';
+import { noteDelegation, type TeamRef } from '../team/teamRefs';
+import type { ChatViewer } from './chatViewer';
+import { millis } from './decode';
+import type { ProjectionWords } from './toCard';
+import { type ItemContext, toChatItems } from './toChatItems';
+import {
+  type CardInput,
+  cardInputsOf,
+  type DesktopFields,
+  desktopTasks,
+  isClearingOf,
+  toDesktopFields,
+  toTask,
+} from './toDesktopState';
+import type { ChatViewState, SentImage } from './viewState';
+
+export type { ProjectionWords } from './toCard';
+
+const MODES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
+/** A queued image's file, which the daemon holds: this window has none of its own. */
+const NO_FILE = new Blob([]);
+/** The ids the engine counts, as `chatModel` counts its own. */
+const COUNTED_ID = /^(?:user|notice|command|summary)-(\d+)$/;
+const NO_JOBS: readonly TeamRef[] = [];
+const NO_ITEMS: readonly ShownItem[] = [];
+
+interface Remembered<V> {
+  deps: readonly unknown[];
+  value: V;
+}
+
+/**
+ * What `make` gave for `key` while `deps` are the same objects: a part of the state that did not
+ * change stays the same object, so the views that read it do not draw it again.
+ */
+function remember<K extends object, V>(
+  cache: WeakMap<K, Remembered<V>>,
+  key: K,
+  deps: readonly unknown[],
+  make: () => V,
+): V {
+  const was = cache.get(key);
+  if (was && was.deps.length === deps.length && was.deps.every((dep, at) => dep === deps[at])) {
+    return was.value;
+  }
+  const value = make();
+  cache.set(key, { deps, value });
+  return value;
+}
+
+const tasksMade = new WeakMap<object, Remembered<ChatState['tasks']>>();
+const jobsMade = new WeakMap<object, Remembered<ChatState['teamJobs']>>();
+const waitingMade = new WeakMap<object, Remembered<QueuedPrompt[]>>();
+const modelsMade = new WeakMap<object, Remembered<ReturnType<typeof modelsOf>>>();
+
+function modeOf(mode: PermissionModeId | null | undefined): ChatMode | null {
+  return MODES.find((known) => known === mode) ?? null;
+}
+
+function thumbnailUrl(image: ChatImage): string | null {
+  if (!image.thumbnail || image.mediaType === 'unknown') return null;
+  return `data:${image.mediaType};base64,${image.thumbnail}`;
+}
+
+/** This window's preview of an image it sent, else the daemon's thumbnail. */
+const urlsBySent = new WeakMap<object, (image: ChatImage) => string | null>();
+function imageUrlFor(sent: Readonly<Record<string, SentImage>>) {
+  let url = urlsBySent.get(sent);
+  if (!url) {
+    url = (image: ChatImage) => sent[image.id]?.preview ?? thumbnailUrl(image);
+    urlsBySent.set(sent, url);
+  }
+  return url;
+}
+
+interface DesktopParts {
+  fields: DesktopFields;
+  tasks: readonly DesktopTask[];
+  byId: ReadonlyMap<string, DesktopTask>;
+  cards: ReadonlyMap<string, CardInput>;
+  isClearing: boolean;
+}
+
+const NO_DESKTOP = {};
+const partsByDesktop = new WeakMap<object, DesktopParts>();
+function desktopParts(desktop: object | null): DesktopParts {
+  const frame = desktop ?? NO_DESKTOP;
+  let parts = partsByDesktop.get(frame);
+  if (!parts) {
+    const tasks = desktopTasks(frame);
+    const byId = new Map<string, DesktopTask>();
+    for (const task of tasks) {
+      byId.set(task.id, task);
+      if (typeof task.cliId === 'string' && !byId.has(task.cliId)) byId.set(task.cliId, task);
+    }
+    parts = {
+      fields: toDesktopFields(frame),
+      tasks,
+      byId,
+      cards: cardInputsOf(frame),
+      isClearing: isClearingOf(frame),
+    };
+    partsByDesktop.set(frame, parts);
+  }
+  return parts;
+}
+
+function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): QueuedPrompt[] {
+  return queue.map((entry) => ({
+    id: entry.id,
+    text: entry.text,
+    images: entry.images.map((image) => {
+      const sent = view.sentImages[image.id];
+      return {
+        id: image.id,
+        ext: sent?.ext ?? imageExtension(image.mediaType) ?? 'png',
+        preview: sent?.preview ?? thumbnailUrl(image) ?? '',
+        file: sent?.file ?? NO_FILE,
+      };
+    }),
+    state: entry.isFailed ? 'failed' : 'waiting',
+  }));
+}
+
+/**
+ * `/model`'s rows once the daemon read them, each with its words; and what the CLI's own menu
+ * lists, which the controls carry beside the rows (until the rows were read, they are it).
+ */
+function modelsOf(controls: ChatControls) {
+  const { models } = controls;
+  const isRead = models.some((model) => model.label !== model.id);
+  const choices: ModelChoice[] = isRead
+    ? models.map((model) => ({
+        value: model.id,
+        name: model.label,
+        ...(model.description ? { description: model.description } : {}),
+      }))
+    : [];
+  const listed = controls.modelOptions ?? (isRead ? [] : models.map((model) => model.id));
+  return { modelChoices: choices, modelOptions: listed };
+}
+
+/** Tasks handed to other accounts, as the delegate calls the conversation holds name them. */
+function teamJobsOf(
+  items: readonly ShownItem[],
+  tasks: readonly DesktopTask[],
+  cleared: readonly string[],
+) {
+  let refs: readonly TeamRef[] = [];
+  for (const item of items) {
+    if (item.kind === 'tool' && item.state === 'done')
+      refs = noteDelegation(refs, item, item.output);
+  }
+  for (const task of tasks) {
+    for (const step of Array.isArray(task.steps) ? task.steps : []) {
+      if (step?.state === 'done') {
+        refs = noteDelegation(
+          refs,
+          { id: step.id, tool: step.tool, input: step.input },
+          step.output,
+        );
+      }
+    }
+  }
+  if (refs.length === 0) return NO_JOBS;
+  return refs.map((ref) => (cleared.includes(ref.job) ? { ...ref, isCleared: true } : ref));
+}
+
+function nextIdOf(items: readonly ChatItem[]): number {
+  let next = 1;
+  for (const { id } of items) {
+    const counted = COUNTED_ID.exec(id);
+    if (counted) next = Math.max(next, Number(counted[1]) + 1);
+  }
+  return next;
+}
+
+export function toChatState(
+  viewer: ChatViewer,
+  view: ChatViewState,
+  words: ProjectionWords,
+): ChatState {
+  const { status, controls } = viewer;
+  const desktop = desktopParts(viewer.desktop);
+  const context: ItemContext = {
+    words,
+    tasks: desktop.byId,
+    cards: desktop.cards,
+    imageUrl: imageUrlFor(view.sentImages),
+  };
+  // After `/clear`, until the conversation that goes on is named, the chat starts over at once,
+  // as the app's own engine shows it: the old log's rows are no longer this tab's.
+  const { isClearing } = desktop;
+  const items = isClearing ? NO_ITEMS : toChatItems(viewer.entries, context);
+  const turnStartedAt = status.isLive ? millis(status.turnStartedAt) : null;
+  const isRunning = turnStartedAt !== null;
+  const { fields } = desktop;
+  return {
+    ...fields,
+    title: isClearing ? null : viewer.said.title,
+    isTitlePasted: !isClearing && viewer.said.isPasted,
+    cliTitle: isClearing ? null : view.cliTitle,
+    phase: view.phase,
+    reason: view.reason,
+    pane: view.pane,
+    cli: view.cli,
+    sessionId: viewer.chat.session,
+    // Its past on the way: the view waits for it rather than offering a fresh start.
+    isLoadingHistory: view.isLoadingHistory || viewer.loadingEarlier !== null,
+    hasDraft: view.hasDraft,
+    items,
+    isRunning: isRunning && !isClearing,
+    turnStartedAt,
+    turnTokens: status.turnTokens,
+    nextId: nextIdOf(viewer.entries.map((entry) => entry.item)),
+    mode: modeOf(controls.mode) ?? 'default',
+    model: controls.model ?? null,
+    effort: controls.effort ?? null,
+    switchingModel: controls.switching?.model ?? null,
+    switchingEffort: controls.switching?.effort ?? null,
+    pickedModel: controls.pickedModel ?? null,
+    tasks: remember(tasksMade, desktop, [view.clearedTasks], () =>
+      desktop.tasks.map((task) => toTask(task, view.clearedTasks)),
+    ),
+    teamJobs: remember(jobsMade, items, [desktop.tasks, view.clearedTasks], () =>
+      teamJobsOf(items, desktop.tasks, view.clearedTasks),
+    ),
+    ...remember(modelsMade, controls, [], () => modelsOf(controls)),
+    // The daemon reads `/model` itself: this window must never type it into the terminal.
+    modelRead: 'done',
+    sentImages: [],
+    // Whatever waited in the terminal is in front of the person there.
+    attention: view.pane === 'terminal' ? null : fields.attention,
+    worktree: view.worktree,
+    hasAnnouncedWorktree: viewer.entries.some((entry) => entry.item.id === 'worktree-start'),
+    waiting: remember(waitingMade, viewer.queue, [view.sentImages], () =>
+      waitingOf(viewer.queue, view),
+    ),
+    awaitingTurn: status.isLive && status.state === 'replying' && !isRunning,
+    isQueuedHandover: false,
+    modeBeforePlan: modeOf(viewer.modeBeforePlan),
+    pendingRewind: view.pendingRewind,
+    hasUnseenEnd: viewer.hasUnseenEnd,
+    suggestion:
+      isClearing || fields.suggestion === view.dismissedSuggestion ? null : fields.suggestion,
+  };
+}

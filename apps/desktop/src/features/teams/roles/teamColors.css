@@ -1,0 +1,52 @@
+/*
+ * The role palette (`TeamColor`): each color as a glyph ink, a word ink that meets AA on the
+ * page and on its tint, and the tint a role's tile sits on. Light and dark follow the theme.
+ */
+:root {
+  --team-color-slate-ink: light-dark(#3a4556, #aab4c3);
+  --team-color-slate-text: light-dark(#3a4556, #b7c0cd);
+  --team-color-slate-tint: light-dark(#eceef2, rgba(170, 180, 195, 0.16));
+
+  --team-color-red-ink: light-dark(#d93a40, #ff8a8a);
+  --team-color-red-text: light-dark(#b42328, #ff9a9a);
+  --team-color-red-tint: light-dark(#fdeeee, rgba(255, 110, 110, 0.16));
+
+  --team-color-orange-ink: light-dark(#e5793a, #ffa266);
+  --team-color-orange-text: light-dark(#b0531a, #ffb07a);
+  --team-color-orange-tint: light-dark(#fdf0e7, rgba(255, 150, 90, 0.16));
+
+  --team-color-amber-ink: light-dark(#c08a00, #f5c03d);
+  --team-color-amber-text: light-dark(#8f6400, #f7c95a);
+  --team-color-amber-tint: light-dark(#fbf4e2, rgba(245, 192, 61, 0.16));
+
+  --team-color-green-ink: light-dark(#1f9d55, #4fd387);
+  --team-color-green-text: light-dark(#1a7a43, #62d993);
+  --team-color-green-tint: light-dark(#e7f6ed, rgba(79, 211, 135, 0.15));
+
+  --team-color-teal-ink: light-dark(#0e9f9f, #3fd0d0);
+  --team-color-teal-text: light-dark(#0b7474, #5ad6d6);
+  --team-color-teal-tint: light-dark(#e4f5f5, rgba(63, 208, 208, 0.15));
+
+  --team-color-blue-ink: light-dark(#2f6bff, #6f9bff);
+  --team-color-blue-text: light-dark(#2457d6, #86abff);
+  --team-color-blue-tint: light-dark(#e5efff, rgba(111, 155, 255, 0.18));
+
+  --team-color-indigo-ink: light-dark(#3e63dd, #8ea4ff);
+  --team-color-indigo-text: light-dark(#3451b8, #9db0ff);
+  --team-color-indigo-tint: light-dark(#e9edfc, rgba(142, 164, 255, 0.17));
+
+  --team-color-violet-ink: light-dark(#6e56cf, #a995ff);
+  --team-color-violet-text: light-dark(#5a43b8, #b6a6ff);
+  --team-color-violet-tint: light-dark(#efebfb, rgba(169, 149, 255, 0.17));
+
+  --team-color-pink-ink: light-dark(#d6409f, #f57dc4);
+  --team-color-pink-text: light-dark(#b02a80, #f78fcd);
+  --team-color-pink-tint: light-dark(#fdebf4, rgba(245, 125, 196, 0.16));
+}
+
+/* Increased contrast: tiles get an edge, so a pale tint never melts into the page. */
+@media (prefers-contrast: more) {
+  :root {
+    --team-color-edge: inset 0 0 0 1px var(--color-border);
+  }
+}

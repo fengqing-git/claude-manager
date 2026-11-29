@@ -1,0 +1,14 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Check everything accounts need and suggest fixes
+
+Usage: cm doctor [OPTIONS]
+
+Options:
+      --json
+          Print JSON instead of a list
+
+  -h, --help
+          Print help

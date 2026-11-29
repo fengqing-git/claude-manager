@@ -1,0 +1,38 @@
+/* A new folder's name, in place at the top of the list, until it is made or let go. */
+.row {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 6px 6px 0;
+  padding: 7px 8px 7px 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-accent-tint);
+  animation: var(--motion-drop-in);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  height: var(--control);
+  align-items: center;
+  color: var(--color-accent-ink);
+}
+
+.icon svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--control);
+}

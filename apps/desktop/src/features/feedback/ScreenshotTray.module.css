@@ -1,0 +1,206 @@
+.field {
+  --_tile-width: 112px;
+  --_tile-height: 72px;
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+  transition:
+    border-color var(--duration-fade) var(--ease),
+    background-color var(--duration-fade) var(--ease),
+    box-shadow var(--duration-fade) var(--ease);
+}
+
+.tray[data-drop-target] {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background: var(--color-accent-tint);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.tile,
+.addTile {
+  position: relative;
+  width: var(--_tile-width);
+  height: var(--_tile-height);
+  flex: none;
+}
+
+.tile {
+  border-radius: var(--radius-field);
+  background: var(--color-control);
+  box-shadow: 0 0 0 1px var(--color-separator);
+  overflow: hidden;
+  animation: var(--motion-pop-in);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.state {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-tertiary);
+}
+
+.tile[data-status="adding"] {
+  animation: var(--motion-breathe);
+}
+
+.tile[data-status="failed"] {
+  background: var(--color-tint-danger);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-danger) 45%, transparent);
+}
+
+.tile[data-status="failed"] .state {
+  color: var(--color-danger);
+}
+
+.state svg:global(.lucide) {
+  width: 20px;
+  height: 20px;
+}
+
+/* A round control in the corner that stays readable over any picture. */
+.remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  --button-fill: color-mix(in srgb, #000 55%, transparent);
+  --button-fill-hover: color-mix(in srgb, #000 70%, transparent);
+  --button-fill-pressed: color-mix(in srgb, #000 80%, transparent);
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  color: #fff;
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity var(--duration-fade) var(--ease);
+}
+
+.remove svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.tile:hover .remove,
+.tile:focus-within .remove,
+.tile[data-status="failed"] .remove {
+  opacity: 1;
+}
+
+.add {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-field);
+  font: inherit;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--duration-fade) var(--ease),
+    color var(--duration-fade) var(--ease);
+}
+
+.add svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+}
+
+.add[data-hovered] {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.add[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.add[data-focus-visible] {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.add[data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+.tray[data-drop-target] .add {
+  background: transparent;
+  color: var(--color-accent-text);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* With nothing attached yet, the hint sits inside the empty tray, beside the add button. */
+.hint[data-inside] {
+  position: absolute;
+  bottom: calc(10px + var(--_tile-height) / 2);
+  left: calc(10px + var(--_tile-width) + 16px);
+  right: 16px;
+  transform: translateY(50%);
+  pointer-events: none;
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tray,
+  .remove,
+  .add {
+    transition: none;
+  }
+
+  .tile,
+  .tile[data-status="adding"] {
+    animation: none;
+  }
+}
+
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}

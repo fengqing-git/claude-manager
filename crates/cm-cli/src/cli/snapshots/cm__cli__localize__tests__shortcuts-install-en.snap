@@ -1,0 +1,17 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Link the commands into a folder. Files that Claude Manager didn't make are never replaced
+
+Usage: cm shortcuts install [OPTIONS]
+
+Options:
+      --dir <DIR>
+          Folder for the commands, instead of ~/.local/bin
+
+      --add-to-path
+          Also add the folder to PATH in your shell's startup file
+
+  -h, --help
+          Print help

@@ -1,0 +1,101 @@
+{
+  "sidebar": {
+    "shell": "Shell",
+    "newConversation": "新對話",
+    "row": {
+      "running": "執行中",
+      "notRunning": "未執行",
+      "startedBy": "來自 {place}",
+      "close": "關閉分頁",
+      "worktree": "worktree {name}",
+      "unseen": "有新內容",
+      "opening": "正在開啟",
+      "headless": "背景",
+      "headlessWords": "背景對話",
+      "phone": "手機",
+      "atTerminal": "在電腦的終端機等你",
+      "movedToTerminal": "已轉到電腦的終端機"
+    },
+    "chatTask": {
+      "label": "{kind}「{title}」",
+      "running": "已執行 {elapsed}",
+      "doing": "目前：{step}",
+      "seconds": "{count} 秒",
+      "minutes": "{count} 分鐘",
+      "hours": "{hours} 小時 {minutes} 分鐘",
+      "more": "{count, plural, other {另有 # 個在執行}}",
+      "moreLabel": "{count, plural, other {另有 # 個任務在執行}}，開啟背景任務"
+    },
+    "age": {
+      "now": "剛剛",
+      "minutes": "{count, plural, other {# 分鐘}}",
+      "hours": "{count, plural, other {# 小時}}",
+      "days": "{count, plural, other {# 天}}",
+      "weeks": "{count, plural, other {# 週}}",
+      "months": "{count, plural, other {# 個月}}",
+      "years": "{count, plural, other {# 年}}"
+    },
+    "project": {
+      "count": "{count, plural, other {# 段對話}}",
+      "linuxOnly": "只在沙箱裡：{path}",
+      "linuxOnlyShort": "只在沙箱裡",
+      "new": "在這裡開始新對話",
+      "newShell": "在這裡開啟 Shell",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "resetOrder": "改回依最近活動排序",
+      "moved": "已將「{name}」移到第 {place} 個，共 {count} 個",
+      "reset": "專案已改回依最近活動排序"
+    },
+    "linuxOnly": {
+      "title": "這段對話只在帳號的沙箱裡",
+      "body": "它的資料夾沒有從這台電腦共用，只能在沙箱的終端機用 claude --resume 接續。",
+      "copy": "複製指令"
+    },
+    "menu": {
+      "continue": "接續對話"
+    },
+    "more": {
+      "show": "顯示更多",
+      "showCount": "顯示更多（{count}）",
+      "less": "顯示較少"
+    },
+    "note": {
+      "saved": "帳號的沙箱沒有在執行，這是它上次列出的對話。",
+      "partial": "對話太多，只列出最近的 {count} 段。"
+    },
+    "failed": "讀不到對話列表。",
+    "empty": "還沒有對話。",
+    "search": {
+      "label": "搜尋對話",
+      "placeholder": "搜尋對話",
+      "clear": "清除搜尋",
+      "none": "找不到符合「{query}」的對話。"
+    },
+    "section": {
+      "pinned": "置頂",
+      "projects": "專案"
+    },
+    "start": {
+      "title": "要啟動「{name}」嗎？",
+      "body": "「{name}」的沙箱沒有在執行。接續「{title}」前要先啟動它，可能需要一點時間。",
+      "confirm": "啟動並接續",
+      "blockedTitle": "無法啟動「{name}」"
+    },
+    "filter": {
+      "label": "篩選對話",
+      "showHeadless": "顯示背景對話",
+      "headlessHint": "以 claude -p 執行的對話，例如協作任務與腳本",
+      "hidden": "目前隱藏 {count, plural, other {# 段}}",
+      "onlyHeadless": "這裡只有背景對話（{count, plural, other {# 段}}），目前隱藏。"
+    },
+    "phone": {
+      "handedBack": {
+        "title": "對話仍在手機上進行",
+        "body": "「{title}」是從手機開始的，關掉分頁不會結束它；在對話列表點它就能再打開。",
+        "bodyUntitled": "這段對話是從手機開始的，關掉分頁不會結束它；在對話列表點它就能再打開。",
+        "end": "結束對話"
+      }
+    }
+  }
+}

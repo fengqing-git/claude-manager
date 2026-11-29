@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chat-watch-ack"
+description = "Enables the chat_watch_ack command without any pre-configured scope."
+commands.allow = ["chat_watch_ack"]
+
+[[permission]]
+identifier = "deny-chat-watch-ack"
+description = "Denies the chat_watch_ack command without any pre-configured scope."
+commands.deny = ["chat_watch_ack"]

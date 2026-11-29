@@ -1,0 +1,43 @@
+/* A quiet line across the conversation, hairlines either side of its words. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.line[data-arrived] {
+  animation: var(--motion-row-in);
+}
+
+.line::before,
+.line::after {
+  content: "";
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--teams-line);
+}
+
+.text {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.icon {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line[data-arrived] {
+    animation: none;
+  }
+}

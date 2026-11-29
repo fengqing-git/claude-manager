@@ -1,0 +1,74 @@
+/* The widget's own size: Cloudflare draws it 65px tall and as wide as its frame allows. */
+.frame {
+  position: relative;
+  height: 65px;
+  border-radius: var(--radius-field);
+}
+
+.iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(var(--duration-expand) + 40ms) var(--ease);
+}
+
+.frame[data-state="shown"] .iframe {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Focus was moved here when the server asked for the check after all, until it leaves. */
+.iframe[data-focus-arrived] {
+  border-radius: var(--radius-field);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Holds the widget's place while it loads, and says so when it can't. */
+.placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px 0 14px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  background: var(--color-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  animation: var(--motion-fade-in);
+}
+
+.placeholder[data-failed] {
+  justify-content: flex-start;
+  color: var(--color-text-secondary);
+}
+
+.frame[data-invalid] .placeholder {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.failedIcon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-danger);
+}
+
+.failedText {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (prefers-contrast: more) {
+  .placeholder {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

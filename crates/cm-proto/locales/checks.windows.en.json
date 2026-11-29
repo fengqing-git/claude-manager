@@ -1,0 +1,13 @@
+{
+  "data_dir.wrong_owner": "{path} belongs to another user. Make your Windows user account its owner again.",
+  "filevault.unknown": "Couldn't tell whether the disk that holds your accounts is encrypted. To protect account data, turn on BitLocker or device encryption.",
+  "virtualization.ok": "This PC can run the sandboxes accounts use.",
+  "virtualization.unavailable": "This PC can't run sandboxes, so accounts can't start. Turn on “Windows Hypervisor Platform” in Windows features and restart, and make sure virtualization (Intel VT-x or AMD-V/SVM) is enabled in the BIOS or UEFI settings.",
+  "virtualization.unknown": "Couldn't check whether this PC can run sandboxes.",
+  "shortcuts.shadowed": "In new terminals another program with the same name runs instead of {commands}, because it comes earlier in PATH.",
+  "shortcuts_path.unknown": "Couldn't check the PATH that new terminals use ({shell}).",
+  "keychain.ok": "Windows Credential Manager is available for proxy passwords.",
+  "keychain.denied": "Windows Credential Manager denied access to proxy passwords.",
+  "keychain.failed": "Couldn't read Windows Credential Manager.",
+  "keychain.no_answer": "Windows Credential Manager didn't answer in time. Check again in a moment."
+}

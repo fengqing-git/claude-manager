@@ -1,0 +1,244 @@
+/* A member card: 184 px wide, its order badge hanging off the top-left corner. */
+.seat {
+  --_dx: 0px;
+  --_dy: 0px;
+  --_seat: light-dark(#fbfbfc, var(--teams-card));
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 9px;
+  width: 184px;
+  padding: 11px 12px 10px;
+  border: none;
+  border-radius: 12px;
+  background: var(--_seat);
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  outline: none;
+  /* Not transform: a card let go glides by script, from where the pointer left it. */
+  transition:
+    box-shadow var(--duration-short) var(--ease),
+    opacity var(--duration-short) var(--ease);
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+:global(:root[data-wallpaper]) .seat {
+  --_seat: var(--teams-card);
+}
+
+.seat:hover {
+  box-shadow:
+    var(--teams-shadow-card),
+    0 0 0 1px var(--teams-line-2);
+}
+
+.seat:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.seat:active:not([data-lifted]) {
+  box-shadow:
+    var(--teams-shadow-card),
+    0 0 0 1px var(--teams-line-3);
+}
+
+.seat[data-selected] {
+  box-shadow:
+    0 0 0 2px var(--teams-live),
+    0 10px 26px -10px color-mix(in srgb, var(--teams-live) 45%, transparent);
+}
+
+.seat[data-dim] {
+  opacity: 0.72;
+}
+
+.seat[data-lifted] {
+  z-index: 3;
+  transform: translate(var(--_dx), var(--_dy)) rotate(-1deg);
+  box-shadow: var(--teams-shadow-pop);
+  opacity: 0.96;
+  transition: box-shadow var(--duration-short) var(--ease);
+}
+
+.order {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--teams-canvas);
+  box-shadow: 0 0 0 1px var(--teams-line-2);
+  color: var(--teams-text-3);
+  font-size: 10.5px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+}
+
+:global(:root[data-wallpaper]) .order {
+  background: var(--teams-pane);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--teams-text);
+  font-size: 13px;
+  font-weight: 620;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+  transition: color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.subText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tipName {
+  font-weight: 600;
+}
+
+.subExtra {
+  flex: none;
+  color: var(--teams-text-4);
+}
+
+.sub[data-tone="rest"] {
+  color: var(--teams-rest-ink);
+}
+
+.sub[data-tone="danger"] {
+  color: var(--teams-danger-ink);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--teams-text-2);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.model,
+.effort {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model {
+  min-width: 0;
+}
+
+.effort {
+  flex: none;
+}
+
+.model[data-inherited],
+.effort[data-inherited] {
+  color: var(--teams-text-4);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* The weekly usage: a thin line along the card's foot, amber once nearly spent. */
+.use {
+  position: absolute;
+  right: 12px;
+  bottom: 5px;
+  left: 12px;
+  height: 2.5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--teams-line);
+}
+
+.use i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--teams-text-4);
+  transition:
+    width var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.use[data-high] i {
+  background: var(--teams-rest);
+}
+
+/* An agent's estimate: the same line, drawn as dashes, as it is a guess. */
+.use[data-estimate] i {
+  background: repeating-linear-gradient(90deg, var(--teams-text-4) 0 4px, transparent 4px 6px);
+}
+
+.use[data-estimate][data-high] i {
+  background: repeating-linear-gradient(90deg, var(--teams-rest) 0 4px, transparent 4px 6px);
+}
+
+@media (prefers-contrast: more) {
+  .seat {
+    box-shadow: 0 0 0 1px var(--teams-line-3);
+  }
+
+  .seat[data-dim] {
+    opacity: 1;
+  }
+
+  .use {
+    background: var(--teams-line-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat {
+    transition: none;
+  }
+}

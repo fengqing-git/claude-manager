@@ -1,0 +1,28 @@
+.section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.section + .section {
+  margin-top: 12px;
+}
+
+.sectionHeader {
+  display: grid;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+.sectionTitle {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+}
+
+.sectionDescription {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}

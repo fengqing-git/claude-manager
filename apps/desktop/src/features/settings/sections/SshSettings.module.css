@@ -1,0 +1,73 @@
+/* Each account with its notice; hairlines between them, inset like the group's own rows. */
+.entry {
+  position: relative;
+}
+
+.entry + .entry::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 14px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+/* What an allowed account offers appears with it. */
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  animation: var(--motion-fade-in);
+}
+
+.account {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.command {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.problem {
+  padding: 0 14px 12px 14px;
+}
+
+.notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* Notes without an icon line up with the words of the one that has it. */
+.notes > li:not(:has(svg)) {
+  padding-inline-start: 20px;
+}

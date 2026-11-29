@@ -1,0 +1,86 @@
+.button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  outline: none;
+  transition:
+    background var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.button svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.85;
+}
+
+/* Grows to hold the count, so a glance at the toolbar says work is going on. */
+.button[data-running] {
+  padding: 0 7px;
+  color: var(--color-text-secondary);
+  background: var(--cc-segment-track);
+  animation: arrive var(--duration-short) var(--ease);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+.button[data-hovered] {
+  color: var(--color-text-secondary);
+  background: var(--cc-segment-track);
+}
+
+.button[data-pressed],
+.button[data-selected] {
+  color: var(--color-text);
+  background: var(--cc-segment-track);
+}
+
+.button[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ring {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--cc-accent) 28%, transparent);
+  border-top-color: var(--cc-accent);
+  border-radius: 50%;
+  animation: var(--motion-spin);
+}
+
+.count {
+  font-family: var(--cc-font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button[data-running] {
+    animation: none;
+  }
+
+  .ring {
+    animation: none;
+    border-color: var(--cc-accent);
+  }
+}

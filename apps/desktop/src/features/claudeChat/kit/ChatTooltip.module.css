@@ -1,0 +1,47 @@
+.tooltip {
+  max-width: 320px;
+  padding: 5px 9px;
+  border-radius: var(--radius-item);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  color: var(--color-text);
+  font: var(--weight-medium) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+  overflow-wrap: anywhere;
+  transform-origin: var(--trigger-anchor-point);
+}
+
+.tooltip[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.tooltip[data-exiting] {
+  animation: var(--motion-pop-out);
+}
+
+.keys {
+  margin-left: 8px;
+  color: var(--color-text-tertiary);
+  font: inherit;
+}
+
+/* Named and explained: the name reads first, the sentence settles under it. */
+.tooltip[data-described] {
+  display: grid;
+  gap: 2px;
+  max-width: 260px;
+  padding: 8px 11px 9px;
+  border-radius: var(--radius-field);
+}
+
+.tooltip[data-described] .name {
+  font-weight: var(--weight-semibold);
+}
+
+.description {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-regular);
+  /* No word or two left alone on the last line. */
+  text-wrap: pretty;
+}

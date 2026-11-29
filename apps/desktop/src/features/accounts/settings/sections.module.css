@@ -1,0 +1,133 @@
+.section {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* A line of state at a row's trailing end: a dot and a few words. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-text);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.stateText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The company's proxy, read-only where the picker would be. */
+.managedProxy {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+/* A description in parts: what a setting does, then what to weigh before turning it on. */
+.descriptionPart {
+  display: block;
+}
+
+.descriptionPart + .descriptionPart {
+  margin-top: 4px;
+}
+
+/* Inline text that moves the sheet to another section. */
+.link {
+  color: var(--color-link);
+  border-radius: var(--radius-tag);
+  cursor: pointer;
+  outline: none;
+}
+
+.link[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  .link {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* Buttons that act on a whole group sit under it, aligned with its rounded edge. */
+.groupActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+}
+
+/* A row that holds a pending change: a short note on the left, its buttons on the right. */
+.applyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.applyNote {
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.applyNote[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.applyButtons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Shared folders */
+.folderRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.folder {
+  flex: 1;
+  min-width: 0;
+}
+
+.folderPath {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  color: var(--color-text-tertiary);
+}

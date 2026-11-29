@@ -1,0 +1,37 @@
+/* Controls float over the map in the floating glass, one capsule per group. */
+.zoom,
+.back {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-capsule);
+}
+
+.zoom {
+  right: 14px;
+  bottom: 14px;
+}
+
+.back {
+  top: 14px;
+  left: 14px;
+  animation: var(--motion-pop-in);
+  transform-origin: left center;
+}
+
+@media (prefers-contrast: more) {
+  .zoom,
+  .back {
+    box-shadow:
+      var(--floating-edge),
+      var(--shadow-capsule),
+      0 0 0 1px var(--color-border-strong);
+  }
+}

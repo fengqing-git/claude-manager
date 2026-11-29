@@ -1,0 +1,39 @@
+/* One quiet line over the message box, its words starting where the box's text does. */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  min-height: var(--control-small);
+  padding: 0 calc(var(--composer-inset, 8px) + 5px);
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  animation: var(--motion-drop-in);
+}
+
+/* The CLI's own words can run long: they wrap beside the icon, the button stays at the end. */
+.note[data-tone="danger"] {
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--cc-danger);
+}
+
+.icon {
+  flex: none;
+  margin-top: calc((var(--control-small) - 14px) / 2);
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.note[data-tone="danger"] .text {
+  flex: 1;
+  padding: calc((var(--control-small) - var(--leading-secondary)) / 2) 0;
+}

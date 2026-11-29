@@ -1,0 +1,46 @@
+/* Small capsules for how a task was placed; 等你決定 in the resting tone, the rest quiet. */
+.badges {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--teams-well);
+  color: var(--teams-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.badge svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2;
+}
+
+.badge[data-kind="borrowed"],
+.badge[data-kind="related"] {
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+}
+
+.badge[data-kind="needsOwner"] {
+  background: var(--teams-rest-tint);
+  color: var(--teams-rest-ink);
+}
+
+@media (prefers-contrast: more) {
+  .badge {
+    box-shadow: inset 0 0 0 1px var(--teams-line-3);
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-paste"
+description = "Enables the desktop_paste command without any pre-configured scope."
+commands.allow = ["desktop_paste"]
+
+[[permission]]
+identifier = "deny-desktop-paste"
+description = "Denies the desktop_paste command without any pre-configured scope."
+commands.deny = ["desktop_paste"]

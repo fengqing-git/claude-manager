@@ -1,0 +1,20 @@
+.chart {
+  display: block;
+  overflow: visible;
+}
+
+.line,
+.baseline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Before the first reading: where the line will run, barely there. */
+.baseline {
+  stroke-width: 1px;
+  opacity: 0.35;
+}

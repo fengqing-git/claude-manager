@@ -1,0 +1,121 @@
+/* The app's floating glass menu (ui/Popover, ui/Menu), with the chat's extra parts. */
+.popover {
+  box-sizing: border-box;
+  min-width: 128px;
+  max-width: 320px;
+  border-radius: var(--radius-list);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  color: var(--cc-text);
+  font-family: var(--font-ui);
+  outline: none;
+  transform-origin: var(--trigger-anchor-point);
+}
+
+.popover[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.popover[data-exiting] {
+  animation: var(--motion-pop-out);
+}
+
+.menu {
+  max-height: min(420px, 60vh);
+  padding: 5px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.header {
+  padding: 6px 10px 3px;
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+}
+
+.separator {
+  height: 1px;
+  margin: 5px 10px;
+  border: 0;
+  background: var(--cc-border);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--radius-item);
+  outline: none;
+  color: var(--cc-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  cursor: default;
+}
+
+/* The highlight is the accent, as in every menu of the app; its parts take the item's color. */
+.item[data-hovered],
+.item[data-focused],
+.item[data-open] {
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+}
+
+.item[data-danger] .label {
+  color: var(--cc-danger);
+}
+
+.item[data-accent] .label {
+  color: var(--cc-info);
+  font-weight: var(--weight-medium);
+}
+
+.item[data-disabled] .label {
+  color: var(--cc-text-disabled);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.description {
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.value,
+.shortcut {
+  flex: none;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.check {
+  flex: none;
+  color: var(--cc-info);
+}
+
+.chevron {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.item:is([data-hovered], [data-focused], [data-open]):not([data-disabled])
+  :is(.label, .description, .value, .shortcut, .check, .chevron) {
+  color: inherit;
+}
+
+.item[data-danger]:is([data-hovered], [data-focused]):not([data-disabled]) {
+  background: var(--color-danger-fill);
+  color: var(--color-danger-fill-text);
+}

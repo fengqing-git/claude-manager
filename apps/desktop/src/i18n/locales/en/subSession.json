@@ -1,0 +1,50 @@
+{
+  "subSession": {
+    "card": {
+      "title": "Start a sub-session?",
+      "lead": "Claude wants to hand this to a new conversation of its own. It shows up under this one in the list and reports back here each time it finishes a turn.",
+      "task": "Task",
+      "folder": "Folder",
+      "worktree": "In a new worktree",
+      "start": "Start",
+      "skip": "Skip"
+    },
+    "record": {
+      "started": "Started the sub-session {title}",
+      "skipped": "Skipped the sub-session {title}",
+      "refused": "Couldn’t start the sub-session {title}",
+      "open": "Open",
+      "openLabel": "Open the sub-session {title}",
+      "closed": "Closed",
+      "reason": {
+        "invalid": "The request was out of bounds.",
+        "folder": "That folder isn’t shared with this account.",
+        "limit": "This conversation already has the most sub-sessions it can have open.",
+        "account": "This account already has the most sub-sessions it can have open.",
+        "busy": "This account is at the limit you set for tasks at once.",
+        "rate": "Claude asked for too many sub-sessions in the last few minutes.",
+        "depth": "Sub-sessions can’t be nested any deeper.",
+        "repo": "The folder has no git repository with a commit.",
+        "closed": "The conversation was closed."
+      }
+    },
+    "report": {
+      "title": "Sub-session update",
+      "open": "Open {title}",
+      "show": "Show the full report",
+      "hide": "Show less"
+    },
+    "closeWith": "Close with its sub-sessions",
+    "brief": {
+      "startedFrom": "Started by Claude from “{title}”",
+      "openParent": "Go to {title}",
+      "task": "Task",
+      "context": "Background",
+      "notes": "Shared notes",
+      "notesHint": "A folder this group of sessions shares, in the account’s sandbox, outside the repository",
+      "copyNotes": "Copy folder path",
+      "showMore": "Show more",
+      "showLess": "Show less"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+.box {
+  min-width: 0;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: var(--radius-item);
+  outline: none;
+  overscroll-behavior: contain;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.box[data-look="inset"] {
+  padding: 7px 10px;
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.box:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+/* Inside a frame that clips: the ring is drawn on the inside. */
+.box[data-look="bare"] {
+  border-radius: 0;
+}
+
+.box[data-look="bare"]:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--cc-focus);
+}
+
+.box::-webkit-scrollbar {
+  width: var(--cc-scrollbar);
+  height: var(--cc-scrollbar);
+}
+
+.box::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+.box::-webkit-scrollbar-corner {
+  background: transparent;
+}

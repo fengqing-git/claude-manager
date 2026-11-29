@@ -1,0 +1,108 @@
+.slot {
+  flex: none;
+  width: 0;
+  height: 100%;
+  visibility: hidden;
+  transition:
+    width var(--duration-panel) var(--ease),
+    visibility 0s linear 260ms;
+}
+
+.slot[data-open] {
+  width: var(--panel-width);
+  visibility: visible;
+  transition:
+    width var(--duration-panel) var(--ease),
+    visibility 0s;
+}
+
+/* No room beside the chat: it lies over it instead, and pushes nothing. */
+.slot[data-narrow],
+.slot[data-narrow][data-open] {
+  width: 0;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.36));
+  cursor: default;
+  animation: var(--motion-fade-in);
+}
+
+.panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--panel-width);
+  max-width: 100%;
+  border-left: 1px solid var(--cc-border-subtle);
+  background: var(--cc-bg-side);
+  opacity: 0;
+  transform: translateX(100%);
+  transition:
+    opacity var(--duration-short) var(--ease-out),
+    transform var(--duration-panel) var(--ease),
+    width var(--duration-panel) var(--ease),
+    background-color var(--duration-panel) var(--ease);
+}
+
+/* Over the conversation rather than beside it, it covers what it lies on. */
+.slot[data-wide] .panel,
+.slot[data-narrow] .panel {
+  background: var(--cc-bg-over);
+  -webkit-backdrop-filter: var(--cc-blur-over);
+  backdrop-filter: var(--cc-blur-over);
+}
+
+.slot[data-open] .panel {
+  opacity: 1;
+  transform: none;
+}
+
+.slot[data-wide] .panel {
+  width: 100%;
+  border-left-color: transparent;
+}
+
+.slot[data-narrow][data-open]:not([data-wide]) .panel {
+  border-left-color: var(--cc-border);
+  box-shadow: var(--cc-shadow-dialog);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot,
+  .slot[data-open],
+  .panel,
+  .scrim {
+    transition: none;
+    animation: none;
+  }
+}
+
+/*
+ * Over a wallpaper: lying over part of the conversation it is a sheet, frosted and dimming what
+ * it covers as sheets do; taking the whole chat area it is clear, the card itself, while the
+ * conversation under it steps out of sight (ChatView), so no glass lies doubled on another.
+ */
+:root[data-wallpaper] .scrim {
+  background: var(--color-scrim);
+}
+
+:root[data-wallpaper] .slot[data-wide] .panel {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-wallpaper] .slot[data-narrow]:not([data-wide]) .panel {
+  background: var(--color-sheet);
+  -webkit-backdrop-filter: var(--blur-sheet);
+  backdrop-filter: var(--blur-sheet);
+}

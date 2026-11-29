@@ -1,0 +1,44 @@
+/* Where and how the terminal's find bar stands, so the two read as one. */
+.bar {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  animation: var(--motion-drop-in);
+}
+
+.field {
+  width: 200px;
+  min-width: 0;
+}
+
+.count {
+  flex: none;
+  min-width: 72px;
+  padding: 0 6px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@container tab-card (width < 640px) {
+  .field {
+    width: 140px;
+  }
+
+  .count {
+    min-width: 56px;
+    padding: 0 4px;
+  }
+}

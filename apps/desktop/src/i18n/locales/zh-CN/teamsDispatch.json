@@ -1,0 +1,337 @@
+{
+  "teamsDispatch": {
+    "listJoin": "、",
+    "kind": {
+      "algorithm": "算法",
+      "performance": "性能",
+      "backend": "后端",
+      "systems": "系统",
+      "frontend": "前端",
+      "ui_design": "界面设计",
+      "architecture": "架构",
+      "planning": "规划",
+      "testing": "测试",
+      "acceptance": "验收",
+      "review": "审查",
+      "debugging": "调试",
+      "docs": "文档",
+      "devops": "运维",
+      "research": "调研",
+      "data": "数据",
+      "chores": "杂活",
+      "bulk": "批量重复",
+      "long_context": "长文档"
+    },
+    "kindHint": {
+      "algorithm": "数据结构、算法、数学",
+      "performance": "找出慢的地方并提速",
+      "backend": "服务、数据库、API",
+      "systems": "原生、框架、编解码",
+      "frontend": "网页与 App 的界面代码",
+      "ui_design": "布局、交互、视觉",
+      "architecture": "模块怎么分、数据怎么流",
+      "planning": "需求、范围、里程碑",
+      "testing": "写测试、跑测试",
+      "acceptance": "按验收条件确认做到了",
+      "review": "看改动有没有问题",
+      "debugging": "复现问题并找出原因",
+      "docs": "说明文档与注释",
+      "devops": "构建、打包、签名、发布",
+      "research": "查资料、比较方案",
+      "data": "整理、转换、分析数据",
+      "chores": "杂活、小修改",
+      "bulk": "大量重复的工作",
+      "long_context": "读很长的文档或代码"
+    },
+    "engine": {
+      "claude": "Claude",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "other": "其他程序"
+    },
+    "class": {
+      "claude_opus": "Claude Opus",
+      "claude_sonnet": "Claude Sonnet",
+      "claude_haiku": "Claude Haiku",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "general": "一般程序"
+    },
+    "cost": {
+      "low": "低",
+      "medium": "中",
+      "high": "高"
+    },
+    "costLong": {
+      "low": "成本低",
+      "medium": "成本中等",
+      "high": "成本高"
+    },
+    "size": {
+      "small": "小任务",
+      "medium": "中型任务",
+      "large": "大型任务"
+    },
+    "factor": {
+      "onlyChoice": "只有它能接",
+      "engine": "任务指定 {engine}",
+      "engineNamed": "任务指定",
+      "strength": "擅长",
+      "strengthOf": "擅长{kind}",
+      "record": "{count, plural, other {# 个任务}}一次通过 {percent}%",
+      "continuity": "接着做“{title}”",
+      "continuityAny": "延续前面的工作",
+      "headroom": "额度剩 {percent}%",
+      "headroomEstimate": "额度约剩 {percent}%",
+      "cost": {
+        "saving": "最省钱",
+        "balanced": "成本刚好",
+        "quality": "质量优先"
+      },
+      "platform": "能在 {platform} 上做",
+      "ownerOrder": "你排的第一位",
+      "lightLoad": "现在有空"
+    },
+    "reason": {
+      "sentence": "{head} · {worker} {reasons}",
+      "plain": "{head} · {worker}",
+      "waiting": "{head} · 等待安排",
+      "needsOwner": "{head} · 等你决定",
+      "join": "，",
+      "someWork": "这项工作"
+    },
+    "badge": {
+      "related": "相近角色",
+      "borrowed": "借调自{role}",
+      "lead": "监工自己做",
+      "needsOwner": "等你决定",
+      "owner": "你安排的",
+      "pinned": "只给 {name}"
+    },
+    "step": {
+      "named": "监工指定的角色",
+      "role": "负责这类工作的角色",
+      "related_role": "负责相近工作的角色",
+      "borrowed": "向{role}借调",
+      "lead": "监工自己做",
+      "needs_owner": "等你决定怎么补人",
+      "owner": "你安排的"
+    },
+    "wait": {
+      "roleEmpty": "角色里没有能接它的成员，{time} 改派",
+      "roleEmptySoon": "角色里没有能接它的成员，稍后改派",
+      "needsOwner": "等你处理建议卡",
+      "teamFull": "团队已达同时进行的上限",
+      "setAside": "你之前没有采用，任务继续等",
+      "busy": "等 {name} 空出名额",
+      "busyUntil": "等 {name} 空出名额，最晚 {time} 交给有空的成员",
+      "areaLocked": "等“{title}”合并：改到同样的文件夹",
+      "areaLockedMany": "{count, plural, other {等“{title}”等 # 个任务合并：改到同样的文件夹}}",
+      "areaLockedAny": "等另一个任务合并：改到同样的文件夹",
+      "areaLockedTasks": "{count, plural, other {等 # 个任务合并：改到同样的文件夹}}",
+      "openHolder": "打开任务“{title}”",
+      "budgetReached": "今天的工作时数已用完，{time} 起再开始",
+      "budgetReachedSoon": "今天的工作时数已用完，午夜后再开始",
+      "raiseBudget": "调整上限"
+    },
+    "quota": {
+      "recent": "最近 7 天碰到 {count} 次上限，估计剩 {percent}%",
+      "noLimits": "最近 7 天没碰过上限，估计剩 {percent}%",
+      "unread": "还没有额度读数，估计剩 {percent}%"
+    },
+    "seat": {
+      "tag": "{engine}，擅长{kinds}，{cost}",
+      "tagNone": "{engine}，没有特别擅长的工作，{cost}",
+      "custom": "你调整过",
+      "more": "+{count}"
+    },
+    "profile": {
+      "strengths": "擅长",
+      "strengthsOf": "{name} 擅长的工作",
+      "cost": "成本",
+      "costOf": "{name} 的成本",
+      "reset": "恢复默认",
+      "defaultFrom": "默认按 {class}",
+      "shared": "擅长与成本在每个团队都一样，挑人时会参考。",
+      "costHint": "低的先接小事，高的留给难事。"
+    },
+    "picker": {
+      "add": "添加",
+      "addLabel": "{what}：添加",
+      "empty": "还没有选",
+      "main": "主要",
+      "makeMain": "设为主要",
+      "makeFirst": "移到最前面",
+      "earlier": "往前移",
+      "later": "往后移",
+      "remove": "移除",
+      "chip": "{kind}，第 {position} 个，共 {total} 个",
+      "chipMain": "{kind}，主要",
+      "moved": "{kind}移到第 {position} 个",
+      "removed": "已移除{kind}",
+      "added": "已添加{kind}",
+      "keys": "选好后可用 Option 或 Alt 加左右方向键调整顺序，Delete 移除。"
+    },
+    "lane": {
+      "kindsLabel": "负责的工作：{kinds}",
+      "noKinds": "没有指定负责的工作",
+      "custom": "你调整过负责的工作"
+    },
+    "editor": {
+      "kinds": "负责的工作",
+      "kindsHint": "第一个是主要的。监工派出的任务会先找负责这类工作的角色。",
+      "kindsNone": "没有负责的工作时，只有指名这个角色的任务会派过来。",
+      "kindsLabel": "这个角色负责的工作",
+      "reset": "恢复默认",
+      "lead": "监工不负责任何一类工作：它主持对话、拆解与派工。"
+    },
+    "plan": {
+      "doItYourself": "监工自己做",
+      "doItYourselfSub": "小事、低风险，监工直接处理",
+      "refused": "没有派出",
+      "refusedChip": "没有派出",
+      "selfAfter": "等 {roles} 完成后监工自己做",
+      "selfAfterTasks": "{count, plural, other {等 # 个任务完成后监工自己做}}",
+      "refusedSelfFirst": "有一项要监工先自己做完，其他任务才能派出；监工会调整后再派。",
+      "refusedNoKind": "有任务没写种类，也没指定角色；监工会补上后再派。",
+      "refusedGeneric": "这批任务没有被接受，监工会调整后再派。",
+      "milestoneOther": "其他",
+      "milestoneDone": "完成 {done}／{total}"
+    },
+    "place": {
+      "button": "安排",
+      "label": "安排“{title}”",
+      "give": "交给",
+      "move": "改派到",
+      "pinTitle": "固定",
+      "pin": "只让 {name} 做",
+      "unpin": "取消固定",
+      "auto": "交回自动安排",
+      "noMembers": "没有成员",
+      "current": "现在在这里",
+      "given": "已交给 {name}",
+      "moved": "已改派到{role}",
+      "pinned": "已固定给 {name}",
+      "released": "已交回自动安排"
+    },
+    "card": {
+      "title": "没有人能接“{kind}”的工作",
+      "titleRole": "“{role}”没有人能接这些任务",
+      "titleAny": "这些任务没有人能接",
+      "addMember": "把 {worker} 加进“{role}”，这些任务就能开始。",
+      "addRole": "团队少了“{role}”这个角色，加回来就能接这些任务。",
+      "addRoleWith": "团队少了“{role}”这个角色。加回来并让 {worker} 加入，这些任务就能开始。",
+      "addKind": "让“{role}”也负责{kind}，由它的成员来做。",
+      "allowBorrowing": "团队现在不允许借调。允许之后，其他角色里有空、擅长这件事的成员就能接。",
+      "openLineup": "这台电脑上没有擅长{kind}的账号或 agent，到阵容找人加入。",
+      "openLineupRole": "到阵容替“{role}”找人加入。",
+      "openLineupAny": "到阵容找人加入。",
+      "button": {
+        "addMember": "加入",
+        "addRole": "加回角色",
+        "addKind": "让这个角色也负责",
+        "allowBorrowing": "允许借调",
+        "openLineup": "去阵容"
+      },
+      "later": "先不要",
+      "waiting": "{count, plural, other {# 个任务在等}}",
+      "more": "还有 {count} 个",
+      "applied": "已采用：{what}",
+      "appliedLineup": "已到阵容处理",
+      "dismissed": "先不要：{what}，任务继续等",
+      "obsolete": "这张建议已不需要",
+      "at": "{line} · {time}",
+      "seeInChat": "在对话里看",
+      "done": "已采用建议",
+      "kept": "先不要，任务继续等",
+      "what": {
+        "addMember": "把 {worker} 加进“{role}”",
+        "addRole": "加回“{role}”",
+        "addRoleWith": "加回“{role}”并让 {worker} 加入",
+        "addKind": "让“{role}”也负责{kind}",
+        "allowBorrowing": "允许借调",
+        "openLineup": "到阵容找人"
+      }
+    },
+    "activity": {
+      "suggested": "问你：{what}",
+      "reroutedFrom": "从{from}改派到{role}",
+      "unpinned": "{name} 已不在这个角色，取消固定",
+      "line": "{text} · {time}",
+      "placed": "已排入{role}"
+    },
+    "detail": {
+      "title": "安排",
+      "fromRole": "原本指名“{role}”，那里没有能接的成员",
+      "pinned": "已固定：只有 {name} 能做",
+      "unpinned": "没有固定：按顺序与额度换人",
+      "legacy": "这个任务在自动调度之前就派出了，按角色里的顺序挑人。",
+      "estimate": "{count, plural, other {预计 # 分钟}}",
+      "engine": "限 {engine}",
+      "wasIn": "原本在“{role}”，那里没有能接的成员"
+    },
+    "board": {
+      "parked": "待安排",
+      "parkedHint": "这些任务在等的角色还没建立",
+      "parkedLabel": "待安排的任务"
+    },
+    "policy": {
+      "title": "调度",
+      "costLabel": "挑成员时",
+      "cost": {
+        "saving": "省钱优先",
+        "balanced": "兼顾成本与质量",
+        "quality": "质量优先"
+      },
+      "costSaving": "挑成员时<pick></pick>，能用便宜的 AI 就不用贵的。",
+      "costBalanced": "挑成员时<pick></pick>，小事交给便宜的 AI，大事交给最强的。",
+      "costQuality": "挑成员时<pick></pick>，每件事都尽量交给最强的 AI。",
+      "borrowLabel": "没有合适的角色时",
+      "borrowOn": "允许",
+      "borrowOff": "不要",
+      "borrowAllowed": "没有合适的角色时，<pick></pick>向其他角色借调有空、擅长这件事的成员。",
+      "borrowRefused": "没有合适的角色时，<pick></pick>向其他角色借调成员，直接问你怎么补人。",
+      "reviewLabel": "交叉审查",
+      "review": {
+        "risky_or_large": "中高风险或大型的",
+        "all": "每一个",
+        "off": "关闭"
+      },
+      "reviewOn": "<pick></pick>任务，先请另一种 AI 交叉审查，再交给监工。",
+      "reviewOff": "交叉审查<pick></pick>，任务直接交给监工。",
+      "later": "下一版起生效",
+      "leadLabel": "监工自己做小事",
+      "leadOn": "可以",
+      "leadOff": "不要",
+      "leadMinutesLabel": "监工自己做的时间上限",
+      "minutes": "{count, plural, other {# 分钟}}",
+      "leadAllowed": "监工<pick></pick>自己做 <minutes></minutes> 内、低风险的小事，不必派出去。",
+      "leadRefused": "监工<pick></pick>自己做事，每件工作都派给成员。",
+      "runningLabel": "团队同时进行的任务",
+      "unlimited": "不限",
+      "count": "{count, plural, other {# 个}}",
+      "runningFree": "团队同时进行的任务数<pick></pick>，只看每位成员自己的上限。",
+      "runningCapped": "团队同时最多进行 <pick></pick> 任务，其余排队等候。",
+      "nobody": "绝不派给没有成员的角色；角色没人时，排着的任务 10 分钟后改派。",
+      "older": "后台服务还没更新，这里显示的是默认值，改动要等更新后才能保存。"
+    },
+    "deletedRole": "已删除的角色",
+    "refused": {
+      "engineMismatch": {
+        "title": "这位成员用的 AI 和任务指定的不同",
+        "hint": "这个任务指定了另一种 AI，请交给用那种 AI 的成员。"
+      },
+      "decided": {
+        "title": "这张建议已经处理过了",
+        "hint": "界面会更新为当前的状态，不需要再处理。"
+      },
+      "memberGone": {
+        "title": "这位成员已经不在这台电脑上",
+        "hint": "这个账号或 agent 已被移除，到阵容找其他人加入。"
+      },
+      "memberGoneNamed": "{name} 已经不在这台电脑上"
+    }
+  }
+}

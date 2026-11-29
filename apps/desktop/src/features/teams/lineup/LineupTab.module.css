@@ -1,0 +1,169 @@
+/* 陣容: the head, the column heads, the lanes scrolling, the dock along the foot. */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 18px 24px 0;
+}
+
+.page[data-dragging] {
+  cursor: grabbing;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  padding: 0 4px 4px;
+}
+
+.titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 280px;
+}
+
+.title {
+  margin: 0;
+  color: var(--teams-text);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+}
+
+.intro {
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.side {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.usage {
+  display: block;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--teams-text-4);
+}
+
+.addRole {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: light-dark(#ffffff, var(--teams-card));
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+
+:global(:root[data-wallpaper]) .addRole {
+  background: var(--teams-card);
+}
+
+.addRole svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.7;
+}
+
+.addRole[data-hovered] {
+  background: light-dark(#f6f6f8, var(--teams-card-2));
+}
+
+.addRole[data-pressed] {
+  background: var(--teams-well);
+}
+
+.addRole[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.columns {
+  display: grid;
+  flex: none;
+  grid-template-columns: 224px minmax(0, 1fr) 232px;
+  padding: 0 4px;
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.columns > :nth-child(1) {
+  padding-left: 16px;
+}
+
+.columns > :nth-child(2) {
+  padding-left: 14px;
+}
+
+.columns > :nth-child(3) {
+  padding-left: 16px;
+}
+
+.lanes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 2px 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.page > :last-child {
+  margin: 0 0 16px;
+}
+
+@container teams-page (max-width: 980px) {
+  .columns {
+    display: none;
+  }
+}

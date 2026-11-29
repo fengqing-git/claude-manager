@@ -1,0 +1,163 @@
+.when {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0 0 8px;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.partial {
+  color: var(--cc-text-muted);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 46px;
+  padding: 8px 8px 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border-input);
+  border-radius: var(--radius-list);
+  background: var(--cc-bg-input);
+  box-shadow: var(--cc-shadow-input);
+  outline: none;
+  animation: barIn var(--duration-panel) var(--ease);
+}
+
+@keyframes barIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.info {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: grid;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--cc-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: flex;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Beside the time, it takes the line's quiet color rather than its own. */
+.origin {
+  color: inherit;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.failed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.failed p {
+  margin: 0;
+}
+
+.loading {
+  flex: 1;
+  min-height: 0;
+  padding: 24px 16px;
+  overflow: hidden;
+}
+
+.loadingColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--cc-column);
+  margin: 0 auto;
+  padding-right: var(--cc-scrollbar);
+  box-sizing: border-box;
+  opacity: 0;
+  animation: loadingIn var(--duration-panel) var(--ease-out) 140ms forwards;
+}
+
+@keyframes loadingIn {
+  to {
+    opacity: 1;
+  }
+}
+
+.bubble {
+  align-self: flex-end;
+  width: 44%;
+  height: 36px;
+  margin: 10px 0 6px;
+  border-radius: var(--radius-list);
+  background: var(--cc-bubble-quiet);
+}
+
+.line {
+  height: 10px;
+  margin-left: 6px;
+  border-radius: var(--radius-chip);
+  background: linear-gradient(
+    90deg,
+    var(--cc-bg-inset) 0%,
+    var(--cc-bg-hover) 50%,
+    var(--cc-bg-inset) 100%
+  );
+  background-size: 200% 100%;
+  animation: lineSweep 1600ms linear infinite;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes lineSweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .line,
+  .loadingColumn {
+    animation: none;
+  }
+
+  .loadingColumn {
+    opacity: 1;
+  }
+}

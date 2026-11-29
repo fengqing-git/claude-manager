@@ -1,0 +1,403 @@
+//! `conversations.index`, `conversations.arrangeProjects` and `conversations.link`: an account's
+//! whole conversation list (`docs/conversation-sync.md` 〈對話列表〉). While Linux has the
+//! conversation view mounted, or is stopped with conversation sync on, it is read on this
+//! computer, from the folders the view is made of, so it is there while Linux is stopped too;
+//! while Linux runs without the view, or is stopped with sync off, it comes from Linux, or the
+//! last list Linux gave. Transcripts are only read. The person's order of project folders and
+//! the links between sub-sessions and their parents are kept in the store.
+
+mod assemble;
+mod changes;
+mod found;
+mod guest;
+mod host;
+mod open;
+mod origins;
+mod read_on;
+mod requests;
+mod watch;
+
+pub(crate) use watch::follow;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use cm_model::{Instance, InstanceId};
+use cm_proto::{
+    ApiError, ArrangeProjects, ConversationIndex, ConversationIndexChanged,
+    ConversationIndexSource, Event, InstanceState, InstanceTarget, LinkConversation,
+};
+use jiff::Timestamp;
+
+use self::assemble::{Parts, assemble};
+use self::changes::FolderChanges;
+use self::found::Found;
+use self::guest::GuestState;
+use self::host::{HostLayout, HostMemo};
+use self::open::OpenState;
+use self::origins::OriginMemo;
+use self::read_on::{ReadOn, read_on};
+use crate::daemon::Daemon;
+use crate::errors::{Chain, internal};
+use crate::resolve;
+use crate::runtime::Account;
+
+/// Time one build may spend reading transcripts; past it the list says it is partial, and the
+/// next build goes on from there.
+const READ_BUDGET: Duration = Duration::from_secs(10);
+/// How often an account's Linux is asked what it has open and, while its list is read there,
+/// what it keeps.
+const GUEST_EVERY: Duration = Duration::from_secs(10);
+/// How long a list waits for Linux's listing before answering with the last one.
+const LISTING_WAIT: Duration = Duration::from_secs(3);
+/// Longest one listing in Linux may take.
+const LISTING_LIMIT: Duration = Duration::from_secs(20);
+
+/// Every account's list state; an account's is made when it is first asked for.
+#[derive(Default)]
+pub(crate) struct Indexes {
+    accounts: Mutex<HashMap<InstanceId, Arc<AccountIndex>>>,
+    origins: Arc<Mutex<OriginMemo>>,
+    /// The folders lists are read from on this computer, watched while they are.
+    folders: Arc<FolderChanges>,
+}
+
+#[derive(Default)]
+struct AccountIndex {
+    /// What earlier builds read of this computer's transcripts; held while one builds, so
+    /// builds of one account take turns and each goes on from the last.
+    host: Arc<tokio::sync::Mutex<HostMemo>>,
+    guest: Arc<GuestState>,
+    /// Held while Linux lists its conversations, so it does once at a time.
+    listing: Arc<tokio::sync::Mutex<()>>,
+    open: Arc<OpenState>,
+    watch: Mutex<watch::Watched>,
+}
+
+impl AccountIndex {
+    fn watch(&self) -> MutexGuard<'_, watch::Watched> {
+        self.watch.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Indexes {
+    fn lock(&self) -> MutexGuard<'_, HashMap<InstanceId, Arc<AccountIndex>>> {
+        self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn account(&self, id: InstanceId) -> Arc<AccountIndex> {
+        Arc::clone(self.lock().entry(id).or_default())
+    }
+
+    /// Forgets accounts that are not in `ids`.
+    fn keep_only(&self, ids: &[InstanceId]) {
+        self.lock().retain(|id, _| ids.contains(id));
+    }
+
+    /// Accounts whose list a client asked for lately.
+    fn watched(&self, now: Instant) -> Vec<InstanceId> {
+        self.lock()
+            .iter()
+            .filter(|(_, account)| account.watch().is_watched(now))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Which account started each library conversation, as the origin logs of `logs` (every
+    /// account, in the order they are kept) say; a log is read again only once it changed.
+    /// Blocking.
+    pub(crate) fn started(&self, logs: &[(InstanceId, PathBuf)]) -> HashMap<String, InstanceId> {
+        self.origins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .started(logs)
+    }
+}
+
+/// `conversations.index`.
+pub(crate) async fn index(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<ConversationIndex, ApiError> {
+    let instance = resolve::instance(daemon, &params.instance).await?;
+    let state = daemon.conversation_index.account(instance.id);
+    let index = build(daemon, &instance, &state).await?;
+    state.watch().requested(&index, Instant::now());
+    Ok(index)
+}
+
+/// `conversations.arrangeProjects`.
+pub(crate) async fn arrange_projects(
+    daemon: &Daemon,
+    params: ArrangeProjects,
+) -> Result<(), ApiError> {
+    let projects = requests::checked_projects(params.projects)?;
+    let instance = resolve::instance(daemon, &params.instance).await?;
+    let id = instance.id;
+    let count = projects.len();
+    let is_changed = daemon
+        .store
+        .call(move |store| store.set_conversation_project_order(id, &projects))
+        .await?;
+    if is_changed {
+        tracing::info!(instance = %id, projects = count, "arranged the conversation list");
+        changed(daemon, id);
+    }
+    Ok(())
+}
+
+/// `conversations.link`.
+pub(crate) async fn link(daemon: &Daemon, params: LinkConversation) -> Result<(), ApiError> {
+    let link = requests::checked_link(params.session, params.parent, params.title)?;
+    let instance = resolve::instance(daemon, &params.instance).await?;
+    let id = instance.id;
+    let is_linked = link.parent.is_some();
+    let is_changed = daemon
+        .store
+        .call(move |store| match &link.parent {
+            Some(parent) => store.link_conversation(
+                id,
+                &link.session,
+                parent,
+                link.title.as_deref(),
+                Timestamp::now(),
+            ),
+            None => store.unlink_conversation(id, &link.session),
+        })
+        .await?;
+    if is_changed {
+        tracing::info!(instance = %id, is_linked, "linked a sub-session to its conversation");
+        changed(daemon, id);
+    }
+    Ok(())
+}
+
+/// Forgets a conversation that was deleted: its links, and its place in the last list Linux
+/// gave, so neither that list nor a listing begun before the delete brings it back. Whether
+/// the list changed.
+pub(crate) async fn forget(
+    daemon: &Daemon,
+    id: InstanceId,
+    session: &str,
+) -> Result<bool, ApiError> {
+    let guest = Arc::clone(&daemon.conversation_index.account(id).guest);
+    let folder = daemon.paths.instance_dir(id);
+    let gone = session.to_owned();
+    let unlisted = tokio::task::spawn_blocking(move || {
+        let is_listed = guest.forget(&gone, &folder);
+        if let Err(error) = guest.keep(&folder) {
+            tracing::warn!(error = %Chain(&error), "could not keep the conversation list Linux gave");
+        }
+        is_listed
+    })
+    .await
+    .map_err(|error| internal("forgetting a deleted conversation stopped", &error))?;
+    let session = session.to_owned();
+    let unlinked = daemon
+        .store
+        .call(move |store| store.forget_conversation_links(id, &session))
+        .await?;
+    Ok(unlisted || unlinked)
+}
+
+/// Tells every window the account's list changed.
+pub(crate) fn changed(daemon: &Daemon, id: InstanceId) {
+    // What a client fetches now is what the watcher compares with next.
+    daemon.conversation_index.account(id).watch().forget_told();
+    daemon
+        .events
+        .publish(Event::ConversationIndexChanged(ConversationIndexChanged {
+            instance: id,
+        }));
+}
+
+/// What was read for a list, before it is put together.
+struct Read {
+    source: ConversationIndexSource,
+    found: Vec<Found>,
+    /// Which account started each library conversation that one did.
+    started: HashMap<String, InstanceId>,
+    is_partial: bool,
+    read_at: Timestamp,
+}
+
+async fn build(
+    daemon: &Daemon,
+    instance: &Instance,
+    state: &Arc<AccountIndex>,
+) -> Result<ConversationIndex, ApiError> {
+    let id = instance.id;
+    let is_sync_wanted =
+        daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
+    let account = running_account(daemon, id);
+    let mount = account.as_ref().and_then(Account::conversation_mount);
+    let side = read_on(is_sync_wanted, mount.as_ref());
+    let rules = crate::sharing::conversation_rules(daemon, instance).await?;
+    let (links, order) = daemon
+        .store
+        .call(move |store| {
+            Ok((
+                store.conversation_links(id)?,
+                store.conversation_project_order(id)?,
+            ))
+        })
+        .await?;
+    let folder = daemon.paths.instance_dir(id);
+    let read = async {
+        if side == ReadOn::Host {
+            let layout = HostLayout {
+                library: daemon.mcp.home().join(".claude").join("projects"),
+                private: folder.join("conversations"),
+                rules: rules.clone(),
+            };
+            let logs = daemon
+                .instances
+                .all_with_ids()
+                .into_iter()
+                .map(|(other, _)| {
+                    let log = daemon.paths.instance_dir(other);
+                    (other, log.join("conversation-origins.jsonl"))
+                })
+                .collect();
+            read_host(
+                state,
+                layout,
+                logs,
+                Arc::clone(&daemon.conversation_index.origins),
+                Arc::clone(&daemon.conversation_index.folders),
+            )
+            .await
+        } else {
+            read_guest(state, account.clone(), folder.clone()).await
+        }
+    };
+    let (open, read) = tokio::join!(state.open.sessions(account.clone(), GUEST_EVERY), read);
+    let mut read = read?;
+    // A team's conversations never show in an account's list (`docs/role-teams.md`).
+    let hidden = daemon.chat.hidden.all();
+    read.found.retain(|found| !hidden.contains(&found.session));
+    Ok(assemble(Parts {
+        instance: id,
+        source: read.source,
+        found: read.found,
+        rules: &rules,
+        links: &links,
+        order: &order,
+        open: &open,
+        started: &read.started,
+        is_partial: read.is_partial,
+        read_at: read.read_at,
+    }))
+}
+
+/// The account's runtime while its Linux runs.
+fn running_account(daemon: &Daemon, id: InstanceId) -> Option<Account> {
+    let handle = daemon.instances.get(id)?;
+    let is_running = handle.with_status(|status| matches!(status.state, InstanceState::Running));
+    if is_running {
+        handle.account().cloned()
+    } else {
+        None
+    }
+}
+
+/// This computer's copies, read again only when something in their folders changed. The work
+/// goes on to its end even if nobody waits any more, so what it read is kept for the next
+/// build.
+async fn read_host(
+    state: &Arc<AccountIndex>,
+    layout: HostLayout,
+    logs: Vec<(InstanceId, PathBuf)>,
+    origins: Arc<Mutex<OriginMemo>>,
+    folders: Arc<FolderChanges>,
+) -> Result<Read, ApiError> {
+    let mut memo = Arc::clone(&state.host).lock_owned().await;
+    let read_at = Timestamp::now();
+    let (scan, started) = tokio::task::spawn_blocking(move || {
+        let now = Instant::now();
+        let scan = host::scan_if_changed(&layout, &mut memo, &folders, now + READ_BUDGET, now);
+        let started = origins
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .started(&logs);
+        (scan, started)
+    })
+    .await
+    .map_err(|error| internal("reading the conversations stopped", &error))?;
+    Ok(Read {
+        source: ConversationIndexSource::Live,
+        found: scan.found,
+        started,
+        is_partial: scan.is_partial,
+        read_at,
+    })
+}
+
+/// What Linux keeps on its own disk, asked at most every [`GUEST_EVERY`] while it runs; else
+/// the last list.
+async fn read_guest(
+    state: &Arc<AccountIndex>,
+    account: Option<Account>,
+    folder: PathBuf,
+) -> Result<Read, ApiError> {
+    let is_running = account.is_some();
+    if let Some(account) = account
+        && !state.guest.was_tried_within(GUEST_EVERY)
+        && let Ok(listing) = Arc::clone(&state.listing).try_lock_owned()
+    {
+        let guest = Arc::clone(&state.guest);
+        let folder = folder.clone();
+        let ask = tokio::spawn(async move {
+            let _listing = listing;
+            let known = guest.start();
+            let answer =
+                tokio::time::timeout(LISTING_LIMIT, account.list_conversations(&known)).await;
+            let listing = match answer {
+                Ok(Ok(listing)) => Some(listing),
+                Ok(Err(error)) => {
+                    tracing::warn!(code = %error.code, "Linux could not list its conversations");
+                    None
+                }
+                Err(_) => {
+                    tracing::warn!("Linux took too long to list its conversations");
+                    None
+                }
+            };
+            let kept = tokio::task::spawn_blocking(move || {
+                guest.answered(listing, Timestamp::now(), &folder);
+                guest.keep(&folder)
+            })
+            .await;
+            if let Ok(Err(error)) = kept {
+                tracing::warn!(error = %Chain(&error), "could not keep the conversation list Linux gave");
+            }
+        });
+        let _ = tokio::time::timeout(LISTING_WAIT, ask).await;
+    }
+    let guest = Arc::clone(&state.guest);
+    let answer = tokio::task::spawn_blocking(move || guest.answer(&folder, is_running))
+        .await
+        .map_err(|error| internal("reading the saved conversation list stopped", &error))?;
+    Ok(match answer {
+        Some((saved, is_live)) => Read {
+            source: if is_live {
+                ConversationIndexSource::Live
+            } else {
+                ConversationIndexSource::Saved
+            },
+            found: saved.conversations,
+            started: HashMap::new(),
+            is_partial: saved.is_partial,
+            read_at: saved.read_at,
+        },
+        None => Read {
+            source: ConversationIndexSource::Unknown,
+            found: Vec::new(),
+            started: HashMap::new(),
+            is_partial: false,
+            read_at: Timestamp::now(),
+        },
+    })
+}

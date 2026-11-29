@@ -1,0 +1,23 @@
+.block {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.block > :first-child {
+  justify-self: stretch;
+}
+
+.text {
+  margin: 0;
+  font: inherit;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Its chevron under the box's first letter. */
+.block > button {
+  margin-left: 4px;
+}

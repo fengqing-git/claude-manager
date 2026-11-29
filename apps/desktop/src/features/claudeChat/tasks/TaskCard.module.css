@@ -1,0 +1,348 @@
+.task {
+  /* Named so its head can drop what it has no room for. */
+  container: task-card / inline-size;
+  min-width: 0;
+  border-radius: var(--radius-field);
+  background: var(--cc-task-row);
+  animation: var(--motion-row-in);
+  transition: background-color var(--duration-short) var(--ease-out);
+}
+
+.task:not([data-open]):hover {
+  background: var(--cc-task-row-hover);
+}
+
+/* Asked for from the conversation: a soft ring that says "this one". */
+.task[data-flash] {
+  animation: taskFlash 1400ms var(--cc-ease);
+}
+
+@keyframes taskFlash {
+  0%,
+  45% {
+    box-shadow:
+      0 0 0 1px var(--cc-focus),
+      0 0 0 4px var(--cc-focus-halo);
+  }
+}
+
+/* The line, and beside it what acts on the task without opening it. */
+.bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Its share of a bar, or the whole row where it stands alone (a team task's row). */
+.head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px 0 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.head:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.bar[data-stoppable] .head {
+  padding-right: 6px;
+}
+
+.stop {
+  flex: none;
+  display: inline-flex;
+  margin-right: 9px;
+}
+
+.caret {
+  flex: none;
+  color: var(--cc-text-faint);
+  fill: currentColor;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.caret[data-open] {
+  transform: rotate(90deg);
+}
+
+/* The title, and under it what a running subagent does now. */
+.titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.latest {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Started by the subagent above it: drawn in under it, with a quiet elbow that says so. */
+.task[data-nested] {
+  position: relative;
+  margin-inline-start: calc(var(--task-depth, 1) * 16px);
+}
+
+.task[data-nested]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -10px;
+  top: -4px;
+  width: 6px;
+  height: 25px;
+  border-inline-start: 1px solid var(--cc-border-subtle);
+  border-bottom: 1px solid var(--cc-border-subtle);
+  border-end-start-radius: 4px;
+  pointer-events: none;
+}
+
+/* A subagent's worktree: after the title where the row is wide, and always among its facts. */
+.branchLine {
+  display: none;
+  flex: 0 2 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 35%;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+}
+
+.branchLine > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container task-card (width >= 520px) {
+  .branchLine {
+    display: inline-flex;
+  }
+}
+
+/* Quieter than the title, and the first to give way when the row runs out of room. */
+.runLine {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  flex: none;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cc-danger);
+  font-size: 13px;
+}
+
+.stopped {
+  flex: none;
+  color: var(--cc-text-faint);
+  font-size: 13px;
+}
+
+/* A grid track animates to its content's height, which a plain height can't. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--duration-panel) var(--ease),
+    visibility 0s linear 220ms;
+}
+
+.task[data-open] .fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--duration-panel) var(--ease),
+    visibility 0s;
+}
+
+.foldInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.details {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 14px 14px 30px;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.about {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.facts {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.branchFact {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+/* Read out, never copied: the branch is already there in full. */
+.branchFact :global(.visually-hidden) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.runFact {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runFact dt {
+  flex: none;
+  color: var(--cc-text-muted);
+}
+
+.runFact dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.code {
+  max-height: 260px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--radius-item);
+  background: var(--cc-task-code);
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  margin: 0 -8px;
+}
+
+.ending {
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ending[data-failed] {
+  color: var(--cc-danger);
+}
+
+.answer {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task,
+  .task[data-flash] {
+    animation: none;
+    transition: none;
+  }
+
+  .caret,
+  .fold,
+  .task[data-open] .fold {
+    transition: none;
+  }
+
+  .task[data-flash] {
+    box-shadow: 0 0 0 1px var(--cc-focus);
+  }
+}

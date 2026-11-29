@@ -1,0 +1,88 @@
+/* A quiet panel under the error: what to do when retrying doesn't help. */
+.recovery {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  display: grid;
+  justify-items: start;
+  justify-self: stretch;
+  margin-top: 20px;
+  padding: 16px 18px 18px;
+  border-radius: var(--radius-list);
+  text-align: start;
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-card);
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.text,
+.note {
+  margin-top: 2px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.restart {
+  margin-top: 12px;
+}
+
+/* Empty until there is something to say, and then it takes room of its own. */
+.outcome {
+  justify-self: stretch;
+}
+
+.progress {
+  margin-top: 8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+.failure {
+  margin-top: 12px;
+  animation: var(--motion-drop-in);
+}
+
+.separator {
+  justify-self: stretch;
+  height: 0;
+  margin: 16px 0 14px;
+  border: 0;
+  border-top: 0.5px solid var(--color-separator);
+}
+
+.note {
+  margin-top: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  /* Two short sentences, each its own line where it fits; balanced where it doesn't. */
+  text-wrap: balance;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (prefers-contrast: more) {
+  .recovery {
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      var(--shadow-card);
+  }
+}

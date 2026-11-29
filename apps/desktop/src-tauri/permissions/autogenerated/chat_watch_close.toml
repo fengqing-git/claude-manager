@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-chat-watch-close"
+description = "Enables the chat_watch_close command without any pre-configured scope."
+commands.allow = ["chat_watch_close"]
+
+[[permission]]
+identifier = "deny-chat-watch-close"
+description = "Denies the chat_watch_close command without any pre-configured scope."
+commands.deny = ["chat_watch_close"]

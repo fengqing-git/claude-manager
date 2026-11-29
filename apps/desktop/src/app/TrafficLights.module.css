@@ -1,0 +1,33 @@
+/*
+ * The size and spacing macOS 26 uses: 14px buttons, 23px apart, from x = 20 to 80, centered
+ * 28px from the window's top (`trafficLightPosition`).
+ */
+.lights {
+  display: flex;
+  gap: 9px;
+  padding: 21px 0 0 20px;
+}
+
+/* Where the system puts the real buttons, sidebar or not. */
+.lights[data-floating] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-banner);
+}
+
+.lights span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}
+
+.lights span:nth-child(2) {
+  background: #febc2e;
+}
+
+.lights span:nth-child(3) {
+  background: #28c840;
+}

@@ -1,0 +1,97 @@
+/* A quiet icon-and-count capsule at the tab bar's end. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-small);
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  background: var(--color-control);
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.button svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.button[data-hovered],
+.button[data-pressed] {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}
+
+.button[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.count {
+  min-width: 1ch;
+  text-align: center;
+}
+
+.popover {
+  width: 320px;
+  padding: 6px;
+}
+
+.title {
+  padding: 8px 10px 6px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.list {
+  display: grid;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.session {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-field);
+}
+
+.icon {
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--color-text-tertiary);
+}
+
+.icon svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.meta {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}

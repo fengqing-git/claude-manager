@@ -1,0 +1,22 @@
+{
+  "teamNotify": {
+    "card": {
+      "title": "{count, plural, other {協作更新}}",
+      "kind": {
+        "finished": "交回結果",
+        "failed": "失敗",
+        "paused": "已暫停",
+        "cancelled": "已取消",
+        "message": "傳來訊息",
+        "user_message": "你傳的訊息",
+        "integration": "整合分支"
+      },
+      "userMessage": "你對 {helper} 說",
+      "openTask": "查看任務",
+      "openTaskNamed": "查看任務「{title}」",
+      "untitled": "未命名的任務",
+      "show": "顯示全部",
+      "hide": "收合"
+    }
+  }
+}

@@ -1,0 +1,374 @@
+/*
+ * The account's conversation sidebar: the card's left column, a shade quieter than the
+ * conversation beside it. Its header shares the card's 44px bar line; under it the search, and
+ * the projects and their conversations scroll.
+ */
+.panel {
+  position: relative;
+  display: flex;
+  grid-row: 1 / -1;
+  grid-column: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--color-separator);
+  background: var(--color-surface-muted-glass);
+  animation: var(--motion-fade-in);
+  container: sidebar / inline-size;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.panel[data-overlay] .header {
+  gap: 6px;
+  padding-left: 10px;
+}
+
+.heading {
+  flex: 1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-text-tertiary);
+}
+
+/* --- Search ----------------------------------------------------------------------------- */
+
+/* The search and, beside it, what the list leaves out. */
+.searchRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin: 10px 8px 4px 10px;
+}
+
+.filter,
+.filterOn {
+  flex: none;
+}
+
+/* Showing what is usually left out: the button says so in the accent. */
+.searchRow .filterOn[data-variant] {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.searchRow .filterOn[data-variant][data-hovered] {
+  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  border-radius: var(--radius-field, 7px);
+  background: var(--color-control);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.search:hover {
+  background: var(--color-control-hover);
+}
+
+.search:focus-within {
+  background: var(--color-field);
+  box-shadow:
+    0 0 0 1px var(--color-focus),
+    0 0 0 4px color-mix(in srgb, var(--color-focus) 28%, transparent);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 8px;
+  width: 13px;
+  height: 13px;
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 26px 0 27px;
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--color-text);
+  background: transparent;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+/* The field's own clear button would sit under ours. */
+.searchInput::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.searchClear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--color-text-secondary);
+  background: var(--color-control-hover);
+  outline: none;
+}
+
+.searchClear svg {
+  width: 11px;
+  height: 11px;
+}
+
+.searchClear[data-hovered] {
+  color: var(--color-text);
+}
+
+.searchClear[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+
+/* --- The list --------------------------------------------------------------------------- */
+
+.scroller {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 0 16px;
+  outline: none;
+}
+
+.list[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.section + .section {
+  margin-top: 10px;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-text-tertiary);
+  user-select: none;
+}
+
+.sectionHeading svg {
+  width: 11px;
+  height: 11px;
+}
+
+.pinGlyph {
+  transform: rotate(45deg);
+}
+
+/* A quiet line about the list itself: how fresh it is, or that more exist than are listed. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 2px 12px 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-item);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.note svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  color: var(--color-text-tertiary);
+}
+
+.empty {
+  margin: 16px 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.emptyHidden {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.emptyHidden p {
+  margin: 0;
+}
+
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 18px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* While the list is read the first time: a few quiet bars where rows will be. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 18px;
+}
+
+.skeleton span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--color-control);
+  animation: cm-sidebar-pulse 1.4s var(--ease) infinite alternate;
+  animation-play-state: var(--endless-play);
+}
+
+.skeleton span:nth-child(3n + 1) {
+  width: 46%;
+  margin-top: 6px;
+  background: var(--color-control-hover);
+}
+
+@keyframes cm-sidebar-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* --- Dragging a project ----------------------------------------------------------------- */
+
+/* The row lifted off the list, under the pointer. */
+.ghost {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  box-shadow:
+    var(--shadow-popover),
+    0 0 0 1px var(--color-border);
+  opacity: 0.97;
+  animation: none;
+  transform-origin: 30% 50%;
+  transition: none;
+}
+
+/* Where it lands: a line between projects, with a dot at its start. */
+.dropLine {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  left: 14px;
+  height: 2px;
+  border-radius: 1px;
+  z-index: 999;
+  background: var(--color-accent);
+  pointer-events: none;
+  transition: transform 90ms var(--ease-out);
+}
+
+.dropLine::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  box-sizing: border-box;
+}
+
+/* --- Edges and overlay ------------------------------------------------------------------ */
+
+.edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  transform: translateX(50%);
+}
+
+.panel[data-overlay] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 4;
+  width: min(300px, calc(100% - 56px));
+  border-right: 0;
+  background: var(--color-surface-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+  backdrop-filter: var(--blur-overlay);
+  box-shadow: var(--shadow-popover);
+  animation: cm-panel-in var(--duration-panel) var(--ease-out) backwards;
+}
+
+@keyframes cm-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-16px * var(--motion-scale)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton span,
+  .dropLine {
+    animation: none;
+    transition: none;
+  }
+}

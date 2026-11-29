@@ -1,0 +1,242 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: flex-end;
+  background: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.36));
+}
+
+.overlay[data-entering] {
+  animation: drawerShade var(--duration-short) var(--ease-out);
+}
+
+/* A sheet of paper slid in from the side; with less motion it only fades. */
+.drawer {
+  display: flex;
+  width: min(460px, 100%);
+  height: 100%;
+  outline: none;
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-dialog);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+}
+
+.overlay[data-entering] .drawer {
+  animation: drawerIn var(--duration-panel) var(--ease);
+}
+
+@keyframes drawerShade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes drawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(calc(24px * var(--motion-scale)));
+  }
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 14px 12px 18px;
+  border-bottom: 1px solid var(--cc-border-subtle);
+  color: var(--cc-icon);
+}
+
+.header > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.titles {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  line-height: 21px;
+}
+
+.subtitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 22px;
+  min-height: 0;
+  padding: 18px 18px 28px;
+  overflow-y: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  margin: 0;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+
+.markdown {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.files,
+.commits {
+  display: grid;
+  gap: 1px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-item);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+button.file:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+button.file:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--cc-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.added {
+  color: var(--cc-diff-add-fg);
+}
+
+.removed {
+  color: var(--cc-diff-del-fg);
+}
+
+.binary {
+  color: var(--cc-text-faint);
+}
+
+.commit {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 3px 8px;
+  color: var(--cc-text-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.sha {
+  flex: none;
+  color: var(--cc-text-faint);
+  font-family: var(--cc-mono);
+}
+
+.warning {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.warning > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.warning p {
+  margin: 0;
+}
+
+.lines {
+  margin: 6px 0 0;
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering],
+  .overlay[data-entering] .drawer {
+    animation: none;
+  }
+}

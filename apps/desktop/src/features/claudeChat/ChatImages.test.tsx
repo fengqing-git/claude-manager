@@ -1,0 +1,139 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { send } from './bridgeSession';
+import { ChatImages } from './ChatImages';
+import { receiveHistory } from './history/historyStore';
+import { imageUrl } from './kit/imageBlobs';
+
+vi.mock('./bridgeSession', () => ({ send: vi.fn() }));
+
+const TAB = 'tab';
+let nextUrl = 0;
+
+beforeEach(() => {
+  vi.mocked(send).mockClear();
+  URL.createObjectURL = vi.fn(() => `blob:test-${nextUrl++}`);
+  URL.revokeObjectURL = vi.fn();
+});
+
+function lastRequest() {
+  const call = vi.mocked(send).mock.calls.at(-1);
+  return call?.[1] as { type: string; requestId: string; id: string; ref: string; index: number };
+}
+
+describe('ChatImages', () => {
+  it('shows one image on its own and several as tiles', async () => {
+    const layout = async (count: number) => {
+      const urls = Array.from({ length: count }, (_, index) =>
+        imageUrl(new Blob([String(index)], { type: 'image/png' })),
+      );
+      const view = renderWithProviders(<ChatImages tabId={TAB} images={urls} />);
+      const [first] = await screen.findAllByRole('button', { name: '放大圖片' });
+      const value = first?.closest('[data-layout]')?.getAttribute('data-layout');
+      view.unmount();
+      return value;
+    };
+    expect(await layout(1)).toBe('single');
+    expect(await layout(3)).toBe('tiles');
+  });
+
+  it('opens an image large and closes it again', async () => {
+    const url = imageUrl(new Blob(['x'], { type: 'image/png' }));
+    renderWithProviders(<ChatImages tabId={TAB} images={[url]} />);
+    await userEvent.click(await screen.findByRole('button', { name: '放大圖片' }));
+    expect(await screen.findByRole('dialog', { name: '圖片檢視' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('moves between the images of a message', async () => {
+    const urls = [
+      imageUrl(new Blob(['a'], { type: 'image/png' })),
+      imageUrl(new Blob(['b'], { type: 'image/png' })),
+    ];
+    renderWithProviders(<ChatImages tabId={TAB} images={urls} />);
+    const [first] = await screen.findAllByRole('button', { name: '放大圖片' });
+    await userEvent.click(first as HTMLElement);
+    expect(await screen.findByText('1 / 2')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '上一張' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '下一張' }));
+    expect(await screen.findByText('2 / 2')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: '上一張' }), { key: 'ArrowLeft' });
+    expect(await screen.findByText('1 / 2')).toBeInTheDocument();
+  });
+
+  it('stays open for a click on the image and closes for one beside it', async () => {
+    const url = imageUrl(new Blob(['x'], { type: 'image/png' }));
+    renderWithProviders(<ChatImages tabId={TAB} images={[url]} />);
+    await userEvent.click(await screen.findByRole('button', { name: '放大圖片' }));
+    const dialog = await screen.findByRole('dialog', { name: '圖片檢視' });
+    const image = dialog.querySelector('img') as HTMLImageElement;
+    const stage = image.parentElement as HTMLElement;
+    fireEvent.pointerDown(image, { button: 0 });
+    // A captured pointer's release lands on the stage, wherever the press was.
+    fireEvent.pointerUp(stage);
+    expect(screen.getByRole('dialog', { name: '圖片檢視' })).toBeInTheDocument();
+    fireEvent.pointerDown(stage, { button: 0 });
+    fireEvent.pointerUp(stage);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('answers its keys wherever focus sits inside it', async () => {
+    const url = imageUrl(new Blob(['x'], { type: 'image/png' }));
+    renderWithProviders(<ChatImages tabId={TAB} images={[url]} />);
+    await userEvent.click(await screen.findByRole('button', { name: '放大圖片' }));
+    const dialog = await screen.findByRole('dialog', { name: '圖片檢視' });
+    const image = dialog.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(image, 'naturalWidth', { value: 4000 });
+    Object.defineProperty(image, 'naturalHeight', { value: 2000 });
+    fireEvent.load(image);
+    fireEvent.keyDown(dialog, { key: '1' });
+    expect(await screen.findByText('100%')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: '+' });
+    expect(await screen.findByText('150%')).toBeInTheDocument();
+  });
+
+  it('asks for a saved image, holds its place, then shows it', async () => {
+    const saved = { session: 'session', ref: 'message-a', count: 1 };
+    renderWithProviders(<ChatImages tabId={TAB} saved={saved} />);
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const request = lastRequest();
+    expect(request).toMatchObject({
+      type: 'read_image',
+      id: 'session',
+      ref: 'message-a',
+      index: 0,
+    });
+    expect(screen.queryByRole('button', { name: '放大圖片' })).not.toBeInTheDocument();
+    receiveHistory(TAB, {
+      type: 'history_image_chunk',
+      requestId: request.requestId,
+      data: 'QUJD',
+    });
+    receiveHistory(TAB, {
+      type: 'history_image_end',
+      requestId: request.requestId,
+      chunks: 1,
+      mediaType: 'image/png',
+    });
+    expect(await screen.findByRole('button', { name: '放大圖片' })).toBeInTheDocument();
+  });
+
+  it('offers another try when a saved image cannot be read', async () => {
+    const saved = { session: 'session', ref: 'message-b', count: 1 };
+    renderWithProviders(<ChatImages tabId={TAB} saved={saved} />);
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    receiveHistory(TAB, { type: 'history_failed', requestId: lastRequest().requestId });
+    const retry = await screen.findByRole('button', { name: /讀不到這張圖片/ });
+    vi.mocked(send).mockClear();
+    await userEvent.click(retry);
+    await waitFor(() => expect(send).toHaveBeenCalled());
+  });
+
+  it('shows nothing without images', async () => {
+    const { container } = renderWithProviders(<ChatImages tabId={TAB} />);
+    await waitFor(() => expect(container.querySelector('img')).toBeNull());
+  });
+});

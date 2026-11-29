@@ -1,0 +1,39 @@
+display: use POSIX shared memory for macOS shareable framebuffers
+
+QEMU's shareable image allocator falls back to mkstemp() on macOS because
+memfd_create() is Linux-only. The VM sandbox deliberately forbids temporary
+files, so virtio-gpu can enumerate but RESOURCE_CREATE_2D fails when Linux
+tries to allocate a framebuffer.
+
+Use the same qemu_shm_alloc() allocator as memory-backend-shm on macOS.
+It creates an exclusive mode-0 /qemu POSIX shared memory object and unlinks
+its name immediately. The existing qemu_memfd_free() cleanup still unmaps
+the image and closes the descriptor; no sandbox permissions are added.
+
+--- a/ui/qemu-pixman.c
++++ b/ui/qemu-pixman.c
+@@ -278,6 +278,24 @@ qemu_pixman_shareable_alloc(const char *name, size_t size,
+ {
+ #ifdef WIN32
+     return qemu_win32_map_alloc(size, handle, errp);
++#elif defined(CONFIG_DARWIN)
++    void *ptr;
++    int fd = qemu_shm_alloc(size, errp);
++
++    if (fd < 0) {
++        return NULL;
++    }
++
++    /* Keep framebuffers inside the same sandbox boundary as guest RAM. */
++    ptr = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++    if (ptr == MAP_FAILED) {
++        error_setg_errno(errp, errno, "failed to map POSIX shared memory");
++        close(fd);
++        return NULL;
++    }
++
++    *handle = fd;
++    return ptr;
+ #else
+     return qemu_memfd_alloc(name, size, 0, handle, errp);
+ #endif

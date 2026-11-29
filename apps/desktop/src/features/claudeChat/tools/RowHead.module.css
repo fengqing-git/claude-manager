@@ -1,0 +1,122 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  box-sizing: border-box;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.head:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.head:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 20px;
+  color: var(--cc-icon-muted);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  margin-left: -2px;
+  color: var(--cc-icon-muted);
+  opacity: 0.7;
+  transition:
+    transform var(--duration-short) var(--ease),
+    opacity var(--duration-micro) var(--ease-out);
+}
+
+.head:hover .chevron,
+.head:focus-visible .chevron {
+  opacity: 1;
+}
+
+.head[data-open] .chevron {
+  transform: rotate(90deg);
+}
+
+/* Right: what came of it, in a column of its own. */
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An explanation is read whole. */
+.head[data-explained] {
+  align-items: flex-start;
+}
+
+.head[data-explained] .title {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.head[data-explained] .chevron {
+  margin-top: 3px;
+}
+
+/* The tasks panel's steps: as they were, a size smaller and without pictures. */
+.head[data-compact] {
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.head[data-compact] .title {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.head[data-compact] .meta {
+  margin-left: 0;
+  padding-left: 0;
+  font-size: 13px;
+}
+
+.head[data-compact] .chevron {
+  order: 1;
+  margin-left: 0;
+  opacity: 1;
+}

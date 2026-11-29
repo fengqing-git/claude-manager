@@ -1,0 +1,107 @@
+.stack {
+  display: grid;
+  gap: 20px;
+}
+
+.value {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  text-align: end;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Long preview lines are clipped instead of widening the group. */
+.previewRow {
+  min-width: 0;
+}
+
+.narrowNumber {
+  width: 116px;
+}
+
+/* A flex box of its own, not a line of text, so a lettered and a pictured avatar sit alike. */
+.accountLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One short line that warns before a risky choice. Status color for the icon only. */
+.warning {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--color-warn);
+}
+
+/* Rows a choice reveals in a group: the hairline above them comes and goes with them. */
+.revealed {
+  position: relative;
+}
+
+.revealed::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 14px;
+  z-index: 1;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+/* A quiet line standing in for text that is still loading, sized like the text it replaces. */
+.placeholder {
+  display: block;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.placeholder[data-size="small"] {
+  height: 8px;
+  margin: 4px 0 3px;
+}
+
+/* Where a switch will be. */
+.placeholder[data-size="switch"] {
+  width: 36px;
+  height: 20px;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder {
+    animation: none;
+  }
+}
+
+/* A borderless button at a row's end: its words line up with the row's edge, its hover pill
+   reaching into the padding. */
+.trailing {
+  margin-inline-end: -10px;
+}

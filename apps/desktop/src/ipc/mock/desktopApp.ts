@@ -1,0 +1,211 @@
+import type { Unsubscribe } from '../client';
+import type { DesktopAppBridge, DesktopStatus } from '../desktopApp';
+import { apiError, DaemonError, toApiError } from '../errors';
+import type { ApiError, InstanceId, InstanceStatus } from '../types';
+import { ids } from './fixtures';
+import type { MockRuntime } from './runtime';
+
+/**
+ * `?desktopApp=` in the preview: `fail` makes each account's first installation stop partway,
+ * `unsupported` stands for a computer that can't show Claude Desktop.
+ */
+export type DesktopAppMode = 'normal' | 'fail' | 'unsupported';
+
+export function desktopAppModeFromUrl(): DesktopAppMode {
+  if (typeof window === 'undefined') return 'normal';
+  const value = new URLSearchParams(window.location.search).get('desktopApp');
+  return value === 'fail' || value === 'unsupported' ? value : 'normal';
+}
+
+/** About the size of the `claude-desktop` package and what it pulls in. */
+const INSTALL_BYTES = 183_900_000;
+const CHUNK_BYTES = 6_000_000;
+/** apt names the download's size only after it has resolved the packages. */
+const TICKS_WITHOUT_TOTAL = 2;
+const FAIL_AT = 0.42;
+
+interface Timing {
+  latency: number;
+  tick: number;
+  opening: number;
+  /** Claude Desktop saving and quitting before Linux ends the session. */
+  closing: number;
+}
+
+const LIVE: Timing = { latency: 120, tick: 280, opening: 1100, closing: 2200 };
+const QUIET: Timing = { latency: 0, tick: 5, opening: 10, closing: 0 };
+
+interface Run {
+  cancelled: boolean;
+}
+
+/**
+ * Stands in for the shell's Claude Desktop sessions: starts the account when needed, installs
+ * Claude Desktop the first time with growing byte counts, then opens it. Work has it installed.
+ */
+export class MockDesktopApp implements DesktopAppBridge {
+  readonly isSupported: boolean;
+  private readonly current = new Map<InstanceId, DesktopStatus>();
+  private readonly runs = new Map<InstanceId, { run: Run; done: Promise<void> }>();
+  private readonly listeners = new Set<(status: DesktopStatus) => void>();
+  private readonly installed = new Set<InstanceId>([ids.work]);
+  private readonly failures = new Map<InstanceId, ApiError>();
+  private readonly failedOnce = new Set<InstanceId>();
+  private readonly timing: Timing;
+
+  constructor(
+    private readonly runtime: MockRuntime,
+    private readonly startAccount: (instance: InstanceId) => Promise<InstanceStatus>,
+    private readonly mode: DesktopAppMode = 'normal',
+  ) {
+    this.isSupported = mode !== 'unsupported';
+    this.timing = runtime.options.live ? LIVE : QUIET;
+    runtime.subscribe((event) => {
+      if (event.event !== 'instance.status') return;
+      this.followAccount(event.data.instance, event.data.status);
+    });
+  }
+
+  async open(instance: InstanceId): Promise<void> {
+    if (this.timing.latency > 0) await this.runtime.sleep(this.timing.latency);
+    if (!this.isSupported) {
+      throw new DaemonError(apiError('invalid_request', 'Claude Desktop is not available here'));
+    }
+    const entry = this.runtime.findInstance(instance);
+    const id = entry.instance.id;
+    if (entry.status.state.kind === 'deleting' || entry.status.state.kind === 'stopping') {
+      throw new DaemonError(
+        apiError('busy', 'the account is busy', { account: entry.instance.name }),
+      );
+    }
+    const existing = this.runs.get(id);
+    if (existing) return existing.done;
+    if (this.current.get(id)?.phase === 'running') return;
+    const run: Run = { cancelled: false };
+    const done = this.run(id, run)
+      .catch((error: unknown) => {
+        const failure = toApiError(error);
+        if (!run.cancelled) this.publish({ instance: id, phase: 'failed', error: failure });
+        throw new DaemonError(failure);
+      })
+      .finally(() => this.runs.delete(id));
+    this.runs.set(id, { run, done });
+    return done;
+  }
+
+  /** Quits the account's Claude Desktop, as `desktop_close` does once it has ended. */
+  async close(instance: InstanceId): Promise<void> {
+    if (!this.current.has(instance)) return;
+    this.cancel(instance);
+    if (this.timing.closing > 0) await this.runtime.sleep(this.timing.closing);
+    this.closeWindows(instance);
+  }
+
+  async statuses(): Promise<DesktopStatus[]> {
+    return structuredClone([...this.current.values()]);
+  }
+
+  onStatus(listener: (status: DesktopStatus) => void): Unsubscribe {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** The next installation for the account stops partway with `error`. */
+  failNextInstall(instance: InstanceId, error: ApiError): void {
+    this.failures.set(instance, error);
+  }
+
+  /** The person closed every window of the account's Claude Desktop. */
+  closeWindows(instance: InstanceId): void {
+    this.cancel(instance);
+    this.publish({ instance, phase: 'closed' });
+  }
+
+  /** A status for an account the window doesn't know, as a stale event would be. */
+  publishForeign(status: DesktopStatus): void {
+    this.publish(status);
+  }
+
+  private async run(instance: InstanceId, run: Run): Promise<void> {
+    const entry = this.runtime.findInstance(instance);
+    if (entry.status.state.kind !== 'running') {
+      const state = entry.status.state;
+      this.publish({
+        instance,
+        phase: 'starting',
+        ...(state.kind === 'starting' ? { bootPhase: state.phase } : {}),
+      });
+      const status = await this.startAccount(instance);
+      if (run.cancelled) return;
+      if (status.state.kind === 'failed') throw new DaemonError(status.state.error);
+      if (status.state.kind !== 'running') {
+        this.publish({ instance, phase: 'closed' });
+        return;
+      }
+    }
+    if (!this.installed.has(instance)) {
+      await this.install(instance, run);
+      if (run.cancelled) return;
+    }
+    this.publish({ instance, phase: 'opening' });
+    await this.runtime.sleep(this.timing.opening);
+    if (run.cancelled) return;
+    this.publish({ instance, phase: 'running' });
+  }
+
+  private async install(instance: InstanceId, run: Run): Promise<void> {
+    const failure = this.plannedFailure(instance);
+    let received = 0;
+    this.publish({ instance, phase: 'installing', received });
+    for (let tick = 1; received < INSTALL_BYTES; tick += 1) {
+      await this.runtime.sleep(this.timing.tick);
+      if (run.cancelled) return;
+      received = Math.min(INSTALL_BYTES, received + CHUNK_BYTES * (1 + Math.random() * 1.4));
+      if (failure && received > INSTALL_BYTES * FAIL_AT) throw new DaemonError(failure);
+      this.publish({
+        instance,
+        phase: 'installing',
+        received: Math.round(received),
+        ...(tick > TICKS_WITHOUT_TOTAL ? { total: INSTALL_BYTES } : {}),
+      });
+    }
+    this.installed.add(instance);
+  }
+
+  private plannedFailure(instance: InstanceId): ApiError | null {
+    const planned = this.failures.get(instance);
+    if (planned) {
+      this.failures.delete(instance);
+      return planned;
+    }
+    if (this.mode !== 'fail' || this.failedOnce.has(instance)) return null;
+    this.failedOnce.add(instance);
+    return apiError('internal', 'apt-get install claude-desktop exited with status 100');
+  }
+
+  /** Stopping or deleting the account ends its Claude Desktop, as the shell's session would. */
+  private followAccount(instance: InstanceId, status: InstanceStatus): void {
+    const current = this.current.get(instance);
+    if (!current || current.phase === 'failed') return;
+    const kind = status.state.kind;
+    if (kind === 'starting' && current.phase === 'starting') {
+      this.publish({ instance, phase: 'starting', bootPhase: status.state.phase });
+    } else if (kind === 'stopping' || kind === 'stopped' || kind === 'deleting') {
+      this.closeWindows(instance);
+    }
+  }
+
+  private cancel(instance: InstanceId): void {
+    const existing = this.runs.get(instance);
+    if (existing) existing.run.cancelled = true;
+  }
+
+  private publish(status: DesktopStatus): void {
+    if (status.phase === 'closed') this.current.delete(status.instance);
+    else this.current.set(status.instance, status);
+    const message = structuredClone(status);
+    queueMicrotask(() => {
+      for (const listener of this.listeners) listener(structuredClone(message));
+    });
+  }
+}

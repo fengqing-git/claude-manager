@@ -1,0 +1,55 @@
+/* Slim capsules above the page. The first one sits on the window buttons' line. */
+.banners {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+/* Nothing to say: no room taken, so the page header keeps the window buttons' line. */
+.banners:empty {
+  display: none;
+}
+
+/*
+ * The first one shares the line with the window's controls: Windows' caption buttons, and the
+ * sidebar toggle while the sidebar is hidden.
+ */
+.banners > :first-child {
+  margin-inline: var(--leading-reserve) var(--caption-width);
+}
+
+/* Below a banner, the page's header line has no controls to keep clear of. */
+.banners:has(> *) + * {
+  --leading-reserve: 0px;
+  --caption-width: 0px;
+}
+
+.banners .banner {
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 4px 3px 12px;
+  border-radius: var(--radius-tile);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.banners .banner:not(:has(button)) {
+  padding-inline-end: 12px;
+}
+
+.hint {
+  margin-inline-start: 8px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* An announcement: its title, then its text in a quieter voice, wrapping as one paragraph. */
+.title {
+  margin-inline-end: 8px;
+  font-weight: var(--weight-semibold);
+}
+
+.body {
+  color: var(--color-text-secondary);
+}

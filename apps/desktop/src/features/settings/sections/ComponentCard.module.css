@@ -1,0 +1,55 @@
+/* Spaced like a settings row, so it lines up with the groups above and below. */
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 9px 14px;
+}
+
+.card + .card {
+  border-top: 1px solid var(--color-separator);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.titles {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.meta {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  color: var(--color-ok);
+}
+
+.installed svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}

@@ -1,0 +1,32 @@
+.log {
+  height: min(52vh, 460px);
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: var(--radius-tile);
+  font: 11.5px / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.log:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.line[data-level="warn"] {
+  color: var(--color-warn);
+}
+
+.line[data-level="error"] {
+  color: var(--color-danger);
+}
+
+.follow {
+  margin-inline-end: auto;
+}

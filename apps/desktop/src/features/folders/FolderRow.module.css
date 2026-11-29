@@ -1,0 +1,102 @@
+.row {
+  --row-separator-inset: 48px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon identity access actions"
+    ". notice notice notice";
+  align-items: center;
+  column-gap: 12px;
+  min-height: 60px;
+  padding: 11px 12px 11px 16px;
+}
+
+.icon {
+  grid-area: icon;
+  display: flex;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+.icon svg:global(.lucide) {
+  width: 19px;
+  height: 19px;
+}
+
+.row:not([data-state="ok"]) .icon {
+  color: var(--color-text-tertiary);
+}
+
+.identity {
+  grid-area: identity;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.access {
+  grid-area: access;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin-inline-start: 4px;
+}
+
+.avatars {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.readers,
+.tasks,
+.none {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Padding, not margin, so the space folds away with the notice. */
+.notice {
+  grid-area: notice;
+  padding-top: 10px;
+}

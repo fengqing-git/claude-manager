@@ -1,0 +1,120 @@
+{
+  "teamsLearning": {
+    "platform": {
+      "linuxAndMac": "{first}＋{second}",
+      "oneWords": "要在 {platform} 上能用",
+      "bothWords": "{first} 和 {second} 都要能用"
+    },
+    "matrix": {
+      "title": "驗收矩陣",
+      "label": "「{goal}」的驗收矩陣",
+      "byLeader": "監工設定",
+      "byLeaderHint": "監工依任務的平台設定的，你可以改。",
+      "edit": "設定",
+      "editLabel": "設定「{goal}」的驗收矩陣",
+      "show": "顯示驗收矩陣",
+      "hide": "收起驗收矩陣",
+      "none": "沒有驗收矩陣：最後總驗收跑專案的總驗收。",
+      "noneNoFinal": "沒有驗收矩陣，專案也沒有設總驗收：都合進來就算通過。",
+      "menu": "驗收矩陣…",
+      "tally": {
+        "allPassed": "每一格都通過",
+        "notYet": "還沒跑過",
+        "passed": "{passed}／{total} 通過",
+        "failed": "{count, plural, other {# 格沒過}}",
+        "didNotRun": "{count, plural, other {# 格沒跑}}",
+        "stale": "{count, plural, other {# 格是舊的}}",
+        "notRun": "{count, plural, other {# 格還沒跑}}",
+        "joined": "{passed}，{issues}"
+      },
+      "table": {
+        "caption": "每個驗收在每個平台最近一次的結果",
+        "check": "驗收",
+        "project": "專案的總驗收",
+        "projectHint": "專案清單裡的總驗收一定會跑，不能在這裡拿掉。",
+        "skipped": "不在 {platform} 跑",
+        "away": "這台電腦不跑",
+        "awayHint": "只在 {platform} 跑：這台電腦跑不了，總驗收略過它，也不算進通過。",
+        "outcome": {
+          "passed": "通過",
+          "failed": "沒過",
+          "timed_out": "逾時",
+          "did_not_run": "沒跑",
+          "not_run": "還沒跑"
+        },
+        "stale": "舊的",
+        "staleHint": "在 {commit} 跑的，之後又合進了新的提交；下次總驗收會再跑。",
+        "spot": "{platform}，{check}：{outcome}",
+        "spotStale": "{platform}，{check}：{outcome}，是舊的結果",
+        "notYetHint": "下次總驗收會跑"
+      },
+      "detail": {
+        "label": "{platform}，{check} 的結果",
+        "ran": "{time} 在 {commit} 跑",
+        "exit": "結束碼 {code}",
+        "noOutput": "沒有輸出。",
+        "close": "收起結果",
+        "fixBy": "由{title}處理"
+      }
+    },
+    "editor": {
+      "title": "驗收矩陣",
+      "description": "「{goal}」最後總驗收時，勾選的每一格都會在那個平台跑一次；任何一格沒過，就派任務去修。",
+      "check": "驗收",
+      "final": "總驗收",
+      "always": "專案的總驗收，一定會在 {platform} 跑",
+      "elsewhere": "只在 {platform} 跑",
+      "full": "一個目標最多 16 格",
+      "toggle": "在 {platform} 跑「{check}」",
+      "count": "{count, plural, other {已選 # 格，最多 16 格}}",
+      "leaderSet": "這些格子是監工依任務的平台設定的。你改了之後，監工下次查看驗收時就會知道。",
+      "dropped": "{count, plural, other {專案清單裡已經沒有 {list}，存檔時會從矩陣拿掉。}}",
+      "noChecks": "這個專案還沒有驗收清單。先在團隊檔案的驗收清單加上驗收，再回來勾選。",
+      "openChecks": "打開驗收清單",
+      "save": "儲存",
+      "remove": "拿掉驗收矩陣",
+      "cancel": "取消",
+      "saved": "已更新驗收矩陣",
+      "removed": "已拿掉驗收矩陣",
+      "reason": {
+        "too_many": "一個目標最多 16 格，先取消幾格。",
+        "bad_id": "「{check}」不是驗收清單的格式。",
+        "unknown_check": "專案清單裡沒有「{check}」這個驗收。",
+        "repeated": "{platform} 的「{check}」勾了兩次。",
+        "platform_mismatch": "「{check}」只在 {own} 跑，不能放在 {platform}。",
+        "platform_unavailable": "這台電腦跑不了 {platform} 的驗收。",
+        "no_member_for_platform": "團隊裡沒有成員能在 {platform} 建置和測試。",
+        "other": "沒有存下來，請再試一次。"
+      }
+    },
+    "outcomes": {
+      "title": "成績",
+      "hint": "越近的任務算得越重",
+      "loading": "正在讀取成績…",
+      "failed": "沒能讀到成績。",
+      "none": "還沒有成績：驗收通過或被換手的任務會記在這裡。",
+      "listLabel": "{name} 的成績",
+      "tasks": "{count, plural, other {# 個任務}}",
+      "firstPass": "一次通過 {percent}%",
+      "rounds": "平均 {rounds} 輪",
+      "minutes": "每個約 {time}",
+      "capableByRecord": "成績夠好，也算能做",
+      "tooFew": "還不到 3 個任務，先不算"
+    },
+    "budget": {
+      "hoursLabel": "每天的任務工作時數",
+      "hoursFree": "每天讓任務工作的時數<pick></pick>（從午夜算起）。",
+      "hoursCapped": "每天最多讓任務工作 <pick></pick>（從午夜算起，同時跑的任務各算各的），用完就等到午夜。",
+      "tasksLabel": "每個目標的任務數",
+      "tasksFree": "每個目標派出的任務數<pick></pick>。",
+      "tasksCapped": "每個目標最多派 <pick></pick> 任務，監工要再多派時會先問你。",
+      "hours": "{count, plural, other {# 小時}}",
+      "other": "其他…",
+      "otherLabel": "{label}，輸入數字，0 表示不限",
+      "hoursRange": "每天最多可以設 {limit} 小時。",
+      "tasksRange": "每個目標最多可以設 {limit} 個任務。",
+      "range": "這個數字超出可以設定的範圍。",
+      "notNumber": "請輸入整數，0 表示不限。"
+    }
+  }
+}

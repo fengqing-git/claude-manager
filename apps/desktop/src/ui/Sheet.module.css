@@ -1,0 +1,124 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(48px, 7vh) 24px 24px;
+  background: var(--color-scrim);
+}
+
+.overlay[data-entering] {
+  animation: var(--motion-scrim-in);
+}
+
+.overlay[data-exiting] {
+  animation: var(--motion-scrim-out);
+}
+
+.modal {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  --group-fill: var(--color-sheet-group);
+  --group-gap: var(--color-sheet-gap);
+  --group-well: var(--color-sheet-well);
+  --group-shadow: none;
+  width: min(100%, var(--_width));
+  max-height: calc(100vh - max(48px, 7vh) - 24px);
+  display: flex;
+  border-radius: var(--radius-sheet);
+  color: var(--color-text);
+  background: var(--color-sheet);
+  -webkit-backdrop-filter: var(--blur-sheet);
+  backdrop-filter: var(--blur-sheet);
+  box-shadow: var(--floating-edge), var(--shadow-dialog);
+  outline: none;
+  overflow: hidden;
+}
+
+.modal[data-size="small"] {
+  --_width: 420px;
+}
+
+.modal[data-size="medium"] {
+  --_width: 540px;
+}
+
+.modal[data-size="large"] {
+  --_width: 760px;
+}
+
+.modal[data-entering] {
+  animation: var(--motion-sheet-in);
+}
+
+.modal[data-exiting] {
+  animation: var(--motion-sheet-out);
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px 20px 4px 24px;
+}
+
+.titles {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.title {
+  font: var(--weight-bold) var(--text-headline) / var(--leading-headline) var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.description {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.close {
+  margin-top: -2px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 24px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px 18px 24px;
+  border-top: 1px solid var(--color-separator);
+}
+
+@media (prefers-contrast: more) {
+  .modal {
+    box-shadow:
+      var(--shadow-dialog),
+      0 0 0 1px var(--color-border-strong);
+  }
+}

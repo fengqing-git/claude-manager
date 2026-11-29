@@ -1,0 +1,284 @@
+/*
+ * The message box and the row under it. The box is one rounded field, a line tall until there is
+ * more to say: ＋ at its start, Send at its end, what waits and the photos above the text. The
+ * row under it (PromptFooter) sits on the page itself, its edges in line with the box's controls.
+ * A task's box (team/steer/TaskComposer) is built from these same classes: markup changed here
+ * goes there too.
+ */
+.frame {
+  --composer-inset: 8px;
+  --composer-line: var(--control);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  container: composer / inline-size;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: var(--radius-list);
+  background: var(--cc-bg-input);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--duration-short) var(--ease),
+    box-shadow var(--duration-short) var(--ease);
+}
+
+/* The caret lives here most of the time: focus firms up the edge instead of ringing it. */
+.box:has(.field:focus) {
+  border-color: var(--color-border-strong);
+}
+
+.anchor {
+  position: relative;
+  min-width: 0;
+}
+
+/*
+ * ＋, the text and Send on one line. Past one line the text takes the whole width, ＋ and Send
+ * under it at either end (useFieldLayout).
+ */
+.input {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 4px;
+  padding: var(--composer-inset);
+  cursor: text;
+}
+
+/* The field and, while the box is empty, the suggested prompt lying over it in the same cell. */
+.slot {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.slot > * {
+  grid-area: 1 / 1;
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--composer-line);
+  max-height: 240px;
+  margin: 0;
+  padding: calc((var(--composer-line) - var(--leading-callout)) / 2) 4px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--cc-text);
+  font-family: inherit;
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+}
+
+.field::placeholder {
+  color: var(--cc-text-muted);
+}
+
+.input[data-tall] {
+  justify-content: space-between;
+}
+
+.input[data-tall] .slot {
+  flex-basis: 100%;
+  order: -1;
+}
+
+.field::-webkit-scrollbar {
+  width: var(--cc-scrollbar);
+}
+
+.field::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+/* Files over the window: the whole box is where they land. */
+.box:has(.input[data-drop]) {
+  border-color: transparent;
+  outline: 1.5px dashed var(--color-accent);
+  outline-offset: -1px;
+  background-image: linear-gradient(var(--color-accent-tint), var(--color-accent-tint));
+}
+
+.input[data-drop] .field::placeholder {
+  color: var(--color-accent-ink);
+}
+
+/* With something already written, it steps back under a small hint of what a drop does. */
+.input[data-drop]:has(.dropHint) > :not(.dropHint) {
+  opacity: 0.25;
+  transition: opacity var(--duration-micro) var(--ease-out);
+}
+
+.dropHint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 3px 12px;
+  border-radius: var(--radius-control);
+  background: var(--cc-bg-input);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  color: var(--color-accent-ink);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: var(--motion-fade-in);
+}
+
+/* A draft on its way to a session that is still starting: shown, not to be changed. */
+.input[data-held],
+.input[data-held] .field {
+  cursor: default;
+}
+
+.input[data-held] .field {
+  color: var(--cc-text-muted);
+}
+
+/* The photos take a line of their own above the text. */
+.images {
+  order: -2;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 2px;
+  list-style: none;
+}
+
+.image {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+
+.image > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-item);
+  cursor: default;
+}
+
+.removeImage {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline: none;
+  background: var(--cc-text);
+  box-shadow: 0 0 0 2px var(--cc-bg-input);
+  color: var(--cc-bg-input);
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-out);
+}
+
+.image:hover .removeImage,
+.removeImage:focus-visible {
+  opacity: 1;
+}
+
+/* Ultracode turning on: a light runs once around the box, which glows and settles. */
+@property --cc-sweep {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.box:has(.input[data-flash])::before,
+.box:has(.input[data-flash])::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: calc(var(--radius-list) + 1px);
+  pointer-events: none;
+}
+
+.box:has(.input[data-flash])::before {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--cc-sweep),
+    transparent 0deg,
+    var(--cc-ring) 50deg,
+    var(--cc-ultra-light) 110deg,
+    transparent 170deg,
+    transparent 360deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: sweep 1400ms var(--cc-ease) forwards;
+}
+
+.box:has(.input[data-flash])::after {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--cc-ring) 55%, transparent),
+    0 0 22px color-mix(in srgb, var(--cc-ring) 40%, transparent);
+  opacity: 0;
+  animation: glow 1400ms ease-out forwards;
+}
+
+@keyframes sweep {
+  from {
+    --cc-sweep: 0deg;
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 1;
+  }
+
+  to {
+    --cc-sweep: 540deg;
+    opacity: 0;
+  }
+}
+
+@keyframes glow {
+  25% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box:has(.input[data-flash])::before {
+    display: none;
+  }
+}

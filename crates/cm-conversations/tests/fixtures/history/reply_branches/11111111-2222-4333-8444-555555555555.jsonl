@@ -1,0 +1,6 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "go"}}
+{"type": "assistant", "uuid": "b", "parentUuid": "a", "message": {"id": "m", "role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {}}]}}
+{"type": "assistant", "uuid": "c", "parentUuid": "a", "message": {"id": "m", "role": "assistant", "content": [{"type": "tool_use", "id": "t2", "name": "Read", "input": {}}]}}
+{"type": "user", "uuid": "d", "parentUuid": "b", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "one"}]}}
+{"type": "user", "uuid": "e", "parentUuid": "c", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t2", "content": "two"}]}}
+{"type": "assistant", "uuid": "f", "parentUuid": "e", "message": {"id": "m-f", "role": "assistant", "content": [{"type": "text", "text": "done"}]}}

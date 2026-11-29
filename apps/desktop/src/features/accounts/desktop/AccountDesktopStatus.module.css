@@ -1,0 +1,59 @@
+/* Same line as the account browser's: icon, small dot, text, in the waiting tone. */
+.status {
+  container: desktop-status / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 3px;
+  color: var(--color-warn);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+}
+
+.status > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 1px;
+}
+
+.label,
+.short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.short {
+  display: none;
+}
+
+.separator {
+  flex: none;
+}
+
+/* The download so far stays whole; the words before it give way. */
+.amount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrow rows: 「安裝中 · 42 MB／184 MB」, then the amount alone, never a label cut to a character. */
+@container desktop-status (width < 232px) {
+  .label[data-shortens] {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+}
+
+@container desktop-status (width < 180px) {
+  .short,
+  .separator {
+    display: none;
+  }
+}

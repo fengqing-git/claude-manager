@@ -1,0 +1,52 @@
+/*
+ * Where the conversation went on: a hairline across the column that fades in from both edges,
+ * a few quiet words in its middle. No box and no fill, so it sits as lightly on a wallpaper as on
+ * the plain surface, and it keeps to one line however narrow the window.
+ */
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 20px 24px;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rule {
+  flex: 1 1 0;
+  min-width: 24px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--cc-border-strong));
+}
+
+.rule:last-child {
+  background: linear-gradient(to left, transparent, var(--cc-border-strong));
+}
+
+.label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-tag);
+  outline: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* A true hairline where the screen has the pixels for one. */
+@media (min-resolution: 2dppx) {
+  .rule {
+    height: 0.5px;
+  }
+}
+
+@media (forced-colors: active) {
+  .rule {
+    background: CanvasText;
+  }
+}

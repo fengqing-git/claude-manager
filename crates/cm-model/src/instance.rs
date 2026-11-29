@@ -1,0 +1,305 @@
+use std::fmt;
+use std::str::FromStr;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::build_place::BuildPlace;
+use crate::claude_version::ClaudeVersion;
+use crate::environment::Environment;
+use crate::hardware::HardwareProfile;
+use crate::id::{InstanceId, ProxyId};
+use crate::name::InstanceName;
+use crate::validation::{ParseEnumError, ResourceField, ValidationError};
+
+/// An account: one Linux VM with its own proxy, folders, and `claudeN` command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Instance {
+    pub id: InstanceId,
+    pub slot: Slot,
+    pub name: InstanceName,
+    pub color: Color,
+    pub proxy_id: Option<ProxyId>,
+    pub environment: Environment,
+    pub resources: Resources,
+    /// The machine this account's Linux believes it runs on. Older records, which predate
+    /// profiles, read back with the fixture profile; the store fills them in on upgrade.
+    #[serde(default)]
+    pub hardware: HardwareProfile,
+    #[serde(default)]
+    pub proxy_location_override: Option<crate::ProxyLocationOverride>,
+    pub share_sessions: bool,
+    #[serde(default)]
+    pub sync_host_sessions: bool,
+    /// Lets Linux reach private (LAN) addresses directly from this computer; off by default.
+    #[serde(default)]
+    pub lan_access: bool,
+    /// Claude Code launch options added to every new `claude` session, by id: sorted, without
+    /// duplicates. Ids this build does not know (from a newer version) are kept and ignored.
+    #[serde(default)]
+    pub claude_options: Vec<String>,
+    /// Most of Claude's own work that runs at once in this account: the sub-sessions it opens
+    /// and the delegated tasks the account hands out or works on, together
+    /// (`docs/delegation.md`〈上限〉). `None` is automatic: no limit of its own, so as a helper
+    /// it follows the main account that hands it tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub task_limit: Option<u32>,
+    /// Where Claude's builds, test suites and package installs run (docs/host-builds.md).
+    #[serde(default)]
+    pub build_place: BuildPlace,
+    /// The Claude Code release this account is held to, with Claude Code's own updates off;
+    /// `None` follows the latest release and lets Claude Code update itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub claude_version: Option<ClaudeVersion>,
+    /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
+    /// file, so clients know when to fetch it again. `None` shows its initial on its color.
+    #[serde(default)]
+    pub avatar: Option<String>,
+    pub sort_order: u32,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+/// The highest [`Instance::task_limit`] the user can set.
+pub const MAX_TASK_LIMIT: u32 = 1024;
+
+/// Whether `limit` is a task limit the user can set: 1 to [`MAX_TASK_LIMIT`].
+pub fn is_task_limit(limit: u32) -> bool {
+    (1..=MAX_TASK_LIMIT).contains(&limit)
+}
+
+/// The `N` in `claudeN`. Starts at 1 and is never reused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "number"))]
+#[serde(try_from = "u32", into = "u32")]
+pub struct Slot(u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("slot numbers start at 1")]
+pub struct InvalidSlot;
+
+impl Slot {
+    pub const FIRST: Slot = Slot(1);
+
+    pub fn new(number: u32) -> Option<Self> {
+        (number >= 1).then_some(Self(number))
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+
+    /// The shortcut command for this slot, such as `claude2`.
+    pub fn command(self) -> String {
+        format!("claude{}", self.0)
+    }
+
+    pub fn next(self) -> Option<Self> {
+        self.0.checked_add(1).map(Self)
+    }
+}
+
+impl TryFrom<u32> for Slot {
+    type Error = InvalidSlot;
+
+    fn try_from(number: u32) -> Result<Self, Self::Error> {
+        Self::new(number).ok_or(InvalidSlot)
+    }
+}
+
+impl From<Slot> for u32 {
+    fn from(slot: Slot) -> Self {
+        slot.0
+    }
+}
+
+impl fmt::Display for Slot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+/// Accent color that tells accounts apart in the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Color {
+    Blue,
+    Purple,
+    Pink,
+    Orange,
+    Yellow,
+    Green,
+    Teal,
+    Graphite,
+}
+
+impl Color {
+    pub const ALL: [Color; 8] = [
+        Self::Blue,
+        Self::Purple,
+        Self::Pink,
+        Self::Orange,
+        Self::Yellow,
+        Self::Green,
+        Self::Teal,
+        Self::Graphite,
+    ];
+
+    /// Default color for a new account, cycling through the palette by slot.
+    pub fn for_slot(slot: Slot) -> Self {
+        let index = (slot.get() - 1) as usize % Self::ALL.len();
+        Self::ALL[index]
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Purple => "purple",
+            Self::Pink => "pink",
+            Self::Orange => "orange",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Teal => "teal",
+            Self::Graphite => "graphite",
+        }
+    }
+}
+
+impl FromStr for Color {
+    type Err = ParseEnumError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|color| color.as_str().eq_ignore_ascii_case(text))
+            .ok_or_else(|| ParseEnumError {
+                kind: "color",
+                value: text.to_owned(),
+            })
+    }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Virtual hardware for an account's VM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Resources {
+    pub cpus: u32,
+    pub memory_mib: u32,
+    pub disk_gib: u32,
+}
+
+impl Resources {
+    pub const CPUS: (u32, u32) = (1, 64);
+    pub const MEMORY_MIB: (u32, u32) = (2048, 256 * 1024);
+    pub const DISK_GIB: (u32, u32) = (16, 8192);
+
+    pub const DEFAULT: Self = Self {
+        cpus: 4,
+        memory_mib: 4096,
+        disk_gib: 32,
+    };
+
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        check_range(ResourceField::Cpus, self.cpus, Self::CPUS)?;
+        check_range(ResourceField::MemoryMib, self.memory_mib, Self::MEMORY_MIB)?;
+        check_range(ResourceField::DiskGib, self.disk_gib, Self::DISK_GIB)
+    }
+
+    /// Validates a change from `current`. Disks can grow but never shrink.
+    pub fn validate_change(&self, current: &Self) -> Result<(), ValidationError> {
+        self.validate()?;
+        if self.disk_gib < current.disk_gib {
+            return Err(ValidationError::DiskShrink {
+                current_gib: current.disk_gib,
+            });
+        }
+        Ok(())
+    }
+}
+
+impl Default for Resources {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+fn check_range(
+    field: ResourceField,
+    value: u32,
+    (min, max): (u32, u32),
+) -> Result<(), ValidationError> {
+    if (min..=max).contains(&value) {
+        Ok(())
+    } else {
+        Err(ValidationError::Resources { field, min, max })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_start_at_one() {
+        assert_eq!(Slot::new(0), None);
+        assert_eq!(Slot::FIRST.command(), "claude1");
+        assert!(serde_json::from_str::<Slot>("0").is_err());
+        assert_eq!(serde_json::from_str::<Slot>("3").unwrap().get(), 3);
+    }
+
+    #[test]
+    fn colors_cycle_by_slot() {
+        assert_eq!(Color::for_slot(Slot::FIRST), Color::Blue);
+        assert_eq!(Color::for_slot(Slot::new(9).unwrap()), Color::Blue);
+        assert_eq!(Color::for_slot(Slot::new(8).unwrap()), Color::Graphite);
+        assert_eq!("Teal".parse::<Color>().unwrap(), Color::Teal);
+        assert!("red".parse::<Color>().is_err());
+    }
+
+    #[test]
+    fn resources_enforce_minimums_and_grow_only_disks() {
+        assert!(Resources::DEFAULT.validate().is_ok());
+        let small_memory = Resources {
+            memory_mib: 1024,
+            ..Resources::DEFAULT
+        };
+        assert!(matches!(
+            small_memory.validate(),
+            Err(ValidationError::Resources {
+                field: ResourceField::MemoryMib,
+                ..
+            })
+        ));
+        let no_cpu = Resources {
+            cpus: 0,
+            ..Resources::DEFAULT
+        };
+        assert!(no_cpu.validate().is_err());
+        let smaller_disk = Resources {
+            disk_gib: 16,
+            ..Resources::DEFAULT
+        };
+        assert!(matches!(
+            smaller_disk.validate_change(&Resources::DEFAULT),
+            Err(ValidationError::DiskShrink { current_gib: 32 })
+        ));
+        let bigger_disk = Resources {
+            disk_gib: 64,
+            ..Resources::DEFAULT
+        };
+        assert!(bigger_disk.validate_change(&Resources::DEFAULT).is_ok());
+    }
+}

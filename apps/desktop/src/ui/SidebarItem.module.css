@@ -1,0 +1,111 @@
+/* A Finder sidebar row: 32px tall, its icon in the accent color, soft grey when selected. */
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 var(--sidebar-item-inset);
+  border-radius: var(--radius-field);
+  font-size: var(--text-body);
+  color: var(--color-text);
+  text-decoration: none;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.item:hover,
+.item[data-hovered] {
+  text-decoration: none;
+  background: var(--color-sidebar-hover);
+}
+
+.item[aria-current="page"] {
+  background: var(--color-sidebar-selection);
+}
+
+.item[data-pressed] {
+  background: var(--color-sidebar-pressed);
+}
+
+/* Inside `SidebarSelection` the highlight below paints the selection instead. */
+.item[data-glide][aria-current="page"] {
+  background: none;
+}
+
+.item[data-glide][aria-current="page"][data-pressed] {
+  background: var(--color-sidebar-hover);
+}
+
+.highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-sidebar-selection);
+  pointer-events: none;
+  transition:
+    translate calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out),
+    opacity var(--duration-short) var(--ease);
+}
+
+.highlight:is([data-entering], [data-exiting]) {
+  opacity: 0;
+}
+
+.item[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  justify-content: center;
+  color: var(--color-accent-ink);
+}
+
+.icon svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.item[data-size="large"] {
+  gap: 10px;
+  height: 48px;
+}
+
+.item[data-size="large"] .icon {
+  width: 32px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item[aria-current="page"] .label {
+  font-weight: var(--weight-semibold);
+}
+
+.trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  .item[aria-current="page"] {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

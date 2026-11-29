@@ -1,0 +1,108 @@
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  max-width: 220px;
+  height: var(--control);
+  padding: 0 5px 0 10px;
+  border-radius: var(--radius-control);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  outline: none;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+  /* A new tab grows into the bar instead of appearing in it. */
+  animation: var(--motion-pop-in);
+}
+
+.tab[data-hovered] {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-control) 60%, transparent);
+}
+
+.tab[data-selected] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+/* The account color, as a short bar on the tab bar's bottom edge (44px bar, 28px tab). */
+.tab[data-selected]::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  bottom: -8px;
+  left: 12px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--hue);
+}
+
+.tab[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.icon {
+  display: inline-flex;
+  color: var(--color-text-tertiary);
+}
+
+.icon svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.tab[data-selected] .icon {
+  color: var(--color-text-secondary);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab[data-phase="exited"] .title {
+  color: var(--color-text-tertiary);
+}
+
+.problem {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-danger-dot);
+}
+
+.close {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    background-color var(--duration-micro) var(--ease);
+}
+
+.close svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
+}
+
+.tab[data-hovered] .close,
+.tab[data-selected] .close {
+  opacity: 1;
+}
+
+.close:hover {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}

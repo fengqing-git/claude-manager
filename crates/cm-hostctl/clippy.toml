@@ -1,0 +1,17 @@
+# Same as the workspace's clippy.toml, plus the daemon crates' rule: cm-hostctl starts many
+# children, so they start through cm_platform::spawn_child / spawn_std_child, which keep descriptors
+# the child was not given out of it (see crates/cm-platform/src/child.rs). Keep in sync with
+# the other crates' copies (docs/conventions.md).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+disallowed-methods = [
+    { path = "std::process::Command::spawn", reason = "use cm_platform::spawn_std_child" },
+    { path = "std::process::Command::output", reason = "use cm_platform::std_child_output" },
+    { path = "std::process::Command::status", reason = "use cm_platform::spawn_std_child" },
+    { path = "tokio::process::Command::spawn", reason = "use cm_platform::spawn_child" },
+    { path = "tokio::process::Command::output", reason = "use cm_platform::spawn_child" },
+    { path = "tokio::process::Command::status", reason = "use cm_platform::spawn_child" },
+    { path = "libc::fork", reason = "use cm_platform::spawn_child" },
+    { path = "libc::posix_spawn", reason = "only with POSIX_SPAWN_CLOEXEC_DEFAULT and an explicit descriptor map" },
+    { path = "libc::posix_spawnp", reason = "only with POSIX_SPAWN_CLOEXEC_DEFAULT and an explicit descriptor map" },
+]

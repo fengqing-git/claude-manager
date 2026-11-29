@@ -1,0 +1,134 @@
+{
+  "teamLive": {
+    "title": "工作过程",
+    "region": "{helper} 的工作过程",
+    "loading": "正在读取工作过程…",
+    "failed": "无法读取工作过程。",
+    "retry": "重试",
+    "waiting": "{helper} 开始工作后，过程会实时显示在这里。",
+    "empty": "这个任务没有留下工作过程。",
+    "trimmed": "更早的过程已删除，以免占用太多空间",
+    "capped": "更早的过程没有加载",
+    "toggle": "实时过程",
+    "openBoard": "在协作页打开",
+    "failedTurn": "这一轮以错误结束",
+    "run": {
+      "first": "开始工作",
+      "again": "第 {number} 次运行"
+    },
+    "message": {
+      "you": "你",
+      "leader": "主账号",
+      "leaderNamed": "{name}（主账号）",
+      "image": "图片",
+      "imageSize": "{width} × {height}",
+      "images": "{count, plural, other {# 张图片}}",
+      "more": "显示全部",
+      "less": "收起"
+    },
+    "delivery": {
+      "pending": "发送中…",
+      "queued": "等待送达",
+      "sent": "已发送",
+      "delivered": "已送达",
+      "failed": "未送达",
+      "failedBecause": "未送达：{reason}",
+      "held": "{helper} 读到之前就完成了任务，会随你下次回复一起发送"
+    },
+    "output": {
+      "label": "程序输出",
+      "hidden": "{count, plural, other {前面还有 # 行未显示}}"
+    },
+    "subagent": {
+      "title": "子代理：{title}",
+      "untitled": "子代理",
+      "steps": "{count, plural, =0 {还没有步骤} other {# 个步骤}}",
+      "prompt": "交办内容",
+      "result": "结果",
+      "starting": "子代理正在启动…",
+      "nothing": "子代理没有留下步骤。"
+    },
+    "files": {
+      "live": {
+        "add": "正在创建 {name}",
+        "delete": "正在删除 {name}",
+        "update": "正在编辑 {name}"
+      },
+      "done": {
+        "add": "创建了 {name}",
+        "delete": "删除了 {name}",
+        "update": "编辑了 {name}"
+      },
+      "liveMany": "{count, plural, other {正在更改 # 个文件}}",
+      "doneMany": "{count, plural, other {更改了 # 个文件}}",
+      "kind": {
+        "add": "新增",
+        "delete": "删除",
+        "update": "修改"
+      }
+    },
+    "announce": {
+      "finished": "{helper} 完成了这一轮工作",
+      "failed": "{helper} 这一轮以错误结束",
+      "said": "{helper} 发来新的消息",
+      "step": "{helper}：{step}",
+      "output": "{helper} 有新的输出"
+    },
+    "delete": {
+      "menu": "删除任务…",
+      "title": "要删除“{title}”吗？",
+      "body": "这是交给 {helper} 的任务。它的记录、报告和工作过程都会删除，无法恢复。",
+      "running": "{helper} 正在进行这个任务，会先取消再删除。",
+      "paused": "这个任务已暂停，会先取消再删除。",
+      "clean": "同时清理 worktree 和分支",
+      "cleanHint": "{branch} 和它的 worktree 也会移除。",
+      "keepHint": "不勾选时，{branch} 和它的 worktree 会保留，之后仍可审查或合并。",
+      "delete": "删除",
+      "cancelAndDelete": "取消并删除",
+      "stopping": "正在等 {helper} 停下…",
+      "deleting": "正在删除…",
+      "forceTitle": "要舍弃尚未保存的工作吗？",
+      "forceUncommitted": "worktree 里有尚未 commit 的更改，清理后会一并丢失，无法恢复。",
+      "forceUnmerged": "分支 {branch} 尚未合并进主账号当前的分支，清理后其中的 commit 会丢失，无法恢复。",
+      "forceOther": "清理会丢失尚未保存的工作，无法恢复。",
+      "forceKeep": "也可以保留 worktree 和分支，只删除任务。",
+      "forceConfirm": "舍弃并删除",
+      "onlyTask": "只删除任务",
+      "retry": "再试一次",
+      "failed": "无法删除任务",
+      "done": "已删除“{title}”",
+      "refused": {
+        "running": "任务正在进行，需要先取消才能删除。",
+        "stopping": "{helper} 还在停下，请稍后再试。",
+        "stoppingShort": "还在停下，请稍后再试",
+        "notFound": "这个任务已经不在了。",
+        "cleanFailed": "无法清理 worktree。",
+        "uncommitted": "有尚未 commit 的更改",
+        "unmerged": "分支尚未合并",
+        "other": "清理会丢失尚未保存的工作"
+      },
+      "bulk": {
+        "more": "更多任务操作",
+        "menu": "删除已完成的任务…",
+        "menuHint": "{count, plural, =0 {列表中没有已结束的任务} other {列表中显示的 # 个已结束任务}}",
+        "title": "{count, plural, other {要删除 # 个已结束的任务吗？}}",
+        "body": "列表中当前显示的已完成、失败和已取消的任务，连同记录、报告和工作过程都会删除，无法恢复。",
+        "cleanHint": "它们的分支和 worktree 也会移除；有尚未保存的工作时会再问一次。",
+        "confirm": "{count, plural, other {删除 # 个任务}}",
+        "forceTitle": "{count, plural, other {# 个任务有尚未保存的工作}}",
+        "forceBody": "清理这些任务会丢失尚未 commit 的更改或尚未合并的 commit。强制清理只作用于它们，其他任务已经删除。",
+        "forceConfirm": "{count, plural, other {舍弃并删除这 # 个}}",
+        "keep": "保留它们",
+        "andMore": "{count, plural, other {还有 # 个}}",
+        "summary": "已删除 {deleted} 个，{refused} 个未删除",
+        "done": "{count, plural, other {已删除 # 个任务}}",
+        "finish": "完成"
+      }
+    },
+    "working": "工作中",
+    "plan": {
+      "summary": "计划 {done}/{total}"
+    },
+    "jump": "{count, plural, other {工作过程 · # 个事件}}"
+  }
+}

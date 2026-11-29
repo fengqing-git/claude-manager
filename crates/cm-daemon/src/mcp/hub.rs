@@ -1,0 +1,758 @@
+//! The daemon's side of one account's hub: reads what the hub asks, checks every request,
+//! and carries each accepted connection over an `attach` program of its own.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
+use cm_model::InstanceId;
+use tokio::net::TcpStream;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+
+use super::connection::splice;
+use super::host_process::HostProcess;
+use super::limits::{Limits, Place, Refusal};
+use super::pipe::{GuestPipe, Launcher, ToGuest};
+use super::protocol::{FromHub, LineSplitter, ListenFor, ToHub};
+use super::{McpHost, Target};
+use crate::errors::Chain;
+
+/// Lines waiting for the hub; more means the hub stopped reading.
+const OUTBOX: usize = 256;
+/// Unreadable lines a hub may send before it counts as broken.
+const MAX_BAD_LINES: u32 = 64;
+const CONNECT_LIMIT: Duration = Duration::from_secs(10);
+/// How long a connection may take to be checked and prepared while it holds one of the
+/// account's places. Linux gives up on an unclaimed connection after 30 seconds.
+const PREPARE_LIMIT: Duration = Duration::from_secs(15);
+const LISTEN_LIMIT: Duration = Duration::from_secs(5);
+const REFRESH_EVERY: Duration = Duration::from_secs(20);
+
+/// One account's bridge, kept across hub restarts.
+pub(crate) struct AccountBridge {
+    pub(crate) instance: InstanceId,
+    limits: Limits,
+    /// Forwarded servers' ports inside Linux, by server id.
+    ports: Mutex<BTreeMap<String, u16>>,
+    ready: watch::Sender<bool>,
+    requests: mpsc::Sender<ListenRequest>,
+    queue: tokio::sync::Mutex<mpsc::Receiver<ListenRequest>>,
+    /// Serializes writing the registration into Linux; holds the number of the settings read
+    /// last written.
+    pub(super) registration: tokio::sync::Mutex<u64>,
+    /// Numbers settings reads for the registration in the order they started.
+    pub(super) registration_reads: AtomicU64,
+    /// The registration the current hub run last wrote, while Linux's files are as it left
+    /// them: writing it again would change nothing.
+    applied: Mutex<Option<Applied>>,
+    /// What the hub listens for: the forwarded MCP servers last asked for, then the SSH
+    /// forwards. Held across each request so the last list sent is the latest.
+    listening: tokio::sync::Mutex<Listening>,
+    /// Counts hub runs, so what one hub confirmed is never taken for the next one's.
+    runs: AtomicU64,
+}
+
+#[derive(Default)]
+struct Listening {
+    mcp: Vec<ListenFor>,
+    ssh: Vec<ListenFor>,
+    /// The list a hub run listens for in full, and which run that is.
+    confirmed: Option<(u64, Vec<ListenFor>)>,
+}
+
+/// A registration Linux holds: the snapshot written, and how its files were left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Applied {
+    pub(super) snapshot: [u8; 32],
+    pub(super) files: String,
+}
+
+struct ListenRequest {
+    listen: Vec<ListenFor>,
+    reply: oneshot::Sender<BTreeMap<String, u16>>,
+}
+
+/// How a hub run ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Exited,
+    Broken(&'static str),
+}
+
+impl AccountBridge {
+    pub(crate) fn new(instance: InstanceId) -> Arc<Self> {
+        let (requests, queue) = mpsc::channel(8);
+        Arc::new(Self {
+            instance,
+            limits: Limits::new(),
+            ports: Mutex::default(),
+            ready: watch::Sender::new(false),
+            requests,
+            queue: tokio::sync::Mutex::new(queue),
+            registration: tokio::sync::Mutex::new(0),
+            registration_reads: AtomicU64::new(0),
+            applied: Mutex::default(),
+            listening: tokio::sync::Mutex::default(),
+            runs: AtomicU64::new(0),
+        })
+    }
+
+    /// How the account's places for connections stand.
+    #[cfg(test)]
+    pub(super) fn taken(&self) -> super::limits::Taken {
+        self.limits.taken()
+    }
+
+    /// The connections the account holds open now, of all its conversations together.
+    pub(crate) fn open_connections(&self) -> usize {
+        self.limits.taken().open
+    }
+
+    pub(super) fn applied(&self) -> Option<Applied> {
+        self.applied
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn set_applied(&self, applied: Option<Applied>) {
+        *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = applied;
+    }
+
+    /// Has the hub listen for exactly `listen` (and the SSH forwards) and returns their
+    /// ports inside Linux. Waits a moment for a hub that is starting; empty when there is
+    /// none.
+    pub(crate) async fn listen(&self, listen: Vec<ListenFor>) -> BTreeMap<String, u16> {
+        let mut listening = self.listening.lock().await;
+        listening.mcp = listen;
+        self.send_listen(&mut listening).await
+    }
+
+    /// Replaces the SSH forwards the hub listens for, keeping the MCP servers'. `forwards`
+    /// is read in turn, so the last list sent is always the latest.
+    pub(crate) async fn listen_ssh(
+        &self,
+        forwards: impl FnOnce() -> Vec<ListenFor>,
+    ) -> BTreeMap<String, u16> {
+        let mut listening = self.listening.lock().await;
+        listening.ssh = forwards();
+        self.send_listen(&mut listening).await
+    }
+
+    /// Both lists share the account's places, MCP servers first. A list the hub already
+    /// listens for in full is not sent again: its listeners stay for as long as it runs.
+    async fn send_listen(&self, listening: &mut Listening) -> BTreeMap<String, u16> {
+        let listen: Vec<ListenFor> = listening
+            .mcp
+            .iter()
+            .chain(&listening.ssh)
+            .take(super::MAX_FORWARDED)
+            .cloned()
+            .collect();
+        let run = self.runs.load(Ordering::SeqCst);
+        if *self.ready.borrow()
+            && listening
+                .confirmed
+                .as_ref()
+                .is_some_and(|(confirmed_run, confirmed)| {
+                    *confirmed_run == run && *confirmed == listen
+                })
+        {
+            return self
+                .ports
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+        }
+        listening.confirmed = None;
+        let mut ready = self.ready.subscribe();
+        let asked = async {
+            ready.wait_for(|ready| *ready).await.ok()?;
+            let (reply, answer) = oneshot::channel();
+            self.requests
+                .send(ListenRequest {
+                    listen: listen.clone(),
+                    reply,
+                })
+                .await
+                .ok()?;
+            answer.await.ok()
+        };
+        let ports = tokio::time::timeout(LISTEN_LIMIT, asked)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if listen
+            .iter()
+            .all(|wanted| ports.contains_key(&wanted.server))
+            && self.runs.load(Ordering::SeqCst) == run
+        {
+            listening.confirmed = Some((run, listen));
+        }
+        ports
+    }
+
+    fn set_ports(&self, ports: BTreeMap<String, u16>) {
+        *self.ports.lock().unwrap_or_else(PoisonError::into_inner) = ports;
+    }
+}
+
+struct HubRun(Arc<AccountBridge>);
+
+impl Drop for HubRun {
+    fn drop(&mut self) {
+        self.0.ready.send_replace(false);
+        self.0.runs.fetch_add(1, Ordering::SeqCst);
+        self.0.set_ports(BTreeMap::new());
+        self.0.set_applied(None);
+    }
+}
+
+/// Serves one hub until it exits or misbehaves. Connections it opens live on, until they end
+/// or `connections` is cancelled (when Linux stops).
+pub(crate) async fn serve(
+    hub: GuestPipe,
+    bridge: Arc<AccountBridge>,
+    host: Arc<McpHost>,
+    launcher: Arc<dyn Launcher>,
+    connections: CancellationToken,
+) -> Ended {
+    let _run = HubRun(Arc::clone(&bridge));
+    let updating = connections.child_token();
+    let _updating = updating.clone().drop_guard();
+    let GuestPipe { input, mut output } = hub;
+    let (outbox, mut outgoing) = mpsc::channel::<ToHub>(OUTBOX);
+    let mut queue = bridge.queue.lock().await;
+    let mut waiting: VecDeque<oneshot::Sender<BTreeMap<String, u16>>> = VecDeque::new();
+    let mut splitter = LineSplitter::default();
+    let mut bad_lines = 0;
+    let mut is_ready = false;
+    let mut _vm_binding = None;
+    loop {
+        tokio::select! {
+            () = connections.cancelled() => break Ended::Exited,
+            chunk = output.recv() => {
+                let Some(chunk) = chunk else { break Ended::Exited };
+                let Ok(lines) = splitter.push(&chunk) else { break Ended::Broken("a line too long") };
+                for line in lines {
+                    match FromHub::parse(&line) {
+                        Some(FromHub::Ready) if !is_ready => {
+                            is_ready = true;
+                            bridge.runs.fetch_add(1, Ordering::SeqCst);
+                            bridge.set_applied(None);
+                            bridge.ready.send_replace(true);
+                            _vm_binding = Some(host.bind_vm(
+                                Arc::clone(&bridge), Arc::clone(&launcher), updating.child_token(),
+                            ));
+                            tokio::spawn(update_registration(
+                                Arc::clone(&bridge), Arc::clone(&host), Arc::clone(&launcher), updating.clone(),
+                            ));
+                        }
+                        Some(FromHub::Open { conn, nonce, server, cwd, caller }) if is_ready => {
+                            let request = Request { conn, nonce, server, cwd, caller };
+                            admit(request, &bridge, &host, &launcher, &outbox, &connections);
+                        }
+                        Some(FromHub::Listening(ports)) if is_ready => {
+                            bridge.set_ports(ports.clone());
+                            if let Some(reply) = waiting.pop_front() {
+                                let _ = reply.send(ports);
+                            }
+                        }
+                        _ => {
+                            bad_lines += 1;
+                            tracing::debug!(instance = %bridge.instance, "ignored an unreadable line from the MCP hub");
+                        }
+                    }
+                }
+                if bad_lines > MAX_BAD_LINES {
+                    break Ended::Broken("too many unreadable lines");
+                }
+            }
+            Some(message) = outgoing.recv() => {
+                if input.send(ToGuest::Data(Bytes::from(message.line()))).await.is_err() {
+                    break Ended::Exited;
+                }
+            }
+            Some(request) = queue.recv(), if waiting.len() < OUTBOX => {
+                let line = ToHub::Listen { listen: request.listen }.line();
+                if input.send(ToGuest::Data(Bytes::from(line))).await.is_err() {
+                    break Ended::Exited;
+                }
+                waiting.push_back(request.reply);
+            }
+        }
+    }
+}
+
+async fn update_registration(
+    bridge: Arc<AccountBridge>,
+    host: Arc<McpHost>,
+    launcher: Arc<dyn Launcher>,
+    cancel: CancellationToken,
+) {
+    let mut changes = host.changes();
+    let mut looked_at = host.vm_watch_started();
+    let mut interval =
+        tokio::time::interval_at(tokio::time::Instant::now() + REFRESH_EVERY, REFRESH_EVERY);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        changes.borrow_and_update();
+        looked_at.borrow_and_update();
+        // First how Linux's registration files are, so a registration they still hold is not
+        // written again: from the scan while someone looks at the MCP list, else from the much
+        // cheaper check alone.
+        let files = if host.is_vm_watched() {
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                result = host.refresh_vm(&bridge, launcher.as_ref(), &cancel) => {
+                    result.unwrap_or_else(|reason| {
+                        tracing::warn!(instance = %bridge.instance, reason, "could not refresh native VM MCP metadata");
+                        None
+                    })
+                }
+            }
+        } else {
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                files = host.vm_files(&bridge, launcher.as_ref(), &cancel) => files,
+            }
+        };
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => return,
+            result = host.sync_registration(&bridge, launcher.as_ref(), files.as_deref()) => {
+                if let Err(error) = result {
+                    tracing::warn!(instance = %bridge.instance, %error, "could not synchronize persistent MCP settings");
+                }
+            }
+        }
+        tokio::select! {
+            () = cancel.cancelled() => return,
+            _ = interval.tick() => {},
+            result = changes.changed() => if result.is_err() { return },
+            result = looked_at.changed() => if result.is_err() { return },
+        }
+    }
+}
+
+/// A server id as the logs show it: a task's id carries its run's token, which never goes
+/// there.
+fn shown(server: &str) -> std::borrow::Cow<'_, str> {
+    for prefix in [
+        crate::team::TASK_SERVER_PREFIX,
+        crate::team::LEAD_SERVER_PREFIX,
+    ] {
+        if let Some((name, _)) = server
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.split_once('/'))
+        {
+            return std::borrow::Cow::Owned(format!("{prefix}{name}/…"));
+        }
+    }
+    std::borrow::Cow::Borrowed(server)
+}
+
+struct Request {
+    conn: u64,
+    nonce: String,
+    server: String,
+    cwd: Option<String>,
+    caller: Option<super::protocol::HubCaller>,
+}
+
+/// Refuses at once what the account's limits do not allow; checks and carries the rest on a
+/// task of its own.
+fn admit(
+    request: Request,
+    bridge: &Arc<AccountBridge>,
+    host: &Arc<McpHost>,
+    launcher: &Arc<dyn Launcher>,
+    outbox: &mpsc::Sender<ToHub>,
+    connections: &CancellationToken,
+) {
+    let holder = request.caller.as_ref().map(|caller| match &caller.session {
+        Some(session) => session.clone(),
+        None => format!("pid {}", caller.pid),
+    });
+    let place = match bridge.limits.admit(holder) {
+        Ok(place) => place,
+        Err(refused) => {
+            let reason = refused.refusal.reason();
+            tracing::info!(
+                instance = %bridge.instance,
+                limit = refused.refusal.limit(),
+                reason,
+                open = refused.taken.open,
+                callers = refused.taken.callers,
+                conversation_open = refused.held,
+                "refused an MCP connection"
+            );
+            let _ = outbox.try_send(ToHub::reject(request.conn, reason));
+            return;
+        }
+    };
+    let opening = Opening {
+        request,
+        bridge: Arc::clone(bridge),
+        instance: bridge.instance,
+        host: Arc::clone(host),
+        launcher: Arc::clone(launcher),
+        outbox: outbox.clone(),
+        cancel: connections.child_token(),
+        _place: place,
+    };
+    let (host, instance) = (Arc::clone(host), bridge.instance);
+    tokio::spawn(async move {
+        opening.run().await;
+        // Its place is free again: a task waiting for room may start.
+        host.connection_closed(instance);
+    });
+}
+
+struct Opening {
+    request: Request,
+    bridge: Arc<AccountBridge>,
+    instance: InstanceId,
+    host: Arc<McpHost>,
+    launcher: Arc<dyn Launcher>,
+    outbox: mpsc::Sender<ToHub>,
+    cancel: CancellationToken,
+    /// Holds this connection's place in the account and its conversation until it ends.
+    _place: Place,
+}
+
+impl Opening {
+    async fn run(self) {
+        let Request {
+            conn,
+            nonce,
+            server,
+            cwd,
+            caller,
+        } = &self.request;
+        let target = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => return,
+            target = tokio::time::timeout(
+                PREPARE_LIMIT,
+                self.host.target_for(
+                    self.instance,
+                    server,
+                    cwd.as_deref(),
+                    caller.as_ref().and_then(|caller| caller.session.as_deref()),
+                ),
+            ) => target,
+        };
+        let target = match target {
+            Ok(Ok(target)) => target,
+            Ok(Err(reason)) => return self.refuse(&reason),
+            Err(_) => {
+                tracing::warn!(instance = %self.instance, server = %shown(server), "preparing an MCP connection took too long");
+                return self
+                    .refuse("Claude Manager took too long to prepare this server; try again");
+            }
+        };
+        // Held until the program has ended, however the connection ends.
+        let _program = match target
+            .starts_program()
+            .then(|| self.host.programs().start())
+            .transpose()
+        {
+            Ok(place) => place,
+            Err(running) => return self.refuse_program(running),
+        };
+        match target {
+            Target::Run(launch) => {
+                let program = launch.program.display().to_string();
+                let (process, stdin, stdout) = match HostProcess::start(
+                    &launch,
+                    self.host.children(),
+                ) {
+                    Ok(started) => started,
+                    Err(error) => {
+                        tracing::warn!(instance = %self.instance, server = %shown(server), error = %Chain(&error), "could not start an MCP server");
+                        return self.refuse(&format!("{program} could not be started on the host"));
+                    }
+                };
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    process.stop().await;
+                    return;
+                };
+                tracing::debug!(instance = %self.instance, server = %shown(server), "MCP connection to a program");
+                let _connected = launch.is_host_control.then(|| {
+                    self.host
+                        .host_control()
+                        .connected(self.instance, self.cancel.clone())
+                });
+                splice(pipe, stdout, stdin, &self.cancel).await;
+                if self.cancel.is_cancelled() {
+                    process.stop().await;
+                } else {
+                    process.finish().await;
+                }
+            }
+            Target::Browser {
+                launch,
+                epoch,
+                roots,
+            } => {
+                let Some(_connected) =
+                    self.host
+                        .devtools
+                        .connected(self.instance, epoch, self.cancel.clone())
+                else {
+                    return self.refuse("browser MCP access was revoked");
+                };
+                let (mut process, stdin, stdout) = match HostProcess::start_keeping_stderr_tail(
+                    &launch,
+                    self.host.children(),
+                ) {
+                    Ok(started) => started,
+                    Err(error) => {
+                        tracing::warn!(instance = %self.instance, server = %shown(server), error = %Chain(&error), "could not start the managed browser MCP server");
+                        return self.refuse("the built-in Chrome DevTools server could not start");
+                    }
+                };
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    process.stop().await;
+                    return;
+                };
+                let result = super::devtools::serve(
+                    super::devtools::Access::new(
+                        Arc::clone(&self.host.devtools),
+                        self.instance,
+                        roots,
+                    ),
+                    pipe,
+                    stdout,
+                    stdin,
+                    &self.cancel,
+                )
+                .await;
+                if let Err(error) = &result {
+                    let diagnosis = process.diagnosis().await;
+                    tracing::warn!(
+                        instance = %self.instance,
+                        server = %shown(server),
+                        error = %Chain(error),
+                        node = %diagnosis.status_text(),
+                        stderr = %diagnosis.stderr_text(),
+                        "the managed browser MCP connection failed"
+                    );
+                }
+                if self.cancel.is_cancelled() || result.is_err() {
+                    process.stop().await;
+                } else {
+                    process.finish().await;
+                }
+            }
+            Target::Team {
+                team,
+                cwd,
+                is_desktop,
+            } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                let caller = caller.clone();
+                crate::team::serve(
+                    team,
+                    self.instance,
+                    cwd,
+                    caller,
+                    is_desktop,
+                    pipe,
+                    self.cancel.clone(),
+                )
+                .await;
+            }
+            Target::Task { team, job } => {
+                // The token `target` admitted it with: every call checks it is still its run's.
+                let token = crate::team::task_server_token(server)
+                    .unwrap_or_default()
+                    .to_owned();
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                crate::team::serve_task(team, job, token, pipe, self.cancel.clone()).await;
+            }
+            Target::Lead { team, admission } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                crate::team::serve_lead(team, self.instance, admission, pipe, self.cancel.clone())
+                    .await;
+            }
+            Target::Ssh { servers, cwd } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                crate::ssh_servers::serve(crate::ssh_servers::Caller {
+                    servers,
+                    instance: self.instance,
+                    cwd,
+                    bridge: Arc::clone(&self.bridge),
+                    launcher: Arc::clone(&self.launcher),
+                    pipe,
+                    cancel: self.cancel.clone(),
+                })
+                .await;
+            }
+            Target::Feedback { reports, cwd } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                crate::feedback::claude::serve(crate::feedback::claude::Caller {
+                    reports,
+                    instance: self.instance,
+                    cwd,
+                    launcher: Arc::clone(&self.launcher),
+                    pipe,
+                    cancel: self.cancel.clone(),
+                })
+                .await;
+            }
+            Target::Pages { pages, cwd } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                crate::share_pages::serve(crate::share_pages::Caller {
+                    pages,
+                    instance: self.instance,
+                    cwd,
+                    launcher: Arc::clone(&self.launcher),
+                    pipe,
+                    cancel: self.cancel.clone(),
+                })
+                .await;
+            }
+            Target::SshForward(forwarded) => {
+                let connecting = forwarded.connect();
+                let connected = tokio::select! {
+                    biased;
+                    () = self.cancel.cancelled() => return,
+                    result = tokio::time::timeout(CONNECT_LIMIT, connecting) => result,
+                };
+                let stream = match connected {
+                    Ok(Ok(stream)) => stream,
+                    Ok(Err(reason)) => return self.refuse(&reason),
+                    Err(_) => {
+                        return self
+                            .refuse("the server did not open the forwarded connection in time");
+                    }
+                };
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                let _counted = forwarded.counted();
+                let cancel = forwarded.ended().child_token();
+                let (reader, writer) = tokio::io::split(stream);
+                tokio::select! {
+                    () = splice(pipe, reader, writer, &cancel) => {}
+                    () = self.cancel.cancelled() => cancel.cancel(),
+                }
+            }
+            Target::Connect { host, port } => {
+                let connecting = TcpStream::connect((host.as_str(), port));
+                let connected = tokio::select! {
+                    biased;
+                    () = self.cancel.cancelled() => return,
+                    result = tokio::time::timeout(CONNECT_LIMIT, connecting) => result,
+                };
+                let stream = match connected {
+                    Ok(Ok(stream)) => stream,
+                    Ok(Err(error)) => {
+                        tracing::debug!(instance = %self.instance, server = %shown(server), error = %Chain(&error), "could not reach a forwarded MCP server");
+                        return self.refuse("the server is not reachable from the host");
+                    }
+                    Err(_) => return self.refuse("the server did not answer on the host"),
+                };
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                tracing::debug!(instance = %self.instance, server = %shown(server), "MCP connection forwarded");
+                let (reader, writer) = stream.into_split();
+                splice(pipe, reader, writer, &self.cancel).await;
+            }
+        }
+    }
+
+    /// `cm-mcp attach` for this connection; the hub hands it the waiting connection.
+    async fn attach(&self, conn: u64, nonce: &str) -> Option<GuestPipe> {
+        let argv = vec![
+            MCP_BRIDGE.to_owned(),
+            "attach".to_owned(),
+            conn.to_string(),
+            nonce.to_owned(),
+        ];
+        let opened = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => return None,
+            result = tokio::time::timeout(CONNECT_LIMIT, self.launcher.launch(argv)) => result,
+        };
+        match opened {
+            Ok(Ok(pipe)) => Some(pipe),
+            Ok(Err(error)) => {
+                // The hub gives up on the connection by itself after a while.
+                tracing::warn!(instance = %self.instance, %error, "could not start an MCP attach program");
+                None
+            }
+            Err(_) => {
+                tracing::warn!(instance = %self.instance, "starting an MCP attach program took too long");
+                None
+            }
+        }
+    }
+
+    /// Refuses a program this computer has no place for. Unlike the account's limits, this is
+    /// known only once the connection is prepared, so what it spent of the rate stays spent.
+    fn refuse_program(&self, programs: usize) {
+        let refusal = Refusal::ComputerFull;
+        let taken = self.bridge.limits.taken();
+        tracing::info!(
+            instance = %self.instance,
+            server = %shown(&self.request.server),
+            limit = refusal.limit(),
+            reason = refusal.reason(),
+            open = taken.open,
+            callers = taken.callers,
+            programs,
+            "refused an MCP connection"
+        );
+        let _ = self
+            .outbox
+            .try_send(ToHub::reject(self.request.conn, refusal.reason()));
+    }
+
+    fn refuse(&self, reason: &str) {
+        tracing::info!(instance = %self.instance, server = %shown(&self.request.server), reason, "refused an MCP connection");
+        let _ = self
+            .outbox
+            .try_send(ToHub::reject(self.request.conn, reason));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn logs_leave_a_tasks_token_out() {
+        assert_eq!(
+            super::shown("builtin:task/j1/0123456789abcdef"),
+            "builtin:task/j1/…"
+        );
+        assert_eq!(
+            super::shown("builtin:team/lead/gabc12/l0123"),
+            "builtin:team/lead/gabc12/…"
+        );
+        assert_eq!(
+            super::shown("builtin:team/lead/gabc12"),
+            "builtin:team/lead/gabc12"
+        );
+        assert_eq!(super::shown("manual:notes"), "manual:notes");
+    }
+}

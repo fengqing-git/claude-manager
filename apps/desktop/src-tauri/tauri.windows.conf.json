@@ -1,0 +1,39 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Claude Manager",
+        "width": 1180,
+        "height": 760,
+        "minWidth": 860,
+        "minHeight": 540,
+        "center": true,
+        "visible": false,
+        "decorations": false,
+        "shadow": true,
+        "transparent": false,
+        "backgroundColor": "#f5f6fa",
+        "windowEffects": {
+          "effects": ["mica"]
+        },
+        "dragDropEnabled": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": ["English", "TradChinese"],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}

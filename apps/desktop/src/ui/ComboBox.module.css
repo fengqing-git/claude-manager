@@ -1,0 +1,26 @@
+.group {
+  padding-inline-end: 3px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  color: var(--color-text-tertiary);
+  background: transparent;
+}
+
+.button svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.button[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}

@@ -1,0 +1,52 @@
+[package]
+name = "cm-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `CM_FAKE_CHATS`, which only the daemon's simulated runtime reads (cm-daemon's `fake`).
+fake = []
+
+[dependencies]
+cm-model.workspace = true
+libc.workspace = true
+secrecy.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["process", "net", "io-util", "sync", "rt", "time"] }
+tracing.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["fs", "process", "resource", "signal", "socket", "uio", "user"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation-sys.workspace = true
+image = { workspace = true, features = ["png", "tiff"] }
+block2.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSPasteboard"] }
+objc2-foundation = { workspace = true, features = ["NSBundle", "NSData", "NSError", "NSString"] }
+security-framework.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+image = { workspace = true, features = ["png", "tiff"] }
+windows = { workspace = true, features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows-sys = { workspace = true, features = ["Wdk_Storage_FileSystem", "Wdk_System_Threading", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Isolation", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading", "Win32_System_Pipes", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Diagnostics_ProcessSnapshotting", "Win32_System_ProcessStatus","Win32_System_Environment", "Win32_System_Memory", "Win32_System_Power", "Win32_System_DataExchange", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "time", "test-util"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["socket", "uio"] }

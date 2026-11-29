@@ -1,0 +1,97 @@
+/*
+ * One quiet line of the conversation, as a task's own line is. The element in the selector
+ * outranks the transcript's fade on its direct children: the row joins with the row preset.
+ */
+button.row {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  animation: var(--motion-row-in);
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.row:hover {
+  color: var(--cc-text-secondary);
+}
+
+.row:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.icon {
+  flex: none;
+}
+
+/* The words already say how it ended; the mark only repeats it for the eye. */
+.row[data-state="failed"] .icon {
+  color: var(--cc-danger);
+}
+
+.text {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.words {
+  flex: none;
+  white-space: pre;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exit,
+.time {
+  flex: none;
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The line is one muted color, so a dot keeps the exit code apart from the task's own words. */
+.exit::before {
+  content: "·" / "";
+  margin-right: 5px;
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.row:hover > .chevron {
+  transform: translateX(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.row {
+    animation: var(--motion-fade-in);
+    animation-duration: var(--duration-fade);
+  }
+
+  .chevron {
+    transition: none;
+  }
+
+  .row:hover > .chevron {
+    transform: none;
+  }
+}

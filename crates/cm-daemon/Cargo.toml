@@ -1,0 +1,88 @@
+[package]
+name = "cm-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Simulated runtime that runs sessions as host processes. Development and tests only.
+fake = ["dep:anyhow", "dep:portable-pty", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "cm-platform/fake"]
+
+[dependencies]
+async-trait.workspace = true
+# Not the workspace's 0.12.1: its post-quantum recipients need ml-kem 0.2, which can't share a
+# lockfile with the ml-kem 0.3 that russh uses. 0.11.5 writes the same age v1 format.
+age.workspace = true
+anyhow = { workspace = true, optional = true }
+base64.workspace = true
+bytes.workspace = true
+cm-chat.workspace = true
+cm-chat-proto.workspace = true
+cm-chat-screen.workspace = true
+cm-desktop-wire.workspace = true
+cm-gitguard.workspace = true
+cm-guest.workspace = true
+cm-instance.workspace = true
+cm-conversations.workspace = true
+cm-model.workspace = true
+cm-netstack.workspace = true
+cm-platform.workspace = true
+cm-proto.workspace = true
+cm-proxy-link.workspace = true
+cm-remote.workspace = true
+cm-ssh.workspace = true
+cm-store.workspace = true
+cm-vm.workspace = true
+ed25519-dalek.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+http-body-util = { workspace = true, optional = true }
+hyper = { workspace = true, optional = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, optional = true, features = ["tokio"] }
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+jiff.workspace = true
+libc.workspace = true
+nix = { workspace = true, features = ["dir", "fs", "hostname", "process", "signal", "user"] }
+portable-pty = { workspace = true, optional = true }
+reqwest.workspace = true
+rusqlite.workspace = true
+russh.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec", "rt"] }
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+webpki-root-certs.workspace = true
+zeroize.workspace = true
+zip.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cm-runtime-service.workspace = true
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+
+[dev-dependencies]
+aes-gcm.workspace = true
+age-core.workspace = true
+cm-client.workspace = true
+cm-instance = { workspace = true, features = ["test-util"] }
+liblzma.workspace = true
+pretty_assertions.workspace = true
+sha1.workspace = true
+tar.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

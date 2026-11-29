@@ -1,0 +1,327 @@
+//! Switching the mode, the model and the effort. No plugin call sets the mode: Shift+Tab does,
+//! and the footer says the result, so the CLI's cycle is walked key by key while the footer can
+//! be read (`modeControl.ts`). The model and the effort go through the plugin's `/model` and
+//! `/effort`, which count once the CLI's answer names them (`modelSwitch.ts`, `effortSwitch.ts`);
+//! a confirmation the CLI shows meanwhile is answered only when it is that very switch
+//! (`terminalConfirm.ts`).
+
+use cm_chat_proto::{ChatCommandResult, PermissionModeId, notice};
+
+use super::controls::{Answering, DialogAction, EFFORTS, ModeSwitch, is_model_of};
+use super::effects::{CommandOutcome, CommandRefused, Request};
+use super::input::TerminalDialog;
+use super::timers::Purpose;
+use super::{Conversation, Phase};
+use crate::wire::{BridgeCommand, EffortWord};
+
+const SHIFT_TAB: &str = "\u{1b}[Z";
+const MAX_PRESSES: u8 = 6;
+const PRESS_WAIT_MS: u64 = 1500;
+const ANSWER_WAIT_MS: u64 = 30_000;
+const EFFORT_TITLE: &str = "Change effort level?";
+const MODEL_TITLE: &str = "Switch model?";
+
+pub(super) fn mode_word(mode: PermissionModeId) -> &'static str {
+    match mode {
+        PermissionModeId::Default => "default",
+        PermissionModeId::AcceptEdits => "acceptEdits",
+        PermissionModeId::Plan => "plan",
+        PermissionModeId::Auto => "auto",
+        PermissionModeId::Bypass => "bypass",
+        PermissionModeId::Unknown => "unknown",
+    }
+}
+
+fn effort_word(level: EffortWord) -> &'static str {
+    match level {
+        EffortWord::Low => "low",
+        EffortWord::Medium => "medium",
+        EffortWord::High => "high",
+        EffortWord::Xhigh => "xhigh",
+        EffortWord::Max => "max",
+        EffortWord::Auto => "auto",
+    }
+}
+
+/// The CLI's confirmation of exactly this change of effort is answered; one worded otherwise
+/// is left to the person; any other dialog, a permission above all, is left alone.
+fn effort_decision(dialog: &TerminalDialog, level: &str) -> Option<DialogAction> {
+    if dialog.title != EFFORT_TITLE {
+        return None;
+    }
+    let is_known = matches!(dialog.options.as_slice(), [yes, no]
+        if yes.number == 1 && yes.text == format!("Yes, switch to {level}")
+            && no.number == 2 && no.text.starts_with("No"));
+    Some(if is_known {
+        DialogAction::Confirm
+    } else {
+        DialogAction::Show
+    })
+}
+
+/// A model switch's confirmation shows only when a hook asked for one: the person answers it.
+fn model_decision(dialog: &TerminalDialog) -> Option<DialogAction> {
+    (dialog.title == MODEL_TITLE).then_some(DialogAction::Show)
+}
+
+impl Conversation {
+    fn may_switch(&self) -> Result<(), CommandRefused> {
+        match self.phase {
+            Phase::Active | Phase::Waiting if self.is_busy() => Err(CommandRefused::Working),
+            // The `claude` that takes the mode up has yet to say `hello`.
+            _ if self.relaunch.is_some() => Err(CommandRefused::Switching),
+            Phase::Active => Ok(()),
+            _ => Err(CommandRefused::NotReady),
+        }
+    }
+
+    pub(super) fn set_mode(&mut self, target: PermissionModeId) -> CommandOutcome {
+        let launched = self.launched_mode;
+        let is_bypass_launch = launched == PermissionModeId::Bypass;
+        let stays_in_bypass = target == PermissionModeId::Bypass && is_bypass_launch;
+        if !stays_in_bypass && (target == PermissionModeId::Bypass || is_bypass_launch) {
+            // Full access comes only with a launch: the conversation goes on in a new `claude`.
+            self.may_switch()?;
+            self.begin_relaunch(target);
+            return Ok(ChatCommandResult::Done);
+        }
+        if self.controls.mode_switch.is_some() {
+            return Err(CommandRefused::Switching);
+        }
+        if !self.is_active() {
+            return Err(CommandRefused::NotReady);
+        }
+        self.begin_mode_switch(target, false);
+        Ok(ChatCommandResult::Done)
+    }
+
+    pub(super) fn begin_mode_switch(&mut self, target: PermissionModeId, is_for_plan: bool) {
+        let Some(start) = self.controls.observed_mode else {
+            self.controls.mode_switch = Some(ModeSwitch {
+                target,
+                start: self.controls.mode,
+                from: self.controls.mode,
+                presses: 0,
+                is_for_plan,
+            });
+            self.finish_mode_switch(false);
+            return;
+        };
+        self.controls.mode_switch = Some(ModeSwitch {
+            target,
+            start,
+            from: start,
+            presses: 0,
+            is_for_plan,
+        });
+        if start == target {
+            self.finish_mode_switch(true);
+        } else {
+            self.press_shift_tab();
+        }
+    }
+
+    fn press_shift_tab(&mut self) {
+        if let Some(switch) = &mut self.controls.mode_switch {
+            switch.presses += 1;
+        }
+        self.request(Request::Type(SHIFT_TAB.to_owned()));
+        self.start_timer(Purpose::ModePress, PRESS_WAIT_MS);
+    }
+
+    /// The footer after a press: on to the target, or stop when it stalls or comes back around.
+    fn mode_stepped(&mut self, next: Option<PermissionModeId>) {
+        let Some(switch) = self.controls.mode_switch.clone() else {
+            return;
+        };
+        self.timers.cancel(Purpose::ModePress);
+        match next {
+            Some(mode) if mode == switch.target => self.finish_mode_switch(true),
+            Some(mode) if mode != switch.from && mode != switch.start => {
+                if switch.presses >= MAX_PRESSES {
+                    self.finish_mode_switch(false);
+                } else {
+                    if let Some(switch) = &mut self.controls.mode_switch {
+                        switch.from = mode;
+                    }
+                    self.press_shift_tab();
+                }
+            }
+            _ => self.finish_mode_switch(false),
+        }
+    }
+
+    pub(super) fn mode_press_timed_out(&mut self) {
+        self.mode_stepped(self.controls.observed_mode);
+    }
+
+    fn finish_mode_switch(&mut self, is_done: bool) {
+        let Some(switch) = self.controls.mode_switch.take() else {
+            return;
+        };
+        self.timers.cancel(Purpose::ModePress);
+        let mode = if is_done {
+            switch.target
+        } else {
+            self.controls.observed_mode.unwrap_or(self.controls.mode)
+        };
+        self.controls.set_mode(mode);
+        if switch.is_for_plan {
+            self.plan_mode_switched(switch.target, is_done);
+        }
+    }
+
+    pub(super) fn on_observed_mode(&mut self, mode: Option<PermissionModeId>) {
+        self.controls.observed_mode = mode;
+        match &self.controls.mode_switch {
+            Some(switch) => {
+                if mode.is_some_and(|mode| mode != switch.from) {
+                    self.mode_stepped(mode);
+                }
+            }
+            None => {
+                if let Some(mode) = mode {
+                    self.controls.set_mode(mode);
+                }
+                self.plan_footer_seen();
+            }
+        }
+    }
+
+    pub(super) fn set_model(&mut self, model: &str) -> CommandOutcome {
+        self.may_switch()?;
+        if self.controls.model_switch.is_some() {
+            return Err(CommandRefused::Switching);
+        }
+        let request_id = self.next_request_id("m");
+        self.controls.model_switch = Some(Answering {
+            value: model.to_owned(),
+            request_id: request_id.clone(),
+            watch: self.controls.watch(),
+        });
+        self.request(Request::Bridge(BridgeCommand::SwitchModel {
+            request_id,
+            model: model.to_owned(),
+        }));
+        self.start_timer(Purpose::ModelAnswer, ANSWER_WAIT_MS);
+        Ok(ChatCommandResult::Done)
+    }
+
+    pub(super) fn set_effort(&mut self, level: &str) -> CommandOutcome {
+        if !EFFORTS.contains(&level) {
+            return Err(CommandRefused::NotOffered);
+        }
+        self.may_switch()?;
+        if self.controls.effort_switch.is_some() {
+            return Err(CommandRefused::Switching);
+        }
+        let request_id = self.next_request_id("m");
+        self.controls.effort_switch = Some(Answering {
+            value: level.to_owned(),
+            request_id: request_id.clone(),
+            watch: self.controls.watch(),
+        });
+        self.request(Request::Bridge(BridgeCommand::SwitchEffort {
+            request_id,
+            level: level.to_owned(),
+        }));
+        self.start_timer(Purpose::EffortAnswer, ANSWER_WAIT_MS);
+        Ok(ChatCommandResult::Done)
+    }
+
+    /// The session's model, after this conversation's `/model` or a switch made elsewhere.
+    pub(super) fn on_model(
+        &mut self,
+        request_id: Option<&str>,
+        model: Option<&str>,
+        is_cache_warm: bool,
+    ) {
+        if let Some(model) = model {
+            self.controls.model = Some(model.to_owned());
+            // A switch this conversation did not ask for leaves the CLI's choice.
+            if request_id.is_none() {
+                self.controls.picked_model = None;
+            }
+        }
+        let Some(switch) = self.controls.model_switch.clone() else {
+            return;
+        };
+        if request_id != Some(switch.request_id.as_str()) {
+            return;
+        }
+        self.controls.model_switch = None;
+        self.timers.cancel(Purpose::ModelAnswer);
+        if model.is_some_and(|model| is_model_of(model, &switch.value)) {
+            self.controls.picked_model = Some(switch.value.clone());
+            if is_cache_warm {
+                self.add_notice(notice::MODEL_REREAD, &switch.value);
+            }
+        }
+    }
+
+    /// The effort the CLI set; `auto` leaves it to the model, which the next request names.
+    pub(super) fn on_effort(&mut self, request_id: Option<&str>, level: Option<EffortWord>) {
+        if let Some(level) = level {
+            self.controls.effort =
+                (level != EffortWord::Auto).then(|| effort_word(level).to_owned());
+        }
+        let Some(switch) = self.controls.effort_switch.clone() else {
+            return;
+        };
+        if request_id != Some(switch.request_id.as_str()) {
+            return;
+        }
+        self.controls.effort_switch = None;
+        self.timers.cancel(Purpose::EffortAnswer);
+        let is_done = level.is_some_and(|level| effort_word(level) == switch.value);
+        if is_done && switch.watch.done == Some(DialogAction::Confirm) {
+            self.add_notice(notice::EFFORT_REREAD, &switch.value);
+        }
+    }
+
+    pub(super) fn model_switch_timed_out(&mut self) {
+        self.controls.model_switch = None;
+    }
+
+    pub(super) fn effort_switch_timed_out(&mut self) {
+        self.controls.effort_switch = None;
+    }
+
+    /// The dialog the terminal ends with: a switch waiting on the CLI acts on a new one once.
+    pub(super) fn on_dialog(&mut self, dialog: Option<TerminalDialog>) {
+        if dialog.is_none() {
+            self.is_dialog_waiting = false;
+        }
+        self.controls.dialog = dialog.clone();
+        let mut actions = Vec::new();
+        let effort = self.controls.effort_switch.as_mut();
+        let model = self.controls.model_switch.as_mut();
+        for (switch, is_effort) in [(effort, true), (model, false)] {
+            let Some(switch) = switch else { continue };
+            if switch.watch.done.is_some() {
+                continue;
+            }
+            if !switch.watch.is_armed {
+                switch.watch.is_armed = dialog.is_none();
+                continue;
+            }
+            let Some(dialog) = &dialog else { continue };
+            let action = if is_effort {
+                effort_decision(dialog, &switch.value)
+            } else {
+                model_decision(dialog)
+            };
+            if let Some(action) = action {
+                switch.watch.done = Some(action);
+                actions.push(action);
+            }
+        }
+        actions.extend(self.fast_dialog(dialog.as_ref()));
+        for action in actions {
+            match action {
+                DialogAction::Confirm => self.request(Request::Type("1".to_owned())),
+                DialogAction::Show => self.is_dialog_waiting = true,
+            }
+        }
+    }
+}

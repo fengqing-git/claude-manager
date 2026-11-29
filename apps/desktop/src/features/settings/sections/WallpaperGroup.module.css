@@ -1,0 +1,45 @@
+/* The preview at the row's leading edge; what it is for and its buttons beside it. */
+.chooser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0;
+}
+
+.side {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  min-width: 200px;
+}
+
+.hint {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  transition: color var(--duration-short) var(--ease);
+}
+
+.hint[data-armed] {
+  color: var(--color-accent-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.note :global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}

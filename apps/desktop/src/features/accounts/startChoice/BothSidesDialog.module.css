@@ -1,0 +1,15 @@
+.quiet {
+  margin-top: 2px;
+}
+
+/* Three ways on, as a macOS alert stacks them: the suggested one first, each the full width,
+   so a long label in any language stays on one line. */
+.stack {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.wide {
+  width: 100%;
+}

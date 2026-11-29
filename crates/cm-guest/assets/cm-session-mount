@@ -1,0 +1,306 @@
+#!/usr/bin/python3
+import ctypes
+import errno
+import json
+import os
+import pwd
+import stat
+import sys
+import uuid
+
+DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+PATH = getattr(os, 'O_PATH', os.O_RDONLY | os.O_NONBLOCK) | os.O_NOFOLLOW
+ROOT = '/var/lib/cm/session-imports'
+
+
+def cached_identity(fd):
+    import struct
+    from types import SimpleNamespace
+    required = 0x105
+    result = ctypes.create_string_buffer(256)
+    try:
+        call = ctypes.CDLL(None, use_errno=True).statx
+    except AttributeError:
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS)) from None
+    call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p]
+    call.restype = ctypes.c_int
+    if call(fd, b'', 0x5100, required, result) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+    mask = struct.unpack_from('=I', result, 0)[0]
+    if mask & required != required:
+        raise ValueError('incomplete source identity')
+    return SimpleNamespace(st_dev=os.makedev(*struct.unpack_from('=II', result, 136)),
+                           st_ino=struct.unpack_from('=Q', result, 32)[0],
+                           st_nlink=struct.unpack_from('=I', result, 16)[0],
+                           st_mode=struct.unpack_from('=H', result, 28)[0], mask=mask)
+
+
+def bind_files(source, target):
+    call = ctypes.CDLL(None, use_errno=True).mount
+    call.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_void_p]
+    call.restype = ctypes.c_int
+    if call(os.fsencode('/proc/self/fd/' + str(source)), os.fsencode('/proc/self/fd/' + str(target)), None, 4096, None) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+
+
+def detach_file(target):
+    call = ctypes.CDLL(None, use_errno=True).umount2
+    call.argtypes = [ctypes.c_char_p, ctypes.c_int]
+    call.restype = ctypes.c_int
+    if call(os.fsencode('/proc/self/fd/' + str(target)), 2) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+
+
+def component(name):
+    if not name or name in ('.', '..') or '/' in name or '\\' in name or any(ord(c) < 32 for c in name):
+        raise ValueError('invalid component')
+    return name
+
+
+def session_name(name):
+    if name.endswith('.jsonl'):
+        sid, file_name = name[:-6], name
+        nested = False
+    elif name.endswith('/custom-title.json'):
+        sid, file_name = name[:-18], 'custom-title.json'
+        nested = True
+    else:
+        raise ValueError('invalid session file')
+    if str(uuid.UUID(sid)) != sid:
+        raise ValueError('invalid session')
+    return sid, file_name, nested
+
+
+def sidecar(fd):
+    found = regular(fd)
+    if found.st_size > 8192:
+        raise ValueError('oversized session title')
+    data = os.pread(fd, 8193, 0)
+    value = json.loads(data)
+    if (not isinstance(value, dict) or set(value) != {'customTitle'}
+            or not isinstance(value['customTitle'], str)
+            or len(value['customTitle'].encode('utf-8')) > 4096
+            or any(ord(char) < 32 or ord(char) == 127 for char in value['customTitle'])):
+        raise ValueError('invalid session title')
+    return value
+
+
+def open_tree(path, create=False, owner=None, private=False):
+    if not path.startswith('/') or path.endswith('/') or '//' in path:
+        raise ValueError('invalid directory')
+    fd = os.open('/', DIRECTORY)
+    try:
+        current = ''
+        for name in path[1:].split('/'):
+            component(name)
+            current += '/' + name
+            created = False
+            if create:
+                try:
+                    os.mkdir(name, 0o700, dir_fd=fd)
+                    created = True
+                except FileExistsError:
+                    pass
+            child = os.open(name, DIRECTORY, dir_fd=fd)
+            if created and owner is not None:
+                os.fchown(child, owner.pw_uid, owner.pw_gid)
+            if private and (current == ROOT or current.startswith(ROOT + '/')):
+                found = os.fstat(child)
+                if found.st_uid != os.geteuid() or found.st_mode & 0o077:
+                    os.close(child)
+                    raise ValueError('untrusted marker ancestor')
+            os.close(fd)
+            fd = child
+        if private:
+            found = os.fstat(fd)
+            if found.st_uid != os.geteuid() or found.st_mode & 0o077:
+                raise ValueError('untrusted marker directory')
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def regular(fd):
+    found = os.fstat(fd)
+    if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1:
+        raise ValueError('unsafe file')
+    return found
+
+
+def marker_read(parent, name):
+    try:
+        fd = os.open(name, FILE, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, 'rb') as stream:
+        found = regular(stream.fileno())
+        if found.st_uid != os.geteuid() or found.st_mode & 0o077 or found.st_size > 4096:
+            raise ValueError('untrusted marker')
+        return json.loads(stream.read(4097))
+
+
+def marker_write(parent, name, marker):
+    temporary = 'marker-' + str(uuid.uuid4())
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+    with os.fdopen(fd, 'w') as stream:
+        json.dump(marker, stream)
+    os.rename(temporary, name, src_dir_fd=parent, dst_dir_fd=parent)
+
+
+def same(found, marker, store):
+    # A disk's device number can change between boots (partitions are renumbered after the
+    # first boot grows the disk); its inodes do not. A placeholder lives on the disk that keeps
+    # the markers, so on that disk the recorded inode alone still names it.
+    return found.st_ino == marker.get('inode') and found.st_dev in (marker.get('device'), store)
+
+
+def mount_id(fd):
+    with open('/proc/self/fdinfo/' + str(fd)) as stream:
+        for line in stream:
+            if line.startswith('mnt_id:'):
+                return int(line.split(':', 1)[1].strip())
+    raise ValueError('missing mount identity')
+
+
+def record_bound(parent, markers, name, marker, source, marker_name=None):
+    fd = os.open(name, FILE, dir_fd=parent)
+    try:
+        found = regular(fd)
+        origin = regular(source)
+        identity = mount_id(fd)
+        if (found.st_dev, found.st_ino) != (origin.st_dev, origin.st_ino) or identity == mount_id(parent):
+            raise ValueError('bound file changed')
+        marker = dict(marker, sourceDevice=origin.st_dev, sourceInode=origin.st_ino, mountId=identity)
+        marker_write(markers, marker_name or name, marker)
+    finally:
+        os.close(fd)
+
+
+def cleanup(parent, name, marker, quarantine):
+    try:
+        fd = os.open(name, FILE, dir_fd=parent)
+    except FileNotFoundError:
+        return
+    store = os.fstat(quarantine).st_dev
+    with os.fdopen(fd, 'rb') as stream:
+        found = regular(stream.fileno())
+        if not same(found, marker, store) or found.st_size:
+            return
+        saved = 'placeholder-' + str(uuid.uuid4())
+        os.rename(name, saved, src_dir_fd=parent, dst_dir_fd=quarantine)
+        try:
+            check = os.open(saved, FILE, dir_fd=quarantine)
+            with os.fdopen(check, 'rb') as moved:
+                actual = regular(moved.fileno())
+                if same(actual, marker, store) and actual.st_size == 0:
+                    os.unlink(saved, dir_fd=quarantine)
+                    return
+        except (OSError, ValueError):
+            pass
+        # A racing replacement is restored without replacing another file, or retained privately.
+        try:
+            os.link(saved, name, src_dir_fd=quarantine, dst_dir_fd=parent, follow_symlinks=False)
+            os.unlink(saved, dir_fd=quarantine)
+        except OSError:
+            pass
+
+
+def operate(action, root, home, user, project, name, actual=None):
+    component(project)
+    if not project or any(not (c.isascii() and (c.isalnum() or c == '-')) for c in project):
+        raise ValueError('invalid project')
+    sid, file_name, nested = session_name(name)
+    marker_name = sid + '-custom-title.json' if nested else name
+    owner = pwd.getpwnam(user)
+    destination = home + '/.claude/projects/' + project + ('/' + sid if nested else '')
+    if action == 'remove' and actual is not None:
+        if actual != destination + '/' + file_name:
+            raise ValueError('invalid mounted file')
+    # An opened home cannot redirect the following creations to another directory.
+    home_fd = open_tree(home)
+    os.close(home_fd)
+    parent = open_tree(destination, create=action == 'bind', owner=owner)
+    markers = open_tree(ROOT + '/' + project, create=True, private=True)
+    store = os.fstat(markers).st_dev
+    target = None
+    source = None
+    try:
+        marker = marker_read(markers, marker_name)
+        if action == 'bind':
+            project_parent = open_tree(root + '/sessions-projects/' + project)
+            try:
+                if nested:
+                    main = os.open(sid + '.jsonl', FILE, dir_fd=project_parent)
+                    try:
+                        regular(main)
+                    finally:
+                        os.close(main)
+            finally:
+                os.close(project_parent)
+            source_parent = open_tree(root + '/sessions-projects/' + project + ('/' + sid if nested else ''))
+            try:
+                source = os.open(file_name, FILE, dir_fd=source_parent)
+            finally:
+                os.close(source_parent)
+            regular(source)
+            if nested:
+                sidecar(source)
+            try:
+                target = os.open(file_name, FILE, dir_fd=parent)
+            except FileNotFoundError:
+                target = os.open(file_name, os.O_RDONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+                os.fchown(target, owner.pw_uid, owner.pw_gid)
+                found = regular(target)
+                marker_write(markers, marker_name, {'device': found.st_dev, 'inode': found.st_ino})
+                marker = marker_read(markers, marker_name)
+            found = regular(target)
+            origin = os.fstat(source)
+            if marker is not None and same(found, marker, store) and not found.st_size:
+                # The marker takes this boot's device number, as an older helper compares it.
+                marker = dict(marker, device=found.st_dev)
+                bind_files(source, target)
+                record_bound(parent, markers, file_name, marker, source, marker_name)
+            elif marker is not None and (found.st_dev, found.st_ino) == (origin.st_dev, origin.st_ino):
+                record_bound(parent, markers, file_name, marker, source, marker_name)
+            elif marker is not None and not found.st_size:
+                # Not a failure: a failed mount stops this account's Linux. Said so it is logged.
+                print('cm: a conversation placeholder was replaced, so it was left unmounted', file=sys.stderr)
+            # Otherwise Linux holds history of its own at this path; the session sync merges it.
+        elif action == 'remove':
+            target = os.open(file_name, PATH, dir_fd=parent)
+            found = cached_identity(target)
+            if marker is None:
+                raise ValueError('unowned mounted file')
+            if not same(found, marker, store):
+                if not stat.S_ISREG(found.st_mode) or found.st_nlink not in (0, 1) or (found.st_dev, found.st_ino, mount_id(target)) != (marker.get('sourceDevice'), marker.get('sourceInode'), marker.get('mountId')):
+                    raise ValueError('mounted file changed')
+                if mount_id(target) == mount_id(parent):
+                    raise ValueError('not an owned file mount')
+                detach_file(target)
+            else:
+                fresh = regular(target)
+                if not same(fresh, marker, store) or fresh.st_size:
+                    raise ValueError('placeholder contains native history')
+            os.close(target)
+            target = None
+            cleanup(parent, file_name, marker, markers)
+            os.unlink(marker_name, dir_fd=markers)
+        else:
+            raise ValueError('invalid action')
+    finally:
+        for fd in (target, source, parent, markers):
+            if fd is not None:
+                os.close(fd)
+
+
+if __name__ == '__main__':
+    try:
+        operate(*sys.argv[1:])
+    except (OSError, ValueError, KeyError):
+        print('cm: a shared conversation mount could not be updated safely', file=sys.stderr)
+        sys.exit(1)

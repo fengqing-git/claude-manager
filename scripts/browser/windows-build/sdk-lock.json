@@ -1,0 +1,24 @@
+{
+  "version": "10.0.28000.2270",
+  "sdk_directory_version": "10.0.28000.0",
+  "packages": [
+    {
+      "id": "microsoft.windows.sdk.cpp",
+      "bytes": 160882592,
+      "sha512": "dQjr0W5oTPTsOCS8YCYQivFJG3Ypc+gRcnAfrTa6jIwK3nDFSLwNy0m9TUqWuzUMdQZQdD5RXHCJ9fcUxaYi8A==",
+      "catalog": "https://api.nuget.org/v3/catalog0/data/2026.06.26.19.29.24/microsoft.windows.sdk.cpp.10.0.28000.2270.json"
+    },
+    {
+      "id": "microsoft.windows.sdk.cpp.x64",
+      "bytes": 52978506,
+      "sha512": "WhB8d1r7+9OX8tXCKkwXubz4539F0cqxWPyYXILgqQnjAxCmZVaAaxE/9Ka44ELsziRi5BaSbx4KLxyZmOe0zA==",
+      "catalog": "https://api.nuget.org/v3/catalog0/data/2026.06.26.19.31.53/microsoft.windows.sdk.cpp.x64.10.0.28000.2270.json"
+    },
+    {
+      "id": "microsoft.windows.sdk.buildtools",
+      "bytes": 22235603,
+      "sha512": "t8Ol8pGrLQm9AoMPB7fErS26IChJ92XqwkGQrS8ydylkh1w6xsQNjQ6LGc9SkA/Tak/HpuXgi0WZsVzjvihgSw==",
+      "catalog": "https://api.nuget.org/v3/catalog0/data/2026.06.26.19.27.35/microsoft.windows.sdk.buildtools.10.0.28000.2270.json"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+import { closeTab } from '@/features/terminal/tabActions';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { send } from '../chatRoute';
+import { useChatStore } from '../chatStore';
+import type { SessionSummary } from './historyProtocol';
+import { beginHistoryRequest, type TabHistory, useHistoryStore } from './historyStore';
+
+function update(tabId: string, change: (history: TabHistory) => TabHistory): void {
+  useHistoryStore.getState().update(tabId, change);
+}
+
+/** Asks for this folder's sessions again; what is listed stays on screen until they arrive. */
+export function refreshSessions(tabId: string): void {
+  update(tabId, (history) =>
+    history.sessions.length > 0 ? history : { ...history, listState: 'loading' },
+  );
+  send(tabId, { type: 'list_sessions', requestId: beginHistoryRequest(tabId, 'list') });
+}
+
+/** What a tab holds before its `claude` says: a fork is a new session, not the one it came from. */
+function heldBefore(tab: { resume?: string; fork?: boolean }): string | undefined {
+  return tab.fork ? undefined : tab.resume;
+}
+
+/** The tab already holding a session, if any: one session in two tabs would talk over itself. */
+export function tabHolding(tabId: string, sessionId: string): string | null {
+  const slot = useTerminalStore.getState().tabs[tabId]?.slot;
+  return slot === undefined ? null : accountTabHolding(slot, sessionId);
+}
+
+/** The account's chat tab holding a session, if any. */
+export function accountTabHolding(slot: number, sessionId: string): string | null {
+  const { tabs, order } = useTerminalStore.getState();
+  const { chats } = useChatStore.getState();
+  for (const id of order[slot] ?? []) {
+    const tab = tabs[id];
+    if (!tab?.chat || tab.phase === 'exited' || tab.phase === 'failed') continue;
+    if ((chats[id]?.sessionId ?? heldBefore(tab)) === sessionId) return id;
+  }
+  return null;
+}
+
+/** Shows a past session to read. Nothing starts: it costs no tokens and leaves the CLI alone. */
+export function previewSession(tabId: string, session: SessionSummary): void {
+  if (tabHolding(tabId, session.id) === tabId) {
+    closePreview(tabId);
+    return;
+  }
+  const requestId = beginHistoryRequest(tabId, 'preview', session.id);
+  update(tabId, (history) => ({
+    ...history,
+    preview: { session, requestId, state: 'loading', items: [], isPartial: false },
+  }));
+  send(tabId, { type: 'read_session', requestId, id: session.id });
+}
+
+export function closePreview(tabId: string): void {
+  update(tabId, (history) => ({ ...history, preview: null }));
+}
+
+/**
+ * Takes the session up again: in the tab that has it, else in a new one, which replaces this tab
+ * when nothing has been said here yet. A fork starts a new session from its past instead.
+ */
+export function continueSession(
+  tabId: string,
+  session: SessionSummary,
+  { fork = false }: { fork?: boolean } = {},
+): void {
+  const terminal = useTerminalStore.getState();
+  const tab = terminal.tabs[tabId];
+  if (!tab) return;
+  closePreview(tabId);
+  const holder = fork ? null : tabHolding(tabId, session.id);
+  if (holder) {
+    terminal.activateTab(tab.slot, holder);
+    return;
+  }
+  const chat = useChatStore.getState().chats[tabId];
+  const isUnused = chat?.items.length === 0 && !chat.isRunning && !chat.hasDraft;
+  terminal.openTab(tab.slot, 'claude', tab.cwd, {
+    chat: true,
+    resume: session.id,
+    ...(fork ? { fork: true } : {}),
+  });
+  if (isUnused) closeTab(tabId);
+}

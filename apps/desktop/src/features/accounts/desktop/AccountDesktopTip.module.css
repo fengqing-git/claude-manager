@@ -1,0 +1,84 @@
+/* A calm note in the row's notices, in the same shape as the restart hint beside it. */
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 6px 10px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-tint-info);
+}
+
+.icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--color-accent);
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.text,
+.after {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.text {
+  color: var(--color-text);
+}
+
+/* Desktop's menu, step by step: each label kept whole, the line breaking between steps. */
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 3px;
+  margin: 0;
+}
+
+/* A step and the arrow before it wrap together, so no line ends on an arrow. */
+.segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--color-separator);
+  border-radius: 6px;
+  font-weight: 500;
+  color: var(--color-text);
+  background: var(--color-fill);
+  white-space: nowrap;
+}
+
+.menuIcon {
+  width: 13px;
+  height: 13px;
+}
+
+.chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.dismiss {
+  flex: none;
+  margin-top: -3px;
+}

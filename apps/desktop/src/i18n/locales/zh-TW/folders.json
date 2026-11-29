@@ -1,0 +1,165 @@
+{
+  "folders": {
+    "title": "共用資料夾",
+    "count": "{count, plural, other {# 個}}",
+    "share": "共用資料夾…",
+    "list": "共用資料夾",
+    "access": "可以存取的帳號",
+    "accessToggle": "{name} 可以存取",
+    "accessSummary": "可以存取：{accounts}",
+    "noAccess": "沒有帳號可以存取",
+    "readersSummary": "{accounts} 只能讀取",
+    "taskSummary": "{accounts} 的權限由協作自動加上",
+    "task": {
+      "shared": "協作時自動共用（{task}）",
+      "madeWritable": "協作時改成可以修改（{task}）",
+      "name": "{leader} 的 {label}",
+      "fromLeader": "{leader} 派的任務"
+    },
+    "concurrentWriters": "多個帳號可以同時修改這個資料夾。同一個檔案同時被修改時，後存的會蓋過先存的；建議各自在不同的 git 分支或 worktree 上工作。",
+    "mode": {
+      "label": "{name} 的權限",
+      "write": "可以修改",
+      "read": "只能讀取"
+    },
+    "showInFinder": "在 Finder 中顯示",
+    "more": "「{name}」的動作",
+    "recheck": "重新檢查",
+    "reshare": "重新共用",
+    "rechecked": "「{name}」可以使用了。",
+    "openSettings": "打開系統設定",
+    "stopSharing": "停止共用…",
+    "stopSharingTitle": "停止共用「{name}」？",
+    "stopSharingBody": "{accounts} 將無法再存取這個資料夾。Mac 上的檔案不受影響。",
+    "stopSharingNobody": "Mac 上的檔案不受影響。",
+    "stopSharingConfirm": "停止共用",
+    "stopped": "已停止共用「{name}」。",
+    "emptyTitle": "還沒有共用資料夾",
+    "emptyDescription": "共用的資料夾在沙箱裡的路徑和 Mac 上一樣。",
+    "states": {
+      "missing": "找不到",
+      "diskMissing": "磁碟未連接",
+      "changed": "已變更",
+      "refused": "被 macOS 擋下",
+      "noPermission": "沒有權限",
+      "inaccessible": "無法開啟",
+      "unreachable": "暫時無法存取",
+      "windows": {
+        "inaccessible": "無法存取"
+      }
+    },
+    "problem": {
+      "missing": "找不到這個資料夾",
+      "missingHint": "把它放回原處，或停止共用。",
+      "diskMissing": "「{disk}」磁碟沒有連接",
+      "diskMissingHint": "接上後，帳號會自動重新取得這個資料夾。",
+      "changed": "這個路徑現在是另一個資料夾",
+      "changedHint": "確認是你要的資料夾後，重新共用。",
+      "refused": "macOS 拒絕了 Claude Manager 的背景服務",
+      "refusedHint": "可能是「隱私權與安全性」›「檔案與資料夾」的設定、資安軟體，或一時的拒絕。檢查後再按「重新檢查」。",
+      "noPermission": "你的使用者帳戶沒有這個資料夾的權限",
+      "noPermissionHint": "在 Finder 選取「{name}」，選擇「檔案」›「取得資訊」，在「共享與權限」給自己「讀取和寫入」，再按「重新檢查」。",
+      "inaccessible": "Claude Manager 無法開啟這個資料夾",
+      "inaccessibleHint": "磁碟可能沒有回應。確認 Finder 打得開「{name}」，再按「重新檢查」。",
+      "unreachableSince": "{time} 起暫時無法存取",
+      "unreachable": {
+        "refused": "macOS 拒絕了 Claude Manager 的背景服務，可能是「隱私權與安全性」的設定、資安軟體，或一時的拒絕。恢復後，帳號會自動重新取得這個資料夾。",
+        "noPermission": "你的使用者帳戶沒有這個資料夾的權限。在 Finder 的「取得資訊」給自己「讀取和寫入」後，帳號會自動重新取得。",
+        "diskMissing": "「{disk}」磁碟沒有連接。接上後，帳號會自動重新取得這個資料夾。",
+        "inaccessible": "磁碟可能沒有回應。恢復後，帳號會自動重新取得這個資料夾。"
+      },
+      "windows": {
+        "inaccessible": "Windows 不讓 Claude Manager 開啟這個資料夾",
+        "inaccessibleHint": "在檔案總管對「{name}」按右鍵 ›「內容」›「安全性」，按「編輯」讓你的使用者帳戶可以讀取和寫入，再按「重新檢查」。"
+      }
+    },
+    "errors": {
+      "refused": {
+        "title": "macOS 拒絕讓 Claude Manager 的背景服務存取「{path}」",
+        "hint": "可能是「隱私權與安全性」的設定、資安軟體，或一時的拒絕。如果 Finder 打得開，稍等一下再試一次。"
+      },
+      "noPermission": {
+        "title": "你的使用者帳戶沒有「{path}」的權限",
+        "hint": "在 Finder 選擇「檔案」›「取得資訊」，在「共享與權限」給自己「讀取和寫入」，再試一次。"
+      },
+      "diskMissing": {
+        "title": "「{path}」所在的磁碟沒有連接",
+        "hint": "接上磁碟後再試一次。"
+      }
+    },
+    "overlap": {
+      "useOuter": "改為共用「{folder}」",
+      "replaceInner": "取代裡面的 {count, plural, other {# 個}}共用資料夾"
+    },
+    "sheet": {
+      "title": "共用資料夾",
+      "choose": "選擇資料夾…",
+      "change": "更換…",
+      "chooseTitle": "選擇要共用的資料夾",
+      "chooseDescription": "除了 Claude Manager 自己的資料夾，以及會蓋住沙箱裡的系統資料夾（例如 /usr）的資料夾，任何資料夾都可以共用。即使位在共用的資料夾裡，沙箱也看不到 Claude Manager 的資料夾。",
+      "accounts": "共用給",
+      "noAccounts": "至少選一個帳號",
+      "everyoneWrites": "新加入的帳號都可以修改這個資料夾；之後可以在資料夾的設定裡，把個別帳號改成只能讀取。",
+      "share": "共用",
+      "shared": "已共用「{name}」給 {accounts}。",
+      "windows": {
+        "chooseDescription": "這台電腦磁碟上的任何資料夾都可以共用，Claude Manager 自己的資料夾除外。即使位在共用的資料夾裡，沙箱也看不到它們。"
+      }
+    },
+    "windows": {
+      "showInFinder": "在檔案總管中顯示",
+      "stopSharingBody": "{accounts} 將無法再存取這個資料夾。這台電腦上的檔案不受影響。",
+      "stopSharingNobody": "這台電腦上的檔案不受影響。",
+      "emptyDescription": "共用的資料夾在沙箱裡位於 /mnt/cm-host 底下的對應路徑。"
+    }
+  },
+  "guard": {
+    "listTitle": "Git 防護",
+    "detail": {
+      "config": "{account} 加入了 {keys}",
+      "hook": "{account} 加入了 {hooks}",
+      "link": "指向「{target}」"
+    },
+    "config": {
+      "title": "已拿掉「{repo}」裡會執行程式的 git 設定",
+      "description": "{account} 在沙箱裡加入了 {keys}。Mac 上沒有執行任何程式；如果這是你要的設定，可以放回。",
+      "windows": {
+        "description": "{account} 在沙箱裡加入了 {keys}。這台電腦上沒有執行任何程式；如果這是你要的設定，可以放回。"
+      }
+    },
+    "hook": {
+      "title": "已移走「{repo}」的 git hook",
+      "description": "{account} 在沙箱裡加入了 {hooks}。Mac 上沒有執行任何程式；需要的話可以放回。",
+      "windows": {
+        "description": "{account} 在沙箱裡加入了 {hooks}。這台電腦上沒有執行任何程式；需要的話可以放回。"
+      }
+    },
+    "link": {
+      "title": "已移走「{repo}」裡指向別處的 .git",
+      "description": "它指向「{target}」。Mac 上沒有執行任何程式；需要的話可以放回。",
+      "windows": {
+        "description": "它指向「{target}」。這台電腦上沒有執行任何程式；需要的話可以放回。"
+      }
+    },
+    "failed": {
+      "title": "無法撤銷「{repo}」裡的一項危險變更",
+      "description": "檢查「{path}」之前，請不要在這個儲存庫執行 git。"
+    },
+    "throttled": {
+      "title": "又處理了共用儲存庫裡的 {count} 項變更",
+      "description": "Mac 上沒有執行任何程式。全部列在「共用資料夾」的 Git 防護裡。",
+      "windows": {
+        "description": "這台電腦上沒有執行任何程式。全部列在「共用資料夾」的 Git 防護裡。"
+      }
+    },
+    "states": {
+      "quarantined": "已拿掉",
+      "restored": "已放回",
+      "expired": "副本已移除"
+    },
+    "restore": "放回",
+    "view": "查看",
+    "restored": "已把變更放回「{repo}」。",
+    "restoredShort": "已放回。"
+  }
+}

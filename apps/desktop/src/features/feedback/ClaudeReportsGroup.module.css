@@ -1,0 +1,43 @@
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.title svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+  color: var(--color-accent-ink);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.summary svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.summary svg[data-kind="bug"] {
+  color: var(--color-danger);
+}
+
+.summary svg[data-kind="suggestion"] {
+  color: var(--color-warn);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  justify-self: start;
+}

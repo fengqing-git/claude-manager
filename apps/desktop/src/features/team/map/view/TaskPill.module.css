@@ -1,0 +1,175 @@
+/*
+ * A task as a pill once its goal opens. Its dot sits exactly where the task's dot on the map
+ * arrives, so the dot seems to grow the pill around it.
+ */
+.pill {
+  --_tone: var(--map-waiting);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: var(--_width);
+  height: var(--_height);
+  padding: 0 8px 0 11px;
+  border-radius: calc(var(--_height) / 2);
+  background: var(--map-pill);
+  box-shadow:
+    0 0 0 0.5px var(--map-edge),
+    0 1px 3px light-dark(rgba(16, 24, 40, 0.06), rgba(0, 0, 0, 0.25));
+  color: var(--color-text);
+  transform-origin: 17px 50%;
+  pointer-events: auto;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.pill:hover {
+  background: var(--map-pill-hover);
+}
+
+.pill[data-focused] {
+  box-shadow:
+    0 0 0 2px var(--color-focus),
+    0 1px 3px light-dark(rgba(16, 24, 40, 0.06), rgba(0, 0, 0, 0.25));
+}
+
+.pill[data-family="running"] {
+  --_tone: var(--map-running);
+}
+
+.pill[data-family="needsYou"] {
+  --_tone: var(--map-needs);
+}
+
+.pill[data-family="failed"] {
+  --_tone: var(--map-failed);
+}
+
+.pill[data-family="review"] {
+  --_tone: var(--map-review);
+}
+
+.pill[data-family="changes"] {
+  --_tone: var(--map-changes);
+}
+
+.pill[data-ended] {
+  --_tone: var(--map-ended);
+  background: var(--map-pill-ended);
+  color: var(--color-text-secondary);
+}
+
+.dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--_tone);
+}
+
+/* The same shapes as on the map, so the dot that becomes the pill keeps its look. */
+.pill[data-family="failed"] .dot {
+  border-radius: 1.5px;
+  transform: rotate(45deg) scale(0.8);
+}
+
+.pill[data-family="review"] .dot {
+  border-radius: 2.5px;
+  transform: scale(0.88);
+}
+
+.pill[data-family="changes"] .dot {
+  border-radius: 0;
+  clip-path: polygon(50% 3%, 98% 88%, 2% 88%);
+}
+
+.pill[data-family="needsYou"] .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.6px var(--_tone);
+}
+
+.pill[data-family="needsYou"] .dot::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--_tone);
+}
+
+.pill:is([data-family="queued"], [data-family="paused"]) .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--_tone);
+}
+
+.pill[data-family="done"] .dot {
+  background: var(--map-ended);
+}
+
+.dot svg {
+  fill: none;
+  stroke: var(--color-surface-glass);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pill[data-fold] .dot {
+  width: 11px;
+  height: 11px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--map-ended);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.title,
+.line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: 17px;
+}
+
+.pill[data-ended] .title {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-regular);
+}
+
+.line {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: 16px;
+}
+
+.line:is([data-tone="failed"], [data-tone="asks"]) {
+  color: var(--color-text-secondary);
+}
+
+.face {
+  display: inline-flex;
+  flex: none;
+}
+
+.chevron {
+  flex: none;
+  margin-right: 4px;
+  color: var(--color-text-tertiary);
+}

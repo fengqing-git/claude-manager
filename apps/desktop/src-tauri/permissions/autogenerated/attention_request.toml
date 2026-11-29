@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-attention-request"
+description = "Enables the attention_request command without any pre-configured scope."
+commands.allow = ["attention_request"]
+
+[[permission]]
+identifier = "deny-attention-request"
+description = "Denies the attention_request command without any pre-configured scope."
+commands.deny = ["attention_request"]

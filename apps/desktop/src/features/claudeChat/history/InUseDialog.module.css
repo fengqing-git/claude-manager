@@ -1,0 +1,8 @@
+/* Three choices: they wrap rather than squeeze when the words run long. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}

@@ -1,0 +1,64 @@
+/* A sibling of the thinking row: one quiet line that opens to what it keeps. */
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.head,
+.line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.head {
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  text-align: left;
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.head:hover {
+  color: var(--cc-text-secondary);
+}
+
+.head:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.head > svg,
+.line > svg {
+  flex: none;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The plan as it was asked: the same inset surface the approval card gave it. */
+.body {
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0 0 0 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-bg-inset);
+  -webkit-user-select: text;
+  user-select: text;
+  animation: var(--motion-row-in);
+}

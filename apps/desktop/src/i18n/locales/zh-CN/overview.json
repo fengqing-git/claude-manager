@@ -1,0 +1,29 @@
+{
+  "account": {
+    "accessibleName": "{name}，{command}，{status}",
+    "command": "终端命令 {command}",
+    "copyCommand": "复制命令",
+    "commandCopied": "已复制 {command}",
+    "newClaudeTab": "新建 Claude 对话",
+    "settings": "设置…",
+    "delete": "删除…"
+  },
+  "overview": {
+    "title": "账号",
+    "running": "{count} 个运行中",
+    "addAccount": "添加账号",
+    "list": "账号",
+    "loading": "正在加载账号",
+    "emptyTitle": "还没有账号",
+    "emptyDescription": "每个账号都有独立的沙箱和代理服务器。",
+    "fixTitle": "{name} 无法启动",
+    "restartToApply": "重启以应用更改"
+  },
+  "traffic": {
+    "up": "上传",
+    "down": "下载",
+    "totals": "已上传 {sent} · 已下载 {received}",
+    "summary": "网络流量：上传 {up}，下载 {down}。{totals}",
+    "idle": "空闲"
+  }
+}

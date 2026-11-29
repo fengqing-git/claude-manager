@@ -1,0 +1,29 @@
+{
+  "account": {
+    "accessibleName": "{name}，{command}，{status}",
+    "command": "終端機指令 {command}",
+    "copyCommand": "複製指令",
+    "commandCopied": "已複製 {command}",
+    "newClaudeTab": "新增 Claude 對話",
+    "settings": "設定…",
+    "delete": "刪除…"
+  },
+  "overview": {
+    "title": "帳號",
+    "running": "{count, plural, other {# 個執行中}}",
+    "addAccount": "新增帳號",
+    "list": "帳號",
+    "loading": "正在載入帳號",
+    "emptyTitle": "還沒有帳號",
+    "emptyDescription": "每個帳號各有自己的沙箱與代理伺服器。",
+    "fixTitle": "{name} 無法啟動",
+    "restartToApply": "有變更要重新啟動後才會生效"
+  },
+  "traffic": {
+    "up": "上傳",
+    "down": "下載",
+    "totals": "已上傳 {sent} · 已下載 {received}",
+    "summary": "網路流量：上傳 {up}，下載 {down}。{totals}",
+    "idle": "閒置"
+  }
+}

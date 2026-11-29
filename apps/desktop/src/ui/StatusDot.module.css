@@ -1,0 +1,32 @@
+.dot {
+  --_size: 7px;
+  display: inline-block;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: 50%;
+  background: var(--color-off-dot);
+  transition: background-color var(--duration-panel) var(--ease);
+}
+
+.dot[data-size="small"] {
+  --_size: 6px;
+}
+
+.dot[data-tone="ok"] {
+  background: var(--color-ok-dot);
+}
+
+.dot[data-tone="warn"] {
+  background: var(--color-warn-dot);
+}
+
+.dot[data-tone="danger"] {
+  background: var(--color-danger-dot);
+}
+
+@media (prefers-contrast: more) {
+  .dot {
+    box-shadow: 0 0 0 1px light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5));
+  }
+}

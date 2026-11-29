@@ -1,0 +1,50 @@
+/* The same box as a text field, grown to several lines. */
+.area {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--control) * 2);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  font: var(--text-body) / var(--leading-body) var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0.5px 1px rgba(0, 0, 0, 0.04);
+  resize: vertical;
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.area[data-mono] {
+  font: var(--text-code) / var(--leading-secondary) var(--font-mono);
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.area::placeholder {
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
+.area[data-focused] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+.area[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.area[data-invalid][data-focused] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-danger),
+    0 0 0 3px color-mix(in srgb, var(--color-danger) 26%, transparent);
+}
+
+.area[data-disabled] {
+  opacity: 0.55;
+}

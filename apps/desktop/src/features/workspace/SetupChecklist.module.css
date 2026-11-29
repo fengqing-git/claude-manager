@@ -1,0 +1,36 @@
+/* Under the steps, lined up with their labels. */
+.note,
+.shell {
+  margin-inline-start: 30px;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 7px 7px 7px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+  animation: var(--motion-fade-in);
+}
+
+.note[data-tone="danger"] {
+  color: var(--color-danger);
+  background: var(--color-tint-danger);
+}
+
+.noteText {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding-block: 3px;
+  text-wrap: pretty;
+}
+
+.shell {
+  display: flex;
+}

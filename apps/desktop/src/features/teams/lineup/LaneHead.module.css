@@ -1,0 +1,173 @@
+/* A lane's head: the role's 44 px tile beside its name, duty and default chip. */
+.head {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.edit {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 16px 14px;
+  border: none;
+  border-radius: 16px 0 0 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  outline: none;
+  transition: background var(--duration-short) var(--ease);
+}
+
+.edit[data-hovered] {
+  background: color-mix(in srgb, var(--teams-line) 60%, transparent);
+}
+
+.edit[data-pressed] {
+  background: var(--teams-line);
+}
+
+.edit[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.head .tile[data-size] {
+  --_size: 44px;
+  border-radius: 13px;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--teams-text);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Up to two lines: a written duty's first sentence fits whole; the tooltip has the rest. */
+.duty {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.chip {
+  align-self: flex-start;
+  max-width: 100%;
+  height: 22px;
+  margin-top: 8px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--teams-well);
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the role covers: its main kind first, the rest after it on one line. */
+.kinds {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 6px;
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.kindsText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kindsText b {
+  color: var(--teams-text-2);
+  font-weight: 620;
+}
+
+.kinds[data-none] {
+  color: var(--teams-text-4);
+}
+
+.kindsMark {
+  flex: none;
+}
+
+/* The tooltip's second line: every kind the role covers. */
+.hintKinds {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.8;
+}
+
+.more {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--teams-text-3);
+  opacity: 0;
+  cursor: default;
+  outline: none;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.more svg {
+  width: 15px;
+  height: 15px;
+}
+
+.head:hover .more,
+.more[data-focus-visible],
+.more[data-pressed],
+.more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.more[data-hovered] {
+  background: var(--teams-line);
+  color: var(--teams-text);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}

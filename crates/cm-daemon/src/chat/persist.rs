@@ -1,0 +1,202 @@
+//! `<data>/chats/<host>/conversation.json` (stage2.md, daemon 重新啟動): what a conversation the
+//! daemon runs needs to go on after a restart, replaced whole whenever its queue or its state
+//! changes. The id chain, how `claude` was started, the queue (its images in the host's
+//! `images/`), whether a turn's end is unseen, the title and how it ended. It holds the
+//! person's words: owner-only like the host's record, never logged, and gone with the host's
+//! folder on `chatHost.end`.
+
+use std::io::{self, Read};
+use std::path::Path;
+use std::sync::Arc;
+
+use cm_proto::chat::{ChatEndReason, Timestamp};
+use serde::{Deserialize, Serialize};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use super::runner::config::{LaunchChoice, LaunchStart, RunnerConfig, SavedMessage};
+use crate::chat_host::Host;
+use crate::chat_host::files::replace_file;
+
+pub(crate) const FILE: &str = "conversation.json";
+const FORMAT: u32 = 1;
+/// Twenty messages of the longest, escaped, and room for the rest.
+const MAX_BYTES: u64 = 32 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SavedConversation {
+    pub(crate) format: u32,
+    /// Every session the host ran, oldest first: the last is the conversation now, unless it is
+    /// a fork whose own id is not known yet (then none is, and the list may be empty).
+    pub(crate) chats: Vec<String>,
+    pub(crate) start: LaunchStart,
+    pub(crate) launch: LaunchChoice,
+    /// The mode and the model it last ran with, as far as its log said: what a phone that takes
+    /// it up again starts it in. Not what [繼續] starts it with, which is `launch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last: Option<LaunchChoice>,
+    /// The session whose file the conversation writes, once something was said in it: what
+    /// [繼續] resumes. Until then it starts as it first did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) resume: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) parent: Option<String>,
+    #[serde(default)]
+    pub(crate) is_sub_session: bool,
+    #[serde(default)]
+    pub(crate) queue: Vec<SavedMessage>,
+    #[serde(default)]
+    pub(crate) is_unseen: bool,
+    #[serde(default)]
+    pub(crate) title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ended_by: Option<ChatEndReason>,
+    pub(crate) updated_at: Timestamp,
+}
+
+impl SavedConversation {
+    pub(crate) fn new(config: &RunnerConfig) -> Self {
+        let mut chats = config.chain.clone();
+        // A fork is never the session it came from; its own comes with its `hello`.
+        if !matches!(config.start, LaunchStart::Fork { .. }) {
+            chats.push(config.start.session().to_owned());
+        }
+        Self {
+            format: FORMAT,
+            chats,
+            start: config.start.clone(),
+            launch: config.launch.clone(),
+            last: None,
+            resume: match &config.start {
+                LaunchStart::Resume { session } => Some(session.clone()),
+                LaunchStart::New { .. } | LaunchStart::Fork { .. } => None,
+            },
+            parent: config.parent.clone(),
+            is_sub_session: config.is_sub_session,
+            queue: config.queue.clone(),
+            is_unseen: config.is_unseen,
+            title: config.title.clone(),
+            ended_by: None,
+            updated_at: Timestamp::now(),
+        }
+    }
+
+    /// The mode and the model it last ran with, else those it started with.
+    pub(crate) fn last_known(&self) -> LaunchChoice {
+        let last = self.last.clone().unwrap_or_default();
+        LaunchChoice {
+            mode: last.mode.or(self.launch.mode),
+            model: last.model.or_else(|| self.launch.model.clone()),
+            effort: last.effort.or_else(|| self.launch.effort.clone()),
+            worktree: None,
+        }
+    }
+
+    /// How [繼續] goes on after a restart: the session the conversation writes, resumed (it
+    /// finds its worktree by itself), or, when nothing was said in it yet, started as it first
+    /// was; in the mode, model and effort it started with, the queue handed back to the engine.
+    pub(crate) fn resume_config(&self) -> Option<RunnerConfig> {
+        let chain = match self.chats.split_last() {
+            Some((_, chain)) => chain,
+            None if matches!(self.start, LaunchStart::Fork { .. }) => &[],
+            None => return None,
+        };
+        let start = match &self.resume {
+            Some(session) => LaunchStart::Resume {
+                session: session.clone(),
+            },
+            None => self.start.clone(),
+        };
+        let worktree = match start {
+            LaunchStart::Resume { .. } => None,
+            _ => self.launch.worktree.clone(),
+        };
+        let mut config = RunnerConfig::new(
+            start,
+            LaunchChoice {
+                worktree,
+                ..self.launch.clone()
+            },
+        );
+        config.title = self.title.clone();
+        config.parent = self.parent.clone();
+        config.is_sub_session = self.is_sub_session;
+        config.queue = self.queue.clone();
+        config.is_unseen = self.is_unseen;
+        config.chain = chain.to_vec();
+        Some(config)
+    }
+}
+
+/// Replaces `folder`'s `conversation.json`; the folder must exist, so that a host removed
+/// meanwhile is never made again. Blocking.
+pub(crate) fn save(folder: &Path, saved: &SavedConversation) -> io::Result<()> {
+    let bytes = serde_json::to_vec(saved).map_err(io::Error::other)?;
+    replace_file(folder, FILE, &bytes)
+}
+
+/// What a host's `conversation.json` says; none when there is none or it is not one. Blocking.
+pub(crate) fn load(folder: &Path) -> Option<SavedConversation> {
+    let file = cm_platform::open_without_links(&folder.join(FILE)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
+    let saved: SavedConversation = serde_json::from_slice(&bytes).ok()?;
+    let is_sound = saved.format == FORMAT
+        && (!saved.chats.is_empty() || matches!(saved.start, LaunchStart::Fork { .. }))
+        && saved
+            .chats
+            .iter()
+            .chain(&saved.resume)
+            .map(String::as_str)
+            .chain(std::iter::once(saved.start.session()))
+            .all(cm_proto::chat::is_session_id);
+    is_sound.then_some(saved)
+}
+
+/// Writes the newest state off the runner's task, in order, the last one always.
+pub(crate) struct Persister {
+    latest: watch::Sender<Option<SavedConversation>>,
+}
+
+impl Persister {
+    /// Also gives what is cancelled once the persister is dropped and the last state written,
+    /// for whoever starts the conversation again from what was kept.
+    pub(crate) fn start(host: Arc<Host>) -> (Self, CancellationToken) {
+        let (latest, receiver) = watch::channel(None);
+        let flushed = CancellationToken::new();
+        tokio::spawn(write_all(host, receiver, flushed.clone()));
+        (Self { latest }, flushed)
+    }
+
+    pub(crate) fn save(&self, saved: SavedConversation) {
+        self.latest.send_replace(Some(saved));
+    }
+}
+
+async fn write_all(
+    host: Arc<Host>,
+    mut latest: watch::Receiver<Option<SavedConversation>>,
+    flushed: CancellationToken,
+) {
+    let _flushed = flushed.drop_guard();
+    while latest.changed().await.is_ok() {
+        let Some(saved) = latest.borrow_and_update().clone() else {
+            continue;
+        };
+        // A removal waits for this before it deletes the folder.
+        let _saving = host.saving.lock().await;
+        if host.lock().is_removed {
+            return;
+        }
+        let folder = host.folder.clone();
+        let written = tokio::task::spawn_blocking(move || save(&folder, &saved)).await;
+        if !matches!(written, Ok(Ok(()))) {
+            tracing::warn!(host = %host.id, "could not keep a conversation's state");
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "persist_tests.rs"]
+mod tests;

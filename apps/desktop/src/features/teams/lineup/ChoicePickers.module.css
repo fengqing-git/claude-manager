@@ -1,0 +1,214 @@
+/* Model choices in two columns, effort as a segmented row, and a − n + stepper. */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 212px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 9px;
+  background: var(--teams-well);
+  color: var(--teams-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+  outline: none;
+  transition:
+    background var(--duration-short) var(--ease),
+    box-shadow var(--duration-short) var(--ease);
+}
+
+.choice[data-hovered],
+.choice:is(button):hover {
+  background: color-mix(in srgb, var(--teams-well) 70%, var(--teams-line-3));
+}
+
+.choice[data-selected] {
+  background: var(--teams-live-tint);
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+  color: var(--teams-text);
+}
+
+.choice[data-focus-visible],
+.choice:is(button):focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.choiceName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  flex: none;
+  color: var(--teams-text-3);
+  font-size: 11px;
+}
+
+.check,
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+.check {
+  color: var(--teams-live-ink);
+}
+
+.chevron {
+  color: var(--teams-text-4);
+}
+
+.choice[data-more] {
+  color: var(--teams-text-3);
+}
+
+.effort {
+  display: grid;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--teams-well);
+  outline: none;
+}
+
+.segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 7px;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  transition:
+    background var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+.segment[data-hovered]:not([data-selected]) {
+  color: var(--teams-text);
+}
+
+.segment[data-selected] {
+  background: light-dark(#ffffff, var(--teams-card-2));
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+}
+
+.segment[data-followed] {
+  box-shadow: inset 0 0 0 1px var(--teams-line-3);
+  color: var(--teams-text-2);
+}
+
+.segment[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.segment[data-disabled] {
+  opacity: 0.4;
+}
+
+.stepperField {
+  flex: none;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--teams-well);
+}
+
+.stepper[data-focus-within] {
+  box-shadow: 0 0 0 1px var(--teams-line-3);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--teams-text-2);
+  cursor: default;
+  outline: none;
+}
+
+.step svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+.step[data-hovered] {
+  color: var(--teams-text);
+}
+
+.step[data-pressed] {
+  background: var(--teams-line);
+}
+
+.step[data-disabled] {
+  color: var(--teams-text-4);
+  opacity: 0.5;
+}
+
+.step[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.value {
+  width: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+
+@media (prefers-contrast: more) {
+  .choice,
+  .effort,
+  .stepper {
+    box-shadow: inset 0 0 0 1px var(--teams-line-3);
+  }
+
+  .choice[data-selected] {
+    box-shadow: inset 0 0 0 2px var(--teams-live);
+  }
+}

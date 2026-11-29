@@ -1,0 +1,20 @@
+.introduction {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.address {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}

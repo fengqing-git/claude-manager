@@ -1,0 +1,55 @@
+/*
+ * Numbers set in tabular figures and right-aligned in a three-digit slot, so the readout keeps
+ * still as the values change; the units line up after them.
+ */
+.readout {
+  display: grid;
+  grid-template-columns: 11px 3ch auto;
+  /* Up on the name's line, down on the status line, as in the columns beside it. */
+  grid-template-rows: var(--leading-body) var(--leading-secondary);
+  gap: 1px 4px;
+  align-items: center;
+  justify-content: start;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  cursor: default;
+  transition: color var(--duration-expand) var(--ease);
+}
+
+.rate {
+  display: contents;
+}
+
+.glyph {
+  display: inline-flex;
+  color: var(--color-traffic-down);
+  transition: color var(--duration-expand) var(--ease);
+}
+
+.rate[data-direction="up"] .glyph {
+  color: var(--color-traffic-up);
+}
+
+.glyph svg:global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.5;
+}
+
+.value {
+  text-align: end;
+}
+
+.unit {
+  color: var(--color-text-tertiary);
+}
+
+/* Settled: the same zeros, a step quieter, the arrows grey. */
+.readout[data-idle],
+.readout[data-idle] .glyph {
+  color: var(--color-text-tertiary);
+}

@@ -1,0 +1,120 @@
+{
+  "teamsLearning": {
+    "platform": {
+      "linuxAndMac": "{first}＋{second}",
+      "oneWords": "{platform} で動く必要があります",
+      "bothWords": "{first} と {second} の両方で動く必要があります"
+    },
+    "matrix": {
+      "title": "受け入れマトリクス",
+      "label": "「{goal}」の受け入れマトリクス",
+      "byLeader": "監督が設定",
+      "byLeaderHint": "監督がタスクのプラットフォームから設定しました。変更できます。",
+      "edit": "設定",
+      "editLabel": "「{goal}」の受け入れマトリクスを設定",
+      "show": "受け入れマトリクスを表示",
+      "hide": "受け入れマトリクスを閉じる",
+      "none": "受け入れマトリクスはありません。最終チェックではプロジェクトの最終チェックを実行します。",
+      "noneNoFinal": "受け入れマトリクスはなく、プロジェクトにも最終チェックがありません。すべてマージされれば合格です。",
+      "menu": "受け入れマトリクス…",
+      "tally": {
+        "allPassed": "すべてのセルが合格",
+        "notYet": "まだ実行していません",
+        "passed": "{passed}／{total} 合格",
+        "failed": "{count, plural, other {不合格 # 件}}",
+        "didNotRun": "{count, plural, other {未実行 # 件}}",
+        "stale": "{count, plural, other {古い結果 # 件}}",
+        "notRun": "{count, plural, other {まだ実行していないもの # 件}}",
+        "joined": "{passed}、{issues}"
+      },
+      "table": {
+        "caption": "各チェックの各プラットフォームでの最新の結果",
+        "check": "チェック",
+        "project": "プロジェクトの最終チェック",
+        "projectHint": "プロジェクトのリストにある最終チェックは必ず実行され、ここでは外せません。",
+        "skipped": "{platform} では実行しません",
+        "away": "このコンピュータでは実行しません",
+        "awayHint": "{platform} でのみ実行します。このコンピュータでは実行できないため、最終チェックでは省略され、合否にも数えません。",
+        "outcome": {
+          "passed": "合格",
+          "failed": "不合格",
+          "timed_out": "時間切れ",
+          "did_not_run": "未実行",
+          "not_run": "まだ実行していません"
+        },
+        "stale": "古い",
+        "staleHint": "{commit} で実行した結果です。その後新しいコミットがマージされたため、次の最終チェックで再実行します。",
+        "spot": "{platform}、{check}：{outcome}",
+        "spotStale": "{platform}、{check}：{outcome}（古い結果）",
+        "notYetHint": "次の最終チェックで実行します"
+      },
+      "detail": {
+        "label": "{platform} での {check} の結果",
+        "ran": "{time} に {commit} で実行",
+        "exit": "終了コード {code}",
+        "noOutput": "出力はありません。",
+        "close": "結果を閉じる",
+        "fixBy": "{title}が対応中"
+      }
+    },
+    "editor": {
+      "title": "受け入れマトリクス",
+      "description": "「{goal}」の最終チェックでは、チェックを入れた各セルをそのプラットフォームで一度ずつ実行します。不合格のセルがあれば、修正のタスクを割り振ります。",
+      "check": "チェック",
+      "final": "最終",
+      "always": "プロジェクトの最終チェック：{platform} で必ず実行します",
+      "elsewhere": "{platform} でのみ実行",
+      "full": "1 つの目標で最大 16 セルです",
+      "toggle": "「{check}」を {platform} で実行",
+      "count": "{count, plural, other {# セルを選択中（最大 16 セル）}}",
+      "leaderSet": "これらのセルは監督がタスクのプラットフォームから設定しました。変更すると、監督は次にチェックを確認したときに気づきます。",
+      "dropped": "{count, plural, other {プロジェクトのリストに {list} はもうありません。保存するとマトリクスから外れます。}}",
+      "noChecks": "このプロジェクトにはまだチェックリストがありません。チームファイルのチェックリストにチェックを追加してから、ここで選んでください。",
+      "openChecks": "チェックリストを開く",
+      "save": "保存",
+      "remove": "マトリクスを外す",
+      "cancel": "キャンセル",
+      "saved": "受け入れマトリクスを更新しました",
+      "removed": "受け入れマトリクスを外しました",
+      "reason": {
+        "too_many": "1 つの目標で最大 16 セルです。いくつか外してください。",
+        "bad_id": "「{check}」はチェックの ID の形式ではありません。",
+        "unknown_check": "プロジェクトのリストに「{check}」というチェックはありません。",
+        "repeated": "{platform} の「{check}」が二重に選ばれています。",
+        "platform_mismatch": "「{check}」は {own} でのみ実行するため、{platform} には置けません。",
+        "platform_unavailable": "このコンピュータでは {platform} のチェックを実行できません。",
+        "no_member_for_platform": "チームに {platform} でビルドとテストができるメンバーがいません。",
+        "other": "保存できませんでした。もう一度お試しください。"
+      }
+    },
+    "outcomes": {
+      "title": "実績",
+      "hint": "最近のタスクほど重く数えます",
+      "loading": "実績を読み込み中…",
+      "failed": "実績を読み込めませんでした。",
+      "none": "まだ実績はありません。受け入れに合格したタスクや担当が替わったタスクがここに記録されます。",
+      "listLabel": "{name} の実績",
+      "tasks": "{count, plural, other {# 件}}",
+      "firstPass": "一回で合格 {percent}%",
+      "rounds": "平均 {rounds} 回",
+      "minutes": "1 件あたり約 {time}",
+      "capableByRecord": "実績が十分なので担当できる扱い",
+      "tooFew": "まだ 3 件未満のため数えていません"
+    },
+    "budget": {
+      "hoursLabel": "1 日のタスク作業時間",
+      "hoursFree": "1 日にタスクが作業できる時間は<pick></pick>です（午前 0 時から数えます）。",
+      "hoursCapped": "タスクの作業は 1 日 <pick></pick> までです（午前 0 時から数え、同時に動くタスクはそれぞれ数えます）。使い切ると午前 0 時まで待ちます。",
+      "tasksLabel": "目標ごとのタスク数",
+      "tasksFree": "目標ごとに割り振るタスク数は<pick></pick>です。",
+      "tasksCapped": "目標ごとのタスクは <pick></pick> までです。監督はそれ以上割り振る前にあなたに尋ねます。",
+      "hours": "{count, plural, other {# 時間}}",
+      "other": "その他…",
+      "otherLabel": "{label}：数字を入力（0 で制限なし）",
+      "hoursRange": "1 日に設定できるのは最大 {limit} 時間です。",
+      "tasksRange": "1 つの目標に設定できるのは最大 {limit} 件です。",
+      "range": "設定できる範囲を超えています。",
+      "notNumber": "整数を入力してください。0 で制限なしです。"
+    }
+  }
+}

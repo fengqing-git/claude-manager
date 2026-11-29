@@ -1,0 +1,576 @@
+//! The desktop sessions of all accounts, at most one each, and which window belongs to which.
+//! Statuses go to the main window as `desktop-status`; a closed session leaves none behind, a
+//! failed one keeps its status until the account opens again.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use cm_desktop_wire::WindowId;
+use cm_model::InstanceId;
+use cm_proto::{ApiError, ErrorCode};
+use tauri::async_runtime::JoinHandle;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::{mpsc, watch};
+
+use super::native::LABEL_PREFIX;
+use super::session::{self, Command, Started};
+use super::status::{DesktopStatus, Phase};
+use super::transport;
+use crate::link::DaemonLink;
+use crate::window;
+
+pub(crate) const STATUS_EVENT: &str = "desktop-status";
+/// Commands queued for a session before the pages wait.
+const COMMAND_DEPTH: usize = 256;
+/// How long quitting the app waits for sessions to say goodbye.
+const SHUTDOWN_WAIT: Duration = Duration::from_millis(500);
+/// How long `desktop_close` waits for a session to end. Its goodbye to the stream and Linux
+/// ending Claude Desktop take seconds (`session::CLOSE_WAIT`, `QUIT_WAIT`); past this it is
+/// stuck on its way out.
+pub(crate) const CLOSE_LIMIT: Duration = Duration::from_secs(20);
+
+pub(crate) struct DesktopSessions {
+    inner: Mutex<Inner>,
+    next_window: AtomicU32,
+    next_session: AtomicU64,
+    /// In a desktop helper (macOS), statuses go to its socket rather than to a main window.
+    hosted: Option<watch::Sender<Option<DesktopStatus>>>,
+}
+
+#[derive(Default)]
+struct Inner {
+    sessions: HashMap<InstanceId, Entry>,
+    /// Window label to its session and toplevel.
+    routes: HashMap<String, Route>,
+    /// A helper's account was closed before its session opened: it never opens.
+    is_closed_early: bool,
+}
+
+struct Entry {
+    /// Tells this session from a later one of the same account.
+    number: u64,
+    status: DesktopStatus,
+    /// `None` once the session ended (a failed one keeps its entry for its status).
+    commands: Option<mpsc::Sender<Command>>,
+    /// Its windows are gone and it is saying goodbye to Linux.
+    is_ending: bool,
+    task: Option<JoinHandle<()>>,
+    /// True once the session is over; dropped with an entry that closed.
+    ended: watch::Sender<bool>,
+}
+
+enum Opening {
+    Running(mpsc::Sender<Command>),
+    New(u64, mpsc::Receiver<Command>),
+    /// The last session is still closing.
+    Ending,
+    /// A helper's account that was closed before it opened.
+    Closed,
+}
+
+/// A desktop window's session.
+#[derive(Clone)]
+pub(super) struct Route {
+    instance: InstanceId,
+    number: u64,
+    pub(super) toplevel: WindowId,
+    commands: mpsc::Sender<Command>,
+}
+
+impl Route {
+    pub(super) async fn send(&self, command: Command) -> Result<(), ApiError> {
+        self.commands
+            .send(command)
+            .await
+            .map_err(|_| ApiError::not_found("desktop window", self.toplevel))
+    }
+}
+
+impl DesktopSessions {
+    pub(crate) fn new() -> Self {
+        Self {
+            inner: Mutex::default(),
+            next_window: AtomicU32::new(1),
+            next_session: AtomicU64::new(1),
+            hosted: None,
+        }
+    }
+
+    /// The sessions of a desktop helper, whose statuses go to `statuses`.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn hosted(statuses: watch::Sender<Option<DesktopStatus>>) -> Self {
+        Self {
+            hosted: Some(statuses),
+            ..Self::new()
+        }
+    }
+
+    /// Opens the account's session, or brings up the one already open.
+    pub(super) async fn open(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        instance: InstanceId,
+    ) -> Result<(), ApiError> {
+        let (number, commands) = match self.begin(instance) {
+            Opening::Running(running) => {
+                return running
+                    .send(Command::Open)
+                    .await
+                    .map_err(|_| ApiError::disconnected());
+            }
+            Opening::New(number, commands) => (number, commands),
+            Opening::Ending => return Err(still_closing()),
+            Opening::Closed => return Ok(()),
+        };
+        self.emit(app, &DesktopStatus::starting(instance, None));
+        #[cfg(windows)]
+        super::icon_store::prepare(app, instance);
+        let (reader, writer) = match transport::open(link.options(), instance).await {
+            Ok(opened) => opened,
+            Err(error) => {
+                tracing::info!(%instance, code = %error.code, "could not open the desktop app");
+                self.finish(
+                    app,
+                    instance,
+                    number,
+                    DesktopStatus::failed(instance, error.clone()),
+                );
+                return Err(error);
+            }
+        };
+        let task = tauri::async_runtime::spawn(session::run(Started {
+            app: app.clone(),
+            link: link.clone(),
+            instance,
+            number,
+            reader,
+            writer,
+            commands,
+        }));
+        if let Some(entry) = self.lock().sessions.get_mut(&instance)
+            && entry.number == number
+        {
+            entry.task = Some(task);
+        }
+        Ok(())
+    }
+
+    /// The account's running session, or a new entry for the one about to start.
+    fn begin(&self, instance: InstanceId) -> Opening {
+        let mut inner = self.lock();
+        if inner.is_closed_early {
+            return Opening::Closed;
+        }
+        if inner
+            .sessions
+            .get(&instance)
+            .is_some_and(|entry| entry.is_ending)
+        {
+            return Opening::Ending;
+        }
+        let running = inner
+            .sessions
+            .get(&instance)
+            .and_then(|entry| entry.commands.clone());
+        if let Some(running) = running {
+            return Opening::Running(running);
+        }
+        let number = self.next_session.fetch_add(1, Ordering::Relaxed);
+        let (sender, receiver) = mpsc::channel(COMMAND_DEPTH);
+        let entry = Entry {
+            number,
+            status: DesktopStatus::starting(instance, None),
+            commands: Some(sender),
+            is_ending: false,
+            task: None,
+            ended: watch::Sender::new(false),
+        };
+        inner.sessions.insert(instance, entry);
+        Opening::New(number, receiver)
+    }
+
+    /// Ends the account's session as quitting it from one of its windows does: its windows
+    /// close, and Linux lets Claude Desktop quit by itself. Answers once the session is over;
+    /// with none open there is nothing to do.
+    pub(crate) async fn close(&self, instance: InstanceId) -> Result<(), ApiError> {
+        let (commands, mut ended) = {
+            let inner = self.lock();
+            let Some(entry) = inner.sessions.get(&instance) else {
+                drop(inner);
+                self.close_early(instance);
+                return Ok(());
+            };
+            (entry.commands.clone(), entry.ended.subscribe())
+        };
+        let over = async move {
+            // A session already ending has closed its queue; it is waited for all the same.
+            if let Some(commands) = commands {
+                let _ = commands.send(Command::Quit).await;
+            }
+            // An error is an entry that closed and is gone, which is over too.
+            let _ = ended.wait_for(|is_over| *is_over).await;
+        };
+        tokio::time::timeout(CLOSE_LIMIT, over)
+            .await
+            .map_err(|_| still_closing())
+    }
+
+    /// A helper asked to close before its session opened (Claude Manager can reach it first):
+    /// the session never opens, and the helper hears that it is over, so it quits.
+    fn close_early(&self, instance: InstanceId) {
+        let Some(statuses) = &self.hosted else {
+            return;
+        };
+        {
+            let mut inner = self.lock();
+            if inner.sessions.contains_key(&instance) {
+                return;
+            }
+            inner.is_closed_early = true;
+        }
+        statuses.send_replace(Some(DesktopStatus::new(instance, Phase::Closed)));
+    }
+
+    pub(crate) fn statuses(&self) -> Vec<DesktopStatus> {
+        self.lock()
+            .sessions
+            .values()
+            .map(|entry| entry.status.clone())
+            .collect()
+    }
+
+    /// The session of a desktop window.
+    pub(super) fn route(&self, label: &str) -> Result<Route, ApiError> {
+        self.lock()
+            .routes
+            .get(label)
+            .cloned()
+            .ok_or_else(|| ApiError::invalid_request("this window shows no desktop app"))
+    }
+
+    /// Names a new window of the session and routes its page to it; `None` once the session
+    /// has ended.
+    pub(super) fn add_route(
+        &self,
+        instance: InstanceId,
+        number: u64,
+        toplevel: WindowId,
+    ) -> Option<String> {
+        let mut inner = self.lock();
+        let commands = inner
+            .sessions
+            .get(&instance)
+            .filter(|entry| entry.number == number)?
+            .commands
+            .clone()?;
+        let label = format!(
+            "{LABEL_PREFIX}{}",
+            self.next_window.fetch_add(1, Ordering::Relaxed)
+        );
+        let route = Route {
+            instance,
+            number,
+            toplevel,
+            commands,
+        };
+        inner.routes.insert(label.clone(), route);
+        Some(label)
+    }
+
+    /// The labels of the account's desktop windows.
+    #[cfg(windows)]
+    pub(super) fn labels_of(&self, instance: InstanceId) -> Vec<String> {
+        self.lock()
+            .routes
+            .iter()
+            .filter(|(_, route)| route.instance == instance)
+            .map(|(label, _)| label.clone())
+            .collect()
+    }
+
+    pub(super) fn remove_route(&self, label: &str) {
+        self.lock().routes.remove(label);
+    }
+
+    /// A session's progress.
+    pub(super) fn report(
+        &self,
+        app: &AppHandle,
+        instance: InstanceId,
+        number: u64,
+        status: DesktopStatus,
+    ) {
+        {
+            let mut inner = self.lock();
+            let Some(entry) = inner
+                .sessions
+                .get_mut(&instance)
+                .filter(|entry| entry.number == number && entry.commands.is_some())
+            else {
+                return;
+            };
+            if entry.status == status {
+                return;
+            }
+            entry.status = status.clone();
+        }
+        self.emit(app, &status);
+    }
+
+    /// A session started to end: it takes no more commands, its windows have no session,
+    /// and opening the account again waits until it is over.
+    pub(super) fn ending(&self, instance: InstanceId, number: u64) {
+        let mut inner = self.lock();
+        let Some(entry) = inner
+            .sessions
+            .get_mut(&instance)
+            .filter(|entry| entry.number == number)
+        else {
+            return;
+        };
+        entry.commands = None;
+        entry.is_ending = true;
+        inner
+            .routes
+            .retain(|_, route| !(route.instance == instance && route.number == number));
+    }
+
+    /// A session ended, closed or failed.
+    pub(super) fn finish(
+        &self,
+        app: &AppHandle,
+        instance: InstanceId,
+        number: u64,
+        status: DesktopStatus,
+    ) {
+        if self.settle(instance, number, status.clone()) {
+            self.emit(app, &status);
+        }
+    }
+
+    /// Records how a session ended; false for one already replaced.
+    fn settle(&self, instance: InstanceId, number: u64, status: DesktopStatus) -> bool {
+        let mut inner = self.lock();
+        if !inner
+            .sessions
+            .get(&instance)
+            .is_some_and(|entry| entry.number == number)
+        {
+            return false;
+        }
+        inner
+            .routes
+            .retain(|_, route| !(route.instance == instance && route.number == number));
+        if let Some(entry) = inner.sessions.get(&instance) {
+            entry.ended.send_replace(true);
+        }
+        if status.phase == Phase::Closed {
+            inner.sessions.remove(&instance);
+        } else if let Some(entry) = inner.sessions.get_mut(&instance) {
+            entry.status = status;
+            entry.commands = None;
+            entry.is_ending = false;
+            entry.task = None;
+        }
+        true
+    }
+
+    /// A desktop window's page is loading (again). Queued at once, so it stays ahead of the
+    /// new page's attach.
+    pub(crate) fn page_started(&self, label: &str) {
+        let Ok(route) = self.route(label) else {
+            return;
+        };
+        let gone = Command::PageGone {
+            toplevel: route.toplevel,
+        };
+        if let Err(mpsc::error::TrySendError::Full(gone)) = route.commands.try_send(gone) {
+            tauri::async_runtime::spawn(async move {
+                let _ = route.send(gone).await;
+            });
+        }
+    }
+
+    /// The app quits: every session's stream closes, so Linux stops Claude Desktop.
+    pub(crate) fn shut_down(&self) {
+        let tasks: Vec<JoinHandle<()>> = {
+            let mut inner = self.lock();
+            inner.routes.clear();
+            inner
+                .sessions
+                .values_mut()
+                .filter_map(|entry| {
+                    entry.commands = None;
+                    entry.task.take()
+                })
+                .collect()
+        };
+        if tasks.is_empty() {
+            return;
+        }
+        // Each session sees its queue close and closes its stream.
+        tauri::async_runtime::block_on(async {
+            let _ = tokio::time::timeout(SHUTDOWN_WAIT, futures::future::join_all(tasks)).await;
+        });
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        // Every change leaves the maps consistent, even one a panic cut short.
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl DesktopSessions {
+    /// Only the main window hears these, or Claude Manager through a helper's socket.
+    fn emit(&self, app: &AppHandle, status: &DesktopStatus) {
+        if let Some(statuses) = &self.hosted {
+            statuses.send_replace(Some(status.clone()));
+            return;
+        }
+        emit_to_main(app, status);
+    }
+}
+
+pub(super) fn still_closing() -> ApiError {
+    ApiError::new(
+        ErrorCode::Busy,
+        "Claude Desktop is still closing in this account",
+    )
+}
+
+/// Tells the main window how an account's desktop app is doing.
+pub(super) fn emit_to_main(app: &AppHandle, status: &DesktopStatus) {
+    if let Err(error) = app.emit_to(window::MAIN, STATUS_EVENT, status) {
+        tracing::debug!(%error, "could not tell the window about the desktop app");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_again_only_once_the_last_session_is_over() {
+        let sessions = DesktopSessions::new();
+        let instance = InstanceId::generate();
+        let Opening::New(number, _commands) = sessions.begin(instance) else {
+            panic!("a first session");
+        };
+        assert!(matches!(sessions.begin(instance), Opening::Running(_)));
+        let label = sessions.add_route(instance, number, 1).unwrap();
+        assert!(sessions.route(&label).is_ok());
+        sessions.ending(instance, number);
+        assert!(
+            sessions.route(&label).is_err(),
+            "its windows have no session"
+        );
+        assert!(matches!(sessions.begin(instance), Opening::Ending));
+        assert!(sessions.add_route(instance, number, 2).is_none());
+        assert!(sessions.settle(
+            instance,
+            number,
+            DesktopStatus::new(instance, Phase::Closed)
+        ));
+        assert!(sessions.statuses().is_empty());
+        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+    }
+
+    #[tokio::test]
+    async fn closing_quits_the_session_and_answers_once_it_is_over() {
+        let sessions = std::sync::Arc::new(DesktopSessions::new());
+        let instance = InstanceId::generate();
+        let Opening::New(number, mut commands) = sessions.begin(instance) else {
+            panic!("a first session");
+        };
+        let session = std::sync::Arc::clone(&sessions);
+        let quitting = tokio::spawn(async move {
+            assert!(matches!(commands.recv().await, Some(Command::Quit)));
+            session.ending(instance, number);
+            assert!(matches!(session.begin(instance), Opening::Ending));
+            session.settle(
+                instance,
+                number,
+                DesktopStatus::new(instance, Phase::Closed),
+            );
+        });
+        sessions.close(instance).await.unwrap();
+        quitting.await.unwrap();
+        assert!(sessions.statuses().is_empty());
+        // Nothing open: nothing to wait for.
+        sessions.close(instance).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn closing_a_failed_session_waits_for_nothing() {
+        let sessions = DesktopSessions::new();
+        let instance = InstanceId::generate();
+        let Opening::New(number, _commands) = sessions.begin(instance) else {
+            panic!("a first session");
+        };
+        sessions.ending(instance, number);
+        let failed = DesktopStatus::failed(instance, ApiError::disconnected());
+        assert!(sessions.settle(instance, number, failed.clone()));
+        sessions.close(instance).await.unwrap();
+        assert_eq!(
+            sessions.statuses(),
+            [failed],
+            "the failure stays to be read"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_stuck_on_its_way_out_is_still_closing() {
+        let sessions = DesktopSessions::new();
+        let instance = InstanceId::generate();
+        let Opening::New(_number, _commands) = sessions.begin(instance) else {
+            panic!("a first session");
+        };
+        let error = sessions.close(instance).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::Busy);
+    }
+
+    #[tokio::test]
+    async fn a_helper_closed_before_its_session_opens_never_opens_it() {
+        let (statuses, heard) = watch::channel(None);
+        let sessions = DesktopSessions {
+            hosted: Some(statuses),
+            ..DesktopSessions::new()
+        };
+        let instance = InstanceId::generate();
+        sessions.close(instance).await.unwrap();
+        assert_eq!(
+            heard.borrow().clone(),
+            Some(DesktopStatus::new(instance, Phase::Closed)),
+            "the helper hears it is over, and quits"
+        );
+        assert!(matches!(sessions.begin(instance), Opening::Closed));
+        assert!(sessions.statuses().is_empty());
+
+        // In Claude Manager itself, closing nothing changes nothing.
+        let sessions = DesktopSessions::new();
+        sessions.close(instance).await.unwrap();
+        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+    }
+
+    #[test]
+    fn keeps_a_failure_until_the_account_opens_again() {
+        let sessions = DesktopSessions::new();
+        let instance = InstanceId::generate();
+        let Opening::New(number, _commands) = sessions.begin(instance) else {
+            panic!("a first session");
+        };
+        sessions.ending(instance, number);
+        let failed = DesktopStatus::failed(instance, ApiError::disconnected());
+        assert!(sessions.settle(instance, number, failed.clone()));
+        assert_eq!(sessions.statuses(), [failed]);
+        assert!(!sessions.settle(
+            instance,
+            number + 1,
+            DesktopStatus::new(instance, Phase::Closed)
+        ));
+        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+    }
+}

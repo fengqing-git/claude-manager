@@ -1,0 +1,228 @@
+/*
+ * The account's page header shares the window buttons' line, like every PageHeader. Its
+ * edges line up with the cards below: the workspace keeps 2px on each side, more where the
+ * window's controls sit.
+ */
+.toolbar {
+  container: workspace-toolbar / inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  height: var(--page-header-height);
+  margin-bottom: var(--space-8);
+  padding-inline: max(2px, var(--leading-reserve)) max(2px, var(--caption-width));
+}
+
+.identity {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.toolbar .avatar {
+  --_size: 22px;
+  border-radius: var(--radius-chip);
+}
+
+.titles {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The name gives way last: the status shrinks first, and the name only past its container. */
+.name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font: var(--weight-bold) var(--text-headline) / var(--leading-headline) var(--font-display);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.command {
+  flex: none;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.status {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-start: 4px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.dot {
+  align-self: center;
+}
+
+.state {
+  flex: none;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.detail {
+  /* Gives way long before the roles badge beside it. */
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where it serves in the teams: the detail gives way before it does. */
+.roles {
+  flex: 0 1 auto;
+  min-width: 96px;
+  align-self: center;
+  max-width: 220px;
+}
+
+.trailing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The live meters, a capsule before the proxy capsule; they give way first when room runs out. */
+.meters {
+  margin-inline-end: 4px;
+}
+
+/* A glass capsule of 28px controls, 2px in from its edge. */
+.actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-capsule);
+}
+
+.item,
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control);
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: transparent;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    transform var(--duration-micro) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.more {
+  width: var(--control);
+  padding: 0;
+}
+
+.item svg:global(.lucide),
+.more svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.item .stop {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+
+.item .play {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+
+.item[data-hovered],
+.more[data-hovered],
+.more[data-pressed] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.item[data-pressed] {
+  color: var(--color-text);
+  background: var(--color-control-pressed);
+  transform: scale(calc(1 - 0.025 * var(--motion-scale)));
+}
+
+.item[data-disabled] {
+  color: var(--color-text-disabled);
+  background: transparent;
+}
+
+.item[data-pending] {
+  color: var(--color-text-secondary);
+}
+
+.item[data-focus-visible],
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Less room: labels give way to their icons and tooltips, then the command goes. */
+@container workspace-toolbar (width < 610px) {
+  .label {
+    display: none;
+  }
+
+  .item {
+    width: var(--control);
+    padding: 0;
+  }
+}
+
+@container workspace-toolbar (width < 490px) {
+  .command,
+  .detail {
+    display: none;
+  }
+}

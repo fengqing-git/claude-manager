@@ -1,0 +1,41 @@
+[package]
+name = "cm-guest-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["host"]
+host = ["dep:cm-conversations", "dep:nix"]
+guest = []
+
+[dependencies]
+bytes.workspace = true
+cm-conversations = { workspace = true, optional = true }
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tracing.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, optional = true, features = ["dir", "fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+
+[[bin]]
+name = "cm-guest-bridge"
+path = "src/bin/cm-guest-bridge.rs"
+required-features = ["guest"]

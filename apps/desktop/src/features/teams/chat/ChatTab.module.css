@@ -1,0 +1,127 @@
+/* Three columns under the top bar, hairlines between: the goals, the conversation, 現場. */
+.chat {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: 268px minmax(0, 1fr) 332px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--teams-canvas);
+}
+
+.goalsSide,
+.sceneSide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.goalsSide {
+  border-right: 1px solid var(--teams-line);
+}
+
+.sceneSide {
+  border-left: 1px solid var(--teams-line);
+}
+
+.middle {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.goalsToggle,
+.sceneToggle {
+  position: absolute;
+  top: 13px;
+  z-index: 2;
+  display: none;
+}
+
+.goalsToggle {
+  left: 14px;
+}
+
+.sceneToggle {
+  right: 14px;
+}
+
+/* Narrower: 現場 opens over the conversation on request. */
+@container teams-page (width < 1180px) {
+  .chat {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .sceneSide {
+    display: none;
+  }
+
+  .sceneToggle {
+    display: inline-flex;
+  }
+
+  .chat[data-side="scene"] .sceneSide {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: flex;
+    width: min(332px, calc(100% - 64px));
+    overflow: hidden;
+    border: none;
+    border-radius: 16px;
+    background: var(--teams-canvas);
+    box-shadow: var(--teams-shadow-pop);
+    animation: var(--motion-pop-in);
+  }
+
+  /* Over a wallpaper a side lying over the conversation is the thick glass, read unblurred. */
+  :root[data-wallpaper] .chat[data-side="scene"] .sceneSide {
+    background: var(--color-floating-thick);
+  }
+}
+
+/* Narrower still: the goals too. */
+@container teams-page (width < 820px) {
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goalsSide {
+    display: none;
+  }
+
+  .goalsToggle {
+    display: inline-flex;
+  }
+
+  .chat[data-side="goals"] .goalsSide {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 3;
+    display: flex;
+    width: min(300px, calc(100% - 64px));
+    overflow: hidden;
+    border: none;
+    border-radius: 16px;
+    background: var(--teams-canvas);
+    box-shadow: var(--teams-shadow-pop);
+    animation: var(--motion-pop-in);
+  }
+
+  :root[data-wallpaper] .chat[data-side="goals"] .goalsSide {
+    background: var(--color-floating-thick);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat[data-side] .goalsSide,
+  .chat[data-side] .sceneSide {
+    animation: none;
+  }
+}

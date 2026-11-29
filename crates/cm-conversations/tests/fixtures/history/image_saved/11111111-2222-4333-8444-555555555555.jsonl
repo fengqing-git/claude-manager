@@ -1,0 +1,2 @@
+{"type": "user", "uuid": "11111111-0000-4000-8000-000000000000", "parentUuid": null, "message": {"role": "user", "content": "mentions a1b2c3d4-0000-4000-8000-000000000000 in passing"}}
+{"type": "user", "uuid": "a1b2c3d4-0000-4000-8000-000000000000", "parentUuid": null, "message": {"role": "user", "content": [{"type": "text", "text": "see"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAWLS3QwAAAABJRU5ErkJggg=="}}]}}

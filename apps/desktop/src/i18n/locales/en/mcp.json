@@ -1,0 +1,204 @@
+{
+  "mcp": {
+    "title": "MCP servers",
+    "count": "{count, plural, one {# server} other {# servers}}",
+    "add": "Add server",
+    "chromeDevtools": {
+      "name": "Chrome DevTools"
+    },
+    "claudeFeedback": {
+      "name": "Claude Manager feedback"
+    },
+    "claudePages": {
+      "name": "Claude Manager share links"
+    },
+    "list": "MCP servers",
+    "loadFailed": "Couldn’t read the MCP servers",
+    "emptyTitle": "No MCP servers yet",
+    "emptyDescription": "Servers set up in Claude Code on your Mac or in an account’s sandbox show up here automatically.",
+    "source": {
+      "claudeUser": "Claude Code, all projects",
+      "claudeProject": "Claude Code project “{name}”",
+      "manual": "Added in Claude Manager",
+      "builtIn": "Built into Claude Manager"
+    },
+    "route": {
+      "accountBrowser": "Account’s managed browser",
+      "thisComputer": "Runs on your Mac",
+      "forwarded": "Through your Mac",
+      "direct": "Account connects directly",
+      "windows": {
+        "thisComputer": "Runs on this PC",
+        "forwarded": "Through this PC"
+      },
+      "inVm": "Runs in the source account’s sandbox",
+      "claudeManager": "Sent straight to the Claude Manager team",
+      "claudeManagerPages": "Published on the Claude Manager server"
+    },
+    "details": {
+      "source": "Source",
+      "stdio": "Command",
+      "http": "HTTP URL",
+      "sse": "SSE URL",
+      "env": "Environment",
+      "headers": "Headers"
+    },
+    "projectHint": "Offered only to sessions working in this folder",
+    "directHint": "Header values are given to the accounts that have it on",
+    "security": {
+      "chromeDevtools": "Accounts you turn on can inspect, debug and control their own Claude Manager browser, including page content and signed-in sessions. File uploads, source maps and direct host resource downloads are unavailable.",
+      "thisComputer": "Accounts that have it on can run it on your Mac with your permissions",
+      "forwarded": "Accounts that have it on can use it to drive software on your Mac",
+      "direct": "Its settings and keys are given to the accounts that have it on",
+      "windows": {
+        "thisComputer": "Accounts that have it on can run it on this PC with your permissions",
+        "forwarded": "Accounts that have it on can use it to drive software on this PC"
+      },
+      "claudeFeedback": "On by default. When Claude runs into a problem with Claude Manager itself, it can send the problem or an idea, with cleaned logs, to the team without asking. You’re notified each time and can see exactly what was sent in About and diagnostics.",
+      "claudePages": "On by default. Claude can publish web pages on the Claude Manager server and make share links that anyone with the link can open. Turn pages off, set when they expire or delete them in Settings › Share links."
+    },
+    "unavailable": "Can’t be used",
+    "problem": {
+      "title": "Accounts can’t use this server right now",
+      "builtInHint": "Update or reinstall Claude Manager to restore its built-in components.",
+      "claudeHint": "Fix its settings in Claude Code; this list updates by itself.",
+      "manualHint": "Remove it, then add it again with the right settings."
+    },
+    "recheck": "Check again",
+    "access": "Accounts that can use it",
+    "accessToggle": "{name} can use it",
+    "accessSummary": "Available to {accounts}",
+    "noAccess": "No account can use it",
+    "more": "Actions for {name}",
+    "edit": "Edit…",
+    "removeMenu": "Remove…",
+    "removeTitle": "Remove “{name}”?",
+    "removeBody": "No account will be able to use this server anymore, and its settings in Claude Manager, keys included, are deleted.",
+    "removeConfirm": "Remove",
+    "removed": "Removed “{name}”.",
+    "sheet": {
+      "title": "Add MCP server",
+      "name": "Name",
+      "namePlaceholder": "For example, my-tools",
+      "type": "Type",
+      "stdioDescription": "This command runs on your Mac with your permissions",
+      "urlDescription": "Addresses on your Mac or local network go through your Mac; accounts reach others themselves",
+      "forwardedDescription": "Goes through your Mac; accounts that have it on can reach this service",
+      "directDescription": "Accounts reach it themselves and get the header values",
+      "command": "Command",
+      "args": "Arguments",
+      "argsDescription": "Separated by spaces; quote an argument that has spaces",
+      "url": "URL",
+      "env": "Environment variables",
+      "envAdd": "Add variable",
+      "envNameLabel": "Name of variable {index}",
+      "envValueLabel": "Value of variable {index}",
+      "envRemove": "Remove variable {index}",
+      "headers": "Headers",
+      "headerAdd": "Add header",
+      "headerNameLabel": "Name of header {index}",
+      "headerValueLabel": "Value of header {index}",
+      "headerRemove": "Remove header {index}",
+      "keyColumn": "Name",
+      "valueColumn": "Value",
+      "secretsNote": "Once added, only the names are shown, never the values",
+      "add": "Add",
+      "added": "Added “{name}”.",
+      "errors": {
+        "name": "Use 1 to 64 letters, digits, hyphens, or underscores.",
+        "nameTaken": "There’s already a server called “{name}”.",
+        "command": "Enter the command to run.",
+        "args": "A quote isn’t closed.",
+        "url": "Enter a URL that starts with http:// or https://.",
+        "envName": "Use letters, digits, and underscores, not starting with a digit.",
+        "headerName": "That isn’t a valid header name.",
+        "duplicate": "This name is used twice.",
+        "missingName": "Give this value a name.",
+        "value": "Values can’t contain line breaks."
+      },
+      "windows": {
+        "stdioDescription": "This command runs on this PC with your permissions",
+        "urlDescription": "Addresses on this PC or local network go through this PC; accounts reach others themselves",
+        "forwardedDescription": "Goes through this PC; accounts that have it on can reach this service"
+      }
+    },
+    "windows": {
+      "emptyDescription": "Servers set up in Claude Code on this PC or in an account’s sandbox show up here automatically."
+    },
+    "vm": {
+      "source": {
+        "user": "“{name}” account’s Claude Code, all projects",
+        "local": "“{name}” account’s local project settings",
+        "project": "“{name}” account’s shared project settings"
+      },
+      "access": "Source account",
+      "offline": "The source account is stopped; start it to make changes",
+      "settingsHint": "Arguments, connection settings, and keys stay in the source account’s sandbox",
+      "applyHint": "Applies when Claude Code next reads its settings",
+      "problemHint": "Fix the Claude Code settings in the source account’s sandbox; this list updates by itself.",
+      "stale": {
+        "label": "Last known",
+        "short": "Scan timed out; retrying soon",
+        "title": "Showing the last known settings",
+        "hint": "The latest scan of the “{name}” account’s sandbox timed out before reaching this server. It scans again soon, and this updates when it finishes."
+      },
+      "removeBody": "Removes only this MCP entry and its stored keys from the source account’s sandbox. Other accounts and installed packages are unaffected. Applies when Claude Code next reads its settings.",
+      "removeProjectBody": "Hides this MCP entry from the source account’s management list and disables it for that account. The shared project configuration is kept, so other accounts can still use it. Applies when Claude Code next reads its settings.",
+      "groupList": "Servers of {name}",
+      "groupOffline": "{state} · changes once it runs",
+      "scope": {
+        "user": "Global settings",
+        "local": "Project, local",
+        "project": "Project, shared"
+      },
+      "plugin": "Plugin · {marketplace}",
+      "rowToggle": "{account} uses {server}"
+    },
+    "host": {
+      "title": "Control of This Computer",
+      "separator": ", ",
+      "permission": {
+        "screenRecording": "Screen Recording",
+        "accessibility": "Accessibility"
+      },
+      "allowed": "Allowed",
+      "notAllowed": "Not allowed",
+      "checking": "Checking",
+      "cannotCheck": "Can’t check",
+      "checkProblem": {
+        "timedOut": {
+          "title": "macOS didn’t answer the permission check in time",
+          "hint": "Your Mac may be busy. Claude Manager keeps trying; if this continues, restart your Mac."
+        },
+        "notStarted": {
+          "title": "The permission check couldn’t start",
+          "hint": "Reinstall Claude Manager to restore the part that checks permissions."
+        },
+        "unreadable": {
+          "title": "The permission check gave an unexpected answer",
+          "hint": "Claude Manager keeps trying; if this continues, update or reinstall Claude Manager."
+        },
+        "unanswered": {
+          "title": "The background service didn’t report the permissions",
+          "hint": "Claude Manager keeps trying."
+        },
+        "sessionLost": {
+          "title": "This computer’s screen session restarted",
+          "hint": "The background service needs a restart before it can check and control this computer."
+        }
+      },
+      "openSettings": "Open Settings",
+      "restartService": "Restart background service",
+      "restartServiceAsk": "Restart background service…",
+      "active": "{accounts} in control now",
+      "shortcut": "Or press",
+      "stopAll": "Stop All"
+    },
+    "sections": {
+      "computer": "On this computer",
+      "computerDescription": "Set up in Claude Code or Claude Manager on this computer; each can be offered to any account",
+      "accounts": "Inside accounts’ sandboxes",
+      "accountsDescription": "Set up in an account’s own sandbox; only that account can use them"
+    }
+  }
+}

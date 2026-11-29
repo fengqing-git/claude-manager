@@ -1,0 +1,58 @@
+/* Notices about phones sit between the switch and the list, one banner each. */
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding-block: 2px;
+}
+
+.title {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* In the pairing sheet: the buttons go under the words, which keep the full width. */
+.callout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 10px 12px 12px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--color-tint-warn);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+  animation: var(--motion-fade-in);
+}
+
+.calloutIcon {
+  display: inline-flex;
+  padding-top: 4px;
+  color: var(--color-warn);
+}
+
+.calloutIcon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.calloutActions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}

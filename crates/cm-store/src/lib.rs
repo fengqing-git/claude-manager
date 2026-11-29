@@ -1,0 +1,110 @@
+//! SQLite storage for user configuration.
+//!
+//! The API is synchronous; the daemon owns one [`Store`] behind a mutex and calls it from
+//! blocking tasks. Runtime state never lands here.
+
+mod browser;
+mod browser_key_cleanup;
+mod browser_local_services;
+mod company;
+mod conversation_index;
+mod conversation_labels;
+mod convert;
+mod copy_checks;
+mod error;
+mod folders;
+mod hardware;
+mod host_agents;
+mod instances;
+mod managed;
+mod mcp;
+mod open;
+mod port_forwards;
+mod preferences;
+mod proxies;
+mod remote;
+mod remote_quota_alerts;
+mod remote_removals;
+mod reset;
+mod restore;
+mod ssh_access;
+mod ssh_servers;
+mod team;
+mod team_checks;
+mod team_notifications;
+mod team_orders;
+mod team_quota;
+mod teams;
+mod teams_dispatch;
+mod teams_goals;
+mod teams_integration;
+mod teams_matrix;
+mod teams_outcomes;
+mod teams_work;
+mod vm_mcp;
+mod workspaces;
+
+pub use browser::{
+    BROWSER_ENCRYPTION_VERSION, BROWSER_FINGERPRINT_VERSION, BrowserIdentity,
+    is_supported_browser_fingerprint_version,
+};
+pub use browser_local_services::{BrowserLocalServiceRecord, MAX_BROWSER_LOCAL_SERVICES};
+pub use company::CompanyRevision;
+pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
+pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
+pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
+pub use error::StoreError;
+pub use folders::{FolderRecord, FolderTaskShare, TaskChange, TaskShare};
+pub use host_agents::HostAgentRecord;
+pub use instances::NewInstanceRecord;
+pub use managed::{
+    HIDDEN_PROXY_HOST, HIDDEN_PROXY_PORT, ManagedAccountRecord, hidden_proxy_address,
+};
+pub use mcp::{McpDisabled, McpEnabled, McpServerRecord};
+pub use open::backup_path;
+pub use port_forwards::PortForwardRecord;
+pub use remote::{MAX_REMOTE_AUDIT, REMOTE_AUDIT_DAYS, RemoteAuditRecord, RemotePhoneRecord};
+pub use remote_quota_alerts::QuotaAlertRecord;
+pub use remote_removals::{MAX_REMOTE_REMOVALS, RemoteRemovalRecord};
+pub use reset::Erased;
+pub use restore::{RestoreRecords, StagedRestore};
+pub use ssh_access::SshAccessRecord;
+pub use ssh_servers::{SshAuthRecord, SshRouteRecord, SshServerRecord};
+pub use team::{MAX_TEAM_HISTORY, TeamHistoryRecord, TeamJobRecord, TeamSettingsRecord};
+pub use team_checks::{TeamProjectRecord, TeamReviewPolicyRecord};
+pub use team_notifications::{NOTIFICATION_KINDS, TeamNotificationRecord};
+pub use team_orders::HISTORY_KINDS;
+pub use team_quota::{MAX_QUOTA_KIND_BYTES, TeamQuotaRecord};
+pub use teams::{
+    MAX_TEAM_ACTIVITY, PRESET_AVATARS, TeamCheckRecord, TeamDispatchRecord, TeamMemberRecord,
+    TeamMemoryRecord, TeamRecord, TeamRoleRecord, TeamWorkerRecord,
+};
+pub use teams_dispatch::{
+    AGENT_LIMITS_KEPT, AgentLimitRecord, MAX_AGENT_LIMITS, MAX_STORED_SUGGESTIONS,
+    TeamJobDispatchRecord, TeamSuggestionRecord, TeamWorkerProfileRecord,
+};
+pub use teams_goals::TeamGoalRecord;
+pub use teams_integration::{
+    DEFAULT_CHECK_DEF, TeamCheckDefRecord, TeamIntegrationRecord, TeamJobLinksRecord,
+    TeamMergeItemRecord,
+};
+pub use teams_matrix::{TeamGoalMatrixRecord, TeamMatrixCellRecord, TeamMatrixResultRecord};
+pub use teams_outcomes::{
+    OUTCOME_UNIT, OUTCOMES_KEPT, TeamOutcomeDelta, TeamOutcomeRecord, decay as decay_outcome,
+};
+pub use teams_work::{TeamActivityRecord, TeamHandoffRecord};
+pub use vm_mcp::VmMcpCatalog;
+pub use workspaces::WorkspaceRecord;
+
+/// A profile for store fixtures; tests never care which machine it names.
+#[cfg(test)]
+pub(crate) fn fixture_hardware() -> cm_model::HardwareProfile {
+    cm_model::HardwareProfile::generate(cm_model::HardwareArch::host(), [0x11; 32], &[])
+        .expect("the catalog builds a profile")
+}
+
+/// An open configuration database.
+#[derive(Debug)]
+pub struct Store {
+    conn: rusqlite::Connection,
+}

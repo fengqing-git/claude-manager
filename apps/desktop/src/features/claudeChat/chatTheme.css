@@ -1,0 +1,163 @@
+/*
+ * The chat's names for the app's Glass tokens (ui/tokens.css): one typeface, one accent and one
+ * focus ring across the window. Only what a conversation alone needs keeps values of its own:
+ * diffs, syntax colors, chart series and Claude's own activity color.
+ * On :root because menus and tooltips render outside the chat's element.
+ */
+:root {
+  --cc-font: var(--font-ui);
+  --cc-mono: var(--font-mono);
+
+  --cc-bg-app: var(--color-surface);
+  /* Under the conversation itself: clear over a wallpaper, where the card is the tint. */
+  --cc-bg-chat: var(--cc-bg-app);
+  /* A panel docked beside the conversation, part of the same card, and one lying over it. */
+  --cc-bg-side: var(--cc-bg-app);
+  --cc-bg-over: var(--cc-bg-app);
+  --cc-blur-over: none;
+  --cc-bg-card: light-dark(transparent, rgba(255, 255, 255, 0.035));
+  --cc-bg-flow: var(--color-surface-raised);
+  --cc-bg-input: light-dark(#ffffff, #2a2a2d);
+  --cc-bg-elevated: var(--color-surface-raised);
+  --cc-bg-inset: light-dark(#f5f5f7, rgba(255, 255, 255, 0.055));
+  --cc-bg-hover: var(--color-control);
+  --cc-bg-active: var(--color-control-hover);
+  --cc-bg-pressed: var(--color-control-pressed);
+  --cc-segment-track: var(--color-control);
+  --cc-segment-thumb: light-dark(#ffffff, rgba(255, 255, 255, 0.18));
+  /* What the person said: the accent, as in Messages. */
+  --cc-bubble: var(--color-accent-fill);
+  --cc-bubble-fg: var(--color-accent-text);
+  /* A quiet fill for quoted or attached material that is not the message itself. */
+  --cc-bubble-quiet: light-dark(#f0f0f2, rgba(255, 255, 255, 0.08));
+  --cc-task-row: light-dark(#f5f5f7, rgba(255, 255, 255, 0.045));
+  --cc-task-row-hover: light-dark(#ededf0, rgba(255, 255, 255, 0.075));
+  --cc-task-code: var(--color-surface);
+  --cc-tooltip: var(--color-floating);
+  --cc-tooltip-edge: transparent;
+  --cc-tooltip-muted: var(--color-text-tertiary);
+  --cc-badge-bg: var(--color-control);
+  --cc-badge-fg: var(--color-text-secondary);
+  --cc-warn-badge-bg: var(--color-tint-warn);
+  --cc-warn-badge-fg: var(--color-warn);
+
+  --cc-border: var(--color-separator);
+  --cc-border-subtle: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05));
+  --cc-border-strong: var(--color-border);
+  --cc-border-input: var(--color-border);
+
+  --cc-text: var(--color-text);
+  --cc-text-secondary: var(--color-text-secondary);
+  --cc-text-muted: var(--color-text-tertiary);
+  --cc-text-faint: var(--color-text-tertiary);
+  --cc-text-disabled: var(--color-text-disabled);
+  --cc-icon: var(--color-text-secondary);
+  --cc-icon-muted: var(--color-text-tertiary);
+
+  /* Claude at work: its own color, never the interface's. */
+  --cc-accent: light-dark(#d2683f, #e58a66);
+  --cc-info: var(--color-link);
+  --cc-danger: var(--color-danger);
+  --cc-danger-bg: var(--color-tint-danger);
+  --cc-warn-dot: var(--color-warn-dot);
+  --cc-warn-glyph: var(--color-warn);
+
+  --cc-code-fg: var(--color-text);
+  --cc-code-bg: var(--color-control);
+  --cc-code-edge: transparent;
+
+  --cc-diff-add-fg: light-dark(#156b2c, #4cd26b);
+  --cc-diff-add-bg: light-dark(#d3ebd8, rgba(48, 209, 88, 0.2));
+  --cc-diff-del-fg: light-dark(#ad2117, #ff918a);
+  --cc-diff-del-bg: light-dark(#f5d1d4, rgba(255, 69, 58, 0.2));
+  --cc-diff-line-add: light-dark(#e8f6ec, rgba(48, 209, 88, 0.13));
+  --cc-diff-line-del: light-dark(#fdecea, rgba(255, 69, 58, 0.14));
+  --cc-diff-no-add: light-dark(#156b2c, #4cd26b);
+  --cc-diff-no-del: light-dark(#ad2117, #ff918a);
+
+  --cc-ring: var(--color-accent);
+  --cc-ultra-light: light-dark(#7cc4ff, #a6dcff);
+  --cc-ring-high: var(--color-danger-dot);
+  --cc-meter-track: var(--color-control);
+  --cc-meter-edge: var(--color-separator);
+  --cc-meter-high: var(--color-danger-dot);
+
+  --cc-btn-primary: var(--color-accent-fill);
+  --cc-btn-primary-fg: var(--color-accent-text);
+  --cc-btn-secondary: var(--color-control);
+  --cc-btn-secondary-fg: var(--color-text);
+  --cc-btn-disabled: var(--color-control);
+  --cc-btn-disabled-fg: var(--color-text-disabled);
+  --cc-btn-danger: var(--color-danger-fill);
+
+  --cc-mark: light-dark(#fff1b8, rgba(255, 214, 10, 0.24));
+  /* Find inside the person's own bubble: a light fill under dark text, the current one stronger. */
+  --cc-mark-bubble: light-dark(#fff1b8, #f3e3a1);
+  --cc-mark-bubble-active: light-dark(#ffcc00, #ffd60a);
+  --cc-mark-bubble-text: #1d1d1f;
+  --cc-thumb: light-dark(rgba(0, 0, 0, 0.26), rgba(255, 255, 255, 0.28));
+  --cc-focus: var(--color-focus);
+  --cc-focus-halo: color-mix(in srgb, var(--color-focus) 30%, transparent);
+  /* The app's focus ring, for controls that draw it as a shadow: 3px, 2px away. */
+  --cc-focus-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-focus);
+
+  --cc-series-1: light-dark(#6250d6, #9085e9);
+  --cc-series-2: light-dark(#eb6834, #d95926);
+  --cc-series-3: light-dark(#1baf7a, #199e70);
+  --cc-series-4: light-dark(#eda100, #c98500);
+  --cc-series-5: light-dark(#e87ba4, #d55181);
+  --cc-series-6: light-dark(#008300, #3cc25f);
+  --cc-series-7: light-dark(#e34948, #e66767);
+  --cc-series-8: light-dark(#2a78d6, #3987e5);
+  --cc-series-other: light-dark(#878883, #8a8a86);
+
+  --cc-syntax-keyword: light-dark(#8a3ffc, #c69cff);
+  --cc-syntax-string: light-dark(#2f7d4f, #8fd19e);
+  --cc-syntax-number: light-dark(#b2541b, #f0a674);
+  --cc-syntax-comment: light-dark(#6e6e73, #9a9aa1);
+  --cc-syntax-title: light-dark(#2a62b4, #8ab4f8);
+  --cc-syntax-attr: light-dark(#8f5a1c, #e5c07b);
+  --cc-syntax-meta: light-dark(#6e6e73, #9a9aa1);
+  --cc-syntax-type: light-dark(#0b7285, #6fd3d9);
+
+  --cc-shadow-input: var(--shadow-composer);
+  --cc-shadow-popover: var(--floating-edge), var(--shadow-popover);
+  --cc-shadow-dialog: var(--shadow-dialog);
+
+  --cc-ease: var(--ease);
+  --cc-column: 768px;
+  --cc-scrollbar: 10px;
+}
+
+/*
+ * Over a wallpaper (features/wallpaper/wallpaper.css) the conversation lets the picture through
+ * its card: blocks inside it become tints of that card rather than solid slabs, and the cards that
+ * ask for an answer are frosted like the message box. Code colors step up a shade so they keep AA
+ * on the thinner backing; surfaces.test.ts holds them to it.
+ */
+:root[data-wallpaper] {
+  --cc-bg-chat: transparent;
+  --cc-bg-side: transparent;
+  --cc-bg-over: var(--color-surface-overlay);
+  --cc-blur-over: var(--blur-overlay);
+  --cc-bg-input: var(--wallpaper-frost);
+  --cc-bg-flow: var(--wallpaper-frost);
+  --cc-bg-inset: var(--color-surface-inset);
+  --cc-bubble-quiet: light-dark(rgb(0 0 0 / 0.055), rgb(255 255 255 / 0.08));
+  --cc-task-row: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.045));
+  --cc-task-row-hover: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.075));
+  --cc-task-code: var(--color-surface-inset);
+  /* Claude at work marks spinners, rings and dots: held at 3:1, as glyphs need. */
+  --cc-accent: light-dark(#8e462b, #e89675);
+  --cc-diff-line-add: light-dark(rgb(52 199 89 / 0.13), rgba(48, 209, 88, 0.13));
+  --cc-diff-line-del: light-dark(rgb(255 59 48 / 0.1), rgba(255, 69, 58, 0.14));
+
+  --cc-syntax-keyword: light-dark(#5e2bab, #d9bdff);
+  --cc-syntax-string: light-dark(#205536, #9cd7aa);
+  --cc-syntax-number: light-dark(#793a13, #f4be9a);
+  --cc-syntax-comment: light-dark(#4b4b4e, #c8c8cc);
+  --cc-syntax-title: light-dark(#204a89, #adcbfa);
+  --cc-syntax-attr: light-dark(#6a4315, #e7c484);
+  --cc-syntax-meta: light-dark(#4b4b4e, #c8c8cc);
+  --cc-syntax-type: light-dark(#075063, #9be3e7);
+}

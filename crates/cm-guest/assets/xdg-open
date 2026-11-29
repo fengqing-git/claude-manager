@@ -1,0 +1,3 @@
+#!/bin/sh
+# Claude Manager: open links on the Mac, from a terminal or from Claude Desktop.
+exec /usr/local/libexec/cm/open-url "$@"

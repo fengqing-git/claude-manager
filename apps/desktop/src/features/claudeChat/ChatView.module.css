@@ -1,0 +1,50 @@
+.chat {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  /* Clipped, not hidden: a panel sliding in from outside must never be scrolled into view by
+     moving the whole chat, which then stays shifted with nothing to scroll it back. */
+  overflow: clip;
+  background: var(--cc-bg-chat);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  animation: var(--motion-fade-in);
+}
+
+.main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * Over a wallpaper the tasks panel taking the whole chat area is clear, the card itself: the
+ * conversation under it steps out of sight instead of showing through.
+ */
+:root[data-wallpaper] .main {
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+:root[data-wallpaper] .main[data-covered] {
+  opacity: 0;
+}
+
+/* What stands above the conversation, in the column's own gutters. Empty, it takes no room. */
+.bottom {
+  flex: none;
+  padding: 0 calc(16px + var(--cc-scrollbar)) 14px 16px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: var(--cc-column);
+  margin: 0 auto;
+}

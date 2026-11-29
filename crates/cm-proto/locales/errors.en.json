@@ -1,0 +1,470 @@
+{
+  "invalid_request": {
+    "title": "Something in the request isn't valid",
+    "hint": "Check what you entered and try again."
+  },
+  "not_found": {
+    "title": "Couldn't find “{reference}”",
+    "hint": "Check the spelling and try again."
+  },
+  "busy": {
+    "title": "Claude Manager is busy",
+    "hint": "Accounts are running or another change is in progress. Stop the accounts or wait a moment, then try again."
+  },
+  "internal": {
+    "title": "Something went wrong",
+    "hint": "This is a problem in Claude Manager itself. The log file has the details."
+  },
+  "cancelled": {
+    "title": "The operation was cancelled",
+    "hint": "Try again when you're ready."
+  },
+  "disconnected": {
+    "title": "Lost the connection to the background service",
+    "hint": "Try again. If this keeps happening, check the log file."
+  },
+  "incompatible_version": {
+    "title": "The background service is a different version ({daemonVersion})",
+    "hint": "It wasn't restarted because accounts are running. Stop all accounts, then try again."
+  },
+  "invalid_name": {
+    "title": "“{name}” can't be used as a name",
+    "hint": "Use 1 to 40 characters. A name can't be only digits, look like a command such as claude2, or contain control characters."
+  },
+  "name_taken": {
+    "title": "The name “{name}” is already in use",
+    "hint": "Choose another name. Upper and lower case count as the same."
+  },
+  "invalid_host": {
+    "title": "“{host}” isn't a valid server address",
+    "hint": "Enter a host name such as proxy.example.com, or an IP address."
+  },
+  "invalid_port": {
+    "title": "The port number isn't valid",
+    "hint": "Use a number from 1 to 65535."
+  },
+  "invalid_resources": {
+    "title": "These resource settings aren't allowed",
+    "hint": "CPUs: 1 to 64. Memory: 2 to 256 GB. Disk: 16 to 8192 GB, and a disk can only grow."
+  },
+  "invalid_timezone": {
+    "title": "“{timezone}” isn't a known time zone",
+    "hint": "Use a time zone name such as Asia/Taipei or America/New_York."
+  },
+  "invalid_locale": {
+    "title": "“{locale}” isn't a valid locale",
+    "hint": "Use a form such as en_US.UTF-8 or zh_TW.UTF-8."
+  },
+  "invalid_claude_version": {
+    "title": "“{version}” isn't a Claude Code version",
+    "hint": "Enter a version number such as 2.1.325, or choose the latest version."
+  },
+  "claude_version_too_old": {
+    "title": "Claude Code {version} is too old",
+    "hint": "Choose {minimum} or newer, or the latest version."
+  },
+  "confirmation_mismatch": {
+    "title": "The confirmation didn't match",
+    "hint": "Type {expected} exactly to confirm."
+  },
+  "proxy_unreachable": {
+    "title": "Can't reach the proxy server “{proxy}”",
+    "hint": "Make sure the proxy is running and its address and port are correct."
+  },
+  "proxy_auth_failed": {
+    "title": "The proxy server “{proxy}” rejected the user name or password",
+    "hint": "Check the user name and password in the proxy settings."
+  },
+  "proxy_rejected": {
+    "title": "The proxy server “{proxy}” refused the connection",
+    "hint": "The proxy may not allow this destination. Check its rules or choose another proxy."
+  },
+  "proxy_timeout": {
+    "title": "The proxy server “{proxy}” didn't answer in time",
+    "hint": "Check your network connection and the proxy, then try again."
+  },
+  "proxy_in_use": {
+    "title": "The proxy server “{proxy}” is still in use",
+    "hint": "Used by: {accounts}. Switch these accounts to another proxy first."
+  },
+  "proxy_not_set": {
+    "title": "“{account}” has no proxy server",
+    "hint": "Choose a proxy server in the account's settings. An account can't go online without one."
+  },
+  "proxy_managed": {
+    "title": "This account's proxy is managed by your company",
+    "hint": "To use a different proxy, contact your administrator."
+  },
+  "proxy_link_invalid": {
+    "title": "This proxy link can’t be used",
+    "hint": "Check that the whole link was copied. Supported: SOCKS5, HTTP(S), Shadowsocks, VMess, VLESS, Trojan, Hysteria 2 and WireGuard."
+  },
+  "proxy_core_failed": {
+    "title": "The proxy engine couldn’t start",
+    "hint": "Reinstall Claude Manager. If it keeps happening, send a diagnostic report."
+  },
+  "virtualization_unavailable": {
+    "title": "Sandboxes can't run on this Mac",
+    "hint": "Claude Manager needs Apple's virtualization support, which isn't available here."
+  },
+  "vm_start_failed": {
+    "title": "The sandbox couldn't start for “{account}”",
+    "hint": "Start the account again. If it keeps failing, check the log file."
+  },
+  "vm_crashed": {
+    "title": "The sandbox stopped unexpectedly for “{account}”",
+    "hint": "Start the account again. Its files are kept."
+  },
+  "guest_unreachable": {
+    "title": "Can't connect to the sandbox of “{account}”",
+    "hint": "Restart the account. If this keeps happening, check the log file."
+  },
+  "not_enough_disk": {
+    "title": "There isn't enough free disk space",
+    "hint": "Free up space on your Mac, then try again."
+  },
+  "instance_not_running": {
+    "title": "“{account}” isn't running",
+    "hint": "Start the account first."
+  },
+  "claude_not_installed": {
+    "title": "Claude Code isn't installed in “{account}”",
+    "hint": "Restart the account to finish setting it up."
+  },
+  "claude_version_unavailable": {
+    "title": "Claude Code {version} couldn't be installed in “{account}”",
+    "hint": "There's no Claude Code release with this number. Choose another version or the latest one in the account's settings; it applies the next time the account starts."
+  },
+  "claude_version_switch_failed": {
+    "title": "Couldn't switch “{account}” to Claude Code {version}",
+    "hint": "The version installed before is still there. It's tried again when the proxy recovers or Claude starts; you can also restart the account or choose another version in its settings."
+  },
+  "component_missing": {
+    "title": "A required download is missing: {component}",
+    "hint": "Download it in Settings, then try again."
+  },
+  "download_failed": {
+    "title": "Couldn't download {component}",
+    "hint": "Check your internet connection, then try again."
+  },
+  "checksum_mismatch": {
+    "title": "The download of {component} is damaged",
+    "hint": "Download it again."
+  },
+  "folder_not_shared": {
+    "title": "“{path}” isn't shared with {account}",
+    "hint": "Share the folder with this account, then try again."
+  },
+  "folder_missing": {
+    "title": "The folder “{path}” no longer exists",
+    "hint": "Put the folder back, or remove it from the shared folders."
+  },
+  "folder_changed": {
+    "title": "The folder “{path}” was replaced",
+    "hint": "A different folder now has this path. Share it again to allow access."
+  },
+  "folder_forbidden": {
+    "title": "“{path}” can't be shared",
+    "hint": "It's one of Claude Manager's own folders (its data, its logs, or the folder with the claude commands), or inside one, and the sandbox must never see those. Choose another folder. A folder that contains them, such as your home folder, can be shared: the sandbox just won't see Claude Manager's folders inside it."
+  },
+  "folder_replaces_linux": {
+    "title": "“{path}” can't be shared",
+    "hint": "A shared folder appears in the sandbox at the same path, so this one would cover the sandbox's own {linux_path}, which the sandbox needs to work. Choose another folder."
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager can't open “{path}”",
+    "hint": "Check System Settings › Privacy & Security, any security software, and the folder’s permissions in Finder, then try again."
+  },
+  "not_a_directory": {
+    "title": "“{path}” isn't a folder",
+    "hint": "Choose a folder rather than a file."
+  },
+  "too_many_folders": {
+    "title": "You can share at most {limit} folders",
+    "hint": "Remove a shared folder you no longer need, then try again."
+  },
+  "folder_inside_shared": {
+    "title": "“{path}” is inside the shared folder “{folder}”",
+    "hint": "Shared folders can't overlap. To let {accounts} use it, share “{folder}” with them."
+  },
+  "folder_contains_shared": {
+    "title": "“{path}” contains shared folders: {folders}",
+    "hint": "Sharing it replaces them, and the accounts that use them get access to the whole folder. Confirm to continue."
+  },
+  "workspace_overlaps_shared": {
+    "title": "“{path}” can't be this account's own folder",
+    "hint": "It overlaps the shared folder “{folder}”. The folder for This computer belongs to one account, so it can't lie inside a shared folder or contain one. Stop sharing “{folder}” or move it elsewhere, then try again."
+  },
+  "shortcut_conflict": {
+    "title": "The command {command} already exists at {path}",
+    "hint": "Claude Manager never replaces files it didn't create. Remove or rename it, then install the commands again."
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} isn't in your PATH",
+    "hint": "Claude Manager can add it only for zsh, bash, and fish. Add it to your PATH yourself so the claude commands work in every terminal."
+  },
+  "shortcut_dir_not_writable": {
+    "title": "Can't write to {dir}",
+    "hint": "Choose another folder for the commands, or fix its permissions."
+  },
+  "shell_config_not_writable": {
+    "title": "Couldn't update the PATH line in {file}",
+    "hint": "The file links outside your home folder, belongs to another user, isn't a regular file, is larger than 1 MiB, has other hard links, or can't be written. Fix the file and try again, or set PATH for {dir} yourself."
+  },
+  "keychain_denied": {
+    "title": "Keychain access was denied",
+    "hint": "Allow access when macOS asks, then try again."
+  },
+  "keychain_failed": {
+    "title": "Couldn't read or save the proxy password",
+    "hint": "Make sure your login keychain is unlocked, then try again."
+  },
+  "login_expired": {
+    "title": "The sign-in for “{account}” has expired",
+    "hint": "Sign in again."
+  },
+  "login_callback_failed": {
+    "title": "Couldn't finish signing in to “{account}”",
+    "hint": "Try again. If it keeps failing, sign in with a code instead."
+  },
+  "gui_unavailable": {
+    "title": "The Claude Manager app couldn't be opened",
+    "hint": "Open the app yourself, then try again."
+  },
+  "backup_wrong_password": {
+    "title": "The backup password is incorrect",
+    "hint": "Check the password and try again."
+  },
+  "backup_corrupt": {
+    "title": "The backup file is damaged",
+    "hint": "Choose another backup file."
+  },
+  "backup_unsupported_version": {
+    "title": "This backup was made by a newer version",
+    "hint": "Update Claude Manager, then restore the backup again."
+  },
+  "backup_password_too_short": {
+    "title": "The backup password is too short",
+    "hint": "Use at least {min} characters."
+  },
+  "backup_file_exists": {
+    "title": "“{path}” already exists",
+    "hint": "Choose another file name, or confirm that you want to replace the file."
+  },
+  "exit_ip_unavailable": {
+    "title": "The proxy server “{proxy}” works, but its exit address couldn't be looked up",
+    "hint": "The services that report the address didn't answer through it. Accounts can still use this proxy server; try the check again later."
+  },
+  "folder_unresponsive": {
+    "title": "The disk holding “{path}” isn't responding",
+    "hint": "Make sure the disk or network volume is still connected, then try again."
+  },
+  "guard_file_changed": {
+    "title": "“{path}” changed after Claude Manager took the change back out",
+    "hint": "Nothing was put back, so the newer content stays as it is. The saved copy is in “{saved}” if you want to compare."
+  },
+  "guard_not_restorable": {
+    "title": "Item {id} can't be put back",
+    "hint": "It was already put back, or its saved copy was removed to make room for newer ones."
+  },
+  "instructions_changed": {
+    "title": "CLAUDE.md changed while you were editing",
+    "hint": "Something in the sandbox, such as Claude Code saving a memory, wrote a newer version. Reload to see it, or keep your version to replace it."
+  },
+  "instructions_unsupported": {
+    "title": "“{path}” can't be edited here",
+    "hint": "It's a symbolic link, not a regular file, not UTF-8 text, or its folder belongs to another user. To stay safe, Claude Manager doesn't follow or replace it; change it in a terminal in the sandbox."
+  },
+  "instructions_too_large": {
+    "title": "“{path}” is larger than {limit}",
+    "hint": "Keep it to {limit} or less. Every conversation loads these instructions, so long ones also use up Claude Code's context."
+  },
+  "account_archive_conflict": {
+    "title": "This account already exists",
+    "hint": "Import on another installation. Existing accounts and device identities are never overwritten."
+  },
+  "account_archive_unsupported": {
+    "title": "This account cannot be transferred here",
+    "hint": "Use a supported sandbox disk layout and the same OS and CPU architecture, with app versions no more than 10 releases apart. Export also requires a verified copy with Claude Code history excluded."
+  },
+  "account_archive_source_changed": {
+    "title": "The account changed while it was being copied",
+    "hint": "Make sure the account is stopped and its browser is closed, then export again."
+  },
+  "account_copy_restricted": {
+    "title": "This account is signed in to a company-managed Claude account",
+    "hint": "Your company doesn’t allow copies of these accounts to be exported, imported or used here. If you need one, ask your company."
+  },
+  "file_in_use": {
+    "title": "Another program is using a file Claude Manager needs",
+    "hint": "Wait a moment and close any program that may be using it, such as a backup tool or an antivirus scan, then try again."
+  },
+  "file_name_invalid": {
+    "title": "This file name or location can't be used",
+    "hint": "The name or the folder's path is too long, or has characters this disk doesn't accept. Choose a shorter name or another folder."
+  },
+  "file_too_large": {
+    "title": "This disk can't hold a file this large",
+    "hint": "Its format, such as FAT32, limits a file to 4 GB. Save to another disk, or format the drive as exFAT."
+  },
+  "browser_core_damaged": {
+    "title": "The browser files of this installation are incomplete",
+    "hint": "Reinstall Claude Manager, then try again."
+  },
+  "auth_required": {
+    "title": "Sign in first",
+    "hint": "Sign in or register to use Claude Manager."
+  },
+  "server_unreachable": {
+    "title": "Couldn’t reach the Claude Manager server",
+    "hint": "Check your internet connection and try again."
+  },
+  "email_taken": {
+    "title": "This email is already registered",
+    "hint": "Sign in instead."
+  },
+  "email_not_registered": {
+    "title": "This email isn’t registered",
+    "hint": "Register first."
+  },
+  "email_code_invalid": {
+    "title": "The code isn’t right",
+    "hint": "Check the 6-digit code in the email."
+  },
+  "email_code_expired": {
+    "title": "The code has expired",
+    "hint": "Send a new code."
+  },
+  "rate_limited": {
+    "title": "Too many attempts",
+    "hint": "Try again in {retryAfter} seconds."
+  },
+  "turnstile_failed": {
+    "title": "The human check didn’t pass",
+    "hint": "Complete the check again and retry."
+  },
+  "user_banned": {
+    "title": "Your membership is disabled",
+    "hint": "Contact support."
+  },
+  "avatar_invalid": {
+    "title": "That picture can’t be used",
+    "hint": "Use a PNG, JPEG or WebP image of at most 5 MB."
+  },
+  "update_required": {
+    "title": "Update Claude Manager to keep using it",
+    "hint": "This version is no longer supported. Install version {minimumVersion} or newer."
+  },
+  "update_invalid": {
+    "title": "The downloaded update isn’t genuine",
+    "hint": "It didn’t match the signed release, so it was discarded. Try again later."
+  },
+  "update_failed": {
+    "title": "Couldn’t update Claude Manager",
+    "hint": "{detail}"
+  },
+  "update_location_read_only": {
+    "title": "Claude Manager can’t update itself from here",
+    "hint": "It’s running from a read-only location, such as straight from the download or a disk image. Drag Claude Manager to the Applications folder, open it from there, then update."
+  },
+  "app_move_failed": {
+    "title": "Couldn’t move Claude Manager to the Applications folder",
+    "hint": "Drag Claude Manager to the Applications folder in Finder yourself, then open it from there."
+  },
+  "ssh_access_disabled": {
+    "title": "SSH access is turned off for this account",
+    "hint": "Turn on SSH access for the account in Claude Manager, then connect again."
+  },
+  "ssh_config_not_writable": {
+    "title": "Couldn't update your SSH settings in {file}",
+    "hint": "The file links outside your home folder, belongs to another user, isn't a regular file, is larger than 1 MiB, has other hard links, or can't be written. Fix the file, then turn SSH access on again."
+  },
+  "ssh_alias_conflict": {
+    "title": "Your SSH settings already have a host named {alias}",
+    "hint": "Claude Manager never replaces a host you set up yourself. Rename or remove “Host {alias}” in ~/.ssh/config, then turn SSH access on again."
+  },
+  "ssh_client_missing": {
+    "title": "This Mac has no ssh program",
+    "hint": "Claude Manager connects with /usr/bin/ssh, which comes with macOS. Make sure it is there and can run, then turn SSH access on again."
+  },
+  "ssh_host_key_unknown": {
+    "title": "This server's identity isn't confirmed yet",
+    "hint": "Its host key is {fingerprint}. Test the connection in Claude Manager, check the key, and trust it before anything signs in."
+  },
+  "ssh_host_key_changed": {
+    "title": "This server's host key has changed",
+    "hint": "It now shows {fingerprint} instead of the trusted {expected}. Someone may be intercepting the connection, or the server was reinstalled. Nothing signed in. If you know why it changed, test the connection and trust the new key."
+  },
+  "ssh_auth_failed": {
+    "title": "The server didn't let {user} sign in",
+    "hint": "Check the user name and the password or key. A key must be listed in the server's ~/.ssh/authorized_keys."
+  },
+  "ssh_connect_failed": {
+    "title": "Can't connect to {host}",
+    "hint": "{detail}"
+  },
+  "ssh_key_invalid": {
+    "title": "This private key can't be used",
+    "hint": "{detail}"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "This private key needs its passphrase",
+    "hint": "Enter the passphrase that protects the key. Claude Manager keeps it in the keychain with the key."
+  },
+  "ssh_key_install_failed": {
+    "title": "Couldn't add the key to the server",
+    "hint": "{detail} You can copy the public key and add it to ~/.ssh/authorized_keys on the server yourself."
+  },
+  "ssh_server_in_use": {
+    "title": "“{name}” connects through this server",
+    "hint": "Change how “{name}” connects first, then try again."
+  },
+  "ssh_server_name_invalid": {
+    "title": "“{name}” can't be used as a server name",
+    "hint": "Use 1 to 64 letters, digits, dots (.), underscores (_) or hyphens (-). Claude uses this name to pick the server."
+  },
+  "feedback_too_large": {
+    "title": "This report is too large to send",
+    "hint": "With its attachments it comes to {size}; the limit is {limit}. Leave out a few screenshots or older logs, then send it again."
+  },
+  "conversation_in_use": {
+    "title": "This conversation is still open",
+    "hint": "Close it where it’s open, then try again."
+  },
+  "conflict": {
+    "title": "It changed in the meantime",
+    "hint": "Another window saved a newer version first. Reload it, then try again."
+  },
+  "phone_limit_reached": {
+    "title": "This computer has as many phones as it can",
+    "hint": "A computer pairs with up to {limit} phones. Remove one in Settings › Phones, then add the new one."
+  },
+  "presence_cancelled": {
+    "title": "Verification canceled",
+    "hint": "Nothing changed. Press the button again when you’re ready."
+  },
+  "presence_failed": {
+    "title": "Couldn’t verify it’s you",
+    "hint": "Nothing changed. Try again with Touch ID or the login password of this Mac."
+  },
+  "presence_timed_out": {
+    "title": "Verification timed out",
+    "hint": "Nothing was verified within {seconds} seconds, so nothing changed. Press the button again to try once more."
+  },
+  "phone_remote_off": {
+    "title": "Phone remote is paused",
+    "hint": "The Claude Manager server has paused phone remote for everyone, so phones can’t be added or connect for now. Try again later."
+  },
+  "desktop_install_failed": {
+    "title": "Couldn't install Claude Desktop in the sandbox of “{account}”",
+    "hint": "Make sure the account's proxy works, then try again. If it keeps failing, check the log file."
+  },
+  "desktop_unsupported": {
+    "title": "Claude Desktop can't run in the sandbox of “{account}”",
+    "hint": "Anthropic makes Claude Desktop for Linux only for 64-bit Intel, AMD and Arm processors, and this sandbox runs on {architecture}."
+  },
+  "desktop_keyring_failed": {
+    "title": "Couldn't read or save the password that protects Claude Desktop's sign-in",
+    "hint": "Make sure your login keychain is unlocked, then try again."
+  }
+}

@@ -1,0 +1,130 @@
+//! What a running account's Linux costs this computer right now (`instance.usage`). The app asks
+//! every few seconds while the account's page is on screen; nothing is sampled otherwise.
+
+use serde::{Deserialize, Serialize};
+
+/// Which account to read, and whether Linux's own view is wanted too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UsageQuery {
+    /// UUID, slot, `claudeN`, or name.
+    pub instance: String,
+    /// Also report what Linux says about itself (the details are open). Linux is asked at most
+    /// every [`LINUX_USAGE_PERIOD_SECS`] seconds; in between the last answer is repeated.
+    #[serde(default)]
+    pub linux: bool,
+}
+
+/// Linux is asked about itself no more often than this.
+pub const LINUX_USAGE_PERIOD_SECS: u64 = 10;
+
+/// One reading. Rates cover the time since the previous `instance.usage` for the same account;
+/// the first reading after a pause measures a short moment instead. A figure that could not be
+/// read (the account is not running, or the system refused) is `null`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceUsage {
+    /// Processor time Linux's processes on this computer used, in cores: 1.0 is one core kept
+    /// busy. What Activity Monitor or Task Manager shows for them, divided by 100.
+    pub cpu_cores: Option<f64>,
+    /// Processors the account's Linux was given.
+    pub cpus: u32,
+    /// Memory Linux's processes hold on this computer, in bytes: the figure Activity Monitor
+    /// (physical footprint) or Task Manager (private working set) shows for them.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub memory: Option<u64>,
+    /// Memory the account's Linux was given, in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_limit: u64,
+    /// Bytes per second Linux read from its disk.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub disk_read: Option<u64>,
+    /// Bytes per second Linux wrote to its disk.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub disk_write: Option<u64>,
+    /// Space the account's Linux disk takes on this computer, in bytes (blocks it does not share
+    /// with the base image). Re-measured about once a minute.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+    pub disk_used: Option<u64>,
+    /// The size of the Linux disk, in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub disk_size: u64,
+    /// What Linux says about itself; only when asked for, and `null` until it first answers.
+    pub linux: Option<LinuxUsage>,
+}
+
+/// Linux's own view of its processors and memory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxUsage {
+    /// Share of Linux's processors that were busy since its previous answer, from 0 to 1;
+    /// `null` on its first answer.
+    pub cpu_busy: Option<f64>,
+    /// Memory Linux sees, in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_total: u64,
+    /// Memory its programs hold: what it could not free at once (total minus available).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_used: u64,
+    /// Files Linux keeps cached in memory; it gives them up when programs need the room.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_cached: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn query_defaults_to_no_linux_view_and_refuses_unknown_fields() {
+        let query: UsageQuery = serde_json::from_value(json!({"instance": "claude1"})).unwrap();
+        assert!(!query.linux);
+        assert!(
+            serde_json::from_value::<UsageQuery>(json!({"instance": "a", "every": 1})).is_err()
+        );
+    }
+
+    #[test]
+    fn readings_are_camel_case_with_nulls_for_what_was_not_read() {
+        let usage = InstanceUsage {
+            cpu_cores: Some(0.5),
+            cpus: 4,
+            memory: Some(1 << 30),
+            memory_limit: 4 << 30,
+            disk_read: None,
+            disk_write: Some(2048),
+            disk_used: Some(3 << 30),
+            disk_size: 32 << 30,
+            linux: Some(LinuxUsage {
+                cpu_busy: None,
+                memory_total: 4 << 30,
+                memory_used: 1 << 29,
+                memory_cached: 1 << 28,
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&usage).unwrap(),
+            json!({
+                "cpuCores": 0.5,
+                "cpus": 4,
+                "memory": 1u64 << 30,
+                "memoryLimit": 4u64 << 30,
+                "diskRead": null,
+                "diskWrite": 2048,
+                "diskUsed": 3u64 << 30,
+                "diskSize": 32u64 << 30,
+                "linux": {
+                    "cpuBusy": null,
+                    "memoryTotal": 4u64 << 30,
+                    "memoryUsed": 1u64 << 29,
+                    "memoryCached": 1u64 << 28,
+                },
+            })
+        );
+    }
+}

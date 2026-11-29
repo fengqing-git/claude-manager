@@ -1,0 +1,71 @@
+[package]
+name = "cm-instance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test doubles (a fake hypervisor with an in-process SSH guest, a fake base image, a SOCKS5
+# proxy on 127.0.0.1) for the tests of this and other crates.
+test-util = [
+    "dep:async-trait",
+    "dep:fatfs",
+    "dep:russh",
+    "dep:zeroize",
+    "tokio/io-util",
+    "tokio/net",
+]
+
+[dependencies]
+cm-platform.workspace = true
+async-trait = { workspace = true, optional = true }
+base64.workspace = true
+bytes.workspace = true
+cm-guest.workspace = true
+# Only for the shared list of protected home folders.
+cm-conversations.workspace = true
+cm-model.workspace = true
+cm-netstack.workspace = true
+cm-vm.workspace = true
+fatfs = { workspace = true, optional = true }
+nix = { workspace = true, features = ["fs", "user"] }
+parking_lot.workspace = true
+reqwest.workspace = true
+russh = { workspace = true, optional = true, features = ["aws-lc-rs"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+# Not in [workspace.dependencies] yet: Mozilla's root certificates for the exit IP check,
+# so it never relies on the macOS verifier (which may go online outside the proxy).
+webpki-root-certs = "1.0.9"
+zeroize = { workspace = true, optional = true }
+
+[dev-dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+# The desktop end-to-end step plays the app's windows: wire format and PNG snapshots.
+cm-desktop-wire.workspace = true
+image = { workspace = true, features = ["png"] }
+cm-instance = { workspace = true, features = ["test-util"] }
+fatfs.workspace = true
+libc.workspace = true
+nix = { workspace = true, features = ["fs", "resource"] }
+russh = { workspace = true, features = ["aws-lc-rs"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["full", "test-util"] }
+tracing-subscriber.workspace = true
+zeroize.workspace = true

@@ -1,0 +1,62 @@
+{
+  "virtualization_unavailable": {
+    "title": "この PC ではサンドボックスを実行できません",
+    "hint": "Claude Manager には「Windows ハイパーバイザー プラットフォーム」が必要です。「Windows の機能」でオンにして再起動し、BIOS または UEFI の設定で仮想化（Intel VT-x または AMD-V/SVM）を有効にしてください。両方とも有効な場合は、Claude Manager を再インストールしてください。"
+  },
+  "not_enough_disk": {
+    "title": "ディスクの空き容量が足りません",
+    "hint": "この PC の空き容量を増やしてから、もう一度お試しください。"
+  },
+  "folder_forbidden": {
+    "title": "「{path}」は共有できません",
+    "hint": "共有できるのはこの PC のドライブ上のフォルダだけです。ネットワーク上の場所や、Claude Manager 自身のフォルダ（データとログ、claude コマンドのフォルダ）とその中にあるものは共有できません。ユーザフォルダや C:\\ など、これらを含むフォルダは共有できます。その場合、中にある Claude Manager のフォルダはサンドボックスからは見えません。"
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager は「{path}」を開けません",
+    "hint": "フォルダがまだ存在し、Windows のユーザアカウントで開けることを確認してください。「Windows セキュリティ」のランサムウェア防止で Claude Manager がブロックされている場合は、そこで許可してから、もう一度お試しください。"
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} は PATH に含まれていません",
+    "hint": "Claude Manager はユーザの PATH に追加できませんでした。claude コマンドをすべてのターミナルで使えるように、自分で Path 環境変数に追加してください。"
+  },
+  "shell_config_not_writable": {
+    "title": "{file} の PATH を更新できませんでした",
+    "hint": "レジストリ値を読み取れないか変更できない、テキスト値ではない、追加すると長くなりすぎる、またはフォルダのパスに PATH で使えない文字が含まれている可能性があります。問題を修正してもう一度お試しいただくか、{dir} を自分で PATH に追加してください。"
+  },
+  "keychain_denied": {
+    "title": "Windows 資格情報マネージャーにアクセスを拒否されました",
+    "hint": "もう一度お試しください。繰り返し発生する場合は、ログファイルを確認してください。"
+  },
+  "keychain_failed": {
+    "title": "プロキシのパスワードを読み書きできませんでした",
+    "hint": "Windows 資格情報マネージャーで要求を完了できませんでした。もう一度お試しください。繰り返し発生する場合は、ログファイルを確認してください。"
+  },
+  "folder_unresponsive": {
+    "title": "「{path}」があるディスクが応答していません",
+    "hint": "ディスクが接続されたままで、OneDrive などの同期アプリが停止していないことを確認してから、もう一度お試しください。"
+  },
+  "ssh_config_not_writable": {
+    "title": "{file} の SSH 設定を更新できませんでした",
+    "hint": "このファイルがユーザフォルダの外を指している、ほかのユーザが所有している、ほかのユーザが変更できる、通常のファイルではない、1 MiB を超えている、ほかのハードリンクがある、または書き込めない可能性があります。ファイルを修正してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_alias_conflict": {
+    "title": "SSH 設定にはすでに {alias} という名前のホストがあります",
+    "hint": "Claude Manager は、ユーザが自分で設定したホストを置き換えることはありません。ユーザフォルダにある .ssh\\config ファイルで「Host {alias}」の名前を変更するか削除してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_client_missing": {
+    "title": "この PC に OpenSSH クライアントがインストールされていません",
+    "hint": "「設定」>「システム」>「オプション機能」で「OpenSSH クライアント」を追加してから、SSH アクセスをもう一度オンにしてください。"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "この秘密鍵にはパスフレーズが必要です",
+    "hint": "鍵を保護しているパスフレーズを入力してください。Claude Manager は鍵と一緒に Windows 資格情報マネージャーに保存します。"
+  },
+  "presence_failed": {
+    "title": "本人であることを確認できませんでした",
+    "hint": "何も変更されていません。Windows Hello（顔、指紋、PIN）でもう一度お試しください。"
+  },
+  "desktop_keyring_failed": {
+    "title": "Claude Desktop のサインイン情報を守るパスワードを読み書きできませんでした",
+    "hint": "Windows 資格情報マネージャーで要求を完了できませんでした。もう一度お試しください。繰り返し発生する場合は、ログファイルを確認してください。"
+  }
+}

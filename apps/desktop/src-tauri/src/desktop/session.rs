@@ -1,0 +1,388 @@
+//! One account's desktop session as a task: it reads Linux's messages, keeps the native windows
+//! and their pages, and carries out what the engine decides. Closing every window leaves it
+//! running, as quitting a Mac app's last window does; it ends with Claude Desktop, on `quit`
+//! (from a window or from Claude Manager), or when the app quits.
+
+mod copies;
+mod effects;
+mod ending;
+mod icon;
+mod picker;
+mod transfers;
+mod windows;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+use std::time::Duration;
+
+use cm_desktop_wire::WindowId;
+use cm_model::InstanceId;
+use cm_proto::{ApiError, ErrorCode};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, Theme, WebviewWindow};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
+
+pub(super) use self::picker::{ListingReply, PickerContext};
+use super::engine::{Engine, Size};
+use super::frame_stats::PageTiming;
+use super::host_clipboard::Pasted;
+use super::input::{PageInput, WindowCommand};
+use super::native::{self, NativeEvent};
+use super::outbox::Outbox;
+use super::sessions::DesktopSessions;
+use super::status::{DesktopStatus, Phase};
+use super::transport::{Arrival, Reader, Writer};
+use crate::link::DaemonLink;
+
+/// Moving a window settles this long before the session looks at its screen.
+const OUTPUT_CHECK_DELAY: Duration = Duration::from_millis(250);
+/// How long a quit waits for Linux to end the session.
+const QUIT_WAIT: Duration = Duration::from_secs(5);
+/// How long the stream may take to say goodbye.
+const CLOSE_WAIT: Duration = Duration::from_secs(3);
+/// When the app quits there is less time.
+const SHUTDOWN_WAIT: Duration = Duration::from_millis(300);
+
+/// What the commands and the shell ask of a session.
+pub(super) enum Command {
+    /// `desktop_open` again: bring the windows up, or have Linux show one.
+    Open,
+    /// `desktop_close`: end the session as quitting it from one of its windows does.
+    Quit,
+    Attach {
+        toplevel: WindowId,
+        channel: Channel<InvokeResponseBody>,
+        reply: oneshot::Sender<bool>,
+    },
+    FrameDone {
+        toplevel: WindowId,
+        id: WindowId,
+        serial: u64,
+        page: Option<PageTiming>,
+    },
+    Input {
+        toplevel: WindowId,
+        events: Vec<PageInput>,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
+    Paste {
+        toplevel: WindowId,
+        pasted: Pasted,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
+    Window {
+        toplevel: WindowId,
+        command: WindowCommand,
+    },
+    /// The toplevel's page is loading again.
+    PageGone { toplevel: WindowId },
+    /// What the page's open picker `request` is about; `None` when it is not open there.
+    PickerContext {
+        toplevel: WindowId,
+        request: u32,
+        reply: oneshot::Sender<Option<PickerContext>>,
+    },
+    /// The picker lists a Linux folder.
+    PickerLinuxList {
+        toplevel: WindowId,
+        request: u32,
+        path: String,
+        reply: ListingReply,
+    },
+    /// The person answered the picker: Linux paths, none when they cancelled.
+    PickerAnswer {
+        toplevel: WindowId,
+        request: u32,
+        folders: Vec<String>,
+        reply: oneshot::Sender<Result<(), ApiError>>,
+    },
+}
+
+pub(super) struct Started {
+    pub(super) app: AppHandle,
+    pub(super) link: DaemonLink,
+    pub(super) instance: InstanceId,
+    pub(super) number: u64,
+    pub(super) reader: Reader,
+    pub(super) writer: Writer,
+    pub(super) commands: mpsc::Receiver<Command>,
+}
+
+enum End {
+    Exited,
+    Failed(ApiError),
+    /// The person quit Claude Desktop.
+    Quit,
+    /// The app quits.
+    Shutdown,
+}
+
+/// A toplevel's native window, and which one of it: events of an earlier one are stale.
+struct Shown {
+    window: WebviewWindow,
+    generation: u64,
+    /// Linux's size limits while the window is maximized, full screen or minimized, applied
+    /// once it is back: on Windows, setting them takes a window out of those states.
+    held_limits: Option<(Option<Size>, Option<Size>)>,
+}
+
+struct Session {
+    app: AppHandle,
+    link: DaemonLink,
+    instance: InstanceId,
+    number: u64,
+    engine: Engine,
+    outbox: Option<Outbox>,
+    copies: copies::Copies,
+    windows: HashMap<WindowId, Shown>,
+    next_generation: u64,
+    channels: HashMap<WindowId, Channel<InvokeResponseBody>>,
+    events: mpsc::UnboundedSender<NativeEvent>,
+    is_ready: bool,
+    last_focused: Option<WindowId>,
+    output_due: Option<Instant>,
+    caret: super::caret::CaretRefresh,
+    uploads: HashMap<u64, transfers::Pending>,
+    next_upload: u64,
+    listings: picker::Listings,
+    /// Numbers of sent files, for the whole session.
+    transfers: Arc<AtomicU32>,
+    finished: mpsc::UnboundedSender<transfers::Finished>,
+}
+
+pub(super) async fn run(started: Started) {
+    let Started {
+        app,
+        link,
+        instance,
+        number,
+        mut reader,
+        writer,
+        mut commands,
+    } = started;
+    let (events, mut native_events) = mpsc::unbounded_channel();
+    let (finished, mut uploads) = mpsc::unbounded_channel();
+    let mut engine = Engine::new();
+    // Opened by the person (`desktop_open`) just now.
+    engine.opened(Instant::now());
+    let copies = copies::Copies::start(app.clone(), link.clone());
+    let mut session = Session {
+        app,
+        link,
+        instance,
+        number,
+        engine,
+        outbox: Some(Outbox::start(writer)),
+        copies,
+        windows: HashMap::new(),
+        next_generation: 1,
+        channels: HashMap::new(),
+        events,
+        is_ready: false,
+        last_focused: None,
+        output_due: None,
+        caret: super::caret::CaretRefresh::default(),
+        uploads: HashMap::new(),
+        next_upload: 1,
+        listings: picker::Listings::default(),
+        transfers: Arc::new(AtomicU32::new(1)),
+        finished,
+    };
+    let end = session
+        .pump(&mut reader, &mut commands, &mut native_events, &mut uploads)
+        .await;
+    session.finish(end, &mut reader).await;
+}
+
+impl Session {
+    async fn pump(
+        &mut self,
+        reader: &mut Reader,
+        commands: &mut mpsc::Receiver<Command>,
+        native_events: &mut mpsc::UnboundedReceiver<NativeEvent>,
+        uploads: &mut mpsc::UnboundedReceiver<transfers::Finished>,
+    ) -> End {
+        loop {
+            let output_due = self.output_due;
+            let caret_due = self.caret.due_at();
+            let wake_at = self.engine.wake_at(Instant::now());
+            let end = tokio::select! {
+                arrival = reader.next() => self.arrive(arrival),
+                command = commands.recv() => match command {
+                    Some(command) => self.command(command),
+                    None => Some(End::Shutdown),
+                },
+                Some(event) = native_events.recv() => {
+                    self.native_event(event);
+                    None
+                }
+                Some(finished) = uploads.recv() => {
+                    self.upload_finished(finished);
+                    None
+                }
+                () = sleep_until(output_due), if output_due.is_some() => {
+                    self.output_due = None;
+                    self.check_output();
+                    None
+                }
+                () = sleep_until(caret_due), if caret_due.is_some() => {
+                    if let Some(window) = self.caret.take_due().and_then(|id| self.window(id)) {
+                        super::caret::refresh(&self.app, window);
+                    }
+                    None
+                }
+                () = sleep_until(wake_at), if wake_at.is_some() => {
+                    self.engine.tick(Instant::now());
+                    None
+                }
+            };
+            let stalled = self.flush();
+            if let Some(end) = end.or(stalled) {
+                return end;
+            }
+        }
+    }
+
+    fn arrive(&mut self, arrival: Arrival) -> Option<End> {
+        match arrival {
+            Arrival::Progress(phase) => {
+                self.report(DesktopStatus::starting(self.instance, Some(phase)))
+            }
+            Arrival::Installing(progress) => {
+                self.report(DesktopStatus::installing(self.instance, progress));
+            }
+            Arrival::Ready => {
+                self.is_ready = true;
+                self.report(DesktopStatus::new(self.instance, Phase::Opening));
+                let (scale, width, height) = native::output_near(&self.app, None);
+                self.engine
+                    .hello(scale, width, height, native::system_theme() == Theme::Dark);
+            }
+            Arrival::OpenUri(url) => {
+                self.engine.open_uri(url, Instant::now());
+            }
+            Arrival::Bytes(bytes) => {
+                if let Err(violation) = self.engine.receive_bytes(&bytes, Instant::now()) {
+                    violation.log(&self.instance.to_string());
+                    return Some(End::Failed(violation.to_error()));
+                }
+            }
+            Arrival::Exit(status) => {
+                tracing::info!(instance = %self.instance, ?status, "the desktop session ended");
+                return Some(End::Exited);
+            }
+            // Claude Desktop ran and the account stopped: it closes with Linux, and the account's
+            // own status says if Linux failed.
+            Arrival::Failed(error)
+                if self.is_ready && error.code == ErrorCode::InstanceNotRunning =>
+            {
+                tracing::info!(instance = %self.instance, "the desktop session ended with Linux");
+                return Some(End::Exited);
+            }
+            Arrival::Failed(error) => {
+                tracing::info!(instance = %self.instance, code = %error.code, error = %error.message, "the desktop session failed");
+                return Some(End::Failed(error));
+            }
+        }
+        None
+    }
+
+    fn command(&mut self, command: Command) -> Option<End> {
+        let now = Instant::now();
+        match command {
+            Command::Open => {
+                self.engine.opened(now);
+                self.open_again();
+            }
+            Command::Quit => return Some(End::Quit),
+            Command::Attach {
+                toplevel,
+                channel,
+                reply,
+            } => {
+                let is_attached = self.windows.contains_key(&toplevel);
+                if is_attached {
+                    self.channels.insert(toplevel, channel);
+                    self.engine.attach(toplevel, now);
+                }
+                let _ = reply.send(is_attached);
+            }
+            Command::FrameDone {
+                toplevel,
+                id,
+                serial,
+                page,
+            } => self.engine.frame_drawn(toplevel, (id, serial), page, now),
+            Command::Input {
+                toplevel,
+                events,
+                reply,
+            } => {
+                let _ = reply.send(self.engine.input(toplevel, events, now));
+            }
+            Command::Paste {
+                toplevel,
+                pasted,
+                reply,
+            } => {
+                let _ = reply.send(self.paste(toplevel, pasted, now));
+            }
+            Command::Window {
+                toplevel,
+                command: WindowCommand::Close,
+            } => self.engine.close_requested(toplevel, now),
+            Command::Window {
+                toplevel,
+                command: WindowCommand::Minimize,
+            } => self.engine.minimize(toplevel),
+            Command::Window {
+                command: WindowCommand::Quit,
+                ..
+            } => return Some(End::Quit),
+            Command::PageGone { toplevel } => {
+                self.channels.remove(&toplevel);
+                self.engine.detach(toplevel);
+            }
+            Command::PickerContext {
+                toplevel,
+                request,
+                reply,
+            } => {
+                let _ = reply.send(self.picker_context(toplevel, request));
+            }
+            Command::PickerLinuxList {
+                toplevel,
+                request,
+                path,
+                reply,
+            } => self.list_linux_folders(toplevel, request, path, reply),
+            Command::PickerAnswer {
+                toplevel,
+                request,
+                folders,
+                reply,
+            } => {
+                let _ = reply.send(self.engine.chosen(toplevel, request, folders));
+            }
+        }
+        None
+    }
+
+    fn report(&self, status: DesktopStatus) {
+        self.sessions()
+            .report(&self.app, self.instance, self.number, status);
+    }
+
+    fn sessions(&self) -> tauri::State<'_, DesktopSessions> {
+        self.app.state::<DesktopSessions>()
+    }
+}
+
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
+}

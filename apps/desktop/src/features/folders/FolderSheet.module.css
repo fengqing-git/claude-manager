@@ -1,0 +1,51 @@
+.icon {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-text-secondary);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.icon svg:global(.lucide) {
+  width: 19px;
+  height: 19px;
+}
+
+.path {
+  font-size: var(--text-secondary);
+  -webkit-user-select: text;
+  user-select: text;
+  color: var(--color-text-tertiary);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command {
+  flex: none;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.hint {
+  animation: var(--motion-fade-in);
+}
+
+.stop {
+  margin-inline: -6px auto;
+}

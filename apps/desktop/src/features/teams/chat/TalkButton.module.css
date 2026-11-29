@@ -1,0 +1,91 @@
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--teams-card);
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+  font: 560 13px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease);
+}
+
+.button[data-hovered] {
+  background: var(--teams-card-2);
+}
+
+.button[data-pressed] {
+  background: color-mix(in srgb, var(--teams-card-2) 80%, var(--teams-text) 6%);
+}
+
+.button[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.button[data-disabled] {
+  opacity: 0.45;
+}
+
+.button[data-size="small"] {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.button[data-variant="primary"] {
+  background: var(--teams-accent-fill);
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.button[data-variant="primary"][data-hovered] {
+  background: color-mix(in srgb, var(--teams-accent-fill) 88%, #ffffff);
+}
+
+.button[data-variant="primary"][data-pressed] {
+  background: color-mix(in srgb, var(--teams-accent-fill) 86%, #000000);
+}
+
+/* A word in a line: the accent's ink, nothing around it. */
+.button[data-variant="link"] {
+  height: auto;
+  padding: 0;
+  border-radius: 3px;
+  background: none;
+  box-shadow: none;
+  color: var(--teams-live-ink);
+  font: inherit;
+  font-weight: 560;
+}
+
+.button[data-variant="link"][data-hovered] {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.button[data-variant="link"][data-focus-visible] {
+  outline-offset: 2px;
+}
+
+.button :global(.lucide) {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

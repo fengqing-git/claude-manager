@@ -1,0 +1,3 @@
+# Settings for this standalone package (no workspace packages).
+# Only resolve versions that have been public for at least 14 days.
+minimumReleaseAge: 20160

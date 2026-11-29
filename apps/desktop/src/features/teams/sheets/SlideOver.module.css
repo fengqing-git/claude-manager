@@ -1,0 +1,79 @@
+/* The scrim over the whole window, and the sheet on the right edge at its own width. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--teams-scrim);
+}
+
+/* Over another sheet's scrim, a lighter one: the page does not sink twice as deep. */
+.scrim[data-over] {
+  background: light-dark(rgba(20, 20, 30, 0.08), rgba(0, 0, 0, 0.22));
+}
+
+.scrim[data-entering] {
+  animation: var(--motion-scrim-in);
+}
+
+/* The scrim fades as long as the sheet slides, and stays gone: no flash back before it unmounts. */
+.scrim[data-exiting] {
+  animation: var(--motion-scrim-out);
+}
+
+.panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: min(100%, var(--_width, 560px));
+  /* The overlay material, header included: nothing of the page shows through it. */
+  background: var(--teams-overlay);
+  -webkit-backdrop-filter: var(--teams-overlay-blur);
+  backdrop-filter: var(--teams-overlay-blur);
+  box-shadow:
+    -30px 0 60px -20px light-dark(rgba(17, 24, 39, 0.28), rgba(0, 0, 0, 0.6)),
+    -0.5px 0 0 var(--teams-line-2);
+  color: var(--teams-text);
+  outline: none;
+  transform-origin: right center;
+  transition: transform var(--motion-slow, 260ms) var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+/* In from the right edge, settling softly; out quicker than it came. */
+.panel[data-entering] {
+  animation: sheet-in var(--duration-long, 380ms) var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1))
+    backwards;
+}
+
+.panel[data-exiting] {
+  animation: sheet-in var(--motion-base, 180ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1)) reverse
+    both;
+}
+
+/* Under another sheet it steps back past the top one's edge, a strip of it left showing. */
+.panel[data-covered] {
+  transform: translateX(calc(-1 * var(--_back, 24px))) scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transition: none;
+  }
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(40px * var(--motion-scale, 1)));
+  }
+}

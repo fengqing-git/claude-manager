@@ -1,0 +1,38 @@
+.popover {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  min-width: 180px;
+  max-width: min(420px, calc(100vw - 24px));
+  border-radius: var(--radius-list);
+  color: var(--color-text);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  outline: none;
+  overflow: auto;
+  transform-origin: var(--trigger-anchor-point);
+}
+
+.popover[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.popover[data-exiting] {
+  animation: var(--motion-pop-out);
+}
+
+.dialog {
+  outline: none;
+}
+
+@media (prefers-contrast: more) {
+  .popover {
+    box-shadow:
+      var(--floating-edge),
+      var(--shadow-popover),
+      0 0 0 1px var(--color-border-strong);
+  }
+}

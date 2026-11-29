@@ -1,0 +1,229 @@
+{
+  "banner": {
+    "reconnecting": "正在重新连接后台服务…",
+    "connecting": "正在连接后台服务…",
+    "crashed": "后台服务意外停止，所有账号已停止",
+    "updated": "Claude Manager 已更新，之前运行中的账号已停止",
+    "incompatible": "后台服务版本不一致，正在切换到当前版本…",
+    "incompatibleHint": "如果一直出现，请重新安装 Claude Manager"
+  },
+  "notice": {
+    "idleStopped": "{name} 空闲 {minutes} 分钟，已自动停止",
+    "accessEnded": "{name} 已停止",
+    "browserMemory": {
+      "warningTitle": "{name} 的浏览器内存占用过高",
+      "warningHint": "如果继续增加，Claude Manager 会停止内存占用最高的网页，必要时关闭浏览器。",
+      "pageStoppedTitle": "已停止 {name} 浏览器中的一个网页",
+      "pageStoppedHint": "该网页占用内存过多，重新加载即可继续。",
+      "closedTitle": "已关闭 {name} 的浏览器",
+      "closedHint": "浏览器占用内存过多，为保护你的电脑已将其关闭。数据都已保留，可以重新打开。"
+    }
+  },
+  "quit": {
+    "title": "要让 {count, plural, one {# 个账号} other {# 个账号}}在后台继续运行吗？",
+    "message": "退出后仍可在终端中使用。",
+    "messageWithTabs": "退出后仍可在终端中使用；此窗口中打开的对话和 Shell 将会关闭。",
+    "messageWithChats": "退出后仍可在终端中使用，对话也会继续。",
+    "messageWithChatsAndTabs": "退出后仍可在终端中使用，对话也会继续；此窗口中的其他标签页将会关闭。",
+    "waitingMessages": "有 {count, plural, one {# 条消息} other {# 条消息}}等待发送。",
+    "keepRunning": "继续运行",
+    "stopAll": "全部停止并退出",
+    "dontAskAgain": "不再询问",
+    "stopping": "正在停止所有账号…",
+    "stoppingCount": "还剩 {count, plural, one {# 个账号} other {# 个账号}}"
+  },
+  "errorAction": {
+    "retry": "重试",
+    "startAgain": "再次启动",
+    "restartAccount": "重启账号",
+    "showLogs": "查看日志",
+    "checkProxy": "检查代理服务器",
+    "editProxy": "编辑代理服务器",
+    "chooseProxy": "选择代理服务器",
+    "chooseClaudeVersion": "选择版本",
+    "openComponents": "前往组件设置",
+    "shareFolder": "共享此文件夹",
+    "reshareFolder": "重新共享",
+    "openFolders": "前往共享文件夹",
+    "openPrivacySettings": "打开隐私设置",
+    "openStorageSettings": "打开存储空间设置",
+    "openCommandsSettings": "前往终端命令设置",
+    "addToPath": "帮我添加到 PATH",
+    "stopAllAndRetry": "停止所有账号并重试",
+    "revealSaved": "显示保存的副本",
+    "enableHypervisor": "开启 Windows 虚拟机监控程序平台",
+    "restartWindows": "重启…",
+    "showRuntimeLogs": "查看日志",
+    "moveToApplications": "移到“应用程序”文件夹并重新打开…",
+    "revealApp": "在 Finder 中显示"
+  },
+  "errorReason": {
+    "terminalImage": {
+      "limit": {
+        "title": "此对话的图片已达上限",
+        "hint": "请打开新对话并恢复这段对话，再粘贴更多图片。"
+      },
+      "ended": {
+        "title": "此对话的终端已结束",
+        "hint": "请先打开新对话，再粘贴图片。"
+      }
+    },
+    "virtualizationUnavailable": {
+      "featureOff": {
+        "title": "需要开启“Windows 虚拟机监控程序平台”",
+        "hint": "运行沙箱需要这项 Windows 功能。开启时需要管理员授权，完成后需重启电脑。"
+      },
+      "restartPending": {
+        "title": "重启后才能运行沙箱",
+        "hint": "“Windows 虚拟机监控程序平台”已开启，重启后生效。"
+      },
+      "notRunning": {
+        "title": "这台电脑的虚拟化功能未运行",
+        "hint": "请在 BIOS 或 UEFI 设置中启用 Intel VT-x 或 AMD-V（SVM），然后重启。"
+      },
+      "runtimeVerificationFailed": {
+        "title": "Claude Manager 的运行环境未通过验证",
+        "hint": "已安装的文件或后台服务未通过验证。请重新安装 Claude Manager；具体原因见日志。"
+      },
+      "runtimeFailed": {
+        "title": "无法准备沙箱运行环境",
+        "hint": "具体原因见日志。"
+      }
+    },
+    "updateDeclined": {
+      "title": "没有取得系统管理员权限",
+      "hint": "Windows 询问时没有允许，所以没有更新，一切保持原样。要更新时请再点一次“安装并重启”，并在 Windows 询问时选择“是”。"
+    },
+    "windowsHelper": {
+      "account": {
+        "title": "公司策略阻止了沙箱的辅助账号",
+        "hint": "你使用工作账号登录 Windows，所以 Claude Manager 会为你创建一个专用的隐藏本地账号来运行沙箱（名称以 cmlinux- 开头）。这台电脑的策略不允许运行环境服务创建或设置这个账号。请 IT 部门允许 Claude Manager 的运行环境服务（ClaudeManagerRuntime，以 Local System 运行）创建本地用户账号、将其加入本地的 Users 组，并授予“作为批处理作业登录”、“拒绝本地登录”、“拒绝通过远程桌面服务登录”、“拒绝从网络访问这台计算机”和“拒绝作为服务登录”权限，然后再启动一次账号。"
+      },
+      "logon": {
+        "title": "公司策略不允许沙箱的辅助账号登录",
+        "hint": "你使用工作账号登录 Windows，所以沙箱在 Claude Manager 为你创建的隐藏本地账号下运行（名称以 cmlinux- 开头）。启动沙箱时这个账号需要作为批处理作业登录，但这台电脑的策略不允许。请 IT 部门放行：“作为批处理作业登录”需要包含这个账号（每次启动沙箱时 Claude Manager 会自动授予）；“拒绝作为批处理作业登录”不能包含这个账号、Local account 或它所属的组；账号也不能被禁用。然后再启动一次账号。"
+      },
+      "conflict": {
+        "title": "已有其他账号在使用沙箱辅助账号的名称",
+        "hint": "你使用工作账号登录 Windows，所以 Claude Manager 会为你创建一个专用的隐藏本地账号来运行沙箱。这台电脑上已有同名的本地账号，但不是 Claude Manager 创建的，所以不会使用它。请 IT 部门删除名称以 cmlinux- 开头的本地账号，Claude Manager 会自动重新创建需要的账号。然后再启动一次账号。"
+      }
+    },
+    "phonePairings": {
+      "title": "无法读取或保存手机的配对"
+    },
+    "desktopHelperLeft": {
+      "title": "无法从这里关掉桌面版",
+      "hint": "它可能是更新前打开的旧版本。请在 Dock 上的 Claude 图标点右键选择“退出”，再试一次。"
+    },
+    "team": {
+      "handedOutInTeam": {
+        "title": "协作改在团队里进行",
+        "hint": "这个账号的协作已经变成团队，新的工作请到“协作”页的团队派出。"
+      },
+      "noFolder": {
+        "title": "团队还没有项目文件夹",
+        "hint": "先在团队设置 › 项目与文件夹加入一个，监工才能开始。"
+      },
+      "notTeamFolder": {
+        "title": "这个文件夹不在团队里",
+        "hint": "请选团队设置里的项目文件夹，或先把它加进团队。"
+      },
+      "leadRole": {
+        "title": "监工角色不能这样改",
+        "hint": "监工角色固定排在第一个，也不能删除。"
+      },
+      "agentLead": {
+        "title": "监工只能是账号",
+        "hint": "本机 Agent 不能担任监工，请加入账号。"
+      },
+      "duplicateMember": {
+        "title": "这位成员已经在这个角色里",
+        "hint": "同一位成员在一个角色里只能出现一次。"
+      },
+      "tooManyMembers": {
+        "title": "这个角色的成员太多",
+        "hint": "先移出一些成员，再加入新的。"
+      },
+      "roleInUse": {
+        "title": "这个角色还有没结束的任务",
+        "hint": "等任务结束，或把它们交给其他角色后再删除。"
+      },
+      "tooManyTeams": {
+        "title": "团队数量已达上限",
+        "hint": "先删除不用的团队，再建立新的。"
+      },
+      "tooManyRoles": {
+        "title": "这个团队的角色已达上限",
+        "hint": "先删除不用的角色，再新增。"
+      },
+      "customRoleNeedsText": {
+        "title": "自定义角色需要名称和职责",
+        "hint": "为这个角色写上名称与职责说明后再保存。"
+      },
+      "taskRunning": {
+        "title": "任务正在进行",
+        "hint": "先暂停或取消这个任务，再交给其他成员。"
+      },
+      "taskNotMovable": {
+        "title": "这个任务现在不能换人",
+        "hint": "只有排队中、已暂停或失败的任务能交给其他成员。"
+      },
+      "eligibilityAndTo": {
+        "title": "一次只能用一种方式换人",
+        "hint": "指定一位成员，或改能接手的成员范围，不能两个都改。"
+      },
+      "notATeamTask": {
+        "title": "这不是团队的任务",
+        "hint": "只有团队的任务能指定交给某位成员。"
+      },
+      "notInRole": {
+        "title": "这位成员不在这个角色里",
+        "hint": "请选这个任务所属角色的成员，或先把他加进这个角色。"
+      },
+      "teamDeleted": {
+        "title": "这个任务的团队已删除",
+        "hint": "团队删除后，它的任务不能再交给别人。"
+      },
+      "roleRemoved": {
+        "title": "这个任务的角色已移除",
+        "hint": "角色已从团队移除，这个任务不能再换人；可以取消它，再请监工重新派工。"
+      },
+      "memberHeld": {
+        "title": "这位成员已暂停",
+        "hint": "先恢复这位成员，再把任务交给他。"
+      },
+      "memberSignedOut": {
+        "title": "这位成员的登录已失效",
+        "hint": "在他的终端里重新登录 Claude Code 后再交给他。"
+      },
+      "memberLimited": {
+        "title": "这位成员的额度用完了",
+        "hint": "选其他成员，或等他的额度恢复。"
+      },
+      "assignmentFull": {
+        "title": "这位成员在这个角色的名额已满",
+        "hint": "等他手上这个角色的任务完成，或选其他成员。"
+      },
+      "memberFull": {
+        "title": "这位成员同时做的工作已达上限",
+        "hint": "等他手上的工作完成，或选其他成员。"
+      }
+    }
+  },
+  "hypervisor": {
+    "enable": {
+      "title": "开启 Windows 虚拟机监控程序平台",
+      "body": "运行沙箱需要这项 Windows 功能。开启时 Windows 会请求管理员授权，可能需要几分钟，完成后需重启电脑。",
+      "confirm": "开启",
+      "working": "正在开启，可能需要几分钟…",
+      "cancelled": "已取消，未做任何更改。",
+      "failed": "开启失败（退出代码 {code}）。也可以在“启用或关闭 Windows 功能”中勾选“Windows 虚拟机监控程序平台”。"
+    },
+    "restart": {
+      "title": "重启以完成设置",
+      "body": "重启前，请先保存其他应用中的工作。",
+      "confirm": "立即重启",
+      "later": "稍后"
+    }
+  }
+}

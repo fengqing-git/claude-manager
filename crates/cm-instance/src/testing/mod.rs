@@ -1,0 +1,23 @@
+//! Test doubles for this crate's tests and for the daemon's: a fake
+//! `Hypervisor` with an in-process SSH guest, a tiny installed base image, and
+//! a SOCKS5 proxy on 127.0.0.1. Nothing here touches a real VM, the network,
+//! or the Mac's own files. Only built with the `test-util` feature.
+//!
+//! A double that cannot do its job fails loudly, like a test assertion, so
+//! `unwrap` is fine here.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod fake_guest;
+mod fake_query_helper;
+mod fake_vm;
+mod guest_scripts;
+mod image;
+mod socks;
+
+pub use fake_guest::GuestOs;
+pub use fake_vm::{Behavior, FakeHypervisor, FakeVm};
+pub use image::{IMAGE_VERSION, fake_image};
+pub use socks::{MockSocks, SocksConnect, SocksReply};
+
+/// Three small stand-in `.deb` files in `directory`, with a lock that pins them.
+pub use crate::packages::fixture::write as offline_packages;

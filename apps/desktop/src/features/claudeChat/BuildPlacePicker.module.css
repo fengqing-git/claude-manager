@@ -1,0 +1,110 @@
+/*
+ * The 任務引擎 menu: each engine is a tile, its name and a capsule saying how fast it runs, on the
+ * chat's glass menu (kit/ChatMenu). The faster engine wears the accent; the sandbox stays neutral.
+ */
+.menu {
+  min-width: 232px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px 6px 7px;
+  border-radius: var(--radius-item);
+  outline: none;
+  color: var(--cc-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  cursor: default;
+}
+
+.item + .item {
+  margin-top: 2px;
+}
+
+/* The highlight is the accent, as in every menu of the app; its parts take the item's color. */
+.item:is([data-hovered], [data-focused]) {
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+}
+
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--cc-badge-bg);
+  box-shadow: inset 0 0 0 0.5px var(--cc-border-subtle);
+  color: var(--cc-icon);
+}
+
+.item[data-place="host"] .tile {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-ink);
+}
+
+/* Only a translation too long for the widest menu gives way, and the name before its tag. */
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-inline-start: -2px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.item[data-place="host"] .tag {
+  background: var(--color-accent-tint);
+  color: var(--color-link);
+}
+
+.check {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 6px;
+  box-sizing: content-box;
+  color: var(--cc-info);
+  visibility: hidden;
+}
+
+.check[data-on] {
+  visibility: visible;
+}
+
+.item:is([data-hovered], [data-focused]) :is(.tile, .tag) {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  box-shadow: none;
+  color: inherit;
+}
+
+.item:is([data-hovered], [data-focused]) .check {
+  color: inherit;
+}
+
+@media (prefers-contrast: more) {
+  .tile,
+  .tag {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

@@ -1,0 +1,68 @@
+.summary {
+  font-weight: var(--weight-medium);
+  color: var(--color-ok);
+}
+
+.summary[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+/* Results are quieter and tighter than the settings rows around them. */
+div.check {
+  min-height: 36px;
+  padding-block: 8px;
+  animation: var(--motion-fade-in);
+}
+
+.result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.result[data-status="ok"] {
+  color: var(--color-text-secondary);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  height: var(--leading-body);
+  align-items: center;
+  color: var(--color-ok);
+}
+
+.icon svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.result[data-status="info"] .icon {
+  color: var(--color-text-tertiary);
+}
+
+.result[data-status="warning"] .icon {
+  color: var(--color-warn);
+}
+
+.result[data-status="error"] .icon {
+  color: var(--color-danger);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 2px;
+  padding-inline-start: 23px;
+}
+
+.command code {
+  padding: 2px 6px;
+  border-radius: var(--radius-chip);
+  font: 11.5px / 1.4 var(--font-mono);
+  color: var(--color-text);
+  background: var(--color-control);
+}

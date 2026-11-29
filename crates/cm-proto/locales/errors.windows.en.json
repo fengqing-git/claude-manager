@@ -1,0 +1,62 @@
+{
+  "virtualization_unavailable": {
+    "title": "Sandboxes can't run on this PC",
+    "hint": "Claude Manager needs Windows Hypervisor Platform. Turn it on in Windows features and restart, and enable virtualization (Intel VT-x or AMD-V/SVM) in the BIOS or UEFI settings. If both are on, reinstall Claude Manager."
+  },
+  "not_enough_disk": {
+    "title": "There isn't enough free disk space",
+    "hint": "Free up space on this PC, then try again."
+  },
+  "folder_forbidden": {
+    "title": "“{path}” can't be shared",
+    "hint": "Only folders on this PC's drives can be shared, not network locations, and not Claude Manager's own folders (its data and logs, or the folder with the claude commands) or anything inside them. A folder that contains them, such as your user folder or C:\\, can be shared: the sandbox just won't see Claude Manager's folders inside it."
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager can't open “{path}”",
+    "hint": "Make sure it still exists and your Windows user account can open it. If ransomware protection in Windows Security blocks Claude Manager, allow it there, then try again."
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} isn't in your PATH",
+    "hint": "Claude Manager couldn't add it to your user PATH. Add it to the Path environment variable yourself so the claude commands work in every terminal."
+  },
+  "shell_config_not_writable": {
+    "title": "Couldn't update your PATH in {file}",
+    "hint": "The registry value can't be read or changed, isn't a text value, or would become too long, or the folder path has characters PATH can't hold. Fix this and try again, or add {dir} to your PATH yourself."
+  },
+  "keychain_denied": {
+    "title": "Windows Credential Manager denied access",
+    "hint": "Try again. If this keeps happening, check the log file."
+  },
+  "keychain_failed": {
+    "title": "Couldn't read or save the proxy password",
+    "hint": "Windows Credential Manager couldn't complete the request. Try again. If this keeps happening, check the log file."
+  },
+  "folder_unresponsive": {
+    "title": "The disk holding “{path}” isn't responding",
+    "hint": "Make sure the disk is still connected and that sync apps such as OneDrive aren't stuck, then try again."
+  },
+  "ssh_config_not_writable": {
+    "title": "Couldn't update your SSH settings in {file}",
+    "hint": "The file links outside your user folder, belongs to another user, can be changed by other users, isn't a regular file, is larger than 1 MiB, has other hard links, or can't be written. Fix the file, then turn SSH access on again."
+  },
+  "ssh_alias_conflict": {
+    "title": "Your SSH settings already have a host named {alias}",
+    "hint": "Claude Manager never replaces a host you set up yourself. Rename or remove “Host {alias}” in the .ssh\\config file in your user folder, then turn SSH access on again."
+  },
+  "ssh_client_missing": {
+    "title": "OpenSSH Client isn't installed on this PC",
+    "hint": "Add “OpenSSH Client” in Settings > System > Optional features, then turn SSH access on again."
+  },
+  "ssh_key_passphrase_required": {
+    "title": "This private key needs its passphrase",
+    "hint": "Enter the passphrase that protects the key. Claude Manager keeps it in Windows Credential Manager with the key."
+  },
+  "presence_failed": {
+    "title": "Couldn’t verify it’s you",
+    "hint": "Nothing changed. Try again with Windows Hello: your face, fingerprint or PIN."
+  },
+  "desktop_keyring_failed": {
+    "title": "Couldn't read or save the password that protects Claude Desktop's sign-in",
+    "hint": "Windows Credential Manager couldn't complete the request. Try again. If this keeps happening, check the log file."
+  }
+}

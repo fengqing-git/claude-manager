@@ -1,0 +1,418 @@
+//! The chat service's hold on a conversation the daemon runs itself (stage2.md, 服務與執行者).
+//!
+//! One runner task per chat host owns the engine's `Conversation` (and, after `/clear`, the one
+//! that goes on), the terminal's live screen and the engine's timers. It opens the host's bridge
+//! and `claude` itself, feeds the engine everything in one mailbox in order of arrival, and does
+//! what the engine asks. A [`RunnerHandle`] is how the service reaches it:
+//!
+//! - [`RunnerHandle::start`] takes a live host that has never run a role, and returns at once;
+//!   the account boots, the bridge opens and `claude` starts in the runner's own time.
+//! - [`RunnerHandle::open`] is `chat.open`: the events after `after` or a snapshot, together with
+//!   a subscription that starts right after them, so a viewer misses nothing and gets nothing
+//!   twice. A subscriber that falls behind gets `Lagged` from the broadcast; it opens again with
+//!   the `after` it has.
+//! - [`RunnerHandle::status`] says where the conversation stands, for the list, the idle rule
+//!   and pushes, and which conversation it is now: it changes with `/clear`, whose predecessor
+//!   comes once as [`RunnerEvent::Succeeded`], readable but ended, and once with a fork's
+//!   `hello`, which names the fork in place ([`RunnerEvent::Named`]). It is never behind an
+//!   event: one who heard of `ended` reads a status that ended.
+//! - [`RunnerHandle::command`] is `chat.command`, images resolved and delivered with it;
+//!   [`RunnerHandle::desktop_command`] the desktop's own controls and [`RunnerHandle::desktop`]
+//!   what its panel shows; [`RunnerHandle::ask`] a question for the bridge (`chat.ask`), whose
+//!   answers come back by request id; [`RunnerHandle::history_boundary`] where `chat.items`
+//!   goes on in Claude Code's record; [`RunnerHandle::approx_bytes`] and
+//!   [`RunnerHandle::drop_full_texts`] the service's bound on memory.
+//! - The runner ends when the host is removed (`chatHost.end`, which deletes
+//!   `conversation.json` with the host's folder) or on [`RunnerHandle::close`]; a conversation
+//!   that ended stays readable until then. [`RunnerHandle::finished`] resolves once it ended.
+//! - A runner that ends though nobody let it go, or under which a program ends, is followed by
+//!   another (`chat/supervisor.rs`): calls wait for it, what only reads is asked again of it,
+//!   and its log has a new `epoch`, so that its viewers' feeds open it afresh. A command's key
+//!   an earlier runner took is answered as it was, never carried out twice.
+//!
+//! Every call answers [`RunnerGone`] once the conversation's last runner has ended.
+
+use std::sync::Arc;
+
+use cm_chat::conversation::{
+    CommandOutcome, HistoryBoundary, ItemText, ViewerCommand, ViewerDesktopCommand,
+};
+use cm_chat::wire::{BridgeCommand, BridgeMessage};
+use cm_proto::ApiError;
+use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop, DesktopRunningTask};
+use cm_proto::chat::{
+    ChatEndReason, ChatEvent, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ChatStatus,
+    ItemTextQuery, OpenChat, Timestamp,
+};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
+
+use super::answered::Answer;
+// What the service builds a start from.
+use super::runner::Message;
+#[allow(unused_imports)]
+pub(crate) use super::runner::config::{
+    LaunchChoice, LaunchStart, LeadLaunch, RunnerConfig, SavedMessage, WorktreeLaunch,
+};
+pub(crate) use super::runner::ended::EndedChat;
+#[allow(unused_imports)]
+pub(crate) use super::runner::{DaemonOpener, RoleOpener, RoleSpec};
+use super::supervisor::{self, Shared};
+use crate::chat_host::Host;
+
+/// Times a call that only reads is put to the runners that follow one another.
+const MAX_READS: usize = 4;
+
+/// What starts a runner.
+pub(crate) struct RunnerStart {
+    /// A live host no role ever ran in; the runner takes it for the daemon's engine.
+    pub(crate) host: Arc<Host>,
+    /// How the host's roles are checked and opened, as `terminal.attach` would.
+    pub(crate) opener: Arc<dyn RoleOpener>,
+    pub(crate) config: RunnerConfig,
+}
+
+/// What the conversation added, and what else a viewer of it hears of.
+#[derive(Debug, Clone)]
+pub(crate) enum RunnerEvent {
+    /// Events of `chat`'s log, numbered, in order; nothing else gives them out.
+    Events {
+        chat: ChatRef,
+        events: Arc<[ChatEvent]>,
+    },
+    /// `/clear`: `previous`'s log ended with `Cleared {next}`, and the same `claude` goes on as
+    /// `next`, which [`RunnerHandle::open`] opens from now on.
+    Succeeded {
+        previous: Arc<EndedChat>,
+        next: ChatRef,
+    },
+    /// A fork's plugin said `hello` with the fork's own session: the conversation that answered
+    /// to `stand_in` (a name the daemon made, never a session's) is `chat` from now on, the same
+    /// log going on under it. Nothing ended; [`RunnerHandle::open`] opens it as `chat`.
+    Named { stand_in: ChatRef, chat: ChatRef },
+    /// What only the desktop shows changed: ask [`RunnerHandle::desktop`] when you push it.
+    DesktopChanged,
+    /// Claude asks the app (sub-sessions); the engine leaves these to the desktop. One that was
+    /// withdrawn comes again with `is_withdrawn`.
+    AppRequest(ChatAppRequest),
+}
+
+/// Why a 監工's `claude` could not get going by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClaudeStuck {
+    /// Its folder trust prompt could not be answered.
+    TrustPrompt,
+    /// Its plugin did not say `hello` in time after its terminal opened.
+    NotReady,
+}
+
+/// Where the conversation stands, whenever any of it changes.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RunnerStatus {
+    pub(crate) host: String,
+    /// Its plugin said `hello`: its `claude` got going.
+    pub(crate) is_linked: bool,
+    /// A 監工's `claude` that could not get going by itself (`runner::lead_start`).
+    pub(crate) stuck: Option<ClaudeStuck>,
+    /// The conversation now, the latest after a `/clear`.
+    pub(crate) chat: ChatRef,
+    /// The conversations this host ran before `chat`, oldest first.
+    pub(crate) chain: Vec<ChatRef>,
+    pub(crate) epoch: String,
+    pub(crate) status: ChatStatus,
+    pub(crate) title: String,
+    pub(crate) cwd: String,
+    /// The worktree the session's directory is in, by name.
+    pub(crate) worktree: Option<String>,
+    pub(crate) parent: Option<String>,
+    pub(crate) is_unseen: bool,
+    /// Once set the conversation takes no more commands; its log stays readable.
+    pub(crate) ended: Option<ChatEndReason>,
+    /// The mode, the model a viewer named and the effort `claude` runs with now, as far as the
+    /// log said: what a rebuild starts it with.
+    pub(crate) running: LaunchChoice,
+    /// The tasks still running, for the sidebar (`chat.tasks`). A change of these alone leaves
+    /// `updated_at` as it was: the list entry is the same.
+    pub(crate) tasks: Vec<DesktopRunningTask>,
+    pub(crate) updated_at: Timestamp,
+}
+
+/// `chat.open`: the page or snapshot, and the events that follow it.
+pub(crate) struct Opened {
+    pub(crate) opened: ChatOpened,
+    pub(crate) events: broadcast::Receiver<RunnerEvent>,
+}
+
+/// An image a `send` names, as the image store had it: the runner keeps it in the host's folder
+/// until its message went in, so a queue survives a restart.
+#[derive(Debug, Clone)]
+pub(crate) struct DeliveredImage {
+    pub(crate) image: cm_proto::chat::ChatImage,
+    pub(crate) bytes: Vec<u8>,
+}
+
+/// A question for the bridge, given the request id the runner chose for it.
+pub(crate) type Question = Box<dyn FnOnce(String) -> BridgeCommand + Send>;
+
+/// Every line the bridge answers a question with, until the receiver is dropped.
+pub(crate) type Answers = mpsc::UnboundedReceiver<BridgeMessage>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the conversation's runner has ended")]
+pub(crate) struct RunnerGone;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum AskRefused {
+    #[error("the conversation's bridge is not running")]
+    NotRunning,
+    #[error("too many questions wait for the bridge")]
+    Busy,
+    #[error(transparent)]
+    Gone(#[from] RunnerGone),
+}
+
+/// The service's end of one conversation's runners. Cheap to clone; every clone reaches the
+/// same ones.
+#[derive(Clone)]
+pub(crate) struct RunnerHandle {
+    shared: Arc<Shared>,
+}
+
+impl RunnerHandle {
+    /// Takes `start.host` for the daemon's engine and starts the conversation: refused for a
+    /// host that ended, runs on another engine, or ran a role already.
+    pub(crate) fn start(start: RunnerStart) -> Result<Self, ApiError> {
+        let shared = supervisor::start(start)?;
+        Ok(Self { shared })
+    }
+
+    /// Where the conversation stands, whichever runner runs it.
+    pub(crate) fn status(&self) -> watch::Receiver<RunnerStatus> {
+        self.shared.status.clone()
+    }
+
+    /// Once to the runner now: what does something is not done twice.
+    async fn call<T>(
+        &self,
+        message: impl FnOnce(oneshot::Sender<T>) -> Message,
+    ) -> Result<T, RunnerGone> {
+        let reached = self.shared.current(None).await.ok_or(RunnerGone)?;
+        let (reply, answer) = oneshot::channel();
+        reached
+            .inbox
+            .send(message(reply))
+            .await
+            .map_err(|_| RunnerGone)?;
+        answer.await.map_err(|_| RunnerGone)
+    }
+
+    /// What only reads: a runner that ended before it answered is followed by the next one.
+    async fn read<T>(
+        &self,
+        message: impl Fn(oneshot::Sender<T>) -> Message,
+    ) -> Result<T, RunnerGone> {
+        let mut failed = None;
+        for _ in 0..MAX_READS {
+            let reached = self.shared.current(failed).await.ok_or(RunnerGone)?;
+            let (reply, answer) = oneshot::channel();
+            if reached.inbox.send(message(reply)).await.is_ok()
+                && let Ok(value) = answer.await
+            {
+                return Ok(value);
+            }
+            failed = Some(reached.generation);
+        }
+        Err(RunnerGone)
+    }
+
+    /// A command under its key: one an earlier runner took is answered as it was then; one
+    /// whose runner ended before it answered, as the first time.
+    async fn keyed(
+        &self,
+        is_desktop: bool,
+        key: &str,
+        message: impl Fn(oneshot::Sender<CommandOutcome>) -> Message,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        let mut failed = None;
+        for _ in 0..MAX_READS {
+            let reached = self.shared.current(failed).await.ok_or(RunnerGone)?;
+            match self.shared.answered(is_desktop, key, reached.generation) {
+                Some(Answer::Result(result)) => return Ok(Ok(result)),
+                Some(Answer::Lost) => return Err(RunnerGone),
+                None => {}
+            }
+            let (reply, answer) = oneshot::channel();
+            // Not taken: nothing was done, and the next runner may take it.
+            if reached.inbox.send(message(reply)).await.is_err() {
+                failed = Some(reached.generation);
+                continue;
+            }
+            let Ok(outcome) = answer.await else {
+                self.shared
+                    .remember(is_desktop, key, reached.generation, Answer::Lost);
+                return Err(RunnerGone);
+            };
+            if let Ok(result) = &outcome {
+                let answer = Answer::Result(result.clone());
+                self.shared
+                    .remember(is_desktop, key, reached.generation, answer);
+            }
+            return Ok(outcome);
+        }
+        Err(RunnerGone)
+    }
+
+    pub(crate) async fn open(&self, request: OpenChat) -> Result<Opened, RunnerGone> {
+        self.read(|reply| Message::Open {
+            request: request.clone(),
+            reply,
+        })
+        .await
+    }
+
+    /// `chat.command`; `images` are the bytes of the images `command.images` names, in order.
+    pub(crate) async fn command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        let key = command.command.key.clone();
+        self.keyed(false, &key, |reply| Message::Command {
+            command: Box::new(command.clone()),
+            images: images.clone(),
+            reply,
+        })
+        .await
+    }
+
+    /// `chat.desktopCommand`: its shape, rights and conversation are checked as a
+    /// `chat.command`'s are, and it is refused before `hello` and once the conversation ended.
+    /// Ultracode, fast mode, the output style and stopping a task are the engine's, answered
+    /// once per `key`; what the CLI made of them shows in [`RunnerHandle::desktop`].
+    pub(crate) async fn desktop_command(
+        &self,
+        command: ViewerDesktopCommand,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        let key = command.command.key.clone();
+        self.keyed(true, &key, |reply| Message::Desktop {
+            command: Box::new(command.clone()),
+            reply,
+        })
+        .await
+    }
+
+    pub(crate) async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
+        self.read(|reply| Message::Items {
+            query: query.clone(),
+            reply,
+        })
+        .await
+    }
+
+    /// `chat.itemText` as memory answers it; for an item only a runner before a rebuild had,
+    /// how that one's let-go text is found in the record.
+    pub(crate) async fn item_text(
+        &self,
+        query: ItemTextQuery,
+    ) -> Result<Option<ItemText>, RunnerGone> {
+        let item = query.item.clone();
+        let text = self
+            .read(|reply| Message::ItemText {
+                query: query.clone(),
+                reply,
+            })
+            .await?;
+        Ok(text.or_else(|| self.shared.earlier.text(&item)))
+    }
+
+    /// Item `item` as memory holds it now, its whole text aside; else as a runner before a
+    /// rebuild had it, for a reply or thinking whose whole text that one let go.
+    pub(crate) async fn item(
+        &self,
+        item: String,
+    ) -> Result<Option<cm_proto::chat::ChatItem>, RunnerGone> {
+        let held = self
+            .read(|reply| Message::Item {
+                item: item.clone(),
+                reply,
+            })
+            .await?;
+        Ok(held.or_else(|| self.shared.earlier.item(&item)))
+    }
+
+    /// The id the session file gives a person's message, for paging back through its history.
+    pub(crate) async fn reference_of(&self, item: String) -> Result<Option<String>, RunnerGone> {
+        self.read(|reply| Message::Reference {
+            item: item.clone(),
+            reply,
+        })
+        .await
+    }
+
+    /// `chat.desktop`: what only the desktop shows, as the contract gives it. Ask again on
+    /// [`RunnerEvent::DesktopChanged`].
+    pub(crate) async fn desktop(&self) -> Result<ChatDesktop, RunnerGone> {
+        self.read(|reply| Message::DesktopView { reply }).await
+    }
+
+    /// Where `chat.items` goes on in Claude Code's record once memory's pages ran out.
+    pub(crate) async fn history_boundary(&self) -> Result<HistoryBoundary, RunnerGone> {
+        self.read(|reply| Message::HistoryBoundary { reply }).await
+    }
+
+    /// About how many bytes the conversation holds in memory, its `/clear` successor's
+    /// included; the runner's own screen is not counted.
+    pub(crate) async fn approx_bytes(&self) -> Result<usize, RunnerGone> {
+        self.read(|reply| Message::ApproxBytes { reply }).await
+    }
+
+    /// Lets go of the items' whole texts, which `chat.itemText` then reads from Claude Code's
+    /// record; the bytes it freed.
+    pub(crate) async fn drop_full_texts(&self) -> Result<usize, RunnerGone> {
+        self.read(|reply| Message::DropFullTexts { reply }).await
+    }
+
+    /// Claude's requests of the app not yet answered, for a desktop that starts watching.
+    pub(crate) async fn app_requests(&self) -> Result<Vec<ChatAppRequest>, RunnerGone> {
+        self.read(|reply| Message::AppRequests { reply }).await
+    }
+
+    /// Sends `question` to the bridge under a request id of the runner's; the receiver gets every
+    /// line that names that id. Dropping it forgets the question.
+    pub(crate) async fn ask(&self, question: Question) -> Result<Answers, AskRefused> {
+        self.call(|reply| Message::Ask { question, reply }).await?
+    }
+
+    /// `chat.seen`: the person saw the conversation since its last turn ended; every viewer is
+    /// told at once.
+    pub(crate) async fn seen(&self) -> Result<(), RunnerGone> {
+        self.read(|reply| Message::Seen { reply }).await
+    }
+
+    /// The messages that have not gone in yet, whole, oldest first: the one going in until its
+    /// Enter, then the queue (a rebuilt runner's, the queue it took back).
+    pub(crate) async fn waiting(
+        &self,
+    ) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
+        self.read(|reply| Message::Waiting { reply }).await
+    }
+
+    /// The service lets go: the programs end and the task with them, and nothing is rebuilt.
+    pub(crate) async fn close(&self) {
+        self.shared.close();
+        self.finished().await;
+    }
+
+    /// Resolves once the conversation's last runner ended and nothing more is rebuilt: let go,
+    /// its host gone, or a rebuild given up and that runner let go too.
+    pub(crate) async fn finished(&self) {
+        self.shared.finished().cancelled().await;
+    }
+
+    /// Makes the runner now fail as a test asks.
+    #[cfg(all(feature = "fake", unix))]
+    pub(crate) async fn fault(&self, fault: super::probe::ChatFault) {
+        if let Some(reached) = self.shared.current(None).await {
+            let _ = reached.inbox.send(Message::Fault(fault)).await;
+        }
+    }
+}

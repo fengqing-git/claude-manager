@@ -1,0 +1,70 @@
+/*
+ * The suggested prompt over the empty field: the field's own padding, size and line, so the text
+ * sits exactly where Tab puts it and only darkens when taken. One line; the key keeps its room.
+ */
+.ghost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--composer-line);
+  padding: calc((var(--composer-line) - var(--leading-callout)) / 2) 4px;
+  box-sizing: border-box;
+  color: var(--cc-text-muted);
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: ghost-in calc(var(--duration-short) * 1.6) var(--ease-out) backwards;
+}
+
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--cc-text) 4%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--cc-text) 8%, transparent);
+  color: var(--cc-text-muted);
+  font: var(--weight-medium) var(--text-caption) / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+  animation: key-in calc(var(--duration-short) * 2) var(--ease-out) backwards;
+}
+
+/* A narrow box keeps its width for the words. */
+@container composer (max-width: 320px) {
+  .key {
+    display: none;
+  }
+}
+
+@keyframes ghost-in {
+  from {
+    opacity: 0;
+    filter: blur(1.5px);
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes key-in {
+  from {
+    opacity: 0;
+  }
+
+  40% {
+    opacity: 0;
+  }
+}

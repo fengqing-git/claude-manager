@@ -1,0 +1,58 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--radius-list);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-capsule);
+  animation: var(--motion-drop-in);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-link);
+}
+
+.icon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.banner[data-tone="warn"] .icon {
+  color: var(--color-warn);
+}
+
+.banner[data-tone="danger"] .icon {
+  color: var(--color-danger);
+}
+
+.banner[data-tone="progress"] .icon {
+  color: var(--color-text-secondary);
+}
+
+.banner[data-tone="danger"] {
+  background: color-mix(in srgb, var(--color-danger-dot) 10%, var(--color-surface-pane));
+}
+
+.banner[data-tone="warn"] {
+  background: color-mix(in srgb, var(--color-warn-dot) 10%, var(--color-surface-pane));
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}

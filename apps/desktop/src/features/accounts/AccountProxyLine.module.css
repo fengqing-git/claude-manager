@@ -1,0 +1,53 @@
+.line {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+/*
+ * The name comes first. The protocol tag shows only when it fits whole beside the name:
+ * otherwise it wraps to a second line, which is clipped away.
+ */
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  min-width: 0;
+  height: var(--leading-body);
+  overflow: hidden;
+}
+
+.name,
+.second,
+.muted {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.second,
+.muted {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.second[data-tone="danger"] {
+  font-weight: var(--weight-medium);
+  color: var(--color-danger);
+}
+
+.second[data-tone="address"] {
+  font-family: var(--font-mono);
+  -webkit-user-select: text;
+  user-select: text;
+}

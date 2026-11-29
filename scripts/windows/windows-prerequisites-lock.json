@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "file": "vc_redist.x64.exe",
+      "url": "https://aka.ms/vs/17/release/vc_redist.x64.exe",
+      "size": 25635768,
+      "sha256": "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+      "publisher": "Microsoft Corporation",
+      "signature": {
+        "signing_time": "20250611064318.49Z",
+        "authenticode_image_digest_matches": true,
+        "cms_signature_verified": true,
+        "timestamp_imprint_verified": true,
+        "timestamp_signature_verified": true,
+        "certificate_chains_valid_at_timestamp": true,
+        "revocation_checked": false,
+        "windows_wintrust_executed": false
+      }
+    },
+    {
+      "file": "MicrosoftEdgeWebview2Setup.exe",
+      "url": "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+      "size": 1867984,
+      "sha256": "c90f9cdcec5e1997e581127dd1cb4526c239551908e9adbfe63ad14671bdcc94",
+      "publisher": "Microsoft Corporation",
+      "signature": {
+        "signing_time": "20261012155929.958Z",
+        "authenticode_image_digest_matches": true,
+        "cms_signature_verified": true,
+        "timestamp_imprint_verified": true,
+        "timestamp_signature_verified": true,
+        "certificate_chains_valid_at_timestamp": true,
+        "revocation_checked": false,
+        "windows_wintrust_executed": false
+      }
+    }
+  ],
+  "verification": {
+    "kind": "authenticode-pe-digest-pkcs7-rfc3161-certificate-chain",
+    "windows_wintrust_executed": false,
+    "revocation_checked": false,
+    "trust_roots": [
+      {
+        "url": "https://www.microsoft.com/pki/certs/MicRooCerAut2011_2011_03_22.crt",
+        "sha256": "847df6a78497943f27fc72eb93f9a637320a02b561d0a91b09e87a7807ed7c61"
+      },
+      {
+        "url": "https://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt",
+        "sha256": "df545bf919a2439c36983b54cdfc903dfa4f37d3996d8d84b4c31eec6f3c163e"
+      }
+    ]
+  }
+}

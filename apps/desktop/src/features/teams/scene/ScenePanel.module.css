@@ -1,0 +1,266 @@
+/* 現場 (v3): a head, one row a role with its members as chips, and 調整陣容 at the foot. */
+.scene {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 16px 14px;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 4px;
+}
+
+.title {
+  margin: 0;
+  color: var(--teams-text);
+  font: 650 15px / 1.3 var(--font-ui);
+}
+
+.hint {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px 12px;
+  padding: 0 4px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 10px 4px;
+}
+
+.mini + .mini {
+  border-top: 1px solid var(--teams-line);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roleHead {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  padding-top: 4px;
+}
+
+.roleName {
+  flex: none;
+  margin: 0;
+  color: var(--teams-text);
+  font: 600 13px / 18px var(--font-ui);
+}
+
+.roleWords {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Members: a chip each, wrapping as the column allows. */
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin: -2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  --teams-ring-gap: var(--teams-card);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px 0 4px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: var(--teams-card);
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text-2);
+  font: 400 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease);
+}
+
+.chip:hover {
+  --teams-ring-gap: var(--teams-card-2);
+  background: var(--teams-card-2);
+}
+
+.chip:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chip[data-state="paused"] {
+  opacity: 0.6;
+}
+
+.chip[data-state="paused"]:hover,
+.chip[data-state="paused"]:focus-visible {
+  opacity: 0.85;
+}
+
+/* A 20px face: the face's own size steps go from 18 to 30. */
+.face.face > [data-size] {
+  --_size: 20px;
+}
+
+.chipName,
+.chipTail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chipTail {
+  font-variant-numeric: tabular-nums;
+}
+
+.chipSep {
+  margin: 0 -3px;
+  color: var(--teams-text-4);
+}
+
+/* A 28px target around a word in the line, the line keeping its own height. */
+.body .add[data-variant] {
+  align-self: flex-start;
+  min-height: 28px;
+  margin: -5px -6px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+/* The tasks running in the role, and the hand-overs under way, each a row that can fold away. */
+.tasks,
+.handovers {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.handovers > li + li {
+  padding-top: 8px;
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  min-width: 0;
+  margin: 0 -6px;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: none;
+  color: var(--teams-text-2);
+  font: 400 12px / 18px var(--font-ui);
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.task:hover {
+  background: color-mix(in srgb, var(--teams-text) 5%, transparent);
+}
+
+.task:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--teams-live);
+  transition: background-color var(--motion-base, 180ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.taskText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minutes {
+  flex: none;
+  margin-left: auto;
+  color: var(--teams-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.handover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.handover :global(.lucide) {
+  flex: none;
+}
+
+.lineup {
+  flex: none;
+  width: 100%;
+  height: 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .task,
+  .dot {
+    transition: none;
+  }
+}

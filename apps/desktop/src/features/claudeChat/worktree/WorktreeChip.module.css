@@ -1,0 +1,110 @@
+/*
+ * The worktree the session is in, in the row under the message box (PromptFooter), where the
+ * Worktree checkbox was before the conversation began. It gives way before the model does.
+ */
+.chip {
+  display: inline-flex;
+  flex: 0 100 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: var(--control);
+  height: var(--control);
+  padding: 0 9px 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-font);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.chip[data-hovered],
+.chip[aria-expanded="true"] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.chip[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.glyph {
+  flex: none;
+  color: var(--cc-icon);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A narrow box: the mark alone, the name in its tooltip. */
+@container composer (width < 330px) {
+  .chip {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .name {
+    display: none;
+  }
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  outline: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+}
+
+.facts dt {
+  color: var(--cc-text-muted);
+}
+
+.facts dd {
+  min-width: 0;
+  color: var(--cc-text);
+  overflow-wrap: anywhere;
+}
+
+.mono,
+.path {
+  font-family: var(--cc-mono);
+}
+
+/* Somewhere to copy from by hand. */
+.path {
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.changes {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

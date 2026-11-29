@@ -1,0 +1,122 @@
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px 6px 8px;
+}
+
+.crumbs {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The way here as names; earlier names give way first when room runs out. */
+.trail {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumb[data-last] {
+  max-width: 70%;
+}
+
+.link {
+  display: inline-flex;
+  min-width: 1.6em;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+  background: transparent;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.link[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.link[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.link[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.linkText,
+.here {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.here {
+  padding: 3px 6px;
+  font-size: var(--text-subheading);
+  line-height: var(--leading-subheading);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.separator {
+  flex: none;
+  padding: 0 1px;
+  font-size: var(--text-body);
+  color: var(--color-text-tertiary);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.toggle[data-selected] {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.toggle[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* A narrow list keeps only the icon of 新增資料夾; its name stays for assistive technology. */
+@container picker (max-width: 600px) {
+  .newFolder {
+    width: var(--control-small);
+    padding: 0;
+  }
+
+  .newFolder svg:global(.lucide) {
+    margin: 0;
+  }
+
+  .newFolder > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

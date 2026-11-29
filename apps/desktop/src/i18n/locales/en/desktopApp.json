@@ -1,0 +1,86 @@
+{
+  "desktopApp": {
+    "open": "Open Claude Desktop",
+    "openFor": "Open Claude Desktop for {name}",
+    "monitoredHint": "Sign in with this account",
+    "states": {
+      "starting": "Starting the sandbox…",
+      "installing": "Installing Claude Desktop…",
+      "installingLabel": "Installing Claude Desktop",
+      "installingShort": "Installing",
+      "opening": "Opening Claude Desktop…"
+    },
+    "amount": "{received} of {total}",
+    "amountReceived": "{received} downloaded",
+    "failedTitle": "Couldn’t open Claude Desktop for {name}",
+    "listTip": {
+      "lead": "Claude Desktop’s sidebar lists only the conversations it started. Conversations from the terminal, this app and other accounts’ shared folders are already synced to this account; to list them there, choose:",
+      "menu": "Menu",
+      "after": "Open the folder in Claude Desktop once first. Import again whenever there are new conversations."
+    },
+    "seatNotice": "{name} is a company-managed account, but Claude Code in its terminal isn’t signed in to the company account. The company’s usage-reporting plugin is installed only with that sign-in, so with only Claude Desktop signed in, the company’s checks may block your messages. Open the terminal and sign in to the same company account with /login."
+  },
+  "startChoice": {
+    "title": "Start {name}",
+    "description": "Which would you like to use? One at a time keeps the sandbox running smoothly.",
+    "sides": "How to start",
+    "desktop": {
+      "name": "Claude Desktop",
+      "summary": "Claude’s official desktop app, with Chat and Code tabs",
+      "detail": "Opens in this account’s sandbox"
+    },
+    "terminal": {
+      "name": "Claude Code",
+      "summary": "Conversations right here in Claude Manager. Quick to start, lightest on resources",
+      "detail": "Then start a Claude conversation or a shell here"
+    },
+    "unavailable": {
+      "unsupported": "This computer can’t show Claude Desktop",
+      "preparing": "Claude Desktop is opening…",
+      "busy": "Claude Desktop can’t open while the account stops or is deleted"
+    },
+    "remember": "Remember for this account",
+    "rememberHint": "You can change this in the account’s settings",
+    "inUse": {
+      "title": "Using Claude Desktop",
+      "running": "{name}’s Claude Desktop is open in its own windows",
+      "back": "Back to Claude Desktop",
+      "switch": "Use Claude Code instead"
+    },
+    "tip": {
+      "text": "One at a time works best: with both open, the sandbox shares its memory and CPU between them, and both run slower.",
+      "dismiss": "Got it"
+    },
+    "both": {
+      "tab": {
+        "title": "Claude Desktop is in use",
+        "body": "{name}’s Claude Desktop is still open. A conversation or shell here would run both at once, which takes more of the sandbox’s memory and CPU."
+      },
+      "switch": {
+        "title": "Use Claude Code instead?",
+        "body": "{name}’s Claude Desktop is still open. Close it first, and the sandbox’s memory and CPU all go to Claude Code."
+      },
+      "desktop": {
+        "title": "Claude Code is in use",
+        "body": "{name} still has conversations open in Claude Manager. Opening Claude Desktop as well takes more of the sandbox’s memory and CPU. Your conversations stay open."
+      },
+      "keepBoth": "Keep both open",
+      "openDesktop": "Open Claude Desktop anyway",
+      "closeFirst": "Close Claude Desktop first",
+      "closeAndSwitch": "Close Claude Desktop and use Claude Code",
+      "closingNow": "Closing Claude Desktop…",
+      "closeFailed": "Couldn’t close Claude Desktop for {name}",
+      "stillClosing": "Claude Desktop is still closing. Wait a moment and try again.",
+      "noMore": "Don’t remind me for this account"
+    },
+    "settings": {
+      "title": "Claude Desktop and Claude Code",
+      "startWith": "Open when starting",
+      "ask": "Ask each time",
+      "desktop": "Claude Desktop",
+      "terminal": "Claude Code",
+      "remind": "Remind me before running both",
+      "footer": "Applies when you press Start in Claude Manager. Collaboration tasks and commands in your terminal are not affected."
+    }
+  }
+}

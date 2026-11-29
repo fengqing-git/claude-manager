@@ -1,0 +1,270 @@
+//! `chat.start`: a conversation in a chat tab's host, new or taken up, under a session id the
+//! daemon makes for a new one. The first message, when there is one, goes as the tab's first
+//! `send` and waits in the engine's queue until `claude` can take it.
+//!
+//! A fork has no id of its own until its plugin names it: until then it goes by a stand-in the
+//! runner makes (never the id it came from, which another tab may have open), which its start
+//! answers with. Once named, its viewers follow it to its own id (`followed`), and the stand-in
+//! only answers `other_chat`.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use cm_proto::chat::limits::{MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS};
+use cm_proto::chat::{
+    ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, SendWhen, StartChat,
+    ViewerRequest,
+};
+use cm_proto::{ApiError, ErrorCode, TtySize};
+use tokio::time::Instant;
+
+use super::handlers::check;
+use super::keys::Remembered;
+use super::runners::{DeliveredImage, LaunchChoice, LaunchStart, RunnerConfig, WorktreeLaunch};
+use super::service::{ChatRefStart, ChatService, Found, Live};
+use super::viewers::Viewer;
+
+pub(crate) type Starts = HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>;
+
+impl ChatService {
+    /// `chat.start`: a desktop tab's in its host (`host`); a phone's in a host the service
+    /// makes for it (`phone_hosts.rs`), new conversations only.
+    pub(crate) async fn start(
+        self: &Arc<Self>,
+        viewer: &Viewer,
+        start: StartChat,
+    ) -> Result<ChatStarted, ApiError> {
+        check(start.validate())?;
+        check(start.check_rights(&viewer.capabilities))?;
+        let (engine, _) = self.surroundings.switch.choice();
+        if engine.engine != cm_model::ChatEngine::Daemon {
+            return Err(super::engine_refusal(engine.reason));
+        }
+        let is_own_host = start.host.is_none();
+        if is_own_host && (viewer.is_desktop() || start.resume.is_some()) {
+            return Err(super::unsupported());
+        }
+        let instance = start.instance;
+        let mut starts = self.starts.lock().await;
+        if let Some(started) = remembered(&mut starts, &start).get(&start.key, Instant::now()) {
+            return Ok(started);
+        }
+        let tab_host = match &start.host {
+            Some(id) => Some(
+                self.surroundings
+                    .hosts
+                    .get(id, |account| (self.surroundings.accounts)(account))
+                    .await?,
+            ),
+            None => None,
+        };
+        if let Some(host) = &tab_host {
+            if host.instance != model_id(instance) {
+                return Err(ApiError::invalid_request(
+                    "the chat host is another account's",
+                ));
+            }
+            if self.runs_in(&host.id) {
+                return Err(ApiError::new(
+                    ErrorCode::Conflict,
+                    "the chat host already runs a conversation",
+                ));
+            }
+        }
+        let is_fork = start.resume.as_ref().is_some_and(|resume| resume.is_fork);
+        let resumed = start
+            .resume
+            .as_ref()
+            .filter(|resume| !resume.is_fork)
+            .map(|resume| ChatRef {
+                instance,
+                session: resume.session.to_ascii_lowercase(),
+            });
+        if let Some(chat) = &resumed {
+            // One `claude` for one conversation, under whichever account sees it: the app's own
+            // engine may run this one.
+            if self.surroundings.hosts.app_runs_claude(&chat.session) {
+                return Err(super::claims::runs_on_app());
+            }
+        }
+        if let Some(chat) = resumed
+            && let Found::Live(live) = self.find(&self.resolve(&chat))
+        {
+            if live.runner.status().borrow().ended.is_none() {
+                return Err(super::claims::runs_on_daemon());
+            }
+            // One that ended only stays to be read: it gives way to the start that takes it up.
+            live.runner.close().await;
+        }
+        let images = self.images.take(instance, &start.images)?;
+        // Made once nothing else can refuse the start.
+        let host = match tab_host {
+            Some(host) => host,
+            None => match self.own_host(&start).await {
+                Ok(host) => host,
+                Err(error) => {
+                    self.images.put_back(instance, &start.images);
+                    return Err(error);
+                }
+            },
+        };
+        let kept = match &start.resume {
+            Some(resume) => self.kept_for(host.instance, &host.id, resume).await,
+            None => None,
+        };
+        let mut config = config(&start);
+        if let Some(kept) = &kept
+            && let Some(saved) = kept.config(&host).await
+        {
+            config = taken_up(saved, config);
+        }
+        config.recovery = self.recovery();
+        let runner = match self.starter().start(Arc::clone(&host), config) {
+            Ok(runner) => runner,
+            Err(error) => {
+                self.images.put_back(instance, &start.images);
+                if is_own_host {
+                    self.surroundings.hosts.remove(&host).await;
+                }
+                return Err(error);
+            }
+        };
+        if let Some(kept) = kept {
+            kept.forget_queue().await;
+        }
+        let live = Arc::new(Live::new(runner, host, is_fork));
+        self.add(Arc::clone(&live));
+        super::monitor::spawn(self, &live);
+        tracing::info!(host = %live.host.id, instance = %instance, is_fork, "started a conversation");
+        let chat = live.chat();
+        let started = ChatStarted {
+            chat: chat.clone(),
+            host: Some(live.host.id.clone()),
+        };
+        remembered(&mut starts, &start).put(&start.key, started.clone(), Instant::now());
+        drop(starts);
+        if viewer.is_desktop() && start.resume.is_none() && start.parent.is_none() {
+            self.known.desktop_started(instance, start.mode);
+        }
+        let has_message = !start.text.trim().is_empty() || !start.images.is_empty();
+        if has_message {
+            let message = FirstMessage {
+                key: start.key.clone(),
+                text: start.text.clone(),
+                images: start.images.clone(),
+            };
+            let _ = self
+                .first_message(viewer, &live, chat, message, images)
+                .await;
+        }
+        Ok(started)
+    }
+
+    /// Queues a new conversation's first message: what the conversation made of it.
+    pub(super) async fn first_message(
+        &self,
+        viewer: &Viewer,
+        live: &Live,
+        chat: ChatRef,
+        message: FirstMessage,
+        images: Vec<DeliveredImage>,
+    ) -> Result<ChatCommandResult, ApiError> {
+        let command = ChatCommand {
+            chat,
+            key: message.key,
+            action: ChatAction::Send {
+                text: message.text,
+                images: message.images,
+                when: SendWhen::Queue,
+            },
+            viewer: None,
+        };
+        let request = cm_chat::conversation::ViewerCommand {
+            viewer: viewer.reference(),
+            kind: viewer.kind(),
+            capabilities: viewer.capabilities.clone(),
+            command,
+            images: images.iter().map(|image| image.image.clone()).collect(),
+            checked: None,
+        };
+        match live.runner.command(request, images).await {
+            Ok(Ok(result)) => Ok(result),
+            Ok(Err(refusal)) => {
+                tracing::warn!(host = %live.host.id, error = %refusal, "the first message was not taken");
+                Err(super::refusals::refused(refusal))
+            }
+            Err(_) => {
+                tracing::warn!(host = %live.host.id, "the conversation ended at its start");
+                Err(super::refusals::ended())
+            }
+        }
+    }
+}
+
+/// A new conversation's first message, as a viewer sent it.
+pub(super) struct FirstMessage {
+    pub(super) key: String,
+    pub(super) text: String,
+    pub(super) images: Vec<String>,
+}
+
+/// The keys of starts in `start`'s account.
+fn remembered<'a>(starts: &'a mut Starts, start: &StartChat) -> &'a mut Remembered<ChatRefStart> {
+    starts.entry(model_id(start.instance)).or_default()
+}
+
+fn model_id(instance: cm_proto::chat::InstanceId) -> cm_model::InstanceId {
+    cm_model::InstanceId::from(instance.as_uuid())
+}
+
+fn config(start: &StartChat) -> RunnerConfig {
+    let launch = match &start.resume {
+        Some(resume) if resume.is_fork => LaunchStart::Fork {
+            session: resume.session.to_ascii_lowercase(),
+        },
+        Some(resume) => LaunchStart::Resume {
+            session: resume.session.to_ascii_lowercase(),
+        },
+        None => LaunchStart::New {
+            session: uuid::Uuid::new_v4().hyphenated().to_string(),
+        },
+    };
+    let choice = LaunchChoice {
+        mode: start.mode,
+        model: start.model.clone(),
+        effort: start.effort.clone(),
+        // The contract names the worktree only; the CLI's own base and the person's choice of
+        // one stay as the old way's defaults.
+        worktree: start.worktree.clone().map(|name| WorktreeLaunch {
+            name: Some(name),
+            ..WorktreeLaunch::default()
+        }),
+    };
+    let mut config = RunnerConfig::new(launch, choice);
+    config.size = start.size.map(|size| TtySize {
+        cols: size.cols.min(MAX_TERMINAL_COLS),
+        rows: size.rows.min(MAX_TERMINAL_ROWS),
+    });
+    config.parent.clone_from(&start.parent);
+    // A tab another conversation started is Claude's own: it counts toward the task limit.
+    config.is_sub_session = start.parent.is_some();
+    config
+}
+
+/// [繼續]: the conversation as it was kept, in what this start chose where it chose.
+fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
+    let RunnerConfig {
+        launch,
+        size,
+        parent,
+        is_sub_session,
+        ..
+    } = asked;
+    kept.launch.mode = launch.mode.or(kept.launch.mode);
+    kept.launch.model = launch.model.or(kept.launch.model);
+    kept.launch.effort = launch.effort.or(kept.launch.effort);
+    kept.size = size.or(kept.size);
+    kept.parent = parent.or(kept.parent);
+    kept.is_sub_session |= is_sub_session;
+    kept
+}

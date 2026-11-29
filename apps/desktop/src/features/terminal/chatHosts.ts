@@ -1,0 +1,97 @@
+import type { DaemonClient } from '@/ipc/client';
+import type { ChatHost, DaemonEvent } from '@/ipc/types';
+
+/** The calls a host needs: its record, its end. */
+export type HostClient = Pick<DaemonClient, 'call'>;
+
+interface Held {
+  host: ChatHost;
+  client: HostClient;
+}
+
+const byTab = new Map<string, Held>();
+const watchers = new Map<string, Set<(host: ChatHost | null) => void>>();
+const changeListeners = new Set<(tabId: string, host: ChatHost) => void>();
+
+/** The host the background service keeps this chat tab's programs in, as last heard. */
+export function chatHostOf(tabId: string): ChatHost | null {
+  return byTab.get(tabId)?.host ?? null;
+}
+
+export function hostClientOf(tabId: string): HostClient | null {
+  return byTab.get(tabId)?.client ?? null;
+}
+
+export function tabOfHost(hostId: string): string | null {
+  for (const [tabId, held] of byTab) if (held.host.id === hostId) return tabId;
+  return null;
+}
+
+export function heldTabIds(): string[] {
+  return [...byTab.keys()];
+}
+
+/**
+ * Whether a tab's programs can go on in this host: it runs, under this version of the app. One
+ * whose conversation the daemon ran until its `claude` ended is done: a new host takes it up.
+ */
+export function isHostUsable(host: ChatHost, appVersion: string): boolean {
+  const isDaemonDone =
+    host.engine === 'daemon' && host.terminal !== null && !isRoleRunning(host.terminal);
+  return host.state.kind === 'live' && host.appVersion === appVersion && !isDaemonDone;
+}
+
+export function isRoleRunning(status: ChatHost['terminal']): boolean {
+  const kind = status?.state.kind;
+  return kind === 'starting' || kind === 'running';
+}
+
+export function holdChatHost(tabId: string, host: ChatHost, client: HostClient): void {
+  byTab.set(tabId, { host, client });
+  for (const listener of changeListeners) listener(tabId, host);
+}
+
+/** Lets go of the tab's host without ending it; returns what was held. */
+export function releaseChatHost(tabId: string): Held | null {
+  const held = byTab.get(tabId) ?? null;
+  byTab.delete(tabId);
+  return held;
+}
+
+/** Hears every newer state of a host a tab holds: its record and revision as well. */
+export function onHeldHostChange(listener: (tabId: string, host: ChatHost) => void): () => void {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
+
+/** Follows one host by its id, held or not, until it is removed (`null`). */
+export function watchChatHost(hostId: string, listener: (host: ChatHost | null) => void) {
+  const set = watchers.get(hostId) ?? new Set();
+  set.add(listener);
+  watchers.set(hostId, set);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) watchers.delete(hostId);
+  };
+}
+
+/** Takes in what the background service says about hosts. */
+export function applyChatHostEvent(event: DaemonEvent): void {
+  if (event.event === 'chatHost.changed') {
+    const host = event.data;
+    const tabId = tabOfHost(host.id);
+    const held = tabId === null ? null : byTab.get(tabId);
+    if (tabId !== null && held) holdChatHost(tabId, host, held.client);
+    for (const listener of [...(watchers.get(host.id) ?? [])]) listener(host);
+  } else if (event.event === 'chatHost.removed') {
+    const tabId = tabOfHost(event.data.id);
+    if (tabId !== null) byTab.delete(tabId);
+    for (const listener of [...(watchers.get(event.data.id) ?? [])]) listener(null);
+  }
+}
+
+/** Forgets every host, as a relaunch of the app would. */
+export function resetChatHosts(): void {
+  byTab.clear();
+  watchers.clear();
+}

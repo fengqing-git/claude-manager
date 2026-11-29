@@ -1,0 +1,101 @@
+/*
+ * A project's row in the sidebar: the shared row of SidebarRow.module.css in semibold, its folder
+ * turning into the chevron that folds it under the pointer and the keyboard, and the parent
+ * folders that tell it from another of the same name.
+ */
+/* Above the shared row's own margins, whichever style sheet comes first. */
+.project[role="row"] {
+  margin-top: 6px;
+  font-weight: var(--weight-semibold, 600);
+  touch-action: none;
+}
+
+.project[role="row"][data-first] {
+  margin-top: 0;
+}
+
+/* The folder, or the chevron that folds it while the pointer or the keyboard is on the row. */
+.toggle {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  color: var(--color-text-tertiary);
+  background: transparent;
+  outline: none;
+}
+
+.toggle svg:global(.lucide) {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-expand) var(--ease);
+}
+
+.toggle .toggleChevron {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+}
+
+.project[data-open] .toggle .toggleChevron {
+  transform: rotate(90deg);
+}
+
+.project[data-hovered] .toggle .folder,
+.project[data-focus-visible] .toggle .folder {
+  opacity: 0;
+}
+
+.project[data-hovered] .toggle .toggleChevron,
+.project[data-focus-visible] .toggle .toggleChevron {
+  opacity: 1;
+}
+
+.project[data-hovered] .toggle,
+.project[data-focus-visible] .toggle {
+  color: var(--color-text-secondary);
+}
+
+.projectName {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.projectTitle mark {
+  --mark: light-dark(#fff1b8, rgba(255, 214, 10, 0.24));
+  border-radius: 2px;
+  color: inherit;
+  background: var(--mark);
+}
+
+.projectTitle {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The parent folders that tell two same-named projects apart: the first to give way. */
+.hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: var(--weight-regular, 400);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}

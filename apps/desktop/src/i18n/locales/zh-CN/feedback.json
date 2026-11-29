@@ -1,0 +1,139 @@
+{
+  "feedback": {
+    "title": "反馈问题或建议",
+    "descriptionBug": "说明发生了什么。附上的日志会先在这台电脑上移除隐私信息，再发送。",
+    "descriptionSuggestion": "告诉我们怎样让 Claude Manager 更好用。",
+    "kind": {
+      "label": "类型",
+      "bug": "Bug 反馈",
+      "suggestion": "功能建议"
+    },
+    "summaryLabel": "摘要",
+    "summaryPlaceholderBug": "例如：账号浏览器一打开就自动关闭",
+    "summaryPlaceholderSuggestion": "例如：让账号可以按名称排序",
+    "summaryRequired": "请简单描述一下。",
+    "detailsLabel": "详细说明",
+    "detailsPlaceholderBug": "发生了什么？你原本预期会怎样？如果能重现，请列出步骤。",
+    "detailsPlaceholderSuggestion": "你想做到什么？现在哪里不方便？",
+    "characters": "{count, number}／{limit, number}",
+    "account": {
+      "label": "相关账号",
+      "none": "不限定账号",
+      "option": "{name} · {command}"
+    },
+    "screenshots": {
+      "label": "截图",
+      "hint": "拖到这里、按 {shortcut} 粘贴，或选择文件，最多 {limit, number} 张。",
+      "choose": "选择…",
+      "remove": "移除“{name}”",
+      "adding": "正在添加“{name}”…",
+      "failed": "无法添加“{name}”",
+      "full": "一份反馈最多可附 {limit, number} 张截图。",
+      "drop": "松开即可添加",
+      "pasted": "粘贴的图片"
+    },
+    "attachments": {
+      "title": "将会发送的资料",
+      "optionalTitle": "附上诊断资料",
+      "optional": "可选",
+      "preparing": "正在整理日志并移除隐私信息…",
+      "prepareFailed": "无法整理日志",
+      "retry": "再试一次",
+      "summary": "{count, plural, other {# 个文件}} · 压缩前共 {size}",
+      "nothing": "不会附上任何资料。",
+      "privacy": "密码、令牌、代理服务器地址、分享链接和其他人的 email 都已在这台电脑上移除。你的登录 email 会保留，方便我们回复你。",
+      "showFiles": "在访达中显示",
+      "older": "较早的日志",
+      "truncated": "只保留最新的部分",
+      "masked": "{count, plural, other {已遮盖 # 处}}",
+      "selectGroup": "全部附上：{group}",
+      "dumps": "也附上原始崩溃转储",
+      "dumpsHint": "转储可能含有当时内存中的内容，例如网页内容。只在我们请你提供时才需要勾选。",
+      "groups": {
+        "diagnostics": "诊断",
+        "logs": "App 日志",
+        "crashes": "崩溃报告",
+        "dumps": "原始崩溃转储",
+        "unknownAccount": "已删除的账号"
+      },
+      "items": {
+        "summary": "诊断信息",
+        "system": "版本与系统信息",
+        "systemFiles": "这台 Mac 打开的文件数",
+        "doctor": "系统检查结果",
+        "daemonLog": "后台服务日志",
+        "appLog": "App 日志",
+        "linuxConsole": "沙箱启动信息",
+        "linuxHelper": "沙箱辅助程序日志",
+        "browserLog": "浏览器日志",
+        "crashReport": "{process} 崩溃报告",
+        "crashDump": "{process} 崩溃转储"
+      },
+      "windows": {
+        "showFiles": "在文件资源管理器中显示"
+      }
+    },
+    "send": "发送",
+    "sending": {
+      "title": "正在发送反馈…",
+      "packing": "正在压缩附件…",
+      "uploading": "正在上传…",
+      "finishing": "正在确认资料都已送达…",
+      "progress": "{sent}／{total}",
+      "stop": "停止"
+    },
+    "sent": {
+      "title": "已收到你的反馈，谢谢！",
+      "bodyBug": "我们会查看日志，尽快修复。需要更多信息时，会发邮件到你的登录 email。",
+      "bodySuggestion": "每一条建议我们都会读，你的想法会影响接下来的方向。",
+      "reference": "反馈编号",
+      "copy": "复制反馈编号",
+      "copied": "已复制反馈编号。"
+    },
+    "failed": {
+      "title": "反馈没有发出",
+      "edit": "返回编辑",
+      "retry": "再试一次",
+      "resumes": "再试一次会从中断的地方接着发送。",
+      "rateTitle": "今天的反馈已达上限",
+      "rateHint": "每天最多可以发送 10 份反馈，请在 {time} 之后再试。"
+    },
+    "discard": {
+      "title": "要放弃这份反馈吗？",
+      "body": "你写的内容和整理好的日志都会从这台电脑上移除。",
+      "confirm": "放弃",
+      "keep": "继续编辑"
+    },
+    "claude": {
+      "toast": {
+        "title": "Claude 已发送反馈",
+        "description": "{account} · {summary}",
+        "view": "查看内容"
+      },
+      "sheet": {
+        "title": "Claude 发送的反馈",
+        "description": "{account} 的 Claude 于 {time} 直接发送了这份反馈。以下就是开发团队收到的完整内容。",
+        "loading": "正在读取反馈…",
+        "missing": "这份反馈的副本已不在这台电脑上",
+        "account": "账号",
+        "count": "{count, plural, other {# 张}}",
+        "dimensions": "{width, number} × {height, number}",
+        "screenshotAlt": "第 {number} 张截图，{size}",
+        "noPreview": "无法显示预览",
+        "files": "附带的文件",
+        "noFiles": "没有附带日志或诊断数据。",
+        "privacy": "发送前，密码、令牌、代理服务器地址、分享链接和其他人的邮箱都已在这台电脑上移除，包括 Claude 写的文字。截图会按原样发送。",
+        "manage": "管理 Claude 反馈权限"
+      },
+      "list": {
+        "title": "Claude 自动发送的反馈",
+        "description": "账号里的 Claude 遇到 Claude Manager 本身的问题，或想到改进建议时，会用内置的 cm-feedback 工具直接反馈。",
+        "detail": "{account} · {time} · 反馈编号 {reference}",
+        "view": "查看",
+        "viewNamed": "查看“{summary}”",
+        "all": "显示全部 {count, number} 份",
+        "fewer": "只显示最近 5 份"
+      }
+    }
+  }
+}

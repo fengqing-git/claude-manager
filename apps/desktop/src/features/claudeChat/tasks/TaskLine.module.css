@@ -1,0 +1,109 @@
+.line {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.line:hover {
+  color: var(--cc-text-secondary);
+}
+
+.line:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.line > svg {
+  flex: none;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.line:hover > svg {
+  transform: translateX(1px);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The worktree a subagent works in, after what it is doing. */
+.branch {
+  display: inline-flex;
+  flex: 0 3 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 40%;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+}
+
+.branch > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A narrow card (terminal/TerminalArea) keeps the line to the task; its card still names the branch. */
+@container tab-card (width < 640px) {
+  .branch {
+    display: none;
+  }
+}
+
+/* Quieter than what the task is: it gives way first when the line runs out of room. */
+.run {
+  flex: 0 4 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--cc-text-faint);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The line is one muted color, so a dot keeps the model apart from the task's own words. */
+.run::before {
+  content: "·" / "";
+  margin-right: 5px;
+}
+
+.time {
+  flex: none;
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  flex: none;
+  color: var(--cc-danger);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line > svg {
+    transition: none;
+  }
+
+  .line:hover > svg {
+    transform: none;
+  }
+}

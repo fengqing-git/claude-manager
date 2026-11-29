@@ -1,0 +1,59 @@
+/* Quiet and factual: what runs there now, in the row's secondary voice. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.separator {
+  color: var(--color-text-tertiary);
+}
+
+.forward {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding-inline: 8px 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+}
+
+.forward svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.forwardText {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.forward .close[data-size] {
+  --_height: 18px;
+  --_padding: 0 7px;
+  --_font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.forward .close[data-size][data-hovered] {
+  color: var(--color-text);
+}

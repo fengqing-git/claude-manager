@@ -1,0 +1,260 @@
+/* Who sent it, in the sheet's header: Claude's mark on the accent's soft tint. */
+.badge {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.badge svg:global(.lucide) {
+  width: 19px;
+  height: 19px;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 180px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.report {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  animation: var(--motion-rise-in);
+}
+
+/* Kind, account and number side by side while they fit, one under the other when not. */
+.meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-radius: var(--radius-list);
+  background: var(--color-separator);
+  overflow: hidden;
+}
+
+.fact {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 14px 11px;
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.factLabel {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  letter-spacing: 0.02em;
+  color: var(--color-text-tertiary);
+}
+
+.factValue,
+.kind,
+.reference {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.factValue {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kind svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.kind[data-kind="bug"] svg:global(.lucide) {
+  color: var(--color-danger);
+}
+
+.kind[data-kind="suggestion"] svg:global(.lucide) {
+  color: var(--color-warn);
+}
+
+.reference {
+  gap: 2px;
+  margin-block: -3px;
+}
+
+.referenceValue {
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+}
+
+.aside {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.summary {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-headline) / var(--leading-headline) var(--font-display);
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* The description exactly as sent: its own line breaks, scrolling when long. */
+.description {
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  color: var(--color-text);
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shot {
+  min-width: 0;
+}
+
+.figure {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  max-height: 360px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-tile);
+  background:
+    repeating-conic-gradient(var(--color-surface-muted) 0% 25%, transparent 0% 50%) 50% / 16px 16px,
+    var(--color-surface);
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.unavailable {
+  padding: 16px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: center;
+  color: var(--color-text-tertiary);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.none {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.privacy p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.shield {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--color-ok);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report {
+    animation: none;
+  }
+}

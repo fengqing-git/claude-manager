@@ -1,0 +1,176 @@
+/*
+ * The frame takes the sidebar's width in the window; the panel inside keeps its full width,
+ * pinned to the frame's trailing edge, so hiding slides it out past the window's left edge.
+ */
+.sidebar {
+  --_duration: calc(var(--duration-panel) * var(--motion-scale));
+  position: relative;
+  flex: none;
+  width: var(--sidebar-width);
+  overflow: hidden;
+  transition:
+    width var(--_duration) var(--ease),
+    visibility 0s;
+}
+
+.sidebar[data-hidden] {
+  width: 0;
+  visibility: hidden;
+  transition:
+    width var(--_duration) var(--ease),
+    visibility 0s linear var(--_duration);
+}
+
+/* Follows the pointer closely, yet still eases out of sight when the drag hides it. */
+.sidebar[data-resizing] {
+  transition-duration: calc(80ms * var(--motion-scale)), 0s;
+}
+
+.panel {
+  /* The rows' gliding selection lies under all of them (SidebarSelection). */
+  isolation: isolate;
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+}
+
+.titlebar {
+  position: relative;
+  flex: none;
+  height: var(--titlebar-height);
+}
+
+/*
+ * Windows: the app's mark where the Mac has its window buttons, its icon on the rows' icon
+ * line and its name on their text line.
+ */
+.appTitle {
+  position: absolute;
+  top: 19px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding-inline: calc(var(--sidebar-padding) + var(--sidebar-item-inset)) 52px;
+  pointer-events: none;
+}
+
+/* In the rows' 18px icon box, about as large as their icons look. */
+.appIcon {
+  width: 16px;
+  height: 16px;
+  margin: 1px;
+}
+
+.appName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+/* Centered on the window buttons' line, at the sidebar's trailing edge. */
+.titlebarToggle {
+  position: absolute;
+  top: 16px;
+  right: var(--sidebar-padding);
+}
+
+.nav {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  padding: 0 var(--sidebar-padding) 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* WebKit before scrollbar-width, and over the app's classic-scrollbar style. */
+.nav::-webkit-scrollbar {
+  display: none;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+/* Small grey titles, 17px in like Finder's, with their one action at the end. */
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding-inline-start: 7px;
+}
+
+.sectionLabel {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.add {
+  opacity: 0.8;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.footer {
+  padding: 8px var(--sidebar-padding) 10px;
+}
+
+/* A dot comes in small as an account starts; its color then follows the state in place. */
+.statusDot {
+  animation: var(--motion-pop-in);
+}
+
+/* An account that can't start: a quiet lock where the status dot would be. */
+.lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.lock svg:global(.lucide) {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.25;
+}
+
+/* Tasks that ended since the person last looked, as a quiet count. */
+.count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-accent-tint);
+  color: var(--color-link);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

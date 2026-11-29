@@ -1,0 +1,31 @@
+/* The way to removing stands apart from the two answers that keep the worktree. */
+.apart {
+  margin-inline-end: auto;
+}
+
+/* One question takes another's place in the same dialog: its words come in anew. */
+.fresh {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  animation: var(--motion-fade-in);
+}
+
+.words {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  animation: var(--motion-fade-in);
+}
+
+/* Git still counts what the worktree holds: said quietly, with the answers already there. */
+.checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}
+
+.found {
+  animation: var(--motion-fade-in);
+}

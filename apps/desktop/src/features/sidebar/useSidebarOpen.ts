@@ -1,0 +1,234 @@
+// Opening a row: a tab that runs the conversation comes on screen; one that is not running is
+// taken up again with `--resume` (an ended tab where it was, else a new tab in its project folder,
+// Claude Code going back to a worktree by itself). The click, the menu's 「接續對話」 and its
+// 「複製成新對話」 all go the same way: first whether the account's Linux has to start, then, for
+// taking it up, whether it is open somewhere else.
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
+import { openPlaces } from '@/features/claudeChat/history/useContinueSession';
+import { ownSession } from '@/features/claudeChat/ownSession';
+import { duplicateConversation, resumeConversation } from '@/features/terminal/conversationActions';
+import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { useDaemon, useHost } from '@/ipc/DaemonProvider';
+import type { InstanceView, OpenConversation } from '@/ipc/types';
+import { showToast } from '@/ui/Toast';
+import { revealTask, revealWhenHeld } from './pendingTaskReveal';
+import {
+  type ChatTaskNode,
+  type ChatTasksMoreNode,
+  type ConversationNode,
+  isLiveTab,
+  type SidebarNode,
+} from './sidebarTree';
+
+export interface SidebarOpen {
+  open(node: SidebarNode): void;
+  /** Takes the conversation up again, also from a tab that ended or failed. */
+  resume(node: ConversationNode): void;
+  /** Takes the conversation up in a new conversation of its own (`--fork-session`). */
+  fork(node: ConversationNode): void;
+  /** A conversation waiting for the account's Linux to start, while the person decides. */
+  starting: ConversationNode | null;
+  confirmStart(): void;
+  cancelStart(): void;
+  /** Where the conversation is open elsewhere, while the person decides. */
+  places: readonly OpenConversation[] | null;
+  takeOver(): void;
+  forkInstead(): void;
+  dismissPlaces(): void;
+  /** Sessions whose check of where they are open is under way. */
+  checking: ReadonlySet<string>;
+}
+
+type Intent = 'continue' | 'fork';
+
+/**
+ * The session an ended chat tab takes up again: its own once something was said in it, or the
+ * one it was opened with; null for one that never held a conversation of its own.
+ */
+export function endedSession(tab: TerminalTab): string | null {
+  if (!tab.chat || tab.kind !== 'claude' || tab.phase !== 'exited') return null;
+  const chat = useChatStore.getState().chats[tab.id];
+  return (chat ? ownSession(chat, tab) : null) ?? (tab.fork ? null : (tab.resume ?? null));
+}
+
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * What to paste in the account's Linux terminal to take a Linux-only conversation up: its folder
+ * quoted for the shell (the path comes from Linux, so it may hold anything), and the session id
+ * only when it is one.
+ */
+export function linuxResumeCommand(node: Pick<ConversationNode, 'session' | 'projectPath'>) {
+  if (!node.session || !SESSION_ID.test(node.session)) return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: a pasted line break would run early
+  if (/[\u0000-\u001f\u007f]/.test(node.projectPath)) return null;
+  return `cd '${node.projectPath.replaceAll("'", `'\\''`)}' && claude --resume ${node.session}`;
+}
+
+/** The account cannot take a conversation up until it starts. */
+export function needsStart(view: InstanceView): boolean {
+  const { kind } = view.status.state;
+  return kind !== 'running' && kind !== 'starting';
+}
+
+export function useSidebarOpen(view: InstanceView): SidebarOpen {
+  const { t } = useTranslation();
+  const client = useDaemon();
+  const host = useHost();
+  const sides = useBothSides(view);
+  const { slot } = view.instance;
+  const [pending, setPending] = useState<{ node: ConversationNode; intent: Intent } | null>(null);
+  const [asking, setAsking] = useState<{
+    node: ConversationNode;
+    places: readonly OpenConversation[];
+  } | null>(null);
+  const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set());
+  // Each session is checked once at a time; others go on meanwhile.
+  const inFlight = useRef(new Set<string>());
+
+  const activate = (tabId: string) => useTerminalStore.getState().activateTab(slot, tabId);
+
+  /** The session taking the conversation up writes on in. */
+  const sessionOf = (node: ConversationNode) =>
+    (node.tab ? endedSession(node.tab) : null) ?? node.session;
+
+  const begin = (node: ConversationNode, intent: Intent) => {
+    const session = sessionOf(node);
+    if (!session) return;
+    const origin = document.activeElement;
+    if (intent === 'fork' && node.tab) {
+      duplicateConversation(node.tab.id, session);
+      return;
+    }
+    // An ended tab is taken up again where it was.
+    if (intent === 'continue' && node.tab && !isLiveTab(node.tab)) {
+      resumeConversation(node.tab.id, session);
+      return;
+    }
+    const id = useTerminalStore.getState().openTab(slot, 'claude', node.projectPath, {
+      chat: true,
+      resume: session,
+      ...(intent === 'fork' ? { fork: true } : {}),
+    });
+    requestTerminalFocus(id, origin);
+  };
+
+  const mark = (session: string, isChecking: boolean) => {
+    if (isChecking) inFlight.current.add(session);
+    else inFlight.current.delete(session);
+    setChecking(new Set(inFlight.current));
+  };
+
+  /** Taking it up: not while it is open somewhere else, unless the person says so. */
+  const proceed = async (node: ConversationNode, intent: Intent) => {
+    if (intent === 'fork') {
+      begin(node, intent);
+      return;
+    }
+    const session = sessionOf(node);
+    if (!session || inFlight.current.has(session)) return;
+    mark(session, true);
+    const places = await openPlaces(client, session, view.instance.id);
+    mark(session, false);
+    // A tab may have taken it up meanwhile.
+    const held = accountTabHolding(slot, session);
+    if (held) activate(held);
+    else if (places.length === 0) begin(node, intent);
+    else setAsking({ node, places });
+  };
+
+  const sayLinuxOnly = (node: ConversationNode) => {
+    const command = linuxResumeCommand(node);
+    showToast({
+      title: t('sidebar.linuxOnly.title'),
+      description: t('sidebar.linuxOnly.body'),
+      ...(command
+        ? {
+            action: {
+              label: t('sidebar.linuxOnly.copy'),
+              onAction: () => void host.copyText(command),
+            },
+          }
+        : {}),
+    });
+  };
+
+  const request = (node: ConversationNode, intent: Intent) => {
+    const session = sessionOf(node);
+    if (!session) {
+      if (node.tab) activate(node.tab.id);
+      return;
+    }
+    // The same conversation never runs in two tabs: one that runs it comes on screen.
+    const held = intent === 'continue' ? accountTabHolding(slot, session) : null;
+    if (held) {
+      activate(held);
+      return;
+    }
+    if (node.isLinuxOnly) {
+      sayLinuxOnly(node);
+      return;
+    }
+    // Taking it up opens a tab: beside an open 桌面版, the person hears about that first.
+    sides.beforeTab(() => {
+      if (needsStart(view)) setPending({ node, intent });
+      else void proceed(node, intent);
+    });
+  };
+
+  /** The task in its conversation's tasks panel; a conversation no tab holds is taken up first. */
+  const showChatTask = (node: ChatTaskNode | ChatTasksMoreNode) => {
+    const task = node.kind === 'chatTask' ? node.task.id : null;
+    const session = node.source.kind === 'daemon' ? node.source.session : node.holder.session;
+    const tab =
+      node.source.kind === 'tab'
+        ? node.source.tab
+        : session
+          ? accountTabHolding(slot, session)
+          : null;
+    if (tab) {
+      activate(tab);
+      revealTask(tab, task);
+      return;
+    }
+    if (!session) return;
+    revealWhenHeld(slot, session, task);
+    request(node.holder, 'continue');
+  };
+
+  return {
+    open: (node) => {
+      if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
+      // A tab that runs, or failed and says why with its own Retry, is shown as it is.
+      else if (node.tab && (node.kind === 'shell' || node.tab.phase !== 'exited')) {
+        activate(node.tab.id);
+      } else if (node.kind === 'conversation') request(node, 'continue');
+    },
+    resume: (node) => request(node, 'continue'),
+    fork: (node) => request(node, 'fork'),
+    starting: pending?.node ?? null,
+    confirmStart: () => {
+      const asked = pending;
+      setPending(null);
+      // Opening the tab starts the account; the other places it may be open are asked first.
+      if (asked) void proceed(asked.node, asked.intent);
+    },
+    cancelStart: () => setPending(null),
+    places: asking?.places ?? null,
+    takeOver: () => {
+      if (asking) begin(asking.node, 'continue');
+      setAsking(null);
+    },
+    forkInstead: () => {
+      if (asking) begin(asking.node, 'fork');
+      setAsking(null);
+    },
+    dismissPlaces: () => setAsking(null),
+    checking,
+  };
+}

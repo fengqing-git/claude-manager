@@ -1,0 +1,378 @@
+// What the shell (src-tauri/src/desktop) and this page say to each other; see the
+// "殼 ↔ 視窗頁面" section of docs/claude-desktop.md. Everything in it comes from Linux and is
+// checked here before the page acts on it.
+
+export type Platform = 'macos' | 'windows';
+
+export interface Attached {
+  platform: Platform;
+  /** The toplevel this window shows. */
+  window: number;
+  /**
+   * The window's own title strip above the toplevel, in logical pixels: on macOS it keeps the
+   * traffic lights off Claude's top-left corner; 0 on Windows.
+   */
+  topInset: number;
+}
+
+export type SurfaceRole = 'toplevel' | 'popup';
+
+/** In logical pixels; a popup's position is relative to its toplevel's top-left corner. */
+export interface SurfaceMessage {
+  type: 'surface';
+  id: number;
+  role: SurfaceRole;
+  parent: number | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The caret of the text field that has focus, relative to its surface. */
+export interface TextInputMessage {
+  type: 'text_input';
+  id: number;
+  active: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type PickerLanguage = 'zh-TW' | 'zh-CN' | 'ja' | 'en';
+
+/** Claude Desktop asks the person to choose folders; the page shows its folder picker. */
+export interface PickerMessage {
+  type: 'picker';
+  request: number;
+  /** Claude's own title for the chooser, as Claude wrote it (English); may be empty. */
+  title: string;
+  acceptLabel: string | null;
+  multiple: boolean;
+  language: PickerLanguage;
+  platform: Platform;
+}
+
+export type ControlMessage =
+  | SurfaceMessage
+  | { type: 'closed'; id: number }
+  | { type: 'cursor'; shape: CursorShape }
+  | TextInputMessage
+  | { type: 'focus'; focused: boolean }
+  /** A macOS window entered or left full screen, where it has no title strip. */
+  | { type: 'inset'; topInset: number }
+  | PickerMessage
+  /** Linux withdrew the chooser, or the shell answered it. */
+  | { type: 'picker_closed'; request: number };
+
+export interface FrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Bytes of this rectangle's LZ4 block in the payload, its size prefix included. */
+  len: number;
+}
+
+export interface FrameHeader {
+  id: number;
+  serial: number;
+  scale: number;
+  width: number;
+  height: number;
+  rects: FrameRect[];
+}
+
+export interface Frame {
+  header: FrameHeader;
+  /** The rectangles' blocks, one after another. */
+  payload: Uint8Array;
+}
+
+export type WindowCommand = 'close' | 'minimize' | 'quit';
+
+/** Linux button codes. */
+export const BUTTON = { left: 272, right: 273, middle: 274, back: 275, forward: 276 } as const;
+
+export type InputMessage =
+  | { type: 'pointer_motion'; id: number; x: number; y: number }
+  | { type: 'pointer_leave'; id: number }
+  | { type: 'pointer_button'; id: number; button: number; pressed: boolean }
+  | { type: 'scroll'; id: number; dx: number; dy: number; discrete: boolean }
+  | { type: 'key'; code: number; pressed: boolean }
+  | { type: 'preedit'; text: string; cursor_begin: number; cursor_end: number }
+  | { type: 'commit'; text: string };
+
+/** As `cm-desktop-wire` allows. */
+export const LIMITS = {
+  bufferSide: 16_384,
+  frameRects: 256,
+  scale: 4,
+  frameHeaderBytes: 64 * 1024,
+  surfaces: 64,
+  /** What the shell takes from the page: events per call, pointer and scroll magnitudes. */
+  inputEvents: 256,
+  topInset: 256,
+  position: 2 * 16_384,
+  scroll: 100_000,
+  /** As `cm-desktop-wire` allows a chooser's title and accept label, in characters. */
+  pickerTitle: 1024,
+  pickerLabel: 128,
+} as const;
+
+const PICKER_LANGUAGES: ReadonlySet<string> = new Set(['zh-TW', 'zh-CN', 'ja', 'en']);
+
+const CURSOR_SHAPES = [
+  'default',
+  'context-menu',
+  'help',
+  'pointer',
+  'progress',
+  'wait',
+  'cell',
+  'crosshair',
+  'text',
+  'vertical-text',
+  'alias',
+  'copy',
+  'move',
+  'no-drop',
+  'not-allowed',
+  'grab',
+  'grabbing',
+  'e-resize',
+  'n-resize',
+  'ne-resize',
+  'nw-resize',
+  's-resize',
+  'se-resize',
+  'sw-resize',
+  'w-resize',
+  'ew-resize',
+  'ns-resize',
+  'nesw-resize',
+  'nwse-resize',
+  'col-resize',
+  'row-resize',
+  'all-scroll',
+  'zoom-in',
+  'zoom-out',
+  'none',
+] as const;
+
+export type CursorShape = (typeof CURSOR_SHAPES)[number];
+
+const CURSOR_SET: ReadonlySet<string> = new Set(CURSOR_SHAPES);
+const I32_MAX = 2_147_483_647;
+
+type Fields = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Fields {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isUint(value: unknown, max: number): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= max;
+}
+
+function isInt32(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Math.abs(value as number) <= I32_MAX;
+}
+
+const isId = (value: unknown): value is number => isUint(value, 0xffff_ffff);
+const isSide = (value: unknown): value is number => isUint(value, LIMITS.bufferSide);
+
+/** A JSON message from the shell, or null when it is not one this page knows. */
+export function parseControlMessage(value: unknown): ControlMessage | null {
+  if (!isRecord(value)) return null;
+  switch (value.type) {
+    case 'surface': {
+      const { id, role, parent, x, y, width, height } = value;
+      if (!isId(id) || (role !== 'toplevel' && role !== 'popup')) return null;
+      if (parent !== undefined && parent !== null && !isId(parent)) return null;
+      if (!isInt32(x) || !isInt32(y) || !isSide(width) || !isSide(height)) return null;
+      return { type: 'surface', id, role, parent: parent ?? null, x, y, width, height };
+    }
+    case 'closed':
+      return isId(value.id) ? { type: 'closed', id: value.id } : null;
+    case 'cursor':
+      return typeof value.shape === 'string' && CURSOR_SET.has(value.shape)
+        ? { type: 'cursor', shape: value.shape as CursorShape }
+        : null;
+    case 'text_input': {
+      const { id, active, x, y, width, height } = value;
+      if (!isId(id) || typeof active !== 'boolean') return null;
+      if (!isInt32(x) || !isInt32(y) || !isSide(width) || !isSide(height)) return null;
+      return { type: 'text_input', id, active, x, y, width, height };
+    }
+    case 'focus':
+      return typeof value.focused === 'boolean' ? { type: 'focus', focused: value.focused } : null;
+    case 'inset':
+      return isUint(value.topInset, LIMITS.topInset)
+        ? { type: 'inset', topInset: value.topInset }
+        : null;
+    case 'picker':
+      return parsePicker(value);
+    case 'picker_closed':
+      return isId(value.request) ? { type: 'picker_closed', request: value.request } : null;
+    default:
+      return null;
+  }
+}
+
+function parsePicker(value: Fields): PickerMessage | null {
+  const { request, title, acceptLabel = null, multiple, language, platform } = value;
+  if (!isId(request) || typeof multiple !== 'boolean') return null;
+  if (typeof title !== 'string' || (acceptLabel !== null && typeof acceptLabel !== 'string')) {
+    return null;
+  }
+  if (typeof language !== 'string' || !PICKER_LANGUAGES.has(language)) return null;
+  if (platform !== 'macos' && platform !== 'windows') return null;
+  return {
+    type: 'picker',
+    request,
+    title: shownText(title, LIMITS.pickerTitle),
+    acceptLabel: acceptLabel === null ? null : shownText(acceptLabel, LIMITS.pickerLabel) || null,
+    multiple,
+    language: language as PickerLanguage,
+    platform,
+  };
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what it removes
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]+/g;
+
+/**
+ * Claude's words for a single line: control characters become spaces and the text stops at
+ * `max` characters. A picker is never refused for its wording, or Linux would wait forever.
+ */
+function shownText(text: string, max: number): string {
+  const line = text
+    .slice(0, max * 2)
+    .replace(CONTROL, ' ')
+    .trim();
+  const characters = [...line];
+  return characters.length <= max ? line : characters.slice(0, max).join('');
+}
+
+export class FrameError extends Error {
+  override readonly name = 'FrameError';
+
+  /** The frame's id and serial when they could be read, so it can still be acknowledged. */
+  constructor(
+    message: string,
+    readonly frame?: { id: number; serial: number },
+  ) {
+    super(message);
+  }
+}
+
+const headerDecoder = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Splits a frame message, `[u32 LE header length][JSON header][payload]`, and checks its header:
+ * the buffer's size and scale, every rectangle inside the buffer, and blocks that fill the
+ * payload exactly. Pixels are checked when they are decompressed.
+ */
+export function parseFrame(buffer: ArrayBuffer): Frame {
+  if (buffer.byteLength < 4) throw new FrameError('frame shorter than its header length');
+  const headerLength = new DataView(buffer).getUint32(0, true);
+  if (headerLength > LIMITS.frameHeaderBytes || headerLength > buffer.byteLength - 4) {
+    throw new FrameError('frame header length out of range');
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(headerDecoder.decode(new Uint8Array(buffer, 4, headerLength)));
+  } catch {
+    throw new FrameError('frame header is not JSON');
+  }
+  const payload = new Uint8Array(buffer, 4 + headerLength);
+  return { header: checkHeader(json, payload.length), payload };
+}
+
+function checkHeader(value: unknown, payloadLength: number): FrameHeader {
+  if (!isRecord(value)) throw new FrameError('frame header is not an object');
+  const { id, serial, scale, width, height, rects } = value;
+  if (!isId(id) || !isUint(serial, Number.MAX_SAFE_INTEGER)) {
+    throw new FrameError('frame id or serial out of range');
+  }
+  const refuse = (reason: string) => new FrameError(reason, { id, serial });
+  if (!isUint(scale, LIMITS.scale) || scale < 1) throw refuse('frame scale out of range');
+  if (!isSide(width) || !isSide(height) || width < 1 || height < 1) {
+    throw refuse('frame size out of range');
+  }
+  if (!Array.isArray(rects) || rects.length < 1 || rects.length > LIMITS.frameRects) {
+    throw refuse('frame rectangle count out of range');
+  }
+  let total = 0;
+  const checked: FrameRect[] = [];
+  for (const rect of rects as unknown[]) {
+    if (!isRecord(rect)) throw refuse('frame rectangle is not an object');
+    const { x, y, width: rectWidth, height: rectHeight, len } = rect;
+    if (!isSide(x) || !isSide(y) || !isSide(rectWidth) || !isSide(rectHeight)) {
+      throw refuse('frame rectangle out of range');
+    }
+    if (rectWidth < 1 || rectHeight < 1 || x + rectWidth > width || y + rectHeight > height) {
+      throw refuse('frame rectangle outside the buffer');
+    }
+    if (!isUint(len, payloadLength) || len < 4) throw refuse('frame block length out of range');
+    total += len;
+    checked.push({ x, y, width: rectWidth, height: rectHeight, len });
+  }
+  if (total !== payloadLength) throw refuse('frame blocks do not fill the payload');
+  return { id, serial, scale, width, height, rects: checked };
+}
+
+/** Whether the shell's attach answer is one this page understands. */
+export function parseAttached(value: unknown): Attached | null {
+  if (!isRecord(value)) return null;
+  const { platform, window, topInset = 0 } = value;
+  if ((platform !== 'macos' && platform !== 'windows') || !isId(window)) return null;
+  if (!isUint(topInset, LIMITS.topInset)) return null;
+  return { platform, window, topInset };
+}
+
+/** Composed text Linux takes in one preedit or commit, in UTF-8 bytes. */
+export const MAX_TEXT_BYTES = 64 * 1024;
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Text Linux can take: lone surrogates (which Rust strings cannot hold) become U+FFFD, and text
+ * past the limit is cut at a character boundary.
+ */
+export function sendableText(text: string): string {
+  const clean = text.replace(LONE_SURROGATE, '\uFFFD');
+  if (clean.length * 3 <= MAX_TEXT_BYTES) return clean;
+  let bytes = 0;
+  let end = 0;
+  for (const character of clean) {
+    bytes += utf8Length(character);
+    if (bytes > MAX_TEXT_BYTES) break;
+    end += character.length;
+  }
+  return clean.slice(0, end);
+}
+
+/** The UTF-8 length of a string, as Linux counts preedit offsets. */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        index++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}

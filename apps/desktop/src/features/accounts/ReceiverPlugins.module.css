@@ -1,0 +1,124 @@
+.section {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.intro {
+  display: grid;
+  gap: 2px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.explanation {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 6px;
+  align-items: start;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+/* Centered on the first line, however many lines the name wraps to. */
+.icon {
+  width: 15px;
+  height: 15px;
+  margin-top: calc((var(--leading-body) - 15px) / 2);
+  margin-inline-start: 0.5px;
+  color: var(--color-text-tertiary);
+  stroke-width: 1.85;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The state sits on the name's first line, in the quieter size. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--leading-body);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+.plugin:is([data-state="installing"], [data-state="removing"]) .state {
+  color: var(--color-text-secondary);
+}
+
+.plugin[data-state="failed"] .state {
+  color: var(--color-warn);
+  font-weight: var(--weight-medium);
+}
+
+.spinner,
+.stateIcon {
+  width: 13px;
+  height: 13px;
+}
+
+.stateIcon {
+  flex: none;
+  stroke-width: 2;
+}
+
+/* What went wrong, as the script left it: selectable, scrollable, and easy to pass on. */
+.detail {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 4px 4px 6px;
+  border-radius: var(--radius-item);
+  background: var(--color-control);
+}
+
+.output {
+  flex: 1;
+  min-width: 0;
+  max-height: calc(6 * 16px + 8px);
+  padding: 4px;
+  overflow: auto;
+  border-radius: var(--radius-tag);
+  outline: none;
+  font: 11.5px / 16px var(--font-mono);
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.output:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}

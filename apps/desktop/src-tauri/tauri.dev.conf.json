@@ -1,0 +1,11 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "dev.zoe.claude-manager.dev",
+  "app": {
+    "security": {
+      "csp": {
+        "frame-src": "http://127.0.0.1:58080"
+      }
+    }
+  }
+}

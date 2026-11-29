@@ -1,0 +1,70 @@
+/*
+ * A side column's edge, straddling the line where it meets what is beside it; it takes no room
+ * of its own. A slim grip appears on hover, turns to the accent color while dragging, and wears
+ * the focus ring for the keyboard.
+ */
+.resizer {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 8px;
+  margin-inline: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+/* A target easier to hit than the gap itself. */
+.resizer::before {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+}
+
+.grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    height var(--duration-expand) var(--ease),
+    background-color var(--duration-micro) var(--ease);
+  pointer-events: none;
+}
+
+.resizer:hover .grip {
+  opacity: 1;
+  transition-delay: 60ms;
+}
+
+.resizer[data-dragging] .grip,
+.resizer:focus-visible .grip {
+  height: 56px;
+  background: var(--color-accent);
+  opacity: 1;
+}
+
+.resizer:focus-visible .grip {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  .resizer:focus-visible .grip {
+    outline-width: 4px;
+  }
+}
+
+/* While dragging, the whole window shows the resize cursor and nothing else reacts. */
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  cursor: col-resize;
+}

@@ -1,0 +1,112 @@
+.faces {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.faces[data-named] {
+  gap: 4px;
+}
+
+.faces > li {
+  display: flex;
+  min-width: 0;
+}
+
+/* Faces stand a little together, each with a ring of the row around it. */
+.faces:not([data-named]) > li + li {
+  margin-inline-start: -2px;
+}
+
+.face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text);
+  text-decoration: none;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.faces:not([data-named]) .face {
+  padding: 0;
+  border-radius: var(--radius-chip);
+  box-shadow: 0 0 0 1.5px var(--group-gap, var(--group-fill, var(--color-surface)));
+}
+
+.face[data-named] {
+  padding-inline-end: 9px;
+  background: var(--color-control);
+}
+
+.face[data-named][data-hovered] {
+  background: var(--color-control-hover);
+}
+
+.face[data-named][data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.face[data-focus-visible] {
+  z-index: 1;
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faces:not([data-named]) > li.more {
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  margin-inline-start: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.none {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+/* Too narrow for two names: the faces stay whole and each name moves into its tooltip. */
+@container (width < 180px) {
+  .faces:has(> li + li) .face[data-named] {
+    padding-inline-end: 3px;
+  }
+
+  .faces:has(> li + li) .face[data-named] .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

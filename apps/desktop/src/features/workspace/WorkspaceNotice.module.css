@@ -1,0 +1,51 @@
+/* A compact strip under the toolbar, spanning the cards: what needs attention and its fix. */
+.notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin: 0 2px 8px;
+  padding: 7px 7px 7px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-tint-info);
+  animation: var(--motion-drop-in);
+}
+
+.notice[data-tone="danger"] {
+  background: var(--color-tint-danger);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-danger) 22%, transparent);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: -4px;
+  color: var(--color-danger);
+}
+
+.icon svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.message strong {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}

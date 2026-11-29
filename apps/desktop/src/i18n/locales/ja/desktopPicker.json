@@ -1,0 +1,88 @@
+{
+  "desktopPicker": {
+    "title": "フォルダを選択",
+    "titleMultiple": "フォルダを選択（複数可）",
+    "description": "Claude がフォルダを必要としています。このコンピュータ、共有フォルダ、Linux の中から選んでください。",
+    "descriptionMultiple": "Claude がフォルダを必要としています。このコンピュータ、共有フォルダ、Linux の中から 1 つ以上選んでください。",
+    "close": "キャンセル",
+    "loadingPlaces": "準備しています…",
+    "places": {
+      "label": "場所",
+      "computer": "このコンピュータ",
+      "shared": "共有フォルダ",
+      "linux": "Linux",
+      "home": "ホーム",
+      "desktop": "デスクトップ",
+      "documents": "書類",
+      "downloads": "ダウンロード",
+      "linuxHome": "ホーム",
+      "readOnly": "読み出し専用",
+      "unavailable": "現在使用できません",
+      "windows": {
+        "documents": "ドキュメント",
+        "downloads": "ダウンロード"
+      }
+    },
+    "crumbs": {
+      "label": "現在の場所",
+      "root": "この Mac",
+      "windows": {
+        "root": "この PC"
+      },
+      "drive": "ローカルディスク（{drive}）",
+      "linuxRoot": "Linux",
+      "linuxHome": "Linux のホーム"
+    },
+    "toolbar": {
+      "up": "上の階層へ",
+      "newFolder": "新規フォルダ",
+      "showHidden": "隠しフォルダを表示",
+      "browse": "Finder で選択…",
+      "windows": {
+        "browse": "エクスプローラーで選択…"
+      }
+    },
+    "list": {
+      "label": "「{folder}」内のフォルダ",
+      "emptyTitle": "ここにはほかのフォルダがありません",
+      "emptyHint": "「{folder}」をそのまま選ぶか、ここに新しいフォルダを作成できます。",
+      "emptyHintLinux": "「{folder}」をそのまま選べます。",
+      "hiddenOnly": "{count, plural, other {ほかに隠しフォルダが # 個あります}}",
+      "showHidden": "表示",
+      "truncated": "{count, plural, other {フォルダが多すぎるため、最初の # 個だけを表示しています。}}",
+      "shared": "共有済み",
+      "openNamed": "「{name}」を開く",
+      "retry": "再試行",
+      "loaded": "{count, plural, =0 {「{folder}」、フォルダなし} other {「{folder}」、# 個のフォルダ}}"
+    },
+    "newFolder": {
+      "label": "新しいフォルダの名前",
+      "default": "名称未設定フォルダ",
+      "create": "作成",
+      "cancel": "キャンセル",
+      "empty": "名前を入力してください。",
+      "invalid": "名前にスラッシュは使えません。",
+      "created": "「{name}」を作成しました。"
+    },
+    "footer": {
+      "choose": "選択",
+      "shareAndChoose": "共有して選択",
+      "cancel": "キャンセル",
+      "chosenMany": "{count, plural, other {# 個のフォルダを選択中}}",
+      "willShare": "このフォルダは「{account}」と共有され、Claude が中のファイルを読み書きできるようになります。",
+      "willShareMany": "これらのフォルダは「{account}」と共有され、Claude が中のファイルを読み書きできるようになります。",
+      "shared": "「{account}」はすでにこのフォルダを使えます。",
+      "sharedMany": "「{account}」はすでにこれらのフォルダを使えます。",
+      "readOnly": "「{account}」はこのフォルダを読み出すことしかできず、Claude は中のファイルを変更できません。",
+      "linux": "Linux のフォルダ",
+      "linuxMany": "すべて Linux のフォルダ",
+      "tooMany": "一度に選べるフォルダは {max} 個までです。",
+      "shareOuter": "代わりに「{folder}」を共有",
+      "replace": "置き換えて共有"
+    },
+    "errors": {
+      "title": "この操作を完了できませんでした",
+      "hint": "もう一度お試しください。繰り返し起きる場合は、デスクトップ版を開き直してください。"
+    }
+  }
+}

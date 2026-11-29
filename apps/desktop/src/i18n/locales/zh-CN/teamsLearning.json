@@ -1,0 +1,120 @@
+{
+  "teamsLearning": {
+    "platform": {
+      "linuxAndMac": "{first}＋{second}",
+      "oneWords": "要在 {platform} 上能用",
+      "bothWords": "{first} 和 {second} 都要能用"
+    },
+    "matrix": {
+      "title": "验收矩阵",
+      "label": "“{goal}”的验收矩阵",
+      "byLeader": "监工设置",
+      "byLeaderHint": "监工按任务的平台设置的，你可以改。",
+      "edit": "设置",
+      "editLabel": "设置“{goal}”的验收矩阵",
+      "show": "显示验收矩阵",
+      "hide": "收起验收矩阵",
+      "none": "没有验收矩阵：最后总验收跑项目的总验收。",
+      "noneNoFinal": "没有验收矩阵，项目也没有设总验收：都合进来就算通过。",
+      "menu": "验收矩阵…",
+      "tally": {
+        "allPassed": "每一格都通过",
+        "notYet": "还没跑过",
+        "passed": "{passed}／{total} 通过",
+        "failed": "{count, plural, other {# 格没过}}",
+        "didNotRun": "{count, plural, other {# 格没跑}}",
+        "stale": "{count, plural, other {# 格是旧的}}",
+        "notRun": "{count, plural, other {# 格还没跑}}",
+        "joined": "{passed}，{issues}"
+      },
+      "table": {
+        "caption": "每个验收在每个平台最近一次的结果",
+        "check": "验收",
+        "project": "项目的总验收",
+        "projectHint": "项目清单里的总验收一定会跑，不能在这里去掉。",
+        "skipped": "不在 {platform} 跑",
+        "away": "这台电脑不跑",
+        "awayHint": "只在 {platform} 跑：这台电脑跑不了，总验收略过它，也不算进通过。",
+        "outcome": {
+          "passed": "通过",
+          "failed": "没过",
+          "timed_out": "超时",
+          "did_not_run": "没跑",
+          "not_run": "还没跑"
+        },
+        "stale": "旧的",
+        "staleHint": "在 {commit} 跑的，之后又合入了新的提交；下次总验收会再跑。",
+        "spot": "{platform}，{check}：{outcome}",
+        "spotStale": "{platform}，{check}：{outcome}，是旧的结果",
+        "notYetHint": "下次总验收会跑"
+      },
+      "detail": {
+        "label": "{platform}，{check} 的结果",
+        "ran": "{time} 在 {commit} 跑",
+        "exit": "退出码 {code}",
+        "noOutput": "没有输出。",
+        "close": "收起结果",
+        "fixBy": "由{title}处理"
+      }
+    },
+    "editor": {
+      "title": "验收矩阵",
+      "description": "“{goal}”最后总验收时，勾选的每一格都会在那个平台跑一次；任何一格没过，就派任务去修。",
+      "check": "验收",
+      "final": "总验收",
+      "always": "项目的总验收，一定会在 {platform} 跑",
+      "elsewhere": "只在 {platform} 跑",
+      "full": "一个目标最多 16 格",
+      "toggle": "在 {platform} 跑“{check}”",
+      "count": "{count, plural, other {已选 # 格，最多 16 格}}",
+      "leaderSet": "这些格子是监工按任务的平台设置的。你改了之后，监工下次查看验收时就会知道。",
+      "dropped": "{count, plural, other {项目清单里已经没有 {list}，保存时会从矩阵去掉。}}",
+      "noChecks": "这个项目还没有验收清单。先在团队档案的验收清单加上验收，再回来勾选。",
+      "openChecks": "打开验收清单",
+      "save": "保存",
+      "remove": "去掉验收矩阵",
+      "cancel": "取消",
+      "saved": "已更新验收矩阵",
+      "removed": "已去掉验收矩阵",
+      "reason": {
+        "too_many": "一个目标最多 16 格，先取消几格。",
+        "bad_id": "“{check}”不是验收清单的格式。",
+        "unknown_check": "项目清单里没有“{check}”这个验收。",
+        "repeated": "{platform} 的“{check}”勾了两次。",
+        "platform_mismatch": "“{check}”只在 {own} 跑，不能放在 {platform}。",
+        "platform_unavailable": "这台电脑跑不了 {platform} 的验收。",
+        "no_member_for_platform": "团队里没有成员能在 {platform} 构建和测试。",
+        "other": "没有保存，请再试一次。"
+      }
+    },
+    "outcomes": {
+      "title": "成绩",
+      "hint": "越近的任务算得越重",
+      "loading": "正在读取成绩…",
+      "failed": "没能读到成绩。",
+      "none": "还没有成绩：验收通过或被换手的任务会记在这里。",
+      "listLabel": "{name} 的成绩",
+      "tasks": "{count, plural, other {# 个任务}}",
+      "firstPass": "一次通过 {percent}%",
+      "rounds": "平均 {rounds} 轮",
+      "minutes": "每个约 {time}",
+      "capableByRecord": "成绩够好，也算能做",
+      "tooFew": "还不到 3 个任务，先不算"
+    },
+    "budget": {
+      "hoursLabel": "每天的任务工作时数",
+      "hoursFree": "每天让任务工作的时数<pick></pick>（从午夜算起）。",
+      "hoursCapped": "每天最多让任务工作 <pick></pick>（从午夜算起，同时跑的任务各算各的），用完就等到午夜。",
+      "tasksLabel": "每个目标的任务数",
+      "tasksFree": "每个目标派出的任务数<pick></pick>。",
+      "tasksCapped": "每个目标最多派 <pick></pick> 任务，监工要再多派时会先问你。",
+      "hours": "{count, plural, other {# 小时}}",
+      "other": "其他…",
+      "otherLabel": "{label}，输入数字，0 表示不限",
+      "hoursRange": "每天最多可以设 {limit} 小时。",
+      "tasksRange": "每个目标最多可以设 {limit} 个任务。",
+      "range": "这个数字超出可以设置的范围。",
+      "notNumber": "请输入整数，0 表示不限。"
+    }
+  }
+}

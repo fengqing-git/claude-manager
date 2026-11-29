@@ -1,0 +1,242 @@
+/* One opaque card for reading and typing, as the first-run steps are. */
+.card {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  --card-gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--card-gap);
+  width: min(100%, 440px);
+  padding: 24px 28px 28px;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-surface);
+  animation: var(--motion-rise-in);
+}
+
+.header {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-top: 4px;
+  text-align: center;
+}
+
+.mark {
+  width: 32px;
+  height: 32px;
+}
+
+.title {
+  font: var(--weight-bold) var(--text-page-title) / var(--leading-page-title) var(--font-display);
+  letter-spacing: -0.012em;
+  outline: none;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/*
+ * The email form and the browser's ways under it; kept, hidden, while the browser has a turn.
+ * A flex column, as `.emailAndCheck` is, so the closed ways' negative margin takes back the gap.
+ */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.body[hidden] {
+  display: none;
+}
+
+/*
+ * The browser's ways open in place when the server names them late, as the check does; the
+ * negative margin takes back the gap while there are none. The inner padding leaves room for
+ * focus rings.
+ */
+.choices {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  margin-top: calc(-1 * var(--card-gap));
+  opacity: 0;
+  transition:
+    grid-template-rows calc(var(--duration-panel) * var(--motion-scale)) var(--ease),
+    margin-top calc(var(--duration-panel) * var(--motion-scale)) var(--ease),
+    opacity var(--duration-expand) var(--ease);
+}
+
+.choices[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+  transition-delay: 0s, 0s, calc(60ms * var(--motion-scale));
+}
+
+.choicesInner {
+  min-height: 0;
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.modes {
+  display: flex;
+  width: 100%;
+}
+
+.modes > * {
+  flex: 1 1 0;
+  min-height: 26px;
+}
+
+/*
+ * A flex column, unlike the form's grid: a closed check's negative margin takes back its gap
+ * here, so turning the check off on the server leaves no hole under the email.
+ */
+.emailAndCheck {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.check {
+  display: grid;
+  gap: 6px;
+}
+
+/* As wide as its longest label, so the countdown never nudges the code cells. */
+.send {
+  min-width: 112px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root:lang(zh) .send {
+  min-width: 136px;
+}
+
+.submit {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* 「改用登入」 inside a field's error: a quiet link to the other mode. */
+.inlineLink {
+  margin-inline-start: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--color-link);
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.inlineLink[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inlineLink[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/*
+ * A field that comes and goes with the mode. Its row grows from nothing, and the negative
+ * margin takes back the form's gap while closed. The inner padding leaves room for focus rings.
+ */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  margin-top: -16px;
+  opacity: 0;
+  transition:
+    grid-template-rows calc(var(--duration-panel) * var(--motion-scale)) var(--ease),
+    margin-top calc(var(--duration-panel) * var(--motion-scale)) var(--ease),
+    opacity var(--duration-expand) var(--ease);
+}
+
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+  transition-delay: 0s, 0s, calc(60ms * var(--motion-scale));
+}
+
+.revealInner {
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+/* ── The server can't be reached ── */
+
+.unreachable {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.unreachableIcon {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 6px;
+  color: var(--color-text-tertiary);
+}
+
+.unreachableTitle {
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-subheading);
+}
+
+.unreachableHint {
+  max-width: 320px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.unreachableNote {
+  min-height: var(--leading-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* In a short window the form keeps its room; the mark is only ornament. */
+@media (max-height: 620px) {
+  .mark {
+    display: none;
+  }
+
+  .card {
+    --card-gap: 16px;
+    padding-top: 20px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow:
+      var(--shadow-surface),
+      0 0 0 1px var(--color-border-strong);
+  }
+}

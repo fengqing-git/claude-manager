@@ -1,0 +1,125 @@
+.sources {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label {
+  margin: 0 0 2px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.list {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 4px 8px;
+  border-radius: var(--radius-chip);
+  outline: none;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+a.source:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+a.source:focus-visible,
+a.address:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.icon {
+  flex: none;
+  align-self: center;
+  color: var(--cc-icon-muted);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fetched {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.site {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.address {
+  justify-self: start;
+  max-width: 100%;
+  margin-left: 18px;
+  overflow: hidden;
+  border-radius: var(--radius-tag);
+  outline: none;
+  color: var(--cc-text-muted);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-overflow: ellipsis;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+a.address:hover {
+  color: var(--cc-text-secondary);
+  text-decoration-color: currentColor;
+}
+
+/* Narrow: the site goes under the title, so neither is cut to nothing. */
+@container tab-card (width < 640px) {
+  .source {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .host {
+    flex-basis: 100%;
+    max-width: none;
+    margin-left: 20px;
+  }
+}

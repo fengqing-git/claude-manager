@@ -1,0 +1,88 @@
+.meter {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0 3px;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.used {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.count {
+  flex: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  transition: color var(--duration-short) var(--ease);
+}
+
+.count[data-level="near"],
+.count[data-level="full"] {
+  color: var(--color-warn);
+}
+
+/* Quiet like the disk usage bars: the color of text, not of a call to action. */
+.track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--color-text-tertiary);
+  transition:
+    width var(--duration-panel) var(--ease),
+    background-color var(--duration-short) var(--ease);
+}
+
+.fill[data-level="near"] {
+  background: var(--color-warn-dot);
+}
+
+.fill[data-level="full"] {
+  background: var(--color-danger-dot);
+}
+
+/* What to do about it, said once under the card; the symbol carries the color. */
+.note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+  animation: var(--motion-fade-in);
+}
+
+.note svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1.5px;
+  color: var(--color-warn);
+}
+
+.note[data-level="full"] svg:global(.lucide) {
+  color: var(--color-danger);
+}

@@ -1,0 +1,24 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Add a proxy server: host:port for SOCKS5, or --link with a share link or Xray outbound JSON
+
+Usage: cm proxy add [OPTIONS] <NAME> [ADDRESS]
+
+Arguments:
+  <NAME>
+          Name for the proxy server
+
+  [ADDRESS]
+          SOCKS5 server as host:port, such as proxy.example.com:1080 or [2001:db8::1]:1080
+
+Options:
+      --user <USER>
+          SOCKS5 user name; the password is asked for without showing it
+
+      --link <LINK>
+          Share link, such as vless://… or ss://…, or Xray outbound JSON. With - it is read from stdin or asked for without showing it, so it stays out of shell history
+
+  -h, --help
+          Print help

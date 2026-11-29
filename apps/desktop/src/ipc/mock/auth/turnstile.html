@@ -1,0 +1,176 @@
+<!doctype html>
+<!--
+  A stand-in for the server's /turnstile page (docs/api.md §1.4), served by Vite for the browser
+  preview. It answers like Cloudflare's always-passing test key; ?mode=interactive asks for a
+  click first and ?mode=fail reports an error. Never part of the app build.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Turnstile</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fafafa;
+        --edge: #e0e0e3;
+        --text: #232326;
+        --muted: #6e6e73;
+        --ok: #1d9c4a;
+        --bad: #c4281c;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #232326;
+        --edge: #3a3a3e;
+        --text: #f2f2f4;
+        --muted: #9a9aa1;
+        --ok: #4cd26b;
+        --bad: #ff6961;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: transparent;
+      }
+      body {
+        font: 14px/1.3 -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+        color: var(--text);
+      }
+      .widget {
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 65px;
+        padding: 0 16px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--bg);
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        flex: none;
+      }
+      .box {
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 2px solid var(--muted);
+        border-radius: 5px;
+        background: transparent;
+        cursor: pointer;
+      }
+      .spinner {
+        width: 22px;
+        height: 22px;
+        border: 2.5px solid var(--edge);
+        border-top-color: var(--muted);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      .label {
+        flex: 1;
+      }
+      .brand {
+        font-size: 10px;
+        line-height: 12px;
+        text-align: right;
+        color: var(--muted);
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="widget">
+      <span class="mark" id="mark"></span>
+      <span class="label" id="label"></span>
+      <span class="brand">MOCK<br />Turnstile</span>
+    </div>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const origin = params.get('origin');
+        const zh = (params.get('lang') || '').startsWith('zh');
+        document.documentElement.lang = zh ? 'zh-Hant-TW' : 'en';
+        document.documentElement.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+        const text = zh
+          ? { verify: '確認您是真人', verifying: '正在驗證…', ok: '成功！', failed: '發生錯誤' }
+          : { verify: 'Verify you are human', verifying: 'Verifying…', ok: 'Success!', failed: 'Error' };
+        const mark = document.getElementById('mark');
+        const label = document.getElementById('label');
+        const post = (message) => {
+          if (origin) window.parent.postMessage(message, origin);
+        };
+        const show = (state) => {
+          mark.replaceChildren();
+          label.className = 'label';
+          if (state === 'verify') {
+            const box = document.createElement('button');
+            box.className = 'box';
+            box.setAttribute('aria-label', text.verify);
+            box.addEventListener('click', verify);
+            mark.append(box);
+            label.textContent = text.verify;
+            return;
+          }
+          if (state === 'verifying') {
+            const spinner = document.createElement('span');
+            spinner.className = 'spinner';
+            mark.append(spinner);
+            label.textContent = text.verifying;
+          } else if (state === 'ok') {
+            mark.innerHTML =
+              '<svg width="26" height="26" viewBox="0 0 26 26" class="ok"><circle cx="13" cy="13" r="12" fill="currentColor"/><path d="M8 13.5l3.2 3.2L18 9.8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            label.textContent = text.ok;
+          } else {
+            mark.innerHTML =
+              '<svg width="26" height="26" viewBox="0 0 26 26" class="bad"><circle cx="13" cy="13" r="12" fill="currentColor"/><path d="M13 7.5v7M13 18.2v.3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+            label.textContent = text.failed;
+            label.classList.add('bad');
+          }
+        };
+        let expiry = 0;
+        function verify() {
+          show('verifying');
+          setTimeout(() => {
+            show('ok');
+            post({ type: 'cm-turnstile', token: `mock-${crypto.randomUUID()}` });
+            clearTimeout(expiry);
+            // Tokens last five minutes, as Cloudflare's do; then the widget starts over.
+            expiry = setTimeout(() => {
+              post({ type: 'cm-turnstile-expired' });
+              start();
+            }, 300_000);
+          }, 700);
+        }
+        function start() {
+          const mode = params.get('mode');
+          if (mode === 'fail') {
+            show('failed');
+            post({ type: 'cm-turnstile-error', code: '110200' });
+          } else if (mode === 'interactive') {
+            show('verify');
+          } else {
+            verify();
+          }
+        }
+        start();
+      })();
+    </script>
+  </body>
+</html>

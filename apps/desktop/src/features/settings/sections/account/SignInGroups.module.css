@@ -1,0 +1,114 @@
+/* One passkey or linked account: its glyph, what it is called, and when. */
+.row {
+  min-width: 0;
+  padding-block: 8px;
+}
+
+/* Hairlines start where the text does, past the glyph. */
+li.row + li.row::before {
+  left: 54px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-item);
+  color: var(--color-text-secondary);
+  background: var(--color-fill);
+  box-shadow: inset 0 0 0 0.5px var(--glass-edge);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.name,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+/* Under the list: the way to add one more, and, while the browser has the page, that it waits. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 2px;
+}
+
+.watching {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+}
+
+.watching:empty {
+  display: none;
+}
+
+.watching > * {
+  animation: var(--motion-fade-in);
+}
+
+.empty {
+  padding-block: 24px 22px;
+}
+
+/* Where passkeys will appear: faint pills that breathe, never a flash of empty rows. */
+.placeholder {
+  display: block;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.placeholder[data-size="small"] {
+  height: 8px;
+  margin: 4px 0 3px;
+}
+
+.glyph[data-placeholder] {
+  background: var(--color-control);
+  box-shadow: none;
+  animation: var(--motion-breathe);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder,
+  .glyph[data-placeholder] {
+    animation: none;
+  }
+}

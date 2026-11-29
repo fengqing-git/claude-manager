@@ -1,0 +1,231 @@
+physmem: give discarded guest RAM back to macOS
+
+Guest RAM on macOS is memory-backend-shm, because vhost-user-fs must map
+it. ram_block_discard_shared_range() wants fallocate(PUNCH_HOLE) for any
+fd-backed block, which macOS lacks, so every free page report from
+virtio-balloon failed and nothing was returned; MADV_DONTNEED alone does not
+release anything on macOS either.
+
+On macOS, use MADV_FREE and then MADV_FREE_REUSABLE, the pair macOS's own
+allocators use to give memory back. Compressed copies are dropped at once;
+resident pages become clean, inactive and reusable: they stop counting
+toward QEMU's footprint, and the kernel can take them back when it needs
+memory without compressing or swapping them. The pages stay in the
+one shared object, so the vhost-user back-end and HVF keep seeing the same
+memory, and a later write through any mapping marks a page dirty again
+before the kernel could free it.
+
+macOS only applies the advice to all mappings of a page that some process
+has mapped, and HVF maps guest RAM by itself, so pages the guest touched
+were left alone. The advice therefore goes through a short-lived mapping
+of the range whose resident pages are read first; QEMU's own mapping is
+left as it was, so its pages are not counted twice.
+
+macOS does not charge a reusable page again when it is written, so guest
+pages reused later would vanish from QEMU's footprint. A timer checks the
+given-back pages, at most 2048 every 500 ms, and returns those that became
+dirty with MADV_FREE_REUSE; pages the kernel took back are forgotten.
+
+The given-back range is also taken out of QEMU's own page tables: a page QEMU
+wrote itself (virtio DMA, disk reads above all) stays mapped there, and macOS
+charges a page once per mapping, so a guest page that served as a DMA buffer
+and is used again later counted twice towards the footprint. Protecting the
+range to none and back drops those entries without touching the shared object
+or the hypervisor's mapping; QEMU faults a page in again on its next touch.
+
+Until a page is taken it keeps its old contents instead of reading as zero,
+which the balloon allows: free page reporting is skipped when the guest asks
+for a poison value, and nothing in this build inflates the balloon. A failure
+is reported once, not per report.
+
+--- a/include/system/ramblock.h
++++ b/include/system/ramblock.h
+@@ -43,6 +43,11 @@ struct RAMBlock {
+     int guest_memfd;
+     RamBlockAttributes *attributes;
+     size_t page_size;
++#ifdef CONFIG_DARWIN
++    /* Host pages given back with MADV_FREE_REUSABLE; see physmem.c */
++    unsigned long *reusable;
++    unsigned long reusable_next;
++#endif
+     /* dirty bitmap used during migration */
+     unsigned long *bmap;
+ 
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -2586,6 +2586,9 @@ static void reclaim_ramblock(RAMBlock *block)
+         ram_block_coordinated_discard_require(false);
+     }
+ 
++#ifdef CONFIG_DARWIN
++    g_free(block->reusable);
++#endif
+     g_free(block);
+ }
+ 
+@@ -4085,6 +4088,147 @@ int qemu_ram_foreach_block(RAMBlockIterFunc func, void *opaque)
+     return ret;
+ }
+ 
++#ifdef CONFIG_DARWIN
++/*
++ * macOS cannot punch holes into POSIX shared memory, which guest RAM is
++ * (memory-backend-shm, for vhost-user), and MADV_DONTNEED keeps every page.
++ * MADV_FREE drops compressed copies and leaves the pages clean and inactive;
++ * MADV_FREE_REUSABLE then stops charging them to QEMU, and the kernel can
++ * take them back when it needs memory, without compressing or swapping.
++ *
++ * macOS applies the advice to every mapping of a page only once a process
++ * has mapped it, and HVF maps guest RAM by itself: the advice goes through a
++ * short-lived view of the range whose resident pages are read first (a read
++ * fault; nothing is copied, compressed pages are dropped unread). The view
++ * keeps QEMU's own mapping from counting those pages twice.
++ *
++ * Nothing charges such a page again when the guest writes it later, so a
++ * timer looks for pages that became dirty, a bounded slice at a time, and
++ * returns them with MADV_FREE_REUSE: QEMU's footprint stays true. Until the
++ * kernel takes a page it keeps its old contents instead of reading as zero,
++ * which virtio-balloon (the only caller in this build) allows.
++ */
++#define DARWIN_REUSE_SCAN_MS 500
++#define DARWIN_REUSE_SCAN_PAGES 2048
++
++static QEMUTimer *darwin_reuse_timer;
++
++static void darwin_reuse_schedule(void)
++{
++    timer_mod(darwin_reuse_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) +
++              DARWIN_REUSE_SCAN_MS);
++}
++
++/* Checks a bounded slice per tick, so the main loop never stalls. */
++static void darwin_reuse_scan(void *opaque)
++{
++    size_t page = qemu_real_host_page_size();
++    unsigned long budget = DARWIN_REUSE_SCAN_PAGES;
++    bool pending = false;
++    RAMBlock *rb;
++
++    RCU_READ_LOCK_GUARD();
++    RAMBLOCK_FOREACH(rb) {
++        unsigned long pages = rb->max_length / page;
++        unsigned long first;
++
++        if (!rb->reusable) {
++            continue;
++        }
++        first = find_next_bit(rb->reusable, pages, rb->reusable_next);
++        while (budget && first < pages) {
++            unsigned long end = MIN(first + budget,
++                                    find_next_zero_bit(rb->reusable, pages,
++                                                       first));
++            g_autofree char *state = g_malloc(end - first);
++
++            if (!mincore(rb->host + first * page, (end - first) * page,
++                         state)) {
++                for (unsigned long i = first; i < end; i++) {
++                    char bits = state[i - first];
++
++                    if (!(bits & MINCORE_INCORE)) {
++                        /* Taken back: a later touch gets a fresh page */
++                        clear_bit(i, rb->reusable);
++                    } else if (bits & (MINCORE_MODIFIED |
++                                       MINCORE_MODIFIED_OTHER)) {
++                        madvise(rb->host + i * page, page, MADV_FREE_REUSE);
++                        clear_bit(i, rb->reusable);
++                    }
++                }
++            }
++            budget -= end - first;
++            first = find_next_bit(rb->reusable, pages, end);
++        }
++        rb->reusable_next = first < pages ? first : 0;
++        pending |= find_first_bit(rb->reusable, pages) < pages;
++    }
++    if (pending) {
++        darwin_reuse_schedule();
++    }
++}
++
++static int darwin_discard(RAMBlock *rb, uint64_t offset, size_t length)
++{
++    size_t page = qemu_real_host_page_size();
++    g_autofree char *state = g_malloc(length / page);
++    uint8_t *view = rb->host + offset;
++    int ret = 0;
++
++    if (rb->fd >= 0) {
++        view = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, rb->fd,
++                    rb->fd_offset + offset);
++        if (view == MAP_FAILED) {
++            return -errno;
++        }
++    }
++    if (mincore(view, length, state) == 0) {
++        for (size_t i = 0; i < length / page; i++) {
++            if (state[i] & MINCORE_INCORE) {
++                (void)*(volatile uint8_t *)(view + i * page);
++            }
++        }
++    }
++    if (madvise(view, length, MADV_FREE) ||
++        madvise(view, length, MADV_FREE_REUSABLE)) {
++        ret = -errno;
++    }
++    if (view != rb->host + offset) {
++        munmap(view, length);
++    }
++    if (ret) {
++        return ret;
++    }
++    /*
++     * A page QEMU wrote itself (virtio DMA) stays in QEMU's own page tables,
++     * and macOS charges a page once per mapping, so the guest reusing it
++     * would charge it twice. Taking all access away drops QEMU's entries for
++     * the range; access comes back at once and QEMU's next touch faults the
++     * page in again. Nothing touches the range meanwhile: the guest holds it
++     * until the report completes, and QEMU only uses memory the guest hands
++     * it.
++     */
++    if (mprotect(rb->host + offset, length, PROT_NONE) == 0 &&
++        mprotect(rb->host + offset, length, PROT_READ | PROT_WRITE)) {
++        error_report("%s: cannot restore access to %s:%" PRIx64 " +%zx",
++                     __func__, rb->idstr, offset, length);
++        abort();
++    }
++    if (!rb->reusable) {
++        rb->reusable = bitmap_new(rb->max_length / page);
++    }
++    bitmap_set(rb->reusable, offset / page, length / page);
++    if (!darwin_reuse_timer) {
++        darwin_reuse_timer = timer_new_ms(QEMU_CLOCK_REALTIME,
++                                          darwin_reuse_scan, NULL);
++    }
++    if (!timer_pending(darwin_reuse_timer)) {
++        darwin_reuse_schedule();
++    }
++    return 0;
++}
++#endif
++
+ /*
+  * Unmap pages of memory from offset to offset+length such that
+  * they a) read as 0, b) Trigger whatever fault mechanism
+@@ -4112,6 +4256,16 @@ int ram_block_discard_shared_range(RAMBlock *rb, uint64_t offset, size_t length)
+             goto err;
+         }
+ 
++#ifdef CONFIG_DARWIN
++        ret = darwin_discard(rb, offset, length);
++        if (ret) {
++            error_report_once("%s: Failed to discard %s:%" PRIx64 " +%zx (%d)",
++                              __func__, rb->idstr, offset, length, ret);
++        }
++        trace_ram_block_discard_shared_range(rb->idstr, host_startaddr, length,
++                                             true, false, ret);
++        return ret;
++#endif
+         errno = ENOTSUP; /* If we are missing MADVISE etc */
+ 
+         /* The logic here is messy;

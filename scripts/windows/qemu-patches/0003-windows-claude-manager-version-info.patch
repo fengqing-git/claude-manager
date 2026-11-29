@@ -1,0 +1,52 @@
+windows: name the program after Claude Manager in Task Manager
+
+Claude Manager ships this program as linux\qemu\cm-sandbox.exe, one per
+account's sandbox. Task Manager's Processes tab lists a program by its
+version information (FileDescription) and icon, so every account showed as
+"QEMU machine emulators and tools" with QEMU's icon, which says nothing
+about whose it is.
+
+The version information now names Claude Manager, with the file name it
+ships under (OriginalFilename and InternalName agree with it, as tools that
+flag renamed programs expect), and the icon is Claude Manager's:
+build-qemu.sh copies the app's icon to pc-bios/claude-manager.ico before
+building, and copies it to licenses/patches/ with this patch. QEMU's
+version numbers, copyright and trademark notices stay as they were, and
+Comments says the program is based on QEMU.
+
+--- a/version.rc
++++ b/version.rc
+@@ -1,6 +1,8 @@
+ #include <winver.h>
+ #include "config-host.h"
+ 
++/* Changed for Claude Manager: the program ships as cm-sandbox.exe, and Task Manager shows it by
++ * this description and icon. */
+ VS_VERSION_INFO VERSIONINFO
+ FILEVERSION QEMU_VERSION_MAJOR,QEMU_VERSION_MINOR,QEMU_VERSION_MICRO,0
+ PRODUCTVERSION QEMU_VERSION_MAJOR,QEMU_VERSION_MINOR,QEMU_VERSION_MICRO,0
+@@ -13,12 +15,15 @@
+   {
+     BLOCK "040904E4"
+     {
+-      VALUE "CompanyName", "https://www.qemu.org"
+-      VALUE "FileDescription", "QEMU machine emulators and tools"
++      VALUE "Comments", "Based on QEMU, modified for Claude Manager; see licenses/SOURCE.txt."
++      VALUE "CompanyName", "Claude Manager"
++      VALUE "FileDescription", "Claude Manager Sandbox"
+       VALUE "FileVersion", QEMU_VERSION
++      VALUE "InternalName", "cm-sandbox"
+       VALUE "LegalCopyright", "Copyright various authors. Released under the GNU General Public License."
+       VALUE "LegalTrademarks", "QEMU is a trademark of Fabrice Bellard."
+-      VALUE "ProductName", "QEMU"
++      VALUE "OriginalFilename", "cm-sandbox.exe"
++      VALUE "ProductName", "Claude Manager"
+     }
+   }
+   BLOCK "VarFileInfo"
+@@ -27,4 +32,4 @@
+   }
+ }
+ 
+-IDI_ICON1 ICON "pc-bios/qemu-nsis.ico"
++IDI_ICON1 ICON "pc-bios/claude-manager.ico"

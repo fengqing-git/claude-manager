@@ -1,0 +1,21 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::ZhTw, path)"
+---
+把資料夾共用給帳號（沒有指定帳號時共用給所有帳號）
+
+用法：cm folder add [OPTIONS] <PATH>
+
+引數：
+  <PATH>
+          要共用的資料夾
+
+選項：
+      --account <ACCOUNT>
+          要共用的帳號；可重複指定
+
+      --replace
+          取代這個資料夾裡的共用資料夾；它們的帳號會改為存取整個資料夾
+
+  -h, --help
+          顯示說明

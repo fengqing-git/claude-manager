@@ -1,0 +1,230 @@
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::item::ChatImage;
+
+/// Where a conversation stands, for its header and the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatStatus {
+    pub state: ConversationState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub need: Option<ChatNeed>,
+    /// Its `claude` runs; otherwise only its record is there, and a `send` resumes it.
+    #[serde(default)]
+    pub is_live: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub turn_started_at: Option<Timestamp>,
+    /// Output tokens of the running turn so far.
+    #[serde(default)]
+    pub turn_tokens: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cannot_send: Option<CannotSend>,
+    /// Why a conversation that runs nowhere (`cannotSend: notRunning`) cannot be taken up again
+    /// from here; none when it can. Only a daemon that takes conversations up for phones says
+    /// it, and only to phones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cannot_resume: Option<CannotResume>,
+    /// A turn ended that nobody has seen since (`chat.seen`), as the list's `isUnseen`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_unseen: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationState {
+    NeedsApproval,
+    NeedsAnswer,
+    NeedsPlanReview,
+    Replying,
+    /// Its `claude` runs and waits for the person.
+    Idle,
+    /// Its `claude` is not running: only the record is there.
+    Finished,
+    /// The last turn failed, or `claude` or the bridge ended abnormally.
+    Failed,
+    #[serde(other)]
+    Unknown,
+}
+
+/// What a conversation waits on the person for, structured: each viewer words it itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ChatNeed {
+    Approval {
+        tool: String,
+        subject: String,
+    },
+    Questions {
+        count: u8,
+    },
+    PlanReview,
+    /// The CLI waits in the terminal for something the chat was not given: answer it there.
+    Terminal {
+        reason: AttentionReason,
+        /// It was a card nobody answered while the plugin's hook could wait: it moved to the
+        /// CLI's own dialog in the terminal. Older viewers leave it out and read the reason.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_expired: bool,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum AttentionReason {
+    Question,
+    Plan,
+    Permission,
+    /// An MCP server asks for something.
+    Elicitation,
+    /// The CLI's own confirmation, such as one before a switch, which the chat could not answer.
+    Dialog,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a `send` would not be taken now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum CannotSend {
+    /// The CLI waits on a dialog in the terminal.
+    InTerminal,
+    QueueFull,
+    /// It is open in this computer's own Claude Code or in another account.
+    InUse,
+    /// It runs nowhere: only its record is there, and nothing goes in until it is taken up
+    /// again. Older viewers read it as `unknown`: they cannot send either way.
+    NotRunning,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a conversation that runs nowhere cannot be taken up again now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum CannotResume {
+    /// Its record cannot be read here, so neither its session nor its folder is known.
+    NoRecord,
+    /// The folder it ran in is gone, or no longer shared with its account in good order.
+    FolderGone,
+    /// The new conversation engine is off at the computer.
+    EngineOff,
+    /// The server paused the new conversation engine.
+    EnginePaused,
+    #[serde(other)]
+    Unknown,
+}
+
+/// The session's modes and model, and the choices a viewer may offer.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatControls {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub mode: Option<PermissionModeId>,
+    #[serde(default)]
+    pub modes: Vec<PermissionModeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub models: Vec<ModelChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub effort: Option<String>,
+    #[serde(default)]
+    pub efforts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub switching: Option<Switching>,
+    /// The model as a viewer last named it to the CLI (`--model`, `setModel`), in that very
+    /// spelling, while the CLI runs on it: the CLI reports its own name (`model`). None when the
+    /// CLI picked the model or moved off it since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub picked_model: Option<String>,
+    /// What the CLI's own model menu lists, as its plugin said: `models` is these until `/model`
+    /// was read, and the rows read off it after.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<String>>", optional))]
+    pub model_options: Vec<String>,
+}
+
+/// The CLI's permission modes, and full access (`bypass`). A viewer never sends `Unknown`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PermissionModeId {
+    Default,
+    AcceptEdits,
+    Plan,
+    Auto,
+    Bypass,
+    #[serde(other)]
+    Unknown,
+}
+
+/// A model to offer; `label` is the id until the CLI's `/model` was read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModelChoice {
+    pub id: String,
+    pub label: String,
+    /// The row's words under its name in `/model`, when it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub description: Option<String>,
+}
+
+/// What a switch asked for and the CLI has not confirmed yet; several may be on their way.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Switching {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub mode: Option<PermissionModeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub effort: Option<String>,
+}
+
+/// A message sent while Claude was busy, waiting for the turn to end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct QueuedMessage {
+    pub id: String,
+    /// The key of the `send` that queued it.
+    pub key: String,
+    /// Its first [`crate::limits::MAX_QUEUE_PREVIEW_CHARS`] characters.
+    pub text: String,
+    #[serde(default)]
+    pub images: Vec<ChatImage>,
+    /// Its images could not be attached: it stays first, and nothing after it goes.
+    #[serde(default)]
+    pub is_failed: bool,
+}

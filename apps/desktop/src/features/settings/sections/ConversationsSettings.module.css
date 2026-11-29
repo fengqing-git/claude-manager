@@ -1,0 +1,86 @@
+.account {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* Where the account's conversations are, under its name. Color never says it alone. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--duration-short) var(--ease-out);
+}
+
+.state[data-state="syncing"],
+.state[data-state="failed"] {
+  color: var(--color-text-secondary);
+}
+
+/*
+ * An account with a note centers its picture and its switch on its name and state, the two
+ * lines above the note (30px picture, 21px switch).
+ */
+.rowWithNote {
+  --_heading: calc(var(--leading-body) + 1px + var(--leading-secondary));
+  align-items: flex-start;
+}
+
+.rowWithNote > :last-child {
+  margin-top: calc((var(--_heading) - 21px) / 2);
+}
+
+.raised {
+  align-items: flex-start;
+}
+
+.raised > :first-child {
+  margin-top: calc((var(--_heading) - 30px) / 2);
+}
+
+.note {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 5px;
+  animation: var(--motion-fade-in);
+}
+
+.reason {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.note .reason svg:global(.lucide) {
+  margin-top: 1px;
+}
+
+.details {
+  margin-inline-start: -2px;
+}
+
+/* The daemon's own words, for whoever looks into it. */
+.detail {
+  max-width: 64ch;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Sentences that wrap keep their last words together. */
+.prose {
+  display: block;
+  text-wrap: pretty;
+}

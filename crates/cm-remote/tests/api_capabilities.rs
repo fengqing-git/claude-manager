@@ -1,0 +1,1085 @@
+//! The table of what a phone may ask, row by row: every method, and every action, answer and
+//! mode one of its requests may carry. A row that needs switches goes through with exactly
+//! those and is refused with `notAllowed` for each one missing, before the computer hears of it;
+//! a row no phone may ask is refused the same way whatever its switches. Each kind is named in
+//! an exhaustive match, so a method, action, answer or mode added later does not build until it
+//! has rows here. Sending and answering need view as well, and full access is needed only where
+//! Claude would run commands without asking: `acceptEdits` is not such a mode.
+#![allow(clippy::unwrap_used)]
+
+mod api_support;
+
+use std::collections::BTreeSet;
+use std::time::Instant;
+
+use api_support::{FakeComputer, INSTANCE, chat_json, sound_requests};
+use cm_chat_proto::{CardAnswer, ChatAction, ChatCommand, PermissionModeId, PlanDecision};
+use cm_remote::api::{
+    ApiError, ApiRequest, ApiResponse, Dispatcher, Method, PhoneCapabilities, PhoneCapability,
+    RateLimits, check_in_mode, check_start_mode, mode_needs_full_access,
+};
+use cm_remote::{Request, RequestId};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use PhoneCapability::{Answer, FullAccess, Send, StartStop, View};
+
+const VIEW_SEND: &[PhoneCapability] = &[View, Send];
+const START_STOP: &[PhoneCapability] = &[View, Send, StartStop];
+const VIEW_ANSWER: &[PhoneCapability] = &[View, Answer];
+const SEND_ANSWER: &[PhoneCapability] = &[View, Send, Answer];
+const SEND_ANSWER_FULL: &[PhoneCapability] = &[View, Send, Answer, FullAccess];
+const ANSWER_FULL: &[PhoneCapability] = &[View, Answer, FullAccess];
+
+#[derive(Debug, Clone)]
+enum Expect {
+    /// Goes through with these switches and reaches the computer's `call`, or only the
+    /// dispatcher when `None`.
+    Needs(&'static [PhoneCapability], Option<&'static str>),
+    /// No phone may ask it: refused with this error.
+    Refused(ApiError),
+}
+
+#[derive(Debug, Clone)]
+struct Row {
+    name: String,
+    method: Method,
+    body: Value,
+    /// Sent first with every switch, so that the request has something to act on.
+    setup: Vec<(Method, Value)>,
+    expect: Expect,
+}
+
+fn row(name: impl Into<String>, method: Method, body: Value, expect: Expect) -> Row {
+    Row {
+        name: name.into(),
+        method,
+        body,
+        setup: Vec::new(),
+        expect,
+    }
+}
+
+fn refused_because(what: &str) -> Expect {
+    Expect::Refused(ApiError::Unsupported {
+        what: what.to_owned(),
+    })
+}
+
+fn invalid(field: &str) -> Expect {
+    Expect::Refused(ApiError::Invalid {
+        field: field.to_owned(),
+    })
+}
+
+fn sound(method: Method) -> Value {
+    let request = sound_requests()
+        .into_iter()
+        .find(|request| request.method() == method)
+        .unwrap();
+    serde_json::from_slice(&request.encode().unwrap()).unwrap()
+}
+
+// --- the kinds, each named once in an exhaustive match ---------------------------------------
+
+const ACTIONS: [&str; 7] = [
+    "send",
+    "stop",
+    "answer",
+    "setMode",
+    "setModel",
+    "setEffort",
+    "unqueue",
+];
+
+fn action_name(action: &ChatAction) -> &'static str {
+    match action {
+        ChatAction::Send { .. } => "send",
+        ChatAction::Stop => "stop",
+        ChatAction::Answer { .. } => "answer",
+        ChatAction::SetMode { .. } => "setMode",
+        ChatAction::SetModel { .. } => "setModel",
+        ChatAction::SetEffort { .. } => "setEffort",
+        ChatAction::Unqueue { .. } => "unqueue",
+    }
+}
+
+const ANSWERS: [&str; 6] = [
+    "permission",
+    "question",
+    "plan",
+    "subSession",
+    "terminal",
+    "unknown",
+];
+
+fn answer_name(answer: &CardAnswer) -> &'static str {
+    match answer {
+        CardAnswer::Permission { .. } => "permission",
+        CardAnswer::Question { .. } => "question",
+        CardAnswer::Plan { decision } => match decision {
+            PlanDecision::Approve { .. } | PlanDecision::KeepPlanning { .. } => "plan",
+            PlanDecision::Unknown => "unknown",
+        },
+        CardAnswer::SubSession { .. } => "subSession",
+        CardAnswer::Terminal => "terminal",
+        CardAnswer::Unknown => "unknown",
+    }
+}
+
+const MODES: [PermissionModeId; 6] = [
+    PermissionModeId::Default,
+    PermissionModeId::AcceptEdits,
+    PermissionModeId::Plan,
+    PermissionModeId::Auto,
+    PermissionModeId::Bypass,
+    PermissionModeId::Unknown,
+];
+
+/// How a phone writes the mode; an unknown one as a phone of a newer version might.
+fn mode_json(mode: PermissionModeId) -> &'static str {
+    match mode {
+        PermissionModeId::Default => "default",
+        PermissionModeId::AcceptEdits => "acceptEdits",
+        PermissionModeId::Plan => "plan",
+        PermissionModeId::Auto => "auto",
+        PermissionModeId::Bypass => "bypass",
+        PermissionModeId::Unknown => "dontAsk",
+    }
+}
+
+// --- the rows --------------------------------------------------------------------------------
+
+/// A mode in each place one goes: switching to it, then with `confirmDangerous`; approving a
+/// plan into it; starting in it, then with `confirmDangerous`. In default, plan and
+/// acceptEdits Claude asks before it runs a command other than a file change; acceptEdits
+/// changes files unasked, the project's settings and hooks among them, so it needs the switch to
+/// answer too; the others need full access and the switch to answer, since no permission request
+/// is left to answer there, and bypass a confirmation besides.
+fn mode_row(mode: PermissionModeId) -> [Expect; 5] {
+    let sends = Expect::Needs(VIEW_SEND, Some("command"));
+    let answers = Expect::Needs(VIEW_ANSWER, Some("command"));
+    let starts = Expect::Needs(VIEW_SEND, Some("start"));
+    let sends_answering = Expect::Needs(SEND_ANSWER, Some("command"));
+    let starts_answering = Expect::Needs(SEND_ANSWER, Some("start"));
+    let sends_full = Expect::Needs(SEND_ANSWER_FULL, Some("command"));
+    let starts_full = Expect::Needs(SEND_ANSWER_FULL, Some("start"));
+    let unconfirmed = invalid("confirmDangerous");
+    match mode {
+        PermissionModeId::Default | PermissionModeId::Plan => {
+            [sends.clone(), sends, answers, starts.clone(), starts]
+        }
+        PermissionModeId::AcceptEdits => [
+            sends_answering.clone(),
+            sends_answering,
+            answers,
+            starts_answering.clone(),
+            starts_answering,
+        ],
+        PermissionModeId::Auto => [
+            sends_full.clone(),
+            sends_full,
+            Expect::Needs(ANSWER_FULL, Some("command")),
+            starts_full.clone(),
+            starts_full,
+        ],
+        // Full access is never chosen on the way out of a plan: it has no confirmation there.
+        PermissionModeId::Bypass => [
+            unconfirmed.clone(),
+            sends_full,
+            unconfirmed.clone(),
+            unconfirmed,
+            starts_full,
+        ],
+        PermissionModeId::Unknown => [
+            refused_because("mode"),
+            refused_because("mode"),
+            refused_because("answer.then"),
+            refused_because("mode"),
+            refused_because("mode"),
+        ],
+    }
+}
+
+fn rows(method: Method) -> Vec<Row> {
+    let one = |needs: &'static [PhoneCapability], call: Option<&'static str>| {
+        vec![row(
+            method.name(),
+            method,
+            sound(method),
+            Expect::Needs(needs, call),
+        )]
+    };
+    match method {
+        Method::GetComputer => one(&[], Some("describe")),
+        Method::WatchComputer => one(&[View], Some("watch")),
+        Method::StartAccount => one(START_STOP, Some("startAccount")),
+        Method::ListFolders => one(VIEW_SEND, Some("folders")),
+        Method::ListChats => one(&[View], Some("list")),
+        Method::OpenChat => one(&[View], Some("open")),
+        Method::CloseChat => one(&[], Some("close")),
+        Method::ChatItems => one(&[View], Some("items")),
+        Method::ItemText => one(&[View], Some("itemText")),
+        Method::ChatImage => one(&[View], Some("image")),
+        Method::Command => command_rows(),
+        Method::StartChat => start_rows(),
+        Method::BeginImage => one(VIEW_SEND, Some("beginImage")),
+        Method::ImagePart => {
+            let mut rows = one(VIEW_SEND, None);
+            rows[0].setup = vec![(Method::BeginImage, sound(Method::BeginImage))];
+            rows
+        }
+        Method::FinishImage => {
+            let mut rows = one(VIEW_SEND, Some("addImage"));
+            let mut whole = sound(Method::BeginImage);
+            whole["bytes"] = json!(8);
+            rows[0].setup = vec![
+                (Method::BeginImage, whole),
+                (Method::ImagePart, sound(Method::ImagePart)),
+            ];
+            rows
+        }
+        Method::CancelImage => one(&[], None),
+        Method::SetVisible => vec![
+            row(
+                "viewer.visible a conversation",
+                method,
+                json!({ "chat": chat_json() }),
+                Expect::Needs(&[View], Some("visible")),
+            ),
+            row(
+                "viewer.visible none",
+                method,
+                json!({}),
+                Expect::Needs(&[], Some("visible")),
+            ),
+        ],
+        Method::SetNotifications => one(&[], Some("prefs")),
+        Method::Forget => one(&[], Some("forget")),
+        Method::AccountOptions => one(VIEW_SEND, Some("accountOptions")),
+        Method::MarkSeen => one(&[View], Some("seen")),
+        Method::AccountsOverview => one(&[View], Some("overview")),
+        Method::WatchAccounts => one(&[View], Some("watchAccounts")),
+        Method::UnwatchAccounts => one(&[], Some("unwatchAccounts")),
+        Method::AccountDetail => one(&[View], Some("detail")),
+        Method::StopAccount => one(START_STOP, Some("stopAccount")),
+        Method::AccountAvatar => one(&[View], Some("avatar")),
+        // Whatever mode it went on in, the computer decides, falling back to `default`.
+        Method::ResumeChat => one(VIEW_SEND, Some("resume")),
+    }
+}
+
+fn command(name: impl Into<String>, action: Value, expect: Expect) -> Row {
+    let body = json!({ "chat": chat_json(), "key": "k-1", "action": action });
+    row(name, Method::Command, body, expect)
+}
+
+fn answer(name: impl Into<String>, answer: Value, expect: Expect) -> Row {
+    command(
+        name,
+        json!({ "kind": "answer", "card": "request-7", "answer": answer }),
+        expect,
+    )
+}
+
+fn command_rows() -> Vec<Row> {
+    let sends = Expect::Needs(VIEW_SEND, Some("command"));
+    let answers = Expect::Needs(VIEW_ANSWER, Some("command"));
+    let mut rows = vec![
+        command(
+            "send",
+            json!({ "kind": "send", "text": "run the tests" }),
+            sends.clone(),
+        ),
+        command(
+            "send now",
+            json!({ "kind": "send", "text": "now", "when": "now" }),
+            sends.clone(),
+        ),
+        command(
+            "send images",
+            json!({ "kind": "send", "text": "看圖", "images": ["img-1"] }),
+            sends.clone(),
+        ),
+        command(
+            "send a slash command",
+            json!({ "kind": "send", "text": " /compact" }),
+            refused_because("slashCommand"),
+        ),
+        command("stop", json!({ "kind": "stop" }), sends.clone()),
+        command(
+            "setModel",
+            json!({ "kind": "setModel", "model": "opus" }),
+            sends.clone(),
+        ),
+        command(
+            "setEffort",
+            json!({ "kind": "setEffort", "level": "max" }),
+            refused_because("setEffort"),
+        ),
+        command(
+            "unqueue back to the box",
+            json!({ "kind": "unqueue", "entry": "q1", "isBackToBox": true }),
+            sends.clone(),
+        ),
+        command(
+            "unqueue away",
+            json!({ "kind": "unqueue", "entry": "q1" }),
+            sends.clone(),
+        ),
+        command(
+            "an action no version has",
+            json!({ "kind": "rewind", "to": "i-1" }),
+            invalid("body"),
+        ),
+        answer(
+            "allow",
+            json!({ "kind": "permission", "decision": "allow" }),
+            answers.clone(),
+        ),
+        // Both keep applying: an option may be a rule kept in the settings, a directory or a
+        // mode, and allowing for the session adds every option the card has. The answer names
+        // an option by its index alone, so one that only switches to acceptEdits looks the same.
+        answer(
+            "allow with an option",
+            json!({ "kind": "permission", "decision": "allow", "option": 0 }),
+            Expect::Needs(ANSWER_FULL, Some("command")),
+        ),
+        answer(
+            "allow for the session",
+            json!({ "kind": "permission", "decision": "allowSession" }),
+            Expect::Needs(ANSWER_FULL, Some("command")),
+        ),
+        answer(
+            "deny",
+            json!({ "kind": "permission", "decision": "deny", "note": "not now" }),
+            answers.clone(),
+        ),
+        answer(
+            "deny with an option",
+            json!({ "kind": "permission", "decision": "deny", "option": 0 }),
+            invalid("answer.option"),
+        ),
+        answer(
+            "an unknown decision",
+            json!({ "kind": "permission", "decision": "maybe" }),
+            refused_because("answer.decision"),
+        ),
+        answer(
+            "question",
+            json!({ "kind": "question", "answers": [{ "labels": ["A"] }] }),
+            answers.clone(),
+        ),
+        answer(
+            "keep planning",
+            json!({ "kind": "plan", "decision": { "kind": "keepPlanning", "note": "smaller" } }),
+            answers.clone(),
+        ),
+        answer(
+            "an unknown plan decision",
+            json!({ "kind": "plan", "decision": { "kind": "shelve" } }),
+            invalid("body"),
+        ),
+        answer(
+            "subSession",
+            json!({ "kind": "subSession", "isStarted": true }),
+            refused_because("subSession"),
+        ),
+        answer(
+            "terminal",
+            json!({ "kind": "terminal" }),
+            refused_because("terminal"),
+        ),
+        answer(
+            "an unknown answer",
+            json!({ "kind": "vote" }),
+            invalid("body"),
+        ),
+    ];
+    // An answer given on a notification says what that notification showed.
+    let named = |name: &str| rows.iter().find(|row| row.name == name).cloned().unwrap();
+    let (allow, plain_send) = (named("allow"), named("send"));
+    let mut seen = allow.clone();
+    seen.name = "allow from a notification".to_owned();
+    seen.body["seen"] = json!("0123456789abcdef0123456789abcdef");
+    rows.push(seen);
+    let mut seen_send = plain_send;
+    seen_send.name = "a send that says what a notification showed".to_owned();
+    seen_send.body["seen"] = json!("0123456789abcdef0123456789abcdef");
+    seen_send.expect = invalid("seen");
+    rows.push(seen_send);
+    for (name, value) in [
+        ("a seen that is no digest", json!("0123")),
+        (
+            "a seen in capitals",
+            json!("0123456789ABCDEF0123456789ABCDEF"),
+        ),
+        ("a seen that is no text", json!(7)),
+    ] {
+        let mut wrong = allow.clone();
+        wrong.name = name.to_owned();
+        wrong.body["seen"] = value;
+        wrong.expect = invalid("seen");
+        rows.push(wrong);
+    }
+    let mut desktop = rows[0].clone();
+    desktop.name = "a desktop window's viewer".to_owned();
+    desktop.body["viewer"] = json!("window-1");
+    desktop.expect = refused_because("viewer");
+    rows.push(desktop);
+    for mode in MODES {
+        let name = mode_json(mode);
+        let [switch, confirmed, approve, _, _] = mode_row(mode);
+        rows.push(command(
+            format!("setMode {name}"),
+            json!({ "kind": "setMode", "mode": name }),
+            switch,
+        ));
+        rows.push(command(
+            format!("setMode {name} confirmed"),
+            json!({ "kind": "setMode", "mode": name, "confirmDangerous": true }),
+            confirmed,
+        ));
+        rows.push(answer(
+            format!("approve the plan, then {name}"),
+            json!({ "kind": "plan", "decision": { "kind": "approve", "then": name } }),
+            approve,
+        ));
+    }
+    rows
+}
+
+fn start(extra: Value) -> Value {
+    let mut body = sound(Method::StartChat);
+    for (key, value) in extra.as_object().unwrap() {
+        body[key] = value.clone();
+    }
+    body
+}
+
+fn start_rows() -> Vec<Row> {
+    let starts = Expect::Needs(VIEW_SEND, Some("start"));
+    let mut rows = vec![
+        row(
+            "chat.start",
+            Method::StartChat,
+            start(json!({})),
+            starts.clone(),
+        ),
+        row(
+            "chat.start with images",
+            Method::StartChat,
+            start(json!({ "images": ["img-1"] })),
+            starts.clone(),
+        ),
+        row(
+            "chat.start with a slash command",
+            Method::StartChat,
+            start(json!({ "text": "/init" })),
+            refused_because("slashCommand"),
+        ),
+        row(
+            "chat.start in a worktree",
+            Method::StartChat,
+            start(json!({ "worktree": "feature" })),
+            invalid("body"),
+        ),
+    ];
+    for mode in MODES {
+        let name = mode_json(mode);
+        let [_, _, _, plain, confirmed] = mode_row(mode);
+        rows.push(row(
+            format!("chat.start in {name}"),
+            Method::StartChat,
+            start(json!({ "mode": name })),
+            plain,
+        ));
+        rows.push(row(
+            format!("chat.start in {name} confirmed"),
+            Method::StartChat,
+            start(json!({ "mode": name, "confirmDangerous": true })),
+            confirmed,
+        ));
+    }
+    rows
+}
+
+fn every_row() -> Vec<Row> {
+    Method::ALL
+        .iter()
+        .flat_map(|method| rows(*method))
+        .collect()
+}
+
+// --- running a row ---------------------------------------------------------------------------
+
+fn wire(method: Method, body: &Value) -> Request {
+    Request {
+        id: RequestId(1),
+        method: method.name().to_owned(),
+        body: Zeroizing::new(body.to_string().into_bytes()),
+    }
+}
+
+fn send_to(
+    dispatcher: &mut Dispatcher,
+    computer: &mut FakeComputer,
+    limits: &mut RateLimits,
+    method: Method,
+    body: &Value,
+) -> Result<ApiResponse, ApiError> {
+    match dispatcher.handle(computer, limits, &wire(method, body), Instant::now()) {
+        Ok(answer) => Ok(ApiResponse::decode(method, &answer).unwrap()),
+        Err(error) => Err(ApiError::from_remote(&error)),
+    }
+}
+
+/// The row's answer under `granted`, and the computer as the request left it.
+fn run(row: &Row, granted: &PhoneCapabilities) -> (Result<ApiResponse, ApiError>, FakeComputer) {
+    let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
+    let mut limits = RateLimits::new();
+    let mut computer = FakeComputer::default();
+    for (method, body) in &row.setup {
+        let result = send_to(&mut dispatcher, &mut computer, &mut limits, *method, body);
+        assert!(result.is_ok(), "{}: setup {method:?}: {result:?}", row.name);
+    }
+    dispatcher.set_capabilities(granted.clone()).unwrap();
+    let mut computer = FakeComputer::default();
+    let result = send_to(
+        &mut dispatcher,
+        &mut computer,
+        &mut limits,
+        row.method,
+        &row.body,
+    );
+    (result, computer)
+}
+
+fn sorted(capabilities: &[PhoneCapability]) -> BTreeSet<PhoneCapability> {
+    capabilities.iter().copied().collect()
+}
+
+fn check(row: &Row) {
+    let name = &row.name;
+    match &row.expect {
+        Expect::Needs(needs, call) => {
+            let decoded = ApiRequest::decode(row.method, row.body.to_string().as_bytes()).unwrap();
+            assert_eq!(
+                sorted(&decoded.capabilities()),
+                sorted(needs),
+                "{name}: the phone's reading"
+            );
+            let called: Vec<&str> = call.iter().copied().collect();
+            for granted in [PhoneCapabilities::all(), PhoneCapabilities::of(needs)] {
+                let (result, computer) = run(row, &granted);
+                assert!(result.is_ok(), "{name} with {granted:?}: {result:?}");
+                assert_eq!(computer.calls, called, "{name} with {granted:?}");
+            }
+            for missing in needs.iter() {
+                let lacking = PhoneCapabilities::all().without(*missing);
+                let (result, computer) = run(row, &lacking);
+                assert_eq!(
+                    result,
+                    Err(ApiError::NotAllowed {
+                        capability: *missing
+                    }),
+                    "{name} without {missing:?}"
+                );
+                assert!(
+                    computer.calls.is_empty(),
+                    "{name} without {missing:?}: the computer was asked"
+                );
+            }
+            if let Some(first) = needs.first() {
+                let (result, computer) = run(row, &PhoneCapabilities::none());
+                assert!(
+                    matches!(result, Err(ApiError::NotAllowed { capability }) if needs.contains(&capability)),
+                    "{name} with nothing: {result:?}, needs {first:?} first"
+                );
+                assert!(computer.calls.is_empty());
+            }
+        }
+        Expect::Refused(error) => {
+            for granted in [
+                PhoneCapabilities::all(),
+                PhoneCapabilities::default(),
+                PhoneCapabilities::none(),
+            ] {
+                let (result, computer) = run(row, &granted);
+                let is_expected = result.as_ref() == Err(error)
+                    || (granted != PhoneCapabilities::all()
+                        && matches!(result, Err(ApiError::NotAllowed { .. })));
+                assert!(
+                    is_expected,
+                    "{name} with {granted:?}: {result:?}, expected {error:?}"
+                );
+                assert!(
+                    computer.calls.is_empty(),
+                    "{name} with {granted:?}: the computer was asked"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_row_of_the_table_holds() {
+    let rows = every_row();
+    for row in &rows {
+        check(row);
+    }
+    // Every method has a row and is the one its rows send.
+    for method in Method::ALL {
+        let mine: Vec<&Row> = rows.iter().filter(|row| row.method == *method).collect();
+        assert!(!mine.is_empty(), "{method:?} has no row");
+    }
+}
+
+#[test]
+fn the_table_has_a_row_for_every_kind_of_action_answer_and_mode() {
+    let rows = every_row();
+    let commands: Vec<ChatCommand> = rows
+        .iter()
+        .filter(|row| row.method == Method::Command)
+        .filter_map(|row| serde_json::from_value(row.body.clone()).ok())
+        .collect();
+    let actions: BTreeSet<&str> = commands
+        .iter()
+        .map(|command| action_name(&command.action))
+        .collect();
+    assert_eq!(actions, ACTIONS.into_iter().collect());
+    let answers: BTreeSet<&str> = rows
+        .iter()
+        .filter_map(|row| row.body.pointer("/action/answer").cloned())
+        .map(|answer| serde_json::from_value::<CardAnswer>(answer).unwrap_or(CardAnswer::Unknown))
+        .map(|answer| answer_name(&answer))
+        .collect();
+    assert_eq!(answers, ANSWERS.into_iter().collect());
+    for mode in MODES {
+        let name = mode_json(mode);
+        for place in ["/action/mode", "/action/answer/decision/then", "/mode"] {
+            assert!(
+                rows.iter()
+                    .any(|row| row.body.pointer(place) == Some(&json!(name))),
+                "no row puts {name} in {place}"
+            );
+        }
+    }
+}
+
+/// Full access is needed exactly where a mode or an answer lets Claude run commands without
+/// asking: the rows and the shared rule agree.
+#[test]
+fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking() {
+    for row in every_row() {
+        let Expect::Needs(needs, _) = row.expect else {
+            continue;
+        };
+        let mode = ["/action/mode", "/action/answer/decision/then", "/mode"]
+            .iter()
+            .find_map(|place| row.body.pointer(place))
+            .map(|mode| serde_json::from_value::<PermissionModeId>(mode.clone()).unwrap());
+        let keeps_applying = row.body.pointer("/action/answer/option").is_some()
+            || row.body.pointer("/action/answer/decision") == Some(&json!("allowSession"));
+        let is_dangerous = mode.is_some_and(mode_needs_full_access) || keeps_applying;
+        assert_eq!(needs.contains(&FullAccess), is_dangerous, "{}", row.name);
+    }
+}
+
+/// A phone acts only on what it may see: every row that needs the switch to send or to answer
+/// needs view as well.
+#[test]
+fn sending_and_answering_need_view_in_every_row() {
+    for row in every_row() {
+        let Expect::Needs(needs, _) = row.expect else {
+            continue;
+        };
+        if needs.contains(&Send) || needs.contains(&Answer) {
+            assert!(needs.contains(&View), "{}", row.name);
+        }
+    }
+}
+
+/// Pinned by name rather than through the shared rule: `acceptEdits` needs no full access in any
+/// place a mode goes, and `auto`, `bypass` and a mode this version does not know still do.
+#[test]
+fn accept_edits_needs_no_full_access_and_auto_bypass_and_unknown_modes_still_do() {
+    use PermissionModeId::{AcceptEdits, Auto, Bypass, Unknown};
+    assert!(!mode_needs_full_access(AcceptEdits));
+    for mode in [Auto, Bypass, Unknown] {
+        assert!(mode_needs_full_access(mode), "{mode:?}");
+    }
+    let ordinary = PhoneCapabilities::default();
+    for name in [
+        "setMode acceptEdits",
+        "setMode acceptEdits confirmed",
+        "approve the plan, then acceptEdits",
+        "chat.start in acceptEdits",
+        "chat.start in acceptEdits confirmed",
+    ] {
+        let (result, computer) = run(&find(name), &ordinary);
+        assert!(result.is_ok(), "{name}: {result:?}");
+        assert_eq!(computer.calls.len(), 1, "{name}");
+    }
+    let not_allowed = ApiError::NotAllowed {
+        capability: FullAccess,
+    };
+    for name in [
+        "setMode auto",
+        "setMode auto confirmed",
+        "approve the plan, then auto",
+        "chat.start in auto",
+        "chat.start in auto confirmed",
+        "setMode bypass confirmed",
+        "chat.start in bypass confirmed",
+    ] {
+        let row = find(name);
+        let (result, computer) = run(&row, &ordinary);
+        assert_eq!(result, Err(not_allowed.clone()), "{name}");
+        assert!(computer.calls.is_empty(), "{name}");
+        assert!(run(&row, &PhoneCapabilities::all()).0.is_ok(), "{name}");
+    }
+
+    // Where the conversation already is, which only the computer knows.
+    let refused = Err(not_allowed);
+    let action = |name: &str| {
+        serde_json::from_value::<ChatCommand>(find(name).body)
+            .unwrap()
+            .action
+    };
+    for carries_on in [action("send"), action("allow"), action("question")] {
+        assert_eq!(check_in_mode(&carries_on, AcceptEdits, &ordinary), Ok(()));
+        for mode in [Auto, Bypass, Unknown] {
+            assert_eq!(
+                check_in_mode(&carries_on, mode, &ordinary),
+                refused,
+                "{mode:?}"
+            );
+        }
+    }
+    assert_eq!(check_start_mode(AcceptEdits, &ordinary), Ok(()));
+    for mode in [Auto, Bypass, Unknown] {
+        assert_eq!(check_start_mode(mode, &ordinary), refused, "{mode:?}");
+    }
+}
+
+/// Where Claude runs commands without asking (`auto`, `bypass`), no permission request is left to
+/// answer: a phone with full access but not the switch to answer may not choose such a mode, start
+/// in it or keep it going, in any place a mode goes, and may still stop it or take it back to a
+/// mode that asks.
+#[test]
+fn auto_and_bypass_need_the_switch_to_answer_as_well_in_every_place_a_mode_goes() {
+    use PermissionModeId::{Auto, Bypass, Default, Unknown};
+    let full_only = PhoneCapabilities::all().without(Answer);
+    let not_allowed = ApiError::NotAllowed { capability: Answer };
+    for name in [
+        "setMode auto",
+        "setMode auto confirmed",
+        "approve the plan, then auto",
+        "chat.start in auto",
+        "chat.start in auto confirmed",
+        "setMode bypass confirmed",
+        "chat.start in bypass confirmed",
+    ] {
+        let row = find(name);
+        let (result, computer) = run(&row, &full_only);
+        assert_eq!(result, Err(not_allowed.clone()), "{name}");
+        assert!(computer.calls.is_empty(), "{name}");
+        assert!(run(&row, &PhoneCapabilities::all()).0.is_ok(), "{name}");
+    }
+    let action = |name: &str| {
+        serde_json::from_value::<ChatCommand>(find(name).body)
+            .unwrap()
+            .action
+    };
+    for mode in [Auto, Bypass, Unknown] {
+        assert_eq!(
+            check_in_mode(&action("send"), mode, &full_only),
+            Err(not_allowed.clone()),
+            "{mode:?}"
+        );
+        assert_eq!(
+            check_start_mode(mode, &full_only),
+            Err(not_allowed.clone()),
+            "{mode:?}"
+        );
+        for settles in [action("stop"), action("setMode default")] {
+            assert_eq!(
+                check_in_mode(&settles, mode, &full_only),
+                Ok(()),
+                "{mode:?}"
+            );
+        }
+        assert_eq!(
+            check_in_mode(&action("send"), mode, &PhoneCapabilities::all()),
+            Ok(())
+        );
+    }
+    assert_eq!(check_in_mode(&action("send"), Default, &full_only), Ok(()));
+}
+
+/// In `acceptEdits` Claude changes files without asking, the project's settings and hooks among
+/// them: a phone that may send but not answer may not choose it, start in it or keep it going,
+/// and may still stop it or take it back to a mode that asks.
+#[test]
+fn accept_edits_needs_the_switch_to_answer_in_every_place_a_mode_goes() {
+    use PermissionModeId::{AcceptEdits, Default};
+    let cannot_answer = PhoneCapabilities::default().without(Answer);
+    let not_allowed = ApiError::NotAllowed { capability: Answer };
+    for name in [
+        "setMode acceptEdits",
+        "setMode acceptEdits confirmed",
+        "chat.start in acceptEdits",
+        "chat.start in acceptEdits confirmed",
+    ] {
+        let row = find(name);
+        let (result, computer) = run(&row, &cannot_answer);
+        assert_eq!(result, Err(not_allowed.clone()), "{name}");
+        assert!(computer.calls.is_empty(), "{name}");
+        assert!(run(&row, &PhoneCapabilities::default()).0.is_ok(), "{name}");
+    }
+    for name in ["setMode default", "setMode plan", "stop", "send"] {
+        let (result, _) = run(&find(name), &cannot_answer);
+        assert!(result.is_ok(), "{name}: {result:?}");
+    }
+    let action = |name: &str| {
+        serde_json::from_value::<ChatCommand>(find(name).body)
+            .unwrap()
+            .action
+    };
+    assert_eq!(
+        check_in_mode(&action("send"), AcceptEdits, &cannot_answer),
+        Err(not_allowed.clone())
+    );
+    assert_eq!(
+        check_in_mode(&action("send"), Default, &cannot_answer),
+        Ok(())
+    );
+    for settles in [action("stop"), action("setMode default")] {
+        assert_eq!(check_in_mode(&settles, AcceptEdits, &cannot_answer), Ok(()));
+    }
+    assert_eq!(
+        check_start_mode(AcceptEdits, &cannot_answer),
+        Err(not_allowed)
+    );
+}
+
+/// An answer given on a notification reaches the computer with what that notification showed;
+/// any other command says nothing of it.
+#[test]
+fn what_a_notification_showed_reaches_the_computer_with_the_answer() {
+    let (result, computer) = run(
+        &find("allow from a notification"),
+        &PhoneCapabilities::default(),
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        computer
+            .seen
+            .first()
+            .copied()
+            .flatten()
+            .map(|seen| seen.to_hex()),
+        Some("0123456789abcdef0123456789abcdef".to_owned())
+    );
+    let (_, computer) = run(&find("allow"), &PhoneCapabilities::default());
+    assert_eq!(computer.seen, [None]);
+}
+
+// --- switches changed in the middle of a session ---------------------------------------------
+
+struct Session {
+    dispatcher: Dispatcher,
+    computer: FakeComputer,
+    limits: RateLimits,
+}
+
+impl Session {
+    fn new(granted: PhoneCapabilities) -> Self {
+        Self {
+            dispatcher: Dispatcher::new(granted),
+            computer: FakeComputer::default(),
+            limits: RateLimits::new(),
+        }
+    }
+
+    fn ask(&mut self, method: Method, body: &Value) -> Result<ApiResponse, ApiError> {
+        self.computer.calls.clear();
+        send_to(
+            &mut self.dispatcher,
+            &mut self.computer,
+            &mut self.limits,
+            method,
+            body,
+        )
+    }
+
+    fn set(&mut self, granted: PhoneCapabilities) {
+        self.dispatcher.set_capabilities(granted).unwrap();
+    }
+}
+
+fn find(name: &str) -> Row {
+    every_row()
+        .into_iter()
+        .find(|row| row.name == name)
+        .unwrap()
+}
+
+#[test]
+fn switches_taken_back_in_a_session_hold_from_the_next_request() {
+    let mut session = Session::new(PhoneCapabilities::all());
+    let bypass = find("setMode bypass confirmed");
+    let allow = find("allow");
+    assert!(session.ask(Method::Command, &bypass.body).is_ok());
+
+    session.set(PhoneCapabilities::default());
+    assert_eq!(
+        session.ask(Method::Command, &bypass.body),
+        Err(ApiError::NotAllowed {
+            capability: FullAccess
+        })
+    );
+    let start = find("chat.start in bypass confirmed");
+    assert_eq!(
+        session.ask(Method::StartChat, &start.body),
+        Err(ApiError::NotAllowed {
+            capability: FullAccess
+        })
+    );
+    assert!(session.computer.calls.is_empty());
+
+    session.set(PhoneCapabilities::default().without(Answer));
+    assert_eq!(
+        session.ask(Method::Command, &allow.body),
+        Err(ApiError::NotAllowed { capability: Answer })
+    );
+    assert!(session.computer.calls.is_empty());
+
+    // An upload under way is dropped with the switch to send, and stays dropped.
+    session.set(PhoneCapabilities::default());
+    assert!(
+        session
+            .ask(Method::BeginImage, &sound(Method::BeginImage))
+            .is_ok()
+    );
+    session.set(PhoneCapabilities::default().without(Send));
+    assert_eq!(
+        session.ask(Method::ImagePart, &sound(Method::ImagePart)),
+        Err(ApiError::NotAllowed { capability: Send })
+    );
+    session.set(PhoneCapabilities::default());
+    assert_eq!(
+        session.ask(Method::ImagePart, &sound(Method::ImagePart)),
+        Err(ApiError::NotFound {
+            what: cm_remote::api::Missing::Upload
+        })
+    );
+
+    // Without view the streams stop, the accounts go unsaid and a shown conversation is refused.
+    assert!(
+        session
+            .ask(Method::OpenChat, &sound(Method::OpenChat))
+            .is_ok()
+    );
+    session.set(PhoneCapabilities::default().without(View));
+    let Ok(ApiResponse::GetComputer(info)) =
+        session.ask(Method::GetComputer, &sound(Method::GetComputer))
+    else {
+        panic!("the description is for any phone");
+    };
+    assert!(info.accounts.is_empty());
+    assert!(!info.capabilities.contains(View));
+    assert_eq!(
+        session.ask(Method::SetVisible, &json!({ "chat": chat_json() })),
+        Err(ApiError::NotAllowed { capability: View })
+    );
+    assert!(session.ask(Method::SetVisible, &json!({})).is_ok());
+
+    // Given back, they work again at once.
+    session.set(PhoneCapabilities::all());
+    assert!(session.ask(Method::Command, &bypass.body).is_ok());
+    let Ok(ApiResponse::GetComputer(info)) =
+        session.ask(Method::GetComputer, &sound(Method::GetComputer))
+    else {
+        panic!("expected the description");
+    };
+    assert_eq!(info.accounts.len(), 1);
+}
+
+#[test]
+fn without_view_nothing_is_sent_or_answered_blind_and_an_upload_is_dropped() {
+    let mut session = Session::new(PhoneCapabilities::default());
+    let Ok(ApiResponse::BeginImage(upload)) =
+        session.ask(Method::BeginImage, &sound(Method::BeginImage))
+    else {
+        panic!("expected the upload to begin");
+    };
+    let mut part = sound(Method::ImagePart);
+    part["upload"] = json!(upload.upload);
+
+    session.set(PhoneCapabilities::default().without(View));
+    let blind = Err(ApiError::NotAllowed { capability: View });
+    for name in [
+        "send",
+        "stop",
+        "setMode acceptEdits",
+        "allow",
+        "deny",
+        "question",
+        "keep planning",
+        "approve the plan, then acceptEdits",
+        "chat.start",
+        "chat.start in acceptEdits",
+    ] {
+        let row = find(name);
+        assert_eq!(session.ask(row.method, &row.body), blind, "{name}");
+        assert!(session.computer.calls.is_empty(), "{name}");
+    }
+    assert_eq!(session.ask(Method::ImagePart, &part), blind);
+
+    session.set(PhoneCapabilities::default());
+    assert_eq!(
+        session.ask(Method::ImagePart, &part),
+        Err(ApiError::NotFound {
+            what: cm_remote::api::Missing::Upload
+        })
+    );
+}
+
+#[test]
+fn a_new_conversations_modes_are_marked_for_this_phone_whatever_the_computer_said() {
+    let query = json!({ "account": INSTANCE });
+    let modes = |granted: PhoneCapabilities| {
+        let mut session = Session::new(granted);
+        let Ok(ApiResponse::AccountOptions(options)) = session.ask(Method::AccountOptions, &query)
+        else {
+            panic!("expected the options");
+        };
+        assert_eq!(options.models.len(), 2);
+        options
+            .modes
+            .into_iter()
+            .map(|mode| (mode.id, mode.is_dangerous, mode.is_allowed))
+            .collect::<Vec<_>>()
+    };
+    use PermissionModeId::{AcceptEdits, Auto, Bypass, Default, Plan};
+    assert_eq!(
+        modes(PhoneCapabilities::default()),
+        [
+            (Default, false, true),
+            (AcceptEdits, false, true),
+            (Plan, false, true),
+            (Auto, true, false),
+            (Bypass, true, false),
+        ]
+    );
+    let with_full_access = modes(PhoneCapabilities::all());
+    assert!(
+        with_full_access
+            .iter()
+            .all(|(_, _, is_allowed)| *is_allowed)
+    );
+    assert_eq!(with_full_access[4], (Bypass, true, true));
+}

@@ -1,0 +1,144 @@
+.panel {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 340px);
+  margin: auto;
+  padding: 32px 24px;
+  animation: fade-in var(--duration-panel) var(--ease);
+}
+
+.header {
+  display: grid;
+  gap: 2px;
+}
+
+.title {
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+}
+
+.meta {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.steps {
+  display: grid;
+}
+
+/* Marker, then the label and any detail; the current step's extra goes under its label. */
+.step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: minmax(30px, auto);
+  align-items: center;
+  column-gap: 10px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-tertiary);
+  transition: color var(--duration-panel) var(--ease);
+}
+
+.step[data-status="done"] {
+  color: var(--color-text-secondary);
+}
+
+.step[data-status="current"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.marker {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.step[data-status="done"] .marker {
+  color: var(--color-ok);
+}
+
+.step[data-status="done"] .marker svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.75;
+  animation: settle var(--duration-expand) var(--ease);
+}
+
+.step[data-status="current"] .marker {
+  color: var(--color-accent-ink);
+}
+
+.pending {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+}
+
+.text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.label {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+/* Opens and folds by height, so the steps under it slide instead of jumping. */
+.extra {
+  display: grid;
+  grid-column: 2;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  font-weight: var(--weight-regular);
+  transition:
+    grid-template-rows var(--duration-expand) var(--ease),
+    opacity var(--duration-panel) var(--ease);
+}
+
+.extra[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.extraBody {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.extraContent {
+  padding-bottom: 6px;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(4px * var(--motion-scale)));
+  }
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.3 * var(--motion-scale)));
+  }
+}

@@ -1,0 +1,168 @@
+//! Opening a host's roles for the runner, checked as `terminal.attach` checks a client's
+//! session (the account's pass, the shared folder, the task limit), and the runner's end of a
+//! role once it is open: input written in order without ever waiting, and a way to end it.
+
+use std::sync::{Arc, Weak};
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use cm_model::SessionId;
+use cm_proto::{
+    ApiError, ChatHostRole, ClientKind, InstanceState, Program, SessionKind, TerminalEnv,
+    TtyRequest, TtySize,
+};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::chat_host::{HeldStart, Host, Owned};
+use crate::daemon::Daemon;
+use crate::handlers::folders;
+use crate::instance::SessionOpen;
+use crate::runtime::{SessionInput, SessionRequest};
+
+/// What the runner opens a role with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RoleSpec {
+    pub(crate) program: Program,
+    /// The terminal's size; none for the bridge, which runs on pipes.
+    pub(crate) tty: Option<TtySize>,
+    pub(crate) env: TerminalEnv,
+    pub(crate) clipboard: bool,
+    pub(crate) sub_session: bool,
+    /// A 監工 main conversation's `team` server (`builtin:team/lead/<team>`).
+    pub(crate) lead_tools: Option<String>,
+}
+
+#[async_trait]
+pub(crate) trait RoleOpener: Send + Sync {
+    /// Checks and starts `role` of `host` with nobody watching.
+    async fn open(
+        &self,
+        host: &Arc<Host>,
+        role: ChatHostRole,
+        spec: RoleSpec,
+    ) -> Result<Owned, ApiError>;
+
+    /// Claude Code in `host`'s account said a turn failed for its sign-in, which may have just
+    /// ended: the account reads who is signed in again. Nothing without an account behind it.
+    fn sign_in_failed(&self, _host: &Host) {}
+}
+
+/// Opens roles in the daemon's own accounts.
+pub(crate) struct DaemonOpener {
+    pub(crate) daemon: Weak<Daemon>,
+}
+
+#[async_trait]
+impl RoleOpener for DaemonOpener {
+    async fn open(
+        &self,
+        host: &Arc<Host>,
+        role: ChatHostRole,
+        spec: RoleSpec,
+    ) -> Result<Owned, ApiError> {
+        let daemon = self
+            .daemon
+            .upgrade()
+            .ok_or_else(|| ApiError::internal("the daemon is stopping"))?;
+        let (instance, handle) =
+            crate::resolve::handle(&daemon, &host.instance.to_string()).await?;
+        if handle.status().state != InstanceState::Running {
+            daemon.auth.permit(&instance)?;
+        }
+        let cwd = folders::require_shared(&daemon, &instance, &host.cwd).await?;
+        let kind = match spec.program {
+            Program::Claude { .. } => SessionKind::Claude,
+            Program::Shell { .. } => SessionKind::Shell,
+        };
+        let sub_session = spec
+            .sub_session
+            .then(|| daemon.team.open_sub_session(instance.id));
+        let request = SessionRequest {
+            program: spec.program,
+            cwd,
+            tty: spec.tty.map(|size| TtyRequest {
+                cols: size.cols,
+                rows: size.rows,
+                term: "xterm-256color".into(),
+            }),
+            env: spec.env,
+            is_command_line: false,
+            is_team_task: false,
+            task_tools: None,
+            lead_tools: spec.lead_tools,
+            task_env: Vec::new(),
+        };
+        let open = SessionOpen {
+            id: SessionId::generate(),
+            request,
+            kind,
+            client: ClientKind::Gui,
+            origin: "Claude Manager".into(),
+        };
+        let start = HeldStart {
+            handle,
+            open,
+            clipboard: spec.clipboard,
+            sub_session,
+        };
+        tracing::info!(host = %host.id, ?role, "starting a chat's own session");
+        crate::chat_host::start_owned(Arc::clone(host), role, start)
+    }
+
+    fn sign_in_failed(&self, host: &Host) {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return;
+        };
+        let account = daemon
+            .instances
+            .get(host.instance)
+            .and_then(|handle| handle.account().cloned());
+        if let Some(account) = account {
+            tracing::info!(host = %host.id, "a chat's turn failed for its sign-in; reading the sign-in again");
+            account.refresh_signed_in(1);
+        }
+    }
+}
+
+/// The runner's end of a role it opened.
+pub(crate) struct RoleLink {
+    pub(crate) generation: u64,
+    writer: mpsc::UnboundedSender<Bytes>,
+    stop: CancellationToken,
+    /// The runner saw this session end.
+    pub(crate) is_over: bool,
+}
+
+impl RoleLink {
+    pub(crate) fn new(owned: Owned) -> Self {
+        let Owned {
+            generation,
+            input,
+            stop,
+        } = owned;
+        let (writer, mut written) = mpsc::unbounded_channel::<Bytes>();
+        tokio::spawn(async move {
+            while let Some(bytes) = written.recv().await {
+                if input.send(SessionInput::Data(bytes)).await.is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            generation,
+            writer,
+            stop,
+            is_over: false,
+        }
+    }
+
+    /// Writes `bytes` after everything written before, without waiting for the program.
+    pub(crate) fn write(&self, bytes: impl Into<Bytes>) {
+        let _ = self.writer.send(bytes.into());
+    }
+
+    pub(crate) fn stop(&self) {
+        self.stop.cancel();
+    }
+}

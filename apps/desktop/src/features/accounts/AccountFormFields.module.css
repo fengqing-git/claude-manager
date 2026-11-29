@@ -1,0 +1,15 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+/* The chevron lines up with the group's rounded edge, like a group title. */
+.advanced {
+  margin-inline-start: 2px;
+}
+
+.advancedGroups {
+  display: grid;
+  gap: 12px;
+  margin-inline-start: -2px;
+}

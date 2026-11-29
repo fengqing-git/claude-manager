@@ -1,0 +1,49 @@
+/* One width for every state, so the tab strip doesn't shift as a turn goes from working to done. */
+.mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+}
+
+/* The spinner draws 12px inside a 16px box. */
+.mark[data-activity="working"] > * {
+  margin: -2px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  animation: var(--motion-fade-in);
+}
+
+/* A ring of its own color: an answer is wanted, not just news. */
+.mark[data-activity="waiting"] .dot {
+  background: var(--color-warn-dot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-warn-dot) 35%, transparent);
+}
+
+.mark[data-activity="unseen"] .dot {
+  background: var(--color-accent);
+}
+
+@media (prefers-contrast: more) {
+  .mark[data-activity="unseen"] .dot {
+    box-shadow: 0 0 0 1px light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5));
+  }
+
+  .mark[data-activity="waiting"] .dot {
+    box-shadow:
+      0 0 0 1px light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5)),
+      0 0 0 2px color-mix(in srgb, var(--color-warn-dot) 60%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation-duration: var(--duration-fade);
+  }
+}

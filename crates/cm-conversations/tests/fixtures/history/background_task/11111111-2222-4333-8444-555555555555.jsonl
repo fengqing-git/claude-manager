@@ -1,0 +1,4 @@
+{"type": "user", "uuid": "u1", "parentUuid": null, "message": {"role": "user", "content": "go"}}
+{"type": "assistant", "uuid": "a1", "parentUuid": "u1", "message": {"id": "m-a1", "role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "make", "run_in_background": true}}]}}
+{"type": "user", "uuid": "u2", "parentUuid": "a1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "Command running in background"}]}}
+{"type": "user", "uuid": "u3", "parentUuid": "u2", "message": {"role": "user", "content": "<task-notification>\n<task-id>abc</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/abc.output</output-file>\n<status>failed</status>\n<summary>Background command \"make\" failed (exit code 2)</summary>\n<result>see <status>not this</status></result>\n</task-notification>"}, "origin": {"kind": "task-notification"}}

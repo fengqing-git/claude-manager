@@ -1,0 +1,212 @@
+//! Commands started to outlive the connection. Their output goes to a file in the account's
+//! state folder, listed there so later connections can still read and stop them.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+#[cfg(unix)]
+use super::command::spawn_shell;
+use super::command::{Priority, is_alive, shell_command};
+use super::log::{Chunk, decode_whole};
+
+/// Entries kept in the list, newest last; older ones are forgotten with their logs.
+const MAX_ENTRIES: usize = 50;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Detached {
+    pub(crate) pid: u32,
+    pub(crate) command: String,
+    pub(crate) log: PathBuf,
+    /// Seconds since the Unix epoch.
+    pub(crate) started: u64,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct DetachedStore {
+    folder: PathBuf,
+}
+
+impl DetachedStore {
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        Self { folder }
+    }
+
+    pub(crate) fn list(&self) -> Vec<Detached> {
+        fs::read(self.list_path())
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn find(&self, pid: u32) -> Option<Detached> {
+        self.list().into_iter().find(|entry| entry.pid == pid)
+    }
+
+    /// Starts `script` in its own process group (Unix) or outside our job (Windows), with
+    /// output appended to a new log, and records it.
+    pub(crate) fn start(
+        &self,
+        script: &str,
+        cwd: &Path,
+        env: &[(String, String)],
+        priority: Priority,
+    ) -> io::Result<Detached> {
+        let logs = self.folder.join("logs");
+        cm_platform::create_private_dir(&logs).map_err(io::Error::other)?;
+        let started = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let log = logs.join(format!("{started}-{}.log", std::process::id()));
+        let file = OpenOptions::new().create(true).append(true).open(&log)?;
+        let pid = spawn(script, cwd, env, priority, file)?;
+        let entry = Detached {
+            pid,
+            command: script.to_owned(),
+            log,
+            started,
+        };
+        self.save_with(entry.clone())?;
+        Ok(entry)
+    }
+
+    fn save_with(&self, entry: Detached) -> io::Result<()> {
+        let mut entries = self.list();
+        entries.push(entry);
+        let excess = entries.len().saturating_sub(MAX_ENTRIES);
+        for old in entries.drain(..excess) {
+            if !is_alive(old.pid) {
+                let _ = fs::remove_file(&old.log);
+            }
+        }
+        let bytes = serde_json::to_vec_pretty(&entries).map_err(io::Error::other)?;
+        let temporary = self.folder.join("detached.json.tmp");
+        fs::write(&temporary, bytes)?;
+        fs::rename(&temporary, self.list_path())
+    }
+
+    fn list_path(&self) -> PathBuf {
+        self.folder.join("detached.json")
+    }
+}
+
+/// Up to `max_bytes` of a detached command's log from `offset`.
+pub(crate) fn read_log(path: &Path, offset: u64, max_bytes: usize) -> io::Result<Chunk> {
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let from = offset.min(length);
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes as u64).read_to_end(&mut bytes)?;
+    let has_more = from + (bytes.len() as u64) < length;
+    let (text, used) = decode_whole(&bytes, has_more);
+    Ok(Chunk {
+        text,
+        next: from + used as u64,
+        skipped: 0,
+    })
+}
+
+#[cfg(unix)]
+fn spawn(
+    script: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    priority: Priority,
+    log: File,
+) -> io::Result<u32> {
+    let mut command = shell_command(script, priority);
+    command
+        .current_dir(cwd)
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .process_group(0);
+    let mut child = spawn_shell(&mut command, priority)?;
+    let pid = child
+        .id()
+        .ok_or_else(|| io::Error::other("the command exited before it started"))?;
+    // Reap it while we live; afterwards it belongs to launchd.
+    tokio::spawn(async move {
+        let _ = child.wait().await;
+    });
+    Ok(pid)
+}
+
+#[cfg(windows)]
+#[allow(clippy::disallowed_methods)] // Must not join cm_platform's kill-on-close job: it outlives us.
+fn spawn(
+    script: &str,
+    cwd: &Path,
+    env: &[(String, String)],
+    priority: Priority,
+    log: File,
+) -> io::Result<u32> {
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+
+    let class = match priority {
+        Priority::Normal => 0,
+        Priority::Low => BELOW_NORMAL_PRIORITY_CLASS,
+    };
+    let build = |flags: u32| -> io::Result<std::process::Command> {
+        let mut command = shell_command(script, priority).into_std();
+        command
+            .current_dir(cwd)
+            .envs(env.iter().map(|(name, value)| (name, value)))
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log.try_clone()?)
+            .creation_flags(flags | class);
+        Ok(command)
+    };
+    let detached = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB;
+    let child = match build(detached)?.spawn() {
+        Ok(child) => child,
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            tracing::warn!(
+                "the job does not allow breakaway; the command ends with the connection"
+            );
+            build(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)?.spawn()?
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(child.id())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn outlives_the_caller_and_can_be_found_and_read_later() {
+        let state = tempfile::tempdir().unwrap();
+        let store = DetachedStore::new(state.path().to_owned());
+        let entry = store
+            .start(
+                "echo first; sleep 1; echo second",
+                state.path(),
+                &[],
+                Priority::Normal,
+            )
+            .unwrap();
+        let again = DetachedStore::new(state.path().to_owned());
+        assert_eq!(again.find(entry.pid), Some(entry.clone()));
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let chunk = read_log(&entry.log, 0, 1024).unwrap();
+        assert_eq!(chunk.text, "first\nsecond\n");
+        let rest = read_log(&entry.log, chunk.next, 1024).unwrap();
+        assert_eq!(rest.text, "");
+    }
+}

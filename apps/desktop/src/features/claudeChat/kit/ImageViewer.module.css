@@ -1,0 +1,200 @@
+/* A photo reads best on a dark surface, whichever theme the rest of the app is in. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 100);
+  background: rgba(14, 14, 14, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color-scheme: dark;
+}
+
+.overlay[data-entering] {
+  animation: var(--motion-fade-in);
+}
+
+.overlay[data-exiting] {
+  animation: fadeOut var(--duration-short) var(--ease-in);
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+.modal,
+.dialog,
+.frame {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.stage[data-can-pan] {
+  cursor: grab;
+}
+
+.stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  max-width: none;
+  transform-origin: center;
+  opacity: 0;
+  will-change: transform;
+}
+
+.image[data-ready] {
+  opacity: 1;
+  animation: var(--motion-fade-in);
+}
+
+.image[data-eased] {
+  transition: transform var(--duration-panel) var(--ease);
+}
+
+.toolbar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-field);
+  background: rgba(44, 44, 44, 0.82);
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.32);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+.tool,
+.percent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-item);
+  outline: none;
+  background: transparent;
+  color: #e6e6e6;
+  font: inherit;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.tool {
+  width: 30px;
+}
+
+.percent {
+  min-width: 48px;
+  color: #bdbdbd;
+  font-family: var(--cc-font);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool[data-hovered],
+.percent[data-hovered] {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.tool[data-pressed],
+.percent[data-pressed] {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.tool[data-disabled] {
+  color: #6e6e6e;
+  background: transparent;
+}
+
+.tool[data-focus-visible],
+.percent[data-focus-visible],
+.side[data-focus-visible] {
+  box-shadow: 0 0 0 2px #6fb1f5;
+}
+
+.divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* In the toolbar: the window's own buttons sit in the opposite corner on macOS. */
+.count {
+  padding: 0 6px 0 8px;
+  color: #bdbdbd;
+  font-family: var(--cc-font);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.side {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-top: -19px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  outline: none;
+  background: rgba(44, 44, 44, 0.72);
+  color: #e6e6e6;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.side[data-side="left"] {
+  left: 16px;
+}
+
+.side[data-side="right"] {
+  right: 16px;
+}
+
+.side[data-hovered] {
+  background: rgba(70, 70, 70, 0.9);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering],
+  .overlay[data-exiting],
+  .image[data-ready] {
+    animation: none;
+  }
+
+  .image[data-eased] {
+    transition: none;
+  }
+}

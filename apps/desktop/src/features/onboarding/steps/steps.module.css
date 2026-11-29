@@ -1,0 +1,278 @@
+/* ── Welcome ── */
+
+.mark {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 4px 18px 0;
+}
+
+/* Three account tiles fanned out like cards: several accounts, side by side. */
+.tile {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-field);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 60%), var(--hue);
+  box-shadow:
+    0 0 0 2px var(--color-surface-raised),
+    0 4px 10px color-mix(in srgb, var(--hue) 30%, transparent);
+  transform: translateX(calc((var(--tile-index) - 1) * 18px))
+    rotate(calc((var(--tile-index) - 1) * 12deg));
+  transform-origin: 50% 90%;
+  animation: fan-out calc(560ms * var(--motion-scale)) var(--ease) calc(80ms * var(--motion-scale))
+    both;
+}
+
+.tile:nth-child(2) {
+  z-index: 1;
+}
+
+@keyframes fan-out {
+  from {
+    transform: none;
+  }
+}
+
+.points {
+  display: grid;
+  justify-self: center;
+  gap: 12px;
+}
+
+.point {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.pointIcon {
+  display: flex;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-item);
+  color: var(--color-text-secondary);
+  background: var(--group-fill);
+}
+
+.pointIcon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.code {
+  padding: 1px 6px;
+  border-radius: var(--radius-chip);
+  font: var(--weight-medium) 12.5px / 1 var(--font-mono);
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+/* ── Status wells and lists inside a step ── */
+
+.well {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-radius: var(--radius-tile);
+  background: var(--group-fill);
+}
+
+.progress {
+  flex: 1;
+}
+
+.ok {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-ok);
+}
+
+.ok svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.wellTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+}
+
+.wellMeta,
+.rowMeta {
+  flex: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-small);
+}
+
+.sectionLabel {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.rows {
+  display: grid;
+  border-radius: var(--radius-tile);
+  background: var(--group-fill);
+}
+
+.sectionHead + .rows {
+  margin-top: -8px;
+}
+
+.row,
+.commandRow {
+  position: relative;
+  min-height: 38px;
+  padding: 9px 14px;
+}
+
+.row + .row::before,
+.commandRow + .commandRow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 14px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rowTitle {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowMeta {
+  font-family: var(--font-mono);
+}
+
+.rowEnd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Terminal commands ── */
+
+/* The commands' rows while they are checked: as many and as tall as they will be. */
+.placeholder {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.placeholder[data-size="chip"] {
+  width: 56px;
+  height: 18px;
+  border-radius: var(--radius-chip);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder {
+    animation: none;
+  }
+}
+
+.commandRow {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+
+.commandName {
+  justify-self: start;
+}
+
+.commandText {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.conflict {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-warn);
+  overflow-wrap: anywhere;
+}
+
+.conflict svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+}
+
+/* ── Done ── */
+
+@keyframes done-pop {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.35 * var(--motion-scale)));
+  }
+}
+
+.commandLine {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  padding: 6px 6px 6px 18px;
+  border-radius: var(--radius-tile);
+  background: var(--group-fill);
+}
+
+.commandLine code {
+  font: var(--weight-medium) 17px / 1 var(--font-mono);
+  letter-spacing: 0.01em;
+}

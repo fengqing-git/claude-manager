@@ -1,0 +1,111 @@
+.results {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.results > :not(button) {
+  justify-self: stretch;
+}
+
+.results > button {
+  margin-left: 4px;
+}
+
+.summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.count {
+  flex: none;
+}
+
+.folder {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  font-family: var(--cc-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--cc-text);
+}
+
+.file:not(:first-child) {
+  margin-top: 4px;
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileFolder {
+  color: var(--cc-text-faint);
+}
+
+.fileCount {
+  flex: none;
+  margin-left: auto;
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(4ch, max-content) minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.number {
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-secondary);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.line[data-context] .text {
+  color: var(--cc-text-faint);
+}
+
+.note {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,37 @@
+$root='__ROOT__'
+$archive=Join-Path $root 'python-3.13.17-embed-amd64.zip'
+$python=Join-Path $root 'runtime\python'
+if((([IO.DriveInfo]::new('D:')).AvailableFreeSpace) -le 37GB) { throw 'Disk reserve reached' }
+& curl.exe --fail --location --proto '=https' --tlsv1.2 --max-time 180 --output $archive '__PYTHON_URL__'
+if($LASTEXITCODE -ne 0) { throw "Python download failed: $LASTEXITCODE" }
+if((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -ne '__PYTHON_SHA256__') { throw 'Python archive hash mismatch' }
+$null=[IO.Directory]::CreateDirectory($python)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip=[IO.Compression.ZipFile]::OpenRead($archive)
+$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$total=[long]0
+try {
+ foreach($entry in $zip.Entries) {
+  $name=$entry.FullName
+  $parts=$name.Replace('\','/').Split('/')
+  if([IO.Path]::IsPathRooted($name) -or $name.Contains(':') -or $parts -contains '..' -or $parts -contains '.' -or !$seen.Add($name)) { throw 'Unsafe Python archive member' }
+  $mode=($entry.ExternalAttributes -shr 16) -band 61440
+  if($mode -eq 40960 -or ($entry.ExternalAttributes -band 1024) -ne 0) { throw 'Python archive link refused' }
+  $total += $entry.Length
+  if($total -gt 200MB -or $entry.Length -gt 64MB) { throw 'Python archive size exceeded' }
+  $path=[IO.Path]::GetFullPath([IO.Path]::Combine($python,$name))
+  if(!$path.StartsWith($python+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Python archive escaped root' }
+  if(!$entry.Name) { $null=[IO.Directory]::CreateDirectory($path); continue }
+  $null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+  $input=$entry.Open()
+  $output=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+  try { $input.CopyTo($output) } finally { $output.Dispose(); $input.Dispose() }
+ }
+} finally { $zip.Dispose() }
+$signature=Get-AuthenticodeSignature -LiteralPath (Join-Path $python 'python.exe')
+if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*Python Software Foundation*') { throw 'Python Authenticode validation failed' }
+$paths=Join-Path $python 'python313._pth'
+[IO.File]::AppendAllText($paths,"`r`n..\..`r`n..\..\repository\scripts\browser`r`n..\..\repository\scripts\browser\windows-build`r`n",[Text.UTF8Encoding]::new($false))
+$version=& (Join-Path $python 'python.exe') -c 'import sys,json; print(json.dumps(dict(version=sys.version.split()[0],platform=sys.platform,bits=64 if sys.maxsize>2**32 else 32)))'
+if($LASTEXITCODE -ne 0) { throw 'Portable Python execution failed' }
+[PSCustomObject]@{ python=($version|ConvertFrom-Json); archive_sha256='__PYTHON_SHA256__'; authenticode='Valid'; package_origin='python.org'; installed_system_wide=$false } | ConvertTo-Json -Depth 3 -Compress

@@ -1,0 +1,90 @@
+/*
+ * The figures over the bar, as in ProgressBar. Every part has a fixed height, so the steps
+ * never move while the numbers change.
+ */
+.download {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+/* Amount from the start, speed from the end: neither pushes the other as digits change. */
+.figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  column-gap: 12px;
+  height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amount,
+.status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status {
+  grid-column: 2;
+  text-align: end;
+  transition: color var(--duration-expand) var(--ease);
+}
+
+.download[data-stalled] .status {
+  color: var(--color-warn);
+}
+
+.track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-control-pressed);
+}
+
+/* Each reading glides in over the second before the next, so the bar flows instead of stepping. */
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition:
+    width calc(1s * var(--motion-scale)) linear,
+    background-color var(--duration-expand) var(--ease);
+}
+
+.download[data-stalled] .fill {
+  background: var(--color-warn-dot);
+}
+
+.fill[data-indeterminate] {
+  width: 30%;
+  animation: sweep 1.4s var(--ease) infinite;
+  animation-play-state: var(--endless-play);
+}
+
+/* Nothing is coming in: no sweep pretending otherwise. */
+.download[data-stalled] .fill[data-indeterminate],
+.download[data-resting] .fill[data-indeterminate] {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill[data-indeterminate] {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}

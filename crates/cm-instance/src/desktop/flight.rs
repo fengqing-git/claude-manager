@@ -1,0 +1,235 @@
+//! One installation at a time per account. Each caller's run waits for its turn in its own
+//! task, so a caller that gives up never cuts apt short, and whoever waits sees the progress
+//! of the run ahead of it. A run that finds everything in place returns at once.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use tokio::sync::watch;
+
+use super::install::{self, Job};
+use super::{DesktopAssets, DesktopError, DesktopProgress, script, status};
+use crate::error::{InstanceError, Result, chain};
+use crate::runtime::Inner;
+use crate::state::{InstanceState, Provisioning};
+
+pub(crate) struct Flights {
+    turn: Arc<tokio::sync::Mutex<()>>,
+    /// The current run's download, `None` between runs.
+    pub(super) progress: Arc<watch::Sender<Option<DesktopProgress>>>,
+}
+
+impl Default for Flights {
+    fn default() -> Self {
+        Self {
+            turn: Arc::default(),
+            progress: Arc::new(watch::Sender::new(None)),
+        }
+    }
+}
+
+impl Flights {
+    /// Runs `work` once every earlier run is over, passing on the progress of any run until
+    /// this one ends.
+    async fn run<F>(
+        &self,
+        work: F,
+        progress: &mut (dyn FnMut(DesktopProgress) + Send),
+    ) -> Result<()>
+    where
+        F: Future<Output = Result<()>> + Send + 'static,
+    {
+        let turn = Arc::clone(&self.turn);
+        let published = Arc::clone(&self.progress);
+        let mut watching = self.progress.subscribe();
+        let task = tokio::spawn(async move {
+            let _turn = turn.lock_owned().await;
+            let result = work.await;
+            published.send_replace(None);
+            result
+        });
+        tokio::pin!(task);
+        if let Some(now) = *watching.borrow_and_update() {
+            progress(now);
+        }
+        loop {
+            tokio::select! {
+                joined = &mut task => {
+                    return joined.map_err(InstanceError::join("installing Claude Desktop"))?;
+                }
+                Ok(()) = watching.changed() => {
+                    if let Some(now) = *watching.borrow_and_update() {
+                        progress(now);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub(super) async fn join(
+    inner: &Arc<Inner>,
+    assets: &DesktopAssets,
+    progress: &mut (dyn FnMut(DesktopProgress) + Send),
+) -> Result<()> {
+    let work = {
+        let inner = Arc::clone(inner);
+        let assets = assets.clone();
+        async move {
+            // Linux stays up while apt works, sessions or not.
+            let _hold = inner.activity.hold();
+            tokio::select! {
+                () = inner.shutdown.cancelled() => Err(InstanceError::ShutDown),
+                result = prepare(&inner, &assets) => result,
+            }
+        }
+    };
+    inner.desktop.run(work, progress).await
+}
+
+/// Installs what is missing, or once a day asks for a newer Claude Desktop; an update that
+/// fails leaves the installed one in place.
+async fn prepare(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<()> {
+    let payload = assets.load_blocking().await?;
+    let found = status::read(inner).await?;
+    if !found.is_supported() {
+        return Err(DesktopError::Unsupported(found.architecture).into());
+    }
+    if !found.is_current(&payload.hashes) {
+        let needs_apt = !found.has_packages();
+        if needs_apt {
+            // Shown as installing from now on, also while first-time setup finishes.
+            inner.desktop.progress.send_replace(Some(DesktopProgress {
+                received: 0,
+                total: None,
+            }));
+            wait_for_provisioning(inner).await?;
+        }
+        let script = script::install("", &payload.hashes);
+        let job = Job::Install {
+            announce: needs_apt,
+        };
+        install::run(inner, &script, payload.display, job).await?;
+        tracing::info!(instance = %inner.spec.id, "Claude Desktop is installed");
+        return Ok(());
+    }
+    if found.is_update_due() {
+        wait_for_provisioning(inner).await?;
+        let script = script::update("", &payload.hashes);
+        match install::run(inner, &script, Bytes::new(), Job::Update).await {
+            Ok(()) => {
+                tracing::info!(instance = %inner.spec.id, "looked for a newer Claude Desktop")
+            }
+            Err(error) => inner.warn(format!("cannot update Claude Desktop: {}", chain(&error))),
+        }
+    }
+    Ok(())
+}
+
+/// apt must not race the first-time setup's own apt: `apt-get update` does not wait for the
+/// lists lock.
+async fn wait_for_provisioning(inner: &Inner) -> Result<()> {
+    let mut state = inner.state.subscribe();
+    loop {
+        let is_busy = match &*state.borrow_and_update() {
+            InstanceState::Ready {
+                provisioning: Provisioning::Pending | Provisioning::Running(_),
+            } => true,
+            InstanceState::Ready { .. } => false,
+            _ => return Err(InstanceError::NotRunning),
+        };
+        if !is_busy {
+            return Ok(());
+        }
+        tokio::select! {
+            () = inner.shutdown.cancelled() => return Err(InstanceError::ShutDown),
+            changed = state.changed() => changed.map_err(|_| InstanceError::ShutDown)?,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    /// An installation that takes a while and publishes how far it is.
+    fn installing(
+        flights: &Flights,
+        installed: &Arc<AtomicBool>,
+        runs: &Arc<AtomicU32>,
+    ) -> impl Future<Output = Result<()>> + Send + 'static {
+        let (installed, runs) = (Arc::clone(installed), Arc::clone(runs));
+        let progress = Arc::clone(&flights.progress);
+        async move {
+            if installed.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            runs.fetch_add(1, Ordering::SeqCst);
+            for received in [1_000, 2_000] {
+                progress.send_replace(Some(DesktopProgress {
+                    received,
+                    total: Some(2_000),
+                }));
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            installed.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_windows_at_once_run_one_installation_and_both_see_it() {
+        let flights = Arc::new(Flights::default());
+        let (installed, runs) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU32::new(0)),
+        );
+        let first_work = installing(&flights, &installed, &runs);
+        let second_work = installing(&flights, &installed, &runs);
+        let (mut first_seen, mut second_seen) = (Vec::new(), Vec::new());
+        let mut first_sink = |progress: DesktopProgress| first_seen.push(progress.received);
+        let first = flights.run(first_work, &mut first_sink);
+        let second = async {
+            // Asks while the first is under way.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let mut sink = |progress: DesktopProgress| second_seen.push(progress.received);
+            flights.run(second_work, &mut sink).await
+        };
+        let (first, second) = tokio::join!(first, second);
+        first.unwrap();
+        second.unwrap();
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(first_seen, [1_000, 2_000]);
+        assert_eq!(
+            second_seen,
+            [1_000, 2_000],
+            "the second caller saw the first run"
+        );
+        assert_eq!(*flights.progress.borrow(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_caller_that_gives_up_leaves_the_run_going() {
+        let flights = Arc::new(Flights::default());
+        let (installed, runs) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU32::new(0)),
+        );
+        let work = installing(&flights, &installed, &runs);
+        let gave_up =
+            tokio::time::timeout(Duration::from_millis(500), flights.run(work, &mut |_| {})).await;
+        assert!(gave_up.is_err());
+        let again = installing(&flights, &installed, &runs);
+        flights.run(again, &mut |_| {}).await.unwrap();
+        assert!(installed.load(Ordering::SeqCst));
+        assert_eq!(
+            runs.load(Ordering::SeqCst),
+            1,
+            "the second run waited and found it done"
+        );
+    }
+}

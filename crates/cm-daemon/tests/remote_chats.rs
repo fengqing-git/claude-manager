@@ -1,0 +1,62 @@
+//! A paired phone on the daemon's own conversations, the whole way (docs/daemon-chat/remote.md):
+//! a phone made of `cm_remote`'s phone side, through the relay socket of a local front of the
+//! fake account server, the remote methods, the chat service and the daemon's runners, with a
+//! bridge and a Claude Code the test plays (`src/fake_chats/`). Notifications reach the
+//! front, which keeps them; the computer's keyboard and mouse are the simulated runtime's.
+//! Nothing leaves this computer; secrets stay in memory.
+#![cfg(all(feature = "fake", unix))]
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+#[path = "remote_chats/accounts.rs"]
+mod accounts;
+#[path = "remote_chats/answers.rs"]
+mod answers;
+#[path = "remote_chats/computer.rs"]
+mod computer;
+#[path = "remote_chats/flow.rs"]
+mod flow;
+#[allow(dead_code)]
+#[path = "remote/front.rs"]
+mod front;
+#[path = "remote_chats/joined.rs"]
+mod joined;
+#[path = "remote_chats/kept.rs"]
+mod kept;
+#[path = "remote_chats/links.rs"]
+mod links;
+#[path = "remote_chats/load.rs"]
+mod load;
+#[path = "remote_chats/overview.rs"]
+mod overview;
+#[path = "remote_chats/past.rs"]
+mod past;
+#[allow(dead_code)]
+#[path = "remote/phone.rs"]
+mod phone;
+#[path = "remote_chats/real_linux.rs"]
+mod real_linux;
+#[path = "remote_chats/real_plugin.rs"]
+mod real_plugin;
+#[path = "remote_chats/real_timeout.rs"]
+mod real_timeout;
+#[path = "remote_chats/rebuilt.rs"]
+mod rebuilt;
+#[allow(dead_code)]
+#[path = "chat_runner/recovery_support.rs"]
+mod recovery_support;
+#[path = "remote_chats/resumed.rs"]
+mod resumed;
+#[allow(dead_code)]
+#[path = "chat_runner/served.rs"]
+mod served;
+#[path = "remote_chats/setup.rs"]
+mod setup;
+#[path = "remote_chats/shown.rs"]
+mod shown;
+#[allow(dead_code)]
+#[path = "chat_runner/support.rs"]
+mod support;
+#[path = "remote_chats/together.rs"]
+mod together;

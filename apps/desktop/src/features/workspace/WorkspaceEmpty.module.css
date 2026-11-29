@@ -1,0 +1,38 @@
+/* One quiet line: where the tab opens, and that a stopped account starts with it. */
+.line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 0;
+  max-width: 100%;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.folder svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line > * + .note::before {
+  content: "·";
+  padding: 0 6px;
+}

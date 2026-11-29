@@ -1,0 +1,349 @@
+{
+  "cases": [
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {},
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": true
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "worktree": {
+          "name": "feature-x",
+          "base": "fresh",
+          "setsBase": false,
+          "isExisting": false
+        },
+        "effort": "high"
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--effort",
+        "high",
+        "--resume",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "resume",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "mode": "plan",
+        "model": "opus",
+        "effort": "xhigh"
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--model",
+        "opus",
+        "--effort",
+        "xhigh",
+        "--permission-mode",
+        "plan",
+        "--resume",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "fork",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "mode": "bypass"
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"skipDangerousModePermissionPrompt\":true,\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--dangerously-skip-permissions",
+        "--resume",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--fork-session"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "worktree": {
+          "name": "feature-x",
+          "base": "head",
+          "setsBase": true,
+          "isExisting": false
+        },
+        "mode": "bypass"
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"skipDangerousModePermissionPrompt\":true,\"worktree\":{\"baseRef\":\"head\"},\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--dangerously-skip-permissions",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree",
+        "feature-x"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "worktree": {
+          "name": "../x",
+          "base": "fresh",
+          "setsBase": false,
+          "isExisting": false
+        }
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "worktree": {
+          "name": null,
+          "base": "fresh",
+          "setsBase": true,
+          "isExisting": false
+        }
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"worktree\":{\"baseRef\":\"fresh\"},\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": null,
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "mode": "acceptEdits",
+        "model": "a b",
+        "effort": "turbo"
+      },
+      "args": [
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--permission-mode",
+        "acceptEdits",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "resume",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "mode": "auto",
+        "worktree": {
+          "name": "kept",
+          "base": "fresh",
+          "setsBase": false,
+          "isExisting": true
+        }
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--permission-mode",
+        "auto",
+        "--resume",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree",
+        "kept"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/tmp/a\"b\\c/é\u0001.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "mode": "default",
+        "model": "claude-opus-4-8[1m]",
+        "effort": "max"
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/tmp/a\\\"b\\\\c/é\\u0001.json\"}}",
+        "--model",
+        "claude-opus-4-8[1m]",
+        "--effort",
+        "max",
+        "--permission-mode",
+        "default",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "worktree": {
+          "name": "x.lock",
+          "base": "fresh",
+          "setsBase": false,
+          "isExisting": false
+        }
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree"
+      ]
+    },
+    {
+      "ready": {
+        "pluginDir": "/home/u/.cm/plugin",
+        "rendezvous": "/home/u/.cm/s-1.json",
+        "claimed": false
+      },
+      "start": {
+        "kind": "new",
+        "session": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+      },
+      "choice": {
+        "model": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "effort": "low",
+        "worktree": {
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "base": "fresh",
+          "setsBase": false,
+          "isExisting": false
+        }
+      },
+      "args": [
+        "--plugin-dir",
+        "/home/u/.cm/plugin",
+        "--settings",
+        "{\"env\":{\"CM_RENDEZVOUS\":\"/home/u/.cm/s-1.json\"}}",
+        "--effort",
+        "low",
+        "--session-id",
+        "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+        "--worktree"
+      ]
+    }
+  ],
+  "init": {
+    "token": "abababababababababababababababababababababababababababababababab",
+    "session": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "claim": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
+    "claimedSha256": "dceba78077d0c352e98a4bf40fd95da0ced3d0327f014afc8704476e3d07e86a",
+    "unclaimedSha256": "e3f4cb6cc489939d61d5ee3a9a85fa1ba35aa36a540ec9d1bacc7d4b71f8f94e"
+  },
+  "programSha256": "92953b038e7daffac335f739029b09a15bdc8be50c41f0ccc0bd62b87518602d"
+}

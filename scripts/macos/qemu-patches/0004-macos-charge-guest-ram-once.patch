@@ -1,0 +1,144 @@
+physmem: charge guest RAM QEMU touched only once on macOS
+
+HVF maps guest RAM by itself, and macOS charges a page once per mapping.
+Every page QEMU reads or writes through its own mapping, virtio DMA above
+all (the guest's disk reads land there), therefore counted twice towards
+QEMU's footprint, Activity Monitor's "Memory", for as long as the guest
+kept it, which for page cache is as long as the VM runs. On a 4 GiB guest
+with 0.65 GB in use and 0.66 GB of page cache, Activity Monitor showed
+2.9 GB while QEMU had 1.94 GB of dirty memory. The discard patch only drops
+QEMU's entries for ranges the guest gives back.
+
+A main-loop timer now maps each shared, writable RAM block afresh over
+itself every 10 s, 64 MiB at a time: the new mapping of the same memory
+starts without page table entries, and QEMU faults a page in again on its
+next touch, so a page counts twice only for the seconds after QEMU used it.
+mach_vm_remap() of the range onto itself swaps the map entries under one
+hold of the map lock, so a block I/O worker touching the range meanwhile
+waits for the new mapping. mmap(MAP_FIXED) of the descriptor cannot do
+that: for POSIX shared memory macOS first reserves the range with no
+access and maps the object over it only after dropping the lock, and a
+thread touching the range in between dies of SIGBUS. The shared object,
+its contents and the mappings of HVF and the vhost-user back-end stay as
+they are; a failed remap aborts, since QEMU could not use that memory any
+more.
+
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -65,6 +65,12 @@
+ #include <linux/falloc.h>
+ #endif
+ 
++#ifdef CONFIG_DARWIN
++#include <mach/mach.h>
++#include <mach/mach_error.h>
++#include <mach/mach_vm.h>
++#endif
++
+ #include "qemu/rcu_queue.h"
+ #include "qemu/main-loop.h"
+ #include "system/replay.h"
+@@ -2146,6 +2152,10 @@ static void dirty_memory_extend(ram_addr_t new_ram_size)
+     ram_list.num_dirty_blocks = new_num_blocks;
+ }
+ 
++#ifdef CONFIG_DARWIN
++static void darwin_unmap_start(RAMBlock *rb);
++#endif
++
+ static void ram_block_add(RAMBlock *new_block, Error **errp)
+ {
+     const bool noreserve = qemu_ram_is_noreserve(new_block);
+@@ -2284,6 +2294,9 @@ static void ram_block_add(RAMBlock *new_block, Error **errp)
+         }
+         ram_block_notify_add(new_block->host, new_block->used_length,
+                              new_block->max_length);
++#ifdef CONFIG_DARWIN
++        darwin_unmap_start(new_block);
++#endif
+     }
+     return;
+ 
+@@ -4227,6 +4240,82 @@ static int darwin_discard(RAMBlock *rb, uint64_t offset, size_t length)
+     }
+     return 0;
+ }
++
++/*
++ * HVF maps guest RAM by itself and macOS charges a page once per mapping, so
++ * every page QEMU reads or writes through its own mapping (virtio DMA: the
++ * guest's disk reads and writes above all) counts twice towards QEMU's
++ * footprint for as long as the guest keeps it, typically as page cache.
++ * A timer maps each shared block afresh over itself every DARWIN_UNMAP_MS,
++ * a slice at a time: the new mapping of the same memory starts without page
++ * table entries, and QEMU's next touch faults a page in again. The block is
++ * remapped onto itself with mach_vm_remap(), which swaps the map entries
++ * under one hold of the map lock, so a thread touching the range meanwhile
++ * (a block I/O worker) waits for the new mapping. mmap(MAP_FIXED) cannot be
++ * used: for POSIX shared memory it first reserves the range with no access
++ * and maps the object over it only after dropping the lock, and a thread
++ * touching the range in between faults. The shared object and the mappings
++ * of HVF and the vhost-user back-end are left as they are.
++ */
++#define DARWIN_UNMAP_MS 10000
++#define DARWIN_UNMAP_SLICE ((ram_addr_t)64 << 20)
++
++static QEMUTimer *darwin_unmap_timer;
++
++static bool darwin_unmappable(RAMBlock *rb)
++{
++    return rb->host && rb->fd >= 0 && qemu_ram_is_shared(rb) &&
++           !(rb->flags & RAM_READONLY);
++}
++
++static void darwin_unmap_schedule(void)
++{
++    timer_mod(darwin_unmap_timer, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) +
++              DARWIN_UNMAP_MS);
++}
++
++static void darwin_unmap_scan(void *opaque)
++{
++    RAMBlock *rb;
++
++    RCU_READ_LOCK_GUARD();
++    RAMBLOCK_FOREACH(rb) {
++        if (!darwin_unmappable(rb)) {
++            continue;
++        }
++        for (ram_addr_t offset = 0; offset < rb->max_length;
++             offset += DARWIN_UNMAP_SLICE) {
++            size_t length = MIN(DARWIN_UNMAP_SLICE, rb->max_length - offset);
++            mach_vm_address_t at = (mach_vm_address_t)(rb->host + offset);
++            mach_vm_address_t target = at;
++            vm_prot_t cur = VM_PROT_NONE, max = VM_PROT_NONE;
++            const vm_prot_t rw = VM_PROT_READ | VM_PROT_WRITE;
++            kern_return_t kr;
++
++            kr = mach_vm_remap(mach_task_self(), &target, length, 0,
++                               VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
++                               mach_task_self(), at, FALSE, &cur, &max,
++                               VM_INHERIT_SHARE);
++            if (kr != KERN_SUCCESS || target != at || (cur & rw) != rw) {
++                error_report("%s: cannot map %s:" RAM_ADDR_FMT " +%zx again: %s",
++                             __func__, rb->idstr, offset, length,
++                             mach_error_string(kr));
++                abort();
++            }
++        }
++    }
++    darwin_unmap_schedule();
++}
++
++static void darwin_unmap_start(RAMBlock *rb)
++{
++    if (!darwin_unmappable(rb) || darwin_unmap_timer) {
++        return;
++    }
++    darwin_unmap_timer = timer_new_ms(QEMU_CLOCK_REALTIME, darwin_unmap_scan,
++                                      NULL);
++    darwin_unmap_schedule();
++}
+ #endif
+ 
+ /*

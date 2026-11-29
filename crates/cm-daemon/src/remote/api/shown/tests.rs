@@ -1,0 +1,176 @@
+use cm_chat_proto::{
+    ChatCommandResult, ChatEvent, ChatEventBody, ChatImage, ChatItemsPage, ChatOpened,
+    ChatSnapshot, ImageType,
+};
+
+use super::*;
+use crate::remote::testing::leaky::{self, has_what_a_phone_sees, leaks};
+
+fn json(value: &impl serde::Serialize) -> String {
+    serde_json::to_string(value).unwrap()
+}
+
+#[test]
+fn each_item_keeps_only_what_a_phone_may_see() {
+    for given in leaky::items() {
+        let id = given.id.clone();
+        let shown = item(given);
+        assert_eq!(leaks(&json(&shown)), Vec::<String>::new(), "{id}");
+    }
+    let page = page(ChatItemsPage {
+        items: leaky::items(),
+        earlier: Some("o3".to_owned()),
+    });
+    assert!(has_what_a_phone_sees(&json(&page)));
+    assert_eq!(page.earlier.as_deref(), Some("o3"));
+}
+
+#[test]
+fn a_permission_card_goes_whole_and_a_sub_session_card_without_its_prompt() {
+    let shown = item(
+        leaky::items()
+            .into_iter()
+            .find(|item| item.id == "request-1")
+            .unwrap(),
+    );
+    let ItemBody::Card(card) = shown.body else {
+        panic!("a card")
+    };
+    assert_eq!(*card, leaky::permission_card());
+    let sub = item(
+        leaky::items()
+            .into_iter()
+            .find(|item| item.id == "request-2")
+            .unwrap(),
+    );
+    assert_eq!(sub.fallback, None);
+    assert!(matches!(
+        sub.body,
+        ItemBody::Card(card) if matches!(&card.ask, CardAsk::SubSession { title, prompt }
+            if title == "Review" && prompt.is_empty())
+    ));
+}
+
+#[test]
+fn the_persons_words_and_images_stay_without_the_ref() {
+    let image = ChatImage {
+        id: "img-1".to_owned(),
+        media_type: ImageType::Png,
+        bytes: 3,
+        thumbnail: Some("AAAA".to_owned()),
+    };
+    let shown = item(ChatItem {
+        id: "u1".to_owned(),
+        order: 1,
+        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+        fallback: Some("look".to_owned()),
+        body: ItemBody::User {
+            text: "look".to_owned(),
+            text_total: Some(90_000),
+            images: vec![image.clone()],
+            from_queue: true,
+            reference: Some("ref".to_owned()),
+        },
+    });
+    assert_eq!(shown.fallback.as_deref(), Some("look"));
+    assert_eq!(
+        shown.body,
+        ItemBody::User {
+            text: "look".to_owned(),
+            text_total: Some(90_000),
+            images: vec![image],
+            from_queue: true,
+            reference: None,
+        }
+    );
+}
+
+#[test]
+fn a_streamed_piece_is_kept_only_for_claudes_words_it_was_shown_streaming() {
+    let mut streaming = Streaming::default();
+    let shown: Vec<ChatEvent> = leaky::events()
+        .into_iter()
+        .map(|event| streaming.event(event))
+        .collect();
+    assert_eq!(leaks(&json(&shown)), Vec::<String>::new());
+    let pieces: Vec<&str> = shown
+        .iter()
+        .filter_map(|event| match &event.body {
+            ChatEventBody::TextAppended { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pieces, ["", "", " And the tests pass."]);
+    // A snapshot starts it over: what was streaming before is only what it shows now.
+    let reopened = streaming.opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
+        chat: crate::remote::testing::chats::chat(),
+        epoch: "e2".to_owned(),
+        next: 1,
+        title: String::new(),
+        cwd: String::new(),
+        status: crate::remote::testing::chats::live(cm_chat_proto::PermissionModeId::Default)
+            .status,
+        controls: cm_chat_proto::ChatControls::default(),
+        queue: Vec::new(),
+        items: Vec::new(),
+        earlier: None,
+    })));
+    assert!(matches!(reopened, ChatOpened::Snapshot(_)));
+    let later = streaming.event(ChatEvent {
+        seq: 2,
+        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+        body: ChatEventBody::TextAppended {
+            id: "a1".to_owned(),
+            text: "more".to_owned(),
+        },
+    });
+    assert!(matches!(later.body, ChatEventBody::TextAppended { text, .. } if text.is_empty()));
+}
+
+#[test]
+fn an_answer_holds_no_more_than_the_card_it_names() {
+    let tool = leaky::items()
+        .into_iter()
+        .find(|item| item.id == "bash")
+        .unwrap();
+    let answered = command_result(ChatCommandResult::AlreadyAnswered { item: tool });
+    assert_eq!(leaks(&json(&answered)), Vec::<String>::new());
+    let withdrawn = ChatCommandResult::Withdrawn {
+        text: "the whole message".to_owned(),
+        images: Vec::new(),
+    };
+    assert_eq!(command_result(withdrawn.clone()), withdrawn);
+}
+
+#[test]
+fn whole_texts_and_images_are_only_the_persons_claudes_and_what_a_card_asks() {
+    let held = |id: &str| leaky::items().into_iter().find(|item| item.id == id);
+    for id in ["u1", "a1", "request-1"] {
+        assert!(may_read_text(held(id).as_ref(), id), "{id}");
+    }
+    for id in [
+        "t1",
+        "bash",
+        "edit",
+        "read",
+        "fetch",
+        "search",
+        "c1",
+        "task-result-1",
+        "request-2",
+    ] {
+        assert!(!may_read_text(held(id).as_ref(), id), "{id}");
+    }
+    for id in ["u-1", "u@40", "a-1-0", "a@40-1"] {
+        assert!(may_read_text(None, id), "{id}");
+    }
+    for id in ["c-toolu_1", "t-1-0", "r-toolu_1", "s-1", "user-3", ""] {
+        assert!(!may_read_text(None, id), "{id}");
+    }
+    for id in ["img-1", "i-1-0", "i@40-0"] {
+        assert!(may_read_image(id), "{id}");
+    }
+    for id in ["read", "toolu_1", "c-1", ""] {
+        assert!(!may_read_image(id), "{id}");
+    }
+}

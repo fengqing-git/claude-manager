@@ -1,0 +1,121 @@
+/*
+ * Quiet bars where a conversation's rows will stand, at the column and indents the rows use. They
+ * fade in after a beat, so a quick read never flashes them; a conversation, which comes while its
+ * goal is still settling in, waits a little longer.
+ */
+.panel,
+.transcript {
+  animation: var(--motion-fade-in);
+  animation-delay: 120ms;
+}
+
+.transcript {
+  animation-delay: 220ms;
+}
+
+.transcript {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The conversation's own side margins, where it stands alone. */
+.inset {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 28px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 0;
+}
+
+.bubble,
+.tile,
+.name,
+.lines > span,
+.title,
+.chip,
+.composer {
+  display: block;
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.bubble {
+  align-self: flex-end;
+  width: 46%;
+  height: 42px;
+  border-radius: 18px 18px 5px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.name {
+  width: 56px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: -6px 0 0 44px;
+}
+
+.lines > span {
+  height: 10px;
+  border-radius: 5px;
+  opacity: 0.8;
+}
+
+.title {
+  width: 168px;
+  height: 14px;
+  border-radius: 7px;
+}
+
+.chip {
+  width: 52px;
+  height: 22px;
+  border-radius: 99px;
+}
+
+.composer {
+  height: 96px;
+  border-radius: 16px;
+  animation-name: none;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .transcript,
+  .bubble,
+  .tile,
+  .name,
+  .lines > span,
+  .title,
+  .chip {
+    animation: none;
+  }
+}

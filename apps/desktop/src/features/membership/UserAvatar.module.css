@@ -1,0 +1,40 @@
+.avatar {
+  --_size: 22px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: 50%;
+  font: var(--weight-semibold) calc(var(--_size) * 0.46) / 1 var(--font-display);
+  color: #ffffff;
+  /* The color's fill (tokens.css), deep enough that the white initial reads on it. */
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 65%), var(--hue-fill);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.avatar[data-picture] {
+  background: var(--color-control);
+}
+
+/* A hairline over the picture keeps light photos from melting into light glass. */
+.avatar[data-picture]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

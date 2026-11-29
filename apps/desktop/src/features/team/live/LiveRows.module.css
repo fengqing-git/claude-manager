@@ -1,0 +1,213 @@
+/* Rows of a helper's transcript the chat has no item for, drawn in the chat's own look. */
+
+.callRow {
+  min-width: 0;
+  animation: var(--motion-row-in);
+}
+
+/* What opens under a line sits 16px in, as everything opened under a call does. */
+.panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 0 6px 16px;
+  animation: var(--motion-fade-in);
+}
+
+.section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sectionLabel {
+  margin: 0 0 0 2px;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+
+.quote {
+  max-height: 160px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--radius-item);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-font);
+  font-size: 13px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.steps {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 8px;
+  box-shadow: inset 1px 0 0 var(--cc-border-subtle);
+}
+
+.said {
+  min-width: 0;
+  padding: 2px 8px;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--cc-text-faint);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-item);
+  background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 6px;
+  color: var(--cc-icon-muted);
+}
+
+.file > svg {
+  flex: none;
+}
+
+.filePath {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+
+.fileKind {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.fileKind[data-kind="add"] {
+  background: var(--cc-diff-add-bg);
+  color: var(--cc-diff-add-fg);
+}
+
+.fileKind[data-kind="delete"] {
+  background: var(--cc-diff-del-bg);
+  color: var(--cc-diff-del-fg);
+}
+
+/* A run starting: a quiet line across, its number and model in the middle. */
+.run {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 4px 0;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run::before,
+.run::after {
+  content: "";
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: var(--cc-border-subtle);
+}
+
+.runText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runModel {
+  font-family: var(--cc-mono);
+  font-size: 11.5px;
+}
+
+/* A notice that went wrong: the chat's error look, without its terminal button. */
+/*
+ * What went wrong in a run, said quietly: the task's own note above says it once, in its tint;
+ * the log keeps the raw line for whoever reads on. Red stays for 緊急 and destructive buttons.
+ */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.alert > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-warn);
+  opacity: 0.8;
+}
+
+.alertText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.alertDetail {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}

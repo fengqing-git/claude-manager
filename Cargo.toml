@@ -1,0 +1,218 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop/src-tauri"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.53"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+[workspace.dependencies]
+# Internal crates
+cm-model = { path = "crates/cm-model" }
+cm-conversations = { path = "crates/cm-conversations" }
+cm-proto = { path = "crates/cm-proto" }
+cm-proxy-link = { path = "crates/cm-proxy-link" }
+cm-store = { path = "crates/cm-store" }
+cm-platform = { path = "crates/cm-platform" }
+cm-client = { path = "crates/cm-client" }
+cm-netstack = { path = "crates/cm-netstack" }
+cm-vm = { path = "crates/cm-vm" }
+cm-guest = { path = "crates/cm-guest" }
+cm-instance = { path = "crates/cm-instance" }
+cm-daemon = { path = "crates/cm-daemon" }
+cm-gitguard = { path = "crates/cm-gitguard" }
+cm-runtime-service = { path = "crates/cm-runtime-service" }
+cm-desktop-wire = { path = "crates/cm-desktop-wire" }
+cm-guest-bridge = { path = "crates/cm-guest-bridge" }
+cm-virtiofs = { path = "crates/cm-virtiofs" }
+cm-vmhelper = { path = "crates/cm-vmhelper", default-features = false }
+cm-hostctl = { path = "crates/cm-hostctl" }
+cm-ssh = { path = "crates/cm-ssh" }
+cm-chat-screen = { path = "crates/cm-chat-screen" }
+cm-chat-proto = { path = "crates/cm-chat-proto" }
+cm-chat = { path = "crates/cm-chat" }
+cm-remote = { path = "crates/cm-remote" }
+
+# Async runtime and I/O
+tokio = "1.53.3"
+tokio-util = "0.7.20"
+bytes = "1.12.1"
+futures = "0.3.34"
+async-trait = "0.1.92"
+parking_lot = "0.12.5"
+memchr = "2.8.3"
+
+# Serialization and errors
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+# Desktop app display (guest compositor and host windows)
+lz4_flex = "0.14.2"
+wayland-server = "0.31.14"
+wayland-protocols = "0.32.13"
+# The display program serves Claude Desktop's calls on its session bus (the file chooser portal and the file manager).
+zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+memmap2 = "0.9.12"
+calloop = "0.14.5"
+rustix = "1.1.6"
+anyhow = "1.0.104"
+
+# Observability
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing-appender = "0.2.5"
+
+# Storage and domain
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+rusqlite_migration = "2.6.0"
+uuid = { version = "1.28.0", features = ["v4", "v7", "serde"] }
+jiff = "0.2.38"
+ts-rs = "12.0.1"
+
+# Security and crypto
+secrecy = "0.10.3"
+zeroize = "1.9.1"
+getrandom = "0.4.3"
+sha2 = "0.11.1"
+age = "0.11.5"
+# Its primitives check, in tests, that the archive cipher matches an independent one.
+age-core = "0.11.0"
+aes-gcm = "0.11.1"
+# Phone remote control: the Noise handshake and the sealed push payloads (cm-remote).
+# Without `std`, which would pull in ring. The versions below are the ones snow itself uses.
+snow = { version = "0.10.0", default-features = false }
+chacha20poly1305 = { version = "0.10.1", default-features = false }
+curve25519-dalek = { version = "4.1.3", default-features = false }
+ed25519-dalek = "3.0.0"
+hmac = "0.13.0"
+base64 = "0.23.1"
+image = { version = "0.25.10", default-features = false }
+
+# Platform
+libc = "0.2.190"
+nix = "0.31.3"
+# FSEvents for the git guard; already in the lockfile through security-framework.
+core-foundation-sys = "0.8.7"
+socket2 = "0.6.5"
+security-framework = "3.7.0"
+windows-sys = "=0.61.2"
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-app-kit = "0.3.2"
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std"] }
+objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = ["std"] }
+# System notifications in the desktop shell; already in the lockfile through objc2-ui-kit.
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std"] }
+block2 = "0.6.2"
+# WebView2's COM interfaces in the desktop shell; already in the lockfile through the webview.
+windows = "0.62.2"
+sys-locale = "0.3.2"
+
+# The daemon's own copy of a chat terminal's screen (cm-chat-screen).
+vt100 = "0.18.1"
+
+# Command line
+clap = { version = "4.6.7", features = ["derive"] }
+clap_complete = "4.6.11"
+crossterm = "0.29.0"
+indicatif = "0.18.6"
+anstream = "1.0.0"
+anstyle = "1.0.14"
+unicode-width = "0.2.2"
+shlex = "2.0.1"
+
+# Networking
+smoltcp = { version = "0.14.0", default-features = false, features = ["std", "log", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-tcp-pause-synack", "socket-tcp-reno", "async"] }
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std"] }
+lru = "0.18.5"
+reqwest = { version = "0.13.5", features = ["socks", "stream"] }
+webpki-root-certs = "1.0.9"
+url = "2.5.8"
+idna = "1.1.0"
+hyper = "1.12.0"
+hyper-util = "0.1.21"
+http-body-util = "0.1.5"
+# Phone remote control's relay socket (docs/daemon-chat/remote.md). rustls with the aws-lc-rs
+# provider is what reqwest already brings; the WebSocket crate gets neither TLS nor a
+# connector, the daemon dials itself. Pinned: a socket that faces the internet.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
+russh = { version = "0.65.0", default-features = false }
+
+# VM provisioning
+fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
+liblzma = { version = "0.4.8", features = ["static"] }
+tar = "0.4.46"
+flate2 = "1.1.10"
+# Bug report bundles (cm-daemon feedback); the backend reads them with the same version.
+zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Already in the lockfile; masks secrets in logs attached to bug reports.
+regex = "1.13.1"
+
+# Desktop shell
+tauri = "2.12.3"
+tauri-runtime = "2.12.1"
+tauri-build = "2.7.2"
+tauri-plugin-dialog = "2.8.2"
+tauri-plugin-opener = "2.7.1"
+tauri-plugin-window-state = "2.5.0"
+tauri-plugin-clipboard-manager = "2.4.2"
+tauri-plugin-log = "2.10.1"
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-single-instance = "2.5.3"
+
+# Testing
+sha1 = "=0.11.0"
+tempfile = "3.27.0"
+proptest = "1.12.0"
+pretty_assertions = "1.4.1"
+insta = "1.49.0"
+assert_cmd = "2.2.2"
+portable-pty = "0.9.0"
+expectrl = "0.9.0"
+
+# russh with per-channel flow control; see vendor/russh/CM-PATCH.md.
+[patch.crates-io]
+russh = { path = "vendor/russh" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Password hashing for backups is unbearably slow unoptimized; keep dev builds usable.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

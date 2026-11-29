@@ -1,0 +1,480 @@
+//! One phone's session as the remote methods serve it. `cm_remote`'s dispatcher has read each
+//! request strictly and checked the phone's switches and rates before a method here runs;
+//! what waits on the chat service or the daemon is left as a [`Job`], and every check that
+//! needs the conversation as it stands runs in that job, just before the service is asked.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use cm_chat_proto::{
+    AddChatImage, CHAT_PROTOCOL, ChatCommandResult, ChatHello, ChatHelloReply, ChatImageAdded,
+    ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery,
+    ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery, MIN_CHAT_PROTOCOL,
+    MarkChatSeen, OpenChat,
+};
+use cm_proto::RemoteOutcome;
+use cm_remote::RequestId;
+use cm_remote::api::{
+    Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
+    AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginImage, ChatResumed,
+    Computer, ComputerInfo, ComputerPlatform, Folder, FolderList, GetAccountDetail, ListFolders,
+    Method, Missing, NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand,
+    ResumeConversation, StartAccount, StartConversation, StopAccount, UploadedImage, Visible,
+    limits, mode_needs_full_access,
+};
+use tokio::task::AbortHandle;
+
+use super::Shared;
+use super::chats::{PhoneViewer, viewer_capabilities};
+use super::command::Commander;
+use super::deferred::{audited, start};
+use super::errors::to_phone;
+use super::gate::{self, Action};
+use super::reads;
+use super::work::{Job, Work};
+use crate::remote::audit;
+use crate::remote::secrets::PhoneId;
+use crate::remote::service::{Answer, Finished, SessionContext, Wake};
+use crate::remote::store::Keep;
+
+/// The phone's switches as they stand, for work that runs after its request was read.
+pub(crate) type Allowed = Arc<Mutex<PhoneCapabilities>>;
+
+pub(crate) fn allowed_now(allowed: &Allowed) -> PhoneCapabilities {
+    allowed
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+pub(crate) struct Session {
+    pub(super) shared: Arc<Shared>,
+    pub(super) phone: PhoneId,
+    pub(super) name: String,
+    pub(super) allowed: Allowed,
+    pub(super) keep: Keep,
+    pub(super) wake: Wake,
+    pub(super) work: Work,
+    deferred: Option<Job>,
+    pub(super) feeds: HashMap<ChatRef, (String, AbortHandle)>,
+    pub(super) pushes: super::events::Pushes,
+    pub(super) computer: Option<super::events::ComputerFeed>,
+    pub(super) accounts_feed: Option<super::accounts::AccountsFeed>,
+    is_forgotten: bool,
+}
+
+/// The answer that stands in while the work goes on; nobody reads it.
+fn later() -> ApiError {
+    ApiError::Internal
+}
+
+impl Session {
+    pub(crate) fn new(shared: Arc<Shared>, context: &SessionContext, wake: Wake) -> Self {
+        Self {
+            shared,
+            phone: context.phone,
+            name: context.name.clone(),
+            allowed: Arc::new(Mutex::new(PhoneCapabilities::none())),
+            keep: context.keep.clone(),
+            work: Work::new(wake.clone()),
+            wake,
+            deferred: None,
+            feeds: HashMap::new(),
+            pushes: super::events::Pushes::new(),
+            computer: None,
+            accounts_feed: None,
+            is_forgotten: false,
+        }
+    }
+
+    pub(super) fn viewer(&self) -> PhoneViewer {
+        viewer_of(self.phone, &self.name, &allowed_now(&self.allowed))
+    }
+
+    fn commander(&self) -> Commander {
+        Commander {
+            chats: Arc::clone(&self.shared.chats),
+            notes: Arc::clone(&self.shared.notes),
+            allowed: Arc::clone(&self.allowed),
+            phone: self.phone,
+            name: self.name.clone(),
+        }
+    }
+
+    pub(super) fn later<T>(&mut self, job: Job) -> Result<T, ApiError> {
+        self.deferred = Some(job);
+        Err(later())
+    }
+
+    pub(super) fn take_deferred(&mut self) -> Option<Job> {
+        self.deferred.take()
+    }
+
+    pub(super) fn run(&mut self, id: RequestId, job: Job) {
+        self.work.run(id, job);
+    }
+
+    pub(super) fn finished_work(&mut self) -> Vec<Finished> {
+        self.work.take()
+    }
+
+    pub(super) fn forgotten(&self) -> bool {
+        self.is_forgotten
+    }
+
+    /// Records a refusal the dispatcher made, for the actions the log keeps.
+    pub(super) fn audit_refusal(&mut self, request: &cm_remote::Request) {
+        let Some(method) = Method::from_name(&request.method) else {
+            return;
+        };
+        let (action, instance, conversation) = match ApiRequest::decode(method, &request.body) {
+            Ok(ApiRequest::Command(PhoneCommand { command, .. })) => {
+                match Action::of_command(&command.action) {
+                    Some(action) => (
+                        action,
+                        Some(command.chat.instance),
+                        Some(command.chat.session.clone()),
+                    ),
+                    None => return,
+                }
+            }
+            Ok(ApiRequest::StartChat(start)) => (start_action(&start), Some(start.account), None),
+            Ok(ApiRequest::ResumeChat(resume)) => (
+                Action::ResumeChat,
+                Some(resume.chat.instance),
+                Some(resume.chat.session.clone()),
+            ),
+            Ok(ApiRequest::StartAccount(start)) => {
+                (Action::StartAccount, Some(start.account), None)
+            }
+            Ok(ApiRequest::StopAccount(stop)) => (Action::StopAccount, Some(stop.account), None),
+            _ => return,
+        };
+        let record = audit::action(
+            action.code(),
+            self.phone,
+            instance,
+            conversation,
+            RemoteOutcome::Refused,
+        );
+        let keep = self.keep.clone();
+        self.work.spawn(async move { keep.audit(record).await });
+    }
+}
+
+pub(super) fn viewer_of(phone: PhoneId, name: &str, allowed: &PhoneCapabilities) -> PhoneViewer {
+    PhoneViewer {
+        phone,
+        name: name.to_owned(),
+        capabilities: viewer_capabilities(allowed.contains(PhoneCapability::FullAccess)),
+    }
+}
+
+fn start_action(start: &StartConversation) -> Action {
+    if start.mode.is_some_and(mode_needs_full_access) {
+        Action::FullAccess
+    } else {
+        Action::StartChat
+    }
+}
+
+fn platform() -> ComputerPlatform {
+    if cfg!(windows) {
+        ComputerPlatform::Windows
+    } else {
+        ComputerPlatform::Mac
+    }
+}
+
+impl Computer for Session {
+    fn describe(&mut self, _hello: &ChatHello) -> Result<ComputerInfo, ApiError> {
+        let machine = Arc::clone(&self.shared.machine);
+        let allowed = Arc::clone(&self.allowed);
+        let (phone, name) = (self.phone, self.name.clone());
+        self.later(Job::Free(Box::pin(async move {
+            let capabilities = allowed_now(&allowed);
+            let accounts = if capabilities.contains(PhoneCapability::View) {
+                machine.accounts().await.map_err(|error| to_phone(&error))?
+            } else {
+                Vec::new()
+            };
+            let viewer = viewer_of(phone, &name, &capabilities);
+            Ok(Answer::Described(ComputerInfo {
+                name: machine.name(),
+                platform: platform(),
+                app_version: cm_proto::VERSION.to_owned(),
+                chat: ChatHelloReply {
+                    protocol: CHAT_PROTOCOL,
+                    min_protocol: MIN_CHAT_PROTOCOL,
+                    capabilities: viewer.capabilities.clone(),
+                    viewer: Some(viewer.reference()),
+                },
+                methods: Vec::new(),
+                capabilities: PhoneCapabilities::none(),
+                accounts,
+            }))
+        })))
+    }
+
+    fn watch_computer(&mut self) -> Result<(), ApiError> {
+        if self.computer.is_none() {
+            self.computer = Some(super::events::ComputerFeed::start(
+                &self.shared,
+                &mut self.work,
+                self.wake.clone(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn start_account(&mut self, request: StartAccount) -> Result<Account, ApiError> {
+        let machine = Arc::clone(&self.shared.machine);
+        let (keep, phone) = (self.keep.clone(), self.phone);
+        let allowed = Arc::clone(&self.allowed);
+        self.later(Job::Free(Box::pin(async move {
+            let account = request.account;
+            let started = match gate::still_allowed(&allowed_now(&allowed), Method::StartAccount) {
+                Ok(()) => machine
+                    .start_account(account)
+                    .await
+                    .map_err(|error| to_phone(&error)),
+                Err(refusal) => Err(refusal),
+            };
+            let started = audited(
+                &keep,
+                phone,
+                Action::StartAccount,
+                Some(account),
+                None,
+                started,
+            )
+            .await?;
+            Ok(Answer::Ready(ApiResponse::StartAccount(started)))
+        })))
+    }
+
+    fn list_folders(&mut self, request: ListFolders) -> Result<FolderList, ApiError> {
+        gate::still_allowed(&allowed_now(&self.allowed), Method::ListFolders)?;
+        let machine = Arc::clone(&self.shared.machine);
+        let language = self
+            .shared
+            .notes
+            .prefs(self.phone)
+            .map(|prefs| prefs.language);
+        self.later(Job::Free(Box::pin(async move {
+            let offered = machine
+                .folders(request.account)
+                .await
+                .map_err(|error| to_phone(&error))?;
+            let folders = offered
+                .into_iter()
+                .take(limits::MAX_FOLDERS)
+                .map(|folder| Folder {
+                    id: folder.id,
+                    name: if folder.is_account_folder {
+                        super::machine::this_computer(language.as_deref()).to_owned()
+                    } else {
+                        folder.name
+                    },
+                    location: folder.location,
+                    is_read_only: folder.is_read_only,
+                })
+                .collect();
+            Ok(Answer::Ready(ApiResponse::ListFolders(FolderList {
+                folders,
+            })))
+        })))
+    }
+
+    fn list_chats(&mut self, query: ChatListQuery) -> Result<ChatListPage, ApiError> {
+        let chats = Arc::clone(&self.shared.chats);
+        self.later(Job::Free(Box::pin(async move {
+            let page = chats.list(query).await.map_err(|error| to_phone(&error))?;
+            Ok(Answer::Ready(ApiResponse::ListChats(page)))
+        })))
+    }
+
+    fn open_chat(&mut self, request: OpenChat) -> Result<ChatOpened, ApiError> {
+        let job = reads::open(Arc::clone(&self.shared.chats), self.viewer(), request);
+        self.later(job)
+    }
+
+    fn close_chat(&mut self, request: CloseChat) -> Result<(), ApiError> {
+        if let Some((_, task)) = self.feeds.remove(&request.chat) {
+            task.abort();
+        }
+        Ok(())
+    }
+
+    fn chat_items(&mut self, query: ChatItemsQuery) -> Result<ChatItemsPage, ApiError> {
+        let job = reads::items(Arc::clone(&self.shared.chats), self.viewer(), query);
+        self.later(job)
+    }
+
+    fn item_text(&mut self, query: ItemTextQuery) -> Result<ItemTextPage, ApiError> {
+        let job = reads::item_text(Arc::clone(&self.shared.chats), self.viewer(), query);
+        self.later(job)
+    }
+
+    fn chat_image(&mut self, query: ChatImageQuery) -> Result<ChatImageChunk, ApiError> {
+        let job = reads::image(Arc::clone(&self.shared.chats), query)?;
+        self.later(job)
+    }
+
+    fn command(&mut self, command: PhoneCommand) -> Result<ChatCommandResult, ApiError> {
+        let commander = self.commander();
+        let (keep, phone) = (self.keep.clone(), self.phone);
+        let Some(action) = Action::of_command(&command.command.action) else {
+            return Err(ApiError::Unsupported {
+                what: "action".to_owned(),
+            });
+        };
+        self.later(Job::Ordered(Box::pin(async move {
+            let instance = Some(command.command.chat.instance);
+            let conversation = Some(command.command.chat.session.clone());
+            let result = commander.carry_out(command).await;
+            let result = audited(&keep, phone, action, instance, conversation, result).await?;
+            Ok(Answer::Ready(ApiResponse::Command(result)))
+        })))
+    }
+
+    fn mark_seen(&mut self, request: MarkChatSeen) -> Result<(), ApiError> {
+        let job = reads::seen(Arc::clone(&self.shared.chats), request);
+        self.later(job)
+    }
+
+    fn start_chat(&mut self, request: StartConversation) -> Result<ChatStarted, ApiError> {
+        let (chats, machine) = (
+            Arc::clone(&self.shared.chats),
+            Arc::clone(&self.shared.machine),
+        );
+        let allowed = Arc::clone(&self.allowed);
+        let (keep, phone, name) = (self.keep.clone(), self.phone, self.name.clone());
+        self.later(Job::Free(Box::pin(async move {
+            let action = start_action(&request);
+            let account = request.account;
+            let started = start(chats, machine, &allowed, phone, &name, request).await;
+            let started = audited(&keep, phone, action, Some(account), None, started).await?;
+            Ok(Answer::Ready(ApiResponse::StartChat(started)))
+        })))
+    }
+
+    /// Sent again with its key, it gets the first answer back, the mode it went on in among it,
+    /// and is neither carried out nor recorded again.
+    fn resume_chat(&mut self, request: ResumeConversation) -> Result<ChatResumed, ApiError> {
+        let commander = self.commander();
+        let chats = Arc::clone(&self.shared.chats);
+        let shared = Arc::clone(&self.shared);
+        let (keep, phone) = (self.keep.clone(), self.phone);
+        let key = (
+            phone,
+            request.chat.session.to_ascii_lowercase(),
+            request.key.clone(),
+        );
+        let work = async move {
+            let account = request.chat.instance;
+            let conversation = Some(request.chat.session.clone());
+            let resumed = super::deferred::resume(chats, &commander, request).await;
+            let action = match &resumed {
+                Ok(resumed) if !resumed.is_joined && mode_needs_full_access(resumed.mode) => {
+                    Action::FullAccess
+                }
+                _ => Action::ResumeChat,
+            };
+            audited(&keep, phone, action, Some(account), conversation, resumed).await
+        };
+        self.later(Job::Free(Box::pin(async move {
+            let resumed = shared.answers.resumed.answer(key, work).await?;
+            Ok(Answer::Ready(ApiResponse::ResumeChat(resumed)))
+        })))
+    }
+
+    fn begin_image(&mut self, request: &BeginImage) -> Result<(), ApiError> {
+        gate::still_allowed(&allowed_now(&self.allowed), Method::BeginImage)?;
+        match self.shared.machine.has_account(request.account) {
+            Some(false) => Err(ApiError::NotFound {
+                what: Missing::Account,
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    fn add_image(&mut self, image: UploadedImage) -> Result<ChatImageAdded, ApiError> {
+        gate::still_allowed(&allowed_now(&self.allowed), Method::FinishImage)?;
+        let viewer = self.viewer();
+        let added = AddChatImage {
+            instance: image.account,
+            data: STANDARD.encode(&image.bytes),
+            upload: None,
+            offset: None,
+            total: None,
+        };
+        self.shared
+            .chats
+            .add_image(&viewer, &added)
+            .map_err(|error| to_phone(&error))
+    }
+
+    fn set_visible(&mut self, request: Visible) -> Result<(), ApiError> {
+        self.shared.notes.set_visible(self.phone, request.chat);
+        Ok(())
+    }
+
+    fn set_notifications(&mut self, prefs: NotificationPrefs) -> Result<(), ApiError> {
+        self.shared.notes.set_prefs(self.phone, prefs);
+        self.wake.wake();
+        Ok(())
+    }
+
+    fn forget(&mut self) -> Result<(), ApiError> {
+        self.is_forgotten = true;
+        Ok(())
+    }
+
+    /// The dispatcher marks which modes this phone may choose.
+    fn account_options(
+        &mut self,
+        request: AccountOptionsQuery,
+    ) -> Result<AccountOptions, ApiError> {
+        gate::still_allowed(&allowed_now(&self.allowed), Method::AccountOptions)?;
+        if self.shared.machine.has_account(request.account) == Some(false) {
+            return Err(ApiError::NotFound {
+                what: Missing::Account,
+            });
+        }
+        Ok(self.shared.machine.options(request.account))
+    }
+
+    fn accounts_overview(&mut self) -> Result<AccountsOverview, ApiError> {
+        self.serve_overview()
+    }
+
+    fn watch_accounts(&mut self) -> Result<(), ApiError> {
+        self.serve_watch()
+    }
+
+    fn unwatch_accounts(&mut self) {
+        self.serve_unwatch();
+    }
+
+    fn account_detail(&mut self, request: GetAccountDetail) -> Result<AccountDetail, ApiError> {
+        self.serve_detail(request)
+    }
+
+    fn stop_account(&mut self, request: StopAccount) -> Result<AccountStop, ApiError> {
+        self.serve_stop(request)
+    }
+
+    fn account_avatar(&mut self, request: AccountAvatarQuery) -> Result<AccountAvatar, ApiError> {
+        let job = super::avatar::fetch(&self.shared, request)?;
+        self.later(job)
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.shared.notes.session_ended(self.phone);
+    }
+}

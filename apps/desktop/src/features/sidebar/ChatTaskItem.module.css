@@ -1,0 +1,104 @@
+/*
+ * A task a conversation runs, one 30px row like every other: a quiet mark of its kind where a
+ * face or a status would be, its name, and quieter still what it does now, which gives way
+ * first; then the model and how long it has run. As the row narrows, the model goes before the
+ * name does; the tooltip and the screen reader always have all of it.
+ */
+.chatTask {
+  container: chat-task / inline-size;
+  gap: 7px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.icon :global(.lucide) {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.75;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 3.5em;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title mark {
+  --mark: light-dark(#fff1b8, rgba(255, 214, 10, 0.24));
+  border-radius: 2px;
+  color: inherit;
+  background: var(--mark);
+  box-shadow: 0 0 0 1px var(--mark);
+}
+
+.doing {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model,
+.elapsed {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.model {
+  max-width: 6.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.elapsed {
+  min-width: 2.4em;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.chatTask:is([data-hovered], [data-focus-visible]) .title {
+  color: var(--color-text);
+}
+
+@container chat-task (width < 236px) {
+  .model {
+    display: none;
+  }
+}
+
+@container chat-task (width < 176px) {
+  .doing {
+    display: none;
+  }
+}
+
+/* The count of the rest: words only, as quiet as what it stands for. */
+.more .doing {
+  flex: 0 1 auto;
+  font-size: 12px;
+}

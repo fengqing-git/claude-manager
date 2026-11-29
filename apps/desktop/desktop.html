@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Claude</title>
+  </head>
+  <body>
+    <canvas id="screen" role="img" tabindex="-1"></canvas>
+    <div id="title-bar" data-tauri-drag-region aria-hidden="true" hidden></div>
+    <textarea
+      id="field"
+      rows="1"
+      tabindex="-1"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+      writingsuggestions="false"
+    ></textarea>
+    <script type="module" src="/src/desktop-window/main.ts"></script>
+  </body>
+</html>

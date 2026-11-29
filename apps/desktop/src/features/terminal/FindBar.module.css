@@ -1,0 +1,28 @@
+.bar {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-popover);
+  animation: var(--motion-drop-in);
+}
+
+.field {
+  width: 200px;
+}
+
+.count {
+  min-width: 72px;
+  padding: 0 6px;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,77 @@
+{
+  "sharePages": {
+    "lead": "帳號裡的 Claude 能用內建工具把網頁發布成分享連結，任何拿到連結的人都能開啟。",
+    "loading": "正在讀取分享連結…",
+    "loadFailed": "無法讀取分享連結",
+    "refreshFailed": "無法更新清單",
+    "usage": {
+      "label": "已用空間",
+      "used": "已使用 {used}，共 {quota}",
+      "pages": "{count, plural, other {# 個頁面}}",
+      "pagesOfMax": "{count, plural, other {# 個頁面}}，上限 {max} 個",
+      "near": "空間快用完了。刪除用不到的頁面，Claude 才能繼續發布。",
+      "full": "空間已滿，Claude 暫時無法發布新頁面。刪除用不到的頁面就能空出位置。",
+      "pagesFull": "頁面數量已達上限，刪除用不到的頁面後才能再發布。"
+    },
+    "list": {
+      "title": "已發布的頁面"
+    },
+    "status": {
+      "disabled": "已停用",
+      "expired": "已過期",
+      "locked": "管理員已停用"
+    },
+    "page": {
+      "byAccount": "{account} 發布",
+      "updated": "{time}更新",
+      "files": "{count, plural, other {# 個檔案}}",
+      "never": "永久有效",
+      "expiresOn": "{date}到期",
+      "expiresAt": "{time} 到期",
+      "expiredOn": "{date}已過期",
+      "switch": "開放「{title}」的連結",
+      "openLink": "在瀏覽器開啟「{title}」",
+      "copy": "複製「{title}」的連結",
+      "more": "「{title}」的動作",
+      "lockedNote": "管理員停用了這個頁面，只有管理員能重新開啟。"
+    },
+    "menu": {
+      "open": "在瀏覽器開啟",
+      "copy": "複製連結",
+      "expiry": "到期時間",
+      "delete": "刪除…"
+    },
+    "copied": "已複製「{title}」的連結",
+    "expiry": {
+      "never": "永久有效",
+      "day": "1 天後",
+      "week": "7 天後",
+      "month": "30 天後",
+      "changed": "「{title}」的到期時間：{date}",
+      "changedNever": "「{title}」改為永久有效"
+    },
+    "delete": {
+      "title": "要刪除「{title}」嗎？",
+      "body": "連結 {link} 會立刻失效，開啟的人只會看到找不到頁面。這個動作無法復原。",
+      "confirm": "刪除",
+      "done": "已刪除「{title}」"
+    },
+    "empty": {
+      "title": "還沒有分享連結",
+      "description": "請帳號裡的 Claude 把內容做成網頁，例如對它說：",
+      "prompt": "把這份報告做成網頁並給我分享連結",
+      "copy": "複製這句話",
+      "footnote": "你的頁面共可使用 {quota}。"
+    },
+    "signedOut": {
+      "title": "登入後才能管理分享連結",
+      "description": "分享連結跟著你的 Claude Manager 會員帳號，登入後就能在這裡查看與管理。"
+    },
+    "errors": {
+      "lockedTitle": "管理員停用了這個頁面",
+      "lockedHint": "只有管理員能重新開啟。如有疑問，請聯絡 Claude Manager 客服。",
+      "goneTitle": "「{title}」已經不在了",
+      "goneHint": "它可能已在別處刪除，清單已經更新。"
+    }
+  }
+}

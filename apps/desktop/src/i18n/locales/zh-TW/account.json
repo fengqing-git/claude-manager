@@ -1,0 +1,51 @@
+{
+  "signOut": {
+    "button": "登出…",
+    "title": "要登出嗎？",
+    "confirm": "登出",
+    "running": "有 {count, plural, other {# 個帳號}}正在執行，登出後會停止。",
+    "phones": "這台電腦配對的 {count, plural, other {# 支手機}}會一併移除。"
+  },
+  "accountSection": {
+    "changePicture": "更換頭像",
+    "choosePicture": "選擇圖片…",
+    "removePicture": "移除頭像",
+    "editName": "編輯使用者名稱",
+    "username": "使用者名稱",
+    "nameEmpty": "請輸入使用者名稱",
+    "nameTooLong": "最多 32 個字",
+    "nameControl": "不能包含換行或控制字元",
+    "passkeys": {
+      "title": "Passkey",
+      "description": "不必等 email 驗證碼，用指紋、臉部或裝置密碼就能登入。",
+      "add": "新增 Passkey",
+      "adding": "請在瀏覽器完成新增，完成後會出現在這裡。",
+      "added": "已新增 Passkey",
+      "loading": "正在讀取 Passkey",
+      "loadFailed": "無法讀取 Passkey",
+      "emptyTitle": "還沒有 Passkey",
+      "emptyBody": "會在瀏覽器裡新增，只要幾秒鐘。",
+      "created": "{date}建立",
+      "lastUsed": "{time}使用過",
+      "neverUsed": "還沒用過",
+      "remove": "移除「{name}」…",
+      "removeTitle": "要移除「{name}」嗎？",
+      "removeBody": "移除後就不能再用它登入。它仍會留在裝置或密碼管理工具裡，可以在那裡另外刪除。",
+      "removeConfirm": "移除",
+      "removed": "已移除「{name}」"
+    },
+    "linked": {
+      "title": "已連結的帳戶",
+      "description": "也可以用這些帳戶登入。",
+      "since": "{date}連結"
+    }
+  },
+  "avatarCrop": {
+    "title": "調整頭像",
+    "area": "頭像範圍",
+    "keys": "拖曳或用方向鍵移動，+ 與 − 縮放",
+    "zoom": "縮放",
+    "zoomIn": "放大",
+    "zoomOut": "縮小"
+  }
+}

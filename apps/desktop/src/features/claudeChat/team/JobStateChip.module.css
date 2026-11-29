@@ -1,0 +1,237 @@
+/*
+ * The one look of a task's state (docs: work-orders design guide §2), shared by the chat, the
+ * conversation list and the 協作 page. Red never appears here: it belongs to 緊急.
+ */
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-long) var(--ease-out),
+    color var(--duration-long) var(--ease-out);
+}
+
+.chip > svg {
+  flex: none;
+}
+
+/* Waiting its turn: a quiet clock, no tint. */
+.chip[data-state="queued"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--cc-border-subtle);
+  color: var(--color-text-tertiary);
+}
+
+.chip[data-state="starting"] {
+  background: var(--color-tint-info);
+  color: var(--cc-info);
+}
+
+/* Claude at work: its own color, the same as the dots of a running turn. */
+.chip[data-state="working"] {
+  background: color-mix(in srgb, var(--cc-accent) 14%, transparent);
+  color: var(--wallpaper-ink-claude, light-dark(#a84a25, var(--cc-accent)));
+}
+
+.chip[data-state="working"] > span:first-child {
+  margin: -2px -1px -2px -3px;
+}
+
+/* Someone is asked something: the interface's own blue, the color of "your turn". */
+.chip[data-state="waiting_answer"] {
+  background: var(--color-tint-info);
+  color: var(--cc-info);
+}
+
+/* A question for the main account is not the person's turn: no blue. */
+.chip[data-state="waiting_answer"][data-asks="main"] {
+  background: var(--cc-badge-bg);
+  color: var(--color-text-secondary);
+}
+
+.chip[data-state="review"] {
+  background: var(--color-tint-review);
+  color: var(--color-review);
+}
+
+.chip[data-state="changes_requested"] {
+  background: var(--color-tint-changes);
+  color: var(--color-changes);
+}
+
+/* Paused waits on the person: slate, still, nothing alarming. */
+.chip:is([data-state="pausing"], [data-state="paused"]) {
+  background: light-dark(rgba(71, 85, 105, 0.12), rgba(148, 163, 184, 0.16));
+  color: var(--wallpaper-ink-slate, light-dark(#475569, #b4bfcd));
+}
+
+/* Accepted: green only in the moment it happens, then it steps back with the rest. */
+.chip[data-state="done"] {
+  background: var(--cc-badge-bg);
+  color: var(--color-text-tertiary);
+}
+
+.chip[data-state="done"][data-fresh] {
+  background: var(--color-tint-ok);
+  color: var(--color-ok);
+}
+
+/* Something went wrong: amber, the color of "have a look", never alarm red. */
+.chip:is([data-state="failed"], [data-state="refused"]) {
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+}
+
+.chip[data-state="cancelled"] {
+  background: var(--cc-badge-bg);
+  color: var(--color-text-disabled);
+}
+
+.chip svg[data-spin],
+.icon svg[data-spin] {
+  animation: var(--motion-spin);
+}
+
+/* A review under way, or a pause about to land: the mark breathes, the word stays still. */
+.chip[data-active] > svg,
+.icon[data-active] > svg,
+.chip svg[data-breathe],
+.icon svg[data-breathe] {
+  animation: var(--motion-breathe);
+}
+
+@media (prefers-contrast: more) {
+  .chip {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+
+/* The mark alone, in a soft round tint of its state. */
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  transition:
+    background-color var(--duration-long) var(--ease-out),
+    color var(--duration-long) var(--ease-out);
+}
+
+.icon[data-size="large"] {
+  width: 28px;
+  height: 28px;
+}
+
+.icon[data-size="large"] > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.icon[data-size="large"] > span:first-child:not(.visually-hidden) {
+  transform: none;
+}
+
+/* Bare, for a dense list: the mark in its state's color, no round tint behind it. */
+.icon[data-size="glyph"] {
+  width: 16px;
+  height: 16px;
+}
+
+.icon[data-size="glyph"][data-state] {
+  background: none;
+}
+
+.icon[data-size="glyph"] > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.icon[data-state="queued"] {
+  background: transparent;
+  color: var(--color-text-tertiary);
+}
+
+.icon[data-state="starting"] {
+  background: var(--color-tint-info);
+  color: var(--cc-info);
+}
+
+.icon[data-state="working"] {
+  background: color-mix(in srgb, var(--cc-accent) 14%, transparent);
+  color: var(--cc-accent);
+}
+
+.icon[data-state="waiting_answer"] {
+  background: var(--color-tint-info);
+  color: var(--cc-info);
+}
+
+.icon[data-state="waiting_answer"][data-asks="main"] {
+  background: var(--cc-badge-bg);
+  color: var(--color-text-secondary);
+}
+
+.icon[data-state="review"] {
+  background: var(--color-tint-review);
+  color: var(--color-review);
+}
+
+.icon[data-state="changes_requested"] {
+  background: var(--color-tint-changes);
+  color: var(--color-changes);
+}
+
+.icon:is([data-state="pausing"], [data-state="paused"]) {
+  background: light-dark(rgba(71, 85, 105, 0.12), rgba(148, 163, 184, 0.16));
+  color: var(--wallpaper-ink-slate, light-dark(#475569, #b4bfcd));
+}
+
+.icon[data-state="done"] {
+  color: var(--color-text-tertiary);
+}
+
+.icon[data-state="done"][data-fresh] {
+  background: var(--color-tint-ok);
+  color: var(--color-ok);
+}
+
+.icon[data-state="failed"] {
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+}
+
+.icon[data-state="cancelled"] {
+  color: var(--color-text-disabled);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .icon {
+    transition-duration: var(--duration-fade);
+  }
+
+  /* Spinners and breathing marks hold still: the glyph alone says it. */
+  .chip svg[data-spin],
+  .icon svg[data-spin],
+  .chip[data-active] > svg,
+  .icon[data-active] > svg,
+  .chip svg[data-breathe],
+  .icon svg[data-breathe] {
+    animation: none;
+  }
+}

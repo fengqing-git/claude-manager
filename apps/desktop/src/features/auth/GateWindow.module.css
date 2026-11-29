@@ -1,0 +1,31 @@
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--color-window);
+  -webkit-backdrop-filter: var(--blur-window);
+  backdrop-filter: var(--blur-window);
+}
+
+/* The window buttons' line: their centers sit 28px from the top. */
+.titlebar {
+  flex: none;
+  height: 52px;
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding: 0 24px 32px;
+  overflow-y: auto;
+  outline: none;
+}
+
+/* Centered while it fits; pinned to the top and scrolled when it doesn't. */
+.stage > * {
+  margin-block: auto;
+}

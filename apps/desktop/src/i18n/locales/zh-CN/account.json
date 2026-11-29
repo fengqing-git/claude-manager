@@ -1,0 +1,51 @@
+{
+  "signOut": {
+    "button": "退出登录…",
+    "title": "要退出登录吗？",
+    "confirm": "退出登录",
+    "running": "有 {count, plural, one {# 个账号} other {# 个账号}}正在运行，退出登录后会停止。",
+    "phones": "这台电脑配对的 {count, plural, one {# 部手机} other {# 部手机}}会一并移除。"
+  },
+  "accountSection": {
+    "changePicture": "更换头像",
+    "choosePicture": "选择图片…",
+    "removePicture": "移除头像",
+    "editName": "编辑用户名",
+    "username": "用户名",
+    "nameEmpty": "请输入用户名",
+    "nameTooLong": "最多 32 个字符",
+    "nameControl": "不能包含换行符或控制字符",
+    "passkeys": {
+      "title": "通行密钥",
+      "description": "无需等待邮件验证码，用指纹、面容或设备密码就能登录。",
+      "add": "添加通行密钥",
+      "adding": "请在浏览器中完成添加，完成后会显示在这里。",
+      "added": "已添加通行密钥",
+      "loading": "正在读取通行密钥",
+      "loadFailed": "无法读取通行密钥",
+      "emptyTitle": "还没有通行密钥",
+      "emptyBody": "会在浏览器中添加，只需几秒钟。",
+      "created": "{date}创建",
+      "lastUsed": "{time}使用过",
+      "neverUsed": "尚未使用",
+      "remove": "移除“{name}”…",
+      "removeTitle": "要移除“{name}”吗？",
+      "removeBody": "移除后就不能再用它登录。它仍会保留在设备或密码管理器中，可以在那里另行删除。",
+      "removeConfirm": "移除",
+      "removed": "已移除“{name}”"
+    },
+    "linked": {
+      "title": "已关联的账户",
+      "description": "也可以用这些账户登录。",
+      "since": "{date}关联"
+    }
+  },
+  "avatarCrop": {
+    "title": "调整头像",
+    "area": "头像范围",
+    "keys": "拖动或使用方向键移动，按 + 和 − 缩放",
+    "zoom": "缩放",
+    "zoomIn": "放大",
+    "zoomOut": "缩小"
+  }
+}

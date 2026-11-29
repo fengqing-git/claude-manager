@@ -1,0 +1,2 @@
+{"type": "user", "uuid": "u0", "parentUuid": null, "message": {"role": "user", "content": "go"}}
+{"type": "user", "uuid": "u1", "parentUuid": "u0", "message": {"role": "user", "content": "<task-notification><tool-use-id>toolu_1</tool-use-id><status>failed</status></task-notification>"}}

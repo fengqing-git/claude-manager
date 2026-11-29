@@ -1,0 +1,20 @@
+{
+  "about": "SHA-256 of every guest bridge (linux/cm-guest-bridge) an official Windows release shipped. package.py signs this list into linux/assets.json as previous_helpers; only a seed holding one of these may keep booting it when writing the new bridge fails (docs/vm.md). Add a release's bridge here once it has shipped (docs/release.md).",
+  "bridges": [
+    {
+      "sha256": "b87c38bb4192b79a1051b99995b73b2fe6aff3744d4d66725943e17c50a321c8",
+      "built": "2026-10-21",
+      "shipped": "0.1.46 and the Windows releases before it that were built from the stage of 2026-10-21"
+    },
+    {
+      "sha256": "133d9ffa6f34e57c2b44f76e24ed49e0a7b66ff5b4d0914c2d4a9ad53376c471",
+      "built": "2026-11-27",
+      "shipped": "0.1.49"
+    },
+    {
+      "sha256": "79ce9ff39c4664df57eef379b29b1e8c332b46c1855d873347a6d72b5cef3856",
+      "built": "2026-11-28",
+      "shipped": "0.1.50"
+    }
+  ]
+}

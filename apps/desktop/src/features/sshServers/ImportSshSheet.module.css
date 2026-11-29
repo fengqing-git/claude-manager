@@ -1,0 +1,248 @@
+.icon {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-text-secondary);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.icon svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 120px;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+}
+
+.body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  container: ssh-import / inline-size;
+}
+
+.listHeader {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  padding-inline: 14px;
+  font-size: var(--text-secondary);
+}
+
+/* One card of hosts, like a settings group: hairlines inset to the text. */
+.hosts {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface));
+  overflow: hidden;
+}
+
+.host {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.host + .host::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 39px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.hostLine {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.check {
+  flex: 1;
+  min-width: 0;
+}
+
+.hostText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* Registered or unusable: still listed, so nothing seems to be missing, but quieter. */
+.host[data-disabled] .hostText {
+  opacity: 0.55;
+}
+
+.alias {
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.via {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  font: var(--text-caption) / 16px var(--font-ui);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.facts {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.known {
+  --_icon: var(--color-text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.known[data-known] {
+  --_icon: var(--color-ok);
+}
+
+.known svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
+  color: var(--_icon);
+}
+
+/* What a chosen host still needs, under its name and lined up with it. */
+.secret {
+  padding-inline-start: 25px;
+  animation: var(--motion-drop-in);
+}
+
+.footerNote {
+  min-width: 0;
+  margin-inline-end: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+}
+
+.results {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface));
+  overflow: hidden;
+}
+
+.result {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px 14px;
+  animation: var(--motion-row-in);
+}
+
+.result + .result::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 42px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.resultIcon {
+  display: flex;
+  padding-top: 1px;
+  color: var(--color-danger);
+}
+
+.result[data-ok="true"] .resultIcon {
+  color: var(--color-ok);
+}
+
+.resultIcon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.resultText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resultTitle {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.resultDetail {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.result[data-ok="true"] .resultDetail {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.resultHint {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+@container ssh-import (width < 440px) {
+  .hostLine {
+    flex-direction: column;
+  }
+
+  .facts {
+    flex-direction: row;
+    align-items: center;
+    padding-inline-start: 25px;
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "teamTree": {
+    "row": {
+      "helper": "handed to {helper}",
+      "notices": "{count, plural, one {# notification waiting} other {# notifications waiting}}"
+    },
+    "board": {
+      "waiting": "{count, plural, one {# notification is waiting for the main account’s conversation} other {# notifications are waiting for the main account’s conversation}}",
+      "waitingHint": "Open that conversation, and they go in as soon as it is idle.",
+      "waitingDesktop": "The conversation is in Claude Desktop. Claude gets them the next time it uses the collaboration tools.",
+      "open": "Open conversation",
+      "dismiss": "Dismiss",
+      "dismissHint": "Dismissed notifications never reach the conversation.",
+      "noParent": "This task has no conversation to report to (it was added here in Collaboration, or handed out from a terminal or claudeN, for example), so its updates stay here.",
+      "kind": {
+        "finished": "Done",
+        "failed": "Failed",
+        "paused": "Paused",
+        "cancelled": "Cancelled",
+        "message": "Message",
+        "user_message": "Your message"
+      }
+    },
+    "message": {
+      "toLeader": "{helper} → main account",
+      "toLeaderSpoken": "{helper} to the main account"
+    },
+    "announce": {
+      "toLeader": "{helper} wrote to the main account"
+    }
+  }
+}

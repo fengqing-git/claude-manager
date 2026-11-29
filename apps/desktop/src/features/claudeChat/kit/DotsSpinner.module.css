@@ -1,0 +1,97 @@
+.spinner {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+}
+
+.spinner[data-small] {
+  transform: scale(0.75);
+}
+
+.spinner > span {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  /* Longhands: a shorthand without a keyframes name is minified to `animation: none`. */
+  animation-duration: 1.2s;
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  animation-iteration-count: infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.spinner > span:nth-child(1) {
+  top: 1px;
+  left: 1px;
+  animation-name: foldTopLeft;
+}
+
+.spinner > span:nth-child(2) {
+  top: 1px;
+  left: 11px;
+  animation-name: foldTopRight;
+  animation-delay: 150ms;
+}
+
+.spinner > span:nth-child(3) {
+  top: 11px;
+  left: 1px;
+  animation-name: foldBottomLeft;
+  animation-delay: 300ms;
+}
+
+.spinner > span:nth-child(4) {
+  top: 11px;
+  left: 11px;
+  animation-name: foldBottomRight;
+  animation-delay: 150ms;
+}
+
+/* Nobody can see it (kit/stillWhenUnseen): it waits instead of drawing frames. */
+.spinner[data-still] > span {
+  animation-play-state: paused;
+}
+
+@keyframes foldTopLeft {
+  40%,
+  60% {
+    transform: translate(-1.75px, 5px) scale(0.85);
+  }
+}
+
+@keyframes foldTopRight {
+  40%,
+  60% {
+    transform: translate(-5px, 5px) scale(0.75);
+  }
+}
+
+@keyframes foldBottomLeft {
+  40%,
+  60% {
+    transform: translate(5px, -5px) scale(0.75);
+  }
+}
+
+@keyframes foldBottomRight {
+  40%,
+  60% {
+    transform: translate(1.75px, -5px) scale(0.85);
+  }
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner > span:nth-child(n) {
+    animation-name: breathe;
+    animation-delay: 0ms;
+  }
+}

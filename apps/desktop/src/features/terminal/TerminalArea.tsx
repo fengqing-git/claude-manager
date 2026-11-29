@@ -1,0 +1,230 @@
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
+import { isCopyBlocked, isCopyRestrictedError } from '@/features/accounts/copyRestriction';
+import { ChatPaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
+import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
+import { TasksButton } from '@/features/claudeChat/tasks/TasksButton';
+import { CloseWorktreeDialog } from '@/features/claudeChat/worktree/CloseWorktreeDialog';
+import { useWorktreeToasts } from '@/features/claudeChat/worktree/useWorktreeToasts';
+import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
+import { StartAccountDialog } from '@/features/sidebar/SidebarDialogs';
+import { type MenuRequest, SidebarMenu } from '@/features/sidebar/SidebarMenu';
+import { useSidebarStore } from '@/features/sidebar/sidebarStore';
+import { descendants, type SidebarNode } from '@/features/sidebar/sidebarTree';
+import { useProjectOrder } from '@/features/sidebar/useProjectOrder';
+import { type SidebarData, useSidebarData } from '@/features/sidebar/useSidebarData';
+import { useSidebarOpen } from '@/features/sidebar/useSidebarOpen';
+import { BootChecklist } from '@/features/workspace/BootChecklist';
+import { WorkspaceEmpty } from '@/features/workspace/WorkspaceEmpty';
+import { usePreferences } from '@/ipc/queries';
+import type { InstanceView } from '@/ipc/types';
+import { useResolvedTheme } from '@/lib/useResolvedTheme';
+import { BackgroundSessions } from './BackgroundSessions';
+import { CliSessionsButton } from './CliSessionsButton';
+import { ConversationHeading } from './ConversationHeading';
+import { DeleteConversationDialog } from './DeleteConversationDialog';
+import { HeldChatsDevMenu } from './HeldChatsDevMenu';
+import { NewTabMenu } from './NewTabMenu';
+import { PanelToggle } from './PanelToggle';
+import { TabContent } from './TabContent';
+import styles from './TerminalArea.module.css';
+import { useTerminalStore } from './terminalStore';
+import { useConversationPanel } from './useConversationPanel';
+
+const NO_TABS: string[] = [];
+
+interface TerminalAreaProps {
+  view: InstanceView;
+  findBar?: ReactNode;
+}
+
+/**
+ * The opaque card of an account's sessions: the list of its conversations and shells on the
+ * left, the one on screen beside it under a bar with its name and its tools. Menus and dialogs
+ * sit at the card's end.
+ */
+export function TerminalArea({ view, findBar }: TerminalAreaProps) {
+  const { t } = useTranslation();
+  const { slot } = view.instance;
+  const card = useRef<HTMLElement>(null);
+  const panelId = useId();
+  const headingId = useId();
+  const ids = useTerminalStore((state) => state.order[slot] ?? NO_TABS);
+  const tabs = useTerminalStore(useShallow((state) => ids.flatMap((id) => state.tabs[id] ?? [])));
+  const active = useTerminalStore((state) => state.active[slot] ?? null);
+  const { data: preferences } = usePreferences();
+  const appTheme = useResolvedTheme();
+  const panel = useConversationPanel(card);
+  const sidebar = useSidebarData(view);
+  const projectOrder = useProjectOrder(view.instance.id, sidebar.tree, (project) =>
+    sidebar.isThisComputer(project.path)
+      ? t('tabs.thisComputer')
+      : (sidebar.names.get(project.path)?.name ?? project.path),
+  );
+  const [menu, setMenu] = useState<MenuRequest | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const terminalTheme = preferences?.terminal.theme ?? 'system';
+  // The card takes the terminal's scheme, so its list stays legible beside a dark terminal.
+  const scheme = terminalTheme === 'light' || terminalTheme === 'dark' ? terminalTheme : appTheme;
+  const { state } = view.status;
+  const activeTab = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  // While the list is read the first time it holds its place, so the card does not jump.
+  const hasList = !sidebar.isEmpty || sidebar.isLoading || sidebar.isFailed;
+  const isListShown = hasList && panel.isShown;
+  const isBeside = isListShown && !panel.isOverlay;
+  const deletingNode = deleting ? (sidebar.tree.byKey.get(deleting) ?? null) : null;
+  useWorktreeToasts();
+
+  // Asked to show a project from elsewhere (the start screen's 「查看全部」): the list comes out,
+  // over a narrow card too.
+  const reveal = useSidebarStore((state) => state.reveal);
+  const isRevealHere = reveal?.account === view.instance.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request
+  useEffect(() => {
+    if (isRevealHere && !panel.isShown) panel.toggle();
+  }, [reveal]);
+
+  const opener = useSidebarOpen(view);
+
+  return (
+    <section
+      ref={card}
+      className={styles.card}
+      style={
+        {
+          colorScheme: scheme,
+          '--conversations': isBeside ? `${panel.size.width}px` : '0px',
+        } as CSSProperties
+      }
+      data-resizing={panel.isResizing || undefined}
+      aria-label={t('terminal.region')}
+    >
+      {isListShown && (
+        <ConversationSidebar
+          id={panelId}
+          view={view}
+          panel={panel}
+          data={sidebar}
+          opener={opener}
+          onMenu={setMenu}
+          renaming={renaming}
+          onRenameEnd={() => setRenaming(null)}
+          projectOrder={projectOrder}
+          onPicked={() => {
+            if (panel.isOverlay) panel.dismiss();
+          }}
+        />
+      )}
+      {isListShown && panel.isOverlay && (
+        <div className={styles.scrim} aria-hidden="true" onPointerDown={panel.dismiss} />
+      )}
+      <div className={styles.bar}>
+        {hasList && (
+          <PanelToggle
+            slot={slot}
+            active={activeTab?.id ?? null}
+            controls={panelId}
+            isShown={isListShown}
+            onPress={panel.toggle}
+          />
+        )}
+        {!isListShown && <NewTabMenu view={view} />}
+        {activeTab ? (
+          <ConversationHeading id={headingId} tab={activeTab} />
+        ) : (
+          <span className={styles.spacer} />
+        )}
+        <div className={styles.trailing}>
+          {activeTab?.chat && <TasksButton tabId={activeTab.id} />}
+          {activeTab?.chat && <ChatPaneSwitch tabId={activeTab.id} />}
+          <CliSessionsButton view={view} />
+          <HeldChatsDevMenu />
+        </div>
+      </div>
+      {activeTab ? (
+        <section key={activeTab.id} className={styles.panel} aria-labelledby={headingId}>
+          <TabContent tab={activeTab} view={view} />
+        </section>
+      ) : (
+        <div className={styles.empty}>
+          {state.kind === 'starting' ? (
+            <BootChecklist view={view} />
+          ) : (
+            <div className={styles.emptyStack}>
+              {/* The workspace's own notice already says why a blocked copy can't start. */}
+              {state.kind === 'failed' &&
+                !(isCopyBlocked(view.status) && isCopyRestrictedError(state.error)) && (
+                  <ErrorNotice
+                    error={state.error}
+                    instanceId={view.instance.id}
+                    title={t('overview.fixTitle', { name: view.instance.name })}
+                  />
+                )}
+              <WorkspaceEmpty view={view} />
+            </div>
+          )}
+        </div>
+      )}
+      <BackgroundSessions view={view} />
+      {findBar}
+      <SidebarMenu
+        view={view}
+        tree={sidebar.tree}
+        request={menu}
+        name={menuName(menu, sidebar, t('tabs.list'))}
+        active={activeTab?.id ?? null}
+        opener={opener}
+        isArranged={sidebar.index?.isArranged === true}
+        isSearching={sidebar.query.trim() !== ''}
+        onClose={() => setMenu(null)}
+        onRename={(key) => {
+          // A list folded away over a narrow card comes out to show the field.
+          if (!panel.isShown) panel.toggle();
+          setRenaming(key);
+        }}
+        onDelete={setDeleting}
+        onMoveProject={projectOrder.move}
+        onResetOrder={projectOrder.reset}
+      />
+      {deletingNode?.kind === 'conversation' && deletingNode.session && (
+        <DeleteConversationDialog
+          view={view}
+          tab={deletingNode.tab}
+          isInWorktree={deletingNode.indexed?.worktree !== undefined}
+          title={sidebar.titles.get(deletingNode.key)?.title ?? ''}
+          session={deletingNode.session}
+          subSessions={
+            descendants(deletingNode).filter((node) => node.kind === 'conversation').length
+          }
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setDeleting(null);
+          }}
+        />
+      )}
+      <StartAccountDialog
+        view={view}
+        title={opener.starting ? (sidebar.titles.get(opener.starting.key)?.title ?? '') : ''}
+        isOpen={opener.starting !== null}
+        onStart={opener.confirmStart}
+        onCancel={opener.cancelStart}
+      />
+      <InUseDialog
+        places={opener.places}
+        onFork={opener.forkInstead}
+        onTakeOver={opener.takeOver}
+        onDismiss={opener.dismissPlaces}
+      />
+      <CloseWorktreeDialog slot={slot} />
+    </section>
+  );
+}
+
+/** The menu's name: the title of the row it is for. */
+function menuName(menu: MenuRequest | null, sidebar: SidebarData, fallback: string): string {
+  if (!menu) return fallback;
+  if (menu.kind === 'project') return sidebar.names.get(menu.project.path)?.name ?? fallback;
+  return sidebar.titles.get((menu.node as SidebarNode).key)?.title ?? fallback;
+}

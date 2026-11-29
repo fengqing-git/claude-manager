@@ -1,0 +1,73 @@
+/*
+ * The line under a turn, in exactly the space the status line held while the turn ran (8px above a
+ * 24px row), so the turn ending moves nothing.
+ */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 24px;
+  margin: 8px 0 0 1px;
+}
+
+.footer[data-text] {
+  margin-left: 0;
+}
+
+.summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.rule {
+  flex: 1 1 24px;
+  min-width: 12px;
+  height: 1px;
+  background: var(--cc-border);
+}
+
+/* Always there and shown only on hover or focus: nothing moves when they come or go. */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+.actions:focus-within,
+.actions[data-working],
+.footer:hover .actions {
+  opacity: 1;
+}
+
+/* The whole turn hovered shows them, as it did before the line had words. */
+:global([data-turn]:hover) > .footer .actions {
+  opacity: 1;
+}
+
+.actions[data-working] {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions {
+    transition: none;
+  }
+}

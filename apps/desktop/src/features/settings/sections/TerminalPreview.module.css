@@ -1,0 +1,15 @@
+.preview {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-tile);
+  /* Spaced and weighted as the terminal draws its rows. */
+  line-height: normal;
+  -webkit-font-smoothing: auto;
+  white-space: pre;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  -webkit-user-select: none;
+  user-select: none;
+}

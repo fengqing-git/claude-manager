@@ -1,0 +1,121 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "cloud.debian.org/v1alpha1",
+            "data": {
+                "info": {
+                    "arch": "arm64",
+                    "build_id": "cloud-admin-team-master",
+                    "release": "trixie",
+                    "release_baseid": "13",
+                    "release_id": "13",
+                    "type": "official",
+                    "vendor": "genericcloud",
+                    "version": "20261001-2618"
+                },
+                "packages": [
+                    {
+                        "name": "adduser",
+                        "version": "3.152"
+                    },
+                    {
+                        "name": "apparmor",
+                        "version": "4.1.0-1"
+                    },
+                    {
+                        "name": "apt",
+                        "version": "3.0.3"
+                    }
+                ]
+            },
+            "kind": "Build",
+            "metadata": {
+                "annotations": {
+                    "cloud.debian.org/digest": "sha512:evCyMF87bpAC5vZceiVHkXhdm/mg5jEMymygn2jmMevqhO22ukBNZgLtVHLDN/Lc9oiSVhMQ7iGz2aMQDxFLLA"
+                },
+                "labels": {
+                    "cloud.debian.org/vendor": "genericcloud",
+                    "cloud.debian.org/version": "20261001-2618",
+                    "debian.org/arch": "arm64",
+                    "debian.org/dist": "debian",
+                    "debian.org/release": "trixie"
+                },
+                "uid": "7d939e43-15f4-4f7d-84a3-53f180ca9f15"
+            }
+        },
+        {
+            "apiVersion": "cloud.debian.org/v1alpha1",
+            "data": {
+                "familyRef": null,
+                "provider": "cloud.debian.org",
+                "ref": "trixie/20261001-2618/debian-13-genericcloud-arm64-20261001-2618.tar.xz"
+            },
+            "kind": "Upload",
+            "metadata": {
+                "annotations": {
+                    "cloud.debian.org/digest": "sha512:5dsJTwbjtgzLdH32oTa3KtLCFcX+a4EOsfAhngIr3rBTOTemJZ4XYQmI7N5GZhOBe3q+uLnbOkXw0xa+S9uvOQ"
+                },
+                "labels": {
+                    "cloud.debian.org/vendor": "genericcloud",
+                    "cloud.debian.org/version": "20261001-2618",
+                    "debian.org/arch": "arm64",
+                    "debian.org/dist": "debian",
+                    "debian.org/release": "trixie",
+                    "upload.cloud.debian.org/image-format": "internal",
+                    "upload.cloud.debian.org/type": "release"
+                },
+                "uid": "61aad7d4-1f87-41b9-bb1b-8c8c935c0c2f"
+            }
+        },
+        {
+            "apiVersion": "cloud.debian.org/v1alpha1",
+            "data": {
+                "familyRef": null,
+                "provider": "cloud.debian.org",
+                "ref": "trixie/20261001-2618/debian-13-genericcloud-arm64-20261001-2618.raw"
+            },
+            "kind": "Upload",
+            "metadata": {
+                "annotations": {
+                    "cloud.debian.org/digest": "sha512:UdzA7N3CxmJfac1u3iHnet3PiEtKaI/eAUI7d+b9S7nFMZ1vmNI4RJrKyMIofs+xoiwd8tWi9QnGnLsJs5pH0Q"
+                },
+                "labels": {
+                    "cloud.debian.org/vendor": "genericcloud",
+                    "cloud.debian.org/version": "20261001-2618",
+                    "debian.org/arch": "arm64",
+                    "debian.org/dist": "debian",
+                    "debian.org/release": "trixie",
+                    "upload.cloud.debian.org/image-format": "raw",
+                    "upload.cloud.debian.org/type": "release"
+                },
+                "uid": "f473046a-6e1b-4e4a-b7e0-1b563c0f5f6a"
+            }
+        },
+        {
+            "apiVersion": "cloud.debian.org/v1alpha1",
+            "data": {
+                "familyRef": null,
+                "provider": "cloud.debian.org",
+                "ref": "trixie/20261001-2618/debian-13-genericcloud-arm64-20261001-2618.qcow2"
+            },
+            "kind": "Upload",
+            "metadata": {
+                "annotations": {
+                    "cloud.debian.org/digest": "sha512:2EcLjGw4/q0EbHlLWAClp7lmctW89UPMIwzrDEuKzgXtNBoMiSgEVCIkP94msvHy9Y6ZJExlcJ/9ouPUtnTdWg"
+                },
+                "labels": {
+                    "cloud.debian.org/vendor": "genericcloud",
+                    "cloud.debian.org/version": "20261001-2618",
+                    "debian.org/arch": "arm64",
+                    "debian.org/dist": "debian",
+                    "debian.org/release": "trixie",
+                    "upload.cloud.debian.org/image-format": "qcow2",
+                    "upload.cloud.debian.org/type": "release"
+                },
+                "uid": "d1db5cde-f1b0-4422-b5b5-31fc1363074a"
+            }
+        }
+    ],
+    "kind": "List"
+}

@@ -1,0 +1,770 @@
+{
+  "about": "What the app sees of phone remote control, step by step: the mock background service (src/ipc/mock/remoteContract.test.ts) and the real one (crates/cm-daemon/tests/remote/contract.rs) run the same scenarios and must show the same remote.changed views. A view keeps what the settings and the menu bar show: link is \"state\" or \"state/reason\"; a phone is \"on\" or \"off\", with \"+used\" (isConnected), \"+signedOut\", \"-send\" (canSend off), \"-answer\" (canAnswer off) and \"+full\" (canUseFullAccess).",
+  "start": {
+    "enabled": false,
+    "link": "off",
+    "phones": [],
+    "pairing": null,
+    "notices": []
+  },
+  "scenarios": {
+    "pairUseAndRemove": [
+      {
+        "do": "enable",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneConnects",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "fullAccess",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used+full"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "newPhone",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used+full"],
+            "pairing": null,
+            "notices": ["newPhone"]
+          }
+        ]
+      },
+      {
+        "do": "dismissNotice",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used+full"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "newPhone",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used+full"],
+            "pairing": null,
+            "notices": ["newPhone"]
+          }
+        ]
+      },
+      {
+        "do": "signOutsFail",
+        "expect": []
+      },
+      {
+        "do": "signOutNotice",
+        "result": {
+          "isSignedOut": false
+        },
+        "expect": []
+      },
+      {
+        "do": "signOutsWork",
+        "expect": []
+      },
+      {
+        "do": "signOutNotice",
+        "result": {
+          "isSignedOut": true
+        },
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on+used+full"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "signOutsFail",
+        "expect": []
+      },
+      {
+        "do": "removePhone",
+        "signOut": true,
+        "result": {
+          "isSignedOut": false
+        },
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": ["signOutFailed"]
+          }
+        ]
+      },
+      {
+        "do": "signOutsWork",
+        "expect": []
+      },
+      {
+        "do": "signOutNotice",
+        "result": {
+          "isSignedOut": true
+        },
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "signOutMember",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/signedOut",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      }
+    ],
+    "declineAndConflict": [
+      {
+        "do": "enable",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "decline",
+        "result": {
+          "state": "refused"
+        },
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": "refused",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "secondPhoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": "conflict",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "error": "not_found",
+        "expect": []
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "disable",
+        "expect": [
+          {
+            "enabled": false,
+            "link": "off",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "error": "invalid_request",
+        "expect": []
+      }
+    ],
+    "phoneWithdraws": [
+      {
+        "do": "enable",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneWithdraws",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": "withdrawn",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "error": "not_found",
+        "expect": []
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      }
+    ],
+    "phoneLimit": [
+      {
+        "do": "enable",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "idle/noPhones",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": null,
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connecting",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          },
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": [],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on"],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on"],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on"],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on"],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on"],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on"],
+            "pairing": "waiting",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "phoneScans",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on"],
+            "pairing": "requested",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "allow",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on", "on"],
+            "pairing": "paired",
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "expect": [
+          {
+            "enabled": true,
+            "link": "connected",
+            "phones": ["on", "on", "on", "on", "on"],
+            "pairing": null,
+            "notices": []
+          }
+        ]
+      },
+      {
+        "do": "pairBegin",
+        "error": "phone_limit_reached",
+        "params": {
+          "limit": "5"
+        },
+        "expect": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,507 @@
+{
+  "teams": {
+    "page": {
+      "title": "Teams"
+    },
+    "loading": "Loading teams…",
+    "header": {
+      "teams": "Teams",
+      "switcherLabel": "{name}, switch team",
+      "newTeam": "New Team…",
+      "legacyName": "{account}’s team",
+      "unnamed": "Untitled team",
+      "running": "{count, plural, one {# task under way} other {# tasks under way}}",
+      "idle": "No tasks under way",
+      "file": "Team File"
+    },
+    "summary": {
+      "working": "{count, plural, one {# member working} other {# members working}}",
+      "review": "{count, plural, other {# to review}}",
+      "quotaWait": "{count, plural, other {# waiting for usage}}",
+      "idle": "No one is working right now",
+      "legacyAsks": "{count, plural, one {# earlier record needs your answer} other {# earlier records need your answer}}"
+    },
+    "empty": {
+      "title": "No teams yet",
+      "body": "Make a team, add members to its roles, then tell the lead what to do.",
+      "action": "New Team"
+    },
+    "newTeam": {
+      "title": "New Team",
+      "description": "A new team starts with the 12 preset roles; add members and folders in its settings.",
+      "name": "Name",
+      "placeholder": "For example: Claude Manager development",
+      "create": "Create"
+    },
+    "when": {
+      "startedToday": "Started today at {time}",
+      "started": "Started {time}"
+    },
+    "cause": {
+      "weekly_limit": "reached its weekly limit",
+      "five_hour_limit": "reached its 5-hour limit",
+      "failures": "failed several times in a row",
+      "sign_in_ended": "was signed out",
+      "member_held": "was paused",
+      "member_removed": "left the role",
+      "unavailable": "is unavailable",
+      "rerouted": "was routed to another role",
+      "other": "handed it on",
+      "escalated": "sent back twice"
+    },
+    "window": {
+      "five_hour": "5-hour usage",
+      "weekly": "weekly usage"
+    },
+    "workerState": {
+      "working": "Working",
+      "available": "Available",
+      "nearly_full": "Nearly at its limit",
+      "five_hour_limit": "5-hour limit reached",
+      "weekly_limit": "Weekly limit reached",
+      "resting": "Resting",
+      "signed_out": "Signed out",
+      "held": "Paused",
+      "unavailable": "Unavailable"
+    },
+    "goals": {
+      "label": "Goals",
+      "none": "No goals yet. Choose New Goal to tell the lead what to do.",
+      "untitled": "Untitled goal",
+      "empty": "No tasks yet",
+      "needsYou": "Waiting for you",
+      "decide": "Waiting for your suggestion card",
+      "review": "To review",
+      "legacy": "Earlier records",
+      "more": "Goal options",
+      "archive": "Archive This Goal",
+      "loadFailed": "Couldn’t read this team’s goals",
+      "legacyAsks": "{count, plural, one {Earlier records, # needs your answer} other {Earlier records, # need your answer}}",
+      "enginePaused": "Paused by the server",
+      "folderNotShared": "Folder not shared",
+      "groups": {
+        "running": "In progress",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "hosts": "Led by {name}",
+      "activeCount": "{count} under way",
+      "queuedCount": "{count} queued",
+      "failedCount": "{count} not finished",
+      "starting": "Getting ready",
+      "paused": "A task is paused",
+      "notReady": "Claude Code wasn’t ready",
+      "roleWait": "Waiting for {role} to be back · {time}",
+      "roleWaitNoTime": "Waiting for {role} to be back",
+      "memberWait": "Waiting for members to be back · {time}",
+      "memberWaitNoTime": "Waiting for members to be back",
+      "leadWait": "Waiting for {name} · {time}",
+      "leadWaitNoTime": "Waiting for {name}",
+      "leadHeld": "{name} is paused",
+      "noLead": "No lead can take it",
+      "progressLabel": "{count, plural, one {# task} other {# tasks}}: {parts}",
+      "parts": {
+        "done": "{count} done",
+        "active": "{count} under way",
+        "waiting": "{count} waiting",
+        "failed": "{count} not finished",
+        "todo": "{count} queued"
+      },
+      "now": "Now",
+      "new": "New Goal",
+      "count": "{count, plural, one {# goal} other {# goals}}",
+      "loading": "Loading goals"
+    },
+    "lead": {
+      "panelLabel": "Lead conversation: {title}",
+      "transcriptLabel": "Conversation with the lead: {title}",
+      "running": "{name} is running it",
+      "starting": "{name} is getting ready",
+      "idle": "{name} is standing by",
+      "backup": "backup {name}",
+      "nobody": "No lead can take over right now",
+      "took": "{to} is the lead · {time}",
+      "changed": "{from} {cause}; {to} is now the lead and the conversation goes on · {time}",
+      "changedFresh": "{from} {cause}; {to} is now the lead, starting again from the team’s state · {time}",
+      "handover": "{from} {cause}; {to} takes over {role} · {time}",
+      "enginePaused": "The server paused the conversation engine",
+      "folderNotShared": "The folder isn’t shared with {name}",
+      "held": "{name} is paused",
+      "waitingForNoTime": "Waiting for {name}",
+      "idleNobody": "Standing by",
+      "startingCli": "Starting Claude Code for {name}…",
+      "notReady": "{name} wasn’t ready",
+      "expected": "expected {time}",
+      "loading": "Loading the conversation with the lead"
+    },
+    "composer": {
+      "label": "Talk to the lead",
+      "startLabel": "Tell the lead a new goal",
+      "placeholder": "Tell the lead…",
+      "mentionRole": "Role",
+      "mentionAddTeam": "Mention a role or member",
+      "mentionAdd": "Mention a role, member or file",
+      "mentionEmptyTeam": "No matching role or member",
+      "mentionEmpty": "No matching role, member or file",
+      "mentionFiles": "Files",
+      "mentionTeam": "Roles and members",
+      "startPlaceholder": "Tell the lead what to do",
+      "waiting": "The lead will answer once one is back",
+      "opening": "Asking a lead to take this conversation up…",
+      "lead": "the lead",
+      "sent": "Sent to {name}",
+      "queueFull": "The lead’s message queue is full. Send again once it has replied.",
+      "notSent": "Not sent. Your message is still in the box.",
+      "stopped": "This lead conversation has stopped for now. You can send again once it resumes.",
+      "enginePaused": "The server paused the conversation engine, so messages can’t be sent for now",
+      "afterRetry": "Choose Try Again to talk to the lead",
+      "afterResume": "Resume {name} to talk to the lead"
+    },
+    "newGoal": {
+      "title": "New Goal",
+      "body": "Tell the lead what to do: it splits the work into tasks, hands them to the roles and answers you with the results.",
+      "noLead": "This team’s lead role has no account yet. Add one in team settings first.",
+      "addLead": "Add an Account to Lead",
+      "noLeadShort": "This team has no lead account yet. Add one in team settings.",
+      "noFolder": "This team has no project folder yet. Add one in team settings so the lead knows where to work.",
+      "noFolderShort": "This team has no project folder yet. Add one in team settings.",
+      "addFolder": "Add a Project Folder"
+    },
+    "legacy": {
+      "title": "Earlier records",
+      "body": "Tasks handed out before teams; read-only once they end."
+    },
+    "plan": {
+      "title": "Work plan"
+    },
+    "standing": {
+      "needsYou": "Waiting for you",
+      "decide": "Needs your call",
+      "asksLead": "Asking the lead",
+      "starting": "Starting",
+      "running": "In progress",
+      "resumed": "Taken over",
+      "pausing": "Pausing",
+      "paused": "Paused",
+      "quotaWait": "Waiting for usage",
+      "quotaWaitUntil": "Paused · goes on {time}",
+      "changes": "Redoing",
+      "queued": "Queued",
+      "review": "To review",
+      "done": "Done",
+      "failed": "Not finished",
+      "cancelled": "Cancelled"
+    },
+    "board": {
+      "stats": {
+        "running": "In progress",
+        "review": "To review",
+        "quotaWait": "Waiting for usage",
+        "doneToday": "Done today",
+        "handedOverToday": "Taken over today"
+      },
+      "goalAll": "Goal: All",
+      "goalOne": "Goal: {title}",
+      "goalMenu": "Show one goal",
+      "goalEvery": "All goals",
+      "onlyOpen": "Only In Progress",
+      "quiet": "{count, plural, one {# more role} other {# more roles}}: {names}",
+      "tasks": "{count, plural, one {# task} other {# tasks}}",
+      "slots": "{running} of {capacity} places",
+      "oneMember": "{name} · {slots}",
+      "membersLabel": "Members: {names}",
+      "noMembers": "No members yet",
+      "emptyLane": "No tasks",
+      "emptyTitle": "This team has no tasks yet",
+      "emptyBody": "Tell the lead what to do; the tasks it hands out show up here by role.",
+      "cardLabel": "{title}, {standing}, {who}",
+      "quote": "“{text}”",
+      "reply": "Reply",
+      "loadFailed": "Couldn’t read the tasks",
+      "showMore": "Show More ({left, number} left)",
+      "emptyAction": "Tell the Lead",
+      "loading": "Loading tasks…"
+    },
+    "who": {
+      "waitsFor": "Waiting for “{title}”",
+      "waitsOthers": "Waiting for other tasks",
+      "waitsSlot": "Waiting for {name} to have room",
+      "waitsAnySlot": "Waiting for a member to have room",
+      "noMembers": "This role has no members yet",
+      "waitsWorker": "Waiting for {name} to be back",
+      "waitsWorkerUntil": "Waiting for {name}, expected {time}",
+      "waitsHeld": "{name} is paused · resume it or add a member",
+      "paused": "The team paused handing out work",
+      "limit": "{name} · {window} used up",
+      "review": "{name} · waiting for the lead to review",
+      "accepted": "{name} · accepted",
+      "step": "{name} · step {done} of {total}",
+      "waitsHeldAnyone": "Every member is paused · resume one or add a member",
+      "dropped": "A task it waits for won’t finish · needs you",
+      "rateLimited": "Starting too often · starts shortly",
+      "openFiles": "Too many open files on this computer · starts later"
+    },
+    "task": {
+      "gone": "This task is not here",
+      "goneBody": "It may have been deleted, or it belongs to another team.",
+      "chipStep": "{standing} · step {step} of {total}",
+      "goal": "goal “{title}”",
+      "dispatched": "handed out by the lead at {time}",
+      "branch": "branch {branch}",
+      "watch": "Watch Live",
+      "reassign": "Hand Over",
+      "reassignTo": "Hand to",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "cancelTitle": "Cancel “{title}”?",
+      "cancelBody": "It stops once its current step ends; its branch and conversation are kept.",
+      "cancelConfirm": "Cancel Task",
+      "keep": "Keep Going",
+      "executors": "Worked on by",
+      "span": "{from}–{to}",
+      "since": "since {from}",
+      "steps": "{span} · steps {steps}",
+      "kept": "handoff pack + conversation",
+      "keptIn": "handoff pack + conversation · on in {seconds} s",
+      "fresh": "started again from the handoff pack",
+      "next": "Next backup: {name}",
+      "handoffFailed": "Couldn’t read who worked on it or its handoff pack",
+      "reassignFull": "No free place",
+      "dispatchedBy": "handed out by {name} at {time}",
+      "sheetLabel": "Task: {title}",
+      "loading": "Loading the task…"
+    },
+    "pack": {
+      "title": "Handoff pack",
+      "updated": "whoever takes over starts here · updated {time}",
+      "note": "whoever takes over starts here",
+      "goal": "Goal and acceptance",
+      "empty": "The pack fills in once a member first reports progress.",
+      "progress": "Progress",
+      "decisions": "Decisions",
+      "open": "Open questions",
+      "files": "Changed files",
+      "lastReport": "Latest report",
+      "added": "added",
+      "removed": "removed",
+      "doing": "· {name} is on it",
+      "state": {
+        "done": "Done: ",
+        "doing": "In progress: ",
+        "todo": "To do: "
+      }
+    },
+    "history": {
+      "title": "History",
+      "dispatched": "The lead handed it to <b>{role}</b>",
+      "picked": "The scheduler picked {name}",
+      "unpicked": "Waiting for a member",
+      "left": "{name} {cause}",
+      "leftSub": "Handed to the next member of the role",
+      "tookKept": "<b>{name}</b> took over; the conversation goes on",
+      "tookFresh": "<b>{name}</b> took over from the handoff pack",
+      "fromStep": "With the handoff pack, from step {step}",
+      "withPack": "With the handoff pack",
+      "checkpointSub": "{name} · step {done} of {total}",
+      "reported": "Handed in: {summary}",
+      "askedYou": "Asked you: {question}",
+      "askedLead": "Asked the lead: {question}",
+      "limitWait": "{window} used up; goes on after {time}",
+      "limitWaitNoTime": "{window} used up; goes on once it resets",
+      "accepted": "Accepted",
+      "sentBack": "Sent back",
+      "failed": "Not finished",
+      "cancelled": "Cancelled",
+      "partial": "There is too much earlier activity, so only the more recent part is shown.",
+      "dispatchedBy": "{name} handed it to <b>{role}</b>"
+    },
+    "members": {
+      "until": "{state} · back {time}",
+      "doing": "{role} · {what}",
+      "free": "{role} · available",
+      "joiner": "; ",
+      "leadingOne": "{role} · leading “{title}”",
+      "leadingMany": "{role} · leading {count, plural, one {# goal} other {# goals}}"
+    },
+    "retry": "Try Again",
+    "loadFailed": "Couldn’t read the teams",
+    "editor": {
+      "dutySecret": "Line {line} looks like a password or key. Every member gets the duty, so take that line out."
+    },
+    "wait": {
+      "leadRole": "Set Up the Lead Role",
+      "engine": {
+        "title": "The server paused the conversation engine",
+        "body": "The lead won’t start a new turn, and messages wait to be sent. Once the server allows it again, the same lead picks this conversation up where it left off."
+      },
+      "folder": {
+        "title": "{folder} couldn’t be shared with {name}",
+        "titleUnnamed": "The goal’s folder couldn’t be shared with {name}",
+        "body": "The lead needs to be able to change the goal’s folder to take it on. In Projects & folders, check that the folder still exists and is inside a shared folder, then choose Try Again.",
+        "open": "Open Projects & Folders"
+      },
+      "held": {
+        "title": "{name} is paused",
+        "body": "Resume {name}, or add another account to the lead role, and this goal carries on."
+      },
+      "until": {
+        "title": "Waiting for {name}’s usage to reset",
+        "body": "It’s expected at {time}, and the lead picks this conversation up then. You can also add another account to the lead role."
+      },
+      "member": {
+        "title": "Waiting for {name}",
+        "body": "{name} can’t take it on right now; it may be signed out or not running. Once it’s back, the lead picks up this conversation. You can also add another account to the lead role."
+      },
+      "nobody": {
+        "title": "No lead can take this on right now",
+        "body": "Add an account to the lead role and this goal starts. It also starts on its own once a member is back."
+      },
+      "notReady": {
+        "title": "{name}’s Claude Code wasn’t ready",
+        "titleUnnamed": "The lead’s Claude Code wasn’t ready",
+        "body": "Claude Code didn’t get ready in time; it may be stuck on the folder trust prompt. Try again, or switch to another account in the lead role."
+      }
+    },
+    "held": {
+      "resume": "Resume {name}",
+      "toRole": "Role Settings",
+      "one": "{name} is paused and takes no new tasks. Resume {name}, or add another member to {role}, and the task starts on its own.",
+      "anyone": "Every member who could take it is paused. Resume one, or add a member to {role}, and the task starts on its own.",
+      "laneOne": "{name} is paused, so this role’s tasks wait",
+      "laneAll": "Every member is paused, so this role’s tasks wait"
+    },
+    "queue": {
+      "label": "Messages waiting for the lead",
+      "whenReady": "Sends once Claude Code is ready"
+    },
+    "modes": {
+      "label": "Collaboration modes",
+      "chat": "Talk",
+      "lineup": "Lineup",
+      "tasks": "Tasks"
+    },
+    "live": {
+      "label": "{name}’s live conversation",
+      "gone": "This member isn’t in the team anymore",
+      "loading": "Loading the team’s members…",
+      "loadFailed": "Couldn’t read the team’s members",
+      "watching": "What it’s on",
+      "leading": "Leading “{title}”",
+      "tabsLabel": "{name}’s views",
+      "tabs": {
+        "live": "Live",
+        "tasks": "Its Tasks",
+        "history": "Handovers"
+      },
+      "atOnce": "{running}/{concurrency} at once",
+      "nothing": "{name} isn’t working on anything right now",
+      "noTasks": "{name} has no tasks in this team yet",
+      "runningFor": "Under way · {minutes} min",
+      "detail": "Details",
+      "noHistory": "Nothing has changed hands to or from {name} yet",
+      "readOnly": "This is {name}’s live conversation, to watch only. To change how it works, tell the lead in the main conversation.",
+      "tellLead": "Tell the Lead",
+      "working": "Working · {minutes} min",
+      "leadingCount": "{count, plural, one {Leading # goal} other {Leading # goals}}",
+      "restingUntil": "Resting · {time}",
+      "resting": "Resting",
+      "held": "Paused",
+      "problem": "Can’t work now",
+      "idle": "Idle",
+      "asked": "Handed out by the lead · {time}",
+      "history": {
+        "took": "Took over “{title}” from {from}",
+        "tookKept": "Took over “{title}” from {from}, the conversation carried on",
+        "left": "Handed “{title}” to {to}",
+        "ledGoal": "Started leading “{title}”",
+        "ledGoalFrom": "Took over leading “{title}” from {from}",
+        "leftGoal": "{to} took over leading “{title}”"
+      }
+    },
+    "talk": {
+      "lead": "Lead",
+      "state": {
+        "running": "In progress",
+        "starting": "Starting",
+        "waiting": "Waiting",
+        "idle": "Idle",
+        "done": "Done"
+      },
+      "folder": "Folder {name}, open in the team file",
+      "more": "More for this goal",
+      "showGoals": "Goals",
+      "showScene": "At work",
+      "queue": {
+        "afterTurn": "Sends after this turn",
+        "withdraw": "Withdraw",
+        "failed": "Not sent"
+      },
+      "plan": {
+        "tasks": "{count, plural, one {# task} other {# tasks}}",
+        "running": "{count} under way",
+        "waiting": "{count} waiting",
+        "review": "{count} to review",
+        "queued": "{count} queued",
+        "done": "{count} done",
+        "failed": "{count} not finished",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "justStarted": "Just started",
+        "after": "Waits for {roles}",
+        "afterTasks": "Waits for {count, plural, one {# task} other {# tasks}}",
+        "quota": "Waiting for usage · {time}",
+        "quotaNoTime": "Waiting for usage",
+        "busy": "Waits for a free member",
+        "endedAt": "Done at {time}",
+        "reviewWaits": "Handed back, to review",
+        "asksYou": "Waiting for you",
+        "pausedWords": "Paused",
+        "failedWords": "Not finished",
+        "planned": "Handing out…",
+        "rowLabel": "{title}, {role}, {state}",
+        "watch": "See {name}’s live conversation"
+      },
+      "chip": {
+        "running": "Under way",
+        "queued": "Queued",
+        "waiting": "Waiting",
+        "needsYou": "For you",
+        "paused": "Paused",
+        "review": "To review",
+        "done": "Done",
+        "failed": "Not finished",
+        "planned": "Handing out"
+      }
+    },
+    "scene": {
+      "title": "At work",
+      "hint": "Choose a member to watch live",
+      "leading": "Leading {count, plural, one {# goal} other {# goals}}",
+      "running": "{count} under way",
+      "queued": "{count} queued",
+      "noTasks": "No tasks",
+      "noMembers": "No members yet",
+      "addMember": "Add Members",
+      "addMemberTo": "Add members to {role}",
+      "lineup": "Adjust Lineup",
+      "minutes": "{count} min",
+      "taskLabel": "{title}, {name}, {minutes}",
+      "handover": "{from} is resting, {to} took over",
+      "handoverPaused": "{from} is paused, {to} took over",
+      "chip": {
+        "working": "{name}, working",
+        "resting": "{name}, resting until {time}",
+        "restingNoTime": "{name}, resting",
+        "paused": "{name}, paused",
+        "problem": "{name}, {state}",
+        "idle": "{name}, idle"
+      },
+      "paused": "Paused"
+    },
+    "tasksMode": {
+      "label": "Task views",
+      "board": "Board",
+      "map": "Map"
+    }
+  }
+}

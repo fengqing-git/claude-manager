@@ -1,0 +1,38 @@
+[package]
+name = "cm-netstack"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Exposes in-memory frame links for tests in this and other crates.
+test-util = []
+
+[dependencies]
+async-trait.workspace = true
+bytes.workspace = true
+futures.workspace = true
+hickory-proto.workspace = true
+libc.workspace = true
+lru.workspace = true
+parking_lot.workspace = true
+smoltcp.workspace = true
+socket2 = { workspace = true, features = ["all"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec", "rt"] }
+tracing.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper"] }
+
+[dev-dependencies]
+cm-netstack = { workspace = true, features = ["test-util"] }
+proptest.workspace = true
+tokio = { workspace = true, features = ["full", "test-util"] }

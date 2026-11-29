@@ -1,0 +1,17 @@
+/* Information, not a fault: the strip's own tint, with even room on both ends and no buttons. */
+.notice.notice {
+  align-items: flex-start;
+  padding: 8px 12px;
+}
+
+/* Centered on the first line, however many lines the text wraps to. */
+.icon.icon {
+  margin-top: calc((var(--leading-secondary) - 15px) / 2);
+  color: var(--color-link);
+}
+
+@media (prefers-contrast: more) {
+  .notice.notice {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-link) 45%, transparent);
+  }
+}

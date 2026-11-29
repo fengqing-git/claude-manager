@@ -1,0 +1,4 @@
+/* A quoted name breaks nowhere inside; the sentence around it wraps as usual. */
+.name {
+  white-space: nowrap;
+}

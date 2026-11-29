@@ -1,0 +1,8 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "<local-command-caveat>Caveat</local-command-caveat>"}, "isMeta": true}
+{"type": "user", "uuid": "b", "parentUuid": "a", "message": {"role": "user", "content": "<command-name>/model</command-name>"}}
+{"type": "user", "uuid": "c", "parentUuid": "b", "message": {"role": "user", "content": "<local-command-stdout>ok</local-command-stdout>"}}
+{"type": "user", "uuid": "d", "parentUuid": "c", "message": {"role": "user", "content": "summary"}, "isCompactSummary": true}
+{"type": "user", "uuid": "e", "parentUuid": "d", "message": {"role": "user", "content": "side"}, "isSidechain": true}
+{"type": "user", "uuid": "f", "parentUuid": "e", "message": {"role": "user", "content": "from a peer"}, "origin": {"kind": "peer"}}
+{"type": "user", "uuid": "g", "parentUuid": "f", "message": {"role": "user", "content": "done"}, "origin": {"kind": "task-notification"}}
+{"type": "user", "uuid": "h", "parentUuid": "g", "message": {"role": "user", "content": "real"}, "origin": {"kind": "plugin", "asUser": true}}

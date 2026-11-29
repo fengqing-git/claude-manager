@@ -1,0 +1,143 @@
+// The menus' switches on a tab on the daemon's engine: mode, model, effort, Ultracode, fast mode,
+// output style, a background task's stop, an MCP server's reconnect and the refreshes. The daemon
+// drives the terminal for each; a switch counts as done once what the daemon sends shows it.
+import type { DesktopRefresh } from '@/gen/proto';
+import type { ChatMode, ChatState } from '../chatModel';
+import { useChatStore } from '../chatStore';
+import type { SwitchResult } from '../modeControl';
+import { isModelOf } from '../modelSwitch';
+import type { ModeSwitchResult } from '../sessionModes';
+import type { StopResult } from '../tasks/taskStop';
+import type { UltracodeResult } from '../ultracodeControl';
+import { desktopCommand, sendDesktop, setEffort, setMode, setModel } from './daemonCommands';
+import { daemonChatOf } from './daemonStore';
+import { outcomeOf } from './toDesktopState';
+
+/** A switch waits this long for the daemon to show it; the CLI may hold it until it is idle. */
+const CONFIRM_MS = 30_000;
+const STOP_MS = 10_000;
+
+type Settled =
+  | { status: 'done' }
+  | { status: 'unconfirmed' }
+  | { status: 'failed'; reason: string | null };
+
+/**
+ * What became of the desktop command sent under `key`: what the CLI said of it, as the desktop's
+ * frame tells (`outcomes`), or done once `isSo` shows it; unconfirmed at `timeoutMs`.
+ */
+async function settledBy(
+  tabId: string,
+  key: string,
+  isSo: (chat: ChatState) => boolean,
+  timeoutMs = CONFIRM_MS,
+): Promise<Settled> {
+  let said: Settled | null = null;
+  const hasSaid = (chat: ChatState) => {
+    const outcome = outcomeOf(daemonChatOf(tabId)?.viewer.desktop ?? null, key);
+    if (outcome?.result === 'failed') said = { status: 'failed', reason: outcome.reason };
+    else if (outcome?.result === 'unconfirmed') said = { status: 'unconfirmed' };
+    else if (outcome?.result === 'done' || isSo(chat)) said = { status: 'done' };
+    return said !== null;
+  };
+  return (await until(tabId, hasSaid, timeoutMs)) && said ? said : { status: 'unconfirmed' };
+}
+
+const switched = (settled: Settled): ModeSwitchResult =>
+  settled.status === 'failed' ? { status: 'failed', refusal: settled.reason } : settled;
+
+/** Resolves true once `isSo` holds for the tab's chat, false at `timeoutMs` or once it is gone. */
+function until(
+  tabId: string,
+  isSo: (chat: ChatState) => boolean,
+  timeoutMs = CONFIRM_MS,
+): Promise<boolean> {
+  const now = useChatStore.getState().chats[tabId];
+  if (!now) return Promise.resolve(false);
+  if (isSo(now)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const finish = (isDone: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(isDone);
+    };
+    const stop = useChatStore.subscribe((state) => {
+      const chat = state.chats[tabId];
+      if (!chat) finish(false);
+      else if (isSo(chat)) finish(true);
+    });
+    const timer = setTimeout(() => finish(false), timeoutMs);
+  });
+}
+
+const settled = (isDone: boolean): ModeSwitchResult =>
+  isDone ? { status: 'done' } : { status: 'unconfirmed' };
+const refused: ModeSwitchResult = { status: 'failed', refusal: null };
+
+export async function switchMode(tabId: string, target: ChatMode): Promise<SwitchResult> {
+  if (!(await setMode(tabId, target))) return 'failed';
+  return (await until(tabId, (chat) => chat.mode === target)) ? 'done' : 'failed';
+}
+
+export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {
+  if (useChatStore.getState().chats[tabId]?.switchingModel) return { status: 'busy' };
+  if (!(await setModel(tabId, value))) return refused;
+  return settled(await until(tabId, (chat) => chat.model !== null && isModelOf(chat.model, value)));
+}
+
+export async function switchEffort(tabId: string, level: string): Promise<ModeSwitchResult> {
+  if (useChatStore.getState().chats[tabId]?.switchingEffort) return { status: 'busy' };
+  if (!(await setEffort(tabId, level))) return refused;
+  return settled(await until(tabId, (chat) => chat.effort === level));
+}
+
+export async function switchUltracode(tabId: string, isOn: boolean): Promise<UltracodeResult> {
+  if (useChatStore.getState().chats[tabId]?.isSwitchingUltracode) return { status: 'busy' };
+  const key = await sendDesktop(tabId, 'ultracode', { kind: 'setUltracode', isOn });
+  if (key === null) return refused;
+  return switched(await settledBy(tabId, key, (chat) => chat.isUltracode === isOn));
+}
+
+export async function switchFast(tabId: string, isOn: boolean): Promise<ModeSwitchResult> {
+  if (useChatStore.getState().chats[tabId]?.modes.isSwitchingFast) return { status: 'busy' };
+  const key = await sendDesktop(tabId, 'fast', { kind: 'setFast', isOn });
+  if (key === null) return refused;
+  return switched(await settledBy(tabId, key, (chat) => chat.modes.isFast === isOn));
+}
+
+export async function switchOutputStyle(tabId: string, name: string): Promise<ModeSwitchResult> {
+  if (useChatStore.getState().chats[tabId]?.modes.isSwitchingStyle) return { status: 'busy' };
+  const key = await sendDesktop(tabId, 'style', { kind: 'setOutputStyle', name });
+  if (key === null) return refused;
+  const wanted = name.toLowerCase();
+  return switched(
+    await settledBy(
+      tabId,
+      key,
+      (chat) => (chat.modes.outputStyle ?? 'default').toLowerCase() === wanted,
+    ),
+  );
+}
+
+export async function stopTask(tabId: string, cliId: string): Promise<StopResult> {
+  const key = await sendDesktop(tabId, 'task', { kind: 'stopTask', task: cliId });
+  if (key === null) return { status: 'failed', reason: '' };
+  const settled = await settledBy(
+    tabId,
+    key,
+    (chat) => !chat.tasks.some((task) => task.cliId === cliId && task.state === 'running'),
+    STOP_MS,
+  );
+  if (settled.status === 'failed') return { status: 'failed', reason: settled.reason ?? '' };
+  return settled.status === 'done' ? settled : { status: 'unanswered' };
+}
+
+/** Sends the reconnect; how the server then stands comes with the desktop's next frame. */
+export async function reconnectMcp(tabId: string, server: string): Promise<null> {
+  await desktopCommand(tabId, 'mcp', { kind: 'reconnectMcp', server });
+  return null;
+}
+
+export function refresh(tabId: string, what: DesktopRefresh): void {
+  void desktopCommand(tabId, 'refresh', { kind: 'refresh', what });
+}

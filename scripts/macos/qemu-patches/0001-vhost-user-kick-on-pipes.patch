@@ -1,0 +1,25 @@
+vhost-user: tolerate the injected kick failing where notifiers are pipes
+
+Commit ef02c6becf ("vhost-user: inject kick after SET_VRING_KICK") writes to
+file->fd after sending it to the back-end. Without eventfd that descriptor is
+the read end of a pipe, so on macOS the write fails with EBADF and vhost never
+starts. The injected kick is only a courtesy to back-ends, and the
+specification tells them not to rely on it.
+
+--- a/hw/virtio/vhost-user.c
++++ b/hw/virtio/vhost-user.c
+@@ -1507,7 +1507,13 @@
+             nwritten = write(file->fd, &val, sizeof(val));
+         } while (nwritten < 0 && errno == EINTR);
+
+-        if (nwritten < 0 && errno != EAGAIN /* back-end can already read */) {
++        /*
++         * Where notifiers are pipes (macOS), file->fd is the read end, so
++         * there is nothing to inject through. The spec tells back-ends not
++         * to rely on this kick.
++         */
++        if (nwritten < 0 && errno != EAGAIN /* back-end can already read */ &&
++            errno != EBADF) {
+             return -errno;
+         }
+     }

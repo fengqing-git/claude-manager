@@ -1,0 +1,62 @@
+{
+  "browser": {
+    "open": "打开浏览器",
+    "openFor": "打开 {name} 的浏览器",
+    "close": "关闭浏览器",
+    "retry": "重试打开浏览器",
+    "label": "账号浏览器",
+    "unknown": "正在确认浏览器状态",
+    "states": {
+      "stopped": "浏览器未打开",
+      "starting": "正在打开浏览器…",
+      "running": "浏览器已打开",
+      "stopping": "正在关闭浏览器…",
+      "blocked": "浏览器暂不可用",
+      "failed": "浏览器打开失败"
+    },
+    "blockedTitle": "账号浏览器尚未就绪",
+    "blockedHint": "浏览器所需的安全设置尚未就绪，暂时无法打开。",
+    "failedHint": "无法打开此账号的浏览器，请稍后再试。",
+    "memoryClosedHint": "此账号的浏览器占用内存过多，为保护你的电脑已将其关闭。数据都已保留，可以重新打开。",
+    "reasons": {
+      "coreMissing": "部分浏览器文件丢失。如果是被杀毒软件隔离，请恢复这些文件；否则请重新安装 Claude Manager。",
+      "coreInvalid": "浏览器文件不完整或已被改动，请重新安装 Claude Manager。",
+      "isolationUnavailable": "这台电脑的浏览器安全隔离尚未就绪，暂时无法打开。",
+      "unsupportedPlatform": "此平台暂不支持账号浏览器。",
+      "proxyUnavailable": "此账号的代理服务器尚未就绪，请检查代理服务器设置和连接后重试。",
+      "identityCorrupt": "此账号的浏览器身份数据已损坏，请先修复数据；身份不会被自动重置。"
+    },
+    "login": {
+      "title": "请在 {name} 的浏览器中登录",
+      "titleNoName": "请在账号浏览器中登录",
+      "hint": "登录后，将页面上显示的验证码粘贴回原来那个 Claude 对话的终端。",
+      "blocked": "{name} 的登录浏览器暂不可用",
+      "blockedNoName": "登录浏览器暂不可用"
+    }
+  },
+  "browserLocalServices": {
+    "description": "允许此账号的浏览器访问指定的本地网站。请先启动网站服务，再添加它使用的端口。",
+    "guest": "此账号的沙箱",
+    "host": "这台电脑",
+    "guestDescription": "localhost 和 127.0.0.1 指向此账号的沙箱，与其他账号相互独立。",
+    "hostDescription": "这台电脑上的网站使用 host.cm.localhost，与沙箱相互独立。",
+    "guestAddress": "网址中使用 localhost 或 127.0.0.1。",
+    "hostAddress": "网址中使用 host.cm.localhost。",
+    "guestStopped": "启动此账号的沙箱后，才能打开这里的网站。",
+    "empty": "尚未允许任何端口",
+    "allowed": "已允许此账号访问",
+    "disabled": "已停用",
+    "addTitle": "添加本地网站",
+    "target": "网站运行位置",
+    "port": "服务端口",
+    "exactPort": "只允许此位置和端口",
+    "allow": "允许访问",
+    "open": "打开网站",
+    "duplicate": "此端口已有设置，请使用上方的开关。",
+    "ruleMenu": "{url} 的操作",
+    "enableRule": "允许访问 {url}",
+    "limit": "每个账号最多 64 条设置",
+    "loadFailed": "无法获取本地网站设置",
+    "reconnectHint": "更改设置时，此账号的所有本地网站会短暂重新连接。"
+  }
+}

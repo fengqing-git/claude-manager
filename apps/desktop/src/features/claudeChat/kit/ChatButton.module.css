@@ -1,0 +1,146 @@
+/* The app's capsule buttons (ui/Button), sized for a conversation's cards. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control);
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    filter var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.button[data-size="small"] {
+  height: var(--control-small);
+  padding: 0 10px;
+  font-size: var(--text-secondary);
+}
+
+.button[data-pressed] {
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform 60ms var(--ease);
+}
+
+.button[data-variant="primary"] {
+  background: var(--cc-btn-primary);
+  color: var(--cc-btn-primary-fg);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.25),
+    0 1px 2.5px color-mix(in srgb, var(--cc-btn-primary) 35%, transparent);
+}
+
+.button[data-variant="primary"][data-hovered] {
+  filter: brightness(1.07);
+}
+
+.button[data-variant="primary"][data-pressed] {
+  filter: brightness(0.92);
+}
+
+.button[data-variant="secondary"] {
+  background: var(--cc-btn-secondary);
+  color: var(--cc-btn-secondary-fg);
+}
+
+.button[data-variant="secondary"][data-hovered] {
+  background: var(--cc-bg-active);
+}
+
+.button[data-variant="secondary"][data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.button[data-variant="ghost"] {
+  background: transparent;
+  color: var(--cc-text-secondary);
+}
+
+.button[data-variant="ghost"][data-hovered] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.button[data-variant="ghost"][data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.button[data-variant="danger"] {
+  background: var(--cc-btn-danger);
+  color: var(--color-danger-fill-text);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2.5px color-mix(in srgb, var(--cc-btn-danger) 35%, transparent);
+}
+
+.button[data-variant="danger"][data-hovered] {
+  filter: brightness(1.07);
+}
+
+.button[data-disabled] {
+  background: var(--cc-btn-disabled);
+  box-shadow: none;
+  color: var(--cc-btn-disabled-fg);
+  filter: none;
+}
+
+.button[data-focus-visible],
+.icon[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--cc-icon);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.icon[data-size="small"] {
+  width: var(--control-small);
+  height: var(--control-small);
+}
+
+.icon[data-muted] {
+  color: var(--cc-icon-muted);
+}
+
+.icon[data-hovered] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.icon[data-pressed] {
+  background: var(--cc-bg-pressed);
+  transform: scale(calc(1 - 0.06 * var(--motion-scale)));
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform 60ms var(--ease);
+}
+
+.icon[data-disabled] {
+  color: var(--cc-text-disabled);
+  background: transparent;
+}

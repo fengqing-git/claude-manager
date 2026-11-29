@@ -1,0 +1,24 @@
+#!/bin/sh
+# Claude Desktop for one window session of Claude Manager. The first line of stdin is the
+# password of the keyring that keeps Claude Desktop's sign-in; the rest of stdin and all of
+# stdout carry the display protocol (cm-desktop-wire). Arguments go to the display program.
+set -eu
+umask 077
+IFS= read -r secret
+runtime="${XDG_RUNTIME_DIR:-}"
+if [ -z "$runtime" ] || [ ! -d "$runtime" ] || [ ! -w "$runtime" ]; then
+    runtime="/tmp/cm-desktop-$(id -u)"
+    mkdir -p "$runtime"
+    chmod 700 "$runtime"
+fi
+export XDG_RUNTIME_DIR="$runtime"
+session=$(mktemp -d "$runtime/cm-desktop.XXXXXX")
+mkfifo -m 0600 "$session/unlock"
+# The display program opens the fifo first thing, so this writer never waits for long.
+( printf '%s' "$secret" > "$session/unlock" ) &
+unset secret
+# The session bus and the services it starts (portals, dconf, the keyring) inherit the
+# standard descriptors and may print to them: they get /dev/null, and the display program gets
+# the real stdin, stdout (the display protocol) and stderr on 4, 5 and 3.
+exec 3>&2 4<&0 5>&1 0</dev/null 1>/dev/null 2>/dev/null
+exec dbus-run-session -- /usr/local/libexec/cm/cm-desktop-display session --dir "$session" --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 "$@"

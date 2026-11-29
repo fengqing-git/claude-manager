@@ -1,0 +1,33 @@
+/* The version's field grows out of the choice that asked for it. */
+.revealed {
+  animation: var(--motion-row-in);
+}
+
+/* Version numbers keep one width as they are typed. */
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Notes and problems wrap at their punctuation in Chinese and Japanese, not mid-phrase; a phrase
+ * wider than its column still breaks.
+ */
+.note,
+.number [slot="errorMessage"] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  display: block;
+  text-wrap: pretty;
+}
+
+/* What Linux runs now: a quiet value at the row's trailing end. */
+.installed {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}

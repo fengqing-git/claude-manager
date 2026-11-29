@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <title>Claude Manager, 40 px</title>
+  <defs>
+    <path id="plate" d="M25.04 2c4.54 0 6.8 0 8.54 0.88a8.1 8.1 0 0 1 3.54 3.54c0.88 1.73 0.88 4 0.88 8.54L38 25.04c0 4.54 0 6.8 -0.88 8.54a8.1 8.1 0 0 1 -3.54 3.54c-1.73 0.88 -4 0.88 -8.54 0.88L14.96 38c-4.54 0 -6.8 0 -8.54 -0.88a8.1 8.1 0 0 1 -3.54 -3.54c-0.88 -1.73 -0.88 -4 -0.88 -8.54L2 14.96c0 -4.54 0 -6.8 0.88 -8.54a8.1 8.1 0 0 1 3.54 -3.54c1.73 -0.88 4 -0.88 8.54 -0.88Z"/>
+    <clipPath id="inside"><use href="#plate"/></clipPath>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E2E7F0"/></linearGradient>
+    <radialGradient id="tint" gradientUnits="userSpaceOnUse" cx="32.23" cy="37.16" r="26.72"><stop offset="0" stop-color="#C3D2EE" stop-opacity="0.55"/><stop offset="1" stop-color="#C3D2EE" stop-opacity="0"/></radialGradient>
+    <linearGradient id="block" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A4766"/><stop offset="1" stop-color="#141A2B"/></linearGradient>
+    <linearGradient id="piece" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D9CFF"/><stop offset="1" stop-color="#0A62E6"/></linearGradient>
+  </defs>
+  <use href="#plate" fill="url(#paper)"/>
+  <use href="#plate" fill="url(#tint)"/>
+  <use href="#plate" fill="none" stroke="#0A1020" stroke-opacity="0.1" stroke-width="2" clip-path="url(#inside)"/>
+  <path d="M14 10H23A4 4 0 0 1 27 14V17A1 1 0 0 1 26 18H21.25A3.25 3.25 0 0 0 18 21.25V26A1 1 0 0 1 17 27H14A4 4 0 0 1 10 23V14A4 4 0 0 1 14 10Z" fill="url(#block)"/>
+  <rect x="21.5" y="21.5" width="8" height="8" rx="2.25" transform="rotate(-8 25.5 25.5)" fill="url(#piece)"/>
+</svg>

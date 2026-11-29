@@ -1,0 +1,49 @@
+/* A quiet capsule: the wait and its detail, with the way out at the trailing end. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--color-sheet-group);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-link);
+}
+
+.words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.text {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.note {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-contrast: more) {
+  .status {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

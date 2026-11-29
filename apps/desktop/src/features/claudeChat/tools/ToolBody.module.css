@@ -1,0 +1,103 @@
+/* Under the line, 16px in: boxes start there, their text in line with the line's words. */
+.body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0 6px 16px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.body[data-compact] {
+  padding: 2px 8px 8px;
+}
+
+.command {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.prompt {
+  color: var(--cc-text-faint);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.failure {
+  min-width: 0;
+}
+
+.error {
+  color: var(--cc-danger);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.body:not([data-compact]) > .error {
+  padding: 0 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.params {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.body:not([data-compact]) > .params {
+  padding: 0 10px;
+}
+
+.param {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.paramKey {
+  flex: none;
+  color: var(--cc-text-muted);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.paramValue {
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.paramValue[data-prose] {
+  font-family: var(--cc-font);
+  font-size: 13px;
+}
+
+.plainOutput {
+  max-height: 240px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--radius-chip);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

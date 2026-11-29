@@ -1,0 +1,100 @@
+use crate::VmError;
+
+/// The `reason` of each helper account code, which the app turns into what IT has to allow.
+const WINDOWS_HELPER_ACCOUNT: &str = "windows_helper_account";
+const WINDOWS_HELPER_CONFLICT: &str = "windows_helper_conflict";
+const WINDOWS_HELPER_LOGON: &str = "windows_helper_logon";
+
+pub(super) fn failure(code: &str) -> VmError {
+    let (stage, reason) = match code {
+        "linux_configuration" => ("Linux configuration", None),
+        "linux_account_lease" => ("Linux account lease", None),
+        "linux_client" => ("Linux client verification", None),
+        "linux_identity" => ("Linux identity preparation", None),
+        "linux_logon" => ("Linux isolated logon", None),
+        "linux_token" => ("Linux security token verification", None),
+        "linux_storage" => ("Linux storage preparation", None),
+        "linux_network_policy" => ("Linux network policy verification", None),
+        "linux_assets" => ("Linux runtime asset verification", None),
+        "linux_desktop" => ("Linux private desktop creation", None),
+        "linux_process" => ("Linux isolated process creation", None),
+        "linux_helper_account" => (
+            "Linux helper account preparation",
+            Some(WINDOWS_HELPER_ACCOUNT),
+        ),
+        "linux_helper_conflict" => (
+            "Linux helper account conflict",
+            Some(WINDOWS_HELPER_CONFLICT),
+        ),
+        "linux_helper_logon" => ("Linux helper account sign-in", Some(WINDOWS_HELPER_LOGON)),
+        "linux_helper_domain_controller" => ("Linux helper account on a domain controller", None),
+        _ => ("Linux startup", None),
+    };
+    VmError::RuntimeRejected { stage, reason }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_stage_codes_preserve_useful_startup_details() {
+        for (code, stage, reason) in [
+            ("linux_configuration", "Linux configuration", None),
+            ("linux_account_lease", "Linux account lease", None),
+            ("linux_client", "Linux client verification", None),
+            ("linux_identity", "Linux identity preparation", None),
+            ("linux_logon", "Linux isolated logon", None),
+            ("linux_token", "Linux security token verification", None),
+            ("linux_storage", "Linux storage preparation", None),
+            (
+                "linux_network_policy",
+                "Linux network policy verification",
+                None,
+            ),
+            ("linux_assets", "Linux runtime asset verification", None),
+            ("linux_desktop", "Linux private desktop creation", None),
+            ("linux_process", "Linux isolated process creation", None),
+            (
+                "linux_helper_account",
+                "Linux helper account preparation",
+                Some(WINDOWS_HELPER_ACCOUNT),
+            ),
+            (
+                "linux_helper_conflict",
+                "Linux helper account conflict",
+                Some(WINDOWS_HELPER_CONFLICT),
+            ),
+            (
+                "linux_helper_domain_controller",
+                "Linux helper account on a domain controller",
+                None,
+            ),
+            (
+                "linux_helper_logon",
+                "Linux helper account sign-in",
+                Some(WINDOWS_HELPER_LOGON),
+            ),
+            ("linux_startup", "Linux startup", None),
+        ] {
+            let error = failure(code);
+            assert_eq!(
+                error.to_string(),
+                format!("the VM failed to start: runtime service rejected {stage}")
+            );
+            assert_eq!(error.reason(), reason, "{code}");
+        }
+    }
+
+    #[test]
+    fn unknown_codes_cannot_inject_private_data_into_error_details() {
+        for code in ["", "private D:\\user\\file", "S-1-5-18\nWindows error 5"] {
+            let error = failure(code);
+            assert_eq!(
+                error.to_string(),
+                "the VM failed to start: runtime service rejected Linux startup"
+            );
+            assert_eq!(error.reason(), None);
+        }
+    }
+}

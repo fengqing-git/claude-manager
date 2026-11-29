@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "release": "trixie",
+  "arch": "amd64",
+  "requested": [
+    "git",
+    "ncurses-term"
+  ],
+  "image": {
+    "name": "debian-13-genericcloud-amd64",
+    "version": "20261021-2638",
+    "manifest_sha512": "614b8865e7496c6e6380b491a8f4121bd7ac654dd570a889f0684c70a946c847c0591edf223f3535afe3572e31370459310b8c7ffaba859ee5f40465c4062911"
+  },
+  "indexes": [
+    {
+      "archive": "debian",
+      "suite": "trixie",
+      "date": "Sat, 12 Sep 2026 07:55:41 UTC",
+      "inrelease_sha256": "0584fba32e13e0ab8285fb16c27adea1ec03a73669c18702821094fd6ca86675",
+      "packages_index_sha256": "7778d3e3f303b7ddb8ce0fe7c8d57473a076c6bf2e8f241f75421d2396352498",
+      "signing_keys": [
+        "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+        "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+        "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+      ]
+    },
+    {
+      "archive": "debian",
+      "suite": "trixie-updates",
+      "date": "Thu, 22 Oct 2026 08:07:39 UTC",
+      "inrelease_sha256": "d2857faa279c2da519da69c35eef3e63bccb1c1ebd955b8ac974d6820217637a",
+      "packages_index_sha256": "10012cb384dc2613586d7b3d391d92a5637c9faa36017239739f2a6109a0d45f",
+      "signing_keys": [
+        "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+        "B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8"
+      ]
+    },
+    {
+      "archive": "debian-security",
+      "suite": "trixie-security",
+      "date": "Thu, 22 Oct 2026 13:56:37 UTC",
+      "inrelease_sha256": "0229107d0d1b66e9aed654b213848409aba78ebcc5f36a7a20430da348dc1cb2",
+      "packages_index_sha256": "e7a4f87390018ffa9b536ca6abb177e60e782e520f8d03e77d5240bf1a033916",
+      "signing_keys": [
+        "05AB90340C0C5E797F44A8C8254CF3B5AEC0A8F0",
+        "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
+      ]
+    }
+  ],
+  "index_signature_verified": true,
+  "upgrades_installed": [],
+  "packages": [
+    {
+      "package": "git",
+      "version": "1:2.47.3-0+deb13u1",
+      "architecture": "amd64",
+      "file": "git_2.47.3-0+deb13u1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb",
+      "suite": "trixie",
+      "size": 8861572,
+      "sha256": "3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722"
+    },
+    {
+      "package": "git-man",
+      "version": "1:2.47.3-0+deb13u1",
+      "architecture": "all",
+      "file": "git-man_2.47.3-0+deb13u1_all.deb",
+      "url": "https://deb.debian.org/debian/pool/main/g/git/git-man_2.47.3-0+deb13u1_all.deb",
+      "suite": "trixie",
+      "size": 2204692,
+      "sha256": "b58306b60e1dff920e1e18bc7e1e499f2ef75184190ab3d98657b165969bf7c9"
+    },
+    {
+      "package": "libcurl3t64-gnutls",
+      "version": "8.14.1-2+deb13u7",
+      "architecture": "amd64",
+      "file": "libcurl3t64-gnutls_8.14.1-2+deb13u7_amd64.deb",
+      "url": "https://deb.debian.org/debian-security/pool/updates/main/c/curl/libcurl3t64-gnutls_8.14.1-2+deb13u7_amd64.deb",
+      "suite": "trixie-security",
+      "size": 384636,
+      "sha256": "9475c591b338b81859ee6d06bf2a9fbb01b52f184c235afa7f6e7f1652136e55"
+    },
+    {
+      "package": "liberror-perl",
+      "version": "0.17030-1",
+      "architecture": "all",
+      "file": "liberror-perl_0.17030-1_all.deb",
+      "url": "https://deb.debian.org/debian/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb",
+      "suite": "trixie",
+      "size": 26872,
+      "sha256": "06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f"
+    },
+    {
+      "package": "libgdbm-compat4t64",
+      "version": "1.24-2",
+      "architecture": "amd64",
+      "file": "libgdbm-compat4t64_1.24-2_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/g/gdbm/libgdbm-compat4t64_1.24-2_amd64.deb",
+      "suite": "trixie",
+      "size": 50280,
+      "sha256": "2cbd43cf2dfbf57ff48188b5d79d29cf7ea8f0dedaa61ab0bcc02eceff50ea01"
+    },
+    {
+      "package": "libngtcp2-16",
+      "version": "1.11.0-1+deb13u1",
+      "architecture": "amd64",
+      "file": "libngtcp2-16_1.11.0-1+deb13u1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/n/ngtcp2/libngtcp2-16_1.11.0-1+deb13u1_amd64.deb",
+      "suite": "trixie",
+      "size": 131904,
+      "sha256": "627eec81ebbd48c4e6091f5cd9dc5070b792b7075000eed60ab08c7daa961caf"
+    },
+    {
+      "package": "libngtcp2-crypto-gnutls8",
+      "version": "1.11.0-1+deb13u1",
+      "architecture": "amd64",
+      "file": "libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/n/ngtcp2/libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_amd64.deb",
+      "suite": "trixie",
+      "size": 29524,
+      "sha256": "2a7f109c0c4db6a800e4661c5e5e34e1f1f83c8162482276183d1ada9da7c96c"
+    },
+    {
+      "package": "libperl5.40",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "amd64",
+      "file": "libperl5.40_5.40.1-6+deb13u1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/p/perl/libperl5.40_5.40.1-6+deb13u1_amd64.deb",
+      "suite": "trixie",
+      "size": 4325996,
+      "sha256": "e44777ff47ad248d1debd57e1f96ab5e89061a341008ae39880ba3b5fc15f273"
+    },
+    {
+      "package": "ncurses-term",
+      "version": "6.5+20250216-2",
+      "architecture": "all",
+      "file": "ncurses-term_6.5+20250216-2_all.deb",
+      "url": "https://deb.debian.org/debian/pool/main/n/ncurses/ncurses-term_6.5+20250216-2_all.deb",
+      "suite": "trixie",
+      "size": 517504,
+      "sha256": "bd6104ab13bd008b4bd5aaf8740fd9f5168ca5199a72fe1c3e984fe49286fbb6"
+    },
+    {
+      "package": "perl",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "amd64",
+      "file": "perl_5.40.1-6+deb13u1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/p/perl/perl_5.40.1-6+deb13u1_amd64.deb",
+      "suite": "trixie",
+      "size": 267736,
+      "sha256": "ef145c247787d6f40dcdefd5b417502484827cde0d555998c17fd5b27ec1e1dd"
+    },
+    {
+      "package": "perl-modules-5.40",
+      "version": "5.40.1-6+deb13u1",
+      "architecture": "all",
+      "file": "perl-modules-5.40_5.40.1-6+deb13u1_all.deb",
+      "url": "https://deb.debian.org/debian/pool/main/p/perl/perl-modules-5.40_5.40.1-6+deb13u1_all.deb",
+      "suite": "trixie",
+      "size": 3013728,
+      "sha256": "4c46cdd8f3135aa1c95f07e817f8e5d9be590687441ac1c27e3a8c49400f35ce"
+    }
+  ]
+}

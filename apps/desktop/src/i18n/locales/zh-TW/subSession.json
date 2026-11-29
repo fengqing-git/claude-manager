@@ -1,0 +1,50 @@
+{
+  "subSession": {
+    "card": {
+      "title": "開始子對話？",
+      "lead": "Claude 想把這件事交給一段新的對話。它會出現在清單中這段對話的下方，每完成一輪就回報到這裡。",
+      "task": "任務",
+      "folder": "資料夾",
+      "worktree": "在新的 worktree 中",
+      "start": "開始",
+      "skip": "略過"
+    },
+    "record": {
+      "started": "已開始子對話 {title}",
+      "skipped": "已略過子對話 {title}",
+      "refused": "無法開始子對話 {title}",
+      "open": "開啟",
+      "openLabel": "開啟子對話 {title}",
+      "closed": "已關閉",
+      "reason": {
+        "invalid": "要求超出範圍。",
+        "folder": "這個資料夾沒有分享給這個帳號。",
+        "limit": "這段對話開著的子對話已達上限。",
+        "account": "這個帳號開著的子對話已達上限。",
+        "busy": "這個帳號同時進行的任務已達你設定的上限。",
+        "rate": "Claude 在這幾分鐘內要求開的子對話太多了。",
+        "depth": "子對話不能再往下巢狀。",
+        "repo": "這個資料夾沒有含提交的 git 儲存庫。",
+        "closed": "這段對話已經關閉。"
+      }
+    },
+    "report": {
+      "title": "子對話回報",
+      "open": "開啟 {title}",
+      "show": "顯示完整回報",
+      "hide": "收合"
+    },
+    "closeWith": "連同子對話一起關閉",
+    "brief": {
+      "startedFrom": "由 Claude 從「{title}」開啟",
+      "openParent": "前往 {title}",
+      "task": "任務",
+      "context": "背景",
+      "notes": "共用筆記",
+      "notesHint": "這組對話共用的資料夾，在帳號的沙箱裡、儲存庫之外",
+      "copyNotes": "複製資料夾路徑",
+      "showMore": "顯示更多",
+      "showLess": "收合"
+    }
+  }
+}

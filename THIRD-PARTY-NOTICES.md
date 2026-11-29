@@ -1,0 +1,233 @@
+# Third-party notices
+
+Claude Manager is licensed under the [Apache License 2.0](LICENSE). This file lists the
+third-party software that this repository vendors and that the released apps include. Each
+component stays under its own license; nothing here changes those terms. Where a component's
+license text ships with the app, the path inside the app is given.
+
+Besides the installers, every release on GitHub
+(<https://github.com/zoefix/claude-manager/releases>) carries two files for this:
+
+- `THIRD-PARTY-LICENSES.txt`: the license texts of QEMU and the libraries linked into it, and of
+  the Rust crates and npm packages in the app (see
+  [Rust crates and npm packages](#rust-crates-and-npm-packages)).
+- `Claude-Manager-<version>-qemu-source.tar.xz`: the complete corresponding source of the QEMU the
+  app ships (see [QEMU](#qemu-each-accounts-linux-virtual-machine)).
+
+For the GPL and LGPL software the app ships unmodified, see the
+[written offer](#written-offer-for-source-code) at the end.
+
+Versions are the ones pinned in this repository at the time of writing. The lock files named
+below are the authoritative record for any given commit.
+
+## Vendored in this repository
+
+### russh
+
+- **What**: SSH client and server library, version 0.65.0 from crates.io.
+- **Where**: `vendor/russh`, used instead of the crates.io release through `[patch.crates-io]`
+  in the root `Cargo.toml`.
+- **License**: Apache-2.0, see [`vendor/russh/LICENSE`](vendor/russh/LICENSE).
+  Copyright 2016 Pierre-Étienne Meunier, as its source files state.
+- **Upstream**: <https://github.com/Eugeny/russh>, tag `v0.65.0`.
+- **Changes**: Claude Manager adds per-channel flow control. Every changed place is marked
+  `Claude Manager patch (CM-PATCH.md)`, and [`vendor/russh/CM-PATCH.md`](vendor/russh/CM-PATCH.md)
+  describes the changes (in Traditional Chinese).
+
+### Patches to other projects
+
+These folders hold changes to third-party source code. The programs built with them are covered
+by the license of the project they change.
+
+| Folder | Changes | Applies to |
+|---|---|---|
+| `scripts/browser/` | Patch recipes and added source files for the browser core | Chromium (BSD-3-Clause) |
+| `scripts/macos/qemu-patches/` | macOS QEMU patches | QEMU (GPL-2.0) |
+| `scripts/windows/qemu-patches/` | Windows QEMU patches | QEMU (GPL-2.0) |
+| `scripts/firmware/ovmf/patches/` | x86_64 OVMF firmware patch | edk2 (BSD-2-Clause-Patent) |
+
+The source files that `scripts/browser/` adds to Chromium carry their own
+`SPDX-License-Identifier: Apache-2.0` line.
+
+## Included in the released apps
+
+### Chromium (browser core)
+
+- **What**: each account's browser is a Chromium build, version 156.0.8078.48 (revision
+  `d0c02bfad08ec92a6ffcf989e53cd995e6381a4c`), with the changes in `scripts/browser/`.
+  Pinned in `scripts/browser/source-lock.json`; the WebRTC source comes from Chromium's official
+  release archive, pinned in `scripts/browser/archive-lock.json`.
+- **License**: Chromium's BSD-3-Clause license. Chromium includes many third-party components
+  under their own licenses, some of them copyleft (for example FFmpeg, under the LGPL-2.1).
+  Chromium lists them all on its credits page, which its build generates from the source tree.
+- **Source**: <https://chromium.googlesource.com/chromium/src> at the revision above, or the
+  official archive
+  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz>,
+  plus `scripts/browser/`. How to build it: `scripts/browser/build/README.md`.
+
+### QEMU (each account's Linux virtual machine)
+
+Each account's Linux runs in QEMU, installed as the `cm-sandbox` program.
+Both platforms build QEMU 11.1.0 (commit `84f07211cc5b4fc6a371559bf8a5de4fb068e648` of
+<https://github.com/qemu/qemu>) from source, with the patches listed above.
+
+| | macOS | Windows |
+|---|---|---|
+| Build script | `scripts/macos/build-qemu.sh` | `scripts/windows/build-qemu.sh` |
+| Lock file | `scripts/macos/qemu-lock.json` | `scripts/windows/qemu-build-lock.json` |
+| Linked statically | glib 2.86.3 with the pcre2, libffi and gvdb its build bundles (and proxy-libintl where the system has no libintl), and libfdt from QEMU's dtc subproject | glib 2.86.3, pixman 0.46.4, zlib 1.3.2, libffi, the pcre2, gvdb and proxy-libintl versions glib pins, and libfdt from QEMU's dtc subproject |
+| Licenses in the app | `Claude Manager.app/Contents/Resources/qemu/licenses/` | `linux\qemu\licenses\` in the install folder |
+
+- **License**: QEMU is under the GPL-2.0 (`COPYING`), with parts under the LGPL-2.1
+  (`COPYING.LIB`). glib, gvdb and proxy-libintl are under the LGPL-2.1 or later, pixman and libffi
+  under the MIT license, zlib under the zlib license, pcre2 under the BSD-3-Clause license, and
+  libfdt under the GPL-2.0-or-later or the BSD-2-Clause license.
+- **Source**: every release carries `Claude-Manager-<version>-qemu-source.tar.xz`, which
+  `scripts/release/qemu_source.py` assembles: QEMU at the commit above, the subprojects the builds
+  use (dtc and keycodemapdb, at the commits QEMU's wrap files pin), every library linked in at the
+  commit or version its lock or wrap file pins, the official QEMU 11.1.0 source release
+  (`qemu-11.1.0.tar.xz`, which the Windows data files and firmware come from), and the patches,
+  build scripts, device list and lock files, with a README that maps them to the shipped programs.
+  Each upstream archive is checked against the SHA-256 that `scripts/release/qemu-source-lock.json`
+  or glib's wrap files pin.
+- **What ships with it**: QEMU's license files with those of glib (macOS), or of glib, pixman,
+  zlib, pcre2, libffi and proxy-libintl (Windows), the patches, and `SOURCE.txt`, which names the
+  exact upstream commits, the configuration and the toolchain used. `THIRD-PARTY-LICENSES.txt`
+  (see [Rust crates and npm packages](#rust-crates-and-npm-packages)) carries the license texts of
+  QEMU and of everything linked into either build, including those the folders above lack (gvdb,
+  libfdt and keycodemapdb on both; pcre2, libffi and proxy-libintl on macOS; the mingw-w64 and GCC
+  runtimes on Windows), taken verbatim from the pinned sources in the QEMU source archive.
+- **Windows data files**: the Windows app also keeps the data files (such as firmware images and
+  keyboard maps) and license files of the QEMU for Windows 11.1.0 package by Stefan Weil
+  (<https://qemu.weilnetz.de/w64/>, pinned in `scripts/windows/qemu-source-lock.json`). Its
+  `qemu-system-x86_64.exe` is replaced by the build above and its DLLs are removed. The data files
+  come from QEMU's source tree and are under the licenses of the projects they come from.
+
+### UEFI firmware (edk2)
+
+- **macOS**: the edk2 firmware images that QEMU 11.1.0 ships for 64-bit Arm
+  (`edk2-aarch64-code.fd`, `edk2-arm-vars.fd`), unmodified, with QEMU's `edk2-licenses.txt`
+  (in `Resources/qemu/licenses/`).
+- **Windows**: the x86_64 OVMF firmware, rebuilt from edk2 `edk2-stable202408` (commit
+  `b158dad150bf02879668f72ce306445250838201` of <https://github.com/tianocore/edk2>) with the
+  patch in `scripts/firmware/ovmf/patches/` (see `scripts/firmware/ovmf/README.md`). Its license
+  notices ship as `linux\qemu\share\edk2-x86_64-code.fd.licenses.txt`.
+- **License**: BSD-2-Clause-Patent, with bundled components under their own permissive licenses
+  (listed in the license files above).
+
+### Xray-core
+
+- **What**: Xray-core 26.11.9 (commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9` of
+  <https://github.com/XTLS/Xray-core>), unmodified. Claude Manager runs it as a separate program
+  to reach proxy servers whose protocol isn't SOCKS5. `scripts/xray/build.py` rebuilds it from
+  the pinned source, byte for byte the same as XTLS's release (`scripts/xray/xray-lock.json`).
+- **License**: Mozilla Public License 2.0. The Go modules compiled into it are listed with their
+  licenses in `THIRD-PARTY-NOTICES.txt`.
+- **In the app**: `LICENSE`, `SOURCE.txt` and `THIRD-PARTY-NOTICES.txt` in
+  `Resources/xray-core/licenses/` (macOS) and `xray-core\licenses\` (Windows).
+- **Source**: <https://github.com/XTLS/Xray-core/releases/tag/v26.11.9>.
+
+### Node.js and Chrome DevTools MCP
+
+- **What**: the built-in Chrome DevTools MCP server, made of Node.js 22.23.4 and the npm package
+  `chrome-devtools-mcp` 1.12.0, both unmodified (`scripts/mcp/chrome-devtools-lock.json`).
+- **License**: Node.js is under the MIT license, with the licenses of the code it bundles in its
+  `LICENSE` file. `chrome-devtools-mcp` is under the Apache-2.0 license and ships its own
+  `THIRD_PARTY_NOTICES`.
+- **In the app**: `Resources/mcp/chrome-devtools/` (macOS) and `mcp\chrome-devtools\` (Windows),
+  with both license files.
+- **Source**: <https://nodejs.org/dist/v22.23.4/> and
+  <https://www.npmjs.com/package/chrome-devtools-mcp/v/1.12.0>.
+
+### Debian packages
+
+- **What**: unmodified Debian 13 (trixie) packages that the app installs into each account's
+  Linux: Git, Perl, ncurses-term and their dependencies on both platforms
+  (`scripts/linux-packages/arm64.json`, `scripts/linux-packages/amd64.json`), and on Windows also
+  the packages the management bridge's setup installs (`scripts/windows/debian-guest-lock.json`).
+  The lock files name every package and version.
+- **License**: each package's own. Every package carries Debian's copyright file for it, which
+  is installed as `/usr/share/doc/<package>/copyright`; the first-time setup packages also ship
+  those files unpacked in a `copyright/` folder next to them.
+- **Source**: the Debian archive, with every version kept at <https://snapshot.debian.org/>.
+
+### Debian cloud images
+
+- **What**: the Linux base image every account starts from. The app downloads it from this
+  repository's GitHub Releases (`linux-image-<version>`), where the official Debian 13
+  `genericcloud` images for arm64 and amd64 are published unmodified. The current version,
+  `20261021-2638`, is pinned in `scripts/linux-packages/arm64.json` and `amd64.json`; the
+  originals are at <https://cloud.debian.org/images/cloud/trixie/20261021-2638/>.
+- **License**: Debian is made of free software under many licenses. Each package's copyright
+  file is in the image under `/usr/share/doc/<package>/copyright`, and Debian publishes a manifest
+  of the packages in each image next to it.
+- **Source**: the Debian archive and <https://snapshot.debian.org/>, for the package versions in
+  the image's manifest. The images are built with Debian's own tools,
+  <https://salsa.debian.org/cloud-team/debian-cloud-images>.
+
+### Microsoft components (Windows)
+
+The Windows installer runs Microsoft's Visual C++ Redistributable (`vc_redist.x64.exe`) and the
+Microsoft Edge WebView2 Runtime bootstrapper, unmodified, under Microsoft's license terms
+(`scripts/windows/windows-prerequisites-lock.json`).
+
+### Rust crates and npm packages
+
+The programs are built from Rust crates and the app's interface from npm packages, fetched at
+build time from crates.io and the npm registry under their own licenses. The exact versions are
+in `Cargo.lock` and `apps/desktop/pnpm-lock.yaml`.
+
+- **License texts**: `THIRD-PARTY-LICENSES.txt` gives, for every crate compiled into a program the
+  releases ship (for macOS, Windows and the Linux programs) and every npm package the interface
+  pulls in at run time, its name, version and license with the license and notice files the
+  package carries, followed by those of the Rust standard library and of musl libc. It starts with
+  Claude Manager's own `LICENSE` and `NOTICE`, then QEMU and every library and runtime linked into
+  it on either platform. `scripts/release/licenses.py` writes it from `cargo tree`, the crate
+  sources, `node_modules` and the QEMU sources `scripts/release/qemu_source.py` verifies, and stops
+  on a license it does not know or a source it does not have.
+- **In the app**: `Claude Manager.app/Contents/Resources/THIRD-PARTY-LICENSES.txt`, next to
+  `LICENSE` and `NOTICE` (macOS). The Windows installer carries no copy; every release publishes
+  the file, and Settings › About and diagnostics › Open source licenses opens it on either system.
+
+- Nearly all of them are under permissive licenses: MIT, Apache-2.0, BSD, ISC, Zlib,
+  Unicode-3.0, BSL-1.0, 0BSD, CC0-1.0 or the Unlicense, often as a choice of several.
+- A few Rust crates are under the Mozilla Public License 2.0 (`cssparser`, `cssparser-macros`,
+  `selectors`, `dtoa-short` and `option-ext`). They are used unmodified, and their source is on
+  crates.io.
+- The Linux programs that run inside each account (`cm-guest-bridge`, `cm-desktop-display`) are
+  linked statically with musl libc (MIT).
+
+## Written offer for source code
+
+Some software the app ships unmodified is under the GNU GPL or LGPL, and its source does not come
+with the app or the release:
+
+- the Debian packages in each account's Linux: those in the Debian cloud images the releases
+  publish (`linux-image-<version>`) and those the app installs
+  ([Debian packages](#debian-packages), [Debian cloud images](#debian-cloud-images));
+- the LGPL parts of the browser core, such as FFmpeg (`third_party/ffmpeg` in Chromium's source).
+
+For at least three years after a release was last offered for download, the Claude Manager
+maintainers will give anyone who asks the complete corresponding source code of these components
+as that release ships them, free of charge as a download. Ask by opening an issue at
+<https://github.com/zoefix/claude-manager/issues> that names the release and the component.
+
+The same sources are available upstream:
+
+- **Debian**: the image `20261021-2638` lists its packages and versions in the manifest Debian
+  publishes next to it, <https://cloud.debian.org/images/cloud/trixie/20261021-2638/>; the lock
+  files under `scripts/linux-packages/` and `scripts/windows/debian-guest-lock.json` list the
+  packages the app installs. Every version of every package's source is kept at
+  <https://snapshot.debian.org/> (`https://snapshot.debian.org/binary/<package>/` leads from a
+  package to its source) and can be browsed at <https://sources.debian.org/>.
+- **Browser core**: Chromium 156.0.8078.48, the official release archive
+  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz>
+  (or <https://chromium.googlesource.com/chromium/src> at revision
+  `d0c02bfad08ec92a6ffcf989e53cd995e6381a4c`), with the changes in `scripts/browser/`.
+
+## Trademarks and logos
+
+The app shows the app icons of Claude Code, Codex, Gemini and Antigravity
+(`apps/desktop/src/features/team/icons/`) and the GitHub and Google marks on the sign-in
+buttons. They belong to their owners, aren't covered by the Apache-2.0 license, and are used only
+to name those products.

@@ -1,0 +1,58 @@
+.who,
+.anyone {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.anyone {
+  color: var(--color-text-tertiary);
+}
+
+.anyone > svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Faces overlap a little, each ringed in the surface so the edges stay crisp. */
+.faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.face {
+  display: inline-flex;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px var(--color-surface);
+}
+
+.face + .face {
+  margin-left: -4px;
+}
+
+/* Over a wallpaper a ring in the surface's color would show as a solid outline: faces sit apart. */
+:root[data-wallpaper] .face {
+  box-shadow: none;
+}
+
+:root[data-wallpaper] .face + .face {
+  margin-left: 2px;
+}
+
+.more {
+  margin-left: 3px;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.names {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

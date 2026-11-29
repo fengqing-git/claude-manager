@@ -1,0 +1,82 @@
+/*
+ * Behind the main window's surfaces, below everything that takes the pointer: under the window's
+ * own tint, though it is drawn inside it. The blur is drawn once, as a filter on a still picture;
+ * it repaints only when the window changes size.
+ */
+.layer {
+  --_blur: 0px;
+  --_dim: 0;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: light-dark(#eeeef1, #111113);
+  contain: strict;
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  animation: var(--motion-fade-in);
+  animation-duration: calc(var(--duration-long) * 1.6);
+}
+
+/*
+ * Filled, the blurred edge is pushed past the window so the corners never fade toward the color
+ * behind; the room it needs is twice the radius.
+ */
+.image,
+.ambient {
+  position: absolute;
+  top: calc(var(--_blur) * -2);
+  left: calc(var(--_blur) * -2);
+  width: calc(100% + var(--_blur) * 4);
+  height: calc(100% + var(--_blur) * 4);
+  max-width: none;
+  object-fit: cover;
+  user-select: none;
+}
+
+/* A touch more color, as system glass adds, so the picture stays vivid under the tints. */
+.image {
+  filter: saturate(1.3);
+}
+
+.layer[data-blurred] .image {
+  filter: saturate(1.3) blur(var(--_blur));
+}
+
+/* Fitted or centered, the picture keeps its edges; a far softer copy fills the room around it. */
+.layer[data-fit="fit"] .image,
+.layer[data-fit="center"] .image {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.layer[data-fit="fit"] .image {
+  object-fit: contain;
+}
+
+.layer[data-fit="center"] .image {
+  object-fit: scale-down;
+}
+
+.ambient {
+  --_soft: calc(var(--_blur) + 56px);
+  top: calc(var(--_soft) * -2);
+  left: calc(var(--_soft) * -2);
+  width: calc(100% + var(--_soft) * 4);
+  height: calc(100% + var(--_soft) * 4);
+  filter: saturate(1.3) blur(var(--_soft));
+  opacity: 0.85;
+}
+
+/* The dim: dark mode sinks the picture toward black, light mode fades it toward white. */
+.veil {
+  position: absolute;
+  inset: 0;
+  background: var(--wallpaper-veil);
+  opacity: var(--_dim);
+}

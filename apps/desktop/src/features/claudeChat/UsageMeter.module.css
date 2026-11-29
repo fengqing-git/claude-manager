@@ -1,0 +1,156 @@
+/* How full the context is: a small quiet gauge beside the model, never next to Send. */
+.ring {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.ring[data-hovered] {
+  background: var(--cc-bg-hover);
+}
+
+.ring[data-pressed],
+.ring[aria-expanded="true"] {
+  background: var(--cc-bg-pressed);
+}
+
+.ring[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ringTrack,
+.ringValue {
+  fill: none;
+  stroke-width: 2;
+}
+
+.ringTrack {
+  stroke: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14));
+}
+
+.ringValue {
+  stroke: var(--cc-ring);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset var(--duration-panel) var(--ease);
+}
+
+.ring[data-level="high"] .ringValue {
+  stroke: var(--cc-ring-high);
+}
+
+.ring[data-level="limit"] .ringValue,
+.ring[data-level="limit"] .ringTrack {
+  stroke: var(--cc-meter-high);
+}
+
+.popover {
+  box-sizing: border-box;
+  width: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-width: calc(100vw - 16px);
+  border-radius: var(--radius-list);
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-popover);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+}
+
+.popover[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.panel {
+  padding: 8px 12px 12px;
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.status {
+  margin: 7px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.row {
+  margin-top: 11px;
+}
+
+.title + .row {
+  margin-top: 7px;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.value {
+  flex: none;
+  color: var(--cc-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  position: relative;
+  height: 8px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: var(--radius-tag);
+  background: var(--cc-meter-track);
+  box-shadow: inset 0 0 0 1px var(--cc-meter-edge);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--cc-ring);
+}
+
+.row[data-limit] .fill {
+  background: var(--cc-meter-high);
+}
+
+.note {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.countdown {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}

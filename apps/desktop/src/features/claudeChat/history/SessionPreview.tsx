@@ -1,0 +1,165 @@
+import { ArrowUpRight, CircleAlert, CornerDownLeft } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { shortcutLabel } from '@/lib/platform';
+import { useFormat, useNow } from '@/lib/useFormat';
+import { groupRows, TranscriptFrame } from '../ChatTranscript';
+import { ChatButton } from '../kit/ChatButton';
+import { ChatTooltip } from '../kit/ChatTooltip';
+import { ICON_SM } from '../kit/icons';
+import { isShown } from '../kit/isShown';
+import { closePreview, previewSession, tabHolding } from './historyActions';
+import { NO_SESSIONS, type SessionPreview, useHistoryStore } from './historyStore';
+import { InUseDialog } from './InUseDialog';
+import { OriginLabel } from './OriginLabel';
+import styles from './SessionPreview.module.css';
+import { sessionTimeLabel } from './SessionTime';
+import { useContinueSession } from './useContinueSession';
+import { useOrigins } from './useOrigins';
+
+const noTerminal = () => {};
+
+function barId(tabId: string): string {
+  return `history-bar-${tabId}`;
+}
+
+/** The bar itself rather than its button: a stray Enter should not start Claude. */
+export function focusPreviewBar(tabId: string): void {
+  document.getElementById(barId(tabId))?.focus({ preventScroll: true });
+}
+
+/** Where a conversation will appear while it is read: bubbles and lines waiting to be filled. */
+export function HistoryLoading() {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.loading} role="status" aria-label={t('chat.history.loading')}>
+      <div className={styles.loadingColumn} aria-hidden="true">
+        <span className={styles.bubble} />
+        <span className={styles.line} style={{ width: '92%' }} />
+        <span className={styles.line} style={{ width: '84%' }} />
+        <span className={styles.line} style={{ width: '48%' }} />
+        <span className={styles.bubble} style={{ width: '34%' }} />
+        <span className={styles.line} style={{ width: '88%' }} />
+        <span className={styles.line} style={{ width: '66%' }} />
+      </div>
+    </div>
+  );
+}
+
+/** A past session to read, in the place the conversation usually goes. */
+export function SessionPreviewView({ tabId, preview }: { tabId: string; preview: SessionPreview }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const rows = useMemo(() => groupRows(preview.items), [preview.items]);
+  if (preview.state === 'loading') return <HistoryLoading />;
+  if (preview.state === 'failed') {
+    return (
+      <div className={styles.failed}>
+        <CircleAlert {...ICON_SM} />
+        <p>{t('chat.history.previewFailed')}</p>
+        <ChatButton variant="secondary" onPress={() => previewSession(tabId, preview.session)}>
+          {t('chat.history.retry')}
+        </ChatButton>
+      </div>
+    );
+  }
+  return (
+    <TranscriptFrame
+      tabId={tabId}
+      rows={rows}
+      isRunning={false}
+      isLive={false}
+      onShowTerminal={noTerminal}
+      header={
+        <p className={styles.when}>
+          {format.dateTime(preview.session.updatedAt)}
+          {preview.isPartial && <span className={styles.partial}>{t('chat.history.partial')}</span>}
+        </p>
+      }
+    />
+  );
+}
+
+/** Stands where the message box goes. Only its main button ever starts Claude. */
+export function PreviewBar({ tabId, preview }: { tabId: string; preview: SessionPreview }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const now = useNow();
+  const { session } = preview;
+  const holder = tabHolding(tabId, session.id);
+  const canContinue = preview.state !== 'loading';
+  const continuing = useContinueSession(tabId, session);
+  const sessions = useHistoryStore((state) => state.tabs[tabId]?.sessions ?? NO_SESSIONS);
+  const origin = useOrigins(tabId, sessions).get(session.id);
+  const { request } = continuing;
+  const isAsking = continuing.places !== null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on the way in.
+  useEffect(() => {
+    // The row that opened this may be gone, and the keyboard would be left with nothing.
+    const active = document.activeElement;
+    if (active === document.body || active?.closest('[inert]')) focusPreviewBar(tabId);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isAsking) return;
+      if (!isShown(document.getElementById(barId(tabId)))) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closePreview(tabId);
+      } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canContinue) {
+        event.preventDefault();
+        request();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tabId, canContinue, isAsking, request]);
+
+  return (
+    <section id={barId(tabId)} className={styles.bar} aria-label={session.title} tabIndex={-1}>
+      <div className={styles.info}>
+        <span className={styles.title}>{session.title}</span>
+        <span className={styles.meta}>
+          {t('chat.history.readOnly')}
+          <span aria-hidden="true">·</span>
+          {sessionTimeLabel(format, session.updatedAt, now)}
+          {origin && (
+            <>
+              <span aria-hidden="true">·</span>
+              <OriginLabel origin={origin} className={styles.origin} />
+            </>
+          )}
+        </span>
+      </div>
+      <div className={styles.actions}>
+        <ChatTooltip content={t('chat.history.back')} keys="Esc">
+          <ChatButton variant="ghost" onPress={() => closePreview(tabId)}>
+            {t('chat.history.back')}
+          </ChatButton>
+        </ChatTooltip>
+        <ChatTooltip
+          content={holder ? t('chat.history.goToTab') : t('chat.history.continue')}
+          keys={shortcutLabel('⌘↩')}
+        >
+          <ChatButton
+            variant="primary"
+            isDisabled={!canContinue}
+            isPending={continuing.isChecking}
+            onPress={request}
+          >
+            {holder ? <ArrowUpRight {...ICON_SM} /> : <CornerDownLeft {...ICON_SM} />}
+            {holder ? t('chat.history.goToTab') : t('chat.history.continue')}
+          </ChatButton>
+        </ChatTooltip>
+      </div>
+      <InUseDialog
+        places={continuing.places}
+        onFork={continuing.fork}
+        onTakeOver={continuing.takeOver}
+        onDismiss={continuing.dismiss}
+      />
+    </section>
+  );
+}

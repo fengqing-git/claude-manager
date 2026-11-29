@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-enable-hypervisor-platform"
+description = "Enables the enable_hypervisor_platform command without any pre-configured scope."
+commands.allow = ["enable_hypervisor_platform"]
+
+[[permission]]
+identifier = "deny-enable-hypervisor-platform"
+description = "Denies the enable_hypervisor_platform command without any pre-configured scope."
+commands.deny = ["enable_hypervisor_platform"]

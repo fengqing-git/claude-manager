@@ -1,0 +1,87 @@
+.group {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-list);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+  overflow: hidden;
+}
+
+.row {
+  --row-separator-inset: 16px;
+  position: relative;
+  min-width: 0;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--row-separator-inset);
+  height: 1px;
+  background: var(--color-separator);
+  pointer-events: none;
+}
+
+.row:has(.target):hover {
+  background: var(--color-row-hover);
+}
+
+.row:has(.target[data-pressed]) {
+  background: var(--color-row-pressed);
+}
+
+.row:has(.target[data-focus-visible]) {
+  z-index: 1;
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+/* The row's own target: plain text whose hit area stretches over the whole row. */
+.target {
+  display: inline;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  text-decoration: none;
+  outline: none;
+  cursor: default;
+}
+
+.target:hover {
+  text-decoration: none;
+}
+
+.target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* Controls in a row stay clickable above the stretched target. */
+.row :is(button, a, input, [role="button"], [role="switch"], [role="checkbox"]):not(.target) {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-contrast: more) {
+  .group {
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      var(--shadow-list);
+  }
+}

@@ -1,0 +1,355 @@
+/* The session's MCP servers, under what fills the context: one quiet line until it is opened. */
+.section {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cc-border-subtle);
+}
+
+.toggle {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 5px 6px 6px;
+  border: 0;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  text-align: start;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.toggle[data-hovered] {
+  background: var(--cc-bg-hover);
+}
+
+.toggle[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.toggle[data-disabled] {
+  background: transparent;
+}
+
+.toggle[data-focus-visible],
+.action[data-focus-visible],
+.manage[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.count[data-status="failed"] {
+  color: var(--cc-danger);
+}
+
+.count[data-status="needs_auth"],
+.count[data-status="blocked"],
+.count[data-status="unapproved"] {
+  color: var(--cc-warn-glyph);
+}
+
+.chevron {
+  flex: none;
+  color: var(--cc-icon-muted);
+  transition: transform var(--duration-panel) var(--ease-out);
+}
+
+.chevron[data-open] {
+  transform: rotate(180deg);
+}
+
+.body {
+  margin-top: 4px;
+  animation: reveal var(--duration-panel) var(--ease-out);
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.server {
+  padding: 3px 0;
+}
+
+.server + .server {
+  border-top: 1px solid color-mix(in srgb, var(--cc-border-subtle) 60%, transparent);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 22px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cc-text-faint);
+}
+
+.dot[data-status="connected"] {
+  background: var(--color-ok-dot);
+}
+
+.dot[data-status="failed"] {
+  background: var(--color-danger-dot);
+}
+
+.dot[data-status="needs_auth"],
+.dot[data-status="unapproved"] {
+  background: var(--color-warn-dot);
+}
+
+.dot[data-status="blocked"] {
+  border: 1.5px solid var(--color-danger-dot);
+  background: transparent;
+}
+
+.dot[data-status="disabled"] {
+  border: 1.5px solid var(--cc-text-faint);
+  background: transparent;
+}
+
+.dot[data-status="pending"] {
+  background: var(--cc-info);
+  animation: breathe 1.4s var(--ease-out) infinite alternate;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server[data-status="disabled"] .name {
+  color: var(--cc-text-muted);
+}
+
+.source {
+  flex: none;
+  max-width: 92px;
+  overflow: hidden;
+  padding: 0 5px;
+  border-radius: var(--radius-tag);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  flex: none;
+  color: var(--cc-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.state[data-status="failed"] {
+  color: var(--cc-danger);
+}
+
+.state[data-status="needs_auth"],
+.state[data-status="unapproved"],
+.state[data-status="blocked"] {
+  color: var(--cc-warn-glyph);
+}
+
+.state[data-status="pending"] {
+  color: var(--cc-info);
+}
+
+.problem {
+  margin: 2px 0 4px 14px;
+}
+
+.hint {
+  margin: 0 0 3px;
+  color: var(--cc-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--cc-bg-inset);
+}
+
+.errorText {
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.errorText[data-clamped] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 3px 0 0 -6px;
+}
+
+.action,
+.manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: 500 12px / 1 var(--cc-font);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.action[data-icon] {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+}
+
+.action[data-hovered],
+.manage[data-hovered] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.action[data-pressed],
+.manage[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.action[data-disabled] {
+  background: transparent;
+  color: var(--cc-text-muted);
+}
+
+.spin[data-spinning] {
+  animation: spin 0.9s linear infinite;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.reply {
+  margin: 3px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px -6px 0;
+}
+
+.manage {
+  margin-inline-start: auto;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .dot[data-status="pending"],
+  .spin[data-spinning] {
+    animation: none;
+  }
+}

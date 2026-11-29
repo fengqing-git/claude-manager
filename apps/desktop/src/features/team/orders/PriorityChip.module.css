@@ -1,0 +1,124 @@
+/*
+ * A task's priority in a word. 緊急 is the one red thing in the list; 高 is warm; 中 and 低
+ * stay quiet, so a long queue does not shout.
+ */
+.chip {
+  --_tone: var(--hue-graphite);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--_tone) 22%, transparent);
+  color: var(--color-text-tertiary);
+  font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.chip > svg {
+  width: 11px;
+  height: 11px;
+}
+
+.chip[data-priority="urgent"] {
+  --_tone: var(--color-danger-dot);
+  background: var(--color-tint-danger);
+  box-shadow: none;
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+}
+
+.chip[data-priority="high"] {
+  --_tone: var(--color-warn-dot);
+  background: color-mix(in srgb, var(--color-warn-dot) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warn-dot) 26%, transparent);
+  color: var(--color-warn);
+}
+
+/* 低 is a word in the tertiary color, no frame. */
+.chip[data-priority="low"]:not(.picker) {
+  padding: 0 2px;
+  box-shadow: none;
+  font-weight: var(--weight-regular);
+}
+
+/* As a button it shows it can be changed: a hint of a fill on hover, a ring on focus. */
+.picker {
+  height: 22px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.picker[data-hovered]:not([data-priority="urgent"]) {
+  background: var(--color-control);
+}
+
+.picker[data-priority="urgent"][data-hovered] {
+  background: color-mix(in srgb, var(--color-danger-dot) 18%, transparent);
+}
+
+.picker[data-pressed] {
+  background: var(--color-control-hover);
+}
+
+.picker[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.picker[data-disabled] {
+  opacity: 1;
+}
+
+.caret {
+  opacity: 0.7;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--_tone);
+}
+
+/* The menu's swatch for each level, so the choice reads before the word. */
+.swatch {
+  --_tone: var(--hue-graphite);
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--_tone) 70%, transparent);
+}
+
+.swatch[data-priority="urgent"] {
+  --_tone: var(--color-danger-dot);
+  background: var(--_tone);
+}
+
+.swatch[data-priority="high"] {
+  --_tone: var(--color-warn-dot);
+  background: var(--_tone);
+}
+
+.swatch[data-priority="low"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--_tone) 60%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .chip {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

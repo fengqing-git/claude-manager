@@ -1,0 +1,34 @@
+{
+  "version": "26.11.9",
+  "git": "https://github.com/XTLS/Xray-core.git",
+  "commit": "676eaf66f8f05d4d558ee7a74b4736623d3feeb9",
+  "commit_time": "2026-11-09T05:27:09Z",
+  "source": {
+    "url": "https://github.com/XTLS/Xray-core/archive/676eaf66f8f05d4d558ee7a74b4736623d3feeb9.tar.gz",
+    "sha256": "adccbbb35f9efccae0884bfd46b9d439daee60aa543efa19e775799c74589bab"
+  },
+  "upstream_build": "-trimpath -buildvcs=false -gcflags=\"all=-l=4\" -ldflags=\"-X github.com/xtls/xray-core/core.build=${COMMID} -s -w -buildid=\" -v ./main",
+  "go": "go1.27.3",
+  "gcflags": "all=-l=4",
+  "ldflags": "-X github.com/xtls/xray-core/core.build=676eaf6 -s -w -buildid=",
+  "source_offer": "https://github.com/XTLS/Xray-core/releases/tag/v26.11.9",
+  "outputs": {
+    "darwin-arm64": {
+      "file": "xray-darwin-arm64",
+      "sha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2",
+      "size": 32750306,
+      "signature_stripped_sha256": "c7f01636f6872034663463228379631141b124df086998d04b4c9673117207db"
+    },
+    "windows-amd64": {
+      "file": "xray-windows-amd64.exe",
+      "sha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+      "size": 34864640
+    },
+    "source": {
+      "file": "xray-core-26.11.9-src.tar.xz",
+      "tar_sha256": "d81ed464223f96e4956887a4f59dfbe59a21bef1eb145e129eddbf5f7e373738",
+      "sha256": "d61ad53130fcbfb85b4550c32d041fef19bae5afd177f34aa8755c9290d1399e",
+      "size": 67245720
+    }
+  }
+}

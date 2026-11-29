@@ -1,0 +1,62 @@
+{
+  "virtualization_unavailable": {
+    "title": "这台电脑无法运行沙箱",
+    "hint": "Claude Manager 需要“Windows 虚拟机监控程序平台”。请在“启用或关闭 Windows 功能”中开启它并重启电脑，同时在 BIOS 或 UEFI 设置中启用虚拟化（Intel VT-x 或 AMD-V/SVM）。如果两者都已开启，请重新安装 Claude Manager。"
+  },
+  "not_enough_disk": {
+    "title": "磁盘可用空间不足",
+    "hint": "请清理这台电脑的磁盘空间，然后重试。"
+  },
+  "folder_forbidden": {
+    "title": "“{path}”不能共享",
+    "hint": "只能共享这台电脑磁盘上的文件夹，不能共享网络位置，也不能共享 Claude Manager 自己的文件夹（数据和日志，或 claude 命令所在的文件夹）及其中的任何内容。包含它们的文件夹（例如用户文件夹或 C:\\）可以共享，只是沙箱看不到其中 Claude Manager 的文件夹。"
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager 无法打开“{path}”",
+    "hint": "请确认它仍然存在，且你的 Windows 用户账户可以打开它。如果“Windows 安全中心”的勒索软件防护阻止了 Claude Manager，请在那里允许它，然后重试。"
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} 不在你的 PATH 中",
+    "hint": "Claude Manager 无法将它添加到用户 PATH。请自行将它添加到 Path 环境变量，这样 claude 命令才能在所有终端中使用。"
+  },
+  "shell_config_not_writable": {
+    "title": "无法更新 {file} 中的 PATH",
+    "hint": "这个注册表值可能无法读取或修改、不是文本值、添加后会过长，或文件夹路径包含 PATH 无法使用的字符。请修复后重试，或自行将 {dir} 添加到 PATH。"
+  },
+  "keychain_denied": {
+    "title": "Windows 凭据管理器拒绝了访问",
+    "hint": "请重试。如果问题持续出现，请查看日志文件。"
+  },
+  "keychain_failed": {
+    "title": "无法读取或保存代理服务器密码",
+    "hint": "Windows 凭据管理器无法完成此请求。请重试；如果问题持续出现，请查看日志文件。"
+  },
+  "folder_unresponsive": {
+    "title": "存放“{path}”的磁盘没有响应",
+    "hint": "请确认磁盘仍处于连接状态，且 OneDrive 等同步应用没有卡住，然后重试。"
+  },
+  "ssh_config_not_writable": {
+    "title": "无法更新 {file} 中的 SSH 配置",
+    "hint": "这个文件可能链接到用户文件夹以外、属于其他用户、可被其他用户修改、不是普通文件、超过 1 MiB、有其他硬链接，或无法写入。请修复这个文件，然后重新开启 SSH 连接。"
+  },
+  "ssh_alias_conflict": {
+    "title": "你的 SSH 配置中已有名为 {alias} 的主机",
+    "hint": "Claude Manager 不会替换你自己设置的主机。请在用户文件夹的 .ssh\\config 文件中将“Host {alias}”重命名或移除，然后重新开启 SSH 连接。"
+  },
+  "ssh_client_missing": {
+    "title": "这台电脑没有安装 OpenSSH 客户端",
+    "hint": "请前往“设置”›“系统”›“可选功能”添加“OpenSSH 客户端”，然后重新开启 SSH 连接。"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "这把私钥需要口令",
+    "hint": "请输入保护这把密钥的口令。Claude Manager 会把它和密钥一起存在 Windows 凭据管理器中。"
+  },
+  "presence_failed": {
+    "title": "无法确认是你本人",
+    "hint": "没有做任何更改。请用 Windows Hello（面部、指纹或 PIN）再试一次。"
+  },
+  "desktop_keyring_failed": {
+    "title": "无法读取或保存保护 Claude Desktop 登录信息的密码",
+    "hint": "Windows 凭据管理器无法完成此请求。请重试；如果问题持续出现，请查看日志文件。"
+  }
+}

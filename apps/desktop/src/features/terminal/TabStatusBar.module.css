@@ -1,0 +1,36 @@
+/* Under an ended session, lined up with the terminal's text. */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 10px 7px 22px;
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-muted-glass);
+  animation: rise var(--duration-panel) var(--ease);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.message[data-wraps] {
+  white-space: normal;
+  text-wrap: pretty;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--motion-scale)));
+  }
+}

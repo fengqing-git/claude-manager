@@ -1,0 +1,10 @@
+/* The state, then its detail in a quieter voice; they wrap as one line when the window narrows. */
+.text {
+  margin-inline-end: 8px;
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}

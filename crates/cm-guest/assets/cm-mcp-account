@@ -1,0 +1,613 @@
+#!/usr/bin/python3 -I
+"""Inventories and manages account-owned MCP entries without exporting their secrets."""
+
+import hashlib
+import json
+import os
+import re
+import runpy
+import stat
+import sys
+import time
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+
+sync = SimpleNamespace(**runpy.run_path(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "cm-mcp-sync"),
+    run_name="cm_mcp_registration"))
+STATE = "account.json"
+JOURNAL = "account-journal.json"
+MAX_INPUT = 4 * 1024 * 1024
+MAX_FILE = 8 * 1024 * 1024
+MAX_TOTAL = 32 * 1024 * 1024
+MAX_STATE = 8 * 1024 * 1024
+MAX_ENTRIES = 4096
+MAX_ROOTS = 512
+MAX_DIRS = 4096
+MAX_CHILDREN = 4096
+MAX_DEPTH = 10
+MAX_REPLY = 4 * 1024 * 1024 - 1024
+SCAN_SECONDS = 3.0
+SKIP = frozenset((".git", ".hg", ".svn", "node_modules", "target", ".cache", ".cargo",
+                  ".rustup", ".npm", ".pnpm-store", ".venv", "venv", "__pycache__",
+                  ".gradle", ".android", ".sdkman", ".nvm", ".local", ".vscode-server"))
+COMMAND = re.compile(r"[a-zA-Z0-9_./+@:-]{1,4096}")
+
+
+class Failure(Exception):
+    def __init__(self, code):
+        self.code = code
+
+
+def name_ok(value):
+    return isinstance(value, str) and 0 < len(value) <= 256 and not any(
+        ord(c) < 32 or 127 <= ord(c) < 160 or 0xD800 <= ord(c) <= 0xDFFF for c in value)
+
+
+def key_for(scope, path, name):
+    return hashlib.sha256((scope + "\0" + (path or "") + "\0" + name).encode()).hexdigest()
+
+
+def target_ok(target):
+    return (isinstance(target, dict) and set(target) == {"scope", "path", "name"}
+            and target["scope"] in ("user", "local", "project") and name_ok(target["name"])
+            and (target["path"] is None if target["scope"] == "user" else
+                 sync.clean_path(target["path"]) and target["path"] != "/"))
+
+
+def empty_state(config_path):
+    return {"version": 1, "configPath": config_path, "disabled": {}}
+
+
+def validate_state(value, config_path):
+    if (not isinstance(value, dict) or set(value) != {"version", "configPath", "disabled"}
+            or type(value["version"]) is not int or value["version"] != 1
+            or value["configPath"] != config_path or not isinstance(value["disabled"], dict)
+            or len(value["disabled"]) > MAX_ENTRIES):
+        raise Failure("unsafe")
+    for key, item in value["disabled"].items():
+        if (not isinstance(item, dict) or set(item) not in ({"target", "entry"}, {"target", "entry", "removed"})
+                or not target_ok(item["target"]) or not isinstance(item["entry"], dict)
+                or key != key_for(**item["target"])
+                or ("removed" in item and (item["target"]["scope"] != "project"
+                                           or type(item["removed"]) is not bool))):
+            raise Failure("unsafe")
+    return value
+
+
+def safe_names(values, limit=128):
+    if not isinstance(values, dict):
+        return []
+    return sorted(name for name in values if name_ok(name))[:limit]
+
+
+def metadata(entry):
+    kind = entry.get("type", "stdio")
+    if kind == "stdio":
+        command = entry.get("command")
+        args = entry.get("args", [])
+        valid = (isinstance(command, str) and bool(command) and isinstance(args, list)
+                 and all(isinstance(arg, str) for arg in args)
+                 and isinstance(entry.get("env", {}), dict))
+        return {"stdio": {"command": command if isinstance(command, str) and COMMAND.fullmatch(command)
+                          else "<stored in VM>",
+                          "args": ["<stored in VM>"] if isinstance(args, list) and args else [],
+                          "envNames": safe_names(entry.get("env", {}))}}, None if valid else "invalidTransport"
+    if kind in ("http", "sse"):
+        origin = "https://invalid.invalid"
+        try:
+            url = urlsplit(entry.get("url", ""))
+            host = url.hostname
+            port = url.port
+            if (url.scheme in ("http", "https") and host and len(host) <= 253
+                    and not any(ord(c) < 33 or ord(c) > 126 for c in host)
+                    and not any(c in host for c in "/\\?#@")):
+                host = "[" + host + "]" if ":" in host else host
+                origin = url.scheme + "://" + host + (":" + str(port) if port else "")
+        except (ValueError, TypeError, AttributeError):
+            pass
+        return {kind: {"url": origin, "headerNames": safe_names(entry.get("headers", {}), 64)}}, (
+            None if origin != "https://invalid.invalid" and isinstance(entry.get("headers", {}), dict)
+            else "invalidTransport")
+    return {"stdio": {"command": "<stored in VM>", "args": [], "envNames": []}}, "unsupportedTransport"
+
+
+def row(target, entry, enabled):
+    transport, problem = metadata(entry)
+    return {"key": key_for(**target), **target, "transport": transport, "enabled": enabled,
+            "fingerprint": sync.digest(entry), "problem": problem}
+
+
+def read_file(path, limit=MAX_FILE):
+    folder = sync.open_directory(os.path.dirname(path))
+    try:
+        return sync.read_snapshot(folder, os.path.basename(path), limit)
+    finally:
+        os.close(folder)
+
+
+class Account:
+    def __init__(self, projects):
+        self.home = os.path.expanduser("~")
+        self.base = os.environ.get("CLAUDE_CONFIG_DIR", self.home)
+        if not sync.clean_path(self.home) or not sync.clean_path(self.base):
+            raise Failure("unsafe")
+        self.config_path = self.base.rstrip("/") + "/.claude.json"
+        self.projects = projects
+        self.cache = sync.open_directory(self.home.rstrip("/") + "/.cache/cm-mcp", create=True, private=True)
+        self.lock = None
+        try:
+            self.lock = sync.acquire(self.cache)
+            self.recover()
+            sync.cleanup_temporary(self.cache)
+            self.state_snapshot = sync.read_snapshot(self.cache, STATE, MAX_STATE)
+            self.state = (empty_state(self.config_path) if self.state_snapshot.data is None else
+                          validate_state(sync.decode(self.state_snapshot.data), self.config_path))
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        if self.lock is not None:
+            os.close(self.lock)
+            self.lock = None
+        if self.cache is not None:
+            os.close(self.cache)
+            self.cache = None
+
+    def check(self):
+        sync.locked(self.cache, self.lock)
+
+    def recover(self):
+        journal = sync.read_snapshot(self.cache, JOURNAL, MAX_STATE)
+        if journal.data is None:
+            return
+        item = sync.decode(journal.data)
+        if (set(item) != {"version", "configPath", "file", "before", "after", "stateBefore", "stateAfter"}
+                or type(item["version"]) is not int or item["version"] != 1
+                or item["configPath"] != self.config_path or not sync.clean_path(item["file"])
+                or os.path.basename(item["file"]) not in (".claude.json", ".mcp.json")):
+            raise Failure("unsafe")
+        for name in ("before", "after", "stateBefore"):
+            if item[name] is not None and (not isinstance(item[name], str) or not sync.HEX.fullmatch(item[name])):
+                raise Failure("unsafe")
+        after = validate_state(item["stateAfter"], self.config_path)
+        state = sync.read_snapshot(self.cache, STATE, MAX_STATE)
+        if state.digest not in (item["stateBefore"], hashlib.sha256(sync.encode(after)).hexdigest()):
+            raise Failure("changed")
+        current = read_file(item["file"])
+        if current.digest != item["before"]:
+            if current.digest != item["after"]:
+                before = (empty_state(self.config_path) if state.data is None else
+                          validate_state(sync.decode(state.data), self.config_path))
+                after["disabled"] = {**before["disabled"], **after["disabled"]}
+            def check():
+                self.check()
+                sync.unchanged(self.cache, STATE, state, MAX_STATE)
+                sync.unchanged(self.cache, JOURNAL, journal, MAX_STATE)
+            sync.atomic_write(self.cache, STATE, sync.encode(after), check)
+        self.check()
+        sync.unchanged(self.cache, JOURNAL, journal, MAX_STATE)
+        os.unlink(JOURNAL, dir_fd=self.cache)
+        os.fsync(self.cache)
+
+    def save_state(self):
+        encoded = sync.encode(self.state)
+        if len(encoded) > MAX_STATE:
+            raise Failure("tooLarge")
+        def check():
+            self.check()
+            sync.unchanged(self.cache, STATE, self.state_snapshot, MAX_STATE)
+        sync.atomic_write(self.cache, STATE, encoded, check)
+        self.state_snapshot = sync.read_snapshot(self.cache, STATE, MAX_STATE)
+
+    def ownership(self):
+        if sync.read_snapshot(self.cache, sync.JOURNAL, sync.MAX_STATE).data is not None:
+            config = sync.open_directory(self.base, create=True, private=self.base != self.home)
+            try:
+                sync.recover(self.cache, config, ".claude.json", self.config_path, self.lock)
+            finally:
+                os.close(config)
+        state = sync.read_snapshot(self.cache, sync.STATE, sync.MAX_STATE)
+        return (sync.empty_ownership(self.config_path) if state.data is None else
+                sync.ownership(sync.decode(state.data), self.config_path))
+
+    def scan(self, prefer_key=None):
+        self.complete = True
+        self.entries = {}
+        self.files = {}
+        self.absent_files = set()
+        self.project_disabled = {}
+        self.project_host_owned = {}
+        self.total = 0
+        self.deadline = time.monotonic() + SCAN_SECONDS
+        owned = self.ownership()
+        config = self.load(self.config_path)
+        roots = list(dict.fromkeys(self.projects))
+        root_set = set(roots)
+
+        def add_root(path):
+            if path not in root_set:
+                if len(roots) >= MAX_ROOTS:
+                    self.complete = False
+                else:
+                    roots.append(path)
+                    root_set.add(path)
+
+        for item in self.state["disabled"].values():
+            if item["target"]["scope"] == "project":
+                add_root(item["target"]["path"])
+        if config is not None:
+            self.collect(config, {"scope": "user", "path": None}, self.config_path, owned["mcpServers"])
+            projects = config.get("projects", {})
+            if isinstance(projects, dict):
+                for count, (path, project) in enumerate(projects.items()):
+                    if count >= MAX_ENTRIES:
+                        self.complete = False
+                        break
+                    if not sync.clean_path(path) or path == "/" or not isinstance(project, dict):
+                        self.complete = False
+                        continue
+                    add_root(path)
+                    disabled = project.get("disabledMcpServers", [])
+                    if not isinstance(disabled, list) or not all(name_ok(name) for name in disabled):
+                        self.complete = False
+                    else:
+                        self.project_disabled[path] = set(disabled)
+                    servers = project.get("mcpServers", {})
+                    if isinstance(servers, dict):
+                        self.project_host_owned[path] = {
+                            name for name, entry in servers.items()
+                            if isinstance(entry, dict) and owned["projects"].get(path, {}).get(name) == sync.digest(entry)
+                        }
+                    self.collect(project, {"scope": "local", "path": path}, self.config_path,
+                                 owned["projects"].get(path, {}))
+            else:
+                self.complete = False
+        roots = [self.home, *(path for path in roots if path != self.home)]
+        for path in roots:
+            if time.monotonic() >= self.deadline:
+                self.complete = False
+                break
+            project_path = path.rstrip("/") + "/.mcp.json"
+            project = self.load(project_path)
+            if project is not None:
+                self.collect(project, {"scope": "project", "path": path}, project_path, {})
+        seen = set()
+        directories = 0
+        for root in dict.fromkeys(roots):
+            if len(seen) >= MAX_DIRS or time.monotonic() >= self.deadline:
+                self.complete = False
+                break
+            if not sync.clean_path(root) or root == "/":
+                self.complete = False
+                continue
+            stack = [(root, 0)]
+            while stack:
+                path, depth = stack.pop()
+                if path in seen:
+                    continue
+                if directories >= MAX_DIRS or time.monotonic() >= self.deadline:
+                    self.complete = False
+                    break
+                seen.add(path)
+                directories += 1
+                folder = None
+                try:
+                    folder = sync.open_directory(path)
+                    project_path = path.rstrip("/") + "/.mcp.json"
+                    project = self.load(project_path, folder, ".mcp.json")
+                    if project is not None:
+                        self.collect(project, {"scope": "project", "path": path}, project_path, {})
+                    children = []
+                    with os.scandir(folder) as entries:
+                        for count, entry in enumerate(entries):
+                            if count >= MAX_CHILDREN:
+                                self.complete = False
+                                break
+                            if entry.name not in SKIP and entry.is_dir(follow_symlinks=False):
+                                if depth < MAX_DEPTH:
+                                    children.append(path.rstrip("/") + "/" + entry.name)
+                                else:
+                                    self.complete = False
+                    stack.extend((child, depth + 1) for child in reversed(sorted(children)))
+                except FileNotFoundError:
+                    self.absent_files.add(path.rstrip("/") + "/.mcp.json")
+                except (OSError, sync.Failure, ValueError):
+                    self.complete = False
+                finally:
+                    if folder is not None:
+                        os.close(folder)
+        disabled_changed = False
+        for key, item in list(self.state["disabled"].items()):
+            if item["target"]["scope"] == "project":
+                present = self.entries.get(key)
+                if present is not None:
+                    if present["enabled"]:
+                        del self.state["disabled"][key]
+                        disabled_changed = True
+                    else:
+                        changed = sync.digest(item["entry"]) != sync.digest(present["entry"])
+                        if item.get("removed", False) and not changed:
+                            del self.entries[key]
+                        elif changed:
+                            item["entry"] = present["entry"]
+                            item["removed"] = False
+                            disabled_changed = True
+                elif self.file_for(item["target"]) in self.files or self.file_for(item["target"]) in self.absent_files:
+                    del self.state["disabled"][key]
+                    disabled_changed = True
+                elif not item.get("removed", False) and len(self.entries) < MAX_ENTRIES:
+                    self.entries[key] = {"target": item["target"], "entry": item["entry"], "enabled": False,
+                                         "file": self.file_for(item["target"])}
+                continue
+            if key in self.entries:
+                del self.state["disabled"][key]
+                disabled_changed = True
+            elif len(self.entries) < MAX_ENTRIES:
+                self.entries[key] = {"target": item["target"], "entry": item["entry"], "enabled": False,
+                                     "file": self.file_for(item["target"])}
+            else:
+                self.complete = False
+        if disabled_changed:
+            self.save_state()
+        servers = []
+        output_size = 0
+        ordered = sorted(self.entries, key=lambda key: (key != prefer_key, key))
+        for key in ordered:
+            item = self.entries[key]
+            metadata_row = row(item["target"], item["entry"], item["enabled"])
+            size = len(json.dumps(metadata_row, sort_keys=True, separators=(",", ":"),
+                                  ensure_ascii=True).encode()) + 1
+            if output_size + size > MAX_REPLY:
+                self.complete = False
+                break
+            servers.append(metadata_row)
+            output_size += size
+        return {"version": 1, "ok": True, "servers": servers, "complete": self.complete,
+                "files": self.files_token()}
+
+    def files_token(self):
+        identity = None
+        try:
+            config = sync.open_directory(self.base)
+        except (OSError, sync.Failure):
+            config = None
+        if config is not None:
+            try:
+                identity = sync.fingerprint(os.stat(".claude.json", dir_fd=config, follow_symlinks=False))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return None
+            finally:
+                os.close(config)
+        return sync.files_token(self.cache, identity)
+
+    def load(self, path, folder=None, name=None):
+        if path in self.files:
+            return self.files[path][1]
+        if self.total >= MAX_TOTAL or time.monotonic() >= self.deadline:
+            self.complete = False
+            return None
+        try:
+            snapshot = read_file(path) if folder is None else sync.read_snapshot(folder, name, MAX_FILE)
+            if snapshot.data is None:
+                self.absent_files.add(path)
+                return None
+            self.total += len(snapshot.data)
+            if self.total > MAX_TOTAL:
+                self.complete = False
+                return None
+            value = sync.decode(snapshot.data)
+            self.files[path] = (snapshot, value)
+            return value
+        except FileNotFoundError:
+            self.absent_files.add(path)
+            return None
+        except (OSError, sync.Failure, ValueError):
+            self.complete = False
+            return None
+
+    def collect(self, config, target, path, owned):
+        servers = config.get("mcpServers", {})
+        if not isinstance(servers, dict):
+            self.complete = False
+            return
+        for name, entry in servers.items():
+            if len(self.entries) >= MAX_ENTRIES:
+                self.complete = False
+                break
+            if not name_ok(name) or not isinstance(entry, dict):
+                self.complete = False
+                continue
+            if owned.get(name) == sync.digest(entry):
+                continue
+            if target["scope"] == "project" and name in self.project_host_owned.get(target["path"], set()):
+                continue
+            selected = {**target, "name": name}
+            self.entries[key_for(**selected)] = {"target": selected, "entry": entry,
+                                                "enabled": not (target["scope"] == "project" and name in
+                                                    self.project_disabled.get(target["path"], set())), "file": path}
+
+    def file_for(self, target):
+        return (target["path"].rstrip("/") + "/.mcp.json" if target["scope"] == "project"
+                else self.config_path)
+
+    def mutate(self, request):
+        self.scan()
+        key = request["key"]
+        item = self.entries.get(key)
+        if item is None:
+            raise Failure("notFound" if self.complete else "unsafe")
+        if item["target"] != request["target"] or sync.digest(item["entry"]) != request["fingerprint"]:
+            raise Failure("changed")
+        project_scope = item["target"]["scope"] == "project"
+        enabling = request["operation"] == "setEnabled" and request["enabled"]
+        if (request["operation"] == "setEnabled" and enabling == item["enabled"]
+                and (not project_scope or enabling or key in self.state["disabled"])):
+            for path in {item["file"], self.config_path}:
+                scanned = self.files.get(path)
+                current = read_file(path)
+                if (scanned is None and current.data is not None or scanned is not None and
+                        (current.identity != scanned[0].identity or current.digest != scanned[0].digest)):
+                    raise Failure("changed")
+            return {**self.scan(prefer_key=key), "applied": True}
+        after = sync.decode(sync.encode(self.state))
+        if enabling:
+            after["disabled"].pop(key, None)
+        elif project_scope:
+            after["disabled"][key] = {"target": item["target"], "entry": item["entry"],
+                                       "removed": request["operation"] == "remove"}
+        elif request["operation"] == "setEnabled":
+            after["disabled"][key] = {"target": item["target"], "entry": item["entry"]}
+        else:
+            after["disabled"].pop(key, None)
+        if not project_scope and not item["enabled"] and request["operation"] == "remove":
+            self.state = after
+            self.save_state()
+            return {**self.scan(prefer_key=key), "applied": True}
+        path = self.config_path if project_scope else item["file"]
+        folder = sync.open_directory(os.path.dirname(path), create=project_scope,
+                                     private=project_scope and self.base != self.home)
+        original_folder = None
+        try:
+            sync.cleanup_temporary(folder)
+            source = sync.read_snapshot(folder, os.path.basename(path), MAX_FILE)
+            value = {} if source.data is None else sync.decode(source.data)
+            if item["enabled"] or project_scope:
+                scanned = self.files.get(path)
+                if (scanned is None and (source.data is not None or path not in self.absent_files)
+                        or scanned is not None and (source.identity != scanned[0].identity
+                                                    or source.digest != scanned[0].digest)):
+                    raise Failure("changed")
+            if project_scope:
+                original_folder = sync.open_directory(os.path.dirname(item["file"]))
+                original = sync.read_snapshot(original_folder, ".mcp.json", MAX_FILE)
+                scanned_original = self.files.get(item["file"])
+                if (scanned_original is None or original.identity != scanned_original[0].identity
+                        or original.digest != scanned_original[0].digest):
+                    raise Failure("changed")
+            if item["target"]["scope"] in ("local", "project"):
+                projects = value.setdefault("projects", {})
+                if not isinstance(projects, dict):
+                    raise Failure("changed")
+                project = projects.setdefault(item["target"]["path"], {})
+            else:
+                project = value
+            if not isinstance(project, dict) or not isinstance(project.get("mcpServers", {}), dict):
+                raise Failure("changed")
+            name = item["target"]["name"]
+            if project_scope:
+                disabled = project.get("disabledMcpServers", [])
+                if not isinstance(disabled, list) or not all(name_ok(name) for name in disabled):
+                    raise Failure("changed")
+                project["disabledMcpServers"] = ([item for item in disabled if item != name] if enabling
+                                                 else disabled if name in disabled else [*disabled, name])
+            else:
+                servers = project.setdefault("mcpServers", {})
+                if enabling:
+                    if name in servers:
+                        raise Failure("changed")
+                    servers[name] = item["entry"]
+                elif item["enabled"]:
+                    if name not in servers or sync.digest(servers[name]) != request["fingerprint"]:
+                        raise Failure("changed")
+                    del servers[name]
+            encoded = sync.encode(value)
+            state_encoded = sync.encode(after)
+            journal = sync.encode({"version": 1, "configPath": self.config_path, "file": path,
+                                   "before": source.digest, "after": hashlib.sha256(encoded).hexdigest(),
+                                   "stateBefore": self.state_snapshot.digest, "stateAfter": after})
+            if len(encoded) > MAX_FILE or max(len(state_encoded), len(journal)) > MAX_STATE:
+                raise Failure("tooLarge")
+            def check():
+                self.check()
+                sync.unchanged(self.cache, STATE, self.state_snapshot, MAX_STATE)
+                sync.unchanged(folder, os.path.basename(path), source, MAX_FILE)
+                if original_folder is not None:
+                    sync.unchanged(original_folder, ".mcp.json", original, MAX_FILE)
+            def check_journal():
+                check()
+                if sync.read_snapshot(self.cache, JOURNAL, MAX_STATE).data is not None:
+                    raise Failure("changed")
+            sync.atomic_write(self.cache, JOURNAL, journal, check_journal)
+            sync.atomic_write(folder, os.path.basename(path), encoded, check)
+            committed = sync.read_snapshot(folder, os.path.basename(path), MAX_FILE)
+            if committed.digest != hashlib.sha256(encoded).hexdigest():
+                raise Failure("changed")
+            def check_state():
+                self.check()
+                sync.unchanged(self.cache, STATE, self.state_snapshot, MAX_STATE)
+                sync.unchanged(folder, os.path.basename(path), committed, MAX_FILE)
+                if original_folder is not None:
+                    sync.unchanged(original_folder, ".mcp.json", original, MAX_FILE)
+            sync.atomic_write(self.cache, STATE, state_encoded, check_state)
+            self.state = after
+            self.state_snapshot = sync.read_snapshot(self.cache, STATE, MAX_STATE)
+            self.check()
+            os.unlink(JOURNAL, dir_fd=self.cache)
+            os.fsync(self.cache)
+        finally:
+            if original_folder is not None:
+                os.close(original_folder)
+            os.close(folder)
+        return {**self.scan(prefer_key=key), "applied": True}
+
+
+def validate(request):
+    if (not isinstance(request, dict) or type(request.get("version")) is not int or request["version"] != 1
+            or request.get("operation") not in ("scan", "setEnabled", "remove")
+            or not isinstance(request.get("projects"), list) or len(request["projects"]) > MAX_ROOTS
+            or any(not sync.clean_path(path) or path == "/" for path in request["projects"])):
+        raise Failure("invalid")
+    fields = {"version", "operation", "projects"}
+    if request["operation"] != "scan":
+        fields.update(("target", "key", "fingerprint"))
+        if (not target_ok(request.get("target")) or not isinstance(request.get("key"), str)
+                or not sync.HEX.fullmatch(request["key"])
+                or request["key"] != key_for(**request["target"])
+                or not isinstance(request.get("fingerprint"), str)
+                or not sync.HEX.fullmatch(request["fingerprint"])):
+            raise Failure("invalid")
+        if request["operation"] == "setEnabled":
+            fields.add("enabled")
+            if type(request.get("enabled")) is not bool:
+                raise Failure("invalid")
+    if set(request) != fields:
+        raise Failure("invalid")
+
+
+def handle(request):
+    validate(request)
+    account = Account(request["projects"])
+    try:
+        return account.scan() if request["operation"] == "scan" else account.mutate(request)
+    finally:
+        account.close()
+
+
+def main():
+    if len(sys.argv) != 1 or sys.version_info < (3, 9):
+        raise Failure("invalid")
+    data = sys.stdin.buffer.read(MAX_INPUT + 1)
+    if len(data) > MAX_INPUT:
+        raise Failure("tooLarge")
+    try:
+        request = sync.decode(data)
+    except sync.Failure as error:
+        raise Failure("invalid") from error
+    return handle(request)
+
+
+if __name__ == "__main__":
+    try:
+        result = main()
+    except Failure as error:
+        result = {"version": 1, "ok": False, "error": error.code}
+    except sync.Changed:
+        result = {"version": 1, "ok": False, "error": "changed"}
+    except Exception:
+        result = {"version": 1, "ok": False, "error": "unsafe"}
+    sys.stdout.write(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")

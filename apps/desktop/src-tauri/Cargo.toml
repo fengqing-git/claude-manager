@@ -1,0 +1,73 @@
+[package]
+name = "cm-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "claude-manager"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { workspace = true, features = [] }
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+cm-client.workspace = true
+cm-desktop-wire.workspace = true
+cm-model.workspace = true
+cm-platform.workspace = true
+cm-proto.workspace = true
+futures.workspace = true
+image = { workspace = true, features = ["ico", "png", "tiff"] }
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+# tauri-build compares this list, not the per-target one, with `macOSPrivateApi`; the
+# feature only changes macOS code.
+tauri = { workspace = true, features = ["image-png", "macos-private-api", "tray-icon"] }
+tauri-plugin-autostart.workspace = true
+tauri-plugin-clipboard-manager.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-log.workspace = true
+tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-window-state.workspace = true
+# Tauri leaves `ResizeDirection` (for `Window::start_resize_dragging`) unexported; the release
+# Tauri itself uses. To be moved into the workspace.
+tauri-runtime.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
+url.workspace = true
+# Lets cm-client's tracing events reach the log plugin's gui.log.
+tracing = { workspace = true, features = ["log"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+nix = { workspace = true, features = ["fs", "user"] }
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace", "NSDockTile", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSParagraphStyle", "NSResponder", "NSRunningApplication", "NSStringDrawing", "NSText", "NSTextInputContext", "NSWindow", "NSWorkspace", "NSPasteboard", "NSPasteboardItem"] }
+objc2-core-foundation = { workspace = true, features = ["CFError", "CFURL"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSError", "NSGeometry", "NSObjCRuntime", "NSProcessInfo", "NSRange", "NSString", "NSData", "NSURL", "NSUserDefaults", "NSValue"] }
+objc2-user-notifications = { workspace = true, features = ["bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+
+[target.'cfg(windows)'.dependencies]
+# The same release wry uses, to reach WebView2's settings and context menu (`browser_chrome`).
+webview2-com = "0.39.1"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+# Runs commands through the app's real permissions (`commands::tests`).
+tauri = { workspace = true, features = ["test"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "test-util"] }
+tokio-util = { workspace = true, features = ["codec"] }

@@ -1,0 +1,92 @@
+import type { DesktopAppBridge, DesktopStatus } from '@/ipc/desktopApp';
+import type { ApiError, InstanceId } from '@/ipc/types';
+
+/** More accounts than anyone keeps; statuses for ones the window never shows stay bounded. */
+const MAX_TRACKED = 64;
+
+/**
+ * Every account's Claude Desktop status, kept once per bridge: one listener for the whole
+ * window, seeded from the shell when first read, so a reloaded page shows what is still going.
+ */
+export class DesktopStatuses {
+  private readonly statuses = new Map<InstanceId, DesktopStatus>();
+  private readonly listeners = new Set<() => void>();
+  private isStarted = false;
+
+  constructor(private readonly bridge: DesktopAppBridge) {}
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.start();
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  get(instance: InstanceId): DesktopStatus | null {
+    return this.statuses.get(instance) ?? null;
+  }
+
+  /** A failed open the shell didn't report as a status. */
+  fail(instance: InstanceId, error: ApiError): void {
+    if (this.get(instance)?.phase === 'failed') return;
+    this.save({ instance, phase: 'failed', error });
+  }
+
+  /** Trying again takes the last failure away at once; the shell's next status follows. */
+  forgetFailure(instance: InstanceId): void {
+    if (this.get(instance)?.phase !== 'failed') return;
+    this.statuses.delete(instance);
+    this.notify();
+  }
+
+  private start(): void {
+    if (this.isStarted) return;
+    this.isStarted = true;
+    // Listen first: a status heard while the list is on its way is newer than the list.
+    const heard = new Set<InstanceId>();
+    this.bridge.onStatus((status) => {
+      heard.add(status.instance);
+      this.save(status);
+    });
+    this.bridge.statuses().then(
+      (list) => {
+        let changed = false;
+        for (const status of list) {
+          if (heard.has(status.instance) || status.phase === 'closed') continue;
+          this.put(status);
+          changed = true;
+        }
+        if (changed) this.notify();
+      },
+      () => {},
+    );
+  }
+
+  private save(status: DesktopStatus): void {
+    if (status.phase === 'closed') this.statuses.delete(status.instance);
+    else this.put(status);
+    this.notify();
+  }
+
+  private put(status: DesktopStatus): void {
+    this.statuses.delete(status.instance);
+    this.statuses.set(status.instance, status);
+    if (this.statuses.size <= MAX_TRACKED) return;
+    const oldest = this.statuses.keys().next().value;
+    if (oldest !== undefined) this.statuses.delete(oldest);
+  }
+
+  private notify(): void {
+    for (const listener of [...this.listeners]) listener();
+  }
+}
+
+const stores = new WeakMap<DesktopAppBridge, DesktopStatuses>();
+
+export function desktopStatusesOf(bridge: DesktopAppBridge): DesktopStatuses {
+  let store = stores.get(bridge);
+  if (!store) {
+    store = new DesktopStatuses(bridge);
+    stores.set(bridge, store);
+  }
+  return store;
+}

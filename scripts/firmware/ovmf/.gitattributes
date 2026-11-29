@@ -1,0 +1,2 @@
+# edk2 sources use CRLF; the patch must keep its bytes.
+*.patch -text

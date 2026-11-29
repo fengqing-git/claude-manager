@@ -1,0 +1,165 @@
+.block {
+  position: relative;
+  min-width: 0;
+}
+
+.code {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: var(--radius-item);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text);
+  font-family: var(--cc-mono);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+
+.code::-webkit-scrollbar {
+  height: var(--cc-scrollbar);
+}
+
+.code::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+/* A diff: lines are blocks as wide as the longest, so a change's tint reaches both edges. */
+.code[data-lines] {
+  padding-inline: 0;
+}
+
+.code[data-lines] > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.line {
+  display: block;
+  min-height: 20px;
+  padding-inline: 12px;
+}
+
+.line[data-kind="inserted"] {
+  background: var(--cc-diff-line-add);
+}
+
+.line[data-kind="deleted"] {
+  background: var(--cc-diff-line-del);
+}
+
+.line[data-kind="hunk"] {
+  color: var(--cc-syntax-title);
+}
+
+.line[data-kind="meta"] {
+  color: var(--cc-syntax-meta);
+}
+
+.mark {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.line[data-kind="inserted"] .mark {
+  color: var(--cc-diff-no-add);
+}
+
+.line[data-kind="deleted"] .mark {
+  color: var(--cc-diff-no-del);
+}
+
+.keyword {
+  color: var(--cc-syntax-keyword);
+}
+
+.string {
+  color: var(--cc-syntax-string);
+}
+
+.number {
+  color: var(--cc-syntax-number);
+}
+
+.comment {
+  color: var(--cc-syntax-comment);
+  font-style: italic;
+}
+
+.title {
+  color: var(--cc-syntax-title);
+}
+
+.attr {
+  color: var(--cc-syntax-attr);
+}
+
+.meta {
+  color: var(--cc-syntax-meta);
+}
+
+.type {
+  color: var(--cc-syntax-type);
+}
+
+/* Floats over the code's top corner on a surface of its own, so the code never shows through. */
+.copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--cc-bg-elevated);
+  box-shadow:
+    0 0 0 0.5px var(--cc-border),
+    0 1px 2px rgb(0 0 0 / 0.08);
+  color: var(--cc-icon-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.block:hover .copy,
+.block[data-copied] .copy,
+.copy:focus-visible {
+  opacity: 1;
+}
+
+.copy:hover {
+  background-image: linear-gradient(var(--cc-bg-hover), var(--cc-bg-hover));
+  color: var(--cc-text);
+}
+
+.block[data-copied] .copy {
+  color: var(--cc-text);
+}
+
+.copy:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+@media (hover: none) {
+  .copy {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy {
+    transition: none;
+  }
+}

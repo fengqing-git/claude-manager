@@ -1,0 +1,369 @@
+/* The goals column (v3): a head with the count and 新目標, then the goals in their groups. */
+.goals {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 16px 10px;
+}
+
+.title {
+  margin: 0;
+  color: var(--teams-text);
+  font: 650 15px / 1.3 var(--font-ui);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--teams-well);
+  color: var(--teams-text-3);
+  font: 650 11px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.new {
+  margin-left: auto;
+}
+
+/* Positioned and its own layer: the open row's highlight lies under the rows, over nothing. */
+.scroll {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 0 12px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/*
+ * The open row's highlight: one card, moved to the row opened next and kept under it while the
+ * rows around it open, fold or trade places. It appears in place after nothing was open.
+ */
+.marker {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 12px;
+  z-index: -1;
+  height: var(--_h, 0px);
+  border-radius: 12px;
+  background: var(--teams-pane);
+  box-shadow: var(--teams-shadow-card);
+  transform: translateY(var(--_y, 0px));
+  pointer-events: none;
+  transition:
+    transform var(--motion-slow, 260ms) var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1)),
+    height var(--motion-slow, 260ms) var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1)),
+    opacity var(--motion-fast, 100ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.marker[data-hidden] {
+  opacity: 0;
+}
+
+.marker[data-instant] {
+  transition: opacity var(--motion-fast, 100ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* The goals being read: quiet rows where the first group's will stand, on the column itself. */
+.skeleton.skeleton {
+  gap: 2px;
+  padding-top: 25px;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.skeleton.skeleton > div {
+  align-items: flex-start;
+  min-height: 0;
+  height: 74px;
+  padding: 13px 12px;
+}
+
+.skeleton.skeleton > div::before {
+  display: none;
+}
+
+.skeleton.skeleton > div > span:last-child {
+  width: 40px;
+  height: 9px;
+  margin-top: 2px;
+}
+
+.none {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab {
+  margin: 0;
+  padding: 12px 8px 4px;
+  color: var(--teams-text-4);
+  font: 600 11.5px / 1.4 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.group[data-first] .lab {
+  padding-top: 4px;
+}
+
+/* Spaced by padding, not a gap: a goal folding away takes its space with it. */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li + li {
+  padding-top: 2px;
+}
+
+.goal {
+  --teams-ring-gap: var(--teams-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 12px;
+  outline: none;
+  background: transparent;
+  color: var(--teams-text);
+  font: 400 13px / 1.45 var(--font-ui);
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.goal:hover {
+  background: color-mix(in srgb, var(--teams-pane) 55%, transparent);
+}
+
+/* The highlight under it is the column's one marker. */
+.goal[aria-current="true"] {
+  --teams-ring-gap: var(--teams-pane);
+  background: transparent;
+}
+
+.goal:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.goal[data-group="done"] {
+  padding: 9px 12px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.goalTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal[data-group="done"] .goalTitle {
+  color: var(--teams-text-2);
+  font-weight: 400;
+}
+
+.when {
+  flex: none;
+  color: var(--teams-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  line-height: 16px;
+  transition: color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.line[data-tone="rest"] {
+  color: var(--teams-rest-ink);
+}
+
+.lineText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sep {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--teams-text-4);
+  opacity: 0.7;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--teams-rest);
+  transition: background-color var(--motion-base, 180ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* A 16px face: the face's own size steps go from 14 to 18. */
+.face.face > [data-size] {
+  --_size: 16px;
+}
+
+.strip {
+  display: flex;
+  gap: 2px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--teams-line-2);
+}
+
+.strip > i {
+  display: block;
+  flex: 1 1 0;
+  height: 100%;
+  background: var(--teams-line-2);
+  transition: background-color var(--motion-slow, 260ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.strip > i[data-tone="done"] {
+  background: var(--teams-ok);
+}
+
+.strip > i[data-tone="active"] {
+  background: var(--teams-live);
+}
+
+.strip > i[data-tone="waiting"] {
+  background: var(--teams-rest);
+}
+
+.strip > i[data-tone="failed"] {
+  background: var(--teams-danger-ink);
+}
+
+/* 舊紀錄: quieter than a goal, at the end of the column. */
+.legacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 12px;
+  outline: none;
+  background: transparent;
+  color: var(--teams-text-3);
+  font: 500 12.5px / 1.4 var(--font-ui);
+  text-align: start;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.legacy:hover {
+  background: color-mix(in srgb, var(--teams-pane) 55%, transparent);
+}
+
+.legacy[aria-current="true"] {
+  background: transparent;
+  color: var(--teams-text);
+}
+
+.legacy:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.legacyText {
+  flex: 1;
+}
+
+.legacyCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--teams-rest-tint);
+  color: var(--teams-rest-ink);
+  font: 650 11px / 1 var(--font-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker,
+  .goal,
+  .legacy,
+  .line,
+  .dot,
+  .strip > i {
+    transition: none;
+  }
+}

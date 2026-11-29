@@ -1,0 +1,68 @@
+/* A row label led by a status icon: installed, not installed, a PATH problem. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status svg:global(.lucide) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.status[data-tone="ok"] svg:global(.lucide) {
+  color: var(--color-ok);
+}
+
+.status[data-tone="warn"] svg:global(.lucide) {
+  color: var(--color-warn);
+}
+
+/* Commands in one column, account names lined up in the next. */
+.command {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.name {
+  justify-self: start;
+}
+
+.account {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+/* What overrides a command, under its account name rather than under the command. */
+.overridden {
+  grid-column: 2;
+  margin-top: -8px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.state[data-tone="warn"] {
+  font-weight: var(--weight-medium);
+  color: var(--color-warn);
+}

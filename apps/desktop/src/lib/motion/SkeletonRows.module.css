@@ -1,0 +1,117 @@
+/* The same pane as a ListGroup, faded in after a beat so a quick load never flashes it. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-list);
+  background: var(--color-surface-pane);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-list);
+  overflow: hidden;
+  animation: var(--motion-fade-in);
+  animation-delay: 120ms;
+}
+
+/* The same card as a SettingsGroup. */
+.skeleton[data-variant="settings"] {
+  background: var(--group-fill, var(--color-surface-glass));
+  box-shadow: var(--group-shadow, var(--shadow-surface));
+}
+
+:root[data-wallpaper] .skeleton[data-variant="settings"] {
+  box-shadow: var(--group-shadow, inset 0 0 0 0.5px var(--glass-edge), var(--shadow-list));
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 11px 16px;
+}
+
+.skeleton[data-variant="settings"] .row {
+  min-height: 44px;
+  padding: 9px 14px;
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.skeleton[data-variant="settings"] .row + .row::before {
+  left: 14px;
+}
+
+.lead,
+.line,
+.detail,
+.trail {
+  display: block;
+  flex: none;
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.lead[data-lead="dot"] {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.lead[data-lead="icon"] {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-tag);
+}
+
+.lead[data-lead="avatar"] {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-chip);
+}
+
+.lines {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.line {
+  height: 10px;
+  border-radius: var(--radius-control);
+}
+
+.detail {
+  height: 8px;
+  border-radius: var(--radius-control);
+  opacity: 0.7;
+}
+
+.trail {
+  width: 56px;
+  height: 20px;
+  border-radius: var(--radius-control);
+}
+
+.skeleton[data-variant="settings"] .trail {
+  width: 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead,
+  .line,
+  .detail,
+  .trail {
+    animation: none;
+  }
+}

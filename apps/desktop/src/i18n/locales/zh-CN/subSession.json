@@ -1,0 +1,50 @@
+{
+  "subSession": {
+    "card": {
+      "title": "开始子对话？",
+      "lead": "Claude 想把这件事交给一段新的对话。它会出现在列表中这段对话的下方，每完成一轮就回报到这里。",
+      "task": "任务",
+      "folder": "文件夹",
+      "worktree": "在新的 worktree 中",
+      "start": "开始",
+      "skip": "跳过"
+    },
+    "record": {
+      "started": "已开始子对话 {title}",
+      "skipped": "已跳过子对话 {title}",
+      "refused": "无法开始子对话 {title}",
+      "open": "打开",
+      "openLabel": "打开子对话 {title}",
+      "closed": "已关闭",
+      "reason": {
+        "invalid": "请求超出范围。",
+        "folder": "这个文件夹没有共享给这个账号。",
+        "limit": "这段对话开着的子对话已达上限。",
+        "account": "这个账号开着的子对话已达上限。",
+        "busy": "这个账号同时进行的任务已达你设置的上限。",
+        "rate": "Claude 在这几分钟内要求开的子对话太多了。",
+        "depth": "子对话不能再往下嵌套。",
+        "repo": "这个文件夹没有含提交的 git 仓库。",
+        "closed": "这段对话已经关闭。"
+      }
+    },
+    "report": {
+      "title": "子对话回报",
+      "open": "打开 {title}",
+      "show": "显示完整回报",
+      "hide": "收起"
+    },
+    "closeWith": "连同子对话一起关闭",
+    "brief": {
+      "startedFrom": "由 Claude 从“{title}”开启",
+      "openParent": "前往 {title}",
+      "task": "任务",
+      "context": "背景",
+      "notes": "共享笔记",
+      "notesHint": "这组对话共享的文件夹，在账号的沙箱里、仓库之外",
+      "copyNotes": "复制文件夹路径",
+      "showMore": "显示更多",
+      "showLess": "收起"
+    }
+  }
+}

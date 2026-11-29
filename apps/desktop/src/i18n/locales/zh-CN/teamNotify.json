@@ -1,0 +1,22 @@
+{
+  "teamNotify": {
+    "card": {
+      "title": "{count, plural, other {协作更新}}",
+      "kind": {
+        "finished": "交回结果",
+        "failed": "失败",
+        "paused": "已暂停",
+        "cancelled": "已取消",
+        "message": "发来消息",
+        "user_message": "你发的消息",
+        "integration": "整合分支"
+      },
+      "userMessage": "你对 {helper} 说",
+      "openTask": "查看任务",
+      "openTaskNamed": "查看任务“{title}”",
+      "untitled": "未命名的任务",
+      "show": "显示全部",
+      "hide": "收起"
+    }
+  }
+}

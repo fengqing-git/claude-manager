@@ -1,0 +1,374 @@
+"""Offline tests: `python3 -I -m unittest discover -s scripts/release -p 'test_*.py'`."""
+
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import lzma
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import helper  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+OPENSSL = os.environ.get("CM_RELEASE_OPENSSL", "/opt/homebrew/opt/openssl@3/bin/openssl")
+SHA = "ab" * 32
+COMMIT = "c" * 40
+
+
+def quiet(function, *arguments):
+    """Runs a helper command and returns what it printed."""
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        function(*arguments)
+    return output.getvalue()
+
+
+def has_openssl3():
+    try:
+        return subprocess.run([OPENSSL, "version"], capture_output=True, text=True).stdout.startswith("OpenSSL 3")
+    except OSError:
+        return False
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+
+    def json_file(self, name, document):
+        path = self.folder / name
+        path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        return str(path)
+
+    def release_document(self, platform="macos-arm64", text="0.1.50"):
+        return {"typ": "release", "v": 1, "version": text, "platform": platform,
+                "file": helper.artifact_name(text, platform), "size": 1234, "sha256": SHA,
+                "createdAt": "2026-11-28T01:02:03Z"}
+
+
+class Notes(Folder):
+    def test_keeps_the_languages_in_a_fixed_order(self):
+        notes = helper.checked_notes({"en": "Fixes.", "zh-TW": "修正。\n\t第二行"})
+        self.assertEqual(list(notes), ["zh-TW", "en"])
+
+    def test_refuses_what_the_app_cannot_show(self):
+        for bad in ({}, {"fr": "x"}, {"en": ""}, {"en": "  "}, {"en": 3}, {"en": "x" * 8001},
+                    {"en": "bell\x07"}, {"en": "a\rb"}, {"en": "c1\x85"}, ["en"]):
+            with self.assertRaises(helper.Failure, msg=repr(bad)):
+                helper.checked_notes(bad)
+        helper.checked_notes({"en": "x" * 8000})
+
+    def test_github_text_has_one_section_per_language(self):
+        notes = self.json_file("notes.json", {"en": "Faster.\n", "zh-CN": "更快。", "zh-TW": "更快。"})
+        out = self.folder / "body.md"
+        helper.body(notes, "0.1.50", str(out))
+        self.assertEqual(out.read_text(encoding="utf-8"),
+                         "## 繁體中文\n\n更快。\n\n## 简体中文\n\n更快。\n\n## English\n\nFaster.\n")
+        helper.body("-", "0.1.50", str(out))
+        self.assertEqual(out.read_text(encoding="utf-8"), "Claude Manager 0.1.50\n")
+
+
+class Pointers(Folder):
+    def test_a_pointer_is_the_release_document_typed_latest_with_the_notes(self):
+        release = self.json_file("release.json", self.release_document())
+        notes = self.json_file("notes.json", {"zh-TW": "新功能", "en": "New"})
+        out = self.folder / "latest.json"
+        helper.pointer(release, notes, str(out))
+        data = out.read_bytes()
+        expected = ('{"v":1,"typ":"latest","version":"0.1.50","platform":"macos-arm64",'
+                    '"file":"Claude-Manager-0.1.50-macos-arm64.zip","size":1234,"sha256":"' + SHA + '",'
+                    '"createdAt":"2026-11-28T01:02:03Z","notes":{"zh-TW":"新功能","en":"New"}}')
+        self.assertEqual(data, expected.encode("utf-8"))
+        printed = quiet(helper.pointer_facts, str(out), "macos-arm64", notes)
+        self.assertEqual(printed.split(), ["0.1.50", "Claude-Manager-0.1.50-macos-arm64.zip", "1234", SHA])
+
+    def test_without_notes_the_field_is_left_out(self):
+        release = self.json_file("release.json", self.release_document("windows-x64"))
+        out = self.folder / "latest.json"
+        helper.pointer(release, "-", str(out))
+        self.assertNotIn("notes", json.loads(out.read_bytes()))
+        quiet(helper.pointer_facts, str(out), "windows-x64", "-")
+        notes = self.json_file("notes.json", {"en": "New"})
+        with self.assertRaises(helper.Failure):
+            quiet(helper.pointer_facts, str(out), "windows-x64", notes)
+
+    def test_the_app_refuses_pointers_that_are_not_exactly_right(self):
+        good = dict(self.release_document(), typ="latest")
+        quiet(helper.pointer_facts, self.json_file("good.json", good), "macos-arm64")
+        changes = [{"typ": "release"}, {"v": True}, {"v": 2}, {"platform": "windows-x64"},
+                   {"file": "other.zip"}, {"size": True}, {"size": 0}, {"size": 3 << 30},
+                   {"sha256": SHA.upper()}, {"createdAt": "2026-11-28"}, {"version": "1.2"},
+                   {"notes": {"de": "x"}}, {"extra": 1}]
+        for change in changes:
+            with self.assertRaises(helper.Failure, msg=repr(change)):
+                quiet(helper.pointer_facts, self.json_file("bad.json", dict(good, **change)), "macos-arm64")
+
+    def test_release_documents_round_trip(self):
+        artifact = self.folder / helper.artifact_name("0.1.50", "windows-x64")
+        artifact.write_bytes(b"MZ" + b"\0" * 100)
+        out = self.folder / "payload.json"
+        helper.payload("0.1.50", "windows-x64", str(artifact), "2026-11-28T01:02:03Z", str(out))
+        self.assertEqual(out.read_bytes()[:30], b'{"typ":"release","v":1,"versio')
+        printed = quiet(helper.check_payload, str(out), "0.1.50", "windows-x64", str(artifact))
+        self.assertEqual(printed.split(), ["102", hashlib.sha256(artifact.read_bytes()).hexdigest()])
+        with self.assertRaises(helper.Failure):
+            helper.payload("0.1.50", "windows-x64", str(artifact), "yesterday", str(out))
+
+    def test_versions_only_move_forward(self):
+        helper.older("0.1.49", "0.1.50")
+        helper.older("0.9.9", "0.10.0")
+        for earlier, later in (("0.1.50", "0.1.50"), ("0.2.0", "0.1.50"), ("0.1", "0.1.50")):
+            with self.assertRaises(helper.Failure):
+                helper.older(earlier, later)
+
+
+@unittest.skipUnless(has_openssl3(), "needs OpenSSL 3")
+class Signatures(Folder):
+    """The steps release.sh takes with OpenSSL, against a throwaway key."""
+
+    def openssl(self, *arguments):
+        subprocess.run([OPENSSL, *arguments], check=True, capture_output=True)
+
+    def test_an_envelope_verifies_with_the_trusted_key_it_names(self):
+        key = self.folder / "key.pem"
+        self.openssl("genpkey", "-algorithm", "ed25519", "-out", str(key))
+        self.openssl("pkey", "-in", str(key), "-pubout", "-outform", "DER", "-out", str(self.folder / "public.der"))
+        raw = (self.folder / "public.der").read_bytes()[12:]
+        keys = f"{helper.key_id(raw)} {helper.encode(raw)}"
+        printed = quiet(helper.signer, str(self.folder / "public.der"), keys)
+        signer = printed.split()[0]
+        self.assertEqual(signer, hashlib.sha256(raw).hexdigest()[:16])
+
+        payload = self.folder / "payload.json"
+        payload.write_bytes(helper.canonical({"v": 1, "typ": "latest", "notes": {"zh-TW": "說明"}}))
+        self.openssl("pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(payload),
+                     "-out", str(self.folder / "signature"))
+        envelope = self.folder / "latest.json"
+        helper.envelope(str(payload), str(self.folder / "signature"), signer, str(envelope))
+        document = json.loads(envelope.read_text())
+        self.assertEqual(set(document), {"payload", "signature", "keyId"})
+        self.assertNotIn("=", document["payload"] + document["signature"])
+        self.assertEqual(base64.urlsafe_b64decode(document["payload"] + "=" * (-len(document["payload"]) % 4)),
+                         payload.read_bytes())
+
+        self.assertEqual(quiet(helper.unpack, str(envelope), str(self.folder / "p"), str(self.folder / "s")).strip(),
+                         signer)
+        helper.public_der(keys, signer, str(self.folder / "trusted.der"))
+        self.openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey",
+                     str(self.folder / "trusted.der"), "-in", str(self.folder / "p"), "-sigfile", str(self.folder / "s"))
+        (self.folder / "p").write_bytes(payload.read_bytes().replace(b'"v":1', b'"v":2'))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey",
+                         str(self.folder / "trusted.der"), "-in", str(self.folder / "p"),
+                         "-sigfile", str(self.folder / "s"))
+        with self.assertRaises(helper.Failure):
+            helper.public_der(keys, "0" * 16, str(self.folder / "other.der"))
+
+    def test_the_signing_key_must_be_one_the_app_trusts(self):
+        der = self.folder / "public.der"
+        der.write_bytes(helper.SPKI + bytes(32))
+        other = bytes(range(32))
+        with self.assertRaises(helper.Failure):
+            helper.signer(str(der), f"{helper.key_id(other)} {helper.encode(other)}")
+
+
+class Keys(Folder):
+    def test_the_private_key_is_a_private_file_outside_the_repository(self):
+        key = self.folder / "key.pem"
+        key.write_text("x")
+        key.chmod(0o600)
+        helper.private_file(str(key), "the key", str(ROOT))
+        key.chmod(0o644)
+        with self.assertRaises(helper.Failure):
+            helper.private_file(str(key), "the key", str(ROOT))
+        key.chmod(0o600)
+        link = self.folder / "link.pem"
+        link.symlink_to(key)
+        with self.assertRaises(helper.Failure):
+            helper.private_file(str(link), "the key", str(ROOT))
+        with self.assertRaises(helper.Failure):
+            helper.private_file(str(key), "the key", str(self.folder))
+        with self.assertRaises(helper.Failure):
+            helper.private_file(str(self.folder / "missing.pem"), "the key", str(ROOT))
+
+    def test_trusted_keys_name_themselves(self):
+        raw = bytes(range(32))
+        self.assertEqual(helper.trusted(f"# comment\n{helper.key_id(raw)} {helper.encode(raw)}\n"),
+                         {helper.key_id(raw): raw})
+        for bad in ("", f"{'0' * 16} {helper.encode(raw)}", f"{helper.key_id(raw)} {helper.encode(raw[:31])}"):
+            with self.assertRaises(helper.Failure):
+                helper.trusted(bad)
+
+
+class GitHub(Folder):
+    def releases(self, *found):
+        path = self.folder / "releases.json"
+        path.write_text("".join(json.dumps(item) + "\n" for item in found))
+        return str(path)
+
+    def test_a_release_may_only_reuse_its_own_draft(self):
+        self.assertEqual(quiet(helper.release_state, self.releases(), COMMIT).strip(), "none")
+        draft = {"draft": True, "target_commitish": COMMIT, "html_url": "u"}
+        self.assertEqual(quiet(helper.release_state, self.releases(draft), COMMIT).strip(), "draft")
+        self.assertEqual(quiet(helper.release_state, self.releases(dict(draft, target_commitish="main")), "-").strip(),
+                         "draft")
+        for found in ([dict(draft, draft=False)], [dict(draft, target_commitish="d" * 40)], [draft, draft]):
+            with self.assertRaises(helper.Failure):
+                quiet(helper.release_state, self.releases(*found), COMMIT)
+
+    def check(self, assets, draft=True, target=COMMIT, state="draft", commit=COMMIT):
+        view = self.json_file("view.json", {"assets": assets, "isDraft": draft, "targetCommitish": target})
+        expected = self.folder / "expected"
+        expected.write_text(f"a.zip 10 {SHA}\nSHA256SUMS 3 {'cd' * 32}\n")
+        helper.check_release(view, str(expected), state, commit)
+
+    def test_github_must_hold_exactly_the_files_sent(self):
+        good = [{"name": "a.zip", "size": 10, "digest": "sha256:" + SHA, "state": "uploaded"},
+                {"name": "SHA256SUMS", "size": 3, "digest": "sha256:" + "cd" * 32, "state": "uploaded"}]
+        self.check(good)
+        self.check(good, draft=False, state="published")
+        self.check(good, target="main", commit="-")
+        bad = [good[:1], good + [dict(good[0], name="b.zip")], [dict(good[0], size=11), good[1]],
+               [dict(good[0], digest=None), good[1]], [dict(good[0], digest="sha256:" + "00" * 32), good[1]],
+               [dict(good[0], state="starter"), good[1]], good + [good[0]]]
+        for assets in bad:
+            with self.assertRaises(helper.Failure, msg=repr(assets)):
+                self.check(assets)
+        with self.assertRaises(helper.Failure):
+            self.check(good, draft=False)
+        with self.assertRaises(helper.Failure):
+            self.check(good, target="main")
+
+
+class Images(Folder):
+    def archive(self, entries):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w", format=tarfile.GNU_FORMAT) as archive:
+            for name, content in entries:
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                archive.addfile(info, io.BytesIO(content))
+        path = self.folder / "image.tar.xz"
+        path.write_bytes(lzma.compress(data.getvalue()))
+        return str(path)
+
+    def test_the_disk_digest_is_of_the_top_level_disk_raw(self):
+        disk = os.urandom(3000) + bytes(70000)
+        for name in ("disk.raw", "./disk.raw"):
+            archive = self.archive([("./README", b"x"), ("sub/disk.raw", b"no"), (name, disk)])
+            self.assertEqual(quiet(helper.raw_sha512, archive).split(),
+                             [hashlib.sha512(disk).hexdigest(), str(len(disk))])
+        for entries in ([("README", b"x")], [("disk.raw", b"a"), ("./disk.raw", b"b")], [("../disk.raw", b"a")]):
+            with self.assertRaises(helper.Failure, msg=repr(entries)):
+                quiet(helper.raw_sha512, self.archive(entries))
+        broken = self.folder / "broken.tar.xz"
+        broken.write_bytes(b"not xz")
+        with self.assertRaises(helper.Failure):
+            quiet(helper.raw_sha512, str(broken))
+
+    def test_debian_sums_name_exactly_one_digest(self):
+        sums = self.folder / "SHA512SUMS"
+        a, b = "1" * 128, "2" * 128
+        sums.write_text(f"{a}  image.tar.xz\n{b} *image.raw\n{a}  image.tar.xz.extra\n{b}  dup\n{a}  dup\n")
+        self.assertEqual(quiet(helper.sums, str(sums), "image.tar.xz").strip(), a)
+        self.assertEqual(quiet(helper.sums, str(sums), "image.raw").strip(), b)
+        for name in ("missing", "dup", "image"):
+            with self.assertRaises(helper.Failure):
+                quiet(helper.sums, str(sums), name)
+
+    def test_the_package_locks_pin_one_image(self):
+        pins = [quiet(helper.pin, str(ROOT / f"scripts/linux-packages/{arch}.json"), arch).split()
+                for arch in ("arm64", "amd64")]
+        self.assertEqual([pin[0] for pin in pins], ["trixie", "trixie"])
+        self.assertEqual([pin[1] for pin in pins], ["debian-13-genericcloud-arm64", "debian-13-genericcloud-amd64"])
+        self.assertEqual(pins[0][2], pins[1][2])
+        with self.assertRaises(helper.Failure):
+            quiet(helper.pin, str(ROOT / "scripts/linux-packages/arm64.json"), "amd64")
+
+    def manifest(self, **changes):
+        url = "https://github.com/zoefix/claude-manager/releases/download/linux-image-20261021-2638/x.tar.xz"
+        arguments = dict(platform="macos-arm64", text="20261021-2638", image_version="20261021-2638",
+                         release="trixie", image_name="debian-13-genericcloud-arm64", url=url, size="214468324",
+                         sha512="3" * 128, raw="4" * 128, issued="2026-11-28T00:00:00Z")
+        arguments.update(changes)
+        out = self.folder / "components.json"
+        helper.components(*arguments.values(), str(out))
+        return str(out), arguments
+
+    def test_a_components_manifest_is_the_servers_typed_components(self):
+        path, arguments = self.manifest()
+        document = json.loads(Path(path).read_bytes())
+        self.assertEqual(list(document), ["v", "typ", "platform", "version", "components", "issuedAt"])
+        self.assertEqual(document["typ"], "components")
+        self.assertEqual(document["components"], [{
+            "id": "linux-base", "kind": "linux-image", "version": "20261021-2638", "url": arguments["url"],
+            "size": 214468324, "sha512": "3" * 128, "rawSha512": "4" * 128, "archive": "tar.xz",
+            "release": "trixie", "imageName": "debian-13-genericcloud-arm64"}])
+        self.assertNotIn(b" ", Path(path).read_bytes())
+        expected = (arguments["platform"], arguments["text"], arguments["url"], arguments["size"],
+                    arguments["sha512"], arguments["raw"])
+        self.assertEqual(quiet(helper.check_components, path, *expected).split(),
+                         ["20261021-2638", arguments["url"]])
+        for wrong in ((dict(zip(("platform",), ("windows-x64",)))), {"url": arguments["url"] + "x"},
+                      {"size": "1"}, {"raw": "5" * 128}, {"text": "20261021-2639"}):
+            changed = dict(zip(("platform", "text", "url", "size", "sha512", "raw"), expected), **wrong)
+            with self.assertRaises(helper.Failure, msg=repr(wrong)):
+                quiet(helper.check_components, path, *changed.values())
+
+    def test_a_release_only_needs_the_pinned_image_from_its_own_release(self):
+        releases = "https://github.com/zoefix/claude-manager/releases"
+        url = f"{releases}/download/linux-image-20261021-2638/debian-13-genericcloud-arm64-20261021-2638.tar.xz"
+        path, arguments = self.manifest(url=url)
+        self.assertEqual(quiet(helper.pinned_components, path, "macos-arm64", "20261021-2638", releases).split(),
+                         ["debian-13-genericcloud-arm64-20261021-2638.tar.xz", "214468324"])
+        for wrong in ({"text": "20261021-2639"}, {"releases": "https://github.com/someone/else/releases"},
+                      {"platform": "windows-x64"}):
+            given = dict({"platform": "macos-arm64", "text": "20261021-2638", "releases": releases}, **wrong)
+            with self.assertRaises(helper.Failure, msg=repr(wrong)):
+                quiet(helper.pinned_components, path, given["platform"], given["text"], given["releases"])
+        elsewhere, _ = self.manifest(url=f"{releases}/download/linux-image-20261021-2637/a.tar.xz")
+        with self.assertRaises(helper.Failure):
+            quiet(helper.pinned_components, elsewhere, "macos-arm64", "20261021-2638", releases)
+        other, _ = self.manifest(image_version="20261021-2637", url=url)
+        with self.assertRaises(helper.Failure):
+            quiet(helper.pinned_components, other, "macos-arm64", "20261021-2638", releases)
+
+    def test_the_app_refuses_manifests_that_are_not_exactly_right(self):
+        path, arguments = self.manifest()
+        expected = (arguments["platform"], arguments["text"], arguments["url"], arguments["size"],
+                    arguments["sha512"], arguments["raw"])
+        good = json.loads(Path(path).read_bytes())
+        image = good["components"][0]
+        variants = [dict(good, typ="manifest"), dict(good, v=True), dict(good, issuedAt="now"),
+                    dict(good, extra=1), dict(good, components=[image, image]), dict(good, components={}),
+                    dict(good, components=[dict(image, url="http://example.com/x")]),
+                    dict(good, components=[dict(image, url="https://user@example.com/x")]),
+                    dict(good, components=[dict(image, size=5 << 30)]),
+                    dict(good, components=[dict(image, version="latest")])]
+        for variant in variants:
+            with self.assertRaises(helper.Failure, msg=repr(variant)):
+                quiet(helper.check_components, self.json_file("bad.json", variant), *expected)
+
+
+class CommandLine(unittest.TestCase):
+    def test_failures_are_one_line_named_after_the_script(self):
+        result = subprocess.run([sys.executable, "-I", str(Path(helper.__file__)), "older", "0.2.0", "0.1.0"],
+                                capture_output=True, text=True, env=dict(os.environ, CM_RELEASE_PROG="release.sh"))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "release.sh: 0.1.0 is not newer than 0.2.0\n")
+        result = subprocess.run([sys.executable, "-I", str(Path(helper.__file__)), "nonsense"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

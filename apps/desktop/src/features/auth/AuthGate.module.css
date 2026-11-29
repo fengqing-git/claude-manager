@@ -1,0 +1,14 @@
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  opacity: 0;
+  transition: opacity var(--duration-panel) var(--ease);
+}
+
+.waiting[data-visible] {
+  opacity: 1;
+}

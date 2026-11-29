@@ -1,0 +1,25 @@
+.page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/*
+ * The header shares the window buttons' line, as on an account's workspace, and lines up with
+ * the card below; it keeps clear of the window's controls where they sit.
+ */
+.header {
+  flex: none;
+  margin-bottom: var(--space-8);
+  padding-inline: max(8px, var(--leading-reserve)) max(2px, var(--caption-width));
+}
+
+/* The 2px on each side keep the card's shadow in view. */
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 2px 2px;
+  animation: var(--motion-rise-in);
+}

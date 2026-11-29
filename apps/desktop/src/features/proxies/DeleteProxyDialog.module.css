@@ -1,0 +1,36 @@
+.accounts {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.link {
+  font-size: var(--text-secondary);
+  color: var(--color-link);
+  cursor: pointer;
+  outline: none;
+}
+
+.link[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}

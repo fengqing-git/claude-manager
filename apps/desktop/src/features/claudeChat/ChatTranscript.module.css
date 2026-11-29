@@ -1,0 +1,400 @@
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Positioned so nothing inside can escape it and stretch the page behind the chat. */
+.scroller {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  /* Always room for the bar: WebKit's stable gutter is wider than a custom bar, so the column
+     would jump sideways the moment the conversation fills the view. */
+  overflow-y: scroll;
+}
+
+.scroller::-webkit-scrollbar {
+  width: var(--cc-scrollbar);
+}
+
+.scroller::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--cc-column);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 24px 0 40px;
+  box-sizing: border-box;
+  /* What glides into place while following the end (transcript/followGlide.ts) adds no room. */
+  overflow: visible clip;
+}
+
+/* Atop the conversation, a little apart from its first message. */
+.announcement {
+  margin-bottom: 8px;
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.log > * {
+  animation: var(--motion-fade-in);
+}
+
+.assistant {
+  position: relative;
+  min-width: 0;
+  padding: 0 6px;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.bubbleRow {
+  position: relative;
+  max-width: 80%;
+}
+
+.bubble {
+  padding: 7px 13px;
+  cursor: text;
+  border-radius: var(--radius-card);
+  background: var(--cc-bubble);
+  color: var(--cc-bubble-fg);
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.system {
+  display: flex;
+  gap: 8px;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.system > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.systemText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.commandText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-tag);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link:focus-visible,
+.errorAction:focus-visible,
+.jump:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--cc-danger) 25%, transparent);
+  border-radius: var(--radius-field);
+  background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.error > svg {
+  flex: none;
+}
+
+.errorText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.errorAction {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--cc-btn-secondary);
+  color: var(--cc-btn-secondary-fg);
+  font: inherit;
+}
+
+.jump {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-popover);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.jump:hover {
+  background: var(--cc-bg-hover);
+}
+
+.earlier {
+  align-self: center;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.earlier:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.earlier:focus-visible {
+  outline: none;
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.earlierNote {
+  align-self: center;
+  max-width: 36em;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Everything said in reply to one prompt. Its rows fade in one by one, the turn itself only once. */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.log > .turn {
+  animation: none;
+}
+
+.turn > * {
+  animation: var(--motion-fade-in);
+}
+
+/*
+ * Under a message, always there and shown only on hover or focus: nothing moves when it comes or
+ * goes. Under a turn they sit on its line (turn/TurnFooter).
+ */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+.user > .actions {
+  margin: -2px -4px -6px 0;
+}
+
+/*
+ * A new prompt starts close under the last turn's line when that line is only its hidden actions;
+ * a line that says what the turn came to keeps the usual distance.
+ */
+.turn + .user {
+  margin-top: -8px;
+}
+
+.turn:has(> [data-text]) + .user {
+  margin-top: 0;
+}
+
+/*
+ * The mark where a conversation went on (transcript/ResumedMark) sits as far from the reply above
+ * as from what follows: under a line that is only hidden actions, it comes up to that line.
+ */
+.turn[data-line]:not(:has(> [data-text])) + [data-resumed] {
+  margin-top: -12px;
+}
+
+.user:hover > .actions,
+.actions:focus-within,
+.actions[data-working] {
+  opacity: 1;
+}
+
+.actions[data-working] {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions {
+    transition: none;
+  }
+}
+
+/* A message that waited in the list fades up into its bubble. Reduced motion skips to the end. */
+.log > .user[data-from-queue] {
+  animation: queued-settle var(--duration-short) var(--ease-out);
+}
+
+@keyframes queued-settle {
+  from {
+    opacity: 0.6;
+  }
+}
+
+/* A row another part of the view draws, named after its items for find. */
+.itemFrame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Find: every match on screen tinted, the current one underlined too, so colour is not all. */
+.log ::highlight(cm-find) {
+  background-color: var(--cc-mark);
+}
+
+.log ::highlight(cm-find-active) {
+  background-color: var(--cc-mark);
+  text-decoration: underline 2px var(--cc-focus);
+}
+
+/* The bubble's white letters cannot be read on a light tint: its matches take dark text. */
+.log .bubble::highlight(cm-find),
+.log .bubble ::highlight(cm-find) {
+  background-color: var(--cc-mark-bubble);
+  color: var(--cc-mark-bubble-text);
+}
+
+.log .bubble::highlight(cm-find-active),
+.log .bubble ::highlight(cm-find-active) {
+  background-color: var(--cc-mark-bubble-active);
+  color: var(--cc-mark-bubble-text);
+  text-decoration: underline 2px var(--cc-mark-bubble-text);
+}
+
+/*
+ * Where the words themselves cannot be marked, the row says "here" once: a tint behind it that
+ * fades, drawn beneath its content and never moving anything.
+ */
+.log [data-find-flash] {
+  position: relative;
+  isolation: isolate;
+}
+
+.log [data-find-flash]::after {
+  content: "";
+  position: absolute;
+  inset: -3px -2px;
+  z-index: -1;
+  border-radius: var(--radius-item);
+  background: var(--cc-mark);
+  opacity: 0;
+  pointer-events: none;
+  animation: find-flash 1400ms var(--cc-ease);
+}
+
+@keyframes find-flash {
+  0%,
+  45% {
+    opacity: 1;
+  }
+}
+
+/* Inside a card: only as tall as what it holds, up to the height its box allows. */
+.frame[data-compact] {
+  flex: 0 1 auto;
+}
+
+.frame[data-compact] .scroller {
+  padding: 0 10px;
+}
+
+.frame[data-compact] .column {
+  padding: 12px 0 16px;
+}
+
+.frame[data-compact] .jump {
+  bottom: 8px;
+}

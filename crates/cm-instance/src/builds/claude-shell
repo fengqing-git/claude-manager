@@ -1,0 +1,14 @@
+#!/bin/sh
+# Claude Code runs each of Claude's commands through this (CLAUDE_CODE_SHELL_PREFIX), with
+# the whole command line as its one argument. It runs it in cm-commands.slice, which caps what
+# Claude's commands use together, so Linux keeps room for Claude itself (docs/host-builds.md).
+# Without the user's service manager it runs the command as it is.
+shell=/bin/bash
+case "${SHELL:-}" in
+*/bash | */zsh) [ -x "$SHELL" ] && shell=$SHELL ;;
+esac
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] &&
+	command -v systemd-run >/dev/null 2>&1; then
+	exec systemd-run --user --scope --quiet --collect --slice=cm-commands.slice -- "$shell" -c "$@"
+fi
+exec "$shell" -c "$@"

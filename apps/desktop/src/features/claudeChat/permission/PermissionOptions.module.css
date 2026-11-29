@@ -1,0 +1,16 @@
+/* A long rule shortens with an ellipsis instead of pushing the card wider; the tooltip has it all. */
+.single {
+  display: flex;
+  min-width: 0;
+}
+
+.single > button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

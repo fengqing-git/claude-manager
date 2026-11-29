@@ -1,0 +1,110 @@
+.fields {
+  display: grid;
+  gap: 16px;
+}
+
+/* Pasting fills everything below, so it sits apart from the fields it fills. */
+.paste {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.filled {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-ok);
+}
+
+.filled svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+/* Reading takes a moment at most: shown only if it lasts, so a quick one doesn't flicker. */
+.reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: var(--motion-fade-in);
+  animation-delay: 240ms;
+}
+
+.linkError {
+  margin-top: 8px;
+  animation: var(--motion-drop-in);
+}
+
+/* The fields typed by hand, which a pasted link folds away. */
+.manual {
+  gap: 16px;
+}
+
+.address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 12px;
+  align-items: start;
+}
+
+.credentials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+/* A problem with what was typed slides in under the field. */
+.error {
+  margin-top: -8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+  animation: var(--motion-drop-in);
+}
+
+.stored {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-small);
+  margin-top: -8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.stored > button {
+  margin-inline-end: -8px;
+}
+
+.test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ok);
+}
+
+.result svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.hint {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}

@@ -1,0 +1,67 @@
+.content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.terminalLayer {
+  display: contents;
+}
+
+/*
+ * Under the chat the terminal keeps its size and keeps reading its program's output, but its
+ * content is skipped: xterm then counts itself off screen and stops drawing (terminalCover).
+ */
+.terminalLayer[data-covered] {
+  visibility: hidden;
+}
+
+.terminalLayer[data-covered] > * {
+  content-visibility: hidden;
+}
+
+/*
+ * Over a wallpaper the cover is clear, so the card's glass shows behind the progress; the
+ * terminal under it fades out instead. Opacity only: it keeps its size and its focus.
+ */
+:root[data-wallpaper] .terminalLayer > * {
+  transition: opacity var(--duration-panel) var(--ease);
+}
+
+:root[data-wallpaper] .terminalLayer[data-overlaid] > * {
+  opacity: 0;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  background: var(--color-surface-cover);
+  animation: var(--motion-fade-in);
+}
+
+.connecting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: auto;
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+}
+
+.failure {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  width: min(100% - 48px, 480px);
+  margin: auto;
+}
+
+.failureActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

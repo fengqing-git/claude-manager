@@ -1,0 +1,104 @@
+/*
+ * The app's wallpaper (features/wallpaper). While a picture shows, the window's surfaces turn
+ * into tints over it: the sidebar glass over the whole window, the page's surface over that, and
+ * cards over the page. How thick each tint is comes from the picture itself (surfaces.ts), set
+ * on the root as --wallpaper-sidebar, --wallpaper-content and --wallpaper-card; the tint colors
+ * here are surfaces.ts's PALETTES, kept in step by a test. The picture under them is already
+ * blurred, so nothing needs a backdrop filter.
+ */
+
+:root {
+  --wallpaper-tint-sidebar: light-dark(rgb(236 236 241), rgb(36 36 41));
+  --wallpaper-tint-content: light-dark(rgb(247 247 249), rgb(28 28 31));
+  --wallpaper-tint-card: light-dark(rgb(255 255 255), rgb(24 24 27));
+  /* The dim mixes the picture toward this: black in dark mode, white in light mode. */
+  --wallpaper-veil: light-dark(rgb(255 255 255), rgb(0 0 0));
+}
+
+:root[data-wallpaper] {
+  --color-sidebar: color-mix(
+    in srgb,
+    var(--wallpaper-tint-sidebar) var(--wallpaper-sidebar, 100%),
+    transparent
+  );
+  --blur-sidebar: none;
+  --color-content: color-mix(
+    in srgb,
+    var(--wallpaper-tint-content) var(--wallpaper-content, 100%),
+    transparent
+  );
+  --color-content-edge: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.45));
+  /* Behind a sheet the picture dims less, so its glass still shows it. */
+  --color-scrim: light-dark(rgba(18, 18, 22, 0.1), rgba(0, 0, 0, 0.22));
+  --color-surface-glass: color-mix(
+    in srgb,
+    var(--wallpaper-tint-card) var(--wallpaper-card, 100%),
+    transparent
+  );
+  /* Every pane on a page (a list, a card, a settings group) is that card, one material throughout. */
+  --color-surface-pane: var(--color-surface-glass);
+  /* The conversation list beside a conversation: the card's own tint, a shade deeper in dark. */
+  --color-surface-muted-glass: light-dark(transparent, rgba(0, 0, 0, 0.12));
+  /* What covers a card's content for a moment is the card itself: what it covers fades out. */
+  --color-surface-cover: transparent;
+  /*
+   * Blocks inside a card shade it the way they shade a solid one: a touch darker in light mode,
+   * a touch lighter in dark. Relative, so they suit whatever card or sheet they sit in.
+   */
+  --color-surface-inset: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.055));
+  --color-surface-well: light-dark(rgb(255 255 255 / 0.6), rgb(0 0 0 / 0.22));
+  /* A mark set into a card shows the card through it, not a disc of solid color. */
+  --color-surface-ground: transparent;
+  /*
+   * What lies over the page's content is the thick floating glass: what is under it blurs away,
+   * and it reads where the blur is not drawn (some of it never draws one). A header that rows
+   * scroll under is the card's own tint, as thick.
+   */
+  --color-surface-overlay: var(--color-floating-thick);
+  --blur-overlay: var(--blur-floating);
+  --color-surface-sticky: color-mix(in srgb, var(--wallpaper-tint-card) 86%, transparent);
+  --blur-sticky: blur(20px) saturate(1.4);
+  /* The place to type and the cards that ask for an answer: frosted rather than solid. */
+  --wallpaper-frost: light-dark(rgb(255 255 255 / 0.74), rgb(44 44 48 / 0.72));
+
+  /* Over a picture the quieter text steps up a shade, so it keeps AA on thinner tints. */
+  --color-text-secondary: light-dark(#2f2f34, #e6e6ea);
+  --color-text-tertiary: light-dark(#404046, #d4d4da);
+
+  /*
+   * Colored words and glyphs step up likewise: deeper in light mode, paler in dark, each keeping
+   * its hue. Links and the accent's ink follow the system accent below where the engine can.
+   */
+  --color-link: light-dark(#003f87, #afd6ff);
+  --color-accent-ink: var(--color-link);
+  --color-danger: light-dark(#801a12, #ffc3bf);
+  --color-warn: light-dark(#6c3100, #ffc976);
+  --color-ok: light-dark(#114c20, #8be5a1);
+  --color-traffic-up: light-dark(#4f317e, #e0c8ff);
+  --color-traffic-down: light-dark(#064663, #95dcfc);
+  /* Words some views color by hand: a paused task's slate, Claude at work, a pending notice. */
+  --wallpaper-ink-slate: light-dark(#374252, #cbd3dc);
+  --wallpaper-ink-claude: light-dark(#6c3018, #f3c9b8);
+  --wallpaper-ink-info: var(--color-link);
+}
+
+/*
+ * The system accent with its luminance held where AA needs it on the thinnest tint: scaled down
+ * to at most 0.054 in light mode, mixed toward white to at least 0.64 in dark. Both keep it in
+ * gamut and keep its hue; XYZ's Y is the luminance WCAG measures.
+ */
+@supports (color: color(from AccentColor xyz-d65 x y z)) {
+  :root[data-wallpaper] {
+    --color-link: light-dark(
+      color(
+        from AccentColor xyz-d65 calc(x * min(1, 0.054 / y)) calc(y * min(1, 0.054 / y))
+          calc(z * min(1, 0.054 / y))
+      ),
+      color(
+        from AccentColor xyz-d65 calc(x + (0.9505 - x) * max(0, (0.64 - y) / (1 - y)))
+          calc(y + (1 - y) * max(0, (0.64 - y) / (1 - y)))
+          calc(z + (1.089 - z) * max(0, (0.64 - y) / (1 - y)))
+      )
+    );
+  }
+}

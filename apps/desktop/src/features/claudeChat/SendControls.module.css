@@ -1,0 +1,78 @@
+/* Send: the one accent in the box. Nothing to send yet, and it rests as a quiet disc. */
+.send {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  overflow: hidden;
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.25),
+    0 1px 2.5px color-mix(in srgb, var(--color-accent-fill) 35%, transparent);
+  transition:
+    background-color var(--duration-panel) var(--ease),
+    color var(--duration-panel) var(--ease),
+    box-shadow var(--duration-panel) var(--ease),
+    filter var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.send[data-hovered] {
+  filter: brightness(1.07);
+}
+
+.send[data-pressed] {
+  filter: brightness(0.92);
+  transform: scale(calc(1 - 0.08 * var(--motion-scale)));
+  transition:
+    filter var(--duration-micro) var(--ease),
+    transform 60ms var(--ease);
+}
+
+.send[data-disabled] {
+  background: var(--cc-btn-disabled);
+  box-shadow: none;
+  color: var(--cc-text-disabled);
+  filter: none;
+}
+
+/* Stop: neutral, so a running turn is never ended by a reflex aimed at Send. */
+.send[data-kind="stop"] {
+  background: var(--color-text);
+  box-shadow: none;
+  color: var(--color-surface);
+}
+
+.send[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Both glyphs sit in the same place: one fades and settles in as the other leaves. */
+.arrow,
+.square {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition:
+    opacity max(var(--duration-fade), var(--duration-short)) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.send[data-kind="stop"] .arrow {
+  opacity: 0;
+  transform: translateY(calc(-5px * var(--motion-scale))) scale(calc(1 - 0.4 * var(--motion-scale)));
+}
+
+.send[data-kind="send"] .square {
+  opacity: 0;
+  transform: scale(calc(1 - 0.6 * var(--motion-scale))) rotate(calc(-45deg * var(--motion-scale)));
+}

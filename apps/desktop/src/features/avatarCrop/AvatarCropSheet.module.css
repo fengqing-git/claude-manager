@@ -1,0 +1,158 @@
+.body {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+/* The picture under a window of the avatar's shape: what falls outside stays visible, dimmed. */
+.viewport {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  border-radius: var(--radius-list);
+  background: var(--color-control);
+  overflow: hidden;
+  outline: none;
+  cursor: default;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The viewport's own edge, over the picture. */
+.viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.viewport[data-ready] {
+  cursor: grab;
+}
+
+.viewport[data-ready]:active {
+  cursor: grabbing;
+}
+
+.viewport:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  opacity: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition: opacity var(--duration-expand) var(--ease);
+}
+
+.viewport[data-ready] .picture {
+  opacity: 1;
+}
+
+/*
+ * The window: its spread shadow dims everything outside the shape, and a hairline on the shape
+ * shows where a light picture's avatar ends.
+ */
+.mask {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 120px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+
+/* An account's avatar: the rounded square of `ui/Avatar`, 28% of its side. */
+.mask[data-shape="roundedSquare"] {
+  border-radius: 28%;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--color-text-tertiary);
+}
+
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 240px;
+}
+
+.slider {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.track {
+  position: relative;
+  width: 100%;
+  height: 20px;
+}
+
+.track::before,
+.fill {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+}
+
+.track::before {
+  right: 0;
+  background: var(--color-control-pressed);
+}
+
+.fill {
+  background: var(--color-accent);
+}
+
+/* React Aria moves the thumb back by half its size on both axes, so it centers on 50%. */
+.thumb {
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0.5px 2px rgba(0, 0, 0, 0.3),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.thumb[data-dragging] {
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.32),
+    0 0 0 0.5px rgba(0, 0, 0, 0.14);
+}
+
+.thumb[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.error {
+  justify-self: stretch;
+}
+
+.slider[data-disabled] {
+  opacity: 0.5;
+}

@@ -1,0 +1,122 @@
+/* Long details give way to the card's width instead of widening it. */
+.row {
+  min-width: 0;
+}
+
+/* Single lines that never size the row: long titles and details end in an ellipsis instead. */
+.heading,
+.meta {
+  contain: inline-size;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A link nobody can open reads quieter than one that works. */
+.row[data-state="disabled"] .title,
+.row[data-state="locked"] .title,
+.row[data-state="expired"] .title {
+  color: var(--color-text-secondary);
+}
+
+.chip {
+  animation: var(--motion-fade-in);
+}
+
+/* The link, then everything else about the page on the same quiet line. */
+.meta {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  margin: -1px -3px;
+  padding: 1px 3px;
+  border-radius: var(--radius-tag);
+  color: var(--color-link);
+  text-decoration: none;
+  outline: none;
+  cursor: default;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+.link[data-pressed] {
+  opacity: 0.72;
+}
+
+.link[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.link svg:global(.lucide) {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.2;
+  opacity: 0.8;
+}
+
+/* Twelve letters and digits read one by one, so 1 and l never pass for each other. */
+.address {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+}
+
+.link[data-hovered] .address {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dot {
+  flex: none;
+  padding: 0 4px;
+}
+
+.details {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Why the switch can't be turned on, right under what it is about. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+  animation: var(--motion-drop-in);
+}
+
+.note svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 1.5px;
+  color: var(--color-warn);
+}
+
+.switch {
+  margin-inline-start: 4px;
+}

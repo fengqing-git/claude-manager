@@ -1,0 +1,96 @@
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.icon svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.state[data-tone="ok"] .icon {
+  color: var(--color-ok);
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.state[data-tone="unknown"] .icon {
+  color: var(--color-text-tertiary);
+}
+
+/* The explanation below the rows carries the warning; the state itself stays quiet. */
+.state[data-tone="failed"] .icon {
+  color: var(--color-warn);
+}
+
+/* What says control is happening right now enters gently and stays noticeable. */
+.appearing {
+  animation: appear var(--duration-expand) var(--ease) both;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--weight-medium);
+}
+
+.pulse {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-danger);
+}
+
+.pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--color-danger);
+  animation: pulse 1.6s var(--ease) infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.shortcut {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appearing,
+  .pulse::after {
+    animation: none;
+  }
+}

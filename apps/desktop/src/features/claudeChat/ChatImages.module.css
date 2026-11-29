@@ -1,0 +1,131 @@
+/*
+ * One image keeps its proportions at a fixed width, cropped only past 96–240px of height. Several
+ * become even tiles, four to a row at most, so a batch of screenshots reads as one block.
+ */
+.images {
+  --_tile: 112px;
+  --_gap: 6px;
+  --_single: 240px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--_gap);
+  max-width: min(80%, calc(4 * var(--_tile) + 3 * var(--_gap)));
+}
+
+.thumb {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-tile);
+  outline: none;
+  background: var(--cc-bubble-quiet);
+  /* A screenshot of this very page has the page's color: without an edge it has no shape. */
+  box-shadow: 0 0 0 1px var(--cc-border);
+  cursor: zoom-in;
+  transition:
+    box-shadow var(--duration-short) var(--ease-out),
+    transform var(--duration-short) var(--ease);
+}
+
+.thumb img {
+  display: block;
+  width: var(--_tile);
+  height: var(--_tile);
+  object-fit: cover;
+  transition: filter var(--duration-short) var(--ease-out);
+}
+
+.thumb:hover {
+  box-shadow: 0 0 0 1px var(--cc-border-strong);
+}
+
+.thumb:hover img {
+  filter: brightness(0.96);
+}
+
+.thumb:active {
+  transform: scale(0.99);
+}
+
+.thumb:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.images[data-layout="single"] .thumb img {
+  width: var(--_single);
+  max-width: 100%;
+  height: auto;
+  min-height: 96px;
+  max-height: var(--_single);
+  /* Only an extreme shape is cropped, and a screenshot reads from its start. */
+  object-position: left top;
+}
+
+.loading {
+  display: block;
+  width: var(--_tile);
+  height: var(--_tile);
+  border-radius: var(--radius-tile);
+  background: linear-gradient(
+    90deg,
+    var(--cc-bg-inset) 0%,
+    var(--cc-bg-hover) 50%,
+    var(--cc-bg-inset) 100%
+  );
+  background-size: 200% 100%;
+  animation: sweep 1600ms linear infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.images[data-layout="single"] .loading {
+  width: var(--_single);
+  max-width: 100%;
+  height: 150px;
+}
+
+.loading[data-still] {
+  animation-play-state: paused;
+}
+
+@keyframes sweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  background: var(--cc-bubble-quiet);
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.failed:hover {
+  color: var(--cc-text-secondary);
+}
+
+.failed:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+
+  .thumb,
+  .thumb img {
+    transition: none;
+  }
+}

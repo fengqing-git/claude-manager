@@ -1,0 +1,55 @@
+import { createContext, useContext } from 'react';
+import type { AccountSettingsSection } from '@/features/accounts/accountSettingsSections';
+import type { ApiError, InstanceId, ProxyId, SshServerId } from '@/ipc/types';
+
+// Kept apart from the provider, which imports every sheet: editing a sheet during development
+// must not recreate this context, or mounted consumers would lose their provider.
+
+/** Sheets and dialogs that can be opened from anywhere in the app. */
+export type DialogRequest =
+  | { kind: 'newAccount' }
+  | { kind: 'accountSettings'; instanceId: InstanceId; section?: AccountSettingsSection }
+  | { kind: 'deleteAccount'; instanceId: InstanceId }
+  | { kind: 'shareFolder'; path?: string; instanceIds?: InstanceId[]; overlap?: ApiError }
+  | { kind: 'proxyEditor'; proxyId?: ProxyId }
+  | { kind: 'sshServerEditor'; serverId?: SshServerId }
+  /** The hosts of `~/.ssh/config`, to register several at once. */
+  | { kind: 'sshImport' }
+  | { kind: 'restoreBackup' }
+  | { kind: 'logs' }
+  /** 「回饋問題或建議」: a bug report or a suggestion for the team. */
+  | { kind: 'feedback' }
+  /** Exactly what an account's Claude sent by itself with `cm-feedback`. */
+  | { kind: 'claudeReport'; id: string }
+  /** A newer version of the app: its notes, its download, installing it. */
+  | { kind: 'update' }
+  /** macOS: moving the app into the Applications folder, where it can update itself. */
+  | { kind: 'moveToApplications' }
+  /** Windows: turn on Windows Hypervisor Platform, or restart so it takes effect. */
+  | { kind: 'hypervisor'; step: 'enable' | 'restart' }
+  /** A stopped account the person starts: 桌面版 or 終端機版. */
+  | { kind: 'startChoice'; instanceId: InstanceId }
+  /**
+   * The other side of an account is in use: says that both at once take more of its sandbox
+   * before `proceed` opens this one.
+   */
+  | { kind: 'bothSides'; instanceId: InstanceId; opening: BothSidesOpening; proceed: () => void };
+
+/**
+ * What would make both sides run: a conversation or shell while 桌面版 is open, 「改用終端機版」
+ * from the 桌面版 state, or 桌面版 while the account has conversations open here.
+ */
+export type BothSidesOpening = 'tab' | 'switch' | 'desktop';
+
+export interface DialogsContextValue {
+  open(request: DialogRequest): void;
+  close(): void;
+}
+
+export const DialogsContext = createContext<DialogsContextValue | null>(null);
+
+export function useDialogs(): DialogsContextValue {
+  const context = useContext(DialogsContext);
+  if (!context) throw new Error('useDialogs must be used inside <DialogsProvider>');
+  return context;
+}

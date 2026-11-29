@@ -1,0 +1,210 @@
+.chip {
+  flex: none;
+  display: inline-flex;
+  height: 16px;
+  overflow: hidden;
+  border-radius: var(--radius-tag);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chipAdd {
+  padding: 0 4px;
+  background: var(--cc-diff-add-bg);
+  color: var(--cc-diff-add-fg);
+}
+
+.chipDel {
+  padding: 0 4px;
+  background: var(--cc-diff-del-bg);
+  color: var(--cc-diff-del-fg);
+}
+
+.diff {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-item);
+  background: var(--cc-bg-input);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--cc-border-subtle);
+  background: var(--cc-bg-inset);
+  font-family: var(--cc-mono);
+  box-sizing: border-box;
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  direction: rtl;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--radius-tag);
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-family: var(--cc-font);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.stats {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plus {
+  color: var(--cc-diff-add-fg);
+}
+
+.minus {
+  color: var(--cc-diff-del-fg);
+}
+
+.table,
+.plain {
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.numberColumn {
+  width: calc(var(--digits, 3) * 1ch + 12px);
+}
+
+/* Named for screen readers once; takes no room on screen. */
+.columns th,
+.columns td {
+  height: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+.line {
+  color: var(--cc-text);
+}
+
+.number {
+  padding: 0 6px 0 0;
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  vertical-align: top;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.number + .number {
+  padding-left: 2px;
+}
+
+.code {
+  padding: 0 10px 0 4px;
+  vertical-align: top;
+}
+
+.plain .line {
+  padding: 0 10px 0 8px;
+}
+
+.codeLine {
+  display: flex;
+  min-width: 0;
+}
+
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  color: var(--cc-text-faint);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  /* Code breaks at the edge, not before an indented word that leaves a row empty. */
+  word-break: break-all;
+}
+
+.line[data-kind="add"] {
+  background: var(--cc-diff-line-add);
+}
+
+.line[data-kind="add"] .mark {
+  color: var(--cc-diff-no-add);
+}
+
+.line[data-kind="del"] {
+  background: var(--cc-diff-line-del);
+}
+
+.line[data-kind="del"] .mark {
+  color: var(--cc-diff-no-del);
+}
+
+.line[data-kind="note"] .text {
+  color: var(--cc-text-faint);
+  font-style: italic;
+}
+
+.break td,
+div.break {
+  padding: 0 10px;
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-faint);
+  line-height: 16px;
+  text-align: center;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.fold td {
+  padding: 0;
+}
+
+.cut {
+  padding: 3px 10px;
+  border-top: 1px solid var(--cc-border-subtle);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.body {
+  min-width: 0;
+}

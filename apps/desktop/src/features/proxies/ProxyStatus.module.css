@@ -1,0 +1,48 @@
+.status {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  transition: opacity var(--motion-base, var(--duration-short)) var(--ease-standard, var(--ease));
+}
+
+/* Checking again: the last answer stays, dimmed, so the column never blinks to a placeholder. */
+.status[data-checking] {
+  opacity: 0.45;
+}
+
+/* A new answer fades in where the last one was. */
+.first,
+.second {
+  animation: var(--motion-fade-in);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.first {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.first[data-tone="danger"] {
+  font-weight: var(--weight-medium);
+  color: var(--color-danger);
+}
+
+.first[data-tone="warn"] {
+  font-weight: var(--weight-medium);
+  color: var(--color-warn);
+}
+
+.first[data-tone="muted"] {
+  color: var(--color-text-tertiary);
+}
+
+.second {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}

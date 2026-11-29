@@ -1,0 +1,337 @@
+.card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-height: 46vh;
+  padding: 14px 16px;
+  /* Scrolls up and down only: a classic scrollbar's width must not make it scroll sideways. */
+  overflow: hidden auto;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cc-warn-dot);
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* All the call was given, never cut here: it scrolls instead, and the keyboard can scroll it. */
+.details {
+  min-width: 0;
+  max-height: 240px;
+  overflow: auto;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--cc-bg-inset);
+}
+
+.details:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.detailText {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--cc-text);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A change draws its own frame. */
+.details[data-diff] {
+  background: none;
+}
+
+.note {
+  margin: -2px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.plan {
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-bg-inset);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* What refuses on the left, what allows on the right with the primary last. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.actions[data-sticky] {
+  position: sticky;
+  bottom: -14px;
+  margin: 0 -16px -14px;
+  padding: 8px 16px 14px;
+  background: inherit;
+}
+
+/* Over a wallpaper the card is frosted: the buttons sit on floating glass, so what scrolls
+   under them never shows through. */
+:root[data-wallpaper] .actions[data-sticky] {
+  background: var(--cc-bg-over);
+  -webkit-backdrop-filter: var(--cc-blur-over);
+  backdrop-filter: var(--cc-blur-over);
+}
+
+.refuse,
+.accept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accept {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* A narrow card gives each side a line of its own. */
+@container tab-card (width < 640px) {
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .refuse {
+    flex-wrap: wrap;
+  }
+}
+
+/* On the accent fill: 0.9 keeps the hint quieter than the label and still above 4.5:1. */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.9;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.fieldLabel {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--cc-border-input);
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--cc-bg-input);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.input:focus {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.input::placeholder {
+  color: var(--cc-text-muted);
+}
+
+.input[data-other] {
+  width: calc(100% - 31px);
+  margin: 2px 0 4px 31px;
+}
+
+.separator {
+  height: 1px;
+  background: var(--cc-border-subtle);
+}
+
+.block {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.legendText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.badge,
+.position {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* Holds the words it is read as, so they stay inside the card. */
+.position {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quieter than the mode it names. */
+.thenLead {
+  color: var(--cc-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+.options {
+  display: grid;
+  gap: 1px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: var(--radius-chip);
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.option:hover {
+  background: var(--cc-bg-hover);
+}
+
+.option[data-checked] {
+  background: var(--cc-bg-active);
+}
+
+.option:has(input:focus-visible) {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.option input {
+  flex: none;
+  margin: 0;
+  outline: none;
+  accent-color: var(--cc-info);
+}
+
+.optionText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.optionLabel {
+  color: var(--cc-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.option[data-checked] .optionLabel {
+  font-weight: 500;
+}
+
+.optionDetail {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.settled {
+  margin: 0;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.answer {
+  color: var(--cc-text-secondary);
+  font-weight: 500;
+}
+
+/* What was asked, and under it what the organization's rules made of the answer. */
+.overruled {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Why the refusing side's button is off, beside it. */
+.refuseNote {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}

@@ -1,0 +1,17 @@
+/* One calm line under the title: a steady dot, then where 桌面版 is. */
+.line {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+  max-width: 100%;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: balance;
+}
+
+.dot {
+  flex: none;
+  align-self: center;
+}

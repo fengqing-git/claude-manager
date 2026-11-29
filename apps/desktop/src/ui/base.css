@@ -1,0 +1,222 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font: var(--weight-regular) var(--text-body) / var(--leading-body) var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-backdrop);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  /* A desktop app: chrome text is not selectable; content opts back in. */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+/* Outside the app shell nothing shows through the window, so paint a soft wallpaper. */
+:root[data-host="browser"] body {
+  background:
+    radial-gradient(55% 75% at 12% 18%, var(--wallpaper-b) 0%, transparent 62%),
+    radial-gradient(45% 65% at 88% 22%, var(--wallpaper-d) 0%, transparent 60%),
+    radial-gradient(70% 80% at 62% 105%, var(--wallpaper-c) 0%, transparent 66%), var(--wallpaper-a);
+}
+
+:root[data-host="tauri"] body {
+  background: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+dl,
+dd,
+ol,
+ul {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: var(--weight-bold);
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+}
+
+svg.lucide {
+  flex: none;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+/* One focus ring everywhere: 3px of accent, outside the element. */
+:focus {
+  outline: none;
+}
+
+:focus-visible,
+[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  :focus-visible,
+  [data-focus-visible] {
+    outline-width: 4px;
+  }
+}
+
+/* Page titles receive focus on navigation for screen readers; no ring for that. */
+[data-page-title]:focus,
+[data-page-title]:focus-visible {
+  outline: none;
+}
+
+[hidden] {
+  display: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Classic scrollbars (WebView2 on Windows always; the Mac when its setting shows them always or a
+ * mouse is attached) are thick, with an opaque track and, on Windows, arrow buttons. These are
+ * thin and rounded like the system's own overlay bars, on a clear track, a little thicker under
+ * the pointer. The Mac's overlay bars are left as they are. lib/scrollbars.ts measures which.
+ */
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+:not(.cm-scrollbar-probe)::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-track,
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 4px solid transparent;
+  border-radius: var(--radius-control);
+  background: light-dark(rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.3)) padding-box;
+}
+
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.45));
+}
+
+:root:is([data-platform="windows"], [data-scrollbars="classic"])
+  :not(.cm-scrollbar-probe)::-webkit-scrollbar-thumb:active {
+  background-color: light-dark(rgba(0, 0, 0, 0.55), rgba(255, 255, 255, 0.55));
+}

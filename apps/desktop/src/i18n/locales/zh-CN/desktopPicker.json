@@ -1,0 +1,88 @@
+{
+  "desktopPicker": {
+    "title": "选择文件夹",
+    "titleMultiple": "选择一个或多个文件夹",
+    "description": "Claude 要使用一个文件夹，可以从本机电脑、共享文件夹或 Linux 中选择。",
+    "descriptionMultiple": "Claude 要使用文件夹，可以从本机电脑、共享文件夹或 Linux 中选择一个或多个。",
+    "close": "取消",
+    "loadingPlaces": "正在准备…",
+    "places": {
+      "label": "位置",
+      "computer": "本机电脑",
+      "shared": "共享文件夹",
+      "linux": "Linux",
+      "home": "个人文件夹",
+      "desktop": "桌面",
+      "documents": "文稿",
+      "downloads": "下载",
+      "linuxHome": "个人文件夹",
+      "readOnly": "只读",
+      "unavailable": "暂时无法使用",
+      "windows": {
+        "documents": "文档",
+        "downloads": "下载"
+      }
+    },
+    "crumbs": {
+      "label": "当前位置",
+      "root": "这台 Mac",
+      "windows": {
+        "root": "这台电脑"
+      },
+      "drive": "本地磁盘（{drive}）",
+      "linuxRoot": "Linux",
+      "linuxHome": "Linux 个人文件夹"
+    },
+    "toolbar": {
+      "up": "上一级",
+      "newFolder": "新建文件夹",
+      "showHidden": "显示隐藏的文件夹",
+      "browse": "用 Finder 选择…",
+      "windows": {
+        "browse": "用文件资源管理器选择…"
+      }
+    },
+    "list": {
+      "label": "“{folder}”中的文件夹",
+      "emptyTitle": "这里没有其他文件夹",
+      "emptyHint": "可以直接选择“{folder}”，或在这里新建一个文件夹。",
+      "emptyHintLinux": "可以直接选择“{folder}”。",
+      "hiddenOnly": "{count, plural, other {另有 # 个隐藏的文件夹}}",
+      "showHidden": "显示",
+      "truncated": "{count, plural, other {这里的文件夹太多，只列出前 # 个。}}",
+      "shared": "已共享",
+      "openNamed": "打开“{name}”",
+      "retry": "重试",
+      "loaded": "{count, plural, =0 {“{folder}”，没有文件夹} other {“{folder}”，# 个文件夹}}"
+    },
+    "newFolder": {
+      "label": "新文件夹的名称",
+      "default": "未命名文件夹",
+      "create": "创建",
+      "cancel": "取消",
+      "empty": "请输入名称。",
+      "invalid": "名称不能包含斜杠。",
+      "created": "已创建“{name}”。"
+    },
+    "footer": {
+      "choose": "选择",
+      "shareAndChoose": "共享并选择",
+      "cancel": "取消",
+      "chosenMany": "{count, plural, other {已选 # 个文件夹}}",
+      "willShare": "这个文件夹将共享给“{account}”，Claude 可以读写其中的文件。",
+      "willShareMany": "这些文件夹将共享给“{account}”，Claude 可以读写其中的文件。",
+      "shared": "“{account}”已经可以使用这个文件夹。",
+      "sharedMany": "“{account}”已经可以使用这些文件夹。",
+      "readOnly": "“{account}”只能读取这个文件夹，Claude 无法修改其中的文件。",
+      "linux": "Linux 中的文件夹",
+      "linuxMany": "都是 Linux 中的文件夹",
+      "tooMany": "一次最多选择 {max} 个文件夹。",
+      "shareOuter": "改为共享“{folder}”",
+      "replace": "替换并共享"
+    },
+    "errors": {
+      "title": "无法完成这个操作",
+      "hint": "请再试一次。如果一直出现，请重新打开桌面版。"
+    }
+  }
+}

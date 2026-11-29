@@ -1,0 +1,423 @@
+import { act, screen, waitFor } from '@testing-library/react';
+import type { Terminal } from '@xterm/xterm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startChatBridge } from '@/features/claudeChat/bridgeSession';
+import { type ChatPhase, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { markSeen } from '@/features/claudeChat/tabActivity';
+import { useChatCurtain } from '@/features/claudeChat/useChatCurtain';
+import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
+import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
+import { sampleInstance } from '@/test/fixtures';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { TabContent } from './TabContent';
+import { closeTab } from './tabActions';
+import { followDrawing, WAKING } from './terminalCover';
+import { type Entry, entries } from './terminalEntries';
+import { reconnectTerminal } from './terminalRegistry';
+import { type TabPhase, type TerminalTab, useTerminalStore } from './terminalStore';
+
+vi.mock('./TerminalView', () => ({ TerminalView: () => <div data-testid="terminal" /> }));
+vi.mock('@/features/claudeChat/ChatView', () => ({ ChatView: () => <div data-testid="chat" /> }));
+vi.mock('./terminalRegistry', () => ({
+  fitTerminal: vi.fn(),
+  focusTerminal: vi.fn(),
+  reconnectTerminal: vi.fn(),
+  disposeTerminal: vi.fn(),
+  readTerminalTail: vi.fn(() => ''),
+  inputTerminal: vi.fn(),
+}));
+vi.mock('./tabActions', async (original) => ({
+  ...(await original<typeof import('./tabActions')>()),
+  closeTab: vi.fn(),
+}));
+vi.mock('@/features/claudeChat/bridgeSession', async (original) => ({
+  ...(await original<typeof import('@/features/claudeChat/bridgeSession')>()),
+  startChatBridge: vi.fn(async () => ['--plugin-dir', '/cache/plugin']),
+}));
+vi.mock('@/features/claudeChat/worktree/worktreeClose', async (original) => ({
+  ...(await original<typeof import('@/features/claudeChat/worktree/worktreeClose')>()),
+  requestCloseTab: vi.fn(),
+}));
+vi.mock('@/features/claudeChat/tabActivity', async (original) => ({
+  ...(await original<typeof import('@/features/claudeChat/tabActivity')>()),
+  markSeen: vi.fn(),
+}));
+vi.mock('@/features/claudeChat/useChatCurtain', async (original) => {
+  const actual = await original<typeof import('@/features/claudeChat/useChatCurtain')>();
+  return { ...actual, useChatCurtain: vi.fn(actual.useChatCurtain) };
+});
+
+const FOLDER = '/Users/me/Developer/app';
+const launch = (change: Partial<WorktreeLaunch> = {}): WorktreeLaunch => ({
+  name: 'fix-login',
+  base: 'fresh',
+  setsBase: false,
+  isExisting: false,
+  ...change,
+});
+
+function content(options: { worktree?: WorktreeLaunch; phase: TabPhase; chat?: ChatPhase }) {
+  const store = useTerminalStore.getState();
+  const id = store.openTab(1, 'claude', FOLDER, {
+    chat: true,
+    ...(options.worktree ? { worktree: options.worktree } : {}),
+  });
+  store.updateTab(id, { phase: options.phase, exitCode: options.phase === 'exited' ? 0 : null });
+  if (options.chat) {
+    useChatStore.setState({ chats: { [id]: { ...INITIAL_CHAT, phase: options.chat } } });
+  }
+  const tab = useTerminalStore.getState().tabs[id] as TerminalTab;
+  return { id, ...renderWithProviders(<TabContent tab={tab} view={sampleInstance('work')} />) };
+}
+
+/** The tab as the strip passes it on, so a test can move it through its phases. */
+function LiveTab({ id }: { id: string }) {
+  const tab = useTerminalStore((state) => state.tabs[id]);
+  return tab ? <TabContent tab={tab} view={sampleInstance('work')} /> : null;
+}
+
+afterEach(() => {
+  useTerminalStore.getState().closeAll();
+  useChatStore.setState({ chats: {} });
+  vi.mocked(startChatBridge).mockClear();
+  vi.mocked(reconnectTerminal).mockClear();
+  vi.mocked(closeTab).mockClear();
+  vi.mocked(requestCloseTab).mockClear();
+  vi.mocked(useChatCurtain).mockClear();
+  vi.mocked(markSeen).mockClear();
+});
+
+describe('a tab that starts in a new worktree', () => {
+  it('says the worktree is being made until the plugin says hello, and waits longer for it', async () => {
+    content({ worktree: launch(), phase: 'ready', chat: 'waiting' });
+    expect(await screen.findByText('正在建立 worktree…')).toBeInTheDocument();
+    expect(screen.queryByText('正在連線…')).toBeNull();
+    expect(useChatCurtain).toHaveBeenLastCalledWith('waiting', 20_000);
+  });
+
+  it('says so from the moment the tab connects', async () => {
+    content({ worktree: launch({ name: null }), phase: 'connecting' });
+    expect(await screen.findByText('正在建立 worktree…')).toBeInTheDocument();
+  });
+
+  it('shows the conversation once the plugin has said hello', async () => {
+    const { id } = content({ worktree: launch(), phase: 'ready', chat: 'active' });
+    useChatStore.setState((state) => ({
+      chats: { [id]: { ...(state.chats[id] ?? INITIAL_CHAT), pane: 'chat' } },
+    }));
+    expect(await screen.findByTestId('chat')).toBeInTheDocument();
+    expect(screen.queryByText('正在建立 worktree…')).toBeNull();
+  });
+});
+
+describe('a tab that opens a worktree already there', () => {
+  it('only connects, and is given the same time', async () => {
+    content({ worktree: launch({ isExisting: true }), phase: 'ready', chat: 'waiting' });
+    expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+    expect(screen.queryByText('正在建立 worktree…')).toBeNull();
+    expect(useChatCurtain).toHaveBeenLastCalledWith('waiting', 20_000);
+  });
+});
+
+describe('a tab in its folder', () => {
+  it('connects as before, behind the short curtain', async () => {
+    content({ phase: 'ready', chat: 'starting' });
+    expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+    expect(useChatCurtain).toHaveBeenLastCalledWith('starting', undefined);
+  });
+});
+
+describe('the terminal under what covers a tab', () => {
+  const layer = () => screen.getByTestId('terminal').parentElement;
+
+  it('is marked overlaid while Claude Code installs, so a wallpaper shows instead of it', async () => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true });
+    const work = sampleInstance('work');
+    const view = {
+      ...work,
+      status: {
+        ...work.status,
+        state: { kind: 'running' as const },
+        setup: { kind: 'running' as const, step: 'claudeCode' as const },
+      },
+    };
+    const tab = useTerminalStore.getState().tabs[id] as TerminalTab;
+    renderWithProviders(<TabContent tab={tab} view={view} />);
+    expect(await screen.findByRole('heading', { name: /安裝 Claude Code/ })).toBeInTheDocument();
+    expect(layer()).toHaveAttribute('data-overlaid');
+  });
+
+  it('is marked while the tab connects and behind the curtain', async () => {
+    const { id } = content({ phase: 'ready', chat: 'starting' });
+    expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+    expect(layer()).toHaveAttribute('data-overlaid');
+    act(() =>
+      useChatStore.setState({ chats: { [id]: { ...INITIAL_CHAT, phase: 'unavailable' } } }),
+    );
+    await waitFor(() => expect(screen.queryByText('正在連線…')).toBeNull());
+    expect(layer()).not.toHaveAttribute('data-overlaid');
+  });
+
+  it('is covered while the chat shows, and waits unseen for its redraw when shown again', async () => {
+    const { id } = content({ phase: 'ready', chat: 'active' });
+    const written = new Set<() => void>();
+    const listen = (listeners: Set<() => void>) => (listener: () => void) => {
+      listeners.add(listener);
+      return { dispose: () => listeners.delete(listener) };
+    };
+    const element = document.createElement('div');
+    const terminal = {
+      onWriteParsed: listen(written),
+      onResize: listen(new Set()),
+      onRender: listen(new Set()),
+    } as unknown as Terminal;
+    entries.set(id, { element, terminal } as unknown as Entry);
+    const following = followDrawing(terminal);
+    const showPane = (pane: 'chat' | 'terminal') =>
+      act(() =>
+        useChatStore.setState((state) => ({
+          chats: { [id]: { ...(state.chats[id] ?? INITIAL_CHAT), pane } },
+        })),
+      );
+
+    showPane('chat');
+    expect(await screen.findByTestId('chat')).toBeInTheDocument();
+    expect(layer()).toHaveAttribute('data-covered');
+    for (const listener of written) listener();
+
+    showPane('terminal');
+    expect(layer()).not.toHaveAttribute('data-covered');
+    expect(element).toHaveAttribute(WAKING);
+    following.dispose();
+    entries.delete(id);
+  });
+});
+
+describe('a tab whose session ended', () => {
+  it('starts again in the same worktree', async () => {
+    const worktree = launch();
+    const { id, user } = content({ worktree, phase: 'exited' });
+    await user.click(await screen.findByRole('button', { name: '重新開啟' }));
+    expect(startChatBridge).toHaveBeenCalledExactlyOnceWith(
+      id,
+      expect.objectContaining({ instance: sampleInstance('work').instance.id }),
+      FOLDER,
+      undefined,
+      undefined,
+      worktree,
+      undefined,
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+    );
+    await waitFor(() =>
+      expect(reconnectTerminal).toHaveBeenCalledExactlyOnceWith(id, expect.anything(), {
+        kind: 'claude',
+        cwd: FOLDER,
+        args: ['--plugin-dir', '/cache/plugin'],
+      }),
+    );
+  });
+
+  it('takes up its own conversation, where it is saved, instead of starting empty', async () => {
+    // A sub-session: started fresh by Claude, in a worktree, and its task went in.
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, {
+      chat: true,
+      parent: store.openTab(1, 'claude', FOLDER, { chat: true }),
+      worktree: launch(),
+    });
+    store.holdSession(id, 'sub-session-id');
+    store.updateTab(id, { phase: 'exited', exitCode: 0 });
+    const { user } = renderWithProviders(<LiveTab id={id} />);
+    await user.click(await screen.findByRole('button', { name: '重新開啟' }));
+    // A resumed session goes back to its worktree by itself.
+    expect(startChatBridge).toHaveBeenCalledExactlyOnceWith(
+      id,
+      expect.anything(),
+      FOLDER,
+      'sub-session-id',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    );
+  });
+
+  it('makes a fork again from the original when nothing new was said in it', async () => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, resume: 'original', fork: true });
+    store.updateTab(id, { phase: 'failed', error: { code: 'disconnected', message: 'gone' } });
+    const { user } = renderWithProviders(<LiveTab id={id} />);
+    await user.click((await screen.findAllByRole('button', { name: '重試' }))[0] as HTMLElement);
+    expect(startChatBridge).toHaveBeenCalledWith(
+      id,
+      expect.anything(),
+      FOLDER,
+      'original',
+      undefined,
+      undefined,
+      true,
+      undefined,
+    );
+  });
+
+  it('only opens the worktree again that its first session made', async () => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, worktree: launch() });
+    store.updateTab(id, { phase: 'ready' });
+    useChatStore.setState({
+      chats: { [id]: { ...INITIAL_CHAT, phase: 'active', hasAnnouncedWorktree: true } },
+    });
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('terminal');
+    // Reopened, the tab connects again and its chat starts over.
+    act(() => {
+      useTerminalStore.getState().updateTab(id, { phase: 'connecting' });
+      useChatStore.setState({ chats: { [id]: { ...INITIAL_CHAT, phase: 'waiting' } } });
+    });
+    expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+    expect(screen.queryByText('正在建立 worktree…')).toBeNull();
+  });
+
+  it('closes at once from its own button: there is no session left to ask about', async () => {
+    const { id, user } = content({ worktree: launch(), phase: 'exited' });
+    await user.click(await screen.findByRole('button', { name: '關閉' }));
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(requestCloseTab).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab of a copy the company keeps stopped here', () => {
+  it('says why it could not open and offers only to close it', async () => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true });
+    store.updateTab(id, {
+      phase: 'failed',
+      error: { code: 'account_copy_restricted', message: 'refused' },
+    });
+    const { user } = renderWithProviders(<LiveTab id={id} />);
+    expect(await screen.findByText('無法開啟')).toBeVisible();
+    expect(
+      screen.getByText(
+        '這個帳號登入的是公司管理的 Claude 帳號。公司不允許匯出、匯入或在這裡使用這類帳號的副本。如有需要，請洽詢公司。',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '關閉' }));
+    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+  });
+});
+
+describe('a turn that ended while nobody looked', () => {
+  function unseen(hasUnseenEnd: boolean) {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true });
+    store.updateTab(id, { phase: 'ready' });
+    useChatStore.setState({
+      chats: { [id]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', hasUnseenEnd } },
+    });
+    return id;
+  }
+
+  it('is seen as soon as the tab is on screen in a window that has the focus', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const id = unseen(true);
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('chat');
+    expect(markSeen).toHaveBeenCalledWith(id);
+  });
+
+  it('waits for the window to get the focus back, whichever pane shows', async () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const id = unseen(true);
+    useChatStore.setState((state) => ({
+      chats: { [id]: { ...(state.chats[id] ?? INITIAL_CHAT), pane: 'terminal' } },
+    }));
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('terminal');
+    expect(markSeen).not.toHaveBeenCalled();
+
+    hasFocus.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(markSeen).toHaveBeenCalledWith(id);
+  });
+
+  it('is checked again when the window is shown again', async () => {
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const id = unseen(true);
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('chat');
+    hasFocus.mockReturnValue(true);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(markSeen).toHaveBeenCalledWith(id);
+  });
+
+  it('is seen at once when the turn ends in front of the person', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const id = unseen(false);
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('chat');
+    expect(markSeen).not.toHaveBeenCalled();
+    act(() => {
+      useChatStore.setState((state) => ({
+        chats: { [id]: { ...(state.chats[id] ?? INITIAL_CHAT), hasUnseenEnd: true } },
+      }));
+    });
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('asks nothing while there is nothing to see', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const id = unseen(false);
+    renderWithProviders(<LiveTab id={id} />);
+    await screen.findByTestId('chat');
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(markSeen).not.toHaveBeenCalled();
+  });
+});
+
+describe('a tab the background service holds', () => {
+  function held(phase: TabPhase, state: NonNullable<TerminalTab['held']>) {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true });
+    store.updateTab(id, { phase, held: state });
+    return { id, ...renderWithProviders(<LiveTab id={id} />) };
+  }
+
+  it('is covered while its terminal attaches again', async () => {
+    held('connecting', { kind: 'attaching' });
+    expect(await screen.findByText('正在接回…')).toBeInTheDocument();
+    expect(screen.queryByText('正在連線…')).toBeNull();
+  });
+
+  it('says why it was interrupted while the app was away, and continues its conversation', async () => {
+    const { id, user } = held('exited', { kind: 'ended', reason: 'daemon_restarted' });
+    expect(await screen.findByText('已中斷：背景服務重新啟動了')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重新開啟' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '繼續' }));
+    await waitFor(() => expect(startChatBridge).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(reconnectTerminal).toHaveBeenCalledExactlyOnceWith(id, expect.anything(), {
+        kind: 'claude',
+        cwd: FOLDER,
+        args: ['--plugin-dir', '/cache/plugin'],
+      }),
+    );
+  });
+
+  it('says plainly when its program ended by itself, and when another window took it', async () => {
+    held('exited', { kind: 'ended', reason: 'exited' });
+    expect(await screen.findByText('工作階段已結束')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '繼續' })).toBeInTheDocument();
+    held('exited', { kind: 'takenOver' });
+    expect(await screen.findByText('已由另一個視窗接手')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '接回' })).toBeInTheDocument();
+  });
+});

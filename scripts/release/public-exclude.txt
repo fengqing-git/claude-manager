@@ -1,0 +1,26 @@
+# Paths that stay in the private repository: scripts/release/export-public.sh leaves them out of
+# every public export (docs/release.md). The syntax is a subset of .gitignore: a leading or
+# inner `/` anchors a pattern at the root, a trailing `/` matches only folders, `*` and `?` stay
+# within one folder and `**` spans any number; `!`, `[` and `\` are not supported.
+
+# Working notes and editor settings
+/CLAUDE.md
+/.claude/
+/.idea/
+
+# The leak checks' private patterns (they name what must not be published)
+/scripts/release/public-deny.txt
+
+# Prototypes and their write-ups
+/spikes/
+/docs/spikes/
+/scripts/browser/macos-appproxy-research/
+/scripts/browser/macos-network/
+/scripts/browser/windows-network/
+
+# Records of acceptance runs on real machines
+/scripts/browser/**/evidence/
+
+# Build leftovers
+__pycache__/
+*.pyc

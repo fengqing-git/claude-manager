@@ -1,0 +1,4 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "early"}}
+{"type": "assistant", "uuid": "b", "parentUuid": "a", "message": {"id": "m-b", "role": "assistant", "content": [{"type": "text", "text": "early answer"}]}}
+{"type": "system", "subtype": "compact_boundary", "uuid": "c", "parentUuid": null, "logicalParentUuid": "b"}
+{"type": "user", "uuid": "d", "parentUuid": "c", "message": {"role": "user", "content": "late"}}

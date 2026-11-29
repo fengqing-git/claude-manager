@@ -1,0 +1,74 @@
+.thinking {
+  min-width: 0;
+}
+
+.head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.head:hover {
+  color: var(--cc-text-secondary);
+}
+
+.head:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.thinking[data-card] .head {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 0;
+}
+
+.thinking[data-card] .head:hover {
+  background: var(--cc-bg-hover);
+}
+
+.thinking[data-streaming] .label {
+  animation: var(--motion-breathe);
+}
+
+/* Nobody can see it (kit/stillWhenUnseen): the word waits. */
+.thinking[data-still] .label {
+  animation-play-state: paused;
+}
+
+.body {
+  max-height: 240px;
+  margin: 4px 6px 0;
+  padding-left: 12px;
+  overflow-y: auto;
+  border-left: 2px solid var(--cc-border);
+  outline: none;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thinking[data-card] .body {
+  margin: 2px 9px 9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking[data-streaming] .label {
+    animation: none;
+  }
+}

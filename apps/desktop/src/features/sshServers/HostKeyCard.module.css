@@ -1,0 +1,144 @@
+/* A question about the server's identity: calm when new, unmistakably red when it changed. */
+.card {
+  --_tint: var(--group-fill, var(--color-surface-inset));
+  --_edge: var(--color-separator);
+  --_accent: var(--color-accent);
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 14px 14px;
+  border-radius: var(--radius-tile);
+  background: var(--_tint);
+  box-shadow: inset 0 0 0 1px var(--_edge);
+  outline: none;
+  animation: var(--motion-drop-in);
+}
+
+.card[data-tone="danger"] {
+  --_tint: var(--color-tint-danger);
+  --_edge: color-mix(in srgb, var(--color-danger) 32%, transparent);
+  --_accent: var(--color-danger);
+}
+
+.card:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--_edge),
+    0 0 0 3px var(--color-focus);
+}
+
+.icon {
+  display: flex;
+  padding-top: 1px;
+  color: var(--_accent);
+}
+
+.icon svg:global(.lucide) {
+  width: 20px;
+  height: 20px;
+}
+
+.body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.card[data-tone="danger"] .title {
+  color: var(--color-danger);
+}
+
+.text {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* The lines share their columns, so both kinds and both fingerprints start at one edge. */
+.fingerprints {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* One line per key: what it is, its kind, and the fingerprint to compare character by character. */
+.fingerprint {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 32px;
+  padding: 3px 3px 3px 10px;
+  border-radius: var(--radius-item);
+  background: var(--color-surface-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+}
+
+.fingerprintLabel {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.algorithm {
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  font: var(--weight-semibold) var(--text-caption) / var(--leading-caption) var(--font-mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.value {
+  min-width: 0;
+  font: var(--text-code) / var(--leading-secondary) var(--font-mono);
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+
+.copy {
+  color: var(--color-text-tertiary);
+}
+
+.confirm {
+  margin-top: 2px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+  animation: var(--motion-drop-in);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@container (width < 420px) {
+  .fingerprints {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .fingerprint {
+    row-gap: 2px;
+  }
+
+  .fingerprintLabel {
+    grid-column: 1 / -1;
+    padding-top: 3px;
+  }
+}

@@ -1,0 +1,185 @@
+/* The dot hangs in the gutter, so names, addresses, notes and hairlines share one edge. */
+.row {
+  --row-separator-inset: 31px;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.5fr)
+    minmax(0, 1.15fr)
+    minmax(0, var(--access-width, 0.9fr))
+    auto;
+  grid-template-areas:
+    "identity note access actions"
+    "below below below below";
+  align-items: center;
+  column-gap: 16px;
+  min-height: 60px;
+  padding: 11px 12px 11px 16px;
+}
+
+.identity {
+  grid-area: identity;
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  min-width: 0;
+}
+
+.dot {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.title {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.chip {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.address {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.addressText {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+/* The way there, as a quiet tag after the address. */
+.via {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  font-size: var(--text-caption);
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.note {
+  grid-area: note;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+}
+
+.access {
+  grid-area: access;
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.compact {
+  color: var(--color-text-secondary);
+}
+
+.compact[data-hovered] {
+  color: var(--color-text);
+}
+
+/* What runs there now, a test's outcome, a host key question: all under the text, never boxed
+   unless something needs deciding. */
+.below {
+  grid-area: below;
+  display: grid;
+  min-width: 0;
+  margin-inline-start: 15px;
+}
+
+.below:empty {
+  display: none;
+}
+
+/* Padding, not margin or gap, so the space folds away with each piece. */
+.belowItem {
+  padding-top: 8px;
+}
+
+.belowItem:first-child {
+  padding-top: 10px;
+}
+
+/* Narrow windows: the note goes under the name, and the buttons keep their icons. */
+@container ssh-servers (width < 760px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--access-width, 0.7fr)) auto;
+    grid-template-areas:
+      "identity access actions"
+      "note note note"
+      "below below below";
+    column-gap: 12px;
+  }
+
+  .note {
+    margin-inline-start: 15px;
+  }
+
+  .note:empty {
+    display: none;
+  }
+
+  .compact {
+    width: var(--control-small);
+    padding: 0;
+  }
+
+  .compact > span {
+    display: none;
+  }
+
+  .compact svg:global(.lucide) {
+    margin: 0;
+  }
+}
+
+@container ssh-servers (width < 500px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity actions"
+      "note note"
+      "below below";
+  }
+
+  .access {
+    display: none;
+  }
+}

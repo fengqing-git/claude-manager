@@ -1,0 +1,214 @@
+// The person's actions on a tab on the daemon's engine, one `chat.command` or
+// `chat.desktopCommand` each, under a key of its own (`protocol.md`, 指令). What the daemon then
+// does comes back through the watch; what it refuses is said in the conversation.
+
+import type {
+  ApiError,
+  CardAnswer,
+  ChatAction,
+  ChatCommandResult,
+  DesktopAction,
+  PermissionModeId,
+} from '@/gen/proto';
+import { toApiError } from '@/ipc/errors';
+import type { ChatItem } from '../chatModel';
+import { useChatStore } from '../chatStore';
+import { noteRecordChange } from '../hosting/recordSignals';
+import type { PermissionOption } from '../permission/suggestions';
+import type { PlanFollowMode } from '../plan/planFollowUp';
+import { actionKey, linkOf, onCurrentChat } from './daemonLink';
+import { addLocalNotice } from './daemonState';
+import { changeDaemonChat } from './daemonStore';
+import { SKIP_QUESTIONS } from './engineSwitch';
+import { questionAnswersOf } from './questionAnswers';
+
+type RequestItem = Extract<ChatItem, { kind: 'request' }>;
+
+export type Outcome = { result: ChatCommandResult } | { error: ApiError };
+
+/** Sends one action, and says what became of it; a tab with no conversation refuses it. */
+export async function tryCommand(
+  tabId: string,
+  kind: string,
+  action: ChatAction,
+): Promise<Outcome> {
+  const link = linkOf(tabId);
+  if (!link) return { error: { code: 'not_found', message: 'the tab shows no conversation' } };
+  const key = actionKey(kind);
+  try {
+    const result = await onCurrentChat(link, (chat) =>
+      link.calls.command({
+        chat,
+        key,
+        action,
+        ...(link.viewer ? { viewer: link.viewer } : {}),
+      }),
+    );
+    return { result };
+  } catch (error) {
+    return { error: toApiError(error) };
+  }
+}
+
+/** Sends one action; null when it was refused or could not go. */
+export async function command(
+  tabId: string,
+  kind: string,
+  action: ChatAction,
+): Promise<ChatCommandResult | null> {
+  const outcome = await tryCommand(tabId, kind, action);
+  return 'result' in outcome ? outcome.result : null;
+}
+
+/**
+ * Sends one of the desktop's own actions; its key, by which `ChatDesktop.outcomes` later says
+ * what the CLI made of it, or null when it did not go.
+ */
+export async function sendDesktop(
+  tabId: string,
+  kind: string,
+  action: DesktopAction,
+): Promise<string | null> {
+  const link = linkOf(tabId);
+  if (!link) return null;
+  const key = actionKey(kind);
+  try {
+    await onCurrentChat(link, (chat) => link.calls.desktopCommand({ chat, key, action }));
+    return key;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends one of the desktop's own actions; false when it did not go. */
+export async function desktopCommand(
+  tabId: string,
+  kind: string,
+  action: DesktopAction,
+): Promise<boolean> {
+  return (await sendDesktop(tabId, kind, action)) !== null;
+}
+
+function requestOf(tabId: string, itemId: string): RequestItem | null {
+  const item = useChatStore.getState().chats[tabId]?.items.find((each) => each.id === itemId);
+  return item?.kind === 'request' ? item : null;
+}
+
+/**
+ * An answer that did not go: the card waits again, and the conversation says why. One to a card
+ * that waited too long went nowhere: the card moved to the terminal, which asks it now.
+ */
+function answerFailed(tabId: string, itemId: string, isExpired: boolean): void {
+  changeDaemonChat(tabId, (state) => {
+    const { [itemId]: _gone, ...answering } = state.answering;
+    return addLocalNotice(
+      { ...state, answering },
+      isExpired ? 'answer_expired' : 'submit_failed',
+      '',
+    );
+  });
+}
+
+async function answer(tabId: string, itemId: string, given: CardAnswer): Promise<void> {
+  noteRecordChange(tabId, true);
+  const outcome = await tryCommand(tabId, 'answer', {
+    kind: 'answer',
+    card: itemId,
+    answer: given,
+  });
+  // Another viewer answered first: the card shows their answer as the daemon sends it.
+  if ('error' in outcome) {
+    const { code, params } = outcome.error;
+    answerFailed(tabId, itemId, code === 'busy' && params?.reason === 'expired');
+  }
+}
+
+export function stop(tabId: string): void {
+  void command(tabId, 'stop', { kind: 'stop' });
+}
+
+/** Whether the daemon takes a question card skipped; the app's own engine always does. */
+export function canSkipQuestions(tabId: string): boolean {
+  return linkOf(tabId)?.capabilities.includes(SKIP_QUESTIONS) === true;
+}
+
+/** Allows or refuses a permission, refuses or skips a question, or answers a plan. */
+export function answerRequest(
+  tabId: string,
+  itemId: string,
+  decision: 'allow' | 'allow_session' | 'deny',
+  message?: string,
+): void {
+  const item = requestOf(tabId, itemId);
+  // A question can only be skipped, and only where the daemon takes that: else it waits.
+  if (item?.request === 'question' && (decision !== 'deny' || !canSkipQuestions(tabId))) return;
+  useChatStore.getState().setRequest(tabId, itemId, decision === 'deny' ? 'denied' : 'allowed');
+  if (item?.request === 'plan') {
+    void answer(tabId, itemId, {
+      kind: 'plan',
+      decision:
+        decision === 'deny'
+          ? { kind: 'keepPlanning', note: message ?? '' }
+          : // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
+            { kind: 'approve', then: (item.planMode ?? 'default') as PermissionModeId },
+    });
+    return;
+  }
+  if (item?.request === 'question') {
+    const skipped = { kind: 'question', answers: [], isSkipped: true } as CardAnswer;
+    void answer(tabId, itemId, skipped);
+    return;
+  }
+  void answer(tabId, itemId, {
+    kind: 'permission',
+    decision: decision === 'allow_session' ? 'allowSession' : decision,
+    ...(decision === 'deny' && message ? { note: message } : {}),
+  });
+}
+
+export function approvePlan(tabId: string, itemId: string, mode: PlanFollowMode): void {
+  useChatStore.getState().setRequest(tabId, itemId, 'allowed');
+  // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
+  void answer(tabId, itemId, { kind: 'plan', decision: { kind: 'approve', then: mode } });
+}
+
+export function answerWithOption(
+  tabId: string,
+  itemId: string,
+  option: PermissionOption,
+  label: string,
+): void {
+  useChatStore.getState().setRequest(tabId, itemId, 'allowed', label);
+  void answer(tabId, itemId, { kind: 'permission', decision: 'allow', option: option.index });
+}
+
+/** Answers a question card: `answers` by question text, as the card words them. */
+export function answerQuestion(
+  tabId: string,
+  itemId: string,
+  label: string,
+  answers: Readonly<Record<string, string>>,
+): void {
+  const input = requestOf(tabId, itemId)?.input;
+  useChatStore.getState().setRequest(tabId, itemId, 'allowed', label);
+  void answer(tabId, itemId, { kind: 'question', answers: questionAnswersOf(input, answers) });
+}
+
+/** Hands the card to the CLI's own dialog in the terminal (`Answer{Terminal}`). */
+export function answerInTerminal(tabId: string, itemId: string): void {
+  useChatStore.getState().setRequest(tabId, itemId, 'moved');
+  void answer(tabId, itemId, { kind: 'terminal' });
+}
+
+export async function setMode(tabId: string, mode: PermissionModeId): Promise<boolean> {
+  const action = { kind: 'setMode', mode, confirmDangerous: mode === 'bypass' } as const;
+  return (await command(tabId, 'mode', action)) !== null;
+}
+
+export async function setModel(tabId: string, model: string): Promise<boolean> {
+  return (await command(tabId, 'model', { kind: 'setModel', model })) !== null;
+}
+
+export async function setEffort(tabId: string, level: string): Promise<boolean> {
+  return (await command(tabId, 'effort', { kind: 'setEffort', level })) !== null;
+}

@@ -1,0 +1,48 @@
+/* A square that keeps its place whether it holds the code, a spinner, or why it ended. */
+.plate {
+  display: grid;
+  width: 232px;
+  height: 232px;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-tile);
+  text-align: center;
+  color: var(--color-text-secondary);
+  background: var(--color-sheet-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+  transition:
+    background-color var(--duration-panel) var(--ease),
+    box-shadow var(--duration-panel) var(--ease);
+}
+
+/* Scanners want dark on light, so the code sits on white in the dark theme too. */
+.plate[data-filled] {
+  padding: 0;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.12),
+    var(--shadow-card);
+}
+
+.code {
+  display: block;
+  animation: var(--motion-fade-in);
+}
+
+.plate svg:global(.lucide) {
+  width: 26px;
+  height: 26px;
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  .plate {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+
+  .plate[data-filled] {
+    box-shadow: 0 0 0 1px #000000;
+  }
+}

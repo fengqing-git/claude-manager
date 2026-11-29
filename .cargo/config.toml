@@ -1,0 +1,5 @@
+# Every Apple Silicon Mac has NEON, but the ChaCha20 that encrypts account copies (through age)
+# only uses it when told; its portable code is about a third as fast. Copies made either way
+# are the same bytes: `account_archive::cipher_tests` checks the cipher against OpenSSL's.
+[target.aarch64-apple-darwin]
+rustflags = ["--cfg", "chacha20_force_neon"]

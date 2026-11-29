@@ -1,0 +1,170 @@
+/*
+ * A side of the account as a large choice: a group of the sheet's own glass with the picture
+ * set in a well. The chosen card wears an accent ring and its mark fills; the hand sees the
+ * card give a little when pressed.
+ */
+.card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  align-content: start;
+  min-width: 0;
+  padding: 8px 8px 14px;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-sheet-group);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-short) var(--ease),
+    transform var(--duration-micro) var(--ease-spring);
+}
+
+.card[data-hovered]:not([data-disabled]) {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.card[data-selected] {
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-sheet-group));
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.card[data-pressed]:not([data-disabled]) {
+  transform: scale(calc(1 - 0.012 * var(--motion-scale)));
+  transition-duration: 60ms;
+}
+
+.card[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.card[data-disabled] {
+  color: var(--color-text-secondary);
+}
+
+.well {
+  display: grid;
+  place-items: center;
+  height: 100px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-tile);
+  background: var(--color-sheet-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  margin-top: 3px;
+  padding: 0 6px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 0 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.detail[data-tone="blocked"] {
+  color: var(--color-text-secondary);
+}
+
+.detailIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--leading-secondary);
+}
+
+.detailIcon svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.detail[data-tone="note"] .detailIcon {
+  color: var(--color-accent-ink);
+}
+
+/* The radio's own mark: an empty ring that fills with the accent and a check. */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-accent-text);
+  box-shadow: inset 0 0 0 1.5px var(--color-border-strong);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.mark svg:global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3.2;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-short) var(--ease-spring);
+}
+
+.card[data-selected] .mark {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
+.card[data-selected] .mark svg:global(.lucide) {
+  opacity: 1;
+  transform: none;
+}
+
+.card[data-disabled] .mark {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .mark,
+  .mark svg:global(.lucide) {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

@@ -1,0 +1,232 @@
+/*
+ * What a start card would open: the sub-session's name, where it works, and its task, set in
+ * one inset block under the card's words.
+ */
+.session {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-bg-inset);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.elbow {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Lines up under the name, past the elbow. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding-left: 20px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.place > svg,
+.chip > svg {
+  flex: none;
+}
+
+.path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  line-height: 18px;
+}
+
+/* The task as Claude wrote it, scrolling inside the card when it is long. */
+.task {
+  min-width: 0;
+  max-height: 168px;
+  margin-top: 2px;
+  padding-top: 8px;
+  padding-left: 20px;
+  overflow: auto;
+  border-top: 1px solid var(--cc-border-subtle);
+  border-radius: 0 0 var(--radius-chip) var(--radius-chip);
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.task:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.taskText {
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  -webkit-user-select: text;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The line a start leaves in the conversation: quiet like the other system rows, the name set
+ * apart, the sub-session's own state and a way into it at the end.
+ */
+div.record {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  animation: var(--motion-row-in);
+}
+
+.record > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.recordText {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.recordName {
+  color: var(--cc-text);
+}
+
+.record[data-state="skipped"] .recordName,
+.record[data-state="refused"] .recordName {
+  color: var(--cc-text-secondary);
+}
+
+.recordEnd {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+.closed {
+  color: var(--cc-text-faint);
+  font-size: 12px;
+}
+
+/*
+ * A report a sub-session sent back: the conversation's own message, set as a quiet block on the
+ * left rather than a bubble, since the person did not write it.
+ */
+.report {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-border-subtle);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+.reportHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.reportHead > svg {
+  flex: none;
+}
+
+.reportTitle {
+  flex: 1;
+  min-width: 0;
+}
+
+.reportLinks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.linkName {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reportBody {
+  position: relative;
+  min-width: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Folded, a long report shows its first lines and fades out under them. */
+.reportBody[data-folded] {
+  max-height: 132px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.reportFoot {
+  display: flex;
+  margin: -2px 0 -4px -6px;
+}

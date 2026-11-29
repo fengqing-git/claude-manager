@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "imports": {
+    "macos-arm64": {
+      "chromium_version": "156.0.8078.48",
+      "source_revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "dependency_path": "src/third_party/webrtc",
+      "expected_git_revision": "ce13eaa8e5750b09c46b088a35d74bdadbac25dc",
+      "archive": {
+        "filename": "chromium-156.0.8078.48.tar.xz",
+        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz?generation=1792548248290015",
+        "generation": "1792548248290015",
+        "bytes": 4422488124,
+        "md5_base64": "k91vd83ZQSi6KXnwoP1B+A==",
+        "sha256": "534ae40171f394650b89e33716be4a450c78d93a862e2b0e4fae03113e10f90b"
+      },
+      "selected_tree": {
+        "files": 7610,
+        "bytes": 105129444,
+        "sha256": "4918c577741ac3861a2b38d3d041d96317566a17ecaa9e4e00b6127eeaba9abe"
+      },
+      "source_controls": {
+        "DEPS": "3535b3175635f9984c82a3f0c2a8e70f0ed2cfdb2a352f40446c9fddf2490703",
+        "chrome/VERSION": "9012a2e6bd136a54808c73ee0e166385a5bcd27882eac8ead715fdcd85f1111e"
+      }
+    },
+    "windows-x64": {
+      "chromium_version": "156.0.8078.48",
+      "source_revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "dependency_path": "src/third_party/webrtc",
+      "expected_git_revision": "ce13eaa8e5750b09c46b088a35d74bdadbac25dc",
+      "archive": {
+        "filename": "chromium-156.0.8078.48.tar.xz",
+        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz?generation=1792548248290015",
+        "generation": "1792548248290015",
+        "bytes": 4422488124,
+        "md5_base64": "k91vd83ZQSi6KXnwoP1B+A==",
+        "sha256": "534ae40171f394650b89e33716be4a450c78d93a862e2b0e4fae03113e10f90b"
+      },
+      "selected_tree": {
+        "files": 7610,
+        "bytes": 105129444,
+        "sha256": "4918c577741ac3861a2b38d3d041d96317566a17ecaa9e4e00b6127eeaba9abe"
+      },
+      "source_controls": {
+        "DEPS": "3535b3175635f9984c82a3f0c2a8e70f0ed2cfdb2a352f40446c9fddf2490703",
+        "chrome/VERSION": "9012a2e6bd136a54808c73ee0e166385a5bcd27882eac8ead715fdcd85f1111e"
+      }
+    }
+  }
+}

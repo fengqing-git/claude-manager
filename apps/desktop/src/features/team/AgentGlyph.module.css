@@ -1,0 +1,61 @@
+.glyph {
+  --_size: 18px;
+  --_tone: light-dark(#5b6472, #8b94a3);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: calc(var(--_size) * 0.28);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 60%), var(--_tone);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.glyph[data-size="tiny"] {
+  --_size: 14px;
+}
+
+.glyph[data-size="medium"] {
+  --_size: 30px;
+}
+
+.glyph[data-size="large"] {
+  --_size: 34px;
+}
+
+.glyph svg:global(.lucide) {
+  width: calc(var(--_size) * 0.62);
+  height: calc(var(--_size) * 0.62);
+  stroke-width: 2.2;
+}
+
+/* A catalog CLI: the first letter of its name, set like an app icon's mark. */
+.letter {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-display);
+  font-size: 60px;
+  font-weight: 650;
+  fill: currentColor;
+  user-select: none;
+}
+
+/* An app icon brings its own shape, color and depth. */
+.glyph[data-app] {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.app {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}

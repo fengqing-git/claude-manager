@@ -1,0 +1,7 @@
+/* The address that stops working, kept whole and easy to read character by character. */
+.link {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  white-space: nowrap;
+  color: var(--color-text);
+}

@@ -1,0 +1,113 @@
+virtio-balloon: drop the hypervisor's entries for given-back memory on macOS
+
+macOS compresses a page through every mapping of it and leaves a marker in
+each set of page tables, the hypervisor's included, that keeps charging the
+compressed page to QEMU. When Linux later frees such a page and reports it,
+the discard drops the compressed copy, but nothing removes the marker in the
+hypervisor's tables, so memory the guest no longer used stayed on QEMU's
+footprint (Activity Monitor's "Memory") until the guest wrote it again. With
+768 MiB of guest program memory compressed under host memory pressure and
+then freed, QEMU's footprint stayed 382 MB above its dirty memory, while the
+task's compressed ledger still held 547 MB for 143 MB of compressed data.
+
+After a successful discard on HVF, unmap the reported range from the
+hypervisor and map it again at once: an unmap removes the markers, while a
+protection change keeps them (so a page can still come back from the
+compressor) and was tried first without effect. The guest's next touch maps
+the page in again, and the guest leaves the range alone until the report
+completes. A range that logs dirty memory is mapped back read and execute
+only, as hvf_log_start leaves it. An unmap the hypervisor refuses is reported
+once and skipped; a failed map after a successful unmap aborts, since the
+guest could not use that memory any more.
+
+--- a/accel/hvf/hvf-all.c
++++ b/accel/hvf/hvf-all.c
+@@ -88,6 +88,35 @@ void hvf_unprotect_dirty_range(hwaddr addr, size_t size)
+                      HV_MEMORY_READ | HV_MEMORY_WRITE | HV_MEMORY_EXEC);
+ }
+ 
++/*
++ * macOS compresses guest pages through every mapping of them and leaves a
++ * marker in each set of page tables, the hypervisor's included, that keeps
++ * charging the page to QEMU. Discarding a page the guest gave back drops the
++ * compressed copy but not the markers, so memory the guest no longer used
++ * stayed on QEMU's footprint until the guest wrote it again. Only an unmap
++ * removes markers (a protection change keeps them, so a page can still come
++ * back from the compressor): unmap the range and map it again at once.
++ */
++void hvf_release_range(hwaddr gpa, void *host, size_t size, bool is_logging)
++{
++    hv_memory_flags_t flags = HV_MEMORY_READ | HV_MEMORY_EXEC |
++                              (is_logging ? 0 : HV_MEMORY_WRITE);
++    intptr_t page_mask = qemu_real_host_page_mask();
++    hv_return_t ret;
++
++    if ((gpa | size | (uintptr_t)host) & ~page_mask) {
++        return;
++    }
++    ret = hv_vm_unmap(gpa, size);
++    if (ret != HV_SUCCESS) {
++        error_report_once("%s: cannot unmap 0x%" HWADDR_PRIx " +%zx: %s",
++                          __func__, gpa, size, hvf_return_string(ret));
++        return;
++    }
++    ret = hv_vm_map(host, gpa, size, flags);
++    assert_hvf_ok(ret);
++}
++
+ static void hvf_set_phys_mem(MemoryRegionSection *section, bool add)
+ {
+     MemoryRegion *area = section->mr;
+--- a/accel/stubs/hvf-stub.c
++++ b/accel/stubs/hvf-stub.c
+@@ -13,6 +13,10 @@ bool hvf_allowed;
+ bool hvf_kernel_irqchip;
+ bool hvf_nested_virt;
+ 
++void hvf_release_range(hwaddr gpa, void *host, size_t size, bool is_logging)
++{
++}
++
+ void hvf_nested_virt_enable(bool nested_virt)
+ {
+     /*
+--- a/hw/virtio/virtio-balloon.c
++++ b/hw/virtio/virtio-balloon.c
+@@ -35,6 +35,7 @@
+ #include "system/reset.h"
+ #include "hw/virtio/virtio-bus.h"
+ #include "hw/virtio/virtio-access.h"
++#include "system/hvf.h"
+ 
+ #define BALLOON_PAGE_SIZE  (1 << VIRTIO_BALLOON_PFN_SHIFT)
+ 
+@@ -389,7 +390,11 @@ static void virtio_balloon_handle_report(VirtIODevice *vdev, VirtQueue *vq)
+                 continue;
+             }
+ 
+-            ram_block_discard_range(rb, ram_offset, size);
++            if (!ram_block_discard_range(rb, ram_offset, size) &&
++                hvf_enabled()) {
++                hvf_release_range(elem->in_addr[i], addr, size,
++                                  memory_region_get_dirty_log_mask(rb->mr));
++            }
+         }
+ 
+ skip_element:
+--- a/include/system/hvf.h
++++ b/include/system/hvf.h
+@@ -38,6 +38,14 @@ extern bool hvf_nested_virt;
+ 
+ void hvf_nested_virt_enable(bool nested_virt);
+ 
++/*
++ * Maps a range of guest RAM at @host into the hypervisor afresh, which empties
++ * its page tables for the range; the guest's next touch maps pages in again.
++ * For memory the guest gave back, which it leaves alone until the report
++ * completes.
++ */
++void hvf_release_range(hwaddr gpa, void *host, size_t size, bool is_logging);
++
+ #define TYPE_HVF_ACCEL ACCEL_CLASS_NAME("hvf")
+ 
+ typedef struct HVFState HVFState;

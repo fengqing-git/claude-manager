@@ -1,0 +1,113 @@
+// What is written in a tab's message box, kept outside React so it survives the box being
+// unmounted (chat and terminal switches, tab switches, a reopened session). It belongs to the tab
+// and goes when the tab closes. Previews are object URLs: whoever drops an image releases it.
+import { create } from 'zustand';
+import type { Draft } from '../branch/branchActions';
+import type { QueuedPrompt } from '../chatModel';
+import { MAX_IMAGES, MAX_PROMPT_CHARS, type PendingImage } from '../composerFiles';
+import { releaseImage } from '../kit/imageBlobs';
+
+export interface ComposerDraft {
+  text: string;
+  images: readonly PendingImage[];
+}
+
+export const EMPTY_DRAFT: ComposerDraft = { text: '', images: [] };
+
+export const useDraftStore = create<{ drafts: Record<string, ComposerDraft> }>()(() => ({
+  drafts: {},
+}));
+
+function release(images: readonly PendingImage[]): void {
+  for (const image of images) releaseImage(image.preview);
+}
+
+function write(tabId: string, draft: ComposerDraft): void {
+  useDraftStore.setState((state) => {
+    const { [tabId]: _previous, ...others } = state.drafts;
+    const isEmpty = draft.text === '' && draft.images.length === 0;
+    return { drafts: isEmpty ? others : { ...others, [tabId]: draft } };
+  });
+}
+
+export function useDraft(tabId: string): ComposerDraft {
+  return useDraftStore((state) => state.drafts[tabId] ?? EMPTY_DRAFT);
+}
+
+export function readDraft(tabId: string): ComposerDraft {
+  return useDraftStore.getState().drafts[tabId] ?? EMPTY_DRAFT;
+}
+
+/** Cut at `MAX_PROMPT_CHARS`, as the box itself cuts. */
+export function setDraftText(tabId: string, text: string): void {
+  const current = readDraft(tabId);
+  const next = text.slice(0, MAX_PROMPT_CHARS);
+  if (next !== current.text) write(tabId, { ...current, text: next });
+}
+
+/** Adds images after those already there; returns how many found no room (their previews released). */
+export function addDraftImages(tabId: string, images: readonly PendingImage[]): number {
+  const current = readDraft(tabId);
+  const room = Math.max(0, MAX_IMAGES - current.images.length);
+  const refused = images.slice(room);
+  release(refused);
+  if (refused.length < images.length) {
+    write(tabId, { ...current, images: [...current.images, ...images.slice(0, room)] });
+  }
+  return refused.length;
+}
+
+export function removeDraftImage(tabId: string, id: string): void {
+  const current = readDraft(tabId);
+  const removed = current.images.filter((image) => image.id === id);
+  if (removed.length === 0) return;
+  release(removed);
+  write(tabId, { ...current, images: current.images.filter((image) => image.id !== id) });
+}
+
+/** Empties the box and releases every preview in it. */
+export function forgetDraft(tabId: string): void {
+  release(readDraft(tabId).images);
+  write(tabId, EMPTY_DRAFT);
+}
+
+/** Empties the box without releasing anything: the caller now holds the images. */
+export function takeDraft(tabId: string): ComposerDraft {
+  const draft = readDraft(tabId);
+  write(tabId, EMPTY_DRAFT);
+  return draft;
+}
+
+/**
+ * Puts text and images back ahead of whatever the box holds now: the text before it, joined by
+ * `separator`, the images before its own. Images past the limit are released; returns how many.
+ */
+export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\n'): number {
+  const current = readDraft(tabId);
+  const text = [draft.text, current.text].filter((part) => part !== '').join(separator);
+  const images = [...draft.images, ...current.images];
+  release(images.slice(MAX_IMAGES));
+  write(tabId, {
+    text: text.slice(0, MAX_PROMPT_CHARS),
+    images: images.slice(0, MAX_IMAGES),
+  });
+  return Math.max(0, images.length - MAX_IMAGES);
+}
+
+/**
+ * Puts messages that can no longer wait back in the box: their texts, joined by blank lines,
+ * ahead of what is there; their photos while there is room, the rest released.
+ */
+export function restoreWaiting(tabId: string, waiting: readonly QueuedPrompt[]): void {
+  if (waiting.length === 0) return;
+  const text = waiting
+    .map((entry) => entry.text)
+    .filter((part) => part !== '')
+    .join('\n\n');
+  restoreDraft(tabId, { text, images: waiting.flatMap((entry) => entry.images) }, '\n\n');
+}
+
+/** The box's contents as a hand-over to another tab carries them: the files, not the previews. */
+export function asDraft(draft: ComposerDraft): Draft {
+  return { text: draft.text, images: draft.images.map((image) => image.file) };
+}

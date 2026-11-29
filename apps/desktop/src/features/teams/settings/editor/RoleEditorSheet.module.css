@@ -1,0 +1,106 @@
+/* The role editor: as wide as the mockup's dialog, its fields in one column. */
+.sheet.sheet[data-size] {
+  --_width: 660px;
+  /* The 協作 page's sheets (v3): opaque, no blur behind, the page's pop shadow. */
+  border-radius: 20px;
+  background: light-dark(#ffffff, #222226);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--teams-shadow-pop, var(--shadow-dialog));
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.templates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dutyField {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.dutyField > :first-child {
+  width: 100%;
+}
+
+.reset,
+.presetNote {
+  color: var(--color-link);
+}
+
+.presetNote {
+  margin: -12px 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.choiceHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.choiceHead .legend {
+  flex: 1;
+  margin: 0;
+}
+
+.aside {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+}
+
+.footHint {
+  margin-right: auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-body);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-secondary);
+}
+
+.kindsNote {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: 1.5;
+}

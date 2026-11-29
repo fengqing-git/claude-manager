@@ -1,0 +1,126 @@
+/*
+ * Shared motion (docs/ux/visual-style.md, "動態"). CSS Modules rename every keyframe they see,
+ * so components take a whole animation from a custom property instead of naming one:
+ *
+ *   .panel[data-entering] { animation: var(--motion-pop-in); }
+ *   .panel[data-exiting]  { animation: var(--motion-pop-out); }
+ *
+ * Arriving things settle slowly; leaving things go quickly. Every distance is multiplied by
+ * --motion-scale, which reduced motion sets to 0: what is left is a short fade.
+ * Entrances fill backwards only, so nothing keeps a transform once it has arrived.
+ *
+ * Endless motion (spinners, breathing, sweeps) waits while the window is hidden or behind other
+ * windows, where every frame of this see-through window would still be composited again:
+ * `data-unseen` on the root (lib/pageVisibility) turns --endless-play to paused. The two endless
+ * tokens carry it; an endless animation of a component's own adds
+ * `animation-play-state: var(--endless-play)` after its `animation`.
+ */
+:root {
+  --endless-play: running;
+  --motion-fade-in: cm-fade var(--duration-short) var(--ease-out) backwards;
+  --motion-fade-out: cm-fade var(--duration-micro) var(--ease-in) reverse both;
+  /* A scrim behind a sheet: as long as the sheet takes. */
+  --motion-scrim-in: cm-fade var(--duration-panel) var(--ease-out) backwards;
+  --motion-scrim-out: cm-fade var(--duration-short) var(--ease-in) reverse both;
+  /* Content taking its place: a page, a tab's panel, a step. */
+  --motion-rise-in: cm-rise var(--duration-panel) var(--ease-out) backwards;
+  /* A row or a card joining what is already there. */
+  --motion-row-in: cm-row var(--duration-short) var(--ease-out) backwards;
+  /* Something let down from the edge above it: a banner, a notice, a find bar. */
+  --motion-drop-in: cm-drop var(--duration-short) var(--ease-out) backwards;
+  /* Menus, popovers and tooltips grow out of what opened them (set transform-origin). */
+  --motion-pop-in: cm-pop var(--duration-short) var(--ease-out) backwards;
+  --motion-pop-out: cm-pop var(--duration-micro) var(--ease-in) reverse both;
+  --motion-sheet-in: cm-sheet var(--duration-long) var(--ease-out) backwards;
+  --motion-sheet-out: cm-sheet var(--duration-short) var(--ease-in) reverse both;
+  --motion-alert-in: cm-alert var(--duration-panel) var(--ease-out) backwards;
+  --motion-alert-out: cm-alert var(--duration-short) var(--ease-in) reverse both;
+  --motion-toast-in: cm-toast var(--duration-long) var(--ease-out) backwards;
+  --motion-spin: cm-spin 0.8s linear infinite var(--endless-play);
+  /* Waiting on something with no measure of how long. */
+  --motion-breathe: cm-breathe 1.6s ease-in-out infinite var(--endless-play);
+  /*
+   * Work flowing along a dashed line (a 2 + 4 pattern): one dash length every 2.4 s, in half-pixel
+   * steps, so the line is redrawn a few times a second rather than every frame.
+   */
+  --motion-flow: cm-flow 2.4s steps(12) infinite var(--endless-play);
+}
+
+:root[data-unseen] {
+  --endless-play: paused;
+}
+
+@keyframes cm-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8px * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-row {
+  from {
+    opacity: 0;
+    transform: translateY(calc(4px * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-6px * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-pop {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.05 * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-12px * var(--motion-scale)))
+      scale(calc(1 - 0.02 * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-alert {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 + 0.05 * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-toast {
+  from {
+    opacity: 0;
+    transform: translateY(calc(12px * var(--motion-scale)))
+      scale(calc(1 - 0.04 * var(--motion-scale)));
+  }
+}
+
+@keyframes cm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cm-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes cm-flow {
+  to {
+    stroke-dashoffset: -6px;
+  }
+}

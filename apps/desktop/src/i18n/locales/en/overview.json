@@ -1,0 +1,29 @@
+{
+  "account": {
+    "accessibleName": "{name}, {command}, {status}",
+    "command": "Terminal command {command}",
+    "copyCommand": "Copy command",
+    "commandCopied": "Copied {command}",
+    "newClaudeTab": "New Claude conversation",
+    "settings": "Settings…",
+    "delete": "Delete…"
+  },
+  "overview": {
+    "title": "Accounts",
+    "running": "{count} running",
+    "addAccount": "Add account",
+    "list": "Accounts",
+    "loading": "Loading accounts",
+    "emptyTitle": "No accounts yet",
+    "emptyDescription": "Each account gets its own sandbox and proxy.",
+    "fixTitle": "{name} couldn’t start",
+    "restartToApply": "Restart to apply changes"
+  },
+  "traffic": {
+    "up": "Upload",
+    "down": "Download",
+    "totals": "Uploaded {sent} · Downloaded {received}",
+    "summary": "Network traffic: {up} up, {down} down. {totals}",
+    "idle": "Idle"
+  }
+}

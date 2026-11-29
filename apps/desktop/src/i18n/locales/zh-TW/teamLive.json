@@ -1,0 +1,134 @@
+{
+  "teamLive": {
+    "title": "工作過程",
+    "region": "{helper} 的工作過程",
+    "loading": "正在讀取工作過程…",
+    "failed": "無法讀取工作過程。",
+    "retry": "重試",
+    "waiting": "{helper} 開始工作後，過程會即時出現在這裡。",
+    "empty": "這個任務沒有留下工作過程。",
+    "trimmed": "更早的過程已刪除，以免佔用太多空間",
+    "capped": "更早的過程沒有載入",
+    "toggle": "即時過程",
+    "openBoard": "在協作頁開啟",
+    "failedTurn": "這一輪以錯誤結束",
+    "run": {
+      "first": "開始工作",
+      "again": "第 {number} 次執行"
+    },
+    "message": {
+      "you": "你",
+      "leader": "主帳號",
+      "leaderNamed": "{name}（主帳號）",
+      "image": "圖片",
+      "imageSize": "{width} × {height}",
+      "images": "{count, plural, other {# 張圖片}}",
+      "more": "顯示全部",
+      "less": "收合"
+    },
+    "delivery": {
+      "pending": "傳送中…",
+      "queued": "等待送達",
+      "sent": "已送出",
+      "delivered": "已送達",
+      "failed": "未送達",
+      "failedBecause": "未送達：{reason}",
+      "held": "{helper} 讀到之前就完成了任務，會隨你下次回覆一起送出"
+    },
+    "output": {
+      "label": "程式輸出",
+      "hidden": "{count, plural, other {前面還有 # 行沒有顯示}}"
+    },
+    "subagent": {
+      "title": "子代理：{title}",
+      "untitled": "子代理",
+      "steps": "{count, plural, =0 {還沒有步驟} other {# 個步驟}}",
+      "prompt": "交辦內容",
+      "result": "結果",
+      "starting": "子代理正在開始…",
+      "nothing": "子代理沒有留下步驟。"
+    },
+    "files": {
+      "live": {
+        "add": "正在建立 {name}",
+        "delete": "正在刪除 {name}",
+        "update": "正在編輯 {name}"
+      },
+      "done": {
+        "add": "建立了 {name}",
+        "delete": "刪除了 {name}",
+        "update": "編輯了 {name}"
+      },
+      "liveMany": "{count, plural, other {正在變更 # 個檔案}}",
+      "doneMany": "{count, plural, other {變更了 # 個檔案}}",
+      "kind": {
+        "add": "新增",
+        "delete": "刪除",
+        "update": "修改"
+      }
+    },
+    "announce": {
+      "finished": "{helper} 完成了這一輪工作",
+      "failed": "{helper} 這一輪以錯誤結束",
+      "said": "{helper} 傳來新的訊息",
+      "step": "{helper}：{step}",
+      "output": "{helper} 有新的輸出"
+    },
+    "delete": {
+      "menu": "刪除任務…",
+      "title": "要刪除「{title}」嗎？",
+      "body": "這是交給 {helper} 的任務。它的紀錄、報告與工作過程都會刪除，無法復原。",
+      "running": "{helper} 正在進行這個任務，會先取消再刪除。",
+      "paused": "這個任務已暫停，會先取消再刪除。",
+      "clean": "同時清理 worktree 與分支",
+      "cleanHint": "{branch} 與它的 worktree 也會移除。",
+      "keepHint": "不勾選時，{branch} 與它的 worktree 會留著，之後仍可審查或合併。",
+      "delete": "刪除",
+      "cancelAndDelete": "取消並刪除",
+      "stopping": "正在等 {helper} 停下…",
+      "deleting": "正在刪除…",
+      "forceTitle": "要捨棄還沒保存的工作嗎？",
+      "forceUncommitted": "worktree 裡有還沒 commit 的變更，清理後會一併遺失，無法復原。",
+      "forceUnmerged": "分支 {branch} 還沒合併進主帳號目前的分支，清理後其中的 commit 會遺失，無法復原。",
+      "forceOther": "清理會遺失還沒保存的工作，無法復原。",
+      "forceKeep": "也可以保留 worktree 與分支，只刪除任務。",
+      "forceConfirm": "捨棄並刪除",
+      "onlyTask": "只刪除任務",
+      "retry": "再試一次",
+      "failed": "無法刪除任務",
+      "done": "已刪除「{title}」",
+      "refused": {
+        "running": "任務正在進行，要先取消才能刪除。",
+        "stopping": "{helper} 還在停下，請稍後再試。",
+        "stoppingShort": "還在停下，請稍後再試",
+        "notFound": "這個任務已經不在了。",
+        "cleanFailed": "沒辦法清理 worktree。",
+        "uncommitted": "有還沒 commit 的變更",
+        "unmerged": "分支還沒合併",
+        "other": "清理會遺失還沒保存的工作"
+      },
+      "bulk": {
+        "more": "更多任務動作",
+        "menu": "刪除已完成的任務…",
+        "menuHint": "{count, plural, =0 {列表中沒有已結束的任務} other {列表中顯示的 # 個已結束任務}}",
+        "title": "{count, plural, other {要刪除 # 個已結束的任務嗎？}}",
+        "body": "列表中目前顯示的已完成、失敗與已取消的任務，連同紀錄、報告與工作過程都會刪除，無法復原。",
+        "cleanHint": "它們的分支與 worktree 也會移除；有還沒保存的工作時會再問一次。",
+        "confirm": "{count, plural, other {刪除 # 個任務}}",
+        "forceTitle": "{count, plural, other {# 個任務有還沒保存的工作}}",
+        "forceBody": "清理這些任務會遺失還沒 commit 的變更或還沒合併的 commit。強制清理只套用在它們，其他任務已經刪除。",
+        "forceConfirm": "{count, plural, other {捨棄並刪除這 # 個}}",
+        "keep": "保留它們",
+        "andMore": "{count, plural, other {還有 # 個}}",
+        "summary": "已刪除 {deleted} 個，{refused} 個未刪除",
+        "done": "{count, plural, other {已刪除 # 個任務}}",
+        "finish": "完成"
+      }
+    },
+    "working": "工作中",
+    "plan": {
+      "summary": "計畫 {done}/{total}"
+    },
+    "jump": "{count, plural, other {工作過程 · # 個事件}}"
+  }
+}

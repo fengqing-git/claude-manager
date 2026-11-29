@@ -1,0 +1,139 @@
+{
+  "feedback": {
+    "title": "回饋問題或建議",
+    "descriptionBug": "說明發生了什麼事。附上的記錄會先在這台電腦上移除私人資訊，再送出。",
+    "descriptionSuggestion": "告訴我們怎麼讓 Claude Manager 更好用。",
+    "kind": {
+      "label": "類型",
+      "bug": "Bug 回饋",
+      "suggestion": "功能建議"
+    },
+    "summaryLabel": "摘要",
+    "summaryPlaceholderBug": "例如：帳號瀏覽器一開啟就自動關閉",
+    "summaryPlaceholderSuggestion": "例如：讓帳號可以依名稱排序",
+    "summaryRequired": "請簡短描述一下。",
+    "detailsLabel": "詳細說明",
+    "detailsPlaceholderBug": "發生了什麼事？你原本預期會怎樣？如果能重現，請列出步驟。",
+    "detailsPlaceholderSuggestion": "你想做到什麼？現在哪裡不方便？",
+    "characters": "{count, number}／{limit, number}",
+    "account": {
+      "label": "相關帳號",
+      "none": "不限定帳號",
+      "option": "{name} · {command}"
+    },
+    "screenshots": {
+      "label": "截圖",
+      "hint": "拖進這裡、按 {shortcut} 貼上，或選擇檔案，最多 {limit, number} 張。",
+      "choose": "選擇…",
+      "remove": "移除「{name}」",
+      "adding": "正在加入「{name}」…",
+      "failed": "無法加入「{name}」",
+      "full": "一份回報最多可附 {limit, number} 張截圖。",
+      "drop": "放開即可加入",
+      "pasted": "貼上的圖片"
+    },
+    "attachments": {
+      "title": "將會送出的資料",
+      "optionalTitle": "附上診斷資料",
+      "optional": "選用",
+      "preparing": "正在整理記錄並移除私人資訊…",
+      "prepareFailed": "無法整理記錄",
+      "retry": "再試一次",
+      "summary": "{count, plural, other {# 個檔案}} · 壓縮前共 {size}",
+      "nothing": "不會附上任何資料。",
+      "privacy": "密碼、權杖、代理伺服器位址、分享連結和其他人的 email 都已在這台電腦上移除。你的登入 email 會保留，方便我們回覆你。",
+      "showFiles": "在 Finder 中顯示",
+      "older": "較早的記錄",
+      "truncated": "只保留最新的部分",
+      "masked": "{count, plural, other {已遮蔽 # 處}}",
+      "selectGroup": "全部附上：{group}",
+      "dumps": "也附上原始當機傾印",
+      "dumpsHint": "傾印可能含有當時記憶體裡的內容，例如網頁內容。只在我們請你提供時才需要勾選。",
+      "groups": {
+        "diagnostics": "診斷",
+        "logs": "App 記錄",
+        "crashes": "當機報告",
+        "dumps": "原始當機傾印",
+        "unknownAccount": "已移除的帳號"
+      },
+      "items": {
+        "summary": "診斷資訊",
+        "system": "版本與系統資訊",
+        "systemFiles": "這台 Mac 開啟的檔案數",
+        "doctor": "系統檢查結果",
+        "daemonLog": "背景服務記錄",
+        "appLog": "App 記錄",
+        "linuxConsole": "沙箱開機訊息",
+        "linuxHelper": "沙箱輔助程式記錄",
+        "browserLog": "瀏覽器記錄",
+        "crashReport": "{process} 當機報告",
+        "crashDump": "{process} 當機傾印"
+      },
+      "windows": {
+        "showFiles": "在檔案總管中顯示"
+      }
+    },
+    "send": "送出",
+    "sending": {
+      "title": "正在送出回報…",
+      "packing": "正在壓縮附件…",
+      "uploading": "正在上傳…",
+      "finishing": "正在確認資料都已送達…",
+      "progress": "{sent}／{total}",
+      "stop": "停止"
+    },
+    "sent": {
+      "title": "已收到你的回報，謝謝！",
+      "bodyBug": "我們會查看記錄，盡快修正。需要更多資訊時，會寄信到你的登入 email。",
+      "bodySuggestion": "每一則建議我們都會讀，你的想法會影響接下來的方向。",
+      "reference": "回報編號",
+      "copy": "複製回報編號",
+      "copied": "已複製回報編號。"
+    },
+    "failed": {
+      "title": "回報沒有送出",
+      "edit": "返回編輯",
+      "retry": "再試一次",
+      "resumes": "再試一次會從中斷的地方接著送。",
+      "rateTitle": "今天的回報已達上限",
+      "rateHint": "每天最多可以送出 10 份回報，請在 {time} 之後再試。"
+    },
+    "discard": {
+      "title": "要捨棄這份回報嗎？",
+      "body": "你寫的內容和整理好的記錄都會從這台電腦上移除。",
+      "confirm": "捨棄",
+      "keep": "繼續編輯"
+    },
+    "claude": {
+      "toast": {
+        "title": "Claude 已送出回報",
+        "description": "{account} · {summary}",
+        "view": "查看內容"
+      },
+      "sheet": {
+        "title": "Claude 送出的回報",
+        "description": "{account} 的 Claude 在 {time} 直接送出了這份回報。以下就是開發團隊收到的完整內容。",
+        "loading": "正在讀取回報…",
+        "missing": "這份回報的副本已不在這台電腦上",
+        "account": "帳號",
+        "count": "{count, plural, other {# 張}}",
+        "dimensions": "{width, number} × {height, number}",
+        "screenshotAlt": "第 {number} 張截圖，{size}",
+        "noPreview": "無法顯示預覽",
+        "files": "附上的檔案",
+        "noFiles": "沒有附上記錄或診斷資料。",
+        "privacy": "送出前，密碼、權杖、代理伺服器位址、分享連結和其他人的 email 都已在這台電腦上移除，包括 Claude 寫的文字。截圖會照原樣送出。",
+        "manage": "管理 Claude 回報權限"
+      },
+      "list": {
+        "title": "Claude 自動送出的回報",
+        "description": "帳號裡的 Claude 遇到 Claude Manager 本身的問題，或想到改進建議時，會用內建的 cm-feedback 工具直接回報。",
+        "detail": "{account} · {time} · 回報編號 {reference}",
+        "view": "查看",
+        "viewNamed": "查看「{summary}」",
+        "all": "顯示全部 {count, number} 份",
+        "fewer": "只顯示最近 5 份"
+      }
+    }
+  }
+}

@@ -1,0 +1,66 @@
+/* A name like any proxy's, with the building that says whose it is. */
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--color-text-tertiary);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A quiet aside, not a warning: nothing is wrong, there is just nothing here to change. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 12px 10px 10px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+  text-wrap: pretty;
+}
+
+.noteIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--color-text-tertiary);
+}
+
+.noteText {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.notePart {
+  display: block;
+}
+
+.notePart + .notePart {
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  .note {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

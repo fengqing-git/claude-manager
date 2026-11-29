@@ -1,0 +1,304 @@
+{
+  "classes": [
+    {
+      "class": "claude_opus",
+      "strengths": [
+        "architecture",
+        "ui_design",
+        "frontend",
+        "review",
+        "debugging"
+      ],
+      "cost": "high"
+    },
+    {
+      "class": "claude_sonnet",
+      "strengths": [
+        "backend",
+        "frontend",
+        "testing",
+        "docs"
+      ],
+      "cost": "medium"
+    },
+    {
+      "class": "claude_haiku",
+      "strengths": [
+        "chores"
+      ],
+      "cost": "low"
+    },
+    {
+      "class": "codex",
+      "strengths": [
+        "algorithm",
+        "performance",
+        "backend",
+        "systems"
+      ],
+      "cost": "medium"
+    },
+    {
+      "class": "gemini",
+      "strengths": [
+        "chores",
+        "bulk",
+        "data",
+        "long_context"
+      ],
+      "cost": "low"
+    },
+    {
+      "class": "antigravity",
+      "strengths": [
+        "chores",
+        "bulk",
+        "data",
+        "long_context"
+      ],
+      "cost": "low"
+    },
+    {
+      "class": "general",
+      "strengths": [],
+      "cost": "medium"
+    }
+  ],
+  "presetKinds": [
+    {
+      "preset": "lead",
+      "kinds": []
+    },
+    {
+      "preset": "research",
+      "kinds": [
+        "research",
+        "long_context",
+        "data"
+      ]
+    },
+    {
+      "preset": "product",
+      "kinds": [
+        "planning"
+      ]
+    },
+    {
+      "preset": "architecture",
+      "kinds": [
+        "architecture"
+      ]
+    },
+    {
+      "preset": "ui_design",
+      "kinds": [
+        "ui_design"
+      ]
+    },
+    {
+      "preset": "coding",
+      "kinds": [
+        "algorithm",
+        "performance",
+        "backend",
+        "systems",
+        "frontend",
+        "chores",
+        "bulk"
+      ]
+    },
+    {
+      "preset": "code_review",
+      "kinds": [
+        "review"
+      ]
+    },
+    {
+      "preset": "testing",
+      "kinds": [
+        "testing"
+      ]
+    },
+    {
+      "preset": "debugging",
+      "kinds": [
+        "debugging"
+      ]
+    },
+    {
+      "preset": "acceptance",
+      "kinds": [
+        "acceptance"
+      ]
+    },
+    {
+      "preset": "operations",
+      "kinds": [
+        "devops"
+      ]
+    },
+    {
+      "preset": "docs",
+      "kinds": [
+        "docs"
+      ]
+    }
+  ],
+  "related": [
+    {
+      "kind": "algorithm",
+      "related": [
+        "performance",
+        "backend",
+        "systems"
+      ]
+    },
+    {
+      "kind": "performance",
+      "related": [
+        "algorithm",
+        "systems",
+        "backend"
+      ]
+    },
+    {
+      "kind": "backend",
+      "related": [
+        "systems",
+        "algorithm",
+        "data",
+        "frontend"
+      ]
+    },
+    {
+      "kind": "systems",
+      "related": [
+        "backend",
+        "performance",
+        "devops"
+      ]
+    },
+    {
+      "kind": "frontend",
+      "related": [
+        "ui_design",
+        "backend"
+      ]
+    },
+    {
+      "kind": "ui_design",
+      "related": [
+        "frontend"
+      ]
+    },
+    {
+      "kind": "architecture",
+      "related": [
+        "backend",
+        "systems",
+        "planning"
+      ]
+    },
+    {
+      "kind": "planning",
+      "related": [
+        "research",
+        "architecture",
+        "docs"
+      ]
+    },
+    {
+      "kind": "testing",
+      "related": [
+        "acceptance",
+        "debugging",
+        "review"
+      ]
+    },
+    {
+      "kind": "acceptance",
+      "related": [
+        "testing",
+        "review"
+      ]
+    },
+    {
+      "kind": "review",
+      "related": [
+        "testing",
+        "debugging",
+        "architecture"
+      ]
+    },
+    {
+      "kind": "debugging",
+      "related": [
+        "testing",
+        "backend",
+        "systems",
+        "frontend"
+      ]
+    },
+    {
+      "kind": "docs",
+      "related": [
+        "chores",
+        "research",
+        "planning"
+      ]
+    },
+    {
+      "kind": "devops",
+      "related": [
+        "systems",
+        "backend"
+      ]
+    },
+    {
+      "kind": "research",
+      "related": [
+        "long_context",
+        "planning",
+        "docs"
+      ]
+    },
+    {
+      "kind": "data",
+      "related": [
+        "backend",
+        "research",
+        "bulk"
+      ]
+    },
+    {
+      "kind": "chores",
+      "related": [
+        "bulk",
+        "frontend",
+        "backend",
+        "docs"
+      ]
+    },
+    {
+      "kind": "bulk",
+      "related": [
+        "chores",
+        "data"
+      ]
+    },
+    {
+      "kind": "long_context",
+      "related": [
+        "research",
+        "docs"
+      ]
+    }
+  ],
+  "policy": {
+    "cost": "balanced",
+    "allowBorrowing": true,
+    "crossReview": "risky_or_large",
+    "leadDoesSmall": true,
+    "leadMaxMinutes": 10
+  }
+}

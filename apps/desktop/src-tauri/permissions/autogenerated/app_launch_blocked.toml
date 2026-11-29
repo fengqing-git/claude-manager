@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-launch-blocked"
+description = "Enables the app_launch_blocked command without any pre-configured scope."
+commands.allow = ["app_launch_blocked"]
+
+[[permission]]
+identifier = "deny-app-launch-blocked"
+description = "Denies the app_launch_blocked command without any pre-configured scope."
+commands.deny = ["app_launch_blocked"]

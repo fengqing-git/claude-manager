@@ -1,0 +1,76 @@
+.body {
+  display: grid;
+  gap: 20px;
+}
+
+.choose {
+  padding: 16px 0 8px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 12px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+.icon svg:global(.lucide) {
+  width: 22px;
+  height: 22px;
+}
+
+.titles {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.path {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.command {
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.warn {
+  color: var(--color-warn);
+}
+
+.hint {
+  animation: var(--motion-fade-in);
+}

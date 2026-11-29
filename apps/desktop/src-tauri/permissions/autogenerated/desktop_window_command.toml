@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-window-command"
+description = "Enables the desktop_window_command command without any pre-configured scope."
+commands.allow = ["desktop_window_command"]
+
+[[permission]]
+identifier = "deny-desktop-window-command"
+description = "Denies the desktop_window_command command without any pre-configured scope."
+commands.deny = ["desktop_window_command"]

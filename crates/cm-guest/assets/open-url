@@ -1,0 +1,50 @@
+#!/bin/sh
+# Hands a URL to the Mac through the session's terminal (OSC 7701), so the
+# login page opens in the app instead of a browser inside Linux. Claude Desktop's
+# session has no terminal: there its display program takes the URL instead.
+url=${1:-}
+[ -n "$url" ] || exit 0
+token=${CM_OSC_TOKEN:-}
+display=/usr/local/libexec/cm/cm-desktop-display
+
+# Only the socket of this user's own Claude Desktop session.
+desktop() {
+    socket=${CM_DESKTOP_SOCKET:-}
+    [ -n "$socket" ] && [ -S "$socket" ] && [ -O "$socket" ] && [ -x "$display" ] || return 0
+    exec "$display" open-url "$url"
+}
+
+fallback() {
+    desktop
+    printf 'Open this link in a browser: %s\n' "$url" >&2
+    exit 0
+}
+[ -n "$token" ] || fallback
+
+encoded=$(printf '%s' "$url" | base64 -w0 | tr '+/' '-_' | tr -d '=')
+sequence=$(printf '\033]7701;open-url;t=%s;u=%s\007' "$token" "$encoded")
+
+emit() {
+    printf '%s' "$sequence" 2>/dev/null >"$1"
+}
+
+if (: >/dev/tty) 2>/dev/null && emit /dev/tty; then
+    exit 0
+fi
+
+# No controlling terminal (e.g. a detached child): find the nearest ancestor
+# whose stdin, stdout or stderr is a pseudo-terminal.
+pid=$$
+while [ "$pid" -gt 1 ] 2>/dev/null; do
+    for fd in 0 1 2; do
+        target=$(readlink "/proc/$pid/fd/$fd" 2>/dev/null) || continue
+        case "$target" in
+            /dev/pts/*) emit "$target" && exit 0 ;;
+        esac
+    done
+    stat=$(cat "/proc/$pid/stat" 2>/dev/null) || break
+    # The command name may contain spaces or parentheses; fields resume after the last ") ".
+    set -- ${stat##*) }
+    pid=${2:-1}
+done
+fallback

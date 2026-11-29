@@ -1,0 +1,383 @@
+//! A phone takes up again a conversation that runs nowhere (`chat.resume`, remote.md 手機接續):
+//! the service starts it in a host of its own for the phone, as a phone's new conversation runs
+//! (`phone_hosts.rs`), on the same path [繼續] takes (`--resume`, what the daemon kept of it,
+//! `resume.rs`), and its first message goes in as a new conversation's does.
+//!
+//! - Under the account it belongs to (`owners.rs`), whichever account the phone named, as long
+//!   as that account sees it here too.
+//! - In the folder it ran in, which must still be one its account may start in (`chat.start`'s
+//!   check); a worktree that is gone gives way to its repository, as [繼續] goes back.
+//! - In the mode and with the model it last ran with; the phone's switches decide whether the
+//!   mode stands (the caller's `ModeFor`).
+//! - One `claude` for one conversation (`claims.rs`): under the lock `chat.start` holds, one the
+//!   service runs is not started again (the message goes to it), and one a tab on the app's own
+//!   engine holds is refused.
+
+use std::sync::Arc;
+
+use cm_proto::chat::{CannotResume, ChatCommandResult, ChatRef, PermissionModeId};
+use cm_proto::{ApiError, ChatRecord};
+
+use super::archive::RecordPlace;
+use super::owners::Sharing;
+use super::resume::Kept;
+use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
+use super::service::{ChatService, Found, Live};
+use super::start::FirstMessage;
+use super::viewers::Viewer;
+use crate::chat_host::Host;
+
+/// What a phone asks to go on with.
+pub(crate) struct PhoneTakeUp {
+    /// As the phone named it: the account may not be the one it belongs to.
+    pub(crate) chat: ChatRef,
+    pub(crate) key: String,
+    pub(crate) text: String,
+    pub(crate) images: Vec<String>,
+}
+
+/// The mode it goes on in, given the one it last ran in.
+pub(crate) type ModeFor = Box<dyn FnOnce(Option<PermissionModeId>) -> PermissionModeId + Send>;
+
+/// What came of it.
+pub(crate) enum TakenUp {
+    /// Started again, in `mode`; `last` is the mode it last ran in, when known; `sent` is what
+    /// it made of the message.
+    Started {
+        chat: ChatRef,
+        mode: PermissionModeId,
+        last: Option<PermissionModeId>,
+        sent: Result<ChatCommandResult, ApiError>,
+    },
+    /// The service runs it already: nothing was started, and the message is the caller's to
+    /// send as to any live conversation.
+    Running {
+        chat: ChatRef,
+        mode: Option<PermissionModeId>,
+    },
+}
+
+/// Why it cannot go on from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Block {
+    NoRecord,
+    FolderGone,
+}
+
+impl Block {
+    fn reason(self) -> CannotResume {
+        match self {
+            Self::NoRecord => CannotResume::NoRecord,
+            Self::FolderGone => CannotResume::FolderGone,
+        }
+    }
+
+    /// What a phone hears, without a path.
+    fn refusal(self) -> ApiError {
+        match self {
+            Self::NoRecord => super::service::unknown_chat(),
+            Self::FolderGone => ApiError::not_found("folder", "?"),
+        }
+    }
+}
+
+/// How it would go on.
+struct Plan {
+    owner: cm_model::InstanceId,
+    /// The folder to start in, as `chat.start` checks it.
+    cwd: String,
+    /// What the daemon kept of it, when it kept anything.
+    kept: Option<Kept>,
+    last: LaunchChoice,
+}
+
+fn model_id(instance: cm_proto::chat::InstanceId) -> cm_model::InstanceId {
+    cm_model::InstanceId::from(instance.as_uuid())
+}
+
+fn chat_id(instance: cm_model::InstanceId) -> cm_proto::chat::InstanceId {
+    cm_proto::chat::InstanceId::from(instance.as_uuid())
+}
+
+fn phone_record() -> ChatRecord {
+    super::phone_hosts::record()
+}
+
+impl ChatService {
+    /// Whether the service runs `chat` now, under whichever account: a `claude` that has not
+    /// ended.
+    pub(crate) fn runs(&self, chat: &ChatRef) -> bool {
+        match self.find(&self.resolve(&lowered(chat))) {
+            Found::Live(live) => live.runner.status().borrow().ended.is_none(),
+            Found::Ended { .. } | Found::Closed => false,
+        }
+    }
+
+    /// Why the conversation `chat`, which runs nowhere, cannot be taken up again now; none when
+    /// it can, or when it runs. Where it is in use the snapshot already says so.
+    pub(crate) async fn resume_block(&self, chat: &ChatRef) -> Option<CannotResume> {
+        let (engine, _) = self.surroundings.switch.choice();
+        if engine.engine != cm_model::ChatEngine::Daemon {
+            return Some(match engine.reason {
+                cm_model::ChatEngineReason::Server => CannotResume::EnginePaused,
+                cm_model::ChatEngineReason::Preference | cm_model::ChatEngineReason::Build => {
+                    CannotResume::EngineOff
+                }
+            });
+        }
+        let chat = lowered(chat);
+        let ended = match self.find(&self.resolve(&chat)) {
+            Found::Live(live) if live.runner.status().borrow().ended.is_none() => return None,
+            Found::Live(live) => Some(live),
+            Found::Ended { .. } | Found::Closed => None,
+        };
+        self.plan(&chat, ended.as_ref())
+            .await
+            .err()
+            .map(Block::reason)
+    }
+
+    /// `chat.resume` for `viewer`, a phone.
+    pub(crate) async fn take_up_for_phone(
+        self: &Arc<Self>,
+        viewer: &Viewer,
+        request: PhoneTakeUp,
+        mode_for: ModeFor,
+    ) -> Result<TakenUp, ApiError> {
+        let (engine, _) = self.surroundings.switch.choice();
+        if engine.engine != cm_model::ChatEngine::Daemon {
+            return Err(super::engine_refusal(engine.reason));
+        }
+        let asked = lowered(&request.chat);
+        let session = asked.session.clone();
+        let starts = self.starts.lock().await;
+        let ended = match self.find(&self.resolve(&asked)) {
+            Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
+                let status = live.runner.status().borrow().clone();
+                return Ok(TakenUp::Running {
+                    chat: status.chat,
+                    mode: status.running.mode,
+                });
+            }
+            Found::Live(live) => Some(live),
+            Found::Ended { .. } | Found::Closed => None,
+        };
+        if self.surroundings.hosts.app_runs_claude(&session)
+            || self.held_elsewhere(&session).await.is_some()
+        {
+            return Err(super::service::in_use());
+        }
+        let plan = self
+            .plan(&asked, ended.as_ref())
+            .await
+            .map_err(Block::refusal)?;
+        let mode = mode_for(plan.last.mode);
+        let images = self.images.take(asked.instance, &request.images)?;
+        let kept = match ended {
+            // It stays readable no longer: what it kept is taken up once it is let go.
+            Some(live) => {
+                live.runner.close().await;
+                Kept::of(Arc::clone(&live.host)).await
+            }
+            None => plan.kept,
+        };
+        let host = match self.phone_host(plan.owner, &plan.cwd).await {
+            Ok(host) => host,
+            Err(error) => {
+                self.images.put_back(asked.instance, &request.images);
+                return Err(error);
+            }
+        };
+        let mut config = match &kept {
+            Some(kept) => kept.config(&host).await,
+            None => None,
+        }
+        .unwrap_or_else(|| {
+            RunnerConfig::new(
+                LaunchStart::Resume {
+                    session: session.clone(),
+                },
+                LaunchChoice::default(),
+            )
+        });
+        config.launch.mode = Some(mode);
+        config.launch.model.clone_from(&plan.last.model);
+        config.launch.effort = plan.last.effort.clone().or(config.launch.effort);
+        config.recovery = self.recovery();
+        let runner = match self.starter().start(Arc::clone(&host), config) {
+            Ok(runner) => runner,
+            Err(error) => {
+                self.images.put_back(asked.instance, &request.images);
+                self.surroundings.hosts.remove(&host).await;
+                return Err(error);
+            }
+        };
+        if let Some(kept) = kept {
+            self.retire(kept).await;
+        }
+        let live = Arc::new(Live::new(runner, host, false));
+        self.add(Arc::clone(&live));
+        super::monitor::spawn(self, &live);
+        let chat = live.chat();
+        tracing::info!(host = %live.host.id, instance = %plan.owner, ?mode, "took a conversation up again for a phone");
+        drop(starts);
+        let message = FirstMessage {
+            key: request.key,
+            text: request.text,
+            images: request.images,
+        };
+        let sent = self
+            .first_message(viewer, &live, chat.clone(), message, images)
+            .await;
+        Ok(TakenUp::Started {
+            chat,
+            mode,
+            last: plan.last.mode,
+            sent,
+        })
+    }
+
+    /// How `chat` would go on: under which account, in which folder, from what was kept.
+    /// `ended` is the service's own conversation that ended, still readable.
+    async fn plan(&self, chat: &ChatRef, ended: Option<&Arc<Live>>) -> Result<Plan, Block> {
+        if let Some(live) = ended {
+            let status = live.runner.status().borrow().clone();
+            let kept = Kept::of(Arc::clone(&live.host)).await;
+            let saved = kept.as_ref().map(|kept| kept.saved().last_known());
+            let last = LaunchChoice {
+                mode: status.running.mode.or_else(|| saved.as_ref()?.mode),
+                model: status
+                    .running
+                    .model
+                    .clone()
+                    .or_else(|| saved.as_ref()?.model.clone()),
+                effort: status
+                    .running
+                    .effort
+                    .clone()
+                    .or_else(|| saved.as_ref()?.effort.clone()),
+                worktree: None,
+            };
+            let owner = live.host.instance;
+            let cwd = self.start_in(owner, &live.host.cwd, None).await?;
+            return Ok(Plan {
+                owner,
+                cwd,
+                kept: None,
+                last,
+            });
+        }
+        let archive = &self.surroundings.archive;
+        let sharing = archive
+            .sharing(&chat.session)
+            .await
+            .map_err(|_| Block::NoRecord)?;
+        let anywhere = self.kept_anywhere(&chat.session).await;
+        let owner = self.owner(chat, &sharing, anywhere.as_ref()).await?;
+        let kept = anywhere.filter(|kept| kept.host().instance == owner);
+        let (cwd, place) = match &kept {
+            Some(kept) => (kept.host().cwd.clone(), None),
+            None => {
+                let place = archive
+                    .record_place(owner, &chat.session)
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or(Block::NoRecord)?;
+                (place.cwd.clone(), Some(place))
+            }
+        };
+        let cwd = self.start_in(owner, &cwd, place.as_ref()).await?;
+        let last = kept
+            .as_ref()
+            .map(|kept| kept.saved().last_known())
+            .unwrap_or_default();
+        Ok(Plan {
+            owner,
+            cwd,
+            kept,
+            last,
+        })
+    }
+
+    /// The account `chat` belongs to, as the list says, when the account it was asked under
+    /// sees it too: in a record here, or in what a host of that account kept.
+    async fn owner(
+        &self,
+        chat: &ChatRef,
+        sharing: &Sharing,
+        kept: Option<&Kept>,
+    ) -> Result<cm_model::InstanceId, Block> {
+        let kept_by = kept.map(|kept| chat_id(kept.host().instance));
+        if !sharing.accounts.contains(&chat.instance) && kept_by != Some(chat.instance) {
+            return Err(Block::NoRecord);
+        }
+        if sharing.accounts.is_empty() {
+            return Ok(model_id(chat.instance));
+        }
+        let known = self.known(&chat.session).await;
+        sharing.owner(known).map(model_id).ok_or(Block::NoRecord)
+    }
+
+    /// The folder to start in for `owner`, checked as `chat.start` checks one; a worktree that
+    /// is gone gives way to its repository.
+    async fn start_in(
+        &self,
+        owner: cm_model::InstanceId,
+        cwd: &str,
+        place: Option<&RecordPlace>,
+    ) -> Result<String, Block> {
+        let archive = &self.surroundings.archive;
+        if let Ok(folder) = archive.start_folder(owner, cwd).await {
+            return Ok(folder);
+        }
+        match place {
+            Some(place) if place.worktree.is_some() && place.project != cwd => archive
+                .start_folder(owner, &place.project)
+                .await
+                .map_err(|_| Block::FolderGone),
+            _ => Err(Block::FolderGone),
+        }
+    }
+
+    /// A new host for the phone, as its own new conversation gets.
+    async fn phone_host(
+        &self,
+        owner: cm_model::InstanceId,
+        cwd: &str,
+    ) -> Result<Arc<Host>, ApiError> {
+        let made = self
+            .surroundings
+            .hosts
+            .create(
+                owner,
+                cwd.to_owned(),
+                phone_record(),
+                cm_proto::VERSION.to_owned(),
+            )
+            .await?;
+        self.surroundings
+            .hosts
+            .get(&made.id, |account| (self.surroundings.accounts)(account))
+            .await
+    }
+
+    /// The host it was kept in let it go: one the service made for a phone goes, another (a
+    /// tab's) keeps no queue.
+    async fn retire(&self, kept: Kept) {
+        if super::phone_hosts::is_own(kept.host()) {
+            let host = Arc::clone(kept.host());
+            tracing::info!(host = %host.id, "removed the host a phone's conversation went on from");
+            self.surroundings.hosts.remove(&host).await;
+        } else {
+            kept.forget_queue().await;
+        }
+    }
+}
+
+fn lowered(chat: &ChatRef) -> ChatRef {
+    ChatRef {
+        instance: chat.instance,
+        session: chat.session.to_ascii_lowercase(),
+    }
+}

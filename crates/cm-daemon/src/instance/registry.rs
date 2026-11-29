@@ -1,0 +1,486 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use cm_model::{Instance, InstanceId, Preferences, SessionId};
+use cm_proto::{ApiError, ClientKind, InstanceStatus, NoticeCode, SessionInfo, SessionKind};
+use jiff::Timestamp;
+use tokio::sync::{RwLock, RwLockWriteGuard, mpsc, oneshot, watch};
+use tokio_util::sync::{CancellationToken, DropGuard};
+
+use super::activity::ActivityGuard;
+use super::actor::{Actor, ActorParts};
+use super::command::{Command, Reply};
+use super::running_stop::RunningStop;
+use crate::events::EventBus;
+use crate::runtime::{Account, NoRuntime, ReportFn, Runtime, SessionIo, SessionRequest};
+
+/// What every account actor shares.
+pub(crate) struct ActorContext {
+    pub(crate) events: EventBus,
+    /// Whether an account may start: the Claude Manager sign-in.
+    pub(crate) auth: Arc<crate::auth::Auth>,
+    pub(crate) runtime: Result<Arc<Runtime>, NoRuntime>,
+    pub(crate) preferences: watch::Receiver<Preferences>,
+    /// What one minute of the idle-stop preference lasts.
+    pub(crate) idle_unit: Duration,
+    /// How long a graceful stop may take before it is forced.
+    pub(crate) stop_timeout: Duration,
+    /// Starting or deleting an account reads this; a restore holds it for writing while it
+    /// rewrites accounts, and those requests are refused meanwhile.
+    pub(crate) lifecycle: RwLock<()>,
+    /// Told each account whose Linux stopped without being asked to (idle, shut down from
+    /// inside, or failed), so its browser closes as it does for an asked-for stop.
+    pub(crate) stopped_on_its_own: mpsc::UnboundedSender<InstanceId>,
+}
+
+impl ActorContext {
+    /// Why an account cannot start: there is no runtime.
+    pub(crate) fn unavailable(&self) -> ApiError {
+        self.runtime
+            .as_ref()
+            .err()
+            .unwrap_or(&NoRuntime::Failed)
+            .error()
+    }
+}
+
+/// A request to open a session in a running account.
+pub(crate) struct SessionOpen {
+    pub(crate) id: SessionId,
+    pub(crate) request: SessionRequest,
+    pub(crate) kind: SessionKind,
+    pub(crate) client: ClientKind,
+    pub(crate) origin: String,
+}
+
+/// A session that just opened. Dropping it ends the program and releases the activity.
+pub(crate) struct OpenedSession {
+    pub(crate) info: SessionInfo,
+    pub(crate) io: SessionIo,
+    /// Fires when the account stops, saying why.
+    pub(crate) ending: oneshot::Receiver<NoticeCode>,
+    pub(crate) activity: ActivityGuard,
+    pub(crate) terminate_on_drop: DropGuard,
+}
+
+/// Talks to one account's actor.
+#[derive(Clone)]
+pub(crate) struct InstanceHandle {
+    commands: mpsc::UnboundedSender<Command>,
+    status: watch::Receiver<InstanceStatus>,
+    account: Option<Account>,
+    running_stop: RunningStop,
+}
+
+impl InstanceHandle {
+    #[cfg(test)]
+    pub(crate) fn unstarted_browser_fixture() -> Self {
+        let (commands, _) = mpsc::unbounded_channel();
+        let (_, status) = watch::channel(InstanceStatus::stopped(Timestamp::UNIX_EPOCH));
+        Self {
+            commands,
+            status,
+            account: None,
+            running_stop: RunningStop::default(),
+        }
+    }
+
+    pub(crate) fn status(&self) -> InstanceStatus {
+        self.status.borrow().clone()
+    }
+
+    /// How the account runs, for changes that apply while it runs.
+    pub(crate) fn account(&self) -> Option<&Account> {
+        self.account.as_ref()
+    }
+
+    /// Reads the status in place, without copying it.
+    pub(crate) fn with_status<T>(&self, read: impl FnOnce(&InstanceStatus) -> T) -> T {
+        read(&self.status.borrow())
+    }
+
+    pub(crate) fn watch_status(&self) -> watch::Receiver<InstanceStatus> {
+        self.status.clone()
+    }
+
+    /// With `wait`, answers once the account is running or has failed to start.
+    pub(crate) async fn start(&self, wait: bool) -> Result<InstanceStatus, ApiError> {
+        self.ask(|reply| Command::Start { wait, reply }).await
+    }
+
+    pub(crate) async fn stop(&self, force: bool) -> Result<InstanceStatus, ApiError> {
+        self.stop_because(force, NoticeCode::InstanceStopping).await
+    }
+
+    /// Cuts short the graceful part of a stop the account's actor is busy with, which would
+    /// otherwise run its course before a forced stop is even looked at.
+    pub(crate) fn force_running_stop(&self) {
+        self.running_stop.force();
+    }
+
+    /// Stops the account, telling its sessions `reason`.
+    pub(crate) async fn stop_because(
+        &self,
+        force: bool,
+        reason: NoticeCode,
+    ) -> Result<InstanceStatus, ApiError> {
+        if force {
+            self.force_running_stop();
+        }
+        let (reply, answer) = oneshot::channel();
+        self.send(Command::Stop {
+            force,
+            reason,
+            reply,
+        })?;
+        answer.await.or(Err(gone()))
+    }
+
+    /// Stops the account only while `sessions` sessions are open in it: the check and the stop
+    /// are one step of the account's actor. `Ok(Err(open))` when it holds another number and
+    /// nothing stopped; otherwise the stop goes on and the receiver hears once it is done.
+    pub(crate) async fn stop_if_sessions(
+        &self,
+        sessions: u32,
+        reason: NoticeCode,
+    ) -> Result<Result<oneshot::Receiver<InstanceStatus>, u32>, ApiError> {
+        let (checked, check) = oneshot::channel();
+        let (reply, done) = oneshot::channel();
+        self.send(Command::StopIfUnchanged {
+            sessions,
+            reason,
+            checked,
+            reply,
+        })?;
+        match check.await {
+            Ok(Ok(())) => Ok(Ok(done)),
+            Ok(Err(open)) => Ok(Err(open)),
+            Err(_) => Err(gone()),
+        }
+    }
+
+    /// Stops the account and marks it as being deleted.
+    pub(crate) async fn begin_delete(&self) -> Result<(), ApiError> {
+        self.ask(|reply| Command::BeginDelete { reply }).await
+    }
+
+    /// Ends the actor if the account was deleted, or makes it usable again if not.
+    pub(crate) fn finish_delete(&self, deleted: bool) {
+        let _ = self.send(Command::FinishDelete { deleted });
+    }
+
+    pub(crate) async fn open_session(&self, open: SessionOpen) -> Result<OpenedSession, ApiError> {
+        self.ask(|reply| Command::OpenSession {
+            open: Box::new(open),
+            reply,
+        })
+        .await
+    }
+
+    /// Keeps the account from stopping when idle until the guard drops.
+    pub(crate) async fn hold(&self) -> Result<ActivityGuard, ApiError> {
+        let (reply, answer) = oneshot::channel();
+        self.send(Command::Hold { reply })?;
+        answer.await.or(Err(gone()))
+    }
+
+    pub(crate) async fn sessions(&self) -> Result<Vec<SessionInfo>, ApiError> {
+        let (reply, answer) = oneshot::channel();
+        self.send(Command::Sessions { reply })?;
+        answer.await.or(Err(gone()))
+    }
+
+    /// Shows clients whether the account's seat is reported to its provider.
+    pub(crate) fn set_monitored(&self, monitored: bool) {
+        let _ = self.send(Command::SetMonitored(monitored));
+    }
+
+    /// Shows clients that the seat's mailbox is due for renewal, or no longer.
+    pub(crate) fn set_renewal(&self, renewal: Option<cm_proto::MailboxRenewal>) {
+        let _ = self.send(Command::SetRenewal(renewal.map(Box::new)));
+    }
+
+    /// Shows clients whether the account may not be copied and whether it is a blocked copy
+    /// (`crate::seat_copies`).
+    pub(crate) fn set_copy(&self, is_restricted: bool, is_blocked: bool) {
+        let _ = self.send(Command::SetCopy {
+            is_restricted,
+            is_blocked,
+        });
+    }
+
+    /// Shows clients the receiver plugins in the account's Linux; only while it runs.
+    pub(crate) fn set_receiver_plugins(&self, plugins: Vec<cm_proto::ReceiverPluginStatus>) {
+        let _ = self.send(Command::SetReceiverPlugins(plugins));
+    }
+
+    pub(crate) fn config_changed(&self, instance: Instance, needs_restart: bool) {
+        let _ = self.send(Command::ConfigChanged {
+            instance: Box::new(instance),
+            needs_restart,
+        });
+    }
+
+    async fn shutdown(&self, force: CancellationToken) {
+        let (reply, answer) = oneshot::channel();
+        if self.send(Command::Shutdown { force, reply }).is_ok() {
+            let _ = answer.await;
+        }
+    }
+
+    async fn ask<T>(&self, command: impl FnOnce(Reply<T>) -> Command) -> Result<T, ApiError> {
+        let (reply, answer) = oneshot::channel();
+        self.send(command(reply))?;
+        answer.await.unwrap_or(Err(gone()))
+    }
+
+    fn send(&self, command: Command) -> Result<(), ApiError> {
+        if self.commands.send(command).is_err() {
+            return Err(gone());
+        }
+        Ok(())
+    }
+}
+
+fn gone() -> ApiError {
+    ApiError::new(
+        cm_proto::ErrorCode::NotFound,
+        "the account no longer exists",
+    )
+}
+
+/// The actors of all accounts.
+pub(crate) struct InstanceRegistry {
+    context: Arc<ActorContext>,
+    handles: Mutex<BTreeMap<InstanceId, InstanceHandle>>,
+}
+
+impl InstanceRegistry {
+    pub(crate) fn new(context: ActorContext) -> Self {
+        Self {
+            context: Arc::new(context),
+            handles: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Starts the actor for an account, initially stopped.
+    pub(crate) fn spawn(&self, instance: Instance) -> InstanceHandle {
+        let id = instance.id;
+        let (commands, receiver) = mpsc::unbounded_channel();
+        let (status, status_receiver) = watch::channel(InstanceStatus::stopped(Timestamp::now()));
+        let myself = commands.downgrade();
+        let report: ReportFn = {
+            let actor = myself.clone();
+            Box::new(move |update| {
+                if let Some(actor) = actor.upgrade() {
+                    let _ = actor.send(Command::Runtime(update));
+                }
+            })
+        };
+        let account = self
+            .context
+            .runtime
+            .as_ref()
+            .ok()
+            .map(|runtime| runtime.account(&instance, report));
+        let running_stop = RunningStop::default();
+        let actor = Actor::new(ActorParts {
+            instance,
+            context: Arc::clone(&self.context),
+            account: account.clone(),
+            status,
+            commands: receiver,
+            myself,
+            running_stop: running_stop.clone(),
+        });
+        tokio::spawn(actor.run());
+        let handle = InstanceHandle {
+            commands,
+            status: status_receiver,
+            account,
+            running_stop,
+        };
+        self.handles().insert(id, handle.clone());
+        handle
+    }
+
+    /// What one minute of the idle-stop preference lasts.
+    pub(crate) fn idle_unit(&self) -> Duration {
+        self.context.idle_unit
+    }
+
+    pub(crate) fn get(&self, id: InstanceId) -> Option<InstanceHandle> {
+        self.handles().get(&id).cloned()
+    }
+
+    pub(crate) fn remove(&self, id: InstanceId) {
+        self.handles().remove(&id);
+    }
+
+    pub(crate) fn all(&self) -> Vec<InstanceHandle> {
+        self.handles().values().cloned().collect()
+    }
+
+    pub(crate) fn all_with_ids(&self) -> Vec<(InstanceId, InstanceHandle)> {
+        self.handles()
+            .iter()
+            .map(|(id, handle)| (*id, handle.clone()))
+            .collect()
+    }
+
+    /// Keeps every account from starting or being deleted until the guard is dropped. Waits
+    /// for a start or delete that is under way to get past its first step.
+    pub(crate) async fn pause_lifecycle(&self) -> RwLockWriteGuard<'_, ()> {
+        self.context.lifecycle.write().await
+    }
+
+    pub(crate) fn status(&self, id: InstanceId) -> InstanceStatus {
+        self.get(id).map_or_else(
+            || InstanceStatus::stopped(Timestamp::now()),
+            |handle| handle.status(),
+        )
+    }
+
+    /// Stops every account in parallel: gracefully at first, forcibly after `grace` and the
+    /// time Claude Desktop gets to end where it is open.
+    pub(crate) async fn shutdown_all(&self, grace: Duration) {
+        let force = CancellationToken::new();
+        let handles = self.all();
+        let grace = grace
+            + handles
+                .iter()
+                .filter_map(InstanceHandle::account)
+                .map(Account::extra_stop_time)
+                .max()
+                .unwrap_or_default();
+        let stops =
+            futures::future::join_all(handles.iter().map(|handle| handle.shutdown(force.clone())));
+        let timer = {
+            let force = force.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(grace).await;
+                tracing::warn!("accounts did not stop in time; forcing them");
+                force.cancel();
+            })
+        };
+        stops.await;
+        timer.abort();
+        self.handles().clear();
+    }
+
+    fn handles(&self) -> std::sync::MutexGuard<'_, BTreeMap<InstanceId, InstanceHandle>> {
+        // The map is consistent even if a holder panicked.
+        self.handles.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+#[cfg(all(feature = "fake", unix))]
+#[path = "stop_tests.rs"]
+mod stop_tests;
+
+#[cfg(test)]
+#[cfg(all(feature = "fake", unix))]
+mod tests {
+    use cm_model::{Color, Environment, InstanceName, Locale, ProxyId, Resources, Slot, Timezone};
+    use cm_proto::{ErrorCode, InstanceState};
+
+    use super::*;
+    use crate::children::ChildRegistry;
+    use crate::options::Timing;
+
+    pub(super) fn instance() -> Instance {
+        Instance {
+            id: InstanceId::generate(),
+            slot: Slot::FIRST,
+            name: InstanceName::parse("Work").unwrap(),
+            color: Color::Blue,
+            proxy_id: Some(ProxyId::generate()),
+            environment: Environment {
+                timezone: Timezone::utc(),
+                locale: Locale::parse("en_US.UTF-8").unwrap(),
+            },
+            resources: Resources::DEFAULT,
+            proxy_location_override: None,
+            hardware: cm_model::HardwareProfile::default(),
+            share_sessions: true,
+            sync_host_sessions: false,
+            lan_access: false,
+            claude_options: Vec::new(),
+            task_limit: None,
+            build_place: Default::default(),
+            claude_version: None,
+            avatar: None,
+            sort_order: 0,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    #[tokio::test]
+    async fn accounts_neither_start_nor_get_deleted_while_paused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let timing = Timing::default();
+        let children = ChildRegistry::new(dir.path().to_owned());
+        let (_preferences, receiver) = watch::channel(Preferences::default());
+        let registry = InstanceRegistry::new(ActorContext {
+            events: EventBus::new(),
+            auth: crate::auth::Auth::unchecked(),
+            runtime: Ok(Arc::new(Runtime::simulated(timing.fake_step, children))),
+            preferences: receiver,
+            idle_unit: timing.idle_unit,
+            stop_timeout: timing.stop_timeout,
+            lifecycle: RwLock::default(),
+            stopped_on_its_own: mpsc::unbounded_channel().0,
+        });
+        let handle = registry.spawn(instance());
+
+        let paused = registry.pause_lifecycle().await;
+        let refused = handle.start(false).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Busy);
+        let refused = handle.begin_delete().await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Busy);
+        assert_eq!(handle.status().state, InstanceState::Stopped);
+
+        drop(paused);
+        let status = handle.start(false).await.unwrap();
+        assert!(matches!(status.state, InstanceState::Starting { .. }));
+        registry.shutdown_all(timing.stop_timeout).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_simulated_account_that_idles_out_is_reported_as_stopped_on_its_own() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let timing = Timing::default();
+        let children = ChildRegistry::new(dir.path().to_owned());
+        let (_preferences, receiver) = watch::channel(Preferences {
+            idle_stop_minutes: 1,
+            ..Preferences::default()
+        });
+        let (stopped_on_its_own, mut stopped) = mpsc::unbounded_channel();
+        let registry = InstanceRegistry::new(ActorContext {
+            events: EventBus::new(),
+            auth: crate::auth::Auth::unchecked(),
+            runtime: Ok(Arc::new(Runtime::simulated(timing.fake_step, children))),
+            preferences: receiver,
+            idle_unit: timing.idle_unit,
+            stop_timeout: timing.stop_timeout,
+            lifecycle: RwLock::default(),
+            stopped_on_its_own,
+        });
+        let instance = instance();
+        let id = instance.id;
+        let handle = registry.spawn(instance);
+
+        handle.start(true).await.unwrap();
+        let reported = tokio::time::timeout(Duration::from_secs(3600), stopped.recv())
+            .await
+            .ok()
+            .flatten();
+        assert_eq!(reported, Some(id));
+        assert_eq!(handle.status().state, InstanceState::Stopped);
+        registry.shutdown_all(timing.stop_timeout).await;
+        assert!(stopped.try_recv().is_err());
+    }
+}

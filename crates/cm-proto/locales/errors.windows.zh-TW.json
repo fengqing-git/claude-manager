@@ -1,0 +1,62 @@
+{
+  "virtualization_unavailable": {
+    "title": "這台電腦無法執行沙箱",
+    "hint": "Claude Manager 需要「Windows Hypervisor 平台」。請在 Windows 功能中開啟它並重新開機，同時在 BIOS 或 UEFI 設定中啟用虛擬化技術（Intel VT-x 或 AMD-V/SVM）。如果兩者都已開啟，請重新安裝 Claude Manager。"
+  },
+  "not_enough_disk": {
+    "title": "磁碟可用空間不足",
+    "hint": "請清出這台電腦的磁碟空間，再試一次。"
+  },
+  "folder_forbidden": {
+    "title": "「{path}」不能共用",
+    "hint": "只能共用這台電腦磁碟上的資料夾，不能共用網路位置，也不能共用 Claude Manager 自己的資料夾（資料與記錄檔，或 claude 指令所在的資料夾）及其中的任何內容。包含它們的資料夾（例如使用者資料夾或 C:\\）可以共用，只是沙箱看不到其中 Claude Manager 的資料夾。"
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager 無法開啟「{path}」",
+    "hint": "請確認它還在，而且你的 Windows 使用者帳戶可以開啟它。如果「Windows 安全性」的勒索軟體防護封鎖了 Claude Manager，請在那裡允許它，再試一次。"
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} 不在你的 PATH 中",
+    "hint": "Claude Manager 無法自動把它加入使用者 PATH。請自行把它加入 Path 環境變數，claude 指令才能在每個終端機中使用。"
+  },
+  "shell_config_not_writable": {
+    "title": "無法更新 {file} 裡的 PATH",
+    "hint": "這個登錄值可能無法讀取或修改、不是文字值、加入後會太長，或資料夾路徑含有 PATH 無法使用的字元。請修正後再試一次，或自行把 {dir} 加入 PATH。"
+  },
+  "keychain_denied": {
+    "title": "Windows 認證管理員拒絕存取",
+    "hint": "請再試一次。如果一直發生，請查看記錄檔。"
+  },
+  "keychain_failed": {
+    "title": "無法讀取或儲存代理伺服器密碼",
+    "hint": "Windows 認證管理員無法完成這項要求。請再試一次；如果一直發生，請查看記錄檔。"
+  },
+  "folder_unresponsive": {
+    "title": "存放「{path}」的磁碟沒有回應",
+    "hint": "請確認磁碟仍然連接著，而且 OneDrive 等同步應用程式沒有卡住，再試一次。"
+  },
+  "ssh_config_not_writable": {
+    "title": "無法更新 {file} 裡的 SSH 設定",
+    "hint": "這個檔案可能指向使用者資料夾以外、屬於其他使用者、其他使用者可以修改、不是一般檔案、超過 1 MiB、有其他硬連結，或無法寫入。請修正這個檔案，再重新開啟 SSH 連線。"
+  },
+  "ssh_alias_conflict": {
+    "title": "你的 SSH 設定裡已經有名為 {alias} 的主機",
+    "hint": "Claude Manager 不會取代你自己設定的主機。請在使用者資料夾的 .ssh\\config 檔案中把「Host {alias}」改名或移除，再重新開啟 SSH 連線。"
+  },
+  "ssh_client_missing": {
+    "title": "這台電腦沒有安裝 OpenSSH 用戶端",
+    "hint": "請到「設定」>「系統」>「選用功能」新增「OpenSSH 用戶端」，再重新開啟 SSH 連線。"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "這把私鑰需要密語",
+    "hint": "請輸入保護這把金鑰的密語。Claude Manager 會把它和金鑰一起存在 Windows 認證管理員。"
+  },
+  "presence_failed": {
+    "title": "無法確認是你本人",
+    "hint": "沒有做任何更改。請用 Windows Hello（臉部、指紋或 PIN）再試一次。"
+  },
+  "desktop_keyring_failed": {
+    "title": "無法讀取或儲存保護 Claude Desktop 登入資料的密碼",
+    "hint": "Windows 認證管理員無法完成這項要求。請再試一次；如果一直發生，請查看記錄檔。"
+  }
+}

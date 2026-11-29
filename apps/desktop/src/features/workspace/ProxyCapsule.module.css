@@ -1,0 +1,211 @@
+/* A glass capsule as tall as the actions beside it. */
+.capsule {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 14px 0 13px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-capsule);
+  outline: none;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.capsule[data-hovered] {
+  background: var(--color-fill-hover);
+}
+
+.capsule[data-pressed] {
+  background: var(--color-fill-pressed);
+}
+
+.capsule[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.name {
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.capsule[data-missing] .name {
+  color: var(--color-warn);
+}
+
+.latency {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.problem {
+  font-weight: var(--weight-medium);
+  color: var(--color-danger);
+}
+
+/* With less room the latency goes; the dot and name stay. */
+@container workspace-toolbar (width < 560px) {
+  .latency {
+    display: none;
+  }
+}
+
+/* Details */
+
+.popover {
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+}
+
+.details {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.heading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-subheading);
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.facts dt {
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+  color: var(--color-text);
+}
+
+.facts dd:global(.mono) {
+  font-size: 12px;
+}
+
+.error {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Region and time zone, folded away under the essentials. */
+.region {
+  margin: 0 -2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.regionBody {
+  display: grid;
+  gap: 12px;
+  padding: 0 2px 2px;
+}
+
+.note {
+  margin: -4px 0 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.environment {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.environment h4,
+.editor h4 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.editor {
+  display: grid;
+  gap: 12px;
+}
+
+.fieldPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.correction {
+  min-width: 0;
+}

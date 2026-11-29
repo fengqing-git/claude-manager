@@ -1,0 +1,24 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::ZhTw, path)"
+---
+加入代理伺服器：SOCKS5 填主機:連接埠，或用 --link 提供分享連結或 Xray outbound JSON
+
+用法：cm proxy add [OPTIONS] <NAME> [ADDRESS]
+
+引數：
+  <NAME>
+          代理伺服器的名稱
+
+  [ADDRESS]
+          SOCKS5 伺服器的主機:連接埠，例如 proxy.example.com:1080 或 [2001:db8::1]:1080
+
+選項：
+      --user <USER>
+          SOCKS5 使用者名稱；密碼會以不顯示的方式詢問
+
+      --link <LINK>
+          分享連結（例如 vless://… 或 ss://…）或 Xray outbound JSON。填 - 會從標準輸入讀取，或以不顯示的方式詢問，連結就不會留在 shell 歷史紀錄裡
+
+  -h, --help
+          顯示說明

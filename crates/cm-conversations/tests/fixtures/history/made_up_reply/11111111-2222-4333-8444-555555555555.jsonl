@@ -1,0 +1,7 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "fix it"}}
+{"type": "assistant", "uuid": "b", "parentUuid": "a", "message": {"id": "msg-b", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "make"}}]}}
+{"type": "user", "uuid": "c", "parentUuid": "b", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "built"}]}}
+{"type": "assistant", "uuid": "d", "parentUuid": "c", "message": {"id": "msg-d", "role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": "No response requested."}]}, "isApiErrorMessage": false}
+{"type": "user", "uuid": "e", "parentUuid": "d", "message": {"role": "user", "content": "carry on"}}
+{"type": "assistant", "uuid": "f", "parentUuid": "e", "message": {"id": "msg-f", "role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": "API Error: overloaded"}]}, "isApiErrorMessage": true}
+{"type": "assistant", "uuid": "g", "parentUuid": "f", "message": {"id": "msg-g", "role": "assistant", "model": "claude-opus-5-5", "content": [{"type": "text", "text": "Done."}]}}

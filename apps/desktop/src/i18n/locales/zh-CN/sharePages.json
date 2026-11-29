@@ -1,0 +1,77 @@
+{
+  "sharePages": {
+    "lead": "账号里的 Claude 能用内置工具把网页发布成分享链接，任何拿到链接的人都能打开。",
+    "loading": "正在读取分享链接…",
+    "loadFailed": "无法读取分享链接",
+    "refreshFailed": "无法更新列表",
+    "usage": {
+      "label": "已用空间",
+      "used": "已使用 {used}，共 {quota}",
+      "pages": "{count, plural, other {# 个页面}}",
+      "pagesOfMax": "{count, plural, other {# 个页面}}，上限 {max} 个",
+      "near": "空间快用完了。删除用不到的页面，Claude 才能继续发布。",
+      "full": "空间已满，Claude 暂时无法发布新页面。删除用不到的页面就能腾出空间。",
+      "pagesFull": "页面数量已达上限，删除用不到的页面后才能再发布。"
+    },
+    "list": {
+      "title": "已发布的页面"
+    },
+    "status": {
+      "disabled": "已停用",
+      "expired": "已过期",
+      "locked": "管理员已停用"
+    },
+    "page": {
+      "byAccount": "{account} 发布",
+      "updated": "{time}更新",
+      "files": "{count, plural, other {# 个文件}}",
+      "never": "永久有效",
+      "expiresOn": "{date}到期",
+      "expiresAt": "{time} 到期",
+      "expiredOn": "{date}已过期",
+      "switch": "开放“{title}”的链接",
+      "openLink": "在浏览器中打开“{title}”",
+      "copy": "复制“{title}”的链接",
+      "more": "“{title}”的操作",
+      "lockedNote": "管理员停用了这个页面，只有管理员能重新开放。"
+    },
+    "menu": {
+      "open": "在浏览器中打开",
+      "copy": "复制链接",
+      "expiry": "到期时间",
+      "delete": "删除…"
+    },
+    "copied": "已复制“{title}”的链接",
+    "expiry": {
+      "never": "永久有效",
+      "day": "1 天后",
+      "week": "7 天后",
+      "month": "30 天后",
+      "changed": "“{title}”的到期时间：{date}",
+      "changedNever": "“{title}”改为永久有效"
+    },
+    "delete": {
+      "title": "要删除“{title}”吗？",
+      "body": "链接 {link} 会立即失效，打开的人只会看到找不到页面。此操作无法撤销。",
+      "confirm": "删除",
+      "done": "已删除“{title}”"
+    },
+    "empty": {
+      "title": "还没有分享链接",
+      "description": "请账号里的 Claude 把内容做成网页，例如对它说：",
+      "prompt": "把这份报告做成网页并给我分享链接",
+      "copy": "复制这句话",
+      "footnote": "你的页面共可使用 {quota}。"
+    },
+    "signedOut": {
+      "title": "登录后才能管理分享链接",
+      "description": "分享链接属于你的 Claude Manager 会员账号，登录后就能在这里查看和管理。"
+    },
+    "errors": {
+      "lockedTitle": "管理员停用了这个页面",
+      "lockedHint": "只有管理员能重新开放。如有疑问，请联系 Claude Manager 客服。",
+      "goneTitle": "“{title}”已经不存在",
+      "goneHint": "它可能已在别处删除，列表已经更新。"
+    }
+  }
+}

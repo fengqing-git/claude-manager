@@ -1,0 +1,259 @@
+//! Conversation sync (`docs/conversation-sync.md`): the one-time switch-on for accounts that
+//! existed before it, where a conversation is open, which account started it, how each
+//! account's sync is doing, and each account's conversation list.
+
+mod delete;
+mod directory;
+mod index;
+mod labels;
+mod projects;
+mod removal;
+mod status;
+
+pub(crate) use delete::delete;
+pub(crate) use index::{Indexes, arrange_projects, follow, index, link};
+pub(crate) use labels::{labels, pin, rename};
+pub(crate) use projects::ProjectCounts;
+pub(crate) use status::status;
+
+use std::collections::HashMap;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use cm_conversations::Registered;
+use cm_model::InstanceId;
+use cm_proto::{
+    ApiError, ConversationOrigin, ConversationOriginsQuery, ConversationTarget, MAX_ORIGIN_QUERY,
+    OpenConversation,
+};
+use cm_store::{Store, StoreError};
+
+use crate::daemon::Daemon;
+
+/// How long one account may take to say what it has open.
+const ASK_LIMIT: Duration = Duration::from_secs(5);
+/// Registrations read from this computer's `~/.claude/sessions`; more cannot be told apart.
+const MAX_REGISTRATIONS: usize = 1000;
+const MAX_REGISTRATION_BYTES: u64 = 64 * 1024;
+/// The end of an origin log that is read; older lines beyond it are not.
+const MAX_ORIGIN_LOG_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Turns conversation sync on for every existing account, once: from this version on it is
+/// the default, and accounts made before were never asked.
+pub(crate) fn upgrade(store: &mut Store) -> Result<(), StoreError> {
+    let mut preferences = store.load_preferences()?;
+    if preferences.conversation_sync_upgraded {
+        return Ok(());
+    }
+    let instances = store.list_instances()?;
+    // A new install has nothing that changed to tell about.
+    if instances.is_empty() {
+        preferences.conversation_sync_introduced = true;
+    }
+    for mut instance in instances {
+        if !instance.sync_host_sessions {
+            instance.sync_host_sessions = true;
+            store.update_instance(&instance)?;
+        }
+    }
+    preferences.conversation_sync_upgraded = true;
+    store.save_preferences(&preferences)
+}
+
+/// `conversations.inUse`.
+pub(crate) async fn in_use(
+    daemon: &Daemon,
+    target: ConversationTarget,
+) -> Result<Vec<OpenConversation>, ApiError> {
+    if !is_session(&target.session) {
+        return Err(
+            ApiError::invalid_request("not a conversation id").with_param("session", "invalid")
+        );
+    }
+    let session = target.session.to_ascii_lowercase();
+    let here = {
+        let session = session.clone();
+        tokio::task::spawn_blocking(move || open_here(&session))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    };
+    let mut places: Vec<OpenConversation> = here
+        .into_iter()
+        .map(|busy| OpenConversation {
+            instance: None,
+            busy,
+            desktop: false,
+        })
+        .collect();
+    let asks = daemon
+        .instances
+        .all_with_ids()
+        .into_iter()
+        .map(|(id, handle)| {
+            let session = session.clone();
+            async move {
+                let account = handle.account()?;
+                let open = tokio::time::timeout(ASK_LIMIT, account.open_conversations())
+                    .await
+                    .ok()?;
+                let found: Vec<(bool, bool)> = open
+                    .iter()
+                    .filter(|open| open.session == session)
+                    .map(|open| (open.busy, open.desktop))
+                    .collect();
+                (!found.is_empty()).then(|| OpenConversation {
+                    instance: Some(id),
+                    busy: found.iter().any(|(busy, _)| *busy),
+                    desktop: found.iter().any(|(_, desktop)| *desktop),
+                })
+            }
+        });
+    places.extend(futures::future::join_all(asks).await.into_iter().flatten());
+    // Claude Manager reviewing the conversation's tasks in the background writes to it too.
+    if let Some(instance) = daemon.team.reviewing(&session)
+        && !places.iter().any(|place| place.instance == Some(instance))
+    {
+        places.push(OpenConversation {
+            instance: Some(instance),
+            busy: true,
+            desktop: false,
+        });
+    }
+    Ok(places)
+}
+
+/// Whether this computer's own Claude Code has the conversation open, once per live process;
+/// an error when that cannot be told.
+pub(crate) fn open_here(session: &str) -> io::Result<Vec<bool>> {
+    let home = home().ok_or_else(|| io::Error::other("this computer's home folder is unknown"))?;
+    let mut open = Vec::new();
+    for found in registrations(&home.join(".claude").join("sessions"))? {
+        if found.session != session {
+            continue;
+        }
+        if cm_platform::ProcessIdentity::of(found.pid)?.is_some() {
+            open.push(found.busy);
+        }
+    }
+    Ok(open)
+}
+
+fn home() -> Option<PathBuf> {
+    cm_instance::HostAccount::current()
+        .ok()
+        .map(|account| account.home)
+}
+
+/// Claude Code's registrations in `folder`. Files that are not registrations are skipped; a
+/// folder or file that cannot be read, or more files than are looked at, is an error.
+fn registrations(folder: &Path) -> io::Result<Vec<Registered>> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut found = Vec::new();
+    let mut looked_at = 0;
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_name().to_string_lossy().ends_with(".json") {
+            continue;
+        }
+        looked_at += 1;
+        if looked_at > MAX_REGISTRATIONS {
+            return Err(io::Error::other("too many registrations to tell"));
+        }
+        let file = match std::fs::File::open(entry.path()) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        let mut bytes = Vec::new();
+        file.take(MAX_REGISTRATION_BYTES).read_to_end(&mut bytes)?;
+        found.extend(cm_conversations::registered(&bytes));
+    }
+    Ok(found)
+}
+
+/// `conversations.origins`.
+pub(crate) async fn origins(
+    daemon: &Daemon,
+    query: ConversationOriginsQuery,
+) -> Result<Vec<ConversationOrigin>, ApiError> {
+    if query.sessions.len() > MAX_ORIGIN_QUERY {
+        return Err(
+            ApiError::invalid_request("too many conversations").with_param("sessions", "tooMany")
+        );
+    }
+    let instances = daemon.paths.instances_dir();
+    let ids: Vec<InstanceId> = daemon
+        .instances
+        .all_with_ids()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let hidden = daemon.chat.hidden.all();
+    let wanted: Vec<String> = query
+        .sessions
+        .into_iter()
+        .filter(|session| !hidden.contains(session))
+        .collect();
+    tokio::task::spawn_blocking(move || {
+        let mut started: HashMap<String, InstanceId> = HashMap::new();
+        for id in ids {
+            let log = instances
+                .join(id.to_string())
+                .join("conversation-origins.jsonl");
+            for origin in read_origins(&log) {
+                started.entry(origin.session).or_insert(id);
+            }
+        }
+        wanted
+            .into_iter()
+            .filter_map(|session| {
+                let instance = *started.get(&session)?;
+                Some(ConversationOrigin { session, instance })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| ApiError::internal("the conversation origins could not be read"))
+}
+
+/// The origins recorded in one account's log, from its last [`MAX_ORIGIN_LOG_BYTES`].
+fn read_origins(log: &Path) -> Vec<cm_conversations::Origin> {
+    let Ok(mut file) = std::fs::File::open(log) else {
+        return Vec::new();
+    };
+    let length = file.metadata().map_or(0, |metadata| metadata.len());
+    let start = length.saturating_sub(MAX_ORIGIN_LOG_BYTES);
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return Vec::new();
+    }
+    let mut text = Vec::new();
+    if file
+        .take(MAX_ORIGIN_LOG_BYTES)
+        .read_to_end(&mut text)
+        .is_err()
+    {
+        return Vec::new();
+    }
+    // A cut first line is not a whole record.
+    let lines = text
+        .split(|byte| *byte == b'\n')
+        .skip(usize::from(start > 0));
+    lines
+        .filter_map(|line| serde_json::from_slice::<cm_conversations::Origin>(line).ok())
+        .filter(|origin| is_session(&origin.session))
+        .collect()
+}
+
+fn is_session(id: &str) -> bool {
+    cm_conversations::session_of(&format!("{id}.jsonl")).is_some()
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,82 @@
+/*
+ * The main window, as Finder draws it: the sidebar is the window's own left edge, on the
+ * sidebar material that fills the window, and the pages sit on a calm surface beside it.
+ */
+.window {
+  --_duration: calc(var(--duration-panel) * var(--motion-scale));
+  position: relative;
+  display: flex;
+  height: 100vh;
+  background: var(--color-sidebar);
+  -webkit-backdrop-filter: var(--blur-sidebar);
+  backdrop-filter: var(--blur-sidebar);
+  /* The page's top-left room eases in and out with the sidebar (a registered length). */
+  transition: --leading-reserve var(--_duration) var(--ease);
+}
+
+/*
+ * Hidden: the page's header line starts after the window buttons (x = 20 to 80) and the
+ * toggle beside them, as in Notes; on Windows, after the toggle alone.
+ */
+.window[data-sidebar-hidden] {
+  --leading-reserve: 112px;
+}
+
+:global(:root[data-platform="windows"]) .window[data-sidebar-hidden] {
+  --leading-reserve: 36px;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--window-inset);
+  background: var(--color-content);
+  /* Where the two materials meet: a hairline, as on macOS. */
+  box-shadow: inset 0.5px 0 0 var(--color-content-edge);
+}
+
+/* At the window's own edge there is nothing to meet; the line goes once the sidebar has. */
+.window[data-sidebar-hidden] .column {
+  box-shadow: inset 0.5px 0 0 transparent;
+  transition: box-shadow 0s linear var(--_duration);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+
+/*
+ * The toggle that shows the sidebar again, on the window buttons' line right after them, or
+ * at the window's top left on Windows. It fades in once the sidebar has mostly slid away.
+ */
+.showToggle {
+  position: absolute;
+  top: 16px;
+  left: 88px;
+  z-index: var(--z-banner);
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity calc(var(--duration-micro) * var(--motion-scale)) var(--ease),
+    visibility 0s linear calc(var(--duration-micro) * var(--motion-scale));
+}
+
+.showToggle[data-active] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity calc(var(--duration-expand) * var(--motion-scale)) var(--ease)
+    calc(140ms * var(--motion-scale)),
+    visibility 0s;
+}
+
+:global(:root[data-platform="windows"]) .showToggle {
+  left: 12px;
+}

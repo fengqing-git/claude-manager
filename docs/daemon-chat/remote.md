@@ -1,0 +1,431 @@
+# 手機遙控：電腦這一端（第 3 階段）
+
+目標：會員自己的手機經中繼伺服器看與操作這台電腦上的對話。第 1 階段（`hosting.md`）讓對話撐過 App 結束，第 2 階段（`protocol.md`）把聊天狀態與指令放進 daemon；這裡定 daemon 的 `remote` 子系統、「設定 › 手機」與選單列。端對端加密層是已完成的 `crates/cm-remote`（`phone-remote-channel` 分支），伺服器的合約是後端的 `docs/phone-remote.md` 與 `docs/api.md` §4.18，手機的資料與動作見 mobile repo 的 `docs/app-model.md`。縮寫同 `hosting.md`，另加 `remote/`＝`crates/cm-daemon/src/remote/`。
+
+## 模組與資料
+
+| 檔案（各 400 行內） | 責任 |
+|---|---|
+| `remote/mod.rs` | `Remote`：依偏好、登入狀態與配對數決定要不要連；一個 actor 任務擁有 socket、各手機的連線與配對中的狀態，不用鎖 |
+| `remote/relay/{socket.rs, frame.rs, backoff.rs}` | 到 `/v1/relay` 的 WebSocket、§4.18 訊框編解碼（照抄 `cmb_core::relay` 的測試向量）、退避 |
+| `remote/{peer.rs, pace.rs}` | 每支手機的 `current`／`pending` `Channel`、`KeepAlive`、`Serving`、訂閱；整條 socket 的送出預算與每支手機的在途視窗 |
+| `remote/{pairing.rs, store.rs, limits.rs, audit.rs}` | 登入碼、offer、等待允許的請求、確認碼；祕密與資料庫的讀寫與作廢；頻率上限；操作紀錄 |
+| `remote/api/`（`session.rs`、`deferred.rs`、`events.rs`、`work.rs`、`gate.rs`、`command.rs`、`reads.rs`、`shown/`、`text.rs`、`chats.rs`、`machine.rs`、`options.rs`、`notes.rs`、`errors.rs`、`kept.rs`、`resumable.rs`、`watch_feed.rs`） | 遠端方法：`cm_remote` 的 `Dispatcher` 讀請求、做第一層把關後呼叫 `Session`；要等的工作交給工作任務，答案回到 session 再送出；第二層把關（`gate.rs`，指令在 `command.rs`）、讀取（`reads.rs`）與手機看得到什麼的第二道把關（`shown/`）、`@` 去活化、錯誤轉換、稽核；帶 `key` 的請求重送回第一次的回答（`kept.rs`）；手機開著的對話接不接得下去變了就補說（`resumable.rs`、`watch_feed.rs`） |
+| `remote/push/{policy.rs, pace.rs, allow.rs, words.rs, collapse.rs, send.rs}`、`actor/push.rs` | 何時推、節流、「允許」的條件、fallback 文字、collapse tag、`POST /v1/push`；推播金鑰輪替在 `actor/push_keys.rs` |
+| `remote/{awake.rs, handlers.rs}` | 何時不讓電腦睡著；給 App 的 `remote.*` |
+| `remote/accounts/`（`daemon.rs`、`summary.rs`、`quota.rs`、`alerts.rs`、`stop.rs`、`fake.rs`）、`remote/api/accounts.rs`、`actor/quota.rs`、`push/quota_words.rs` | 帳號總覽：每個帳號的額度、狀態、工作、席位、代理；停止帳號；額度用完與恢復的判斷、記錄與推播（〈帳號總覽〉） |
+| cm-platform `power/`、`SecretStore` | 防閒置睡眠與睡眠／喚醒通知（macOS、Windows 各一個 FFI 檔）；新的祕密項目 |
+
+| 位置 | 內容 | 為什麼 |
+|---|---|---|
+| 祕密儲存 `remote:pairings`（Keychain／認證管理員；超過 2,560 位元組時照 `windows/secret_pieces.rs` 切開） | 一份 JSON（`v: 2`）：`{v, userId, computerId, identity（X25519 私鑰）, collapseSalt, isOff?, phones: {<phone>: {deviceId, publicKey, wireFloor, protocolFloor, push: {current, offered?, rotatedAt}, switches: {send, answer, fullAccess, startStop?}, signedInForPairing?}}}`（`startStop` 只在開著時寫，舊版 daemon 照樣讀得到其他配對） | 私鑰與推播金鑰是機密（`conventions.md`〈機密〉）。決定「誰算配對過」的公鑰和版本下限、每支手機能做什麼的開關，以及「使用者關了手機遙控」（`isOff`）跟金鑰放同一份：一次寫入就是一次完整的變更，改 `state.db` 加不進手機、也給不了手機更多；登出時刪這一份就全部作廢。`v: 1` 的舊資料讀成只有「送訊息」 |
+| `state.db` `remote_phones`（遷移 0049） | `phone`（daemon 產生的 UUID）、`device_id`、名稱、平台、App 版本、`paired_at`、`confirmed_at`、`last_seen_at`、`can_answer`、`can_full_access`（只是鑰匙圈開關的副本）、通知偏好與語言、`push_state` | 只給畫面用、常改、不是機密。沒有對應祕密的列在啟動時刪掉：祕密儲存才是依據；副本比鑰匙圈說得多時以較低的為準並記 `switchesMismatch` |
+| `state.db` `remote_removals`（遷移 0051） | `device_id`、`user_id`、`added_at`、`attempts`，最多 32 筆 | 配對沒成功、要請伺服器移出會員的手機，伺服器連不上時重試到成功，重啟後繼續 |
+| `state.db` `remote_audit` | 時間、手機、動作種類、帳號與對話 id、結果；不含內容。保留 90 天或 10,000 列 | 〈安全〉 |
+| `state.db` `remote_phones.can_start_stop`、`notify_quota_reached`、`notify_quota_restored`，`remote_quota_alerts`（遷移 0052） | 「啟動與停止帳號」開關的副本；額度通知的兩個偏好；告知過的額度用完（每個帳號每個視窗一列）與是否已告知恢復 | 副本同其他開關，鑰匙圈為準；告知過的留在資料庫，重新啟動不重複推 |
+| 偏好 `phoneRemote`（`Preferences`，預設關） | 手機遙控開關 | 登出不改它 |
+| 只在記憶體 | access token、socket、各 `Session`／`Channel`、offer 的一次性祕密、登入碼、檢視者登記 | daemon 重啟就重來 |
+
+- 通知偏好整份存在 `remote_phones`（遷移 `0050`：`notify_failed`、`notify_detailed`，加上原有的 `notify_needs_you`、`notify_finished`、`language`）：手機每次 `push.setPrefs` 就寫，daemon 重新啟動後、手機再說一次之前照它上次說的推（含要不要細節）。遷移前的列：失敗跟著「需要你」，沒有細節。
+
+- `last_seen_at` 先記在記憶體，每分鐘與連線結束時才寫。上限：每台電腦 5 支手機（伺服器文件待決定 1 的推薦值，定案後跟著改）；配對請求同時一個；每支手機 1 條連線加 1 條等待 hello 的。
+- 識別金鑰在第一次開啟手機遙控時產生，綁定當時的 `userId`。**作廢**＝關掉 socket、取消配對、刪掉 `remote:pairings` 與手機列、記稽核：登出（任何原因，含伺服器結束工作階段）、換會員（`signed_in_user` 與記下的不同）、`system.reset`、移除所有資料。之後再開啟就是新的識別金鑰與 `computerId`，舊手機只會收到 `UnknownPhone`。備份不含祕密，還原出的列啟動時就清掉，配對不會跟著備份到別台電腦。
+
+## 連線
+
+- **何時連**：`phoneRemote` 開著、有人登入、讀得到鑰匙圈，而且有配對過的手機或正在加入手機；否則沒有 socket。關閉開關時先對在線的手機送 `computer.changed {state: remoteOff}`，再以 1000 關閉。登出時不連。
+- **連上**：`wss://<伺服器>/v1/relay`（loopback 開發伺服器用 `ws://`），沿用 `auth::client::Http` 的 rustls 設定（內建根憑證、不走代理、不跟隨轉址），帶 `Sec-WebSocket-Protocol: cm-relay.1`、`Authorization: Bearer`（`Auth` 新增 `relay_access(stale)`，回 `Zeroizing<String>`）、`X-CM-App-Version`、`X-CM-Platform`、`X-CM-Device`。WebSocket 用 `tokio-tungstenite`（新相依，主代理查過來源與已知漏洞才加進 workspace）。
+- **升級失敗**：401 `unauthorized` 換一次 token 再試；`session_revoked`／`user_banned` 交給 auth 登出（隨即作廢）；較舊伺服器的 403 `subscription_expired` 當成 `rejected`，5 分鐘後自己再連；429、503 照 `Retry-After`；`relay_limit_reached` 5 分鐘後。
+- **心跳與重連**：每 25 秒送 WebSocket ping，10 秒沒 pong 就當作斷線。重連 1 秒起、最多 30 秒的指數退避加完整抖動；1012 隨機 1–5 秒；4005 立刻；4002 先讓 auth 換 token，失敗就是登出；4003（較舊伺服器的訂閱檢查）和 403 `subscription_expired` 一樣當成 `rejected`、5 分鐘後再連；4001（同一台裝置開了新 socket）不自動重連，停在 `replaced` 等［重新連線］；1003、1009、4008 是程式錯誤，記 error、5 分鐘後再試。`HostResumed` 與 `power` 的已喚醒通知讓退避歸零、立刻重連。
+- **一條 socket 給所有手機**：`hello` 記下最大 payload 與閒置秒數；`presence` 維護配對過的手機誰在線（不認得的裝置忽略），手機離線就丟掉它的連線、更新最後上線。`data` 依來源裝置 id 找手機，再 `WireMessage::parse`：
+
+| 收到 | 處理 |
+|---|---|
+| `PairingRequest` | 有有效 offer 才進〈配對流程〉，否則回 `PairingRefusal{Expired}` |
+| `SessionRequest` | 先過頻率。`accept_session` 的 `is_paired` 要公鑰在配對裡**而且**它記的 `deviceId` 等於來源，不合回 `SessionRefusal{UnknownPhone}`。成功的放進那支手機的 `pending`（取代舊的 pending，15 秒沒有 hello 就丟掉）並回 `SessionAnswer` |
+| `SessionFrame` | 依 session id 交給 `pending` 或 `current`，其他 id（舊連線晚到的）丟掉。`pending` 收到 `Established{version}` 才取代 `current`；舊的放掉進行中的請求、訂閱與檢視者登記 |
+| 其他、壞掉的 | 丟掉；比 `WIRE_VERSION` 新的請求回 `refuse_unsupported` |
+
+- **`undeliverable`**：data 的序號由 daemon 每條 socket 遞增，最近 4,096 個記著對應的手機與 session。`offline` 丟掉那支手機的連線；`busy`／`rate_limited` 表示那個 session 少了一個訊框，Noise 的 nonce 接不回來，那條 `Channel` 立刻作廢讓手機重連，送出預算減半 1 分鐘。
+- **送出節奏**（`pace.rs`）：整條 socket 每秒 80 個訊框、1.5 MiB（伺服器是 100、2 MiB），各手機輪流 `poll_transmit`。每支手機在途最多 256 KiB（伺服器替它排的佇列是 256 個、1 MiB）：每交出 64 KiB 就排一個 `ping`（payload 是自己的計數），收到對應的 `Pong` 才放回那 64 KiB。控制訊息排在還沒交出的資料前、已交出的資料後，所以不必改 cm-remote。每條連線的 `KeepAlive` 30 秒沒消息就 ping、20 秒沒回就斷。
+- **版本**：daemon 說 `ProtocolVersions[1]`。配對時記下手機用的 wire 版本（`wireFloor`）與給它的協定版本（`protocolFloor`）；低於它們的 session request 或 `Established` 一律關掉不回，談到更高的就把下限往上推並存起來。refusal 未經驗證，只顯示、不採用。
+- **session request 的頻率**（中繼可以重放，每次都要做 DH）：解密前以來源裝置 id 計，每台每 2 秒 1 個、可連 5 個、每分鐘 20 個；整台電腦每分鐘 60 個；超過的不回應，每分鐘記一行數量。
+- **記錄**：socket 開關（關閉碼、秒數、退避）、手機的短 id（裝置 id 前 8 碼）、session 建立與結束原因、談到的版本、每個遠端請求的方法、結果碼與耗時（debug）、推播的種類與 HTTP 狀態。不記任何 payload、文字、標題、路徑、手機名稱、QR 內容、登入碼、金鑰、token。
+
+## 配對流程
+
+1. App：「設定 › 手機 › 加入手機」→ `remote.pairBegin`；已有 5 支手機時回 `phone_limit_reached`。
+2. daemon：必要時產生並寫入識別金鑰、連上中繼；`POST /v1/phone/sign-in-codes` 取得 `{code, expiresAt}`；`PairingOffer::new`；QR 文字是 `PairingInvite{server, code, computerDevice, offer}`（cm-remote 要加，見〈不合的地方〉3）；回 `{qr, expiresAt}`，期限取伺服器的與 120 秒中較早的。同時只有一個 offer，再叫一次就作廢舊的（伺服器也作廢舊碼）。到期不自動重產（伺服器每 10 分鐘 10 個），顯示［重新產生］。
+3. 手機：只接受 App 內建清單裡的伺服器；沒登入就 `POST /v1/auth/phone`，回來的 `pairedComputer` 必須等於 QR 裡的電腦；連上中繼，對那台電腦送 `PairingRequest`。
+4. daemon：沒有有效 offer 回 `Expired`（剛結束的 offer 2 分鐘內仍拿來辨認這個要求是不是用它做的，見第 9 點）；`PendingPairing::receive` 失敗回 `Invalid`（同一個 offer 10 次就作廢）。第一個成功的請求用掉 offer，daemon **立刻**回第二則握手訊息（wire `0x02`，48 位元組，不帶任何資料），不等使用者：握手完成，兩邊各自從完整握手的雜湊算出確認碼。手機要先交出第一則訊息才看得到電腦新的暫時金鑰，所以挑不了數字。又來一個用同一個祕密做出的請求時，兩個都回 `Expired`、作廢 offer，畫面說「另一支手機也掃了這個 QR 碼」，要重新加入。成功後立刻 `DELETE /v1/phone/sign-in-codes/current`，送 `remote.pairing {state: requested}`。
+5. 手機在電腦回答前離開配對畫面時送 `withdraw()` 的 payload（wire tag `0x08`，34 位元組，讀到回覆前後都一樣）；daemon 以 `PendingPairing::is_withdrawn_by` 比對，相符才丟掉請求、收下提示並顯示「手機已取消」與［重新產生］。證明是以兩把長期金鑰的 DH 為鑰、對這次握手雜湊算的 HMAC，只有發起這次請求的手機做得出來，也只撤得回這一次；舊電腦不認得這個 tag，照舊等到逾時。
+6. 畫面：「「Zoe 的 iPhone」要求配對」、平台與 App 版本、「確認碼 482 913」（手機讀到回覆後同時顯示；兩邊共用 `ConfirmationCode::derive`，取自完整握手的雜湊與兩把公鑰）、［拒絕］［允許］，預設焦點在［拒絕］。最多等 2 分鐘，逾時回 `Expired`、顯示「已逾時」與［重新產生］；［拒絕］或關掉 sheet 回 `Declined`。
+7. ［允許］→ `remote.pairAnswer {allow: true}`：系統驗證在第 1 步產生 QR 碼時做過（`protocol.md`〈系統驗證〉），這裡不再跳，但只收要求那個 QR 碼的同一條本機連線；要加入時就開完整訪問權限（`canUseFullAccess: true`）時另外驗證一次。協定版本取兩邊共同的最高版本（沒有就回 `UnsupportedVersion`）；產生 `PushKey`；先把手機寫進 `remote:pairings`（開關：送訊息、回答開，完整訪問權限依要求）與 `remote_phones`（同一把公鑰已在就取代），**寫入成功後**才 `accept(&grant)`，以握手給的金鑰封好授權資料送出（wire `0x09`）；寫不進去回 `Declined`，畫面顯示鑰匙圈的錯誤。`grant.computer_name` 是電腦名稱去掉不合 `Text::Name` 的字元、以 `fit_text` 截到 64 位元組。
+8. 手機第一次建立 session 時記 `confirmed_at`；10 分鐘內沒有確認的（授權資料在路上丟了）刪掉，是用這個 QR 碼才登入會員的，也照第 9 點移出會員。
+9. **配對沒成功的手機移出會員**：第 1 步在要登入碼之前先 `GET /v1/devices` 記下會員現有的裝置（拿不到就不給 QR 碼）。配對被拒絕、取消、逾時、衝突、撤回、關掉遙控，或剛結束的 offer 2 分鐘內收到的要求，凡是做得出這個 QR 碼祕密、又不在那份清單裡的手機，daemon 都請伺服器 `DELETE /v1/devices/{device}`；先再看一次清單，裝置已不在（或 404）就算完成，清單說是電腦就不動。連不上時記在 `remote_removals`，30 秒起加倍、最多 1 小時再試，配對進行中暫停，重啟後繼續，登出或換會員時清掉。原本就在會員裡的手機（例如已配對另一台電腦的）、配對成功的手機都不動。
+
+- **移除**：`remote.phoneRemove {phone, signOut}` 先對在線的連線送 `phone.removed`、關掉，再刪祕密與資料列、記稽核。勾了「手機遺失」（`signOut`）另外 `DELETE /v1/devices/{deviceId}`：伺服器撤銷它所有的登入、關掉它的 socket；失敗時本機的移除照樣成立，提示可以再試。手機自己要求（`phone.forget`）走同一條，不登出。
+- **對帳**：每次連上與之後每 10 分鐘 `GET /v1/devices`；清單完整（不到 200 台）時，已不在清單（被移除）的手機刪掉配對；`signedIn: false` 的留著，在列上標示。
+
+## 遠端方法
+
+`Request.method` 用下表名稱（共 28 個，與 `cm_remote::api::Method::ALL` 一致），`body` 是 UTF-8 JSON（型別沿用 cm-proto 的 `chat` 模組，camelCase，指令類 `deny_unknown_fields`）。出錯回 `RemoteError`：`code` 取最接近的類別，`message` 放 `{code, params}` 的 JSON（daemon 的錯誤碼，不含句子），手機自己組字。每個請求與回應最多 256 KiB，大的一律分頁；每支手機同時 16 個請求（`Serving::new(16)`）、每分鐘 120 個；同一段對話的 `chat.command` 依到達順序一個一個做。
+
+| 方法 | 對應 | 限制 |
+|---|---|---|
+| `computer.get` | 名稱、平台、`computerId`、這支手機的開關、帳號清單（`instance.list`：id、名稱、代表色、`isRunning`，以及 `Auth::permit` 的結果；可省略的 `avatar`＝頭像的版本、`chatStartBlocked`＝現在不能替手機開新對話的原因，見下方〈帳號的頭像與能不能開對話〉），本文帶 `chat` 時另回聊天合約的 `chat.hello`（檢視者與能力）；沒有「看」的手機拿不到帳號清單 | — |
+| `computer.watch` | 開一個訂閱：`account.changed`、`chat.listChanged`、`chat.recentChanged`（提示重讀第一頁）、`computer.changed`（`asleep`、`remoteOff`、改名） | 每條連線一個 |
+| `account.start` | `instance.start`（先 `before_start`、`permit`）；進度在 `account.changed`。要「啟動與停止帳號」開關 | 和 `account.stop` 合計每分鐘 6 次 |
+| `folder.list` | `folder.list` 裡這個帳號看得到、狀態正常的，帳號自己的資料夾在最前面，其餘依建立時間由新到舊：`id`、`name`、`location`（家目錄寫成 `~`）、`isReadOnly`。`name` 是資料夾的名稱；帳號自己的資料夾（`~/Claude Manager/<帳號>`）改寫成依手機語言的「這臺電腦」（繁中「這臺電腦」、簡中「这台电脑」、日文「このコンピュータ」、其他「This computer」；語言取這次 daemon 啟動後手機 `push.setPrefs` 說的，還沒說過時是英文） | 200 個 |
+| `chat.list` | 同 `protocol.md`；`live` 不分頁，`recent` 每頁最多 50 | — |
+| `chat.open`、`chat.close` | 同 `protocol.md`，以 `Viewer::Phone{phone}` 登記檢視者（卡片因此留在聊天）；回應帶訂閱 id，之後 `chat.events` 是那個訂閱的 `Event`（`sequence` 每個訂閱從 1 數，聊天的 `seq` 在 body 裡），每批最多 32 KiB；落後超過 512 KiB 只送 `{next}`，手機以 `after` 重開。每一批的 `chat` 一律是手機 `chat.open` 時給的那個（以別的帳號開也一樣，2026-11-22 起）。快照塞不進 256 KiB 時少給項目，其餘用 `earlier`。哪裡都沒在跑的對話帶 `after` 重開時一律給快照（狀態是當下的）。連線斷了就取消登記 | 每條連線同時 8 段 |
+| `chat.items`、`chat.itemText`、`chat.image` | 同 `protocol.md`；每頁最多 50 項、`itemText` 每頁 64 KiB、`image` 每塊 192 KiB。全文讀不到（聊天服務回 `not_found`、`what: text`）時回 `notFound{what: text}`，和項目不存在（`item`）分開 | 256 KiB |
+| `chat.seen` | 聊天合約的 `chat.seen`（`MarkChatSeen {chat}`）：手機看過這段對話，各檢視者的 `isUnseen` 變 false，推播隨之收回 | — |
+| `image.begin`、`image.part`、`image.finish`、`image.cancel` | 給訊息用的圖分段上傳：`begin {account, mediaType, bytes}` 給上傳 id 與每段的上限（192 KiB），`part` 依序送，`finish` 到了才檢查格式、交給聊天服務的 `chat.addImage` 並給圖片 id，`cancel` 放棄 | 每則 5 張、每張 8 MiB、每分鐘 20 張 |
+| `account.options` | 帳號的新對話可選的模型與權限模式（代號＋顯示名稱）與各自的預設；每個模式由 dispatcher 標上 `isDangerous`（要完整訪問：`auto`、`bypass`；`acceptEdits` 不算）、`isAllowed`（這支手機的開關選不選得到），不認得的模式不給。資料只來自 daemon 自己有的（見下方〈帳號選項的來源〉），拿不到的欄位省略；電腦沒實作時回空的，手機只給「預設」 | — |
+| `account.avatar` | `{account, version?}` → `{version?, picture?: {mediaType, size, data}}`：帳號頭像的縮圖（見下方〈帳號的頭像與能不能開對話〉）。手機給的 `version` 和現在的一樣時只回 `version`；沒有頭像（或讀不到）時兩個都省略 | — |
+| `chat.resume` | `{chat, key, text, images?, confirmDangerous?}` → `{chat, mode, previousMode?, isJoined?, sent?, unsent?}`：把哪裡都沒在跑（`cannotSend: notRunning`）的對話接下去並送第一則訊息（〈手機接續已結束的對話〉）。同一支手機以同一個 `key` 一小時內重送，回第一次的完整回答（2026-11-22 起）。方法表有它才叫；舊電腦沒有，手機維持唯讀 | 和 `chat.start` 合計每分鐘 10 次 |
+| `chat.start` | `StartChat`；資料夾必須在 `folder.list` 裡；帳號沒開就開機。新版對話引擎沒開時回 `unsupported{what: engineOff}`，被伺服器暫停時回 `unsupported{what: enginePaused}`（舊手機當成一般的拒絕） | 每分鐘 10 次 |
+| `chat.command` | `Send`（`queue`／`now`）、`Stop`、`Answer`（權限、問題、計畫）、`SetMode`、`SetModel`、`Unqueue`。本文是聊天合約的 `ChatCommand` 加上這份協定自己的可省略欄位 `seen`：從通知回答時，那則通知顯示的內容的雜湊（`SeenDigest`，32 個小寫十六進位字，見 `push-format.md`〈通知顯示過的內容〉）；只能跟回答一起送，格式不對回 `invalid{field: seen}` | `Send` 每分鐘 30 次 |
+| `viewer.visible` | 手機前景正顯示的對話（或沒有），給推播判斷 | — |
+| `push.setPrefs` | 通知偏好 `{language, isDetailed, kinds}`：要哪幾種（`needsYou`、`finished`、`failed`；方法表有 `accounts.overview` 的電腦另收 `quotaReached`、`quotaRestored`，同一種只能列一次）、要不要細節，以及語言 | — |
+| `phone.forget` | 手機要這台電腦忘記它 | — |
+| `accounts.overview` | 帳號總覽：電腦（名稱、版本、平台、是否保持喚醒）與每個帳號的額度、執行狀態、工作、遮蔽過的登入身分、席位、代理伺服器、不能啟動的原因，以及和 `computer.get` 同一個值的 `avatar`、`chatStartBlocked`（〈帳號總覽〉） | 最多 100 個帳號 |
+| `accounts.watch`、`accounts.unwatch` | 開一個訂閱：`changed`（整個帳號）、`removed`、`computer`；只在手機看著時才算、才送 | 每條連線一個；每秒最多讀一次總覽 |
+| `account.detail` | 一個帳號的總覽列，加上這次請求當下量的沙箱資源（`instance.usage`）；不知道的數字省略 | — |
+| `account.stop` | 停止帳號：帶手機顯示過的對話數與工作階段數，還一樣才停；可省略的 `key` 一小時內重送回第一次的回答（〈帳號總覽〉） | 和 `account.start` 合計每分鐘 6 次 |
+
+- daemon 自己檢查：`SetModel` 只收 `controls.models` 的 id、`SetMode` 只收 `controls.modes` 的；`Answer` 的選項必須是卡片列出的；開關見〈能力把關〉。
+- **收回排隊中的訊息**（`Unqueue`，要「看」＋「送訊息」）：任何排隊中的訊息都可收回。聊天合約分不出是誰排的（`QueuedMessage.key` 每個檢視者都看得到，不能當證明），而各端是同一個人。`isBackToBox` 的回答 `withdrawn` 帶回全文與圖，手機放回自己的輸入框；放不進 256 KiB 時從最後一張起拿掉預覽圖。這份回答是訊息唯一的副本，所以 daemon 先以 `limits::withdrawal_fits` 檢查，放不下就回 `too_large`、不動佇列。
+- **手機永遠不能**：`terminal`／`bridge` 原始角色與 `terminal.attach`、斜線指令、`SetEffort`、`Answer Terminal`、子對話卡片、強度與桌面專用的控制、rewind、分岔、worktree、檔案瀏覽與完整 diff、共用或新增資料夾、刪除帳號、代理伺服器、MCP、SSH、備份、偏好、會員、`system.*`、配對或移除其他手機、改自己的開關。停止帳號只在打開「啟動與停止帳號」的手機上、照〈帳號總覽〉的規則。遠端只看得到上表，cm-proto 的 IPC 方法一個都叫不到。
+- **每支手機的開關**：看、送訊息、回答（權限、問題、計畫卡）預設開；完整訪問權限與「啟動與停止帳號」預設關。「啟動與停止帳號」只疊在「送訊息」上：關掉送訊息時一起關，打開時送訊息要開著（`needs: canSend`），和「回答」無關。「送訊息」「回答」要同時有「看」才有效。開關一層疊一層：「回答」要「送訊息」、「完整訪問」要「回答」開著（`remote/switches.rs` 的 `Switches::grounded`、`changed`）；關掉下面那層時上面的一起關，打開上面的時下面那層要開著，否則 `remote.phoneSet` 在跳系統驗證之前就回 `invalid_request`（`needs`）。畫面照同一個規則停用並說明（`docs/ux/screens.md`〈手機〉）。
+
+## 能力把關
+
+被改過的手機 App 能送任何請求，所以每項開關都在電腦端強制：`Dispatcher` 在呼叫 `Computer` 之前就以 `notAllowed{capability}` 拒絕。規則在 `cm-remote` 的 `api/needs.rs`，手機核心與電腦共用；`tests/api_capabilities.rs` 逐格證明「有開關就過、少一個就拒絕、`Computer` 沒被叫到」，新增方法、動作、回答或模式沒填表就編不過。
+
+- **「看」是前提**：需要「送訊息」或「回答」的請求都同時需要「看」。看不到對話的手機即使記得對話 id，也不能盲目送訊息或核准卡片。
+- **完整訪問權限**涵蓋所有讓 Claude 不經確認就執行指令的路：`auto`、`bypass` 與任何不認得的模式，以及會持續生效的回答。
+- **`auto`、`bypass` 另外要「回答」**（2026-11-21 決定）：在這兩種模式（與不認得的模式）裡 Claude 不經詢問就執行指令，權限詢問不再出現，等於替手機回答了所有詢問。所以切到它們、以它們開始、在這種對話裡送訊息與回答，都要「看＋送訊息（或回答）＋回答＋完整訪問」：只開完整訪問、沒開「回答」的手機用不了這兩種模式。規則同樣在 `mode_needs_answer`（這兩種模式也回 `true`）；兩個都缺時回報 `notAllowed{answer}`（照「看、送訊息、回答、完整訪問」的順序找第一個缺的）。
+- **`acceptEdits`（自動接受編輯）不要完整訪問，但要「回答」**：Claude 在工作資料夾裡改檔案不再逐次問（Claude Code 也放行那裡的 `mkdir`、`mv`、`rm` 這類檔案指令，確切範圍以 Claude Code 為準），其他指令仍要核准。但它能不經詢問改專案裡的 `.claude/settings*.json`、`.mcp.json`、hooks 與 `.git/hooks`，下一個指令就照新的設定跑，等於繞過「回答」這個開關（安全複查 S8）。所以切到它、以它開始、在這種對話裡送訊息都要「看＋送訊息＋回答」（`mode_needs_answer`）；有「回答」的一般手機照常能用，計畫卡的「核准後自動接受編輯」本來就要「回答」。
+
+| 請求 | 需要 |
+|---|---|
+| `computer.get`、`chat.close`、`image.cancel`、`viewer.visible`（無對話）、`push.setPrefs`、`phone.forget` | — |
+| `computer.watch`、`chat.list`、`chat.open`、`chat.items`、`chat.itemText`、`chat.image`、`chat.seen`、`account.avatar`、`viewer.visible`（指定對話） | 看 |
+| `accounts.overview`、`accounts.watch`、`account.detail` | 看 |
+| `accounts.unwatch` | — |
+| `account.start`、`account.stop` | 看＋送訊息＋啟動與停止帳號 |
+| `folder.list`、`account.options`、`image.begin`／`part`／`finish` | 看＋送訊息 |
+| `send`、`stop`、`setModel`、`unqueue`；`setMode` 與 `chat.start` 的 `default`、`plan`、不指定；`chat.resume`（模式由電腦以共用協定的 `resume_mode` 決定：手機用不了上次的模式就以 `default` 接續，見〈手機接續已結束的對話〉） | 看＋送訊息 |
+| `setMode` 與 `chat.start` 的 `acceptEdits`；`acceptEdits` 對話裡的 `send` | 看＋送訊息＋回答 |
+| `setMode` 與 `chat.start` 的 `auto`、`bypass`（`bypass` 另要 `confirmDangerous`）；這種對話裡的 `send` | 看＋送訊息＋回答＋完整訪問 |
+| 允許這一次、拒絕、回答問題、繼續規劃、核准計畫後以 `default`／`plan`／`acceptEdits` 進行 | 看＋回答 |
+| 允許並套用卡片的選項（規則、目錄、切模式，只切到 `acceptEdits` 的也算）、`allowSession`、核准計畫後以 `auto` 進行 | 看＋回答＋完整訪問 |
+| `setEffort`、斜線指令、不認得的模式、未確認的 `bypass`、核准計畫後轉 `bypass`、`subSession`、`terminal`、桌面的 `viewer`、不認得的動作或回答 | 一律拒絕 |
+
+- **卡片的選項**：回答只帶選項編號，dispatcher 看不到卡片，分不出那是規則、目錄還是只切到 `acceptEdits`，所以一律要完整訪問。沒有完整訪問、但有「送訊息」與「回答」的手機可以先「允許這一次」，再把對話切到 `acceptEdits`，結果相同。
+- **對話當下的模式**：dispatcher 只看得到請求。對話已在 `auto`、`bypass` 或不認得的模式時，送訊息要「回答＋完整訪問」，「拒絕、繼續規劃」以外的回答也要完整訪問（回答本來就要「回答」）；在 `acceptEdits` 時送訊息要「回答」；停止、收回、切模型、切模式照上表，手機永遠能把對話切回 `default`、`plan`（有「回答」時也能切到 `acceptEdits`）。daemon 執行 `chat.command` 時**必須**以「那一刻的模式＋手機那一刻的開關」呼叫 `check_in_mode`，而且檢查與執行在同一步：把檢查時看到的模式帶給聊天服務，不一致就不執行（〈遠端方法與通知的實作〉）；開對話時以實際要用的模式（沒指定就是帳號預設）呼叫 `check_start_mode`，並以檢查過的模式開。
+- **開關中途改變**：`Dispatcher::set_capabilities` 之後的下一個請求就照新的；收回「看」立刻關掉所有訂閱，收回「看」或「送訊息」都丟掉上傳中的圖。daemon 改了開關要立刻呼叫它。
+- **通知上的「允許」**：只在通知顯示的就是完整輸入時才給（`push-format.md`〈動作〉）。
+
+## 手機讀到的代碼一覽（2026-11-22）
+
+三條工作（一段對話一個程序、帳號總覽、清單歸屬與事先說明）合併後，手機會遇到的代碼都在這裡；舊手機讀不懂的一律有後備（列舉落到 `unknown`，錯誤保留類別）。
+
+| 出現在 | 值 | 意思 |
+|---|---|---|
+| 錯誤 `notAllowed{capability}` | `view`、`send`、`answer`、`fullAccess`、`startStop` | 少了哪個開關（〈能力把關〉）；`startStop` 是新的，只出現在 `account.start`、`account.stop` |
+| 錯誤 `busy{reason}` | `requests`、`queueFull`、`inTerminal`、`inUse`、`uploads`、`subscriptions`、`expired`（2026-11-23 新） | `inUse`：這段由 App 舊引擎的分頁或別處開著，不論手機以哪個帳號問；`chat.resume` 遇到另一個 `claude` 在跑它也是這個。`expired`：回答的卡片等太久、已轉到電腦的終端機（〈等太久轉到終端機〉），回答沒有送出；舊手機讀成 `unknown` |
+| 錯誤 `unsupported{what}` | `engineOff`、`enginePaused`（新）；`unsupported`、`slashCommand`、`desktopOnly`、`notOffered`；`accounts`（電腦沒有帳號總覽，只在不照方法表呼叫時） | `chat.start` 被新版對話引擎擋下時，`what` 與帳號的 `chatStartBlocked` 同一個字 |
+| 錯誤 `notFound{what}` | `account`、`conversation`、`item`、`card`、`image`、`folder`、`upload`、`text` | `account.avatar`、`account.detail`、`account.stop` 的帳號不存在回 `account`；`chat.resume` 讀不到紀錄回 `conversation`，原本的資料夾不見或不再可用回 `folder`（不帶路徑） |
+| 錯誤 `invalid{field}` | 例如 `seen`、`version`（`account.avatar`）、`kinds`（同一種通知列兩次） | 請求本身不合 |
+| 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊 |
+| `ChatStatus.cannotSend` | `inTerminal`、`queueFull`、`inUse`、`notRunning`（新） | `notRunning`：哪裡都沒在跑、只有紀錄；舊手機讀成 `unknown`，一樣不能送 |
+| `ChatNeed` 的 `terminal`（2026-11-23） | 可省略的 `isExpired: true` | 卡片等太久沒人回答、已轉到電腦的終端機；`reason` 照舊是 `question`／`plan`／`permission`。舊手機不認得這個欄位，讀成一般的「要到電腦的終端機回答」 |
+| 卡片狀態 `inTerminal`（2026-11-23） | 可省略的 `isExpired: true` | 這張卡是等太久自己轉過去的（不是有人按「交給終端機」）；之後的回答回 `busy{expired}`。舊手機讀成一般的 `inTerminal` |
+| `ChatStatus.cannotResume`（2026-11-22，只給手機） | `noRecord`、`folderGone`、`engineOff`、`enginePaused` | 只跟著 `cannotSend: notRunning` 出現：這段現在接不下去的原因；省略＝可以用 `chat.resume` 接下去（電腦的方法表要有它）。`inUse` 不另外說，`cannotSend` 已經是 `inUse`。不認得的值讀成 `unknown`。手機開著這段時原因一變，電腦就補送一則 `statusChanged`（不佔新的 `seq`，見〈手機接續已結束的對話〉的「打字前就知道」） |
+| `chat.resume` 的回答 | `mode`（實際用的模式）、`previousMode?`（上次的模式，和 `mode` 不同時才有）、`isJoined?`、`sent?`（`queued{position}`／`done`）、`unsent?`（錯誤，同上面的代碼） | `unsent` 時對話已經接起來、訊息沒進去，手機保留草稿；`unsent` 不認得的代碼讀成 `internal`。同一個 `key` 重送拿到的是第一次的這份（`sent.position` 也是當時的） |
+| `Account.chatStartBlocked`、`AccountSummary.chatStartBlocked` | `engineOff`、`enginePaused` | 同一個值；可以開新對話時省略 |
+| `AccountSummary.startBlocked`、`AccountRun.error` | `{code, message?}` | daemon 的錯誤代碼（例如 `seat_limit_reached`）與手機語言的一句；`run.state` 為 `failed` 時 `code` 也是 daemon 的代碼。`computer.get` 的 `Account.state` 失敗時一律是 `startFailed` |
+| `account.stop` 的回答 | `stopping{account}`、`changed{work}` | `changed`：數字和手機顯示的不同，什麼都沒停。帶 `key` 重送時是第一次的回答，不會停第二次；`key` 格式不對回 `invalid{field: key}`，舊電腦不認得 `key`，回 `invalid{field: body}`（什麼都沒做） |
+| `AccountResources`（`account.detail`） | `cpus?`、`memoryLimit?`、`diskSize?`（2026-11-22 起可省略） | 電腦不知道時省略；舊電腦不知道時寫 0，手機把 0 也當成不知道 |
+| `AccountsEvent` | `changed{account}`、`removed{account}`、`computer{computer}` | `accounts.watch` 的串流，每則都是整份 |
+| 稽核動作（`remote.activity`） | `resumeChat`（新） | 手機接續一段對話；以 `auto`、`bypass` 接續時記 `fullAccess` |
+| 推播 kind | 1 需要你（need 1 核准、2 提問、3 計畫）、2 完成、3 失敗、4 收回、5 額度用完、6 額度恢復 | 5、6 是新的，舊手機讀成 `Other(5)`／`Other(6)`；偏好的種類是 `quotaReached`、`quotaRestored`（`push-format.md`）。卡片等太久轉到終端機時是「需要你」、不帶卡片，fallback 一行寫「已轉到電腦的終端機，請到電腦上回答」（2026-11-23） |
+| 能力（`PhoneCapability`） | `view`、`send`、`answer`、`fullAccess`、`startStop` | `startStop` 舊手機讀成 `unknown` |
+| 串流（`StreamKind`） | session（訂閱 0）、computer、chat、accounts | accounts 是新的，`accounts.watch` 開、`accounts.unwatch` 關，有缺號時再送 `accounts.watch` 並重讀 `accounts.overview` |
+
+## 手機的檢視（2026-11-23）
+
+協定沒有變，這兩條是檢視者本來就該照做、手機要對齊電腦版的地方（`stage2.md`〈列表與歷史〉）：
+
+- **快照沒有人說的話、又有 `earlier`，就立刻讀那一頁。** 在電腦或手機接續、分岔或重建的對話，執行者的記憶體從那一刻開始，過去全在 `earlier`（紀錄的最新一頁）。只等人捲到最上面的話，時間軸是空的時候就永遠不會讀（iOS 的時間軸沒有項目時不放「更早的訊息」那一列）。讀的時候顯示讀取中，不要顯示空的對話。
+- **讀回的較早一頁一律排在已有的全部之前。** 紀錄的 `order` 是檔案位置，比記憶體的大得多；照 `order` 排會把過去排到新訊息後面。手機核心已經這樣排（`places`），換寫法時保留。
+
+電腦送給手機的項目不再有 Claude Code 自己補的回覆（`<synthetic>` 模型的「No response requested.」與 API 錯誤），手機不必辨識；已經快取起來的舊頁面重新讀過才會消失。
+
+## 通知
+
+| 種類 | 何時推 | ttl |
+|---|---|---|
+| `NeedsYou` | 對話變成要核准、回答、審查計畫或「需要到電腦上處理」，5 秒後仍是如此（期間被處理就不推） | 6 小時 |
+| `Finished` | 一輪正常結束，而且這時沒有手機在前景看它（桌面見待決定 3） | 1 小時 |
+| `Failed` | 一輪出錯，或 claude／bridge 異常結束 | 6 小時 |
+| `QuotaReached` | 帳號某個額度視窗到達上限（〈帳號總覽〉的「額度通知」）；同一次用完只推一次 | 6 小時 |
+| `QuotaRestored` | 那個視窗恢復：重置時間到了，或之後的讀數有餘裕；只推一次，取代用完的那則 | 6 小時 |
+| `Withdraw`（伺服器的 `dismiss`） | 需要的東西在任何地方處理掉（卡片有了回答、這一輪繼續或停止），或那段對話在任何檢視者上被看過（`isUnseen` 變 false） | 1 小時 |
+
+- `push/policy.rs` 直接訂閱聊天服務的狀態變化，不經 IPC。只推給開了那一種通知、`push_state` 正常的手機；只要有一支手機在前景顯示那段對話（`viewer.visible`，連線還在），那段對話一律不推。電腦前有人時要不要推，見待決定 3。
+- **內容**：`PushNotification{kind, computer, account, conversation, title: 對話標題（120 位元組內）, body: 依手機語言組的一行，例如「等你核准：pnpm test -- auth · Work · MacBook Pro」, collapseId, createdAt}`；文字先去掉控制字元與雙向格式字元。細節要不要上鎖定畫面，見待決定 5。
+- **collapse id**：每段對話一個，`base64url(HMAC-SHA256(collapseSalt, computerId‖conversation))` 的前 22 字：伺服器、Apple、Google 看不到對話 id，推播金鑰輪替後也不變；新的取代舊的，收回用同一個。帳號層級的（開機失敗）以帳號 id 算。
+- **送出**：`POST /v1/push`（`Auth::authed_detailed`）。`push_not_registered` → `push_state = unregistered`，等手機下次連上送 `push.setPrefs`（每次連上都送）才恢復；`push_unavailable`／`push_failed` 不重試，只計數。記下每個 collapse id 推給了哪些手機，收回只送它們。自己的上限低於伺服器：同一段對話每支手機 30 秒內最多一則（期間的變化併成最後一則）、每支手機每天 300 則、整台電腦每分鐘 50 則。
+- **金鑰輪替**：連線建立後，`offered` 還在就照原樣再送；否則 `current` 超過 30 天就 `offer()`。先把含 `offered` 的 `PushKeys` 寫進祕密儲存，成功才送出；收到 `PushKeyAccepted` 時在複本上 `confirm`，寫入成功才換掉使用中的：否則重啟後會用舊金鑰封，而手機開過新金鑰的推播就丟掉了舊的。
+- **鎖定畫面的即時動態**：iOS 以推播更新的即時動態由系統直接畫，App 解不了密。第一版 daemon 什麼都不送（app-model 也不含）；選項見待決定 1。
+
+## 設定 › 手機與選單列
+
+新分類 `phone`（「SSH 連線」之後），`apps/desktop/src/features/phoneRemote/`。用語表新增：手機遙控｜Phone remote｜`remote`；配對｜Pair｜`pairing`。
+
+| `RemoteLink.state` | 開關列的狀態文字 | 按鈕 |
+|---|---|---|
+| `off` | — | — |
+| `idle`（開著、沒有手機） | 還沒有手機 | ［加入手機］ |
+| `connecting` | 正在連線… | — |
+| `connected` | 已連線；有手機在線時「已連線 · 1 支手機在線」 | — |
+| `retrying` | 連不上伺服器，10 秒後重試 | ［立即重試］ |
+| `replaced` | 這台電腦在別處連上了，已暫停 | ［重新連線］ |
+| `keychainFailed` | 無法讀取鑰匙圈（Windows：認證管理員） | ［重試］ |
+
+- 「已加入的手機」群組：每支一列，名稱與「iPhone · 可送訊息與回答 · 在線」「Android · 只能看 · 2 小時前」「iPhone · 完整訪問權限 · 已登出會員」，連著時加「使用中」。點開是四個開關「送出訊息」「回答核准與提問」「使用完整訪問權限」「啟動與停止帳號」（各有一句打開後能做什麼；一層疊一層，第四個只疊在送出訊息上，下面那層關著時停用並說明要先打開哪個；打開任何一個都先經系統驗證，關掉不用，關掉時疊在上面的一起關並通知）、「最近的操作」（最多 50 筆）與［移除…］。群組下方［加入手機］；滿 5 支時背景服務回 `phone_limit_reached`，sheet 寫「最多 5 支手機」。
+- 「加入手機」sheet：QR、「1:43 後失效」（到期換成［重新產生］）、「用手機的 Claude Manager 掃描」，QR 顯示期間視窗排除在螢幕擷取之外，有「新的手機登入」提醒時列在最上面；確認碼下寫明「手機上也是這組數字才按允許；手機顯示 QR 碼已經用過了或沒有數字就按拒絕」；之後依〈配對流程〉換成請求、逾時或衝突的畫面；成功是「已加入「Zoe 的 iPhone」」與［完成］。
+- **系統驗證**：按［加入手機］後，QR 碼的位置先是「等待系統驗證…」與「請在系統視窗用 Touch ID 或這台 Mac 的登入密碼確認是你本人，確認後就會顯示 QR 碼。」（Windows：「請在「Windows 安全性」視窗用 Windows Hello 確認是你本人，確認後就會顯示 QR 碼。」）；取消、沒通過、逾時、嘗試太多次各有一句（例如「已取消驗證，沒有做任何更改」＋「要加入手機，再按一次「重試」。」）與［重試］。按［允許］不再驗證，只有按鈕轉圈。打開手機遙控、打開「送出訊息」「回答核准與提問」時開關轉圈，沒通過就維持關並在下方說明。伺服器暫停手機遙控時開關列寫「手機遙控暫停中，60 分鐘後重試」與［立即重試］。完整訪問權限的確認框在驗證期間留著、按鈕轉圈，沒通過時同樣在框內說明，可以再按一次；開關只在 daemon 說好之後才打開。沒有可用的系統驗證時，加入的畫面多一句「這次沒有經過系統驗證」，打開完整訪問權限時跳出警告色的通知。
+- 移除對話框：「從這台電腦移除「Zoe 的 iPhone」？」、勾選框「手機遺失：同時讓它登出」（預設勾選）、［取消］［移除］。登出對話框加一句「這台電腦配對的 2 支手機會一併移除。」
+- **選單列圖示**（開著時）：帳號清單下多一列「手機遙控：已連線」（短字同上表，`off` 時不顯示），點了開「設定 › 手機」（選單動作 `openPhoneSettings`）；有配對請求時那列改成「「Zoe 的 iPhone」要求配對」，圖示加一個點，點了開在那個要求上；有新手機登入會員時多一列「有新的手機登入了你的會員帳戶」，圖示也加點；不讓電腦睡著時再加一列「Claude 工作中，暫不睡眠」。殼的 `tray/model.rs` 訂閱 `remote.changed`。
+- **IPC**（cm-proto 新的 `remote.rs`；每個方法都要加進 `shell/link/forward.rs` 與 `apps/desktop/src/ipc/methods.ts` 的 `PROTOCOL_METHODS`，模擬 daemon 也要實作）：
+
+| 方法 | 參數 → 結果 |
+|---|---|
+| `remote.status` | — → `RemoteStatus {isEnabled, link: {state, retryAt?, since, reason?}, phones: PairedPhone[], pairing?, isKeepingAwake, phoneLimit, notices?: PhoneNotice[]}` |
+| `remote.setEnabled` | `{enabled}` → `RemoteStatus` |
+| `remote.reconnect` | — → `()`（`replaced`、`retrying` 時） |
+| `remote.pairBegin`／`remote.pairCancel` | — → `{qr, expiresAt}`／`()` |
+| `remote.pairAnswer` | `{allow, canUseFullAccess?}` → `PairingView`（允許先經系統驗證） |
+| `remote.phoneSet` | `{phone, name?, canSend?, canAnswer?, canUseFullAccess?, canStartStop?}` → `PairedPhone`（打開任何一個開關先經系統驗證；開關一層疊一層，下面那層關著時回 `invalid_request`（`needs`）） |
+| `remote.phoneRemove` | `{phone, signOut}` → `{isSignedOut}` |
+| `remote.activity` | `{phone, limit?}` → `RemoteActivity[]` |
+| `remote.noticeDismiss`／`remote.phoneSignOut` | `{device}` → `()`／`{isSignedOut}`（只接受 `notices` 裡的裝置） |
+
+- 事件：`remote.changed`（整份 `RemoteStatus`）、`remote.pairing`（`PairingView {state: waiting|requested|paired|refused|expired|conflict, name?, platform?, appVersion?, check?}`）。會改變東西的方法（開關、配對的開始／取消／答覆、手機的開關與移除、提醒）只收 `gui` 用戶端（避免意外，不是安全邊界）；`qr` 只在 sheet 的記憶體，不寫 log。
+- `link.reason` 說明 `idle`（`signedOut`、`noPhones`）與 `retrying`（`unreachable`、`serverBusy`、`deviceLimit`、`rejected`、`phoneRemoteOff`）的原因；`notices` 是「有新的手機登入了你的會員帳戶」（中繼的 `0x04`，自己剛配對的除外）與「手機遺失」沒能登出的手機，只在記憶體、最多 8 則，可從提醒直接「移除並讓它登出」或再試一次。已有 5 支手機時 `remote.pairBegin` 回 `phone_limit_reached`（`limit`）。
+
+## 不讓電腦睡著
+
+- **何時持有**：`phoneRemote` 開著、已登入、有配對過的手機，而且有任何一段對話的一輪正在進行（回覆中，或這一輪停在權限、問題、計畫卡上，停在卡上最多算 30 分鐘）。最後一輪結束 60 秒後才放掉（排隊的下一輪接著開始時不會一放一拿）；關開關、登出時立刻放掉。範圍見待決定 4。
+- **macOS**：`IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep, …)`，名稱寫明是手機遙控（`pmset -g assertions` 看得到），`IOPMAssertionRelease` 放掉。只擋閒置睡眠：螢幕照常變暗；闔上螢幕（沒接外接螢幕時）、選單的「睡眠」、電量過低照樣睡。`IORegisterForSystemPower` 收到 `kIOMessageSystemWillSleep` 時對在線的手機送 `computer.changed {state: asleep}`（最多等 1 秒）再 `IOAllowPowerChange`，手機據此顯示「睡眠中」與最後上線。
+- **Windows**：`PowerCreateRequest`（理由字串同上）＋`PowerSetRequest(PowerRequestSystemRequired)`，`PowerClearRequest` 放掉；`PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK)` 的 `PBT_APMSUSPEND` 同樣送 `asleep`。闔上與電源鍵照系統設定睡眠。**未驗證**：Modern Standby 的電腦上，這個要求擋不擋得住螢幕關閉後進入待機，要實機確認（可能還要 `PowerRequestExecutionRequired`）。
+- FFI 只在 cm-platform 的 `power/macos.rs`、`power/windows.rs`（`#[allow(unsafe_code)]` 與 `// SAFETY:`），`remote/awake.rs` 只決定時機。
+
+## 安全
+
+- **被偷、沒鎖的手機**能做這支手機能做的一切：讀這台電腦所有帳號的對話、叫 Claude 做事，有「回答」時還能回答權限詢問、把對話切到 `acceptEdits` 讓它不經確認改檔案。內建的 `host` 伺服器讓每個帳號都能以這台電腦使用者的身分執行程式（`security.md`），所以這等於能在這台電腦上執行程式。緩解：手機的 App 鎖（預設開）；完整訪問權限預設關；任何一台電腦［移除…］並勾「手機遺失」，立刻斷線、刪金鑰並撤銷它的會員登入，伺服器關掉它的 socket，它對其他電腦也連不上（refresh 失敗，而登入碼只有電腦發得出），其他電腦在下一次對帳刪掉配對。手機不能移除電腦，也不能帶出新手機。
+- **被入侵的中繼**看得到誰、何時、多大、哪支手機在用，以及推播的種類與時間；可以丟、延遲、重送、重排訊框，偽造 refusal 與 presence，阻斷服務。它看不到內容、偽造不了指令（AEAD；重送或重排的訊框直接讓 session 失敗），配對不了自己的手機（沒有 QR 的一次性祕密），冒充不了電腦（手機有 QR 裡的公鑰），解不開推播，也看不到對話 id（collapse id 經 HMAC）。
+- **重放**：session request 解密前限頻，`pending` 在 hello 前什麼都不做、也不取代 `current`；配對請求的 offer 一次有效、2 分鐘；指令的 `key` 一小時內重送只得到同一個結果（`protocol.md`）；舊推播由手機丟掉 `createdAt` 比同一 collapse id 已顯示的還舊的。**降級**：`wireFloor`、`protocolFloor` 只升不降，refusal 只顯示。
+- **打進終端機的文字**：手機的文字從不直接進 PTY，只走 daemon 的送出流程：`cm_chat_screen::input::sanitize_for_paste` 去掉控制字元（結束不了 bracketed paste，也不能當按鍵）→ 去掉開頭空白後以 `/` 開頭的回 `invalid_request`（`reason: slashCommand`，斜線指令只給宣告 `slashCommands` 的本機桌面）→ `input::as_prompt` 在開頭的 `!`、`#` 前加空白（不切到 bash 或記憶模式）。附圖只貼 daemon 自己產生的路徑；模型與模式只能從清單選，按鍵由 daemon 自己按；回答的 `note` 與「其他」走 bridge 的 `answer`，2,000 字內並去掉控制字元。
+- **同一台電腦上的其他程式**：以使用者身分執行的程式連得上 daemon、可以自稱是 App，所以「只收 `gui`」擋不住它。讓手機進來或多做事的時機——產生 QR 碼（裡面有會員登入碼）、打開手機遙控、打開手機任何一個開關——因此要作業系統驗證使用者本人，由 daemon 自己要求、自己收結果（`protocol.md`〈系統驗證〉），那支程式沒辦法替使用者按下去；允許配對只收要求 QR 碼的同一條連線。它只能讓對話框跳出來，一次一個、60 秒、連續 3 次沒通過就暫停。開關與「關了手機遙控」存在鑰匙圈裡，改 `state.db` 給不了手機更多。檢查連線對端的程式簽章評估後沒有採用（App 沒有 hardened runtime，同使用者的程式能注入它；Windows 同使用者本來就能注入）。仍擋不住的：使用者自己在不明的對話框上驗證；這台電腦沒有可用的系統驗證時（退回 App 內確認，畫面與稽核標明）；能注入 App 或 daemon 程序的程式；Windows 上能寫認證管理員的程式（`security.md`〈2026-11-22〉）；macOS 上刪掉鑰匙圈項目（等於解除所有配對）。
+- **QR 被偷拍**：偷拍的人也拿得到一次性祕密（伺服器文件 §9），名稱可以假冒，所以靠兩邊顯示的確認碼，與「兩個請求用了同一個 QR」就全部作廢。
+- **稽核**：`remote_audit` 記配對的要求、允許、拒絕、逾時，系統驗證的結果（`presenceVerified`、`presenceUnavailable`、`presenceCancelled`、`presenceFailed`、`presenceTimedOut`、`presenceThrottled`），移除與作廢，session 建立與結束，以及每個會改變東西的遠端動作（送出、停止、回答與決定、切模式含完整訪問權限、切模型、開對話、開帳號）與結果。卡片的 `Answered.by` 另帶手機 id，桌面的對話寫「由 Zoe 的 iPhone 允許」。只記 id 與種類，不記內容，不進回報與備份。
+- 遠端輸入一律檢查長度、格式與控制字元；回給手機的錯誤不含路徑與內部細節。電腦端的 `Channel` 只收 `MAX_PHONE_MESSAGE_LEN`（一個 256 KiB 的請求加標頭）以內的訊息，在第一個訊框就拒絕，緩衝隨訊框到達才長大。
+- **握手綁定**：配對與 session 的 Noise prologue 含 wire 版本與開頭訊息的 tag，中繼改了版本位元組或種類，握手就失敗。這改變了握手的位元組：**手機與電腦必須同版**。
+- **`Debug`**：請求、回應、事件、上傳、推播與配對的型別只印種類與長度，不印內文、名稱、圖與金鑰。
+
+## 安全提案（未實作，待決定）
+
+1. **確認碼改由完整握手推導**（2026-11-22 已實作，見〈配對流程〉第 4、7 步；原提案如下）。現在的 6 位數取自第一則握手訊息之後的狀態，內容全由發起方決定：偷拍到 QR、又看得到真手機確認碼的人，離線換暫時金鑰約 100 萬次就能湊出同一組數字（還要擋住真手機的請求，否則「兩個請求」會讓兩邊都作廢）。新流程（使用者看到的步驟不變，仍是核對 6 位數後在電腦上按允許）：
+   - 手機送第一則（不變）→ 電腦**立刻**回第二則，帶新的暫時金鑰、不帶授權資料 → 兩邊握手完成，確認碼取自完整握手的雜湊。發起方必須先交出第一則才看得到電腦的暫時金鑰，無從挑選。
+   - 使用者核對並按允許後，電腦才以加密通道送出 `ComputerGrant`（新 wire tag）；拒絕或逾時就丟掉狀態，不送任何東西。
+   - API：`PairingRequest::finish` 拆成「讀第二則、得到確認碼」與「讀授權資料」；`PendingPairing` 多一步「回第二則」，`accept` 改為封授權資料。舊函式保留到兩端都換新版。
+   - 遷移：prologue 改成 `pairing v2`、新增 tag；還沒發布，兩端同版一起換，不必相容舊流程。
+2. **回答綁定使用者看到的內容**（2026-11-21 以較小的做法實作：`chat.command` 的可省略欄位 `seen`，雜湊由兩端各自從通知內容算出，見〈遠端方法與通知的實作〉；下面是原提案）。通知的「允許」只帶卡片 id。卡片 id 是 `request-<bridge 的序號>`，`bridge.py` 每次啟動從 1 數起，重啟後留在手機上的舊通知可能指到另一張卡（未驗證：聊天服務重啟後是否保留舊卡片）。做法：cm-remote 提供 `card_digest(card id, CardAsk)`（SHA-256：標籤、卡片 id、工具、完整輸入、`detailTotal`、選項）；推播加欄位 `0x8B seen`（32 位元組，0x80 以上，舊手機略過）；回答走新方法 `card.answer {chat, key, card, answer, seen}`，daemon 比對仍在等待的那張卡的雜湊，不符就回 `invalid{field: "seen"}`，已不在等待就回 `notFound{what: card}`。沒有直接做：`chat.command` 的本文是聊天合約的嚴格型別 `ChatCommand`（不能改），只加欄位放不進回答請求，必須新增方法與 `Computer` 的掛鉤。較小的替代：讓 bridge 的序號每次啟動帶隨機前綴。
+3. **collapse id 改用每支手機的別名**。外層的 `<電腦 id>` 讓 Apple／Google 看得出兩支手機配的是同一台電腦。別名＝`HMAC-SHA256(配對時另給的別名鑰, "cm-remote collapse alias v1")` 前 16 位元組，寫法同電腦 id，外層格式不變；但手機要改成以別名找金鑰，`matches_collapse_id` 也不能再比對外層前綴與明文的電腦 id，兩端邏輯都要改，所以沒有直接做。別名鑰若用推播金鑰推導，輪替時別名會變、舊通知收不回，因此建議授權資料多帶一把固定的別名鑰。
+4. **session id 綁進 prologue**。現在綁了版本與種類；session id 沒綁，中繼能把 session request 換個 id 重送（電腦會回答，但中繼沒有金鑰，接不下去）。要綁就得有收 session id 的新 `SessionRequest::start`／`accept_session`，兩端同時換。價值低，先不做。
+
+## 不合的地方（伺服器設計與 cm-remote）
+
+1. **單則 payload**：中繼最多 65,536 位元組，`cm-remote` 的 `MAX_PAYLOAD_LEN` 是 65,545（Noise 訊框 65,535＋10），送滿的 session frame 會讓伺服器以 1009 關掉整條 socket、所有手機一起斷。cm-remote 要讓 `Channel` 的每訊框上限可設（取 `hello` 的最大 payload 減 26），預設就不超過 65,536。
+2. **丟訊框＝session 結束**：`undeliverable busy／rate_limited` 丟掉的訊框接不回來（Noise 的隱含 nonce，沒有重送），電腦必須自己控速與開視窗（〈連線〉）。伺服器不必改，但它文件裡「由端對端協定重送」應改成「端對端重連」。
+3. **QR 內容**：伺服器要 QR 帶伺服器網址、登入碼、電腦的裝置 id、公鑰與一次性祕密，`PairingOffer::encode` 只有後兩者而且長度固定。cm-remote 要加 `PairingInvite`（新前綴的欄位格式，手機核心用同一份解析）與確認碼函式。
+4. **推播**：`PhoneHello` 沒有語言，daemon 靠 `push.setPrefs`；伺服器的 `collapseId` 只收 `[A-Za-z0-9._-]`，cm-remote 的 `Text::Token` 允許所有可列印 ASCII，應收窄成同一組；`Text::Free` 的標題與內文沒擋控制字元，daemon 先清，cm-remote 也該擋。
+5. **睡眠中、沒開手機遙控**：app-model 有 `asleep`、`remoteOff`，presence 只有在不在線；第一版靠電腦斷線前在加密通道說的最後一句，當時沒連著的手機只看得到離線。要讓它們也知道，伺服器可加一個裝置自設、斷線後保留的狀態位元組（選配）。
+6. **即時動態**：伺服器只有 `alert`／`dismiss`；待決定 1 選 B 時要加 `liveactivity` 推送與另一個 token。
+7. **大附圖**：`protocol.md` 的 `AddChatImage` 一次帶 base64 的 8 MiB 圖，超過 cm-remote 一則 8 MiB 的上限，也違反分頁；改成〈遠端方法〉的分段上傳。
+8. **手機說不出終端機在等什麼**（2026-11-22）：`ChatNeed::Terminal` 只有 `reason`，手機說得出「要到電腦的終端機核准」，說不出是哪個工具、哪個指令；引擎其實知道進行中的那個呼叫。要讓手機說得出，`cm-chat-proto` 的 `Terminal` 可加可省略的 `tool`、`subject`（同 `Approval`，照手機的遮蔽規則截短）。另外 Claude Code 在外掛 `hello` 之前停在自己的對話框時，引擎目前沒有任何需要可報；要報就得讓引擎在等 `hello` 時也讀畫面底部的對話框（現在只在切換時讀），並給 `Terminal {reason: dialog}`。兩項都要動共用協定或引擎，這次沒做。
+9. **帳號總覽串流的起點**（2026-11-22 已修）：原本 `accounts.watch` 的串流在背景讀第一份總覽當比較基準、而且在背景才開始聽變化，手機隨後的 `accounts.overview` 若比基準早讀到，中間那次變化要等那個帳號再變才送到。現在 `accounts.watch` 回答前就開始聽，串流第一次被叫醒時不比對、整份送出（電腦與每個帳號各一則），之後才只送不同的。代價是每次 `accounts.watch` 之後第一次有變化時多一批事件（重複的無害）。單元測試 `remote/api/accounts.rs` 的 `the_first_reading_after_watching_goes_out_whole`。
+10. **狀態變了，開著畫面的手機不知道**（2026-11-22 已修，手機核心報告 J4）：電腦上關掉新版對話引擎、伺服器暫停它、資料夾不見時，正開著一段已結束對話的手機收不到新的 `cannotResume`，打字前仍顯示可以接，送出才被拒。現在原因一變就補送 `statusChanged`（〈手機接續已結束的對話〉的「原因變了就說」）；進行中的對話與開新對話畫面要的 `chatStartBlocked` 本來就在 `computer.watch`、`accounts.watch` 上。整合測試 `tests/remote_chats/links.rs`。
+11. **接續的回答丟了，重送不知道模式換了**（2026-11-22 已修，手機核心報告 J3）：同一個 `key` 重送 `chat.resume` 回的是「本來就在跑」加送訊息的結果，沒有第一次的 `mode`、`previousMode`（`remote/api/deferred.rs` 的 Running 分支固定給 `previous_mode: None`）。現在重送回第一次的完整回答（〈手機接續已結束的對話〉的「同一個請求重送」）。整合測試 `tests/remote_chats/resumed.rs`，單元測試 `remote/api/kept.rs`。
+12. **以不是持有它的帳號打開對話，事件會斷**（2026-11-22 已修，手機核心報告推測、已重現）：串流以手機請求的 `ChatRef` 當鍵，聊天服務的批次帶持有它的帳號，`Streams::chat_events` 找不到就停止跟隨，舊手機以帳號 B 打開帳號 A 正在跑的對話後只看得到快照。重現：共用資料夾、兩個帳號，手機以 B `chat.open` A 的分頁正跑著的 session，之後 Claude 回覆，手機 10 秒內一則事件都沒收到（修正拿掉時 `links.rs` 的 `a_conversation_opened_under_the_account_that_only_shares_it_goes_on_streaming` 逾時失敗）。現在每一批改用手機開啟時的名稱。新的手機核心看到快照帳號不同就改用持有者重新追蹤，本來就不受影響。
+13. **`account.stop` 沒有冪等鍵**（2026-11-22 已修）：回答在路上丟了，手機沒辦法安全重送。現在可以帶 `key`（〈帳號總覽〉的「停止帳號」）。單元測試 `remote/tests/accounts.rs` 的 `a_stop_sent_again_with_its_key_gets_the_first_answer`。
+14. **資源數字分不出「不知道」**（2026-11-22 已修）：`AccountResources` 的 `cpus`、`memoryLimit`、`diskSize` 不知道時是 0。現在省略（舊手機的解讀有預設值，讀成 0，和以前一樣）。
+15. **關掉分頁的對話從手機清單消失**（2026-11-22 查明，手機核心報告第 4 節第 5 點）：只有假環境如此。`recent` 只從 Claude Code 的紀錄（對話庫的 `<專案代碼>/<session>.jsonl`，與帳號的私人區）列出；`chatHost.end` 會連同 host 的資料夾與它保管的 `conversation.json` 一起刪掉，所以關掉分頁後要靠紀錄。真環境裡 Claude Code 自己寫紀錄、帳號預設開著對話同步，這台電腦讀得到，有人說過話的對話關掉分頁後留在 `recent`（`links.rs` 的 `a_conversation_whose_tab_closed_stays_listed_with_its_record`）。假環境原本三樣都沒有：劇本不寫紀錄、種下的帳號關著同步、模擬的 Linux 列不出任何對話，所以那段對話一關就不見。現在劇本在有自己的家目錄（`CM_USER_HOME`）時會寫紀錄、種下的帳號開著同步（〈假環境的劇本對話〉）。兩種環境都一樣的：沒有人說過話的對話（只有 `hello`、沒有任何 `user` 訊息）不算對話，關掉分頁後本來就不列，和 App 的列表相同；手機核心的 B8 若沿用「只說 hello 的分頁」，關掉後仍不會出現在清單。
+
+## 相依與分包
+
+- 第 1 階段：`ChatHost` 讓對話在 App 關掉後繼續；E 的端對端測試與實際使用都要它，D 不用。
+- 第 2 階段：cm-proto 的 `chat` 模組，以及 daemon 聊天服務的行程內介面 `open(viewer, …)`、`list`、`items`、`item_text`、`image`、`add_image`、`start`、`command(viewer, …)` 與狀態變化的廣播（含檢視者登記、卡片留在聊天、Rust 讀歷史、依畫面送出與切模式）。E 與 D 的 `awake.rs` 只呼叫它、不經 IPC，在它完成前對假的介面開發。`chat` 模組要多的 `Viewer::Phone`、`Answered.by` 的手機 id、分段的 `addImage` 由第 2 階段的負責人加。
+- 伺服器：中繼已有（D 可以開始）；登入碼要等它下一輪（配對的端對端測試），推播同樣（通知的端對端測試）。
+
+| 包 | 負責的檔案 | 內容 | 依賴 |
+|---|---|---|---|
+| A 合約 | `crates/cm-proto/src/remote.rs`（新）與 `method.rs`、`event.rs`、`lib.rs` 的加入；`crates/cm-model/src/preferences.rs` | `remote.*` 型別、遠端方法的 body 型別、`phoneRemote` | 最先，第 1 天交出 |
+| B cm-remote | `crates/cm-remote/` | 訊框上限、`PairingInvite`、確認碼、文字檢查（〈不合的地方〉1、3、4） | 無；格式和手機核心一起定 |
+| C 平台 | `crates/cm-platform/src/power/`（新）、`secrets.rs`、`secrets/{store.rs, memory.rs}`、`windows/secrets.rs` | 防閒置睡眠、睡眠與喚醒通知、`remote:pairings` 項目 | 無 |
+| D 連線與配對 | `remote/` 除了 `api/`、`push/` 的全部；`auth/mod.rs` 的 `relay_access`；`crates/cm-store/src/remote.rs` 與遷移 `0049`；`dispatch.rs`、`daemon.rs`、`startup.rs` 的接線；`crates/cm-daemon/tests/remote.rs`（假中繼加 cm-remote 的手機端） | 〈模組與資料〉〈連線〉〈配對流程〉〈不讓電腦睡著〉 | A、B、C 的介面；`awake.rs` 另需第 2 階段的狀態廣播 |
+| E 遠端方法與通知 | `remote/api/`、`remote/push/`；`crates/cm-daemon/tests/remote_api.rs` | 〈遠端方法〉〈通知〉 | A；D 的 `Peer` 介面第 1 天約定；第 2 階段 |
+| F 殼與畫面 | `shell/link/forward.rs`、`shell/tray/`；`apps/desktop/src/ipc/{methods.ts, types.ts, mock/}`；`apps/desktop/src/features/phoneRemote/`（新）、`features/settings/{sections.ts, SettingsPage.tsx}`、`features/auth` 的登出對話框、i18n；`docs/ux/{screens.md, glossary.md}` | 設定 › 手機、選單列 | A；先對模擬 daemon |
+
+順序：A、B 第 1 天 → C、D、E、F 同時 → 接上第 2 階段與伺服器的登入碼、推播 → 實機清單（兩支手機與桌面同看、卡片先答為準、離線與重連、闔上螢幕、Windows 睡眠與 Modern Standby、移除與遺失、登出作廢）。`docs/architecture.md` 的資料位置、`docs/protocol.md` 的 `remote.*`、`docs/security.md` 的新段落由主代理寫。
+
+## 遠端方法與通知的實作（電腦端，2026-11-21）
+
+**與聊天服務的介面。** `remote/api/chats.rs` 的 `Chats` 是第 2 階段 `ChatService` 的子集，daemon 用的是 `remote/api/chat_service.rs` 的 `ServiceChats`（合併後接上，見本節最後）：`open(viewer, OpenChat) → (ChatOpened, ChatFeed)`（丟掉 `ChatFeed` 就是離開）、`list`、`items`、`item_text`、`image`、`add_image`、`start(viewer, StartChat)`、`command(viewer, ChatCommand)`、`subscribe()`（`Listed`／`Gone`），另加 **`current(chat) → ChatState`**（當下的 `status`、`controls`、等待中的卡片與其 `since`、排隊中的訊息全文 `queued`、最後一行），把關與通知都靠它；合併時由執行者的狀態提供。檢視者是 `PhoneViewer{phone, name, capabilities}`（id `phone-<id>`，`ViewerRef` 帶配對時的名稱），合約能力是 V1、沒有斜線指令；沒有完整訪問權限開關時也沒有 `fullAccess`，引擎自己也會擋 `bypass`。帳號、資料夾、帳號選項與頭像由 `machine.rs` 的 `Machine` 提供（daemon 版在 `machine_daemon.rs`：讀 `instance.list`／`folder.list`，資料夾以 `f<uuid>` 為 id，路徑不出電腦；帳號選項是共用協定的 `AccountOptions`，`account.options` 由 `Session` 的 `Computer::account_options` 回答，哪些模式危險、這支手機選不選得到由 dispatcher 標）。`NoChats`（清單是空的，其他回 `unsupported`）只剩給只測連線的測試用。
+
+**帳號的頭像與能不能開對話（2026-11-22）。** 帳號清單（`computer.get`）與帳號變更事件（`computer.watch` 的 `accountChanged`，每次都是整份帳號）多兩個可省略欄位，舊手機略過：
+- `avatar`：頭像的版本（`instances.avatar`，PNG 的 SHA-256 前 16 個十六進位字元）；沒有頭像時省略。`instance.setAvatar`／`clearAvatar` 送出 `instance.changed` 時，daemon 重讀那個帳號，有變就送 `accountChanged`（改名、換顏色同樣會送；新帳號送 `accountChanged`，移除的帳號送 `accountRemoved`）。
+- `chatStartBlocked`：`engineOff`（新版對話引擎沒開：偏好或建置預設）或 `enginePaused`（伺服器的 `disabledFeatures` 暫停了它）；可以開時省略。手機開的對話一定跑在 daemon 自己的引擎上，電腦這時新開的分頁也走舊引擎（手機只能看、不能傳），所以這是整台電腦的狀態，每個帳號都帶同一個值；已經在 daemon 引擎上跑的對話不受影響，照常能傳。偏好 `chatEngine` 或伺服器的旗標一變（`EngineSwitch::changes`），daemon 對每個帳號送 `accountChanged`。`chat.start` 這時回 `unsupported`，`what` 就是同一個字（`ChatStartBlock::of_error`）。
+- `account.avatar {account, version?}`（要「看」，算一般請求的頻率）：只收這台電腦有的帳號（沒有回 `notFound{account}`），路徑只由帳號 id 組出、`version` 只拿來比對（1–64 個英數字，不合回 `invalid{field: version}`）。讀 `instances/<id>/avatar.png`（不跟隨連結、2 MiB 內、必須是 PNG），取中央的正方形縮到邊長最多 192 像素（`AVATAR_SIDE`），重新編成 PNG（只有 IHDR、IDAT、IEND，不帶任何中繼資料）；超過 96 KiB（`MAX_AVATAR_BYTES`，base64 後約 128 KiB，在一則 256 KiB 的回應內）時改成鋪在白底上的 JPEG，品質 85、70、55、40 依序試。縮圖以版本為鍵留在記憶體（每個帳號一張）。沒有頭像、讀不到或縮不了時回空的（`{}`），日誌只記帳號 id 與錯誤種類。
+- 手機核心：`computer.get` 與每則 `accountChanged` 的 `avatar` 和自己存的版本不同時才叫 `account.avatar`（帶自己存的版本）；回 `{version}` 表示不用換，`{}` 表示沒有頭像（顯示字母色塊，等 `avatar` 再變才重取），有 `picture` 就以 `version` 為鍵存下。舊電腦的 `methods` 沒有 `account.avatar`，也不會帶 `avatar`。
+
+**帳號選項的來源（2026-11-22）。** `account.options` 只用 daemon 自己合法擁有的資料，不讀 CLI 的設定檔、不為此啟動 `claude`（`chat/known_controls.rs`；模型清單只在記憶體，daemon 重新啟動後重新累積，模式重新啟動時從保管的對話讀回）：
+- `models`：這個帳號最近一段 daemon 執行的對話回報的控制項（CLI 的 `/model` 選單或外掛給的清單）；`model`：這個帳號沒指定模型的對話（啟動時沒有 `--model`、之後也沒人換過）CLI 實際用的模型。名稱只有代號時（例如 CLI 回報的 `claude-opus-5-5`）依 `remote/api/model_names.rs` 的對照寫成「Opus 5.5」（家族＋版本，`[1m]` 加「(1M context)」；不認得的維持代號），預設模型不在清單裡時補上一列。對話快照與 `controlsChanged` 給手機的 `controls.models` 也經同一份對照，正在用的模型不在清單裡時補上（`shown/controls.rs`），所以手機的模型按鈕寫得出名稱。
+- `mode`：使用者在這台電腦最近一次以新引擎開新分頁時用的模式（App 的資料夾記住的模式，經 `chat.start` 帶來）。daemon 重新啟動後、還沒有新分頁之前，從它保管的對話設定讀回（`chat/known_recall.rs`：每個帳號最新建立的 host 裡、分頁自己開的新對話的 `conversation.json` 的 `launch.mode`；手機開的、接續的、分岔的、子對話不算，`record` 是 `madeFor: phone` 或 `origin: phone` 的 host 不看；只讀 daemon 自己的檔案、不刪任何 host）。沒有時，帳號開了 Claude 啟動參數 `skip-permissions` 就是 `bypass`；都沒有就省略。手機沒指定模式時照〈第二層把關〉的「開新對話的模式」：用得了這個預設就以它開，用不了（例如預設是 `auto`、手機沒有完整訪問權限）就以 `default` 開。
+- 拿不到的：舊引擎分頁的模型與模式（只在 App 裡）、CLI 自己設定檔裡的預設模式與模型、還沒有任何對話回報過的帳號的模型清單。
+
+**同步的 `Computer` 與要等的工作。** `Dispatcher` 同步呼叫 `Computer`；要等聊天服務或 daemon 的方法留下一個工作（`PhoneSession::defer`），在 session 自己的任務裡跑，結束後喚醒 actor，`Live` 再補上 `Dispatcher` 在同步路徑上會做的事（`chat.open` 的串流編號、`computer.get` 的方法表與開關、沒有「看」時清空帳號），編碼後 `Serving::finish`。同一支手機的 `chat.command` 依到達順序一個一個做；其他工作並行（最多 16 個）。session 結束時所有任務一起取消。
+
+**第二層把關（`gate.rs`，執行前讀聊天服務當下的狀態與檢查器裡最新的開關）。** 模式與回答要哪些開關，一律呼叫共用協定的 `check_in_mode`（以 `mode_now`：切換中的目標比目前的要求更多時取目標，順序是完整訪問＞回答＞一般；不在執行或還不知道時是 `Unknown`）、`check_start_mode`、`mode_needs_full_access`、`mode_needs_answer`；daemon 不另存一份規則。`account.start`、`folder.list`、`account.options`、上傳圖片也以 `Method::capabilities()` 對最新的開關再查一次。
+
+| 情況 | 需要 |
+|---|---|
+| 任何動作 | 共用協定 `check_in_mode` 的開關（送訊息、回答都要「看」；對話當下是 `auto`、`bypass`、不認得或還不知道的模式時，送訊息要「回答＋完整訪問」，拒絕、繼續規劃以外的回答要完整訪問；`acceptEdits` 時送訊息要「回答」；帶選項的允許與 `allowSession` 要「回答＋完整訪問」） |
+| 開新對話的模式 | 共用協定 `check_start_mode`，以實際要用的模式；`Unknown` 一律拒絕。沒指定時是帳號預設（`account.options` 的 `mode`）；這支手機用不了那個預設（例如預設是 `auto` 而手機沒有完整訪問權限），或預設不明而手機沒有完整訪問權限時，改以 `default` 開（2026-11-22 起，原本是拒絕）；預設不明時有完整訪問的手機以最危險的計。檢查過的模式明確帶給聊天服務（帳號預設是 `bypass` 時除外），開始前帳號預設改了也照檢查過的開。手機自己指定的模式照指定的檢查，不夠就拒絕 |
+| 回答卡片 | 卡片仍在等待、可在手機回答（`is_answerable_away`）、答案種類與選項屬於這張卡、問題的標籤是列出的；計畫的 `then` 必須是卡片列出的 |
+| 這支手機收過這張卡的通知 | 卡片內容雜湊（`card_digest`：卡片 id＋完整 `CardAsk`）與通知時相同，且卡片不是通知之後才出現的；不符回 `invalid{field: "seen"}`。手機打開對話查看不會清掉這筆紀錄（只有通知收回時才清），所以從通知回答前先看一眼的手機也照這筆比對 |
+| 回答帶 `seen` | 必須等於電腦記下的這張卡最近一則通知的 `SeenDigest`；沒有紀錄（例如 daemon 重新啟動過）或不符回 `invalid{field: "seen"}`。沒帶 `seen` 的舊版手機照上一列 |
+| `setModel`、`setMode` | id 在對話 `controls` 的清單裡 |
+| `chat.start` | 資料夾在 `folder.list` 裡；模型在帳號清單裡（不知道清單時只收預設）；沒指定模式時照上一列 |
+| `unqueue` | 只收 `isBackToBox: true`；那則訊息要在 `queued` 裡（否則 `notFound{item}`），而且 `limits::withdrawal_fits` 放得下，放不下回 `tooLarge{field: "text"}`，不呼叫聊天服務、不動佇列 |
+
+**檢查與執行在同一步（`command.rs`）。** 遠端層檢查完，把當時看到的模式、切換中的目標，以及回答的那張卡的 `CardAsk`（`cm_chat::conversation::Checked`）連同指令交給聊天服務（`ChatService::command_checked`）。引擎在處理這個指令的同一步先比對（`conversation/checked.rs`）：模式或切換目標不同就回 `modeChanged`，等待中的卡片內容不同就回 `cardChanged`，什麼都不做。遠端層收到 `modeChanged` 就照新的狀態重新檢查（最多 3 次，之後回 `busy`），所以在電腦上剛好切到完整訪問時，沒有完整訪問的手機得到 `notAllowed{fullAccess}`，訊息不會進到那段對話；`cardChanged` 回 `invalid{field: "seen"}`。桌面的指令不帶 `Checked`，照舊。
+
+**手機看得到什麼，第二道把關（`shown/`）。** 聊天服務以手機檢視者過濾之後，遠端層把快照、補事件、串流事件、往上翻的歷史與 `alreadyAnswered` 的項目逐一重新組出，只放 `protocol.md`〈只給桌面的欄位〉表裡手機看得到的欄位（權限卡的 `detail` 整段保留），串流片段只留這支手機看過、正在串流的 Claude 回覆的；`chat.itemText` 先查項目，只有人說的話、Claude 的回覆、權限卡、計畫卡讀得到全文；`chat.image` 只收人附的圖的 id。被擋下的不會叫到聊天服務。`remote/tests/shown.rs` 以一個什麼都不過濾的假聊天服務逐條證明。
+
+手機訊息（送出與開新對話）中，開頭或空白後的 `@` 提及若指向絕對路徑、`~`、含 `..`、含 `:`（MCP 資源、磁碟代號、網址）、控制字元或 `%`，在 `@` 後插一個空白使它失效（`text.rs`）；工作目錄內的相對提及不動。每個會改變東西的動作（送出、停止、回答、切模式／完整訪問、切模型、開對話、開帳號）寫一筆稽核（只有 id 與種類，結果 `succeeded`／`refused`／`failed`），第一層就被擋下的也記 `refused`。
+
+**通知（`push/`、`actor/push.rs`）。**
+
+- 觸發：需要你（核准、提問、計畫、終端機對話框）5 秒後仍是如此；一輪由工作中變成 `idle` 且 `isUnseen`＝完成，閒置時 `isUnseen` 從沒有變成有也算完成（清單每秒最多說一次一段對話，一秒內結束的一輪看不到「工作中」；`isUnseen` 只在一輪結束時變成有、下一輪開始或被看過時才變回沒有，所以同一輪不會算兩次；重建或［繼續］的對話在交回引擎前狀態就維持未讀，不會因此再算一次，見 `chat/runner/apply.rs`）；變成 `failed`＝失敗；需要的東西被處理或對話被看過＝收回（只送給收過的手機）。
+- 不推：任何一支手機以仍在的連線把那段對話設為前景（`viewer.visible`）；偏好關掉的種類；`push_state = unregistered`。「需要你」一律推，人在電腦前也推（2026-11-23 產品負責人改定，取代決定 3B 的這一半：坐在電腦前用別的 App 時，手機也要知道）。人在電腦前只擋「完成」與「失敗」，由 `push/desk.rs` 的 `AtDesk` 判斷：App 有視窗位置（分頁或列表的預覽）以 `chat.watch` 看著那段對話（聊天服務分開數桌面與手機的檢視者），而且系統說 2 分鐘內有鍵盤或滑鼠輸入（cm-platform 的 `since_last_input`：macOS 讀 `IOHIDSystem` 的 `HIDIdleTime`，Windows 用 `GetLastInputInfo`；讀不到算不在）。在電腦上回答後，手機上的通知照「收回」的規則拿掉。模擬執行環境的輸入是測試給的（`cm_daemon::testing::touch_the_computer`）。
+- 推之前才讀對話當下的樣子（`Chats::current`，在 actor 外讀完再交回），所以卡片、模式與最後一行是那一刻的。`/clear` 接班者的項目帶 `previous` 時，被接替的那段照「不再進行」處理（收回、不再算一輪）。
+- 節流：同一段對話每支手機 30 秒一則，期間的變化併成最後一則（包括收回）；每支手機 24 小時 300 則，超過的丟掉並記一行數量；整台電腦每分鐘 50 則，超過的等有空位。ttl：需要你 6 小時、完成 1 小時、失敗 6 小時、收回 1 小時。
+- 內容：卡片原樣交給 `PushMessage::build`，它從完整輸入（`detail`）寫指令，不完整就標成截斷、不給「允許」。daemon 再查一次（`allow.rs`）：「允許」只在完整輸入是一行、512 位元組內、清理前後完全相同、沒有 `detailTotal`、不是寫檔工具（`Write`、`Edit`、`MultiEdit`、`NotebookEdit`），建好的訊息確實顯示完整輸入，而且手機按下去的回答（允許這一次）在對話當下的模式過得了共用協定的 `check_in_mode` 時保留：`auto`、`bypass` 的對話裡沒有完整訪問權限的手機只有「拒絕」，`acceptEdits` 照常。fallback 依手機語言（繁中、簡中、日文，其他英文）：「等你核准：<指令> · <標題> · <帳號> · <電腦>」。手機在這次 daemon 啟動後還沒送過偏好時，用資料列記的種類、語言與要不要細節（從沒說過的手機不帶細節）。
+- collapse tag：`base64url(HMAC-SHA256(collapseSalt, computerId‖對話 UUID))` 前 22 字（沒有對話時用帳號 UUID）。
+- 伺服器回 `push_not_registered` 或 404 → `push_state = unregistered`，手機下次 `push.setPrefs` 才恢復（`ok`）；`push_unavailable`、`push_failed`、`rate_limited` 不重試，只計數。
+- 推播金鑰：連線建立後，若 `offered` 還在或 `current` 滿 30 天，先把含 `offered` 的金鑰寫進鑰匙圈，成功才送出（記 rotation id）；收到 `PushKeyAccepted` 且 id 相符才在複本上 `confirm`、更新 `rotatedAt`，寫入成功才換掉，並記稽核 `pushKeyRotated`。
+
+**連線與本機的把關。** 手機在 hello 之後才算在線（中繼重放 session 請求不再讓它顯示在線）。握手額度：未配對的來源共用每分鐘 60 個，已配對手機的裝置只受它自己的每分鐘 20 個限制。會改變東西的 `remote.*`（`setEnabled`、`pairBegin` 的 QR 全文、`pairCancel`、`pairAnswer`、`phoneSet` 的改名與三個開關、`phoneRemove`、`noticeDismiss`、`phoneSignOut`）在 `remote/handlers.rs` 的同一處檢查，只收 `gui` 用戶端，其他回 `invalid_request`（`method`）並記稽核 `localRefused`；顯示 QR 記 `qrShown`，開關完整訪問記 `fullAccessGranted`／`fullAccessRevoked`。用戶端種類是對方自稱的，所以這仍只是避免誤用。`remote.phoneRemove` 的 `signOut` 省略時為 `true`，「設定 › 手機」的確認也預設勾選。新手機登入的通知（中繼的 `0x04`）放進 `RemoteStatus.notices` 的 `newPhone`（最多 8 則，只在記憶體）。
+
+**不讓電腦睡著。** `awake.rs` 的 `ChatTurns` 跟著聊天服務的 `Listed`／`Gone`：`replying` 是回覆中的對話數，`waitingSince` 是停在卡片上最近的開始時間；與手機 5 分鐘內的請求一起交給既有的 `AwakeRule`。
+
+**配對撤回。** 等待允許的配對收到中繼的 `0x08` 時，只在來源是發起請求的那台裝置、而且 `PendingPairing::is_withdrawn_by` 相符時才結束：`PairingView` 變成 `withdrawn`（`remote.pairing` 與 `remote.changed` 照舊送出），記稽核 `pairingWithdrawn`，沒有手機時連線回到 `idle`；QR 碼已在收到請求時用掉，畫面顯示「手機已取消」與［重新產生］。其他裝置送的、別的請求的、被改過的撤回都不算，也不回任何東西。
+
+**接上聊天服務（2026-11-21）。** `ServiceChats` 以 `ChatService` 實作 `Chats`：手機以 `Viewer::Phone{phone}`（id `phone-<id>`、配對時的名稱、V1 能力，有完整訪問權限開關才有 `fullAccess`）開啟、讀頁、讀全文、上傳圖片、開對話與下指令，所以去掉只給桌面的欄位、卡片的 `answered` 帶手機都由聊天服務做。`current(chat)` 由 `chat/current.rs` 的 `ChatNow` 提供：快照的狀態、`controls`、等待中的卡片與出現時間、已不再等的卡片 id、最後一行，以及執行者的 `waiting()` 給的排隊訊息全文（依 `key` 對上檢視者看到的預覽）。
+
+- 一則回答塞得進手機：快照超過一則回答時從最舊的項目少給（等待中的卡片不拿），`earlier` 改成記憶體的 `o<order>` 或紀錄的 `hb.<item>`；`chat.open` 帶 `after` 拿到的事件頁太大時改給快照；`chat.items` 每頁最多 50 項、放不下就減半重讀；`chat.list` 的 `recent` 每頁最多 50。
+- 卡片已被別的檢視者答過（`ChatState.settled`）時，第二層把關讓回答過去，聊天服務不做任何事、回 `alreadyAnswered` 與現在的卡片，手機因此知道是誰先答的；不認得的卡片仍回 `notFound{card}`。略過整張問題卡仍只給桌面。
+- 手機開的對話：`chat.start` 不帶 `host`，聊天服務在帳號共用的資料夾自己開 host（`record` 為 `{"madeFor": "phone"}`），結束且 10 分鐘沒人看、被放掉時一起移除（`chat/phone_hosts.rs`）；App 把它接成分頁後就是 App 的。
+- **電腦與手機同時在同一段對話上**（2026-11-22，`stage2.md`〈一段對話一個程序〉）：一段對話只有一個 `claude`。電腦的對話列表上，手機開的對話顯示執行中、記號與手機徽章，點一下就接成分頁：分頁看的就是手機在看的那一段、接上同一個終端機，兩邊都能送訊息、回答、停止、切模式，卡片誰先答算誰的、另一邊立刻收到 `alreadyAnswered` 或卡片的變化。App 不論引擎開關、不論從哪個入口，都不會為它另起 `claude` 或 `--resume` 第二份（daemon 也會拒絕：`conversation_in_use`，`place: daemon`）。關分頁時對話交還給背景服務、繼續給手機用；電腦分頁自己開的對話，關分頁照舊結束，手機立刻看到 `ended`。
+- **提問與核准一定是卡片（2026-11-22 查明）**：手機開的、電腦分頁開的、電腦接上手機開的對話，提問（`AskUserQuestion`）、計畫核准與權限詢問都由 `cm` 外掛的 hook 交給橋接程式，daemon 做成卡片，手機與電腦都看得到、誰先答算誰的，答案回到外掛成為 hook 的結果。daemon 只對橋接程式送 `view: chat`，桌面切到終端機窗格也不交出（`stage2.md`〈檢視者與卡片〉），所以不會因為檢視者是誰而退回終端機。2026-11-22 真機上「提問、核准都變成要到電腦上處理」的原因不在這條路，而是 Linux 裡有 managed settings：「編譯在哪裡跑」把它的 hook 寫成 managed settings 的 drop-in，Claude Code 的內建安全外掛因此排到最外層，把這些 hook 事件送過使用者層的 `cm`（`docs/host-builds.md`〈為什麼不用 managed settings〉）。改成每個工作階段自己帶之後恢復。`tests/remote_chats/real_plugin.rs` 以真的外掛（`tests/real_plugin/claude.mjs` 依外掛的型別與測試扮演 Claude Code）、真的 `bridge.py`、這支安裝程式佈置的 Linux 與 daemon 的執行者，確認上面三種卡片在手機與電腦出現、答案回到外掛、沒有任何一個留給終端機；Linux 裡有 managed settings 時則重現真機的樣子。
+- **等太久轉到終端機**（2026-11-23）：Claude Code 給外掛每個 hook 的時間有限（2.1.330 是 1200 秒，算進等橋接的時間），超過就跳過 hook、改在終端機顯示自己的選單；之前卡片會留在手機與電腦上，回答沒人接（真機上一個多小時後回答，電腦毫無反應）。現在外掛在時限前 60 秒收回卡片（`permission_cancel {reason: expired}`）並交給終端機的選單，橋接發現某張卡 60 秒沒有人來問答案（hook 被跳過、當掉或 `claude` 結束）也自己收回；不替使用者回答或核准。daemon 把卡片改成 `inTerminal {isExpired: true}`，對話的需要改成 `terminal {reason, isExpired: true}`（狀態照卡片種類是 `needsAnswer`／`needsPlanReview`／`needsApproval`，`cannotSend: inTerminal`），5 秒後推一則「需要你」，取代原本那則卡片推播（之前的「允許」按鈕跟著消失）。之後才到的回答，不論手機或電腦，一律回 `busy {reason: expired}`、不送到橋接；剛好在收回那一刻送出、橋接已不收的回答，橋接回 `answer_refused`，卡片同樣改成已轉到終端機。到電腦上這段對話的終端機回答後，Claude 照常繼續（`tool_end`／`text`／`turn_end` 讓需要消失），手機與電腦自動回到進行中。設計與實測見外掛 README〈When nobody answers in time〉、`tests/remote_chats/real_timeout.rs`。
+- **只有終端機能回應的詢問**：Claude Code 自己的權限對話框出現、外掛的權限 hook 卻沒被叫到（組織的託管設定讓內建安全外掛把事件送過使用者層的 `cm`，見 `docs/organizations.md`〈問題〉；或其他原因讓 `classic.PermissionRequest` 沒有到外掛）時，沒有卡片，外掛以 `attention {reason: permission}` 告知（約 6 秒，或 Claude Code 的通知事件；提問與計畫是工具開始 1.5 秒後外掛自己的 hook 還沒被叫到，`reason: question`／`plan`，`skipped: true`）。手機看到的是 `need: terminal {reason: permission}`、狀態 `needsApproval`，推播是 `NeedsYou`。電腦上打開這段對話就接上同一個終端機，在那裡回答；回答後 `tool_end`／`turn_end` 讓需要消失，手機跟著更新。Claude Code 準備好（外掛說 `hello`）之前就停在對話框（例如信任資料夾）時，第一則訊息在佇列等，手機看不出原因（見〈不合的地方〉8）。
+- 舊方式（App 自己的引擎）開著的對話：只在 `recent`；開啟得到紀錄的快照加 `cannotSend: inUse`，指令回 `busy{inUse}`（daemon 從那個分頁的 bridge 說的 `hello`，或之後帶 session 的 `turn_start`，知道它跑哪段 session；外掛報到前以它的 `claude` 啟動時的 `--resume`／`--session-id` 為準；不論手機以哪個帳號問）。分頁還沒說 `hello`、`claude` 也不是以指定的 session 啟動時（新對話啟動中、外掛沒連上），快照另問那個帳號的 Linux 開著哪些 Claude Code，問不到就算 `inUse`。
+- 手機看過：`chat.seen` 交給聊天服務的 `chat.seen`，各檢視者的 `isUnseen` 變 false，推播的 policy 因此送出收回（`remote_chats` 的整合測試驗證）。
+- **共用資料夾的對話只列一次**（2026-11-22，`chat/owners.rs`）：對話庫裡一個資料夾共用給幾個帳號，每個帳號都看得到同一份紀錄；手機核心以 session id 當一台電腦裡的對話 id，所以 `chat.list` 每個 session 只給一筆。歸屬：正在跑它的帳號（執行者，或 App 引擎的分頁）→ 這台電腦最近跑過它的 host 的帳號 → 來源紀錄說開始它的帳號 → Linux 執行中的 → 最早建立的。live 的不再出現在 `recent`。整合測試：`remote_chats/accounts.rs`。
+- **手機以別的帳號問同一個 session**：`chat.open`、`chat.items`、`chat.itemText`、`chat.image`、`chat.command`、`chat.seen` 與第二層把關讀的 `current` 都先找這台電腦上持有這個 session 的那段（`ChatService::resolve`）：執行者跑著就開它（快照的 `chat` 是正確的帳號）、指令照常做；App 引擎跑著就是 `inUse`。舊手機帶著清單舊的帳號也拿不到「可以送」的歷史快照。之後的事件照送：串流以手機 `chat.open` 給的 `ChatRef` 為準，聊天服務的每一批（帶持有它的帳號）送出前改成那個名稱（`remote/api/events.rs` 的 `batch_of`）。2026-11-22 前這裡找不到串流就停止跟隨，舊手機以帳號 B 打開帳號 A 跑著的對話後，畫面停在快照（〈不合的地方〉12）。
+- **不是 live 的對話**：快照帶 `cannotSend`（`inUse` 或新的 `notRunning`），結束了的 live 對話給手機的狀態也補上 `notRunning`，手機在打字前就能說明；`notRunning` 另帶 `cannotResume`（接不下去的原因，可以接時省略），手機就知道能不能用 `chat.resume` 接下去（〈手機接續已結束的對話〉）。指令在第二層把關讀不到 `current` 時直接回聊天服務說的原因（`busy{inUse}`、`notFound{conversation}`），不再因為「模式不明」回 `notAllowed`。
+- **手機的清單不列沒人開過的對話**（`isHeadless`：腳本、委派任務、Claude Manager 自己的審查），和 App 的列表預設隱藏一樣；live 的對話沒有標題時用資料夾名稱（執行者在 `hello` 之後也是這樣命名）。daemon 在帳號 Linux 裡的短命工作階段（列出對話、問開著哪些、讀用量等）不是對話分頁，從不進清單。
+
+**手機接續已結束的對話（2026-11-22，`chat.resume`）。** 手機打開一段哪裡都沒在跑的對話（`cannotSend: notRunning`）時，直接打字送出就把它接下去，像它從沒結束過。協定選了新方法而不是讓 `chat.start` 帶 `resume`：`chat.start` 要的是 `folder.list` 的資料夾 id 與帳號，接續要的是對話本身（session id），電腦自己決定帳號、資料夾與模式；新方法也讓手機只看方法表（`computer.get` 的 `methods`）就知道這台電腦能不能接續，舊電腦沒有這個方法，手機維持唯讀。電腦端在 `chat/take_up.rs`（`ChatService::take_up_for_phone`、`resume_block`），遠端層在 `remote/api/deferred.rs` 的 `resume`。
+
+- **怎麼接**：和分頁的［繼續］同一條路：在一個 daemon 替手機開的新 host 裡以 `--resume <session>` 開 `claude`（`resume.rs`：有 daemon 保管的 `conversation.json` 時沿用它的 id 鏈、佇列連圖片、未讀與上次的啟動選擇；還沒說過話的照原樣再開），第一則訊息照手機開新對話的方式排進佇列、`claude` 準備好就送。host 的 `record` 和手機開的對話一樣是 `{"madeFor": "phone"}`：電腦的清單照樣顯示執行中、手機徽章，可以接成分頁、接上同一個 `claude`，結束且 10 分鐘沒人看就移除，推播與稽核也比照。接續之前保管它的 host 若是 daemon 替手機開的，接起來後移除（它不會再被任何視窗結束）；若是電腦分頁的，只把佇列交出來，分頁照舊（分頁再按［繼續］會回 `conversation_in_use`，App 接上手機的這一段）。
+- **帳號**：照清單的歸屬規則（`owners.rs`：跑它的 → 最近跑過它的 host → 來源紀錄 → Linux 開著的 → 最早建立的），不論手機以哪個帳號問；但手機問的那個帳號自己也要看得到它（這台電腦的紀錄裡有它，或那個帳號的 host 保管了它），否則回 `notFound{conversation}`。所以手機不能藉接續碰到它看不到的帳號。
+- **資料夾**：保管的 host 的資料夾，否則紀錄說的資料夾（以那個帳號的共用規則換成這台電腦的路徑）。它必須仍是那個帳號可以開對話的（`chat.start` 對資料夾的同一個標準：在共用給這個帳號的資料夾裡、狀態正常，`require_shared`），否則回 `notFound{folder}`，不帶路徑。工作樹：照［繼續］的規則以 `--resume` 回到它的工作樹；紀錄說的工作樹資料夾已經不在時，退回它所屬的儲存庫。
+- **模式與模型**：上次所知的模式與模型（執行者最後的狀態，或 `conversation.json` 新的 `last`，沒有時是它開始時的選擇）。用共用協定的 `resume_mode`（手機核心也有同一份）決定：這支手機用得了那個模式（`check_start_mode`）就用它，`bypass` 另外要手機送 `confirmDangerous: true`；用不了、或上次的模式不知道，一律明確以 `default`（手動核准）開。回答的 `mode` 是實際用的，`previousMode` 是上次的（兩者不同時才有）。所以 `auto`、`bypass` 的對話不會因為沒有完整訪問權限的手機接續而照舊不經詢問執行指令。
+- **能力與頻率**：方法本身要「看＋送訊息」（dispatcher），執行前以當下的開關再查一次；模式由上面那條決定，不會因為手機開關不夠而被拒，只會退回 `default`。和 `chat.start` 共用每分鐘 10 次。帳號沒在跑時順帶啟動（和送訊息一樣）。新版對話引擎沒開或被伺服器暫停時回 `unsupported{engineOff|enginePaused}`（和 `chatStartBlocked` 同一個字）。
+- **一段對話一個 `claude`**：整個接續在 `chat.start` 持有的那把鎖下做（`claims.rs`）。daemon 的執行者已經在跑它（不論哪個帳號）：不另起，回答就是那段 live 的對話（`isJoined: true`），訊息照一般 `chat.command` 的 `send` 送進去（照當下的模式檢查）。兩支手機同時按：只有第一個起 `claude`，第二個成為上面那種加入。App 舊引擎的分頁開著它（或 Linux 裡別的 Claude Code、Claude Manager 自己的審查）：`busy{inUse}`。
+- **同一個請求重送**（同一支手機、同一段對話、同一個 `key`，一小時內，2026-11-22 起）：回第一次的完整回答（`mode`、`previousMode`、`isJoined`、`sent`／`unsent` 都一樣），什麼都不再做、也不再記稽核；所以第一次的回答在路上丟了，手機重送仍知道模式被換成手動核准。記在 daemon 的記憶體（`remote/api/kept.rs`，跨手機的連線，daemon 重新啟動就忘），最多 1,024 個；第一次還在做時重送的等它做完拿同一份。工作在自己的任務裡做，手機斷線不會中途取消，回答照樣留給重送。回錯誤（什麼都沒做）的不記，重送再做一次。2026-11-22 前重送回的是「本來就在跑」加送訊息的結果，沒有第一次的 `mode`、`previousMode`（〈不合的地方〉11）。
+- **訊息**：只有在對話收下訊息後才算送出：`sent` 是 `queued{position}`（等 `claude` 準備好）或 `done`。對話接起來了但沒收下時（例如佇列滿），回答照樣成功、`chat` 照給，但沒有 `sent`、改帶 `unsent`（錯誤代碼），手機保留草稿。
+- **無縫**：回答的 `chat` 是之後要開的 live 對話（帳號可能和手機問的不同）；手機用舊的識別再 `chat.open`、`chat.command` 時一樣會被帶到這段（`ChatService::resolve`）。`chat.list` 裡它從 `recent` 移到 `live`，仍然只列一次。
+- **打字前就知道**：給手機的快照與 `statusChanged`（`remote/api/chat_service.rs`）在 `cannotSend: notRunning` 時另帶 `cannotResume`：`engineOff`、`enginePaused`、`noRecord`（這台電腦讀不到它的紀錄，也沒有保管它）、`folderGone`（原本的資料夾不見或不再可用）；省略就是可以接。在電腦分頁開著（App 舊引擎）時 `cannotSend` 本來就是 `inUse`。
+- **原因變了就說**（2026-11-22）：手機開著一段 `notRunning` 的對話時，電腦在這些時候重算 `cannotResume`，和手機上一次拿到的不同就補送一則 `statusChanged`（整份狀態，只有 `cannotResume` 不同）：偏好的 `chatEngine` 或伺服器的暫停一變（`EngineSwitch::changes`）、daemon 的資料夾或帳號事件（`FolderChanged`、`FolderRemoved`、`InstanceChanged`、`InstanceRemoved`、`InstanceStatus`），以及每個聊天 tick（30 秒，涵蓋資料夾在磁碟上被搬走這種沒有事件的）。這則不佔新的編號：`seq` 是手機已有的最後一個（剛拿到快照、還沒有事件時是 0），`at` 是這段對話最後變動的時間，批次的 `epoch`、`next` 不變；狀態本來就是整份，重複無害。手機帶 `after` 重開這種對話時一律拿到快照，斷線期間的變化也在裡面。實作在 `remote/api/resumable.rs`（`Standing` 記手機手上的狀態，`conditions` 數會影響的事），只做在手機的串流上，桌面不受影響。進行中的對話與開新對話的畫面要的 `chatStartBlocked` 不在這條路：`computer.watch` 的 `accountChanged` 與 `accounts.watch` 的 `changed` 本來就在引擎開關一變時送（`tests/remote_chats/computer.rs`、`overview.rs`）。2026-11-22 前手機要等送出才被拒（〈不合的地方〉10）。
+- **稽核**：新的動作 `resumeChat`（以 `auto`、`bypass` 接續時記 `fullAccess`），「設定 › 手機」的最近操作顯示「接續已結束的對話」。
+- 整合測試：`tests/remote_chats/resumed.rs`（手機開的對話結束後接續並收到回覆、重送拿到第一次的回答且不起第二個、電腦接成分頁、稽核只記一次；電腦分頁的對話以 `auto` 結束後以 `default` 接續、重送仍說原本是 `auto`、daemon 重新啟動後再接續且佇列帶回；`acceptEdits` 照舊；引擎關掉、資料夾不見、App 舊引擎分頁開著時的說明與拒絕；共用資料夾時歸屬的帳號與兩個同時接續只起一個 `claude`）；`tests/remote_chats/links.rs`（開著已結束的對話時引擎關掉與打開、伺服器暫停與恢復、資料夾搬走與搬回都收到新的 `statusChanged`，沒變時不送，帶 `after` 重開是快照；以另一個帳號開的對話事件照送、批次名稱不變；有紀錄的對話關掉分頁後留在 `recent`）。
+
+**假環境的劇本對話（2026-11-21）。** 給另外啟動的 daemon 跑整條路（手機、伺服器、daemon 三套真程式，例如手機 repo 的 `tools/full-chain`），不必登入任何 Claude 帳號：以 `--features cm-daemon/fake` 建置、`CM_PROFILE=dev`、`CM_RUNTIME=fake` 啟動，再設 `CM_FAKE_CHATS=<控制資料夾的絕對路徑>`（`cm_platform::EnvOverride::FakeChats`，只在 cm-platform 的 `fake` feature 裡有，安裝好的 App 忽略）。daemon 啟動後（`src/fake_chats/`）：會員登入了、還沒有任何帳號時建一個（`Work`，伺服器要先知道才建得成；代理 `127.0.0.1:1080` 只是紀錄、不會連）並共用 `<控制資料夾>/project`；`chat.start` 的對話跑在 daemon 自己的執行者上，每個 host 的 bridge 換成 `perl <控制資料夾>/bridge.pl <控制資料夾>/<host id 前 8 字>`，`claude` 換成 `claude.pl`（兩支就是整合測試用的同一份，搬到 `src/fake_chats/`）。外面的程式扮演 Claude：寫進 `<host>/say/` 的行由 bridge 原樣送出（事件、權限卡、提問卡），`<host>/commands.jsonl` 是執行者送給 bridge 的指令（`fill_prompt` 的文字、卡片的 `answer`），`claude-N.args`／`claude-N.input` 是第 N 個 `claude` 的參數與收到的按鍵；`bridge.pl` 與 `claude.pl` 各把自己的 pid 寫在 `<host>/pid`、`claude-N.pid`。要收掉就照 App 關分頁（`chatHost.end`）；用 `<host>/exit`、`claude-N.exit` 讓它們自己結束，執行者會當成程式意外結束而重建。
+
+**劇本：結束 → 被接續 → 回覆（2026-11-22）。** 手機開一段對話後（host 甲，第 1 個 `claude`）：
+1. 讓它說過話：對 `<甲>/say/` 寫 `turn_start`（帶 `session`）、`user`、`text`、`turn_end` 四行（和整合測試的 `turn()` 一樣）；這之後 `conversation.json` 才記下要以 `--resume` 接續的 session。在 `fill_prompt` 出現在 `<甲>/commands.jsonl` 後至少等 0.2 秒再結束，否則那則訊息還沒按下 Enter，會留在佇列、接續時跟新訊息一起送。
+2. 結束：寫空的 `claude-1.exit`（結束碼 0＝使用者自己離開，不會被重建）。手機正開著那段時收到 `statusChanged`：`isLive: false`、`cannotSend: notRunning`，沒有 `cannotResume`；之後電腦上關掉引擎、伺服器暫停或資料夾不見時，手機再收到一則帶新 `cannotResume` 的 `statusChanged`。手機沒開著時 10 分鐘（測試裡是 `KEPT`）沒人看，host 甲連同保管的狀態被移除；之後要接續就得有 Claude Code 的紀錄：daemon 有自己的家目錄（`CM_USER_HOME`）時劇本會留下（見下方〈假環境的紀錄〉），沒有時沒有紀錄，劇本裡接續前要讓手機開著那段。
+3. 手機送 `chat.resume {chat, key, text}`：daemon 開新的 host 乙（`chatHost.list` 裡 `record` 是 `{"madeFor": "phone"}`、`chat.session` 相同的那個；控制資料夾多一個 `<乙 的前 8 字>/`）與第 2 個 `claude`，`claude-2.args` 含 `--resume <session>` 與 `--permission-mode <mode>`；host 甲被移除。
+4. 對 `<乙>/say/` 寫 `hello`（同一個 session），等 `<乙>/commands.jsonl` 出現 `fill_prompt`（文字是手機送的訊息加一個空格），再寫一輪 `turn_start`…`turn_end`：手機在回答的 `chat` 上 `chat.open` 就看到 live 的對話與這段回覆。
+5. 要演 daemon 重新啟動後接續：第 3 步之後重新啟動 daemon（同一個資料目錄），host 乙回來時是已結束（`daemon_restarted`），手機照樣 `chat.resume`，換成第 N 個 `claude` 與新的 host 丙；還沒送進去的訊息會排在新訊息前面一起送。「人在電腦前」：App 的 `chat.watch` 照舊，鍵盤滑鼠在 `<控制資料夾>/at-desk` 存在時算剛用過、刪掉就算沒人。模擬執行環境的祕密只在記憶體（`CM_SECRETS=memory`），所以 daemon 重新啟動後會員登入與配對都沒了。沒有 `fake` feature 的建置沒有這些程式，也沒有這個變數名稱。
+
+**假環境的紀錄（2026-11-22）。** 真的 Claude Code 會把對話寫進 `~/.claude/projects/<專案代碼>/<session>.jsonl`，手機的 `recent`、歷史快照與接續都靠它。劇本照做：daemon 以 `CM_USER_HOME` 啟動時（`tools/full-chain` 就是），每個 bridge 多拿到一個參數 `<CM_USER_HOME>/.claude/projects`，`bridge.pl` 把它印出的每一則人說的話（`say/` 裡的 `{"type":"event","event":{"kind":"user","origin":"prompt","text":…}}`，屬於最近一則 `hello` 或 `turn_start` 說的 session）照 Claude Code 的格式追加一行到那裡（`type: user`、`uuid`、`parentUuid`、`cwd`、`sessionId`、`timestamp`、`entrypoint: cli`、`message.content`），專案代碼由它的工作目錄（host 的資料夾）算出；超過 200 字元的代碼（Claude Code 會加雜湊）不寫。只記人說的話，Claude 的回覆不寫，所以歷史快照只看得到人的訊息。種下的帳號這時開著對話同步（`sync_host_sessions`），daemon 才在這台電腦讀它的紀錄。沒有 `CM_USER_HOME` 時什麼都不寫（不會寫進任何人自己的 `~/.claude`），日誌記一行原因，行為和以前一樣。要讓一段對話關掉分頁後仍在清單上，劇本至少要讓它說過一句話（`turn_start` 帶 `session`，再一則 `user`）。整合測試的 bridge 預設不寫，`setup.rs` 的 `Computer::keep_records` 打開。
+
+**假環境的帳號狀況（2026-11-22）。** 同一個控制資料夾的 `accounts/<帳號名稱>.json`（不分大小寫）設定模擬執行環境說不出的帳號狀況，`src/remote/accounts/fake.rs` 每 250 毫秒看一次，內容變了才再讀：`{"signedInAs": "demo@example.com", "limits": [{"kind": "five_hour", "percentUsed": 100, "resetsAt": "2026-11-22T12:00:00Z"}]}`。`limits` 照聊天外掛的 `usage` 事件那樣進入帳號的額度讀數，所以總覽、協作排程與額度通知都聽得到（`percentUsed` 100 就是用完，之後寫一份較低的就是恢復）；`signedInAs` 取代模擬執行環境的登入身分（`null` 是讀不到信箱，拿掉這個欄位也是；手機不會因此說要登入）。執行狀態照常用 App 的啟動、停止。行程內的測試用 `cm_daemon::testing::report_usage(data, 帳號, &[(視窗, 百分比, 重置時間)])` 與 `sign_in_as(data, 帳號, Some(Some(信箱)))`；`ask_to_sign_in(data, 帳號)` 讓帳號的 Claude Code 像打開登入頁那樣要求登入（`login.requested`）。只在 `fake` feature 的建置裡。
+
+**安全複查後的修正（2026-11-21）。** S2：外掛截斷過的輸入帶 `totalBytes`，卡片一律標成被截斷，只能在電腦上回答。S5：上面的第二道把關。S8：`acceptEdits` 要「回答」。S9：查看不清掉通知紀錄，回答可帶 `seen`。S15：檢查與執行在同一步。
+
+## 帳號總覽（2026-11-22）
+
+手機的「電腦」分頁改成帳號總覽：每個帳號一列，量表畫剩下多少，有狀況的排上面，點進去看細節，可以啟動與停止帳號，額度用完與恢復時推播。電腦端在 `remote/accounts/`（判斷與資料）、`remote/api/accounts.rs`（每個 session 的方法與串流）、`actor/quota.rs`（推播）。協定型別在 `cm-remote` 的 `api/accounts.rs`、`api/quota.rs`，測試向量在 `crates/cm-remote/tests/api_accounts.rs`。
+
+**額度讀數從哪裡來。** 讀數在協作排程原有的 `team_quota`（每個帳號每種視窗一列，`team/quota/`）。原本只有做工單的帳號有：工單執行中的 `rate_limit_event`、執行以上限結束的訊息、閒置時對主帳號清單裡的帳號問 `/usage`。現在另外收兩個專案已經在用的公開管道，所有帳號都記（`team/quota/session.rs` 的 `observe_session_usage`）：
+
+1. 聊天分頁的 `cm` 外掛每輪結束與工作階段開始時，以外掛介面的 `$.session.usage().rateLimits` 送出的 `usage` 事件。兩種引擎的分頁都是 daemon 保管的 host，daemon 讀 bridge 的行時就接到（`chat_host/signals.rs`），App 有沒有開著都一樣。
+2. 被監控的席位上 `cm` 寫進監控紀錄的 `Usage` 行（`docs/monitoring-usage.md`），只用終端機也有。
+
+不為了讀額度啟動 `claude`，也不讀 CLI 的檔案。所以：帳號在這台電腦上以聊天分頁跑過至少一輪（或被監控、或做過工單）之後才有讀數，之後留在資料庫，重新啟動也在；一個視窗的重置時間過了（沒說重置時間的，讀到 30 分鐘後）就不算，那個視窗回到「還沒讀到」；一個都沒有時整個帳號是 `unknown`。只用終端機、沒被監控的帳號，以及不是以 claude.ai 訂閱登入的帳號（外掛介面沒有 `rateLimits`），維持未知。給手機的視窗只有 `five_hour`、`seven_day` 與 `seven_day_<模型>`（`team/quota` 已有的名稱）；用量加購之類的不給。彙整（`remote/accounts/quota.rs`）和排程同一套門檻：任一視窗用完是 `limited`（`until` 取最晚恢復的，兩個都用完時是每週的），5 小時 ≥ 90% 或每週 ≥ 95% 是 `nearlyFull`（兩個都快用完時以每週為準），其他有讀數是 `available`。
+
+**其他欄位（`remote/accounts/summary.rs`，拿不到就省略）。** 執行狀態與進入時間、啟動中的步驟（含 Linux 裡第一次安裝 Claude Code）、最後的錯誤（代碼，加上錯誤目錄在手機語言的標題；標題只填帳號與代理伺服器的名稱，錯誤自己的參數一個都不用，填不完就只給代碼）、`needsComputer`（執行中、安裝完成，而且帳號裡的 Claude Code 要求登入、還在等人在電腦上完成時（有待處理的 `login.requested`）是 `signIn`；只是讀不到登入身分不算，用 API 金鑰之類的方式登入就沒有信箱可讀，照一般執行中顯示（2026-11-25 起；之前讀不到信箱就說要在電腦上登入）；第一次安裝失敗是 `setup`）。`work`：這台電腦保管的對話裡 Claude 正在跑的段數、其中在一輪中的、其中等你處理的，以及帳號的工作階段數（終端機與對話自己的都算）。登入身分在電腦上就遮成第一個字加網域（`w•••@example.com`，`cm_remote::api::mask_email`）。席位：被監控、代理由公司管理或有到期提醒時才有，提醒只給到期日、是否已到期、剩幾天，不給它的信箱。代理伺服器：名稱與連線狀況（只在 Linux 執行中才知道），公司管理的只說「公司管理」；不給位址與出口 IP。`startBlocked`：這台電腦不能啟動它的原因（`Auth::permit` 的代碼與標題，例如沒有人登入、需要更新、公司席位不能執行的副本）。`avatar` 與 `chatStartBlocked`：和 `computer.get` 的帳號同一個值（〈帳號的頭像與能不能開對話〉），手機在總覽與開新對話處照同一個欄位說話、不必另外對照帳號清單；`startBlocked` 是帳號的 Linux 能不能啟動，`chatStartBlocked` 是能不能替手機開新對話，兩者無關。電腦：名稱、Claude Manager 版本、平台、是否因手機遙控保持喚醒。`account.detail` 另外量一次沙箱資源（`instance.usage`：處理器以千分之一核計、記憶體、磁碟），只在手機叫它時量，沒有人看就不量；量不到的數字省略，`cpus`、`memoryLimit`、`diskSize` 是 0（不知道）時也省略（2026-11-22 起，`remote/accounts/resources.rs`；之前寫 0）。
+
+**串流與節流。** `DaemonAccounts`（`daemon.rs`）聽 daemon 的事件（帳號狀態、帳號改變或刪除、代理伺服器與它的連線狀況、會員狀態、保管的對話、`team.quota`、手機遙控的保持喚醒、Claude Code 要求登入與要求結束）、保管的對話送的「工作變了」與新版對話引擎的開關（偏好或伺服器的暫停，`EngineSwitch::changes`），只負責叫醒看著的 session。每個 `accounts.watch` 的 session 有自己的串流（`remote/api/accounts.rs`）：被叫醒後等 1 秒，把這段時間的變化合在一起讀一次總覽，只送跟上次送的不同的帳號（整個帳號），帳號不見了送 `removed`，電腦變了送 `computer`；所以同一個帳號每秒最多一則。沒有人 `accounts.watch` 就什麼都不讀、不送；`accounts.unwatch`、收回「看」、session 結束都停。重置時間到了沒有任何事件，所以 `DaemonAccounts` 在下一個視窗重置後 1 秒自己醒來重看一次。手機要先 `accounts.watch` 再 `accounts.overview`，中間的變化才不會漏（重複的無害）。串流在 `accounts.watch` 回答前就開始聽變化，第一次被叫醒時整份送出（不和任何基準比），之後才只送跟上次送的不同的，所以手機讀總覽前後的變化都會到（〈不合的地方〉9）。
+
+**停止帳號（`stop.rs`）。** `account.stop {account, seen: {conversations, sessions}}`：`seen` 是手機確認框上顯示的段數與工作階段數。daemon 先比一次，不一樣就回 `changed`（附現在的數字），什麼都不做；一樣時拿帳號的更新鎖、照電腦上停止帳號的做法先關帳號的瀏覽器，再由帳號的 actor 在**同一步**裡再比一次工作階段數並開始停止（`Command::StopIfUnchanged`）：比之前開的工作階段會被數到（回 `changed`），比之後才要開的會因為帳號正在停止而被拒，所以不會有「看到 0 段、按下去時已經有 1 段」的空窗。開始停止後回 `stopping`（最多等 2 秒讓狀態變成停止中），其餘在總覽的串流上。工作階段收到的是和電腦上停止相同的 `InstanceStopping`，對話照電腦上停止帳號那樣結束（兩邊的畫面都是）。帳號本來就沒在跑時回 `stopping` 與它現在的樣子。每一次都記稽核 `stopAccount`：停了是 `succeeded`，數字變了或開關沒開是 `refused`。**重送**（2026-11-22）：請求可以帶 `key`（1–64 個 `[A-Za-z0-9_-]`，每次使用者按「停止」一個），同一支手機對同一個帳號以同一個 `key` 一小時內重送，回第一次的回答（`stopping` 時的帳號樣子、或 `changed` 的數字），不再比對、不再停、不再記稽核；記法同 `chat.resume` 的重送（`remote/api/kept.rs`：記憶體、跨連線、daemon 重新啟動就忘，回錯誤的不記）。沒帶 `key` 的照舊，每次都重新比對：第一次停了之後數字已經變了，重送會得到 `changed`。舊電腦不認得 `key`（請求嚴格解讀），回 `invalid{field: body}`、什麼都沒做，手機這時去掉 `key` 再送一次即可。限制：要「啟動與停止帳號」開關（請求到時由 dispatcher 擋，執行前再以當下的開關擋一次，開關中途關掉的請求不會做），和 `account.start` 合計每分鐘 6 次，同一支手機的停止依到達順序一個一個做。已知的取捨：先比數字、關瀏覽器，actor 才做最後一次比對；最後一次比對不合時瀏覽器已經關了（帳號沒停）。
+
+**額度通知（`alerts.rs`、`actor/quota.rs`）。** 每次讀數變了（`team.quota`）與每個視窗重置後，`DaemonAccounts` 拿每個帳號現在算數的讀數和告知過的比：某個視窗的讀數說用完、而這次用完還沒告知過 → 「用完」（帳號、視窗、恢復時間）；告知過用完、現在已經沒有說用完的讀數（重置時間過了，或之後的讀數有餘裕）→ 「恢復」。告知過的存在 `remote_quota_alerts`，先寫進資料庫再推，所以同一次用完只推一次、恢復只推一次，daemon 重新啟動也不重複（寫入後、推出前當機時寧可少一則）。讀到時已經超過一小時的用完不推（例如升級後第一次看到舊讀數），但照樣記下，恢復時仍會推。推給每支打開了那種通知（`quotaReached`、`quotaRestored`，可以個別關）、可以「看」、有推播 token 的手機；和人是否在電腦前、手機是否正看著哪段對話無關。內容照 `push-format.md` 的額度類（標題是帳號名稱，視窗與恢復時間是欄位，fallback 依手機語言），collapse tag 是 `HMAC(collapseSalt, computerId‖SHA-256("cm quota\0"‖帳號‖視窗) 的前 16 位元組)`，用完與恢復共用、外人看不出是哪個帳號或視窗；ttl 6 小時。額度通知不經對話的 30 秒節流（同一個帳號同一個視窗一次用完最多兩則）。遷移前的手機列兩個偏好都是 0，新配對的手機在說出偏好前是 1；手機每次連上都會送偏好。
+
+**相容。** 新方法舊手機不會叫；舊電腦的方法表沒有它們，新手機看方法表決定要不要顯示總覽、要不要送額度的通知種類（`NotificationKind::QUOTA`）。新的能力 `startStop` 舊手機讀成 `Unknown`、不影響其他開關；但 `account.start` 從此要這個開關，沒打開的手機（含舊手機）按「啟動」會得到 `notAllowed`，送訊息時順帶啟動照舊。新的推播種類 5、6 舊手機讀成 `Other`，顯示帳號名稱與電腦寫好的一行。
+
+**安全。** 每個新方法要的能力見〈能力把關〉；`account.stop` 的開關在 dispatcher 與執行前各查一次，重放的請求遇到關掉的開關一樣被擋，數字不合就不停，同一支手機的停止排隊執行、和啟動共用頻率上限。給手機的資料沒有完整信箱、出口 IP、代理位址、路徑、錯誤的參數與訊息原文；`AccountIdentity` 的 `Debug` 不印內容。總覽最多 100 個帳號、一則回應 256 KiB 內，串流每帳號每秒最多一則，沙箱資源只在請求時量。
+
+## 已決定（2026-11-21）
+
+1. 鎖定畫面：**A**。第一版不做即時動態，電腦不送即時動態的推送。改用一般通知：內容在手機上解密後顯示，通知上直接有「允許／拒絕」，按「允許」前要先解鎖（產品負責人定案）。
+2. 每支手機的權限：**A**。按「允許」後能看、能送訊息、能回答核准與提問；「可以使用完整訪問權限」預設關，在「設定 › 手機」個別打開（產品負責人定案）。
+3. 人在電腦前：**B**，2026-11-23 改定：「需要你」一律推（人在電腦前也推）；只有「完成」「失敗」在桌面 App 正顯示那段對話、且 2 分鐘內有鍵盤滑鼠操作時不推。
+4. 不讓電腦睡著：**B**。一輪進行中（停在卡上最多 30 分鐘），加上有手機連著且 5 分鐘內送過東西時。
+5. 推播細節：**A**。通知帶細節（要核准的指令、第一個問題、錯誤原因，截短）；手機的「這支手機」提供「通知顯示細節」開關（產品負責人定案）。
+6. `acceptEdits`：**不需要完整訪問權限**（使用者定案，取捨見〈能力把關〉）；原本「另設開關」的提案不做。`auto`、`bypass`、不認得的模式與卡片選項照舊。2026-11-21 起另外要「回答」（安全複查 S8：這個模式能不經詢問改專案的設定與 hooks）。
+7. 「送訊息」「回答」都要同時有「看」（使用者定案）。
+8. `auto`、`bypass`：除了完整訪問權限，**也要「回答」**（2026-11-21 定案）：切到、以它們開始、在這種對話裡送訊息與回答都算。兩層把關都照共用協定的 `mode_needs_answer`，見〈能力把關〉。
+9. 「提高權限要系統驗證」涵蓋三個開關：送訊息、回答、完整訪問權限，任何一個從關打開都先經系統驗證（`protocol.md`〈系統驗證〉）。
+
+伺服器那邊照它設計的推薦值：每位會員最多 5 支手機、同時 10 台裝置連線；新手機登入時寄信並通知各台電腦；手機只能移除自己。App 沒有訂閱了；較舊的伺服器仍可能以訂閱檢查拒絕連線（4003、403 `subscription_expired`），App 當成 `rejected`，5 分鐘後自己再連。
+
+## 待決定（原始選項）
+
+1. **鎖定畫面的即時動態**（iOS 以推播更新的內容，手機解不了密）。A：第一版不做，電腦什麼都不送；不洩漏任何東西、伺服器不用改，但鎖定畫面只有一般通知。B：之後做沒有內容的即時動態，名稱只在手機開著時於本機設定，推播只更新「幾段需要你、幾段進行中、從何時開始」；一眼看到狀態，但伺服器與 Apple 看得到數量與時間，伺服器也要加新的推送。C：推播帶明文標題；最完整，但違反「伺服器讀不到內容」。**推薦 A**，B 等 app-model 加入即時動態時再做。
+2. **每支手機的權限開關**。A：按「允許」後就能看、送訊息、回答卡片；「可以回答權限詢問」預設開、「可以使用完整訪問權限」預設關，都能在設定改；配對完就能用、危險模式多一道，但配對時一次就給了回答權。B：回答卡片也預設關，要另外打開（`hosting.md` 原本的寫法）；最保守，但多數人會以為壞了。C：不設開關；最簡單，但被偷的手機能直接切完整訪問權限。**推薦 A。**
+3. **人在電腦前時要不要推播**。A：照推，只有手機正在前景看那段對話時不推；單純、不會漏，但坐在電腦前手機也會響。B：桌面 App 正顯示那段對話、而且電腦 2 分鐘內有鍵盤滑鼠操作時不推，人離開後才補推「需要你」；不打擾，但要讀系統閒置時間、規則多一段。**推薦 B。**
+4. **不讓電腦睡著的範圍**。A：只在一輪進行中（停在卡上最多 30 分鐘）；符合已定的「Claude 工作中」、筆電不會整夜醒著，但兩輪之間用手機打字時電腦可能剛好睡著。B：A 再加上「有手機連著而且 5 分鐘內送過東西」；用手機聊天不會中斷，耗電稍多（手機到背景時連線就斷，影響有限）。**推薦 B。**
+5. **推播裡要不要有細節**。A：有，例如「等你核准：pnpm test -- auth」、第一個問題、錯誤原因（截短）；不用解鎖就知道要做什麼，但鎖定畫面上別人看得到指令（手機系統的「解鎖時才顯示預覽」可擋）。B：只有種類與對話標題，例如「需要你核准 · 修正登入頁」；鎖定畫面洩漏少，但要打開才知道是什麼。**推薦 A**，之後在手機的「這支手機」加「通知顯示細節」開關。

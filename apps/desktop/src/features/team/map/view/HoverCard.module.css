@@ -1,0 +1,132 @@
+/* Floating glass over the map, as a popover is: it lets the map show through, blurred. */
+.card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 264px;
+  padding: 11px 13px 10px;
+  border-radius: var(--radius-list);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  color: var(--color-text);
+  pointer-events: none;
+  animation: var(--motion-fade-in);
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.who,
+.state,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The state in the map's tone for its family, the same tone as its dot. */
+.chip {
+  --_tone: var(--map-waiting);
+  --_ink: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: var(--radius-chip);
+  background: color-mix(in srgb, var(--_tone) 14%, transparent);
+  color: var(--_ink);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--_tone);
+}
+
+.chip[data-family="running"] {
+  --_tone: var(--map-running);
+  --_ink: var(--color-ok);
+}
+
+.chip[data-family="needsYou"] {
+  --_tone: var(--map-needs);
+  --_ink: var(--color-warn);
+}
+
+.chip[data-family="failed"] {
+  --_tone: var(--map-failed);
+  --_ink: var(--color-danger);
+}
+
+.chip[data-family="review"] {
+  --_tone: var(--map-review);
+  --_ink: var(--color-review);
+}
+
+.chip[data-family="changes"] {
+  --_tone: var(--map-changes);
+  --_ink: var(--color-changes);
+}
+
+.chip:is([data-family="done"], [data-family="cancelled"]) {
+  --_tone: var(--map-ended);
+}
+
+.time {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.meta {
+  justify-content: space-between;
+  margin-top: 2px;
+  padding-top: 7px;
+  box-shadow: inset 0 0.5px 0 var(--color-separator);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.hint {
+  margin-left: auto;
+}

@@ -1,0 +1,51 @@
+/// <reference types="vitest/config" />
+import { fileURLToPath } from 'node:url';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
+import { XTERM_PACKAGES, xtermUnderFrozenPrototype } from './build/frozenPrototype.ts';
+import packageJson from './package.json' with { type: 'json' };
+
+const source = fileURLToPath(new URL('./src', import.meta.url));
+// Error texts are shared with the command line tool; cm-proto owns them.
+const errorCatalogs = fileURLToPath(new URL('../../crates/cm-proto/locales', import.meta.url));
+
+export default defineConfig({
+  plugins: [react(), xtermUnderFrozenPrototype()],
+  // Served as they are, so the plugin above sees them in development too.
+  optimizeDeps: { exclude: XTERM_PACKAGES },
+  define: {
+    __APP_VERSION__: JSON.stringify(packageJson.version),
+  },
+  resolve: {
+    alias: {
+      '@': source,
+      '@errors': errorCatalogs,
+    },
+  },
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    fs: { allow: ['.', errorCatalogs] },
+  },
+  build: {
+    target: 'safari18',
+    // Each Linux window of Claude Desktop is a window of its own that loads desktop.html.
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        desktop: fileURLToPath(new URL('./desktop.html', import.meta.url)),
+      },
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    restoreMocks: true,
+    // The plugin's own tests run under `claude plugin test`, not here.
+    exclude: [...configDefaults.exclude, 'guest/**'],
+    // Styles stay out of the tests, but a test may read a stylesheet's text, as for contrast.
+    css: { include: [/\.css\?raw$/], modules: { classNameStrategy: 'non-scoped' } },
+  },
+});

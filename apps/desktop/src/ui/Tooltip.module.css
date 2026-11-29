@@ -1,0 +1,28 @@
+.tooltip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 5px 9px;
+  border-radius: var(--radius-item);
+  font: var(--weight-medium) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  pointer-events: none;
+  transform-origin: var(--trigger-anchor-point);
+}
+
+.tooltip[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.tooltip[data-exiting] {
+  animation: var(--motion-pop-out);
+}
+
+.shortcut {
+  color: var(--color-text-tertiary);
+}

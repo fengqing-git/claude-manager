@@ -1,0 +1,124 @@
+.window {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--color-window);
+  -webkit-backdrop-filter: var(--blur-window);
+  backdrop-filter: var(--blur-window);
+}
+
+/* The window buttons' line: their centers sit 28px from the top. */
+.top {
+  position: relative;
+  flex: none;
+  height: 60px;
+}
+
+.progress {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.later {
+  position: absolute;
+  top: 28px;
+  right: calc(16px + var(--caption-width));
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  transform: translateY(-50%);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.later[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.later[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.later[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding: 4px 24px 32px;
+  overflow-y: auto;
+}
+
+/* Centered while it fits; pinned to the top and scrolled when it doesn't. */
+.stage > * {
+  margin-block: auto;
+}
+
+/* The step arriving and the one leaving share one place while they pass. */
+.steps {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.slot {
+  display: flex;
+  grid-area: 1 / 1;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  animation: var(--motion-rise-in);
+}
+
+/* Onward the next step comes from the right; back, from the left. */
+.slot[data-direction] {
+  animation: step-in var(--motion-slow, var(--duration-panel)) var(--ease-enter, var(--ease-out))
+    backwards;
+}
+
+.slot[data-direction="forward"] {
+  --_from: 28px;
+  --_to: -28px;
+}
+
+.slot[data-direction="back"] {
+  --_from: -28px;
+  --_to: 28px;
+}
+
+.slot[data-leaving] {
+  animation: step-out var(--motion-base, var(--duration-short)) var(--ease-exit, var(--ease-in))
+    both;
+  pointer-events: none;
+}
+
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--_from) * var(--motion-scale)));
+  }
+}
+
+@keyframes step-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--_to) * var(--motion-scale)));
+  }
+}

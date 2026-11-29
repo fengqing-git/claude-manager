@@ -1,0 +1,12 @@
+/* One column no wider than the block, so a long unbroken line inside truncates instead of widening it. */
+.collapse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+/* The parent's gap becomes this block's own top padding, so it folds away with the block. */
+.collapse[data-gap] {
+  margin-top: calc(-1 * var(--collapse-gap));
+  padding-top: var(--collapse-gap);
+}

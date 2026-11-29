@@ -1,0 +1,50 @@
+/* A call the worktree's isolation refused: told as an explanation, never as a failure. */
+.refusal {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--cc-text-muted);
+}
+
+.words {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Under the sentence, in line with its words. */
+.words[data-inset] {
+  padding-left: 20px;
+}
+
+/* In the tasks panel's smaller rows. */
+.refusal[data-compact] .title {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.refusal[data-compact] .icon {
+  margin-top: 2px;
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+}

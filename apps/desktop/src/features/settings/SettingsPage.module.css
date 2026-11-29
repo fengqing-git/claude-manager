@@ -1,0 +1,195 @@
+.page {
+  container: settings / inline-size;
+}
+
+.frame {
+  --nav-width: 180px;
+  display: grid;
+  /* As wide as the longest section name needs, never narrower than the design width. */
+  grid-template-columns: minmax(var(--nav-width), max-content) minmax(0, 620px);
+  align-items: start;
+  column-gap: 28px;
+}
+
+/* The section list stays put while a long section scrolls past it. */
+.nav {
+  position: sticky;
+  top: 8px;
+}
+
+/* Drawn under the links, before them, so it never covers their words. */
+.links {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+/* The current section's soft grey, gliding from the last one. */
+.selection {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 32px;
+  border-radius: var(--radius-field);
+  background: var(--color-sidebar-selection);
+  transform: translateY(var(--selection-y, 0px));
+  pointer-events: none;
+}
+
+.selection:not([data-ready]) {
+  visibility: hidden;
+}
+
+.selection[data-ready] {
+  transition: transform calc(var(--motion-slow, var(--duration-panel)) * var(--motion-scale))
+    var(--ease-enter, var(--ease-out));
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  text-decoration: none;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* Selected and hovered like the sidebar's rows: a soft grey, never a raised pill. */
+.link[data-hovered] {
+  text-decoration: none;
+  background: var(--color-sidebar-hover);
+}
+
+.link[aria-current="page"] {
+  font-weight: var(--weight-medium);
+}
+
+.link[data-pressed] {
+  background: var(--color-sidebar-pressed);
+}
+
+.link[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+/* A small colored tile per section, like the system's own settings. */
+.tile {
+  display: inline-flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-chip);
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 70%), var(--_hue);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.avatarTile {
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+.tile svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.1;
+}
+
+.tile[data-hue="blue"] {
+  --_hue: var(--hue-blue);
+}
+
+.tile[data-hue="purple"] {
+  --_hue: var(--hue-purple);
+}
+
+.tile[data-hue="pink"] {
+  --_hue: var(--hue-pink);
+}
+
+.tile[data-hue="green"] {
+  --_hue: var(--hue-green);
+}
+
+.tile[data-hue="orange"] {
+  --_hue: var(--hue-orange);
+}
+
+.tile[data-hue="teal"] {
+  --_hue: var(--hue-teal);
+}
+
+.tile[data-hue="graphite"] {
+  --_hue: var(--hue-graphite);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* The section arriving and the one leaving share one place while they cross. */
+.panes {
+  display: grid;
+  min-width: 0;
+}
+
+/* One section's groups; another section settles in under the title. */
+.pane {
+  display: grid;
+  grid-area: 1 / 1;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+  animation: var(--motion-rise-in);
+}
+
+.pane[data-leaving] {
+  animation: var(--motion-fade-out);
+  pointer-events: none;
+}
+
+.sectionTitle {
+  margin-bottom: -4px;
+  animation: var(--motion-fade-in);
+  padding: 0 4px;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  line-height: 32px;
+  color: var(--color-text);
+}
+
+.sectionTitle:focus {
+  outline: none;
+}
+
+@container settings (width < 600px) {
+  .frame {
+    --nav-width: 152px;
+    column-gap: 20px;
+  }
+
+  .link {
+    gap: 8px;
+    padding-inline-end: 8px;
+  }
+}

@@ -1,0 +1,104 @@
+/* The same column as GateProblem; what to look for sits in a quiet panel like ServiceRecovery. */
+.prompt {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 400px);
+  text-align: center;
+  animation: var(--motion-fade-in);
+}
+
+/* Something to do rather than something broken: the accent, not the error's grey. */
+.icon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 4px;
+  color: var(--color-accent-ink);
+}
+
+.title {
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+  text-wrap: balance;
+  outline: none;
+}
+
+.body {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+/* Chinese and Japanese break at punctuation and spaces only, never inside a word. */
+.body,
+.helpItem {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.buttonName {
+  white-space: nowrap;
+}
+
+/* Holds its line while empty, so nothing below moves when it is said. */
+.progress {
+  min-height: var(--leading-secondary);
+  margin-top: 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.progressLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: var(--motion-fade-in);
+}
+
+.help {
+  --_icon: 14px;
+  display: grid;
+  justify-self: stretch;
+  margin-top: 16px;
+  padding: 4px 16px;
+  border-radius: var(--radius-list);
+  text-align: start;
+  background: var(--color-fill);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    var(--shadow-card);
+}
+
+.helpItem {
+  display: grid;
+  grid-template-columns: var(--_icon) 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.helpItem + .helpItem {
+  border-top: 0.5px solid var(--color-separator);
+}
+
+/* Centered on the first line of its text. */
+.helpIcon {
+  width: var(--_icon);
+  height: var(--_icon);
+  margin-top: calc((var(--leading-secondary) - var(--_icon)) / 2);
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  .help {
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      var(--shadow-card);
+  }
+}

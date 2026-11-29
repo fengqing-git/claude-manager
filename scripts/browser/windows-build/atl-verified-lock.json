@@ -1,0 +1,10 @@
+{
+  "catalog_sha256": "3aaf740f3bbb359e013b5fcbb6e8dd76ebd927021951bce2d7fc6011bc05662c",
+  "payload_version": "14.44.35208",
+  "toolset_directory_version": "14.44.35207",
+  "packages": [
+    {"id": "Microsoft.VC.14.44.17.14.ATL.Headers.base", "file": "headers-response-candidate.bin", "catalog_bytes": 579876, "bytes": 585841, "sha256": "f8d375a254b6cfdbe0e7dc4fe7342d6212052068eb6394070dd932c815adb500"},
+    {"id": "Microsoft.VC.14.44.17.14.ATL.X64.base", "file": "Microsoft.VC.14.44.17.14.ATL.X64.base.candidate.vsix", "catalog_bytes": 808455, "bytes": 809804, "sha256": "6dd0b7f8079c654db2b8fdaebc74900e8418b5204914a77bde93a5b01ac0998c"},
+    {"id": "Microsoft.VC.14.44.17.14.ATL.X86.base", "file": "Microsoft.VC.14.44.17.14.ATL.X86.base.candidate.vsix", "catalog_bytes": 856260, "bytes": 857145, "sha256": "a5d98b99d8d874be29532e26f9b6cf40f961d8b019a60aa13bfb42114a928563"}
+  ]
+}

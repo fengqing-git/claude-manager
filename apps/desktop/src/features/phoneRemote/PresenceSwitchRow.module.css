@@ -1,0 +1,45 @@
+/* A switch that can't go on yet steps back; what to turn on first stays readable. */
+.unavailable {
+  color: var(--color-text-secondary);
+  transition: color var(--duration-short) var(--ease);
+}
+
+.what {
+  display: block;
+  text-wrap: pretty;
+}
+
+.requirement {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  animation: var(--motion-fade-in);
+}
+
+.requirement svg:global(.lucide) {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+/* The switch waits for the system's dialog; the spinner says it is not stuck. */
+.pending {
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+/*
+ * The note belongs to the switch above it: no hairline between them, and it hangs just under
+ * the row. Doubled selectors outrank the group's own row rules.
+ */
+.noteRow.noteRow[data-layout] {
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 12px;
+}
+
+.noteRow.noteRow[data-layout]::before {
+  content: none;
+}

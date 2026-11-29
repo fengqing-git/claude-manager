@@ -1,0 +1,29 @@
+[package]
+name = "cm-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+ts = ["dep:ts-rs"]
+
+[dependencies]
+# Not yet in [workspace.dependencies]; same version that url 2.5.8 already pulls in.
+idna.workspace = true
+jiff = { workspace = true, features = ["serde"] }
+regex.workspace = true
+secrecy = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ts-rs = { workspace = true, optional = true, features = ["jiff-impl", "no-serde-warnings", "uuid-impl"] }
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

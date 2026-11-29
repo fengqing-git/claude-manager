@@ -1,0 +1,133 @@
+.journey {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.stop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 84px;
+}
+
+.stop span {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-caption);
+  color: var(--color-text-secondary);
+}
+
+/* The icon as Finder shows it, its own shadow included. */
+.app {
+  width: 56px;
+  height: 56px;
+  animation: nudge 2.4s var(--ease) 0.6s infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.arrow {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 24px;
+  color: var(--color-text-tertiary);
+}
+
+.folder {
+  color: var(--color-accent-ink);
+}
+
+.folder svg:global(.lucide) {
+  width: 56px;
+  height: 56px;
+  stroke-width: 1.4;
+  fill: var(--color-accent-tint);
+}
+
+@keyframes nudge {
+  0%,
+  60%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app {
+    animation: none;
+  }
+}
+
+.place {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-field);
+  background: var(--group-fill);
+}
+
+.entry {
+  display: grid;
+  gap: 2px;
+}
+
+.entry + .entry {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.place dt {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-tertiary);
+}
+
+.path {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.note,
+.status,
+.manual {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.status {
+  color: var(--color-text);
+  animation: var(--motion-fade-in);
+}
+
+.failure {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  animation: var(--motion-fade-in);
+}
+
+.failureTitle {
+  font-weight: var(--weight-semibold);
+  color: var(--color-danger);
+}
+
+.quiet {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-tertiary);
+}

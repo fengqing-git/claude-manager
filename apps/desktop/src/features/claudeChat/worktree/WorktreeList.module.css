@@ -1,0 +1,311 @@
+/*
+ * Under the greeting: the folder's recent conversations and, beside them on a second tab, the
+ * worktrees of its repository. Rows are those of history/RecentSessions.
+ */
+.lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 22px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+
+/* The selected tab's words stand where the lone heading stood. */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-inline-start: -9px;
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.tab:hover {
+  color: var(--cc-text-secondary);
+}
+
+/* Told by the capsule as well as by the color. */
+.tab[aria-selected="true"] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.count {
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel,
+.list {
+  min-width: 0;
+}
+
+/* Empty, failed, or cut short: said in the list's own place. */
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 32px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.partial {
+  margin-top: 6px;
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 11px 0;
+  animation: var(--motion-fade-in);
+  animation-delay: 150ms;
+}
+
+.skeleton > span {
+  height: 10px;
+  border-radius: var(--radius-chip);
+  background: var(--cc-bg-inset);
+}
+
+/* One grid for every row, so names, branches and states line up down the list. */
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  gap: 1px 14px;
+  margin: 0 -8px;
+}
+
+.row {
+  --row-fill: var(--cc-bg-hover);
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  animation: var(--motion-row-in);
+  animation-delay: calc(var(--row) * 24ms);
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out),
+    opacity var(--duration-short) var(--ease);
+}
+
+.row:hover,
+.row:focus-within,
+.row:has([aria-expanded="true"]) {
+  background: var(--row-fill);
+  color: var(--cc-text);
+}
+
+.row:has(.main:active) {
+  --row-fill: var(--cc-bg-active);
+}
+
+.row:has(.main:focus-visible) {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.row[data-removing] {
+  opacity: 0.5;
+}
+
+/* The name: it does what is most likely wanted, and the whole row answers to it. */
+.main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+
+.main:focus-visible {
+  outline: none;
+}
+
+.main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.glyph {
+  color: var(--cc-icon-muted);
+}
+
+.name,
+.branch,
+.status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  color: var(--cc-text-muted);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+}
+
+.branch[data-none] {
+  color: var(--cc-text-faint);
+  font-family: inherit;
+}
+
+.status {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+}
+
+/* Beside "in use"; the words say it, the dot only catches the eye. */
+.dot {
+  margin-inline-end: 5px;
+  vertical-align: 1px;
+}
+
+.time {
+  justify-self: end;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/*
+ * What can be done with the row, over its end while the pointer or the keyboard is in it. Its
+ * fill is the row's own color made opaque, so what lies under it fades out instead of showing
+ * through.
+ */
+.actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 2px;
+  border-radius: 0 var(--radius-chip) var(--radius-chip) 0;
+  background: linear-gradient(var(--row-fill), var(--row-fill)), var(--cc-bg-over);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-out);
+}
+
+.actions::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 24px;
+  background:
+    linear-gradient(to right, transparent, var(--row-fill)),
+    linear-gradient(to right, transparent, var(--cc-bg-over));
+  pointer-events: none;
+}
+
+.row:hover .actions,
+.row:focus-within .actions,
+.row:has([aria-expanded="true"]) .actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The state and the time step aside whole, so no word is left cut in half under the actions. */
+.status,
+.time {
+  transition: opacity var(--duration-micro) var(--ease-out);
+}
+
+.row:not([data-removing]):is(:hover, :focus-within, :has([aria-expanded="true"]))
+  :is(.status, .time) {
+  opacity: 0;
+}
+
+/* A disabled action still says why to the pointer. */
+.unavailable {
+  display: inline-flex;
+}
+
+/* A narrow card: two lines a row, the name with its state, then the branch with the time. */
+.list[data-narrow] .rows {
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0;
+}
+
+.list[data-narrow] .row {
+  grid-template-columns: minmax(40%, 1fr) minmax(0, max-content);
+  grid-template-areas:
+    "name status"
+    "branch time";
+  gap: 0 12px;
+  padding: 5px 8px;
+}
+
+.list[data-narrow] .main {
+  grid-area: name;
+}
+
+.list[data-narrow] .status {
+  grid-area: status;
+  justify-self: end;
+  max-width: 100%;
+}
+
+.list[data-narrow] .branch {
+  grid-area: branch;
+}
+
+.list[data-narrow] .time {
+  grid-area: time;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    animation: none;
+  }
+}

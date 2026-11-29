@@ -1,0 +1,123 @@
+/* The palette arrives as --ansi-0 … --ansi-15 on the element (useOutputPalette). */
+.text {
+  font: inherit;
+}
+
+.text [data-bold] {
+  font-weight: 600;
+}
+
+.text [data-dim] {
+  opacity: 0.62;
+}
+
+.text [data-italic] {
+  font-style: italic;
+}
+
+.text [data-underline] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.text [data-bg] {
+  border-radius: 2px;
+}
+
+.text [data-fg="0"] {
+  color: var(--ansi-0);
+}
+.text [data-fg="1"] {
+  color: var(--ansi-1);
+}
+.text [data-fg="2"] {
+  color: var(--ansi-2);
+}
+.text [data-fg="3"] {
+  color: var(--ansi-3);
+}
+.text [data-fg="4"] {
+  color: var(--ansi-4);
+}
+.text [data-fg="5"] {
+  color: var(--ansi-5);
+}
+.text [data-fg="6"] {
+  color: var(--ansi-6);
+}
+.text [data-fg="7"] {
+  color: var(--ansi-7);
+}
+.text [data-fg="8"] {
+  color: var(--ansi-8);
+}
+.text [data-fg="9"] {
+  color: var(--ansi-9);
+}
+.text [data-fg="10"] {
+  color: var(--ansi-10);
+}
+.text [data-fg="11"] {
+  color: var(--ansi-11);
+}
+.text [data-fg="12"] {
+  color: var(--ansi-12);
+}
+.text [data-fg="13"] {
+  color: var(--ansi-13);
+}
+.text [data-fg="14"] {
+  color: var(--ansi-14);
+}
+.text [data-fg="15"] {
+  color: var(--ansi-15);
+}
+
+.text [data-bg="0"] {
+  background: var(--ansi-0);
+}
+.text [data-bg="1"] {
+  background: var(--ansi-1);
+}
+.text [data-bg="2"] {
+  background: var(--ansi-2);
+}
+.text [data-bg="3"] {
+  background: var(--ansi-3);
+}
+.text [data-bg="4"] {
+  background: var(--ansi-4);
+}
+.text [data-bg="5"] {
+  background: var(--ansi-5);
+}
+.text [data-bg="6"] {
+  background: var(--ansi-6);
+}
+.text [data-bg="7"] {
+  background: var(--ansi-7);
+}
+.text [data-bg="8"] {
+  background: var(--ansi-8);
+}
+.text [data-bg="9"] {
+  background: var(--ansi-9);
+}
+.text [data-bg="10"] {
+  background: var(--ansi-10);
+}
+.text [data-bg="11"] {
+  background: var(--ansi-11);
+}
+.text [data-bg="12"] {
+  background: var(--ansi-12);
+}
+.text [data-bg="13"] {
+  background: var(--ansi-13);
+}
+.text [data-bg="14"] {
+  background: var(--ansi-14);
+}
+.text [data-bg="15"] {
+  background: var(--ansi-15);
+}

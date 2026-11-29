@@ -1,0 +1,6 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "start"}}
+{"type": "assistant", "uuid": "b", "parentUuid": "a", "message": {"id": "m-b", "role": "assistant", "content": [{"type": "text", "text": "first answer"}]}}
+{"type": "user", "uuid": "c", "parentUuid": "b", "message": {"role": "user", "content": "abandoned"}}
+{"type": "assistant", "uuid": "d", "parentUuid": "c", "message": {"id": "m-d", "role": "assistant", "content": [{"type": "text", "text": "abandoned answer"}]}}
+{"type": "user", "uuid": "e", "parentUuid": "b", "message": {"role": "user", "content": "taken"}}
+{"type": "assistant", "uuid": "f", "parentUuid": "e", "message": {"id": "m-f", "role": "assistant", "content": [{"type": "text", "text": "kept answer"}]}}

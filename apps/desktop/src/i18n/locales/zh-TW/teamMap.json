@@ -1,0 +1,57 @@
+{
+  "teamMap": {
+    "tab": "地圖",
+    "region": "{name} 的任務地圖",
+    "summary": {
+      "running": "{count, plural, other {# 個進行中}}",
+      "needsYou": "{count, plural, other {# 個需要你處理}}",
+      "done": "已完成 {done}/{total}"
+    },
+    "centre": {
+      "unknown": "主帳號"
+    },
+    "goal": {
+      "other": "其他任務",
+      "untitled": "「{title}」那段對話",
+      "finished": "全部完成",
+      "cancelled": "全部已取消",
+      "progress": "{done}/{total}",
+      "more": "+{count}",
+      "label": "{title}：{summary}"
+    },
+    "finished": {
+      "title": "{count, plural, other {# 個已完成的目標}}",
+      "show": "按一下展開",
+      "hide": "按一下收起"
+    },
+    "task": {
+      "label": "{title}，{state}，{who}",
+      "labelStep": "{title}，{state}，{who}：{step}",
+      "nobody": "還沒交給任何人",
+      "open": "按一下在「任務」開啟"
+    },
+    "pill": {
+      "ended": "{count, plural, other {# 個已結束的任務}}",
+      "hide": "收起已結束的任務"
+    },
+    "controls": {
+      "toolbar": "地圖檢視",
+      "zoomIn": "放大",
+      "zoomOut": "縮小",
+      "fit": "符合視窗大小",
+      "back": "總覽",
+      "backLabel": "回到總覽"
+    },
+    "switcher": {
+      "label": "主帳號"
+    },
+    "empty": {
+      "title": "還沒有任務",
+      "body": "主帳號派出任務後，每段對話和它進行到哪裡會即時顯示在這裡。"
+    },
+    "outline": {
+      "label": "對話與它們的任務",
+      "hint": "按 Enter 開啟，按 Esc 回到總覽。"
+    }
+  }
+}

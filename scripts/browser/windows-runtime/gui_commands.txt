@@ -1,0 +1,122 @@
+$ErrorActionPreference='Stop'
+$root=__ROOT__
+$run=__RUN__
+$root=[IO.Path]::GetFullPath($root)
+$name='CmBrowserGuiGate-'+$run
+$description='claude-manager/windows-runtime-gate-v1/'+$run
+$exe=Join-Path $root 'fixture.exe'
+$resultPath=Join-Path $root 'state\gui-result.json'
+$marker=Get-Content -Raw -LiteralPath (Join-Path $root '.cm-browser-runtime-gate.json')|ConvertFrom-Json
+if($marker.owner -ne 'claude-manager/windows-runtime-gate-v1' -or $marker.run_id -ne $run){throw 'Foreign GUI fixture root'}
+if(Test-Path -LiteralPath $resultPath){throw 'GUI result already exists; use a new fixture'}
+$fields=[IO.File]::ReadAllLines((Join-Path $root 'gate-config.txt'))
+if($fields.Count -ne 5 -or $fields[0] -ne 'CM_BROWSER_GUI_GATE_V1' -or $fields[1] -ne $run){throw 'GUI fixture configuration differs'}
+$console=[Security.Principal.SecurityIdentifier]::new($fields[2])
+$ssh=[Security.Principal.SecurityIdentifier]::new($fields[3])
+$session=[int]$fields[4]
+if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $ssh.Value){throw 'SSH identity changed'}
+$explorer=@(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'"|Where-Object {$_.SessionId -eq $session})
+if($explorer.Count -ne 1 -or (Invoke-CimMethod -InputObject $explorer[0] -MethodName GetOwnerSid).Sid -ne $console.Value){throw 'Console identity changed'}
+$build=Get-Content -Raw -LiteralPath (Join-Path $root 'build-state.json')|ConvertFrom-Json
+if(!$build.pipe_result.passed -or $build.native_exit -ne 0 -or $build.compile_exit -ne 0 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant() -ne $build.exe_sha256){throw 'Native fixture build differs'}
+$allowed=@($console.Value,$ssh.Value,'S-1-5-18')
+foreach($path in @($root,$exe,(Join-Path $root 'gate-config.txt'),(Join-Path $root 'state'))){
+ if(([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'Reparse GUI fixture refused'}
+ $acl=Get-Acl -LiteralPath $path
+ if($acl.Access.Count -ne 3){throw 'Unexpected GUI fixture ACL'}
+ foreach($rule in $acl.Access){
+  $sid=$rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
+  if($sid -notin $allowed -or $rule.AccessControlType -ne 'Allow'){throw 'Unexpected GUI fixture principal'}
+  if($path -ne (Join-Path $root 'state') -and $sid -eq $console.Value -and ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]::WriteData)){throw 'GUI fixture binary can be modified by console'}
+ }
+}
+function TaskSet {
+ $keys=@(Get-ScheduledTask|ForEach-Object {$_.TaskPath+$_.TaskName}|Sort-Object)
+ $bytes=[Text.Encoding]::UTF8.GetBytes(($keys -join "`n"))
+ $sha=[Security.Cryptography.SHA256]::Create()
+ try{$hash=([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
+ [PSCustomObject]@{count=$keys.Count;sha256=$hash}
+}
+$before=TaskSet
+$service=New-Object -ComObject Schedule.Service
+$service.Connect()
+$folder=$service.GetFolder('\')
+$created=$false
+$forced=$false
+$taskRemoved=$false
+$errorType=$null
+$errorHresult=$null
+$errorMessage=$null
+$step='register'
+$lastResult=$null
+$gui=$null
+$started=[DateTime]::Now
+try{
+ $task=$service.NewTask(0)
+ $task.RegistrationInfo.Description=$description
+ $task.Principal.UserId=$console.Value
+ $task.Principal.LogonType=3
+ $task.Principal.RunLevel=0
+ $task.Settings.Enabled=$true
+ $task.Settings.AllowDemandStart=$true
+ $task.Settings.DisallowStartIfOnBatteries=$false
+ $task.Settings.StopIfGoingOnBatteries=$false
+ $task.Settings.ExecutionTimeLimit='PT45S'
+ $action=$task.Actions.Create(0)
+ $action.Path=$exe
+ $action.WorkingDirectory=$root
+ $sddl='D:P(A;;FA;;;SY)(A;;FA;;;'+$ssh.Value+')(A;;GRGX;;;'+$console.Value+')'
+ $registered=$folder.RegisterTaskDefinition($name,$task,2,$console.Value,$null,3,$sddl)
+ $created=$true
+ $step='verify_definition'
+ $definition=$registered.Definition
+ $principal=$definition.Principal.UserId
+ if($principal -match '^S-1-'){$principalSid=$principal}else{$principalSid=([Security.Principal.NTAccount]::new($principal)).Translate([Security.Principal.SecurityIdentifier]).Value}
+ if($principalSid -ne $console.Value -or $definition.Principal.LogonType -ne 3 -or $definition.Principal.RunLevel -ne 0 -or $definition.Actions.Count -ne 1 -or $definition.Actions.Item(1).Path -ne $exe -or $definition.Actions.Item(1).Arguments){throw 'Registered GUI task differs'}
+ $step='run'
+ $running=$registered.Run($null)
+ $step='await_native'
+ $deadline=[DateTime]::Now.AddSeconds(45)
+ do{
+  Start-Sleep -Milliseconds 200
+  $registered=$folder.GetTask($name)
+  if((Test-Path -LiteralPath $resultPath) -and $registered.State -ne 4){break}
+ }while([DateTime]::Now -lt $deadline)
+ $lastResult=$registered.LastTaskResult
+ if($registered.State -eq 4 -or !(Test-Path -LiteralPath $resultPath)){throw 'GUI fixture did not complete within deadline'}
+ $gui=Get-Content -Raw -LiteralPath $resultPath|ConvertFrom-Json
+ $step='check_native'
+ if($lastResult -ne 0 -or !$gui.passed -or !$gui.console_identity_matched -or $gui.session -ne $session -or !$gui.limited_token -or !$gui.visible_owned_window -or !$gui.window_closed -or $gui.pipe_cases_passed -ne 5){throw 'Native GUI fixture did not pass'}
+}catch{
+ $exception=$_.Exception
+ while($exception.InnerException){$exception=$exception.InnerException}
+ $errorType=$exception.GetType().Name
+ $errorHresult=$exception.HResult
+ $errorMessage=$exception.Message -replace '[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+','[redacted-account]'
+}finally{
+ if($created){
+  $current=$folder.GetTask($name)
+  if($current.Definition.RegistrationInfo.Description -ne $description -or $current.Definition.Actions.Item(1).Path -ne $exe){throw 'Owned GUI task changed before cleanup'}
+  if($current.State -eq 4){$forced=$true;$current.Stop(0)}
+  $drain=[DateTime]::Now.AddSeconds(5)
+  do{
+   $owned=@(Get-CimInstance Win32_Process -Filter "Name='fixture.exe'"|Where-Object {$_.ExecutablePath -eq $exe -and $_.CreationDate -ge $started})
+   if(!$owned.Count){break}
+   Start-Sleep -Milliseconds 100
+  }while([DateTime]::Now -lt $drain)
+  foreach($process in $owned){
+   if($process.SessionId -ne $session -or $process.ExecutablePath -ne $exe){throw 'Owned GUI process identity differs'}
+   $forced=$true
+   $null=Invoke-CimMethod -InputObject $process -MethodName Terminate -Arguments @{Reason=73}
+  }
+  $folder.DeleteTask($name,0)
+  $taskRemoved=@(Get-ScheduledTask|Where-Object {$_.TaskPath -eq '\' -and $_.TaskName -eq $name}).Count -eq 0
+ }
+}
+$remaining=@(Get-CimInstance Win32_Process -Filter "Name='fixture.exe'"|Where-Object {$_.ExecutablePath -eq $exe})
+$after=TaskSet
+$passed=$created -and $taskRemoved -and !$forced -and !$remaining.Count -and !$errorType -and $before.sha256 -eq $after.sha256
+$record=[PSCustomObject]@{kind='native_gui_handle_fixture_controller';passed=$passed;task_created=$created;task_removed=$taskRemoved;forced_stop=$forced;remaining_owned_processes=$remaining.Count;other_task_name_set_unchanged=($before.sha256 -eq $after.sha256);other_task_count=$before.count;other_task_name_set_sha256=$before.sha256;last_task_result=$lastResult;error_type=$errorType;error_hresult=$errorHresult;error_message=$errorMessage;step=$step;gui=$gui;browser_runtime_gate='not_run';os_network_containment='not_run'}
+$record|ConvertTo-Json -Depth 6|Set-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'gui-controller.json')
+$record|ConvertTo-Json -Depth 6 -Compress
+if(!$passed){exit 1}

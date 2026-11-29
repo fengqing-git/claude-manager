@@ -1,0 +1,49 @@
+/* A sibling of the cards that ask: same edge, same surface. */
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+  min-width: 0;
+  padding: 12px 12px 12px 16px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+.card[data-working] {
+  cursor: progress;
+}
+
+/* Takes the row while there is room for the buttons beside it; a narrow card stacks them. */
+.lead {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--cc-icon);
+}
+
+.text {
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}

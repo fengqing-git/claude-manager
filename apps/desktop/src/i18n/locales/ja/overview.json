@@ -1,0 +1,29 @@
+{
+  "account": {
+    "accessibleName": "{name}、{command}、{status}",
+    "command": "ターミナルコマンド {command}",
+    "copyCommand": "コマンドをコピー",
+    "commandCopied": "{command} をコピーしました",
+    "newClaudeTab": "新規 Claude 会話",
+    "settings": "設定…",
+    "delete": "削除…"
+  },
+  "overview": {
+    "title": "アカウント",
+    "running": "{count} 個が実行中",
+    "addAccount": "アカウントを追加",
+    "list": "アカウント",
+    "loading": "アカウントを読み込み中",
+    "emptyTitle": "アカウントはまだありません",
+    "emptyDescription": "アカウントごとに専用のサンドボックスとプロキシが用意されます。",
+    "fixTitle": "{name} を起動できませんでした",
+    "restartToApply": "再起動すると変更が適用されます"
+  },
+  "traffic": {
+    "up": "アップロード",
+    "down": "ダウンロード",
+    "totals": "アップロード済み {sent} · ダウンロード済み {received}",
+    "summary": "ネットワークトラフィック：アップロード {up}、ダウンロード {down}。{totals}",
+    "idle": "アイドル"
+  }
+}

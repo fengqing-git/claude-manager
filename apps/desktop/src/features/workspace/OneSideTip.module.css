@@ -1,0 +1,37 @@
+/* A quiet note under the empty state, in the shape of the overview's tips beside it. */
+.tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  justify-self: center;
+  max-width: 440px;
+  padding: 9px 6px 9px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  background: var(--color-tint-info);
+  animation: var(--motion-drop-in);
+  animation-delay: 120ms;
+}
+
+.icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--color-accent-ink);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.dismiss {
+  flex: none;
+  margin-top: -4px;
+  margin-bottom: -4px;
+}

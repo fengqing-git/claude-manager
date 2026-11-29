@@ -1,0 +1,57 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.4));
+}
+
+.frame {
+  width: min(420px, 100%);
+}
+
+.dialog {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-list);
+  outline: none;
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-dialog);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+}
+
+.overlay[data-entering] .dialog {
+  animation: var(--motion-pop-in);
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.body {
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering] .dialog {
+    animation: none;
+  }
+}

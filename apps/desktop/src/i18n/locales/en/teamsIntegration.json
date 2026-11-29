@@ -1,0 +1,202 @@
+{
+  "teamsIntegration": {
+    "someTask": "a task",
+    "panel": {
+      "label": "Integration of {branch}",
+      "merged": "{merged}/{total} merged",
+      "mergedLabel": "{merged} of {total} tasks merged",
+      "details": "Show details",
+      "hideDetails": "Hide details",
+      "folder": "Folder {name}",
+      "queue": "Merge order",
+      "pushNever": "Merges only into {branch} on this computer; nothing is pushed."
+    },
+    "status": {
+      "empty": "No task merged yet",
+      "waiting": "Every accepted task is in; waiting for the others to finish",
+      "queued": "{title} is waiting to merge",
+      "syncing": "Bringing in new commits from {branch}",
+      "merging": "Merging {title}",
+      "checkingMerge": "Checking {title} after its merge",
+      "checkingFinal": "Running the final checks",
+      "conflict": "{title} hit a conflict; {fix} is resolving it",
+      "conflictNoFix": "{title} hit a conflict; nobody has taken it yet",
+      "checkFailed": "{title} failed its merge checks; {fix} is fixing it",
+      "checkFailedNoFix": "{title} failed its merge checks; nobody has taken it yet",
+      "mergeFailed": "{title} could not be merged",
+      "passed": "Final checks passed; ready to merge into {branch}",
+      "passedNoChecks": "Everything is in; ready to merge into {branch}",
+      "failed": "Final checks failed",
+      "failedCheck": "Final checks failed: {check}",
+      "failedFix": "Final checks failed: {check}; {fix} was handed out",
+      "landed": "Merged into {branch}",
+      "landedFast": "Merged into {branch} (fast-forward)"
+    },
+    "problem": {
+      "no_git_account": {
+        "title": "No account of the team can change this folder",
+        "fix": "Add an account that shares this folder in Lineup, and merging goes on."
+      },
+      "worktree_failed": {
+        "title": "The worktree for checks could not be made",
+        "fix": "Claude Manager will try again; if it keeps failing, check the free disk space."
+      },
+      "sync_conflict": {
+        "title": "New commits on {branch} conflict with the integration branch",
+        "fix": "Before merging into {branch}, ask the lead for a task that merges {branch} into the integration branch. Files to resolve:"
+      },
+      "git_failed": {
+        "title": "git reported an error",
+        "fix": "Claude Manager will try again."
+      },
+      "note": "What git said"
+    },
+    "checks": {
+      "final": "Final checks",
+      "merge": "Merge checks",
+      "task": "Checks",
+      "ran": "Ran at {time} on {commit}",
+      "mergeOf": "After merging {title}",
+      "none": "The project has no final checks; everything merged counts as passed.",
+      "outcome": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "timed_out": "Timed out",
+        "did_not_run": "Did not run"
+      },
+      "exit": "Exit code {code}",
+      "output": "Show output",
+      "hideOutput": "Hide output",
+      "outputLabel": "Last output of {name}",
+      "noOutput": "No output"
+    },
+    "land": {
+      "button": "Merge into {branch}",
+      "confirmTitle": "The final checks have not passed. Merge anyway?",
+      "confirmTitleNoChecks": "Some tasks are not merged yet. Merge anyway?",
+      "confirmFailed": "The latest final checks failed. After merging, {branch} carries what failed.",
+      "confirmPending": "{count, plural, one {Some tasks are not merged yet, or the final checks have not run. Merging now brings in only the # task merged so far.} other {Some tasks are not merged yet, or the final checks have not run. Merging now brings in only the # tasks merged so far.}}",
+      "confirmPendingNoChecks": "{count, plural, one {Merging now brings in only the # task merged so far.} other {Merging now brings in only the # tasks merged so far.}}",
+      "confirm": "Merge Anyway",
+      "cancel": "Not Now",
+      "done": "Merged into {branch}",
+      "doneFast": "Merged into {branch} (fast-forward)",
+      "refusedTitle": "Not merged",
+      "reason": {
+        "busy": "The integration branch is merging or running checks; merge once it is done.",
+        "no_work_branch": "This folder was on no branch when the goal started, so there is no branch to merge into.",
+        "branch_changed": "The folder is on {branch} now. Switch back to {into}, then merge.",
+        "branchChangedNone": "The folder is on no branch now. Switch back to {into}, then merge.",
+        "dirty": "{count, plural, one {The folder has # file not committed. Commit or stash it, then merge.} other {The folder has # files not committed. Commit or stash them, then merge.}}",
+        "nothing_to_land": "{into} already has everything on the integration branch.",
+        "conflict": "{count, plural, one {The integration branch and {into} conflict in # file; the folder was left as it was. Ask the lead for a task that merges {into} into the integration branch, then try again.} other {The integration branch and {into} conflict in # files; the folder was left as it was. Ask the lead for a task that merges {into} into the integration branch, then try again.}}",
+        "no_git_account": "No account of the team can change this folder; it was left as it was.",
+        "git_failed": "git could not finish the merge; the folder was left as it was.",
+        "other": "Nothing was merged; the folder was left as it was."
+      },
+      "dismiss": "OK"
+    },
+    "retry": {
+      "button": "Merge Again",
+      "done": "{title} is back in the merge queue",
+      "label": "Merge {title} again",
+      "busy": "A merge or check is running; try again in a moment.",
+      "notRetryable": "This task’s merge has not stopped; there is nothing to merge again."
+    },
+    "mark": {
+      "queued": "Waiting to merge",
+      "merging": "Merging",
+      "checking": "Checking merge",
+      "merged": "Merged",
+      "conflict": "{count, plural, =0 {Merge conflict} one {Conflict in # file} other {Conflict in # files}}",
+      "check_failed": "Merge checks failed",
+      "failed": "Merge failed",
+      "reviewOpen": "Cross review · round {round}",
+      "reviewPass": "Review passed",
+      "reviewChanges": "Changes asked · round {round}",
+      "escalated": "Escalated · level {level}",
+      "integrates": "Integrates {title}",
+      "reviews": "Reviews {title}"
+    },
+    "detail": {
+      "title": "Merge and Review",
+      "byCheck": "Handed out by Claude Manager · {time}",
+      "open": "Open {title}",
+      "integrates": {
+        "conflict": "An integration task: {title} hit a conflict when merging, and this task resolves it.",
+        "check_failed": "An integration task: {title} failed its merge checks, and this task fixes it.",
+        "round": "Integration attempt {round}"
+      },
+      "reviews": "A cross review: it reads round {round} of {title}, gives a verdict and changes no files.",
+      "merge": {
+        "queued": "Waiting to merge into {branch}",
+        "merging": "Merging into {branch}",
+        "checking": "Running merge checks before it goes into {branch}",
+        "merged": "Merged into {branch} · {time}",
+        "conflict": "{count, plural, =0 {Conflict when merging into {branch}} one {# file conflicts when merging into {branch}} other {# files conflict when merging into {branch}}}",
+        "check_failed": "Merge checks failed before it went into {branch}",
+        "failed": "Could not be merged into {branch}",
+        "fixBy": "{title} is resolving it",
+        "noFix": "Nobody has taken it yet. Merge again, or ask the lead.",
+        "rounds": "{count} integration attempts so far"
+      },
+      "review": {
+        "title": "Cross review",
+        "by": "{name} · round {round}",
+        "sameEngine": "No other kind of AI could review it, so one of the same kind did",
+        "pending": "Reviewing",
+        "pass": "Passed",
+        "changes": "Changes asked",
+        "findings": "Findings of round {round}",
+        "openReview": "Open the review task",
+        "skipped": "No suitable reviewer, so the cross review was skipped",
+        "no_verdict": "The reviewer gave no verdict"
+      },
+      "escalation": {
+        "title": "Escalation",
+        "level2": "Level 2: {from} was sent back twice, so {to} took it over",
+        "level2Plain": "Level 2: another member took it over",
+        "level2Next": "Level 2: {from} was sent back twice, so another member takes it over",
+        "level3": "It still could not get accepted after escalating. The lead will split or rewrite it, and ask you if that does not work either.",
+        "rejections": "{count, plural, one {Sent back # time at this level} other {Sent back # times at this level}}"
+      }
+    },
+    "activity": {
+      "crossReviewed": {
+        "pass": "Cross review passed (round {round})",
+        "changes": "Cross review asked for changes (round {round})",
+        "skipped": "No suitable reviewer; cross review skipped",
+        "no_verdict": "The reviewer gave no verdict"
+      },
+      "escalated": {
+        "level2": "Escalated to level 2",
+        "level3": "Still not accepted after escalating",
+        "other": "Escalated to level {level}"
+      },
+      "merged": "Merged into {branch}",
+      "mergeStopped": {
+        "conflict": "{count, plural, =0 {Conflict when merging} one {Conflict when merging (# file)} other {Conflict when merging (# files)}}",
+        "check_failed": "Merge checks failed"
+      },
+      "finalChecked": {
+        "passed": "Final checks passed",
+        "failed": "Final checks failed"
+      },
+      "landed": "Merged into {into}",
+      "line": {
+        "conflict": "{title} hit a conflict when merging; Claude Manager handed it out · {time}",
+        "check_failed": "{title} failed its merge checks; Claude Manager handed it out · {time}",
+        "finalPassed": "Final checks passed; ready to merge · {time}",
+        "finalFailed": "Final checks failed · {time}",
+        "landed": "Merged into {into} · {time}"
+      }
+    },
+    "speaker": {
+      "reviewer": "Cross review",
+      "check": "Claude Manager"
+    },
+    "files": {
+      "more": "{count, plural, one {# more file} other {# more files}}"
+    }
+  }
+}

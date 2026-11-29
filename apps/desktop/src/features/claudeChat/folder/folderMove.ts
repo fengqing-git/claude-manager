@@ -1,0 +1,47 @@
+import { closeTab } from '@/features/terminal/tabActions';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { Draft } from '../branch/branchActions';
+import { leaveHandover } from '../branch/handover';
+import { isBusy } from '../chatModel';
+import { useChatStore } from '../chatStore';
+import { carryLaunchChoice } from '../worktree/worktreeLaunch';
+import { carryWorktreeStart } from '../worktree/worktreeStore';
+
+/** Nothing was said and nothing runs: the conversation has no place it belongs to yet. */
+function isMovable(tabId: string): boolean {
+  const tab = useTerminalStore.getState().tabs[tabId];
+  const chat = useChatStore.getState().chats[tabId];
+  return (
+    tab !== undefined &&
+    chat !== undefined &&
+    !tab.resume &&
+    !tab.worktree &&
+    chat.worktree === null &&
+    !isBusy(chat) &&
+    !chat.items.some((item) => item.kind === 'user')
+  );
+}
+
+/**
+ * Moves a new, still empty conversation to `folder`: a Claude tab opens there right after this
+ * one, with the same mode, model, effort, worktree choice and draft, and this one closes.
+ */
+export function moveToFolder(tabId: string, folder: string, draft: Draft | null): boolean {
+  const tab = useTerminalStore.getState().tabs[tabId];
+  const chat = useChatStore.getState().chats[tabId];
+  if (!tab || !chat || tab.cwd === folder || !isMovable(tabId)) return false;
+  // Manual approval nobody chose is the CLI's own choice, which the account's settings may make.
+  const isModeChosen = tab.mode !== undefined || chat.mode !== 'default';
+  const opened = useTerminalStore.getState().openTab(tab.slot, 'claude', folder, {
+    chat: true,
+    after: tabId,
+    ...(isModeChosen ? { mode: chat.mode } : {}),
+  });
+  carryWorktreeStart(tabId, opened, folder);
+  carryLaunchChoice(tabId, opened);
+  if (draft && (draft.text.trim() !== '' || draft.images.length > 0)) {
+    leaveHandover(opened, { text: draft.text, saved: null, waiting: draft.images });
+  }
+  closeTab(tabId);
+  return true;
+}

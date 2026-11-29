@@ -1,0 +1,30 @@
+.value {
+  display: grid;
+  justify-items: end;
+  min-width: 0;
+  text-align: end;
+}
+
+.primary {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.primary[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.secondary {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

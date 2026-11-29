@@ -1,0 +1,159 @@
+//! The service's end of a scripted runner, as of the daemon's own: the same calls, answered by
+//! the engine at once.
+
+use std::sync::atomic::Ordering;
+
+use async_trait::async_trait;
+use cm_chat::conversation::{
+    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, ViewerCommand,
+    ViewerDesktopCommand,
+};
+use cm_proto::chat::desktop::{ChatDesktop, DesktopAction};
+use cm_proto::chat::{
+    ChatAppRequest, ChatCommandResult, ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery,
+    OpenChat, Timestamp,
+};
+use serde_json::json;
+use tokio::sync::{mpsc, watch};
+
+use super::runner::{Scripted, lock};
+use crate::chat::runners::{
+    Answers, AskRefused, DeliveredImage, Opened, Question, Runner, RunnerGone, RunnerStatus,
+};
+
+#[async_trait]
+impl Runner for Scripted {
+    fn status(&self) -> watch::Receiver<RunnerStatus> {
+        self.status.subscribe()
+    }
+
+    async fn open(&self, request: OpenChat) -> Result<Opened, RunnerGone> {
+        if self.closed.is_cancelled() {
+            return Err(RunnerGone);
+        }
+        let mut engine = lock(&self.engine);
+        let (opened, effects) = engine.conversation.open(Timestamp::now(), &request);
+        let events = self.events.subscribe();
+        self.take(&mut engine, effects, true);
+        Ok(Opened { opened, events })
+    }
+
+    async fn command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        if self.closed.is_cancelled() {
+            return Err(RunnerGone);
+        }
+        if !images.is_empty() {
+            let sizes: Vec<usize> = images.iter().map(|image| image.bytes.len()).collect();
+            lock(&self.engine)
+                .asked
+                .push(json!({ "type": "delivered", "bytes": sizes }));
+        }
+        Ok(self
+            .input(Input::Command(command))
+            .unwrap_or(Err(CommandRefused::NotReady)))
+    }
+
+    async fn desktop_command(
+        &self,
+        command: ViewerDesktopCommand,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        if self.closed.is_cancelled() {
+            return Err(RunnerGone);
+        }
+        let mut engine = lock(&self.engine);
+        if command.command.chat != *engine.conversation.chat() {
+            return Ok(Err(CommandRefused::OtherChat));
+        }
+        let now = tokio::time::Instant::now();
+        if engine.desktop_keys.get(&command.command.key, now).is_some() {
+            return Ok(Ok(ChatCommandResult::Done));
+        }
+        engine.desktop_keys.put(&command.command.key, (), now);
+        if let DesktopAction::AnswerAppRequest { request, .. } = &command.command.action {
+            lock(&self.requests).retain(|kept| &kept.id != request);
+        }
+        engine
+            .asked
+            .push(json!({ "type": "desktop", "action": command.command.action }));
+        Ok(Ok(ChatCommandResult::Done))
+    }
+
+    async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
+        Ok(lock(&self.engine).conversation.items_before(&query))
+    }
+
+    async fn item_text(&self, query: ItemTextQuery) -> Result<Option<ItemText>, RunnerGone> {
+        Ok(lock(&self.engine).conversation.find_item_text(&query))
+    }
+
+    async fn item(&self, item: String) -> Result<Option<ChatItem>, RunnerGone> {
+        Ok(lock(&self.engine).conversation.item(&item).cloned())
+    }
+
+    async fn reference_of(&self, item: String) -> Result<Option<String>, RunnerGone> {
+        Ok(lock(&self.engine)
+            .conversation
+            .reference_of(&item)
+            .map(str::to_owned))
+    }
+
+    async fn desktop(&self) -> Result<ChatDesktop, RunnerGone> {
+        Ok(lock(&self.engine).conversation.chat_desktop())
+    }
+
+    async fn history_boundary(&self) -> Result<HistoryBoundary, RunnerGone> {
+        Ok(lock(&self.engine).conversation.history_boundary())
+    }
+
+    async fn app_requests(&self) -> Result<Vec<ChatAppRequest>, RunnerGone> {
+        Ok(lock(&self.requests).clone())
+    }
+
+    async fn ask(&self, question: Question) -> Result<Answers, AskRefused> {
+        if self.closed.is_cancelled() {
+            return Err(AskRefused::Gone(RunnerGone));
+        }
+        let id = format!("ask-{}", self.next_ask.fetch_add(1, Ordering::Relaxed));
+        let command = question(id.clone());
+        if let Ok(line) = command.encode()
+            && let Ok(sent) = serde_json::from_str(&line)
+        {
+            lock(&self.engine).asked.push(sent);
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        lock(&self.asks).push((id, sender));
+        Ok(receiver)
+    }
+
+    async fn seen(&self) -> Result<(), RunnerGone> {
+        let mut engine = lock(&self.engine);
+        let effects = engine.conversation.seen(Timestamp::now());
+        self.take(&mut engine, effects, true);
+        Ok(())
+    }
+
+    async fn waiting(&self) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
+        Ok(lock(&self.engine).conversation.untaken())
+    }
+
+    async fn close(&self) {
+        self.closed.cancel();
+    }
+
+    async fn finished(&self) {
+        self.closed.cancelled().await;
+    }
+
+    async fn approx_bytes(&self) -> Result<usize, RunnerGone> {
+        Ok(self.approx())
+    }
+
+    async fn drop_full_texts(&self) -> Result<usize, RunnerGone> {
+        self.sheds.fetch_add(1, Ordering::Relaxed);
+        Ok(lock(&self.engine).conversation.drop_full_texts())
+    }
+}

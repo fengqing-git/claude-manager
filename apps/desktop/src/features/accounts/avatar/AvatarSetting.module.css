@@ -1,0 +1,105 @@
+/* The well at the field column's leading edge, the buttons beside it. */
+.control {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 3px 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dropHint {
+  color: var(--color-accent-ink);
+}
+
+/* The avatar's own rounded square (28% of 56px), so rings and the focus outline follow it. */
+.well {
+  --_radius: 15.68px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--_radius);
+  background: none;
+  outline: none;
+  cursor: default;
+  transition:
+    transform var(--duration-panel) var(--ease-spring),
+    box-shadow var(--duration-short) var(--ease);
+}
+
+.well[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.well[data-pressed] {
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+}
+
+/* Over the picture on hover, and while files are dragged over the window. */
+.veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    background-color var(--duration-short) var(--ease);
+  pointer-events: none;
+}
+
+.veil svg:global(.lucide) {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+.well[data-hovered] .veil {
+  opacity: 1;
+}
+
+/* Files over the window: a quiet ring in the accent color says where they can go. */
+.well[data-armed] {
+  box-shadow:
+    0 0 0 2px var(--group-gap, var(--group-fill, var(--color-surface))),
+    0 0 0 4px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+.well[data-armed] .veil {
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-accent) 18%, rgba(0, 0, 0, 0.34));
+}
+
+/* …and right over the well, it reaches for them. */
+.well[data-over] {
+  transform: scale(calc(1 + 0.06 * var(--motion-scale)));
+  box-shadow:
+    0 0 0 2px var(--group-gap, var(--group-fill, var(--color-surface))),
+    0 0 0 4px var(--color-accent),
+    0 6px 18px color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+.well[data-over] .veil {
+  background: color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .well[data-armed] {
+    box-shadow:
+      0 0 0 2px var(--group-gap, var(--group-fill, var(--color-surface))),
+      0 0 0 4px var(--color-accent);
+  }
+}

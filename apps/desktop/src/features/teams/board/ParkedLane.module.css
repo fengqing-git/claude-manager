@@ -1,0 +1,18 @@
+/* 待安排's mark where a role's avatar would be: the suggestion card's lit tile. */
+.tile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--teams-rest-tint);
+  color: var(--teams-rest-ink);
+}
+
+.tile svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}

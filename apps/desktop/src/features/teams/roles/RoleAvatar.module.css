@@ -1,0 +1,72 @@
+.avatar {
+  --_size: 26px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  overflow: hidden;
+  border-radius: calc(var(--_size) * 0.3);
+  background: var(--_tint);
+  box-shadow: var(--team-color-edge, none);
+  color: var(--_ink);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.avatar[data-size="xs"] {
+  --_size: 20px;
+}
+
+.avatar[data-size="medium"] {
+  --_size: 30px;
+}
+
+.avatar[data-size="large"] {
+  --_size: 36px;
+}
+
+.avatar[data-size="xlarge"] {
+  --_size: 48px;
+}
+
+.avatar :global(.lucide) {
+  flex: none;
+}
+
+/* One or two characters, as large as the tile lets two sit side by side. */
+.text {
+  color: var(--_text);
+  font: var(--weight-bold) calc(var(--_size) * 0.46) / 1 var(--font-display);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.text[data-length="2"] {
+  font-size: calc(var(--_size) * 0.36);
+}
+
+.avatar[data-kind="image"] {
+  background: var(--color-control);
+}
+
+.picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* A hairline keeps a light or dark picture's edge in both appearances. */
+.avatar[data-kind="image"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+  pointer-events: none;
+}

@@ -1,0 +1,59 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Change an account's settings
+
+Usage: cm edit [OPTIONS] <ACCOUNT>
+
+Arguments:
+  <ACCOUNT>
+          Account name, number, claudeN command, or id
+
+Options:
+      --name <NAME>
+          New name
+
+      --proxy <PROXY>
+          Proxy server (name or id)
+
+      --cpus <CPUS>
+          Number of virtual CPUs
+
+      --memory <MEMORY>
+          Memory limit, such as 4G or 4096M
+
+      --disk <DISK>
+          Disk size, such as 64G. Disks can only grow
+
+      --timezone <TIMEZONE>
+          Time zone, such as Asia/Taipei
+
+      --locale <LOCALE>
+          Locale, such as en_US.UTF-8
+
+      --color <COLOR>
+          blue, purple, pink, orange, yellow, green, teal, or graphite
+
+      --conversation-sync <SYNC_HOST_SESSIONS>
+          Conversation sync: this account's conversations in its shared folders are shared with the other accounts and this computer. On unless turned off
+          
+          [alias: --sync-host-sessions]
+          [possible values: on, off]
+
+      --claude-version <VERSION|latest>
+          The Claude Code version to hold the account to, such as 2.1.325 (2.1.325 or newer): it is installed exactly and does not update itself. latest follows the newest release and lets Claude Code update itself (the default). A change applies the next time the account starts
+
+      --lan-access <LAN_ACCESS>
+          Let the sandbox and the account browser reach private (LAN) addresses directly from this computer
+          
+          [possible values: on, off]
+
+      --launch-option <ID=on|off>
+          Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable
+
+      --task-limit <auto|N>
+          How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own (as a helper it follows the main account). Conversations you open yourself do not count
+
+  -h, --help
+          Print help

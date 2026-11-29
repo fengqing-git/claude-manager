@@ -1,0 +1,149 @@
+/* Where it stands on the page is for what holds it to say (worktree/WorktreeList). */
+.recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+/* As tall as the tabs that take its place once the folder has worktrees to list. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: -6px;
+  margin-left: auto;
+  padding: 3px 4px 3px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.all:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  animation: var(--motion-row-in);
+  animation-delay: calc(var(--row) * 24ms);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.row:active {
+  background: var(--cc-bg-active);
+}
+
+.row:focus-visible,
+.all:focus-visible {
+  outline: none;
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Close to the time it shares the trailing end with, not as far off as the title. */
+.origin {
+  margin-right: -8px;
+}
+
+.time {
+  flex: none;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nothing to list, said in the list's own place. */
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 32px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list > li {
+    animation: none;
+  }
+}
+
+/* Ran with `claude -p` only (a script, a task handed out), listed because the person asked. */
+.headless {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--cc-text-faint);
+  box-shadow: inset 0 0 0 1px var(--cc-border-subtle);
+}

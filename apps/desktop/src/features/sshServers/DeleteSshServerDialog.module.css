@@ -1,0 +1,71 @@
+.servers {
+  display: grid;
+  gap: 2px;
+  padding: 6px 0 2px;
+  text-align: start;
+}
+
+.server {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-item);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.icon svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.address {
+  overflow: hidden;
+  font: var(--text-caption) / var(--leading-caption) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.link {
+  flex: none;
+  font-size: var(--text-secondary);
+  color: var(--color-link);
+  cursor: pointer;
+  outline: none;
+}
+
+.link[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}

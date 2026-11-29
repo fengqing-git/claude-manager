@@ -1,0 +1,159 @@
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: var(--control);
+  padding: 0 8px 0 13px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
+  text-align: start;
+  color: var(--color-text);
+  background: var(--button-fill, var(--color-fill));
+  box-shadow:
+    inset 0 0 0 0.5px var(--button-edge, var(--glass-edge)),
+    var(--shadow-control);
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+[data-width="auto"] > .trigger {
+  justify-self: start;
+}
+
+.trigger[data-hovered] {
+  background: var(--button-fill-hover, var(--color-fill-hover));
+}
+
+.trigger[data-pressed] {
+  background: var(--button-fill-pressed, var(--color-fill-pressed));
+}
+
+.trigger[data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+[data-invalid] > .trigger {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value[data-placeholder] {
+  color: var(--color-text-tertiary);
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.popover {
+  min-width: var(--trigger-width);
+}
+
+.list {
+  display: grid;
+  padding: 5px;
+  max-height: min(360px, 60vh);
+  overflow: auto;
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px 4px 6px;
+  border-radius: var(--radius-item);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  outline: none;
+  cursor: default;
+}
+
+.item[data-focused] {
+  color: var(--color-accent-text);
+  background: var(--color-accent-fill);
+}
+
+.item[data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+.check {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+}
+
+.check svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.icon {
+  display: inline-flex;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  min-width: 0;
+  margin-inline-start: 12px;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An item with a description reads as a title over a line or two of explanation. */
+.item[data-described] {
+  align-items: start;
+  padding-block: 6px;
+}
+
+.item[data-described] .check {
+  height: 1lh;
+  align-items: center;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.item[data-focused] .detail,
+.item[data-focused] .description {
+  color: inherit;
+  opacity: 0.85;
+}

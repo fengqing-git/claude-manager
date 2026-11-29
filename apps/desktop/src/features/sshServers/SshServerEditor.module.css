@@ -1,0 +1,291 @@
+.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  /* Named so what sits inside can give way in a narrow window. */
+  container: ssh-editor / inline-size;
+}
+
+/* Pasting fills everything below, so it sits apart from the fields it fills. */
+.paste {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.filled {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-ok);
+}
+
+.filled svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 12px;
+  align-items: start;
+}
+
+/* A labeled group of choices: the label, the segments, and what the choice needs. */
+.section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.sectionLabel,
+.fieldLabel {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.segmented {
+  display: flex;
+  width: 100%;
+}
+
+.segmented > * {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+.segmented > * > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The choice's own fields settle in under the segments when it changes. */
+.authPanel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lead {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.publicKey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius-field);
+  background: var(--group-fill, var(--color-surface-muted));
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+}
+
+.publicKeyText {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  word-break: break-all;
+  color: var(--color-text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.savedKey {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-field);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.savedKey svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.savedKeyLabel {
+  flex: none;
+  font-size: var(--text-secondary);
+  color: var(--color-text-secondary);
+}
+
+.algorithm {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  font: var(--weight-semibold) var(--text-caption) / var(--leading-caption) var(--font-mono);
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.fingerprint {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.keyFile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  animation: var(--motion-fade-in);
+}
+
+.keyFile > svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-tertiary);
+}
+
+.keyFilePath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--text-code) / var(--leading-secondary) var(--font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+/* A problem with what was typed slides in under the field. */
+.error {
+  margin-top: -8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+  animation: var(--motion-drop-in);
+}
+
+.quiet {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.routeTarget {
+  animation: var(--motion-fade-in);
+}
+
+.allLabel {
+  font-weight: var(--weight-medium);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command {
+  flex: none;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.test {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.testRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+/* Next to the save button: saving is what cuts the server's open connections. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-end: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  color: var(--color-warn);
+}
+
+.doneIcon {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.doneIcon svg:global(.lucide) {
+  width: 20px;
+  height: 20px;
+}
+
+@container ssh-editor (width < 420px) {
+  .address {
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+
+  .install {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

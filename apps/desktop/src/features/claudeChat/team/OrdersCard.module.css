@@ -1,0 +1,141 @@
+/* The task card's surface, holding the tasks one call added: a head, their counts, a list. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 8px 14px;
+  border-radius: var(--radius-field);
+  background: var(--cc-task-row);
+  color: var(--cc-text);
+  font-size: var(--text-body);
+  line-height: 20px;
+  animation: var(--motion-row-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--cc-text-muted);
+}
+
+.card[data-state="refused"] .icon {
+  color: var(--cc-warn-badge-fg);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text);
+  font-size: var(--text-callout);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.openWords {
+  white-space: nowrap;
+}
+
+/* 「2 進行中 · 10 待完成」: quiet text, each count after its state's mark. */
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  margin: -4px 0 2px 24px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.count > span:first-child {
+  margin-left: -2px;
+}
+
+.refusal {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-item);
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+  font-size: var(--text-body);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Paused dispatching, said once with the one press that starts it. */
+.paused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 5px 6px 5px 10px;
+  border-radius: var(--radius-item);
+  background: light-dark(rgba(71, 85, 105, 0.08), rgba(148, 163, 184, 0.1));
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: 18px;
+}
+
+.paused > svg {
+  flex: none;
+  color: var(--wallpaper-ink-slate, light-dark(#475569, #b4bfcd));
+}
+
+.paused > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.more {
+  justify-self: start;
+  margin: -2px -6px 0 18px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-info);
+  font: inherit;
+  font-size: var(--text-secondary);
+  line-height: 18px;
+  cursor: default;
+}
+
+.more:hover {
+  text-decoration: underline;
+}
+
+.more:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.gone {
+  margin: 0 0 0 24px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+}

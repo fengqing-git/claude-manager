@@ -1,0 +1,51 @@
+{
+  "signOut": {
+    "button": "サインアウト…",
+    "title": "サインアウトしますか？",
+    "confirm": "サインアウト",
+    "running": "実行中の {count, plural, one {# 個のアカウント} other {# 個のアカウント}}は停止します。",
+    "phones": "このコンピュータとペアリングした {count, plural, one {# 台のスマートフォン} other {# 台のスマートフォン}}も削除されます。"
+  },
+  "accountSection": {
+    "changePicture": "写真を変更",
+    "choosePicture": "写真を選択…",
+    "removePicture": "写真を削除",
+    "editName": "ユーザ名を編集",
+    "username": "ユーザ名",
+    "nameEmpty": "ユーザ名を入力してください",
+    "nameTooLong": "32 文字以内にしてください",
+    "nameControl": "改行や制御文字は使用できません",
+    "passkeys": {
+      "title": "パスキー",
+      "description": "メールの確認コードを待たずに、指紋、顔、デバイスのパスコードでサインインできます。",
+      "add": "パスキーを追加",
+      "adding": "ブラウザで追加を完了してください。完了するとここに表示されます。",
+      "added": "パスキーを追加しました",
+      "loading": "パスキーを読み込み中",
+      "loadFailed": "パスキーを読み込めませんでした",
+      "emptyTitle": "パスキーはまだありません",
+      "emptyBody": "ブラウザで追加します。数秒で完了します。",
+      "created": "{date}に作成",
+      "lastUsed": "最終使用：{time}",
+      "neverUsed": "未使用",
+      "remove": "「{name}」を削除…",
+      "removeTitle": "「{name}」を削除しますか？",
+      "removeBody": "削除すると、このパスキーではサインインできなくなります。デバイスやパスワードマネージャには残るため、必要ならそちらで削除してください。",
+      "removeConfirm": "削除",
+      "removed": "「{name}」を削除しました"
+    },
+    "linked": {
+      "title": "連携済みのアカウント",
+      "description": "これらのアカウントでもサインインできます。",
+      "since": "{date}に連携"
+    }
+  },
+  "avatarCrop": {
+    "title": "写真を調整",
+    "area": "写真の範囲",
+    "keys": "ドラッグまたは矢印キーで移動、+ と − で拡大／縮小",
+    "zoom": "拡大／縮小",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小"
+  }
+}

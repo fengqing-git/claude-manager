@@ -1,0 +1,236 @@
+/*
+ * A sub-session's brief: the app's message on Claude's behalf, set as a card across the column
+ * rather than the person's bubble. Its actions stay under it, on the right, as under a bubble.
+ */
+.row {
+  min-width: 0;
+}
+
+.card {
+  display: grid;
+  gap: 10px;
+  align-self: stretch;
+  min-width: 0;
+  padding: 12px 14px 12px;
+  border: 1px solid var(--cc-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.head > svg {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.headText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.parentName,
+.parentLink {
+  color: var(--cc-text-secondary);
+  font-weight: 600;
+}
+
+.parentLink {
+  padding: 0 2px;
+  margin: 0 -2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--cc-border-strong);
+  text-underline-offset: 2px;
+  transition:
+    color var(--duration-short) var(--ease-out),
+    text-decoration-color var(--duration-short) var(--ease-out);
+}
+
+.parentLink[data-hovered] {
+  color: var(--cc-text);
+  text-decoration-color: currentColor;
+}
+
+.parentLink[data-focus-visible] {
+  outline: none;
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.section {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--cc-border-subtle);
+}
+
+.label {
+  margin: 0;
+  color: var(--cc-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  color: var(--cc-text);
+  font-size: var(--text-callout);
+  font-weight: 600;
+  line-height: var(--leading-callout);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.body {
+  position: relative;
+  min-width: 0;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Folded, a long task shows its first lines and fades out under them. */
+.body[data-folded] {
+  max-height: 168px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.more {
+  display: flex;
+  margin: -2px 0 -4px -6px;
+}
+
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  padding: 2px 6px 2px 2px;
+  margin: -2px 0 -2px -2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--cc-text-muted);
+  cursor: pointer;
+  transition: background-color var(--duration-short) var(--ease-out);
+}
+
+.disclosure[data-hovered] {
+  background: var(--cc-bg-hover);
+}
+
+.disclosure[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.disclosure[data-focus-visible] {
+  outline: none;
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.chevron {
+  color: var(--cc-icon-muted);
+  transition: transform var(--duration-short) var(--ease-out);
+}
+
+.disclosure[aria-expanded="true"] .chevron {
+  transform: rotate(90deg);
+}
+
+.notes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--cc-border-subtle);
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.notes > svg {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.notesLabel {
+  flex: none;
+  font-weight: 600;
+}
+
+.notesPath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.copy {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--cc-icon-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-short) var(--ease-out),
+    color var(--duration-short) var(--ease-out);
+}
+
+.copy[data-hovered] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-icon);
+}
+
+.copy[data-focus-visible] {
+  outline: none;
+  box-shadow: var(--cc-focus-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+
+  .chevron,
+  .disclosure,
+  .copy,
+  .parentLink {
+    transition: none;
+  }
+}

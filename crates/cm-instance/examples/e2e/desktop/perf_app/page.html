@@ -1,0 +1,149 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>perf loading</title>
+<style>
+  :root { --bg: #faf9f5; --fg: #1f1e1d; --user: #f0eee6; --code: #f5f4ef; --line: #e5e3da; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: 16px/1.65 "Noto Sans", "DejaVu Sans", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #log { flex: 1; overflow-y: auto; }
+  .column { max-width: 768px; margin: 0 auto; padding: 0 32px; }
+  #column { padding-top: 24px; padding-bottom: 48px; }
+  .user { background: var(--user); border-radius: 14px; padding: 10px 16px; margin: 32px 0 18px auto;
+    max-width: 80%; width: fit-content; }
+  .assistant p { margin: 0 0 14px; }
+  .assistant ul { margin: 0 0 14px; padding-left: 24px; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    font: 13.5px/1.55 "Noto Sans Mono", "DejaVu Sans Mono", monospace; overflow-x: auto; margin: 0 0 16px; }
+  code { background: #efede5; border-radius: 5px; padding: 1px 5px; font: 14px "Noto Sans Mono", "DejaVu Sans Mono", monospace; }
+  pre code { background: none; padding: 0; font: inherit; }
+  .k { color: #a626a4; } .s { color: #50a14f; } .n { color: #986801; } .c { color: #a0a1a7; font-style: italic; } .f { color: #4078f2; }
+  #composer { padding: 12px 0 20px; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 64px; border: 1px solid #d9d6cc; border-radius: 18px;
+    padding: 16px 18px; font: inherit; background: #fff; resize: none; outline: none;
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.06); }
+</style>
+</head>
+<body>
+<div id="log"><div class="column" id="column"></div></div>
+<div id="composer"><div class="column"><textarea id="box" placeholder="Reply to Claude…"></textarea></div></div>
+<script>
+'use strict';
+const WORDS = ('the a function returns value when each request reads stream window frame buffer pixels ' +
+  'compositor shared memory latency throughput scheduler callback surface texture upload decode ' +
+  'because so that while only after before every second millisecond guest host channel socket ' +
+  'kernel page cache measure cost budget path queue copy compress render paint layout style script ' +
+  'account folder session message token prompt reply model context tool file change test build').split(' ');
+let seed = 7;
+const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const pick = (list) => list[Math.floor(random() * list.length)];
+const sentence = () => {
+  const count = 8 + Math.floor(random() * 16);
+  const words = Array.from({ length: count }, () => pick(WORDS));
+  if (random() < 0.3) words[Math.floor(random() * count)] = `<code>${pick(WORDS)}_${pick(WORDS)}()</code>`;
+  const text = words.join(' ');
+  return text[0].toUpperCase() + text.slice(1) + '.';
+};
+const paragraph = () => `<p>${Array.from({ length: 2 + Math.floor(random() * 4) }, sentence).join(' ')}</p>`;
+const codeLine = () => {
+  const indent = '  '.repeat(Math.floor(random() * 3));
+  switch (Math.floor(random() * 5)) {
+    case 0: return `${indent}<span class="k">let</span> ${pick(WORDS)} = <span class="f">${pick(WORDS)}</span>(<span class="n">${Math.floor(random() * 4096)}</span>);`;
+    case 1: return `${indent}<span class="c">// ${sentence()}</span>`;
+    case 2: return `${indent}<span class="k">if</span> ${pick(WORDS)}.${pick(WORDS)} &gt; <span class="n">${Math.floor(random() * 64)}</span> {`;
+    case 3: return `${indent}<span class="f">${pick(WORDS)}</span>(<span class="s">"${pick(WORDS)} ${pick(WORDS)}"</span>)?;`;
+    default: return `${indent}}`;
+  }
+};
+const code = () => `<pre><code>${Array.from({ length: 6 + Math.floor(random() * 14), }, codeLine).join('\n')}</code></pre>`;
+const list = () => `<ul>${Array.from({ length: 3 + Math.floor(random() * 4) }, () => `<li>${sentence()}</li>`).join('')}</ul>`;
+const reply = () => {
+  const parts = [];
+  for (let index = 0, count = 3 + Math.floor(random() * 6); index < count; index++) {
+    const roll = random();
+    parts.push(roll < 0.6 ? paragraph() : roll < 0.8 ? code() : list());
+  }
+  return `<div class="assistant">${parts.join('')}</div>`;
+};
+const column = document.getElementById('column');
+const log = document.getElementById('log');
+const box = document.getElementById('box');
+const html = [];
+for (let turn = 0; turn < 90; turn++) html.push(`<div class="user">${sentence()}</div>`, reply());
+column.innerHTML = html.join('');
+
+const title = (text) => { document.title = text; };
+const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+const report = (kind, times) => {
+  const gaps = times.slice(1).map((time, index) => time - times[index]).sort((a, b) => a - b);
+  const span = (times.at(-1) - times[0]) / 1000;
+  const fps = span > 0 ? (times.length - 1) / span : 0;
+  title(`perf ${kind} done fps=${fps.toFixed(1)} n=${times.length} p50=${quantile(gaps, 0.5).toFixed(1)} ` +
+    `p95=${quantile(gaps, 0.95).toFixed(1)} max=${(gaps.at(-1) ?? 0).toFixed(1)}`);
+};
+let isBusy = false;
+
+// rAF-driven scrolling, as an inertial fling or a smooth scroll animates: 1.5 px per ms.
+const autoScroll = (ms = 5000, speed = 1.5) => {
+  isBusy = true;
+  log.scrollTop = 0;
+  const times = [];
+  let start = null;
+  const range = () => Math.max(1, log.scrollHeight - log.clientHeight);
+  const step = (time) => {
+    start ??= time;
+    times.push(time);
+    log.scrollTop = ((time - start) * speed) % range();
+    if (time - start < ms) requestAnimationFrame(step);
+    else { isBusy = false; report('auto', times); }
+  };
+  title('perf auto running');
+  requestAnimationFrame(step);
+};
+
+// A reply streaming in: a few words every 33 ms, kept in view, as Claude's replies arrive.
+const stream = (ms = 6000) => {
+  isBusy = true;
+  const message = document.createElement('div');
+  message.className = 'assistant';
+  let paragraph = document.createElement('p');
+  message.append(paragraph);
+  column.append(message);
+  log.scrollTop = log.scrollHeight;
+  const times = [];
+  let start = null;
+  let words = 0;
+  const timer = setInterval(() => {
+    for (let index = 0; index < 3; index++) {
+      paragraph.append(`${pick(WORDS)} `);
+      words += 1;
+      if (words % 60 === 0) { paragraph = document.createElement('p'); message.append(paragraph); }
+    }
+    log.scrollTop = log.scrollHeight;
+  }, 33);
+  const step = (time) => {
+    start ??= time;
+    times.push(time);
+    if (time - start < ms) requestAnimationFrame(step);
+    else { clearInterval(timer); isBusy = false; report('stream', times); }
+  };
+  title('perf stream running');
+  requestAnimationFrame(step);
+};
+
+// F6 scrolls, F7 streams, F8 goes back to the top, F9 focuses the reply box.
+window.addEventListener('keydown', (event) => {
+  if (!['F6', 'F7', 'F8', 'F9'].includes(event.key)) return;
+  event.preventDefault();
+  if (isBusy) return;
+  if (event.key === 'F6') autoScroll();
+  if (event.key === 'F7') stream();
+  if (event.key === 'F8') { log.scrollTop = 0; title('perf top'); }
+  if (event.key === 'F9') { box.focus(); title('perf focused'); }
+});
+title('perf ready');
+</script>
+</body>
+</html>

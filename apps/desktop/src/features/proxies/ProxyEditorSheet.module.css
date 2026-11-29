@@ -1,0 +1,19 @@
+/* Next to the save button: saving is what cuts the running accounts' connections. */
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin-inline-end: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.warning svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  color: var(--color-warn);
+}

@@ -1,0 +1,309 @@
+import { describe, expect, it, vi } from 'vitest';
+import { describeError } from './errorText';
+
+const platform = vi.hoisted(() => ({ windows: false }));
+vi.mock('@/lib/platform', () => ({ isWindows: () => platform.windows }));
+
+describe.each([false, true])('terminal image errors on Windows=%s', (windows) => {
+  it('explains the tab limit in both languages without exposing daemon details', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'invalid_request' as const,
+      message: 'private guest details must stay hidden',
+      params: { reason: 'terminal_image_limit' },
+    };
+    expect(describeError(error, 'zh-TW')).toEqual({
+      title: '這段對話已達圖片上限',
+      hint: '請開一個新對話接續這段對話，再貼上圖片。',
+    });
+    expect(describeError(error, 'en')).toEqual({
+      title: 'This conversation has reached its image limit',
+      hint: 'Open a new conversation and resume this one to paste more images.',
+    });
+  });
+
+  it('distinguishes an ended terminal from malformed image data', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'cancelled' as const,
+      message: 'private guest details must stay hidden',
+      params: { reason: 'terminal_image_ended' },
+    };
+    expect(describeError(error, 'zh-TW').title).toBe('這段對話的終端機已結束');
+    expect(describeError(error, 'en').hint).toBe(
+      'Open a new conversation before pasting the image.',
+    );
+  });
+
+  it('ignores unknown reasons and mismatched error codes', () => {
+    platform.windows = windows;
+    const error = { code: 'invalid_request' as const, message: 'hidden' };
+    expect(describeError({ ...error, params: { reason: 'unknown-private-reason' } }, 'en')).toEqual(
+      describeError(error, 'en'),
+    );
+    expect(describeError({ ...error, params: { reason: 'terminal_image_ended' } }, 'en')).toEqual(
+      describeError(error, 'en'),
+    );
+  });
+});
+
+describe('download errors', () => {
+  it('names the base image the daemon calls Linux as the sandbox base image', () => {
+    platform.windows = false;
+    const failed = {
+      code: 'download_failed' as const,
+      message: 'refused',
+      params: { component: 'Linux' },
+    };
+    expect(describeError(failed, 'zh-TW').title).toBe('無法下載沙箱基底映像');
+    expect(describeError(failed, 'en').title).toBe("Couldn't download the sandbox base image");
+    expect(describeError({ ...failed, code: 'component_missing' }, 'ja').title).toBe(
+      '必要なダウンロード項目がありません：サンドボックスのベースイメージ',
+    );
+    expect(describeError({ ...failed, params: { component: 'report.pdf' } }, 'zh-TW').title).toBe(
+      '無法下載 report.pdf',
+    );
+  });
+});
+
+describe.each([false, true])('phone remote errors on Windows=%s', (windows) => {
+  it('names the phone pairings, not proxy passwords, when the keychain fails them', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'keychain_failed' as const,
+      message: 'the keychain could not keep the phone pairings',
+      params: { reason: 'phone_pairings' },
+    };
+    const text = describeError(error, 'zh-TW');
+    expect(text.title).toBe('無法讀取或儲存手機的配對');
+    expect(text.hint).toBe(
+      describeError({ code: 'keychain_failed', message: 'proxy' }, 'zh-TW').hint,
+    );
+    expect(describeError(error, 'en').title).toBe('Can’t read or save the phone pairings');
+  });
+
+  it('says how many phones a computer takes', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'phone_limit_reached' as const,
+      message: 'this computer has as many phones as it may',
+      params: { limit: '5' },
+    };
+    expect(describeError(error, 'zh-TW')).toEqual({
+      title: '這台電腦的手機已達上限',
+      hint: '每台電腦最多配對 5 支手機。請先在「設定 › 手機」移除一支，再加入新的。',
+    });
+  });
+});
+
+describe('Linux helper account errors', () => {
+  const blocked = (reason: string) => ({
+    code: 'vm_start_failed' as const,
+    message: 'the VM failed to start: runtime service rejected S-1-5-21-1-2-3-1001',
+    params: { account: 'Work', detail: 'private detail', reason },
+  });
+
+  it('say on Windows what company policy blocked and what IT has to allow', () => {
+    platform.windows = true;
+    const account = describeError(blocked('windows_helper_account'), 'en');
+    expect(account.title).toBe('Company policy blocked the sandbox’s helper account');
+    expect(account.hint).toContain('Deny log on locally');
+    expect(account.hint).toContain('Log on as a batch job');
+    expect(describeError(blocked('windows_helper_logon'), 'zh-TW').hint).toContain(
+      '「拒絕以批次工作登入」',
+    );
+    expect(describeError(blocked('windows_helper_logon'), 'en').hint).not.toContain(
+      'Access this computer from the network',
+    );
+    expect(describeError(blocked('windows_helper_logon'), 'zh-CN').title).toBe(
+      '公司策略不允许沙箱的辅助账号登录',
+    );
+    expect(describeError(blocked('windows_helper_conflict'), 'en').hint).toContain('cmlinux-');
+    for (const reason of [
+      'windows_helper_account',
+      'windows_helper_logon',
+      'windows_helper_conflict',
+    ]) {
+      for (const language of ['en', 'zh-TW', 'zh-CN', 'ja'] as const) {
+        const text = describeError(blocked(reason), language);
+        expect(`${text.title} ${text.hint}`).not.toMatch(/S-1-5|private/);
+      }
+    }
+  });
+
+  it('fall back to the general start failure elsewhere and for unknown reasons', () => {
+    const { reason: _, ...params } = blocked('').params;
+    const plain = { ...blocked(''), params };
+    for (const windows of [false, true]) {
+      platform.windows = windows;
+      const general = describeError(plain, 'en');
+      expect(general.title).toContain('“Work”');
+      expect(describeError(blocked('helper_private_reason'), 'en')).toEqual(general);
+    }
+    platform.windows = false;
+    expect(describeError(blocked('windows_helper_logon'), 'en')).toEqual(
+      describeError(plain, 'en'),
+    );
+  });
+});
+
+describe('account browser copy errors', () => {
+  it('explains unsupported data and key access without exposing raw profile details', () => {
+    platform.windows = false;
+    const unsupported = describeError(
+      {
+        code: 'account_archive_unsupported',
+        message: 'private details',
+        params: { reason: 'browser_copy_unsupported' },
+      },
+      'zh-TW',
+    );
+    expect(unsupported.title).toBe('這個瀏覽器資料目前無法完整複製');
+    expect(unsupported.hint).toContain('沒有略過任何資料');
+    const denied = describeError(
+      {
+        code: 'keychain_denied',
+        message: 'private details',
+        params: { reason: 'browser_copy_key' },
+      },
+      'en',
+    );
+    expect(denied.title).toBe('The browser encryption key could not be read');
+    expect(denied.hint).not.toContain('private details');
+  });
+});
+
+describe.each([false, true])('a damaged sandbox disk on Windows=%s', (windows) => {
+  const damaged = {
+    code: 'account_archive_unsupported' as const,
+    message: 'private details',
+    params: { reason: 'linux_disk_damaged' },
+  };
+
+  it('says how to repair it and where to report it, not that the copy is unsupported', () => {
+    platform.windows = windows;
+    const text = describeError(damaged, 'zh-TW');
+    expect(text.title).toBe('這個帳號的沙箱磁碟有錯誤');
+    expect(text.hint).toContain('請先啟動帳號並等它啟動完成');
+    expect(text.hint).toContain('「設定 › 關於與診斷」的「回饋問題或建議」');
+    const english = describeError(damaged, 'en');
+    expect(english.title).toBe('This account’s sandbox disk has errors');
+    expect(english.hint).toContain('Settings › About and diagnostics');
+    expect(english.hint).not.toContain('private details');
+    expect(describeError(damaged, 'zh-CN').hint).toContain('“设置 › 关于与诊断”');
+    expect(describeError(damaged, 'ja').hint).toContain('「設定 › 情報と診断」');
+  });
+
+  it('leaves other reasons to the general text', () => {
+    platform.windows = windows;
+    const general = describeError({ ...damaged, params: {} }, 'en');
+    expect(general.title).toBe('This account cannot be transferred here');
+    expect(describeError({ ...damaged, code: 'backup_corrupt' }, 'en').title).not.toBe(
+      'This account’s sandbox disk has errors',
+    );
+  });
+});
+
+describe('shared folder errors', () => {
+  const denied = (reason?: string) => ({
+    code: 'folder_access_denied' as const,
+    message: 'access to /Volumes/MantouSSD/app was denied (EPERM)',
+    params: { path: '/Volumes/MantouSSD/app', ...(reason ? { reason } : {}) },
+  });
+
+  it('tells macOS refusing the background service from missing permissions', () => {
+    platform.windows = false;
+    const refused = describeError(denied('refused'), 'zh-TW');
+    expect(refused.title).toBe(
+      'macOS 拒絕讓 Claude Manager 的背景服務存取「/Volumes/MantouSSD/app」',
+    );
+    expect(refused.hint).toContain('資安軟體');
+    const locked = describeError(denied('no_permission'), 'en');
+    expect(locked.title).toBe('Your user account has no permission for “/Volumes/MantouSSD/app”');
+    expect(locked.hint).not.toContain('Privacy');
+  });
+
+  it('never points only at the privacy settings when the cause is unknown', () => {
+    platform.windows = false;
+    const text = describeError(denied(), 'en');
+    expect(text.hint).toContain('security software');
+    expect(text.hint).toContain('Finder');
+  });
+
+  it('says a disk is not connected', () => {
+    platform.windows = false;
+    const gone = {
+      code: 'folder_missing' as const,
+      message: 'gone',
+      params: { path: '/Volumes/MantouSSD/app', reason: 'disk_missing' },
+    };
+    expect(describeError(gone, 'ja').title).toBe(
+      '「/Volumes/MantouSSD/app」があるディスクが接続されていません',
+    );
+  });
+
+  it('keeps the Windows texts on Windows', () => {
+    platform.windows = true;
+    expect(describeError(denied('no_permission'), 'en').hint).toContain('Windows');
+    platform.windows = false;
+  });
+});
+
+describe('the role-based teams’ refusals', () => {
+  it('say the old collaboration hands out no more work, in every language', () => {
+    const error = {
+      code: 'invalid_request' as const,
+      message: 'this account’s collaboration became a team',
+      params: { reason: 'handed_out_in_team' },
+    };
+    expect(describeError(error, 'zh-TW')).toEqual({
+      title: '協作改在團隊裡進行',
+      hint: '這個帳號的協作已經變成團隊，新的工作請到「協作」頁的團隊派出。',
+    });
+    for (const language of ['en', 'zh-CN', 'ja'] as const) {
+      expect(describeError(error, language).title).not.toBe(describeError(error, 'zh-TW').title);
+    }
+  });
+
+  it('word a team without a folder and the lead role’s rules', () => {
+    const refused = (reason: string) => ({
+      code: 'invalid_request' as const,
+      message: 'hidden',
+      params: { reason },
+    });
+    expect(describeError(refused('no_folder'), 'zh-TW').title).toBe('團隊還沒有專案資料夾');
+    expect(describeError(refused('agent_lead'), 'zh-TW').title).toBe('監工只能是帳號');
+    expect(describeError(refused('lead_role'), 'en').hint).toBe(
+      'The lead role always comes first and can’t be removed.',
+    );
+  });
+});
+
+describe('handing a task to another member, refused', () => {
+  it.each([
+    ['task_running', '任務正在進行'],
+    ['member_held', '這位成員已暫停'],
+    ['member_signed_out', '這位成員的登入已失效'],
+    ['member_limited', '這位成員的額度用完了'],
+    ['assignment_full', '這位成員在這個角色的名額已滿'],
+    ['member_full', '這位成員同時做的工作已達上限'],
+    ['not_in_role', '這位成員不在這個角色裡'],
+    ['task_not_movable', '這個任務現在不能換人'],
+    ['eligibility_and_to', '一次只能用一種方式換人'],
+    ['not_a_team_task', '這不是團隊的任務'],
+    ['team_deleted', '這個任務的團隊已刪除'],
+    ['role_removed', '這個任務的角色已移除'],
+  ])('words %s in every language', (reason, title) => {
+    const error = {
+      code: 'invalid_request' as const,
+      message: 'hidden daemon words',
+      params: { job: 'tcd02', reason },
+    };
+    expect(describeError(error, 'zh-TW').title).toBe(title);
+    for (const language of ['en', 'zh-CN', 'ja'] as const) {
+      const words = describeError(error, language);
+      expect(words.title).not.toBe('');
+      expect(words.hint).not.toContain('hidden daemon words');
+    }
+  });
+});

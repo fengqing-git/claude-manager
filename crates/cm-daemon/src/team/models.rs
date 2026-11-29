@@ -1,0 +1,240 @@
+//! The models and reasoning efforts a helper offers, as the helper itself lists them: Codex's
+//! `model/list`, Claude Code's `initialize` answer. What they print is untrusted and bounded;
+//! of Claude Code's answer only `models` is read (it also names the account). Checking a
+//! choice of model and effort against such a list.
+
+use cm_proto::AgentModel;
+use serde_json::{Value, json};
+
+use super::stream;
+
+const MAX_MODELS: usize = 64;
+const MAX_EFFORTS: usize = 16;
+const MAX_LABEL_CHARS: usize = 80;
+const MAX_DESCRIPTION_CHARS: usize = 200;
+const MAX_EFFORT_CHARS: usize = 20;
+/// Claude Code's own default, which it takes as no `--model` at all.
+pub(super) const CLAUDE_DEFAULT: &str = "default";
+
+/// Codex's `model/list` result: `data[]` with `id`, `displayName`, `description`, `hidden`,
+/// `supportedReasoningEfforts[].reasoningEffort`, `defaultReasoningEffort`, `isDefault`.
+pub(super) fn codex(result: &Value) -> Vec<AgentModel> {
+    items(result.get("data"))
+        .filter(|item| item.get("hidden").and_then(Value::as_bool) != Some(true))
+        .filter_map(|item| {
+            let efforts = items(item.get("supportedReasoningEfforts"))
+                .filter_map(|effort| effort.get("reasoningEffort").and_then(Value::as_str));
+            model(
+                item.get("id")?.as_str()?,
+                text(item, "displayName"),
+                text(item, "description"),
+                efforts,
+                text(item, "defaultReasoningEffort"),
+                item.get("isDefault").and_then(Value::as_bool) == Some(true),
+            )
+        })
+        .take(MAX_MODELS)
+        .collect()
+}
+
+/// Claude Code's `initialize` answer (`control_response.response.response`): `models[]` with
+/// `value`, `displayName`, `description`, `supportsEffort`, `supportedEffortLevels`.
+pub(super) fn claude(answer: &Value) -> Vec<AgentModel> {
+    items(answer.get("models"))
+        .filter_map(|item| {
+            let id = item.get("value")?.as_str()?;
+            let supports = item.get("supportsEffort").and_then(Value::as_bool) == Some(true);
+            let efforts = items(item.get("supportedEffortLevels"))
+                .filter(|_| supports)
+                .filter_map(Value::as_str);
+            model(
+                id,
+                text(item, "displayName"),
+                text(item, "description"),
+                efforts,
+                None,
+                id == CLAUDE_DEFAULT,
+            )
+        })
+        .take(MAX_MODELS)
+        .collect()
+}
+
+/// `agy models`: an `id<TAB>label` line per model, among others such as `Fetching available
+/// models...`. Every model takes the efforts in `agy --help`'s `--effort` line.
+pub(super) fn antigravity(listed: &str, help: &str) -> Vec<AgentModel> {
+    let efforts = antigravity_efforts(help);
+    listed
+        .lines()
+        .filter_map(|line| {
+            let (id, label) = line.split_once('\t')?;
+            model(
+                id.trim(),
+                Some(label.trim()),
+                None,
+                efforts.iter().map(String::as_str),
+                None,
+                false,
+            )
+        })
+        .take(MAX_MODELS)
+        .collect()
+}
+
+/// The levels `--effort` lists in parentheses, such as `(low|medium|high|xhigh|max)`.
+fn antigravity_efforts(help: &str) -> Vec<String> {
+    let Some(line) = help
+        .lines()
+        .find(|line| line.trim_start().starts_with("--effort"))
+    else {
+        return Vec::new();
+    };
+    let Some(levels) = line
+        .rsplit_once('(')
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .map(|(levels, _)| levels)
+    else {
+        return Vec::new();
+    };
+    levels
+        .split('|')
+        .map(str::trim)
+        .filter(|level| is_effort(level))
+        .take(MAX_EFFORTS)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn items(value: Option<&Value>) -> impl Iterator<Item = &Value> {
+    value.and_then(Value::as_array).into_iter().flatten()
+}
+
+fn text<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
+    item.get(key).and_then(Value::as_str)
+}
+
+/// One model, or `None` when its id could not be passed on as an argument.
+fn model<'a>(
+    id: &str,
+    label: Option<&str>,
+    description: Option<&str>,
+    efforts: impl Iterator<Item = &'a str>,
+    default_effort: Option<&str>,
+    is_default: bool,
+) -> Option<AgentModel> {
+    let id = super::limits::model(id).ok()?;
+    let efforts: Vec<String> = efforts
+        .filter(|effort| is_effort(effort))
+        .take(MAX_EFFORTS)
+        .map(str::to_owned)
+        .collect();
+    let default_effort = default_effort
+        .filter(|effort| efforts.iter().any(|known| known == effort))
+        .map(str::to_owned);
+    Some(AgentModel {
+        label: label
+            .map(|label| stream::clean(label, MAX_LABEL_CHARS))
+            .filter(|label| !label.is_empty())
+            .unwrap_or_else(|| id.clone()),
+        id,
+        description: description
+            .map(|description| stream::clean(description, MAX_DESCRIPTION_CHARS))
+            .filter(|description| !description.is_empty()),
+        efforts,
+        default_effort,
+        is_default,
+    })
+}
+
+/// Lowercase letters only, as both spell them; never an option.
+fn is_effort(effort: &str) -> bool {
+    !effort.is_empty()
+        && effort.len() <= MAX_EFFORT_CHARS
+        && effort.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
+/// Whether `model` (or the default one, when none is given) is in `models` and takes `effort`.
+pub(super) fn check(
+    models: &[AgentModel],
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), String> {
+    let chosen = match model {
+        Some(id) => Some(models.iter().find(|known| known.id == id).ok_or_else(|| {
+            format!(
+                "{} is not one of its models: {}",
+                stream::clean(id, 60),
+                names(models.iter().map(|known| known.id.as_str()))
+            )
+        })?),
+        None => models.iter().find(|known| known.is_default),
+    };
+    let Some(effort) = effort else {
+        return Ok(());
+    };
+    let efforts: Vec<&str> = match chosen {
+        Some(chosen) => chosen.efforts.iter().map(String::as_str).collect(),
+        // No default model is known: any effort one of its models takes.
+        None => models
+            .iter()
+            .flat_map(|known| known.efforts.iter().map(String::as_str))
+            .collect(),
+    };
+    let what = chosen.map_or("its models", |chosen| chosen.id.as_str());
+    if efforts.contains(&effort) {
+        Ok(())
+    } else if efforts.is_empty() {
+        Err(format!(
+            "{what} takes no reasoning effort; leave effort out"
+        ))
+    } else {
+        Err(format!(
+            "{} is not an effort {what} takes: {}",
+            stream::clean(effort, 30),
+            names(efforts.iter().copied())
+        ))
+    }
+}
+
+/// An effort that still fits `model`, or `None` (its own default).
+pub(super) fn effort_for(
+    models: &[AgentModel],
+    model: Option<&str>,
+    effort: Option<String>,
+) -> Option<String> {
+    effort.filter(|effort| check(models, model, Some(effort)).is_ok())
+}
+
+fn names<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let listed: Vec<&str> = names.take(MAX_MODELS).collect();
+    if listed.is_empty() {
+        "none".to_owned()
+    } else {
+        listed.join(", ")
+    }
+}
+
+/// The models as the `helpers` tool gives them to a main account.
+pub(super) fn listed(models: &[AgentModel]) -> Value {
+    Value::Array(
+        models
+            .iter()
+            .map(|model| {
+                let mut entry = json!({
+                    "id": model.id,
+                    "label": model.label,
+                    "efforts": model.efforts,
+                    "isDefault": model.is_default,
+                });
+                if let Some(effort) = &model.default_effort {
+                    entry["defaultEffort"] = json!(effort);
+                }
+                entry
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+#[path = "models_tests.rs"]
+mod tests;

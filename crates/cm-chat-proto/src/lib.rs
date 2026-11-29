@@ -1,0 +1,68 @@
+//! The chat contract: what the daemon, which owns chat conversations, says to the viewers that
+//! show them (the desktop app and the phone), and what they ask of it. See
+//! `docs/daemon-chat/protocol.md`.
+//!
+//! Version tolerance runs one way. What the daemon sends decodes leniently: a kind this side does
+//! not know becomes `Unknown` (an item keeps its `fallback` text), and an event or item whose body
+//! cannot be read still keeps its `seq` or `id`. What a viewer sends is parsed strictly through
+//! [`parse_request`]: unknown fields, kinds and values are refused.
+//!
+//! Sizes are UTF-8 bytes where the design says KiB or MiB, and characters (Unicode scalar values)
+//! where it counts 字.
+//!
+//! [`desktop`] is the desktop's own extension: none of it is conversation data, and a phone
+//! never receives or sends it.
+
+mod card;
+mod command;
+pub mod desktop;
+mod event;
+mod id;
+mod item;
+mod lenient;
+pub mod limits;
+mod list;
+mod redact;
+mod request;
+mod rights;
+mod shape;
+mod status;
+mod tool;
+mod upload;
+mod validate;
+mod version;
+
+pub use card::{
+    Card, CardAnswer, CardAsk, CardState, OptionKind, OptionScope, Overruled, PermissionDecision,
+    PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption, ViewerKind,
+    ViewerRef,
+};
+pub use command::{
+    AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
+    ResumeChat, SendWhen, StartChat, TerminalSize,
+};
+pub use event::{
+    ChatEndReason, ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot, CloseChat,
+    OpenChat,
+};
+pub use id::{ChatRef, InstanceId, is_session_id};
+pub use item::{
+    ChatImage, ChatItem, ImageType, ItemBody, TaskEnd, TurnEndReason, TurnTokens, Usd,
+    WorktreeChange, notice,
+};
+/// The contract's time, re-exported so that its users name the same type.
+pub use jiff::Timestamp;
+pub use list::{
+    ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListChanged, ChatListEntry,
+    ChatListPage, ChatListQuery, ItemTextPage, ItemTextQuery, MarkChatSeen,
+};
+pub use redact::{StreamRedaction, sees_desktop_fields};
+pub use request::{RequestError, ViewerRequest, parse_request};
+pub use status::{
+    AttentionReason, CannotResume, CannotSend, ChatControls, ChatNeed, ChatStatus,
+    ConversationState, ModelChoice, PermissionModeId, QueuedMessage, Switching,
+};
+pub use tool::{FileChange, PatchHunk, Source, ToolCall, ToolCategory, ToolDetail, ToolState};
+pub use version::{
+    CHAT_PROTOCOL, Capability, ChatHello, ChatHelloReply, Compatibility, MIN_CHAT_PROTOCOL,
+};

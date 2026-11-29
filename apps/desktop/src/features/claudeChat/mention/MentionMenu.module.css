@@ -1,0 +1,123 @@
+/* The `@` file list: the slash menu's surface and rows, wide enough for a path. */
+.menu {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 10px;
+  z-index: 20;
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 20px));
+  padding: 4px;
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-popover);
+  transform-origin: bottom left;
+  animation: var(--motion-pop-in);
+}
+
+.list:empty {
+  display: none;
+}
+
+/* Roles, members and files together can be many: the list scrolls inside its room. */
+.list[data-grouped] {
+  max-height: min(340px, 45vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  color: var(--cc-text);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.row[data-active] {
+  background: var(--cc-bg-hover);
+}
+
+.icon {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+/* A list that names more than files: each kind under a quiet heading, as the chat's menus do. */
+.group + .group {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid var(--cc-border);
+}
+
+.heading {
+  padding: 5px 8px 3px;
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+}
+
+/* A role's tile or a member's face, the size of a file's icon. */
+.face {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+/* The name keeps its room; the folder takes what is left and loses its start first: written
+   right to left, its overflow and ellipsis fall on the left. */
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.line {
+  padding: 3px 8px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.list:not(:empty) + .line {
+  margin-top: 2px;
+  border-top: 1px solid var(--cc-border);
+  padding-top: 5px;
+}
+
+@container tab-card (width < 640px) {
+  .menu {
+    left: 0;
+    width: 100%;
+  }
+}

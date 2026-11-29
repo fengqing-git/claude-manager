@@ -1,0 +1,68 @@
+.progress {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.labels {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.label {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-control-pressed);
+}
+
+.fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width var(--duration-panel) var(--ease);
+}
+
+.progress[data-tone="ok"] .fill {
+  background: var(--color-ok-dot);
+}
+
+.fill[data-indeterminate] {
+  position: absolute;
+  width: 34%;
+  animation: sweep 1.3s var(--ease) infinite;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes sweep {
+  from {
+    left: -34%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill[data-indeterminate] {
+    left: 0;
+    width: 100%;
+    animation: var(--motion-breathe);
+  }
+}

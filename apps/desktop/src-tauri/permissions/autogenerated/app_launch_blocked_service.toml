@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-launch-blocked-service"
+description = "Enables the app_launch_blocked_service command without any pre-configured scope."
+commands.allow = ["app_launch_blocked_service"]
+
+[[permission]]
+identifier = "deny-app-launch-blocked-service"
+description = "Denies the app_launch_blocked_service command without any pre-configured scope."
+commands.deny = ["app_launch_blocked_service"]

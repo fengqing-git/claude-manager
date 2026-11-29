@@ -1,0 +1,165 @@
+{
+  "folders": {
+    "title": "共有フォルダ",
+    "count": "{count, plural, one {# 個} other {# 個}}",
+    "share": "フォルダを共有…",
+    "list": "共有フォルダ",
+    "access": "アクセスできるアカウント",
+    "accessToggle": "{name} にアクセスを許可",
+    "accessSummary": "共有先：{accounts}",
+    "noAccess": "アクセスできるアカウントはありません",
+    "readersSummary": "{accounts} は読み出し専用",
+    "taskSummary": "{accounts} はコラボレーションで自動的にアクセスできるようになりました",
+    "task": {
+      "shared": "コラボレーションで自動的に共有（{task}）",
+      "madeWritable": "コラボレーションで変更可能に（{task}）",
+      "name": "{leader} の {label}",
+      "fromLeader": "{leader} のタスク"
+    },
+    "concurrentWriters": "複数のアカウントがこのフォルダを同時に変更できます。同じファイルが変更されると、あとから保存した内容で上書きされるため、別々の git ブランチや worktree で作業してください。",
+    "mode": {
+      "label": "{name} のアクセス権",
+      "write": "変更可能",
+      "read": "読み出し専用"
+    },
+    "showInFinder": "Finder で表示",
+    "more": "「{name}」のアクション",
+    "recheck": "再確認",
+    "reshare": "再共有",
+    "rechecked": "「{name}」を使用できるようになりました。",
+    "openSettings": "システム設定を開く",
+    "stopSharing": "共有を停止…",
+    "stopSharingTitle": "「{name}」の共有を停止しますか？",
+    "stopSharingBody": "{accounts} はこのフォルダにアクセスできなくなります。Mac 上のファイルには影響しません。",
+    "stopSharingNobody": "Mac 上のファイルには影響しません。",
+    "stopSharingConfirm": "共有を停止",
+    "stopped": "「{name}」の共有を停止しました。",
+    "emptyTitle": "共有フォルダはまだありません",
+    "emptyDescription": "共有フォルダは、サンドボックスでも Mac と同じパスで使えます。",
+    "states": {
+      "missing": "見つかりません",
+      "diskMissing": "ディスク未接続",
+      "changed": "変更あり",
+      "refused": "macOS がブロック",
+      "noPermission": "アクセス権なし",
+      "inaccessible": "開けません",
+      "unreachable": "一時的に利用不可",
+      "windows": {
+        "inaccessible": "アクセスできません"
+      }
+    },
+    "problem": {
+      "missing": "このフォルダが見つかりません",
+      "missingHint": "元の場所に戻すか、共有を停止してください。",
+      "diskMissing": "ディスク「{disk}」が接続されていません",
+      "diskMissingHint": "接続すると、アカウントは自動的にこのフォルダを再び使えるようになります。",
+      "changed": "このパスには別のフォルダがあります",
+      "changedHint": "目的のフォルダであれば、もう一度共有してください。",
+      "refused": "macOS が Claude Manager のバックグラウンドサービスを拒否しました",
+      "refusedHint": "「プライバシーとセキュリティ」›「ファイルとフォルダ」の設定、セキュリティソフト、または一時的な拒否が原因の可能性があります。確認してから「再確認」を選択してください。",
+      "noPermission": "ユーザアカウントにこのフォルダへのアクセス権がありません",
+      "noPermissionHint": "Finder で「{name}」を選択し、「ファイル」›「情報を見る」の「共有とアクセス権」で自分に「読み/書き」を許可してから、「再確認」を選択してください。",
+      "inaccessible": "Claude Manager はこのフォルダを開けません",
+      "inaccessibleHint": "ディスクが応答していない可能性があります。Finder で「{name}」を開けることを確認してから、「再確認」を選択してください。",
+      "unreachableSince": "{time} から一時的に利用できません",
+      "unreachable": {
+        "refused": "macOS が Claude Manager のバックグラウンドサービスを拒否しています。「プライバシーとセキュリティ」の設定、セキュリティソフト、または一時的な拒否が原因の可能性があります。開けるようになると、アカウントは自動的に再び使えるようになります。",
+        "noPermission": "ユーザアカウントにこのフォルダへのアクセス権がありません。Finder の「情報を見る」で自分に「読み/書き」を許可すると、アカウントは自動的に再び使えるようになります。",
+        "diskMissing": "ディスク「{disk}」が接続されていません。接続すると、アカウントは自動的に再び使えるようになります。",
+        "inaccessible": "ディスクが応答していない可能性があります。開けるようになると、アカウントは自動的に再び使えるようになります。"
+      },
+      "windows": {
+        "inaccessible": "Windows が Claude Manager にこのフォルダを開くことを許可していません",
+        "inaccessibleHint": "エクスプローラーで「{name}」を右クリック ›「プロパティ」›「セキュリティ」を開き、「編集」でユーザアカウントに「読み取り」と「書き込み」を許可してから、「再確認」を選択してください。"
+      }
+    },
+    "errors": {
+      "refused": {
+        "title": "macOS が Claude Manager のバックグラウンドサービスによる「{path}」へのアクセスを拒否しました",
+        "hint": "「プライバシーとセキュリティ」の設定、セキュリティソフト、または一時的な拒否が原因の可能性があります。Finder で開ける場合は、少し待ってからもう一度お試しください。"
+      },
+      "noPermission": {
+        "title": "ユーザアカウントに「{path}」へのアクセス権がありません",
+        "hint": "Finder で「ファイル」›「情報を見る」を選び、「共有とアクセス権」で自分に「読み/書き」を許可してから、もう一度お試しください。"
+      },
+      "diskMissing": {
+        "title": "「{path}」があるディスクが接続されていません",
+        "hint": "ディスクを接続してから、もう一度お試しください。"
+      }
+    },
+    "overlap": {
+      "useOuter": "代わりに「{folder}」を共有",
+      "replaceInner": "内側の {count, plural, one {# 個の共有フォルダ} other {# 個の共有フォルダ}}を置き換え"
+    },
+    "sheet": {
+      "title": "フォルダを共有",
+      "choose": "フォルダを選択…",
+      "change": "変更…",
+      "chooseTitle": "共有するフォルダを選択",
+      "chooseDescription": "Claude Manager 自身のフォルダと、/usr などサンドボックスのシステムフォルダを覆ってしまうフォルダ以外は、どのフォルダでも共有できます。共有したフォルダの中にあっても、Claude Manager のフォルダはサンドボックスからは見えません。",
+      "accounts": "共有先",
+      "noAccounts": "アカウントを 1 つ以上選択してください",
+      "everyoneWrites": "新しく追加したアカウントはこのフォルダを変更できます。あとでフォルダの設定から、個別に読み出し専用にできます。",
+      "share": "共有",
+      "shared": "「{name}」を {accounts} と共有しました。",
+      "windows": {
+        "chooseDescription": "この PC のドライブ上のフォルダなら、Claude Manager 自身のフォルダ以外はどれでも共有できます。共有したフォルダの中にあっても、Claude Manager のフォルダはサンドボックスからは見えません。"
+      }
+    },
+    "windows": {
+      "showInFinder": "エクスプローラーで表示",
+      "stopSharingBody": "{accounts} はこのフォルダにアクセスできなくなります。この PC 上のファイルには影響しません。",
+      "stopSharingNobody": "この PC 上のファイルには影響しません。",
+      "emptyDescription": "共有フォルダは、サンドボックスでは /mnt/cm-host 以下の対応するパスにあります。"
+    }
+  },
+  "guard": {
+    "listTitle": "Git 保護",
+    "detail": {
+      "config": "{account} が {keys} を追加",
+      "hook": "{account} が {hooks} を追加",
+      "link": "「{target}」を指していました"
+    },
+    "config": {
+      "title": "「{repo}」からプログラムを実行する git 設定を退避しました",
+      "description": "{account} がサンドボックスで {keys} を追加しました。Mac では何も実行されていません。意図した設定であれば復元してください。",
+      "windows": {
+        "description": "{account} がサンドボックスで {keys} を追加しました。この PC では何も実行されていません。意図した設定であれば復元してください。"
+      }
+    },
+    "hook": {
+      "title": "「{repo}」から git フックを退避しました",
+      "description": "{account} がサンドボックスで {hooks} を追加しました。Mac では何も実行されていません。必要であれば復元してください。",
+      "windows": {
+        "description": "{account} がサンドボックスで {hooks} を追加しました。この PC では何も実行されていません。必要であれば復元してください。"
+      }
+    },
+    "link": {
+      "title": "「{repo}」内のほかの場所を指す .git リンクを退避しました",
+      "description": "「{target}」を指していました。Mac では何も実行されていません。必要であれば復元してください。",
+      "windows": {
+        "description": "「{target}」を指していました。この PC では何も実行されていません。必要であれば復元してください。"
+      }
+    },
+    "failed": {
+      "title": "「{repo}」の危険な変更を元に戻せませんでした",
+      "description": "「{path}」を確認するまで、このリポジトリで git を実行しないでください。"
+    },
+    "throttled": {
+      "title": "共有リポジトリでさらに {count, plural, one {# 件の変更} other {# 件の変更}}を処理しました",
+      "description": "Mac では何も実行されていません。すべて「共有フォルダ」の「Git 保護」に表示されています。",
+      "windows": {
+        "description": "この PC では何も実行されていません。すべて「共有フォルダ」の「Git 保護」に表示されています。"
+      }
+    },
+    "states": {
+      "quarantined": "退避済み",
+      "restored": "復元済み",
+      "expired": "コピーを削除済み"
+    },
+    "restore": "復元",
+    "view": "表示",
+    "restored": "「{repo}」の変更を復元しました。",
+    "restoredShort": "復元しました。"
+  }
+}

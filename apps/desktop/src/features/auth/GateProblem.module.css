@@ -1,0 +1,56 @@
+.problem {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 400px);
+  text-align: center;
+  animation: var(--motion-fade-in);
+}
+
+.icon {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 4px;
+  color: var(--color-text-tertiary);
+}
+
+.title {
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+  text-wrap: balance;
+  outline: none;
+}
+
+.hint {
+  margin-bottom: 8px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+/* Full width, so opening it doesn't move the trigger, which centers in its heading. */
+.details {
+  justify-self: stretch;
+  margin-top: 2px;
+}
+
+.detailList {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: start;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.detailList dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

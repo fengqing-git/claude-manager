@@ -1,0 +1,127 @@
+.popover {
+  min-width: 220px;
+}
+
+.menu {
+  display: grid;
+  padding: 5px;
+  outline: none;
+  max-height: inherit;
+  overflow: auto;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--radius-item);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  outline: none;
+  cursor: default;
+}
+
+.item[data-focused] {
+  color: var(--color-accent-text);
+  background: var(--color-accent-fill);
+}
+
+.item[data-destructive] {
+  color: var(--color-danger);
+}
+
+.item[data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+.item[data-destructive][data-focused] {
+  color: var(--color-danger-fill-text);
+  background: var(--color-danger-fill);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+/* A choice's checkmark sits where other items have their icon, so every label lines up. */
+.check {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  justify-content: center;
+}
+
+.check svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+
+.icon svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.label,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.shortcut {
+  margin-inline-start: 16px;
+}
+
+.section:not(:first-child) {
+  margin-top: 4px;
+}
+
+.header {
+  padding: 6px 10px 3px;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-tertiary);
+}
+
+/* Over choices, the title starts where their labels do (padding, checkmark, gap). */
+.header[data-inset] {
+  padding-inline-start: 35px;
+}
+
+.separator {
+  height: 1px;
+  margin: 5px 10px;
+  border: 0;
+  background: var(--color-separator);
+}
+
+/* Inside a highlighted or destructive item, secondary parts take the item color. */
+.item[data-focused] .icon,
+.item[data-focused] .detail,
+.item[data-focused] .shortcut {
+  color: inherit;
+}
+
+.item[data-destructive]:not([data-disabled]) .icon {
+  color: inherit;
+}

@@ -1,0 +1,50 @@
+.composer {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-input);
+  box-shadow: inset 0 0 0 1px var(--cc-border-input);
+  animation: var(--motion-fade-in);
+}
+
+.composer:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--cc-border-input),
+    0 0 0 3px var(--cc-focus-halo);
+}
+
+.field {
+  min-height: 40px;
+  max-height: 160px;
+  padding: 2px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 19px;
+  resize: vertical;
+}
+
+.field::placeholder {
+  color: var(--cc-text-faint);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-faint);
+  font-size: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

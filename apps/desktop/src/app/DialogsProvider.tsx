@@ -1,0 +1,114 @@
+import { type ReactNode, useMemo, useState } from 'react';
+import { AccountSettingsSheet } from '@/features/accounts/AccountSettingsSheet';
+import { DeleteAccountDialog } from '@/features/accounts/DeleteAccountDialog';
+import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
+import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
+import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
+import { HypervisorDialog } from '@/features/errors/HypervisorDialog';
+import { ClaudeReportSheet } from '@/features/feedback/ClaudeReportSheet';
+import { FeedbackSheet } from '@/features/feedback/FeedbackSheet';
+import { ShareFolderSheet } from '@/features/folders/ShareFolderSheet';
+import { ProxyEditorSheet } from '@/features/proxies/ProxyEditorSheet';
+import { LogViewerSheet } from '@/features/settings/LogViewerSheet';
+import { RestoreBackupSheet } from '@/features/settings/RestoreBackupSheet';
+import { ImportSshSheet } from '@/features/sshServers/ImportSshSheet';
+import { SshServerEditorSheet } from '@/features/sshServers/SshServerEditorSheet';
+import { MoveToApplicationsDialog } from '@/features/updates/MoveToApplicationsDialog';
+import { UpdateSheet } from '@/features/updates/UpdateSheet';
+import { type DialogRequest, DialogsContext, type DialogsContextValue } from './dialogs';
+
+/** Owns the one modal that can be open at a time and keeps it mounted while it closes. */
+export function DialogsProvider({ children }: { children: ReactNode }) {
+  const [request, setRequest] = useState<DialogRequest | null>(null);
+  const [isOpen, setOpen] = useState(false);
+  // Each opening starts afresh: a sheet opened again never shows what was typed last time.
+  const [opening, setOpening] = useState(0);
+  const value = useMemo<DialogsContextValue>(
+    () => ({
+      open(next) {
+        setRequest(next);
+        setOpen(true);
+        setOpening((count) => count + 1);
+      },
+      close() {
+        setOpen(false);
+      },
+    }),
+    [],
+  );
+  const onOpenChange = (open: boolean) => setOpen(open);
+  return (
+    <DialogsContext.Provider value={value}>
+      {children}
+      {request && (
+        <DialogHost key={opening} request={request} isOpen={isOpen} onOpenChange={onOpenChange} />
+      )}
+    </DialogsContext.Provider>
+  );
+}
+
+function DialogHost({
+  request,
+  isOpen,
+  onOpenChange,
+}: {
+  request: DialogRequest;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const props = { isOpen, onOpenChange };
+  switch (request.kind) {
+    case 'newAccount':
+      return <NewAccountSheet {...props} />;
+    case 'accountSettings':
+      return (
+        <AccountSettingsSheet
+          {...props}
+          instanceId={request.instanceId}
+          initialSection={request.section}
+        />
+      );
+    case 'deleteAccount':
+      return <DeleteAccountDialog {...props} instanceId={request.instanceId} />;
+    case 'shareFolder':
+      return (
+        <ShareFolderSheet
+          {...props}
+          path={request.path}
+          instanceIds={request.instanceIds}
+          overlap={request.overlap}
+        />
+      );
+    case 'proxyEditor':
+      return <ProxyEditorSheet {...props} proxyId={request.proxyId} />;
+    case 'sshServerEditor':
+      return <SshServerEditorSheet {...props} serverId={request.serverId} />;
+    case 'sshImport':
+      return <ImportSshSheet {...props} />;
+    case 'restoreBackup':
+      return <RestoreBackupSheet {...props} />;
+    case 'logs':
+      return <LogViewerSheet {...props} />;
+    case 'feedback':
+      return <FeedbackSheet {...props} />;
+    case 'claudeReport':
+      return <ClaudeReportSheet {...props} id={request.id} />;
+    case 'update':
+      return <UpdateSheet {...props} />;
+    case 'moveToApplications':
+      return <MoveToApplicationsDialog {...props} />;
+    case 'hypervisor':
+      return <HypervisorDialog {...props} initialStep={request.step} />;
+    case 'startChoice':
+      return <StartChoiceSheet {...props} instanceId={request.instanceId} />;
+    case 'bothSides':
+      return (
+        <BothSidesDialog
+          {...props}
+          instanceId={request.instanceId}
+          opening={request.opening}
+          proceed={request.proceed}
+        />
+      );
+  }
+}

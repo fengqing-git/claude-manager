@@ -1,0 +1,137 @@
+/*
+ * The top bar on the window buttons' line, clear of them on either side: the team picker, the
+ * modes centred whatever the two ends hold, then the live pulse and the team file.
+ */
+.header {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding-inline: max(16px, var(--leading-reserve)) max(14px, var(--caption-width));
+  border-bottom: 1px solid var(--teams-line);
+  container: teams-header / inline-size;
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pulse {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: var(--teams-well);
+  color: var(--teams-text-2);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+.pulseDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--teams-line-3);
+  transition:
+    background-color var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    box-shadow var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.pulse[data-live] .pulseDot {
+  background: var(--teams-ok);
+  box-shadow: 0 0 0 3px var(--teams-ok-halo);
+}
+
+.pulseText {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+.file {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--teams-card);
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+  font: 560 13px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.file:hover {
+  background: var(--teams-card-2);
+}
+
+.file:active {
+  background: var(--teams-well);
+}
+
+.file[aria-expanded="true"] {
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+}
+
+.file:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* A narrow window keeps the picker and the modes; the pulse and the button's words step aside. */
+@container teams-header (width < 860px) {
+  .pulse {
+    display: none;
+  }
+}
+
+@container teams-header (width < 700px) {
+  .fileLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .file {
+    padding: 0 8px;
+  }
+}

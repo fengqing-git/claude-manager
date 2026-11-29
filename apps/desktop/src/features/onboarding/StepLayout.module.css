@@ -1,0 +1,137 @@
+.step {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  --group-fill: light-dark(#f5f5f7, #333336);
+  --group-shadow: none;
+  --_inline: 28px;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  width: min(100%, 520px);
+  min-height: 0;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-surface);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  padding: 24px var(--_inline) 0;
+}
+
+.step[data-hero] .header {
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 32px;
+  text-align: center;
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.icon svg:global(.lucide) {
+  width: 20px;
+  height: 20px;
+}
+
+.step[data-hero] .icon {
+  width: auto;
+  height: auto;
+  background: none;
+}
+
+.titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font: var(--weight-bold) var(--text-page-title) / var(--leading-page-title) var(--font-display);
+  letter-spacing: -0.012em;
+  outline: none;
+  text-wrap: balance;
+}
+
+.step[data-hero] .title {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+}
+
+.subtitle {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.body {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px var(--_inline) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Content slips under the header through a short fade once it scrolls. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+}
+
+.step[data-hero] .body {
+  padding-top: 24px;
+  padding-bottom: 28px;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 16px;
+  border-top: 1px solid var(--color-separator);
+}
+
+/* Without a body, the footer follows the header directly. */
+.header + .footer {
+  margin-top: 24px;
+}
+
+.secondary,
+.primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.primary {
+  justify-content: flex-end;
+}
+
+@media (prefers-contrast: more) {
+  .step {
+    box-shadow:
+      var(--shadow-surface),
+      0 0 0 1px var(--color-border-strong);
+  }
+}

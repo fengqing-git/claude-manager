@@ -1,0 +1,30 @@
+.notes {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+}
+
+.list li {
+  position: relative;
+  padding-inline-start: 16px;
+}
+
+/* A quiet dot, set on the first line of the item. */
+.list li::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--leading-body) / 2 - 2px);
+  left: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-text-tertiary);
+}

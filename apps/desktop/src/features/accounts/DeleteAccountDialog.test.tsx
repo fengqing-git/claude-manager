@@ -1,0 +1,54 @@
+import { screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ids } from '@/test/fixtures';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { DeleteAccountDialog } from './DeleteAccountDialog';
+
+async function openDialog() {
+  const onOpenChange = vi.fn();
+  const view = renderWithProviders(
+    <DeleteAccountDialog isOpen onOpenChange={onOpenChange} instanceId={ids.research} />,
+  );
+  await screen.findByRole('alertdialog', { name: '刪除「Research」？' }, { timeout: 3000 });
+  return { ...view, onOpenChange };
+}
+
+describe('DeleteAccountDialog', () => {
+  it('explains what goes away and what stays, with focus on the safe choice', async () => {
+    const { unmount } = await openDialog();
+    expect(screen.getByText(/會刪除 Research 的沙箱與其中的資料/)).toBeInTheDocument();
+    expect(screen.getByText(/Mac 上的資料夾不受影響/)).toBeInTheDocument();
+    // Taipei is used by Research alone, so deleting it too is offered.
+    expect(
+      screen.getByRole('checkbox', { name: '同時刪除代理伺服器「Taipei」' }),
+    ).not.toBeChecked();
+    await waitFor(() => expect(screen.getByRole('button', { name: '取消' })).toHaveFocus());
+    unmount();
+  });
+
+  it('enables deletion only once the exact command is typed', async () => {
+    const { user, unmount } = await openDialog();
+    const confirm = screen.getByRole('button', { name: '刪除帳號' });
+    const field = screen.getByRole('textbox', { name: '輸入 claude4 以確認' });
+    expect(confirm).toBeDisabled();
+    await user.type(field, 'Claude4');
+    expect(confirm).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, 'claude4');
+    expect(confirm).toBeEnabled();
+    unmount();
+  });
+
+  it('deletes the account and its proxy when asked, then closes', async () => {
+    const { user, connection, onOpenChange, unmount } = await openDialog();
+    await user.click(screen.getByRole('checkbox', { name: '同時刪除代理伺服器「Taipei」' }));
+    await user.type(screen.getByRole('textbox', { name: '輸入 claude4 以確認' }), 'claude4');
+    await user.click(screen.getByRole('button', { name: '刪除帳號' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), { timeout: 4000 });
+    const accounts = await connection.client.call('instance.list', null);
+    expect(accounts.map((view) => view.instance.name)).not.toContain('Research');
+    const proxies = await connection.client.call('proxy.list', null);
+    expect(proxies.map((proxy) => proxy.name)).not.toContain('Taipei');
+    unmount();
+  });
+});

@@ -1,0 +1,507 @@
+/*
+ * Design tokens for the Glass style (docs/ux/visual-style.md).
+ * Colors use light-dark(): the system appearance decides unless the app sets
+ * data-theme. Reduced transparency and increased contrast override tokens last.
+ * Motion presets and their keyframes live in motion.css.
+ */
+
+/* Registered so it can ease as the sidebar slides; everything measured from it follows. */
+@property --leading-reserve {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Typography */
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang TC",
+    "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang TC",
+    "Noto Sans TC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang TC", monospace;
+
+  --text-caption: 11px;
+  --leading-caption: 14px;
+  --text-secondary: 12px;
+  --leading-secondary: 16px;
+  --text-body: 13px;
+  --leading-body: 18px;
+  /* Reading text: a conversation's messages and what large controls say. */
+  --text-callout: 14px;
+  --leading-callout: 21px;
+  --text-subheading: 15px;
+  --leading-subheading: 20px;
+  /* The name of what a view is about: an account in its workspace, a sheet's subject. */
+  --text-headline: 17px;
+  --leading-headline: 22px;
+  --text-title: 22px;
+  --leading-title: 28px;
+  --text-page-title: 20px;
+  --leading-page-title: 26px;
+  --text-hero: 28px;
+  --leading-hero: 34px;
+  /* Monospace reads a size larger than the interface font beside it. */
+  --text-code: 12.5px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 650;
+
+  /* Spacing scale */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+
+  /*
+   * Shape. One step per role, each nesting inside the next with room to spare: a tag in a
+   * chip, an item in a list, a list in a card, a card in the window.
+   */
+  --radius-tag: 4px;
+  --radius-chip: 6px;
+  --radius-item: 8px;
+  --radius-field: 10px;
+  --radius-tile: 12px;
+  --radius-list: 14px;
+  --radius-card: 18px;
+  --radius-sheet: 22px;
+  --radius-control: 999px;
+  --radius-window: 24px;
+  --radius-small: var(--radius-chip);
+
+  --control-small: 24px;
+  --control: 28px;
+  --control-large: 34px;
+
+  /* Layout */
+  --window-inset: 8px;
+  --sidebar-width: 224px;
+  /*
+   * The sidebar is the window's left edge, as in Finder. Rows stand 10px off its edges; their
+   * icons center 28px in, their text 46px.
+   */
+  --sidebar-padding: 10px;
+  --sidebar-item-inset: 9px;
+  --titlebar-height: 52px;
+  /* Room the page leaves at the window's top right for Windows' caption buttons (3 × 46px). */
+  --caption-width: 0px;
+  /* Room it leaves at the top left while the sidebar is hidden (set by the main window). */
+  --leading-reserve: 0px;
+  /* Page headers share the window buttons' line: centered 28px from the window's top. */
+  --page-header-height: 40px;
+  --page-gutter: 20px;
+  --page-width: 1040px;
+  --page-width-narrow: 680px;
+
+  /*
+   * Motion. Three curves by what a thing is doing: arriving (quick off the mark, a long
+   * settle), leaving (gets out of the way), or changing in place. Springs are for what the
+   * hand moves: a switch's knob, a pressed button coming back.
+   */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141,
+    0.281 6.7%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1.004 83.8%,
+    1
+  );
+  /* Hover, press and color; small things appearing; panels; sheets and whole views. */
+  --duration-micro: 100ms;
+  --duration-short: 180ms;
+  --duration-panel: 260ms;
+  --duration-long: 380ms;
+  --duration-expand: var(--duration-short);
+  /* Fades survive reduced motion; every movement is multiplied by this factor. */
+  --duration-fade: 100ms;
+  --motion-scale: 1;
+  /*
+   * Role names for the same scale, for code that thinks in fast / base / slow and enter / exit.
+   * They follow the tokens above, reduced motion included.
+   */
+  --motion-fast: var(--duration-micro);
+  --motion-base: var(--duration-short);
+  --motion-slow: var(--duration-panel);
+  --ease-standard: var(--ease);
+  --ease-enter: var(--ease-out);
+  --ease-exit: var(--ease-in);
+
+  /* Layers */
+  --z-banner: 10;
+  --z-popover: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+
+  /* Backdrop behind the window when the page runs outside the app shell */
+  --color-backdrop: light-dark(#e6eaee, #15181d);
+  --wallpaper-a: light-dark(#dfe6ec, #18202b);
+  --wallpaper-b: light-dark(#f0d9c8, #3a2a27);
+  --wallpaper-c: light-dark(#cfe2dc, #183230);
+  --wallpaper-d: light-dark(#e4def0, #2a2740);
+
+  /* Glass */
+  --color-window: light-dark(rgba(248, 248, 251, 0.7), rgba(30, 30, 34, 0.66));
+  --blur-window: blur(40px) saturate(1.9);
+  /* The sidebar material, painted on the window behind the sidebar (Finder's grey glass). */
+  --color-sidebar: light-dark(rgba(232, 232, 236, 0.82), rgba(50, 50, 55, 0.74));
+  --blur-sidebar: blur(36px) saturate(1.8);
+  --color-sidebar-hover: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05));
+  --color-sidebar-selection: light-dark(rgba(0, 0, 0, 0.075), rgba(255, 255, 255, 0.11));
+  --color-sidebar-pressed: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.15));
+  /* The calm surface right of the sidebar, where pages sit, and the line where they meet. */
+  --color-content: light-dark(rgba(246, 246, 248, 0.96), rgba(34, 34, 37, 0.96));
+  --color-content-edge: light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.55));
+  --color-selection: light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.14));
+  --color-fill: light-dark(rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.1));
+  --color-fill-hover: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+  --color-fill-pressed: light-dark(rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.22));
+  --color-highlight: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1));
+  --color-row-hover: light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.045));
+  --color-row-pressed: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.08));
+  /* Inner edge of glass surfaces; becomes a real border without transparency. */
+  --glass-edge: var(--color-highlight);
+  /*
+   * Floating glass: menus, popovers, tooltips and toasts let what is under them (the page, a
+   * wallpaper) show through, heavily blurred, with a bright upper edge where the light catches.
+   * Every surface in this material draws the blur; one that cannot uses the thick variant,
+   * which reads even where no blur is drawn (panels lying over a page's content).
+   */
+  --color-floating: light-dark(rgb(255 255 255 / 0.62), rgb(36 36 40 / 0.56));
+  --blur-floating: blur(40px) saturate(1.9);
+  --color-floating-thick: light-dark(rgba(255, 255, 255, 0.93), rgba(44, 44, 48, 0.93));
+  /*
+   * Sheets and dialogs: the floating glass under a stronger blur, as they are larger and hold
+   * forms. Groups inside are a tint of it; the gap a selection ring leaves around a swatch or
+   * avatar is a solid stand-in for that tint; a block set into a group like a field is a well.
+   */
+  --color-sheet: light-dark(rgb(250 250 252 / 0.62), rgb(34 34 38 / 0.56));
+  --blur-sheet: blur(50px) saturate(1.8);
+  --color-sheet-group: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.06));
+  --color-sheet-gap: light-dark(#f7f7f9, #303034);
+  --color-sheet-well: light-dark(rgb(255 255 255 / 0.78), rgb(0 0 0 / 0.2));
+  --floating-edge: inset 0 0.5px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
+
+  /* Opaque surfaces: terminal, forms, dialogs */
+  --color-surface: light-dark(#ffffff, #1e1e20);
+  --color-surface-raised: light-dark(#ffffff, #2a2a2d);
+  --color-surface-muted: light-dark(#f5f5f7, #252528);
+  /* A card that lets a wallpaper through, and what covers a card's content for a moment. */
+  --color-surface-glass: var(--color-surface);
+  --color-surface-muted-glass: var(--color-surface-muted);
+  --color-surface-cover: var(--color-surface);
+  /*
+   * A glass pane on the page: a list, a card, a banner. Over a wallpaper it is the same material
+   * as a settings group and the account's card, so a page never mixes two kinds of glass.
+   */
+  --color-surface-pane: var(--color-fill);
+  /* A block inside a card on the page (a command, a log, a quote); a tint of the card over a wallpaper. */
+  --color-surface-inset: var(--color-surface-muted);
+  /* A panel lying over the page's content, and a header that rows scroll under. */
+  --color-surface-overlay: var(--color-surface-raised);
+  --blur-overlay: none;
+  --color-surface-sticky: var(--color-surface);
+  --blur-sticky: none;
+  /* A lighter well inside such a block: an answer to pick, a fingerprint to compare. */
+  --color-surface-well: var(--color-surface);
+  /* A mark set into a card (a face's disc, a line's round end): the card's own color. */
+  --color-surface-ground: var(--color-surface);
+  --color-field: light-dark(#ffffff, rgba(255, 255, 255, 0.06));
+  --color-control: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+  --color-control-hover: light-dark(rgba(0, 0, 0, 0.085), rgba(255, 255, 255, 0.12));
+  --color-control-pressed: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.17));
+
+  /* Text and lines */
+  --color-text: light-dark(#1d1d1f, #f2f2f4);
+  --color-text-secondary: light-dark(#4b4b50, #c6c6cb);
+  --color-text-tertiary: light-dark(#636368, #aeaeb5);
+  --color-text-disabled: light-dark(rgba(29, 29, 31, 0.36), rgba(242, 242, 244, 0.34));
+  --color-separator: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --color-border: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.15));
+  --color-border-strong: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.26));
+
+  /* Accent follows the system accent color where the engine exposes it. */
+  --color-accent: light-dark(#007aff, #0a84ff);
+  /* Always white: WebKit resolves AccentColorText to black on macOS, even on a blue accent. */
+  --color-accent-text: #ffffff;
+  /* The accent as a fill under text: a shade deeper, so 13px labels on it meet AA. */
+  --color-accent-fill: color-mix(in srgb, var(--color-accent) 88%, black);
+  --color-link: light-dark(#0062d1, #4da3ff);
+  --color-accent-tint: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  /* The accent as ink: words and glyphs drawn in it, as against fills and rings. */
+  --color-accent-ink: var(--color-accent);
+  --color-focus: var(--color-accent);
+
+  /* Status */
+  --color-ok: light-dark(#1a7532, #5cdb7a);
+  --color-ok-dot: light-dark(#34c759, #30d158);
+  --color-warn: light-dark(#a64b00, #ffb340);
+  --color-warn-dot: light-dark(#ff9500, #ff9f0a);
+  --color-off-dot: light-dark(#b0b0b5, #6c6c72);
+  --color-danger: light-dark(#c4281c, #ff918a);
+  --color-danger-dot: light-dark(#ff3b30, #ff453a);
+  --color-danger-fill: light-dark(#d42d23, #d42f26);
+  --color-danger-fill-text: #ffffff;
+  /* A running account's traffic arrows: out in violet, in in cyan; neither reads as a warning. */
+  --color-traffic-up: light-dark(#7a4cc2, #bf8cff);
+  --color-traffic-down: light-dark(#0b77a8, #5ac8fa);
+  --color-tint-ok: light-dark(rgba(52, 199, 89, 0.14), rgba(48, 209, 88, 0.16));
+  --color-tint-warn: light-dark(rgba(255, 149, 0, 0.14), rgba(255, 159, 10, 0.16));
+  --color-tint-danger: light-dark(rgba(255, 59, 48, 0.1), rgba(255, 69, 58, 0.16));
+  --color-tint-info: light-dark(rgba(0, 122, 255, 0.1), rgba(10, 132, 255, 0.18));
+
+  --color-scrim: light-dark(rgba(18, 18, 22, 0.18), rgba(0, 0, 0, 0.38));
+
+  /* Elevation */
+  --shadow-sidebar: 0 8px 24px light-dark(rgba(16, 24, 40, 0.08), rgba(0, 0, 0, 0.25));
+  --shadow-capsule: 0 2px 10px light-dark(rgba(16, 24, 40, 0.08), rgba(0, 0, 0, 0.25));
+  --shadow-card: 0 4px 14px light-dark(rgba(16, 24, 40, 0.06), rgba(0, 0, 0, 0.2));
+  --shadow-list:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.05)),
+    0 4px 16px light-dark(rgba(16, 24, 40, 0.05), rgba(0, 0, 0, 0.18));
+  --shadow-surface:
+    0 0 0 0.5px var(--color-border),
+    0 6px 20px light-dark(rgba(16, 24, 40, 0.08), rgba(0, 0, 0, 0.28));
+  --shadow-control:
+    0 0.5px 1.5px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4)),
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+  --shadow-popover:
+    0 14px 36px light-dark(rgba(16, 24, 40, 0.18), rgba(0, 0, 0, 0.5)),
+    0 2px 6px light-dark(rgba(16, 24, 40, 0.06), rgba(0, 0, 0, 0.2)),
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.14));
+  /* The message box: lifted just enough to read as the place to type. */
+  --shadow-composer:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16)),
+    0 1px 2px light-dark(rgba(16, 24, 40, 0.05), rgba(0, 0, 0, 0.3)),
+    0 8px 24px light-dark(rgba(16, 24, 40, 0.07), rgba(0, 0, 0, 0.26));
+  --shadow-dialog:
+    0 28px 70px light-dark(rgba(16, 24, 40, 0.26), rgba(0, 0, 0, 0.6)),
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
+
+  /* Account colors: avatars, tab underlines, login window titles. Never large fills. */
+  --hue-blue: light-dark(#1f7cf2, #3b8eff);
+  --hue-purple: light-dark(#8a55d6, #a07ae6);
+  --hue-pink: light-dark(#e0508f, #f06aa3);
+  --hue-orange: light-dark(#e9821c, #f5973a);
+  --hue-yellow: light-dark(#c99a06, #dcae1d);
+  --hue-green: light-dark(#2aa84a, #3cc25f);
+  --hue-teal: light-dark(#1a9fa8, #2bb5be);
+  --hue-graphite: light-dark(#6b7280, #8a919c);
+  /*
+   * Each account color as a fill under a white initial or check (avatars, color swatches): a
+   * shade under it, deeper in the dark appearance, and yellow a step more, so the white mark
+   * reads at 3:1 everywhere (ui/avatarContrast.test.ts).
+   */
+  --hue-blue-fill: light-dark(
+    color-mix(in srgb, var(--hue-blue) 88%, black),
+    color-mix(in srgb, var(--hue-blue) 74%, black)
+  );
+  --hue-purple-fill: light-dark(
+    color-mix(in srgb, var(--hue-purple) 88%, black),
+    color-mix(in srgb, var(--hue-purple) 74%, black)
+  );
+  --hue-pink-fill: light-dark(
+    color-mix(in srgb, var(--hue-pink) 88%, black),
+    color-mix(in srgb, var(--hue-pink) 74%, black)
+  );
+  --hue-orange-fill: light-dark(
+    color-mix(in srgb, var(--hue-orange) 88%, black),
+    color-mix(in srgb, var(--hue-orange) 74%, black)
+  );
+  --hue-yellow-fill: light-dark(
+    color-mix(in srgb, var(--hue-yellow) 85%, black),
+    color-mix(in srgb, var(--hue-yellow) 74%, black)
+  );
+  --hue-green-fill: light-dark(
+    color-mix(in srgb, var(--hue-green) 88%, black),
+    color-mix(in srgb, var(--hue-green) 74%, black)
+  );
+  --hue-teal-fill: light-dark(
+    color-mix(in srgb, var(--hue-teal) 88%, black),
+    color-mix(in srgb, var(--hue-teal) 74%, black)
+  );
+  --hue-graphite-fill: light-dark(
+    color-mix(in srgb, var(--hue-graphite) 88%, black),
+    color-mix(in srgb, var(--hue-graphite) 74%, black)
+  );
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@supports (color: AccentColor) {
+  :root {
+    --color-accent: AccentColor;
+    --color-link: light-dark(
+      color-mix(in srgb, AccentColor 82%, black),
+      color-mix(in srgb, AccentColor 70%, white)
+    );
+  }
+}
+
+/* Simplified Chinese and Japanese put their own glyphs ahead of Traditional Chinese ones. */
+:root:lang(zh-Hans) {
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC",
+    "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang SC",
+    "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+}
+
+:root:lang(ja) {
+  --font-ui:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Hiragino Sans", monospace;
+}
+
+/* CJK text needs 2px more line height and never goes below 12px. */
+:root:lang(zh),
+:root:lang(ja) {
+  --text-caption: 12px;
+  --leading-caption: 16px;
+  --leading-secondary: 18px;
+  --leading-body: 20px;
+  --leading-callout: 23px;
+  --leading-subheading: 22px;
+  --leading-headline: 24px;
+  --leading-title: 30px;
+  --leading-page-title: 28px;
+  --leading-hero: 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-micro: 0ms;
+    --duration-short: 0ms;
+    --duration-panel: var(--duration-fade);
+    --duration-long: var(--duration-fade);
+    --ease-spring: var(--ease);
+    --motion-scale: 0;
+  }
+}
+
+:root[data-platform="windows"] {
+  --caption-width: 138px;
+}
+
+/*
+ * In the app the window itself is the native sidebar material (`windowEffects`), so the
+ * sidebar only tints it lightly; a browser has nothing behind the page and paints it fully.
+ */
+:root[data-host="tauri"] {
+  --color-sidebar: light-dark(rgba(240, 240, 244, 0.38), rgba(44, 44, 50, 0.36));
+  --blur-sidebar: none;
+}
+
+/* Reduced transparency: every glass surface becomes opaque with a 1px border. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency="full"]) {
+    --color-window: light-dark(#f5f5f7, #1e1e20);
+    --color-sidebar: light-dark(#e8e8ec, #2b2b2f);
+    --color-content: light-dark(#f5f5f7, #212124);
+    --color-content-edge: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.7));
+    --color-selection: light-dark(#e6e6eb, #3a3a3e);
+    --color-fill: light-dark(#ffffff, #2c2c2f);
+    --color-fill-hover: light-dark(#f0f0f3, #353539);
+    --color-fill-pressed: light-dark(#e6e6eb, #3d3d42);
+    --color-row-hover: light-dark(#f4f4f6, #333337);
+    --glass-edge: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.15));
+    --color-floating: light-dark(#ffffff, #2a2a2d);
+    --color-floating-thick: var(--color-floating);
+    --color-sheet: var(--color-surface-raised);
+    --blur-sheet: none;
+    --color-sheet-group: light-dark(#f5f5f7, #333336);
+    --color-sheet-gap: var(--color-sheet-group);
+    --color-sheet-well: var(--color-surface-raised);
+    --floating-edge: 0 0 0 0 transparent;
+    --blur-window: none;
+    --blur-sidebar: none;
+    --blur-floating: none;
+  }
+}
+
+:root[data-transparency="reduced"] {
+  --color-window: light-dark(#f5f5f7, #1e1e20);
+  --color-sidebar: light-dark(#e8e8ec, #2b2b2f);
+  --color-content: light-dark(#f5f5f7, #212124);
+  --color-content-edge: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.7));
+  --color-selection: light-dark(#e6e6eb, #3a3a3e);
+  --color-fill: light-dark(#ffffff, #2c2c2f);
+  --color-fill-hover: light-dark(#f0f0f3, #353539);
+  --color-fill-pressed: light-dark(#e6e6eb, #3d3d42);
+  --color-row-hover: light-dark(#f4f4f6, #333337);
+  --glass-edge: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.15));
+  --color-floating: light-dark(#ffffff, #2a2a2d);
+  --color-floating-thick: var(--color-floating);
+  --color-sheet: var(--color-surface-raised);
+  --blur-sheet: none;
+  --color-sheet-group: light-dark(#f5f5f7, #333336);
+  --color-sheet-gap: var(--color-sheet-group);
+  --color-sheet-well: var(--color-surface-raised);
+  --floating-edge: 0 0 0 0 transparent;
+  --blur-window: none;
+  --blur-sidebar: none;
+  --blur-floating: none;
+}
+
+/* Increased contrast: stronger lines and secondary text. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-text-secondary: light-dark(#333338, #e2e2e6);
+    --color-text-tertiary: light-dark(#4a4a4f, #c2c2c8);
+    --color-separator: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.24));
+    --color-border: light-dark(rgba(0, 0, 0, 0.42), rgba(255, 255, 255, 0.45));
+    --color-border-strong: light-dark(rgba(0, 0, 0, 0.6), rgba(255, 255, 255, 0.62));
+    --glass-edge: light-dark(rgba(0, 0, 0, 0.32), rgba(255, 255, 255, 0.38));
+    --color-content-edge: light-dark(rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.24));
+    --color-sidebar-selection: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.2));
+    --color-control: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.12));
+    /* Floating glass thick enough that nothing under it competes with what it says. */
+    --color-floating: light-dark(rgb(255 255 255 / 0.9), rgb(40 40 44 / 0.9));
+    --color-sheet: light-dark(rgb(250 250 252 / 0.94), rgb(34 34 38 / 0.94));
+  }
+}

@@ -1,0 +1,289 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DesktopWindow, startDesktopWindow } from './desktopWindow';
+import { encodeFrame } from './harness/frameEncoder';
+import type { DesktopHost } from './host';
+import type { InputMessage } from './protocol';
+import type { Layer, Renderer } from './renderer';
+
+function setup(topInset = 0) {
+  const canvas = document.createElement('canvas');
+  const field = document.createElement('textarea');
+  canvas.tabIndex = -1;
+  document.body.append(canvas, field);
+  const calls: (InputMessage[] | string)[] = [];
+  let send: (message: unknown) => void = () => {};
+  let answer: () => void = () => {};
+  const host: DesktopHost = {
+    attach: (onMessage) => {
+      send = onMessage;
+      return new Promise((resolve) => {
+        answer = () => resolve({ platform: 'macos', window: 1, topInset });
+      });
+    },
+    frameDone: vi.fn(async () => {}),
+    input: async (events) => {
+      calls.push(structuredClone(events));
+    },
+    paste: async () => {
+      calls.push('paste');
+    },
+    windowCommand: async (command) => {
+      calls.push(command);
+    },
+    title: async () => 'Claude',
+    picker: {
+      places: vi.fn(() => new Promise<never>(() => {})),
+      list: vi.fn(() => new Promise<never>(() => {})),
+      linuxList: vi.fn(() => new Promise<never>(() => {})),
+      makeFolder: vi.fn(() => new Promise<never>(() => {})),
+      browse: vi.fn(async () => null),
+      answer: vi.fn(async () => {}),
+    },
+  };
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const titleBar = document.createElement('div');
+  titleBar.hidden = true;
+  document.body.append(titleBar);
+  const started = startDesktopWindow({ host, canvas, field, titleBar });
+  return {
+    canvas,
+    field,
+    titleBar,
+    host,
+    calls,
+    started,
+    send: (message: unknown) => send(message),
+    answer: () => answer(),
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe('startDesktopWindow', () => {
+  it('handles what the shell sent before it answered the attach', async () => {
+    const { host, send, answer, started } = setup();
+    send({
+      type: 'surface',
+      id: 1,
+      role: 'toplevel',
+      parent: null,
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+    });
+    send(
+      encodeFrame({ id: 1, serial: 3, scale: 1, width: 4, height: 4 }, [
+        { x: 0, y: 0, width: 1, height: 1, pixels: new Uint8Array(4) },
+      ]),
+    );
+    expect(host.frameDone).not.toHaveBeenCalled();
+    answer();
+    const desktop = await started;
+    expect(host.frameDone).toHaveBeenCalledWith(1, 3, {
+      work: expect.any(Number),
+      paint: null,
+      paintSerial: null,
+    });
+    expect(desktop.surfaces.get(1)?.geometry).toMatchObject({ width: 4, height: 4 });
+  });
+
+  it('pastes from the Edit menu through the shell, once', async () => {
+    const { calls, answer, started } = setup();
+    answer();
+    await started;
+    const paste = new Event('paste', { cancelable: true, bubbles: true });
+    document.body.dispatchEvent(paste);
+    await flush();
+    expect(paste.defaultPrevented).toBe(true);
+    expect(calls).toEqual(['paste']);
+  });
+
+  it('shows the cursor Linux asks for and ignores one it does not know', async () => {
+    const { canvas, send, answer, started } = setup();
+    answer();
+    await started;
+    send({ type: 'cursor', shape: 'text' });
+    send({ type: 'cursor', shape: 'url(x.png), auto' });
+    expect(canvas.style.cursor).toBe('text');
+  });
+
+  it('gives the keyboard to the hidden field only while Linux has a text field', async () => {
+    const { canvas, field, send, answer, started } = setup();
+    answer();
+    await started;
+    send({ type: 'focus', focused: true });
+    expect(document.activeElement).toBe(canvas);
+    send({ type: 'text_input', id: 1, active: true, x: 10, y: 20, width: 1, height: 16 });
+    expect(document.activeElement).toBe(field);
+    send({ type: 'text_input', id: 1, active: false, x: 0, y: 0, width: 0, height: 0 });
+    expect(document.activeElement).toBe(canvas);
+  });
+});
+
+describe('the title strip', () => {
+  function recordingRenderer() {
+    const drawn: Layer[][] = [];
+    const renderer: Renderer = {
+      kind: 'webgl2',
+      maxSide: 16_384,
+      resize: () => true,
+      upload: () => {},
+      remove: () => {},
+      draw: (layers) => drawn.push(structuredClone([...layers])),
+    };
+    return { renderer, drawn };
+  }
+
+  function windowWithPixels(topInset: number) {
+    const { host, canvas, field, titleBar } = setup(topInset);
+    const { renderer, drawn } = recordingRenderer();
+    const desktop = new DesktopWindow(
+      { platform: 'macos', window: 1, topInset },
+      { host, canvas, field, titleBar },
+      renderer,
+    );
+    desktop.handle({
+      type: 'surface',
+      id: 1,
+      role: 'toplevel',
+      parent: null,
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+    });
+    desktop.handle(
+      encodeFrame({ id: 1, serial: 1, scale: 2, width: 4, height: 4 }, [
+        { x: 0, y: 0, width: 1, height: 1, pixels: new Uint8Array(4) },
+      ]),
+    );
+    return { desktop, drawn, field, titleBar };
+  }
+
+  it('draws every surface below it over an opaque backdrop of the toplevel’s edge', async () => {
+    const { host, canvas, field, titleBar } = setup(28);
+    const { renderer, drawn } = recordingRenderer();
+    const desktop = new DesktopWindow(
+      { platform: 'macos', window: 1, topInset: 28 },
+      { host, canvas, field, titleBar },
+      renderer,
+    );
+    desktop.painter.draw();
+    expect(drawn.at(-1)).toEqual([]);
+    desktop.handle({
+      type: 'surface',
+      id: 1,
+      role: 'toplevel',
+      parent: null,
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+    });
+    desktop.handle({
+      type: 'surface',
+      id: 2,
+      role: 'popup',
+      parent: 1,
+      x: 1,
+      y: 2,
+      width: 2,
+      height: 2,
+    });
+    for (const id of [1, 2]) {
+      desktop.handle(
+        encodeFrame({ id, serial: 1, scale: 2, width: 4, height: 4 }, [
+          { x: 0, y: 0, width: 1, height: 1, pixels: new Uint8Array(4) },
+        ]),
+      );
+    }
+    desktop.painter.draw();
+    expect(drawn.at(-1)).toEqual([
+      { id: 1, x: 0, y: 0, scale: 2, backdrop: true },
+      { id: 1, x: 0, y: 0, scale: 2, band: 28 },
+      { id: 1, x: 0, y: 28, scale: 2 },
+      { id: 2, x: 1, y: 30, scale: 2 },
+    ]);
+    expect(titleBar.hidden).toBe(false);
+    expect(titleBar.style.height).toBe('28px');
+  });
+
+  it('places the field where the person clicked until Linux says where its caret is', async () => {
+    const { canvas, field, send, answer, started } = setup(28);
+    answer();
+    await started;
+    canvas.dispatchEvent(
+      new MouseEvent('pointerdown', { clientX: 500, clientY: 640, button: 0, buttons: 1 }),
+    );
+    send({ type: 'text_input', id: 1, active: true, x: 0, y: 0, width: 0, height: 0 });
+    expect(field.style.transform).toMatch(/^translate\(500px, 631px\)/);
+  });
+
+  it('puts the input method’s field on the caret below the strip', async () => {
+    const { field, send, answer, started } = setup(28);
+    answer();
+    await started;
+    send({
+      type: 'surface',
+      id: 1,
+      role: 'toplevel',
+      parent: null,
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+    });
+    send({ type: 'text_input', id: 1, active: true, x: 10, y: 20, width: 1, height: 16 });
+    expect(field.style.transform).toMatch(/^translate\(10px, 48px\)/);
+  });
+
+  it('stays hidden on Windows, which has no strip, and still draws the backdrop', async () => {
+    const { desktop, drawn, titleBar } = windowWithPixels(0);
+    desktop.painter.draw();
+    expect(titleBar.hidden).toBe(true);
+    expect(drawn.at(-1)).toEqual([
+      { id: 1, x: 0, y: 0, scale: 2, backdrop: true },
+      { id: 1, x: 0, y: 0, scale: 2 },
+    ]);
+  });
+
+  it('goes away in full screen and comes back after, moving everything with it', async () => {
+    const { desktop, drawn, field, titleBar } = windowWithPixels(28);
+    desktop.handle({ type: 'text_input', id: 1, active: true, x: 10, y: 20, width: 1, height: 16 });
+    desktop.handle({ type: 'inset', topInset: 0 });
+    desktop.painter.draw();
+    expect(titleBar.hidden).toBe(true);
+    expect(field.style.transform).toMatch(/^translate\(10px, 20px\)/);
+    expect(drawn.at(-1)?.map((layer) => [layer.y, layer.band])).toEqual([
+      [0, undefined],
+      [0, undefined],
+    ]);
+
+    desktop.handle({ type: 'inset', topInset: 28 });
+    desktop.painter.draw();
+    expect(titleBar.hidden).toBe(false);
+    expect(titleBar.style.height).toBe('28px');
+    expect(desktop.topInset).toBe(28);
+    expect(field.style.transform).toMatch(/^translate\(10px, 48px\)/);
+    expect(drawn.at(-1)?.map((layer) => [layer.y, layer.band])).toEqual([
+      [0, undefined],
+      [0, 28],
+      [28, undefined],
+    ]);
+  });
+
+  it('ignores an inset it cannot trust', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { desktop, titleBar } = windowWithPixels(28);
+    desktop.handle({ type: 'inset', topInset: -28 });
+    desktop.handle({ type: 'inset', topInset: 9999 });
+    expect(desktop.topInset).toBe(28);
+    expect(titleBar.hidden).toBe(false);
+    expect(warn).toHaveBeenCalled();
+  });
+});

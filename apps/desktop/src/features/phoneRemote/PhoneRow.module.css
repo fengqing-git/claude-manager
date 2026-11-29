@@ -1,0 +1,131 @@
+.row {
+  min-width: 0;
+  padding-block: 8px;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* Hairlines start where the text does, past the glyph. */
+li.row + li.row::before {
+  left: 54px;
+}
+
+.row:has(.target):hover {
+  background: var(--color-row-hover);
+}
+
+.row:has(.target[data-pressed]) {
+  background: var(--color-row-pressed);
+}
+
+.row:has(.target[data-focus-visible]) {
+  z-index: 1;
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.layout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  contain: inline-size;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The name is the row's target; its hit area stretches over the whole row. */
+.target {
+  display: inline;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  background: none;
+  outline: none;
+  cursor: default;
+}
+
+.target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* The menu stays its own button above the stretched target. */
+.row button:not(.target) {
+  position: relative;
+  z-index: 1;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.row[data-signed-out] .name {
+  color: var(--color-text-secondary);
+}
+
+.chip {
+  flex: none;
+  animation: var(--motion-fade-in);
+}
+
+.detail {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.detail [data-problem] {
+  color: var(--color-warn);
+}
+
+/* How much it may do, in the line's own color; full access in the warning color. */
+.level {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.level svg:global(.lucide) {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+}
+
+.level[data-level="fullAccess"] {
+  color: var(--color-warn);
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: -2px;
+  color: var(--color-text-tertiary);
+}

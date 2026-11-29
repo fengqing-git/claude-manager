@@ -1,0 +1,139 @@
+{
+  "feedback": {
+    "title": "Report a problem or suggest an idea",
+    "descriptionBug": "Tell us what went wrong. Attached logs are cleaned on this computer before anything is sent.",
+    "descriptionSuggestion": "Tell us what would make Claude Manager better for you.",
+    "kind": {
+      "label": "Type",
+      "bug": "Bug report",
+      "suggestion": "Suggestion"
+    },
+    "summaryLabel": "Summary",
+    "summaryPlaceholderBug": "e.g. The account browser closes right after it opens",
+    "summaryPlaceholderSuggestion": "e.g. Let me sort accounts by name",
+    "summaryRequired": "Add a short summary.",
+    "detailsLabel": "Details",
+    "detailsPlaceholderBug": "What happened, and what did you expect? If you can make it happen again, list the steps.",
+    "detailsPlaceholderSuggestion": "What would you like to do? What makes it hard today?",
+    "characters": "{count, number} / {limit, number}",
+    "account": {
+      "label": "Account",
+      "none": "Not about one account",
+      "option": "{name} · {command}"
+    },
+    "screenshots": {
+      "label": "Screenshots",
+      "hint": "Drop images here, paste with {shortcut}, or choose files. Up to {limit, number}.",
+      "choose": "Choose…",
+      "remove": "Remove {name}",
+      "adding": "Adding {name}…",
+      "failed": "Couldn’t add {name}",
+      "full": "A report can carry {limit, number} screenshots.",
+      "drop": "Drop to add",
+      "pasted": "Pasted image"
+    },
+    "attachments": {
+      "title": "What will be sent",
+      "optionalTitle": "Attach diagnostics",
+      "optional": "Optional",
+      "preparing": "Gathering logs and removing private details…",
+      "prepareFailed": "Couldn’t gather the logs",
+      "retry": "Try again",
+      "summary": "{count, plural, one {# file} other {# files}} · {size} before compression",
+      "nothing": "Nothing will be attached.",
+      "privacy": "Passwords, tokens, proxy addresses, share links and other people’s email addresses were removed on this computer. Your own sign-in email stays so we can reply.",
+      "showFiles": "Show in Finder",
+      "older": "Earlier copy",
+      "truncated": "Newest part only",
+      "masked": "{count, plural, one {# detail masked} other {# details masked}}",
+      "selectGroup": "Attach all: {group}",
+      "dumps": "Include raw crash dumps",
+      "dumpsHint": "A dump can hold what was in memory at that moment, such as web page content. Only include dumps when we ask for them.",
+      "groups": {
+        "diagnostics": "Diagnostics",
+        "logs": "App logs",
+        "crashes": "Crash reports",
+        "dumps": "Raw crash dumps",
+        "unknownAccount": "Removed account"
+      },
+      "items": {
+        "summary": "Diagnostic info",
+        "system": "Versions and system",
+        "systemFiles": "Open files on this Mac",
+        "doctor": "System check results",
+        "daemonLog": "Background service log",
+        "appLog": "App log",
+        "linuxConsole": "Sandbox startup messages",
+        "linuxHelper": "Sandbox helper log",
+        "browserLog": "Browser log",
+        "crashReport": "{process} crash report",
+        "crashDump": "{process} crash dump"
+      },
+      "windows": {
+        "showFiles": "Show in File Explorer"
+      }
+    },
+    "send": "Send",
+    "sending": {
+      "title": "Sending your report…",
+      "packing": "Compressing attachments…",
+      "uploading": "Uploading…",
+      "finishing": "Making sure everything arrived…",
+      "progress": "{sent} of {total}",
+      "stop": "Stop"
+    },
+    "sent": {
+      "title": "Thanks — your report is in",
+      "bodyBug": "We’ll go through the logs and fix it as soon as we can. If we need more, we’ll write to your sign-in email.",
+      "bodySuggestion": "We read every suggestion, and yours helps decide what comes next.",
+      "reference": "Report number",
+      "copy": "Copy report number",
+      "copied": "Copied the report number."
+    },
+    "failed": {
+      "title": "The report wasn’t sent",
+      "edit": "Back to Editing",
+      "retry": "Try Again",
+      "resumes": "Trying again continues where it stopped.",
+      "rateTitle": "That’s all the reports for today",
+      "rateHint": "You can send up to 10 reports a day. Try again after {time}."
+    },
+    "discard": {
+      "title": "Discard this report?",
+      "body": "What you wrote and the gathered logs will be removed from this computer.",
+      "confirm": "Discard",
+      "keep": "Keep Editing"
+    },
+    "claude": {
+      "toast": {
+        "title": "Claude sent a report",
+        "description": "{account} · {summary}",
+        "view": "View"
+      },
+      "sheet": {
+        "title": "Report Claude sent",
+        "description": "{account}’s Claude sent this report by itself on {time}. This is everything the team received.",
+        "loading": "Loading the report…",
+        "missing": "The copy of this report is no longer on this computer",
+        "account": "Account",
+        "count": "{count, plural, one {# screenshot} other {# screenshots}}",
+        "dimensions": "{width, number} × {height, number}",
+        "screenshotAlt": "Screenshot {number}, {size}",
+        "noPreview": "No preview available",
+        "files": "Attached files",
+        "noFiles": "No logs or diagnostics were attached.",
+        "privacy": "Passwords, tokens, proxy addresses, share links and other people’s email addresses were removed on this computer before sending, including from Claude’s own text. Screenshots are sent as they are.",
+        "manage": "Manage Claude’s reporting"
+      },
+      "list": {
+        "title": "Reports Claude sent",
+        "description": "When the Claude in an account runs into a problem with Claude Manager itself, or has an idea for it, it reports it directly with the built-in cm-feedback tool.",
+        "detail": "{account} · {time} · Report {reference}",
+        "view": "View",
+        "viewNamed": "View “{summary}”",
+        "all": "Show all {count, number}",
+        "fewer": "Show the latest 5"
+      }
+    }
+  }
+}

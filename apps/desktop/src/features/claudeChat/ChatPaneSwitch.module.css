@@ -1,0 +1,77 @@
+/* The app's segmented control (ui/SegmentedControl), with a name on each view. */
+.switch {
+  /* The thumb lies under both labels, even while it glides past them. */
+  isolation: isolate;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  background: var(--color-control);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
+  white-space: nowrap;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.segment svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.85;
+}
+
+.segment[data-hovered]:not([data-selected]) {
+  color: var(--color-text);
+}
+
+.segment[data-selected] {
+  color: var(--color-text);
+}
+
+/* The chosen view's raised thumb; it glides over from the other one. */
+.thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: light-dark(#ffffff, rgba(255, 255, 255, 0.18));
+  box-shadow: var(--shadow-control);
+  transition:
+    translate calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out),
+    width calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out);
+}
+
+.segment[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* A narrow tab bar (terminal/TerminalArea): the names go, the icons and tooltips stay. */
+@container tab-card (width < 640px) {
+  .label {
+    display: none;
+  }
+
+  .segment {
+    width: 30px;
+    padding: 0;
+  }
+}

@@ -1,0 +1,103 @@
+.error {
+  container: inline-error / inline-size;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--color-tint-danger);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-danger) 25%, transparent);
+  animation: var(--motion-drop-in);
+}
+
+.error[data-tone="warn"] {
+  background: var(--color-tint-warn);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-warn) 25%, transparent);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: 1px;
+  color: var(--color-danger);
+}
+
+.error[data-tone="warn"] .icon {
+  color: var(--color-warn);
+}
+
+.icon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  row-gap: 2px;
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.hint {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* With room to spare, the fixes sit beside the explanation instead of under it. */
+@container inline-error (width >= 540px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+  }
+
+  .title,
+  .hint,
+  .details {
+    grid-column: 1;
+  }
+
+  .actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    flex-wrap: nowrap;
+    margin-top: 0;
+  }
+}
+
+.details {
+  margin-top: 4px;
+  margin-inline-start: -2px;
+}
+
+.detailList {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.detailList dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,109 @@
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 28px 24px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--teams-text);
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-ui);
+}
+
+.partial {
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: var(--text-secondary);
+}
+
+/* 經過 */
+.events {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 18px;
+  left: 63px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--teams-hairline);
+}
+
+.event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding-bottom: 18px;
+}
+
+.eventTime {
+  padding-top: 2px;
+  color: var(--teams-text-3);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.eventDot {
+  width: 10px;
+  height: 10px;
+  margin: 5px auto 0;
+  border-radius: 50%;
+  background: var(--color-off-dot);
+  box-shadow:
+    0 0 0 3px var(--teams-panel),
+    0 0 0 3px transparent;
+  transition:
+    background-color var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    box-shadow var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.event[data-tone="lead"] .eventDot {
+  background: var(--team-color-violet-ink);
+}
+
+.event[data-tone="ok"] .eventDot {
+  background: var(--color-ok-dot);
+}
+
+.event[data-tone="danger"] .eventDot {
+  background: var(--color-danger-dot);
+}
+
+.event[data-tone="warn"] .eventDot {
+  background: var(--color-warn-dot);
+}
+
+.event[data-latest] .eventDot {
+  background: var(--teams-live);
+  box-shadow:
+    0 0 0 3px var(--teams-panel),
+    0 0 0 6px var(--teams-live-halo);
+}
+
+.eventMain {
+  color: var(--teams-text);
+  font-size: var(--text-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.eventMain b {
+  font-weight: var(--weight-bold);
+}
+
+.eventSub {
+  margin-top: 2px;
+  color: var(--teams-text-3);
+  font-size: var(--text-secondary);
+}

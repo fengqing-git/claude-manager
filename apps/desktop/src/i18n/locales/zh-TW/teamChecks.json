@@ -1,0 +1,59 @@
+{
+  "teamChecks": {
+    "sheet": {
+      "menu": "驗收設定…",
+      "title": "{name} 的驗收設定",
+      "titlePlain": "驗收設定",
+      "loadFailed": "無法讀取驗收設定"
+    },
+    "projects": {
+      "title": "自動檢查",
+      "command": "{name} 的檢查指令",
+      "placeholder": "pnpm test",
+      "timeout": "時間上限",
+      "minutes": "分鐘",
+      "remove": "移除指令",
+      "add": "加入專案資料夾…",
+      "empty": "還沒有專案",
+      "local": "本機的協作對象會直接在這台電腦上執行這個指令",
+      "tooLong": "指令最多 {max} 位元組，目前是 {count} 位元組",
+      "refused": "無法儲存 {name} 的設定",
+      "addRefused": "無法加入這個資料夾"
+    },
+    "wake": {
+      "title": "什麼時候叫主帳號",
+      "rounds": "同樣的錯誤連續幾次就交給主帳號",
+      "minutes": "一般驗收最多等",
+      "tasks": "或累積幾個再送",
+      "now": "不等，馬上送",
+      "refused": "無法儲存叫主帳號的時機"
+    },
+    "entry": {
+      "title": "自動檢查",
+      "outcome": {
+        "passed": "通過",
+        "failed": "沒通過",
+        "timed_out": "超過時間",
+        "did_not_run": "沒有執行"
+      },
+      "command": "指令",
+      "sentBack": "送回給 {name} 修改",
+      "sentBackNoName": "送回修改",
+      "needsYou": "交給主帳號",
+      "review": "進入待驗收",
+      "streak": "連續第 {count} 次",
+      "took": "用了 {time}",
+      "showOutput": "顯示輸出",
+      "hideOutput": "隱藏輸出",
+      "output": "輸出",
+      "exitCode": "結束代碼 {code}"
+    },
+    "risk": {
+      "label": "高風險",
+      "hint": "待驗收時馬上叫主帳號",
+      "tag": "高風險",
+      "mark": "標為高風險",
+      "unmark": "取消高風險"
+    }
+  }
+}

@@ -1,0 +1,463 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use cm_model::{Language, Preferences, Profile};
+use cm_platform::{FolderRules, Paths, SecretStore, system_locale};
+use cm_proto::RuntimeKind;
+use jiff::Timestamp;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+use crate::components::Components;
+use crate::events::EventBus;
+use crate::guard::GitGuard;
+use crate::instance::InstanceRegistry;
+use crate::logging::LogFeed;
+use crate::login::Logins;
+use crate::mcp::McpHost;
+use crate::options::Endpoints;
+use crate::program::ProgramFile;
+use crate::shortcuts::Shortcuts;
+use crate::store_handle::StoreHandle;
+
+/// State shared by every connection and handler.
+pub(crate) struct Daemon {
+    pub(crate) paths: Paths,
+    pub(crate) store: StoreHandle,
+    pub(crate) events: EventBus,
+    pub(crate) instances: InstanceRegistry,
+    pub(crate) secrets: Arc<dyn SecretStore>,
+    pub(crate) rules: FolderRules,
+    pub(crate) runtime: RuntimeKind,
+    pub(crate) preferences: watch::Sender<Preferences>,
+    pub(crate) logs: LogFeed,
+    pub(crate) shortcuts: Shortcuts,
+    pub(crate) components: Arc<Components>,
+    pub(crate) logins: Arc<Logins>,
+    pub(crate) browsers: crate::browser::Browsers,
+    pub(crate) local_services: Arc<crate::browser::local_services::LocalServices>,
+    pub(crate) endpoints: Endpoints,
+    /// The Claude Manager sign-in.
+    pub(crate) auth: Arc<crate::auth::Auth>,
+    /// Releases of the app: checks, downloads, verification.
+    pub(crate) updates: Arc<crate::update::Updates>,
+    /// `None` when the git guard could not start.
+    pub(crate) guard: Option<Arc<GitGuard>>,
+    pub(crate) mcp: Arc<McpHost>,
+    /// Tasks main accounts hand to other accounts.
+    pub(crate) team: Arc<crate::team::Team>,
+    /// Role-based teams: their settings, roles, members and memory (`docs/role-teams.md`).
+    pub(crate) teams: Arc<crate::teams::Teams>,
+    /// The teams' 監工 main conversations.
+    pub(crate) leads: Arc<crate::lead::Leads>,
+    /// Chat tabs whose programs the daemon keeps running for the app.
+    pub(crate) chat_hosts: Arc<crate::chat_host::ChatHosts>,
+    /// The member's phones, through the relay server.
+    pub(crate) remote: crate::remote::Remote,
+    /// The accounts as the phones' overview shows them.
+    pub(crate) remote_accounts: Arc<crate::remote::accounts::DaemonAccounts>,
+    /// The conversations the daemon runs itself, for the app's windows and the phones.
+    pub(crate) chat: Arc<crate::chat::ChatService>,
+    chat_archive: Arc<crate::chat::DaemonArchive>,
+    /// How long since someone used the computer, for notifications (simulated without Linux).
+    #[cfg_attr(
+        not(all(feature = "fake", unix)),
+        allow(dead_code, reason = "tests of the fake build set it")
+    )]
+    pub(crate) desk_input: Arc<crate::remote::push::desk::DeskInput>,
+    pub(crate) ports: crate::port_forward::PortForwards,
+    /// SSH access from this computer's own `ssh` to the accounts it is turned on for.
+    pub(crate) ssh: crate::ssh_access::LocalSsh,
+    /// SSH servers the user registered, for the accounts' Claude and the app's terminals.
+    pub(crate) ssh_servers: Arc<crate::ssh_servers::SshServers>,
+    /// Reports of team-managed seats to the account server.
+    pub(crate) monitoring: crate::monitoring::Monitoring,
+    /// Bug reports being written.
+    pub(crate) feedback: crate::feedback::Drafts,
+    /// Reports the accounts' Claude sent by itself, and its limits.
+    pub(crate) claude_reports: Arc<crate::feedback::ClaudeReports>,
+    /// Pages the accounts' Claude publishes on the share server.
+    pub(crate) share_pages: Arc<crate::share_pages::SharePages>,
+    /// Each account's last usage reading, the base for the next one's rates (`instance.usage`).
+    pub(crate) meters: Arc<crate::meters::Meters>,
+    /// The accounts whose Claude Desktop is open (`desktop.open`).
+    pub(crate) desktop: crate::streams::desktop::DesktopSessions,
+    /// How many files the whole Mac has open, read once a minute.
+    pub(crate) open_files: crate::open_files::OpenFiles,
+    /// How many projects' conversations each account sees, remembered for a few seconds.
+    pub(crate) conversation_projects: Arc<crate::conversations::ProjectCounts>,
+    /// Each account's conversation list: what was read for it, and which lists clients watch.
+    pub(crate) conversation_index: Arc<crate::conversations::Indexes>,
+    pub(crate) started_at: Timestamp,
+    pub(crate) recovered_from_crash: bool,
+    /// scrypt work factor for new backups.
+    pub(crate) backup_work_factor: u8,
+    /// Keeps browser preparation on one consistent proxy record and credential pair.
+    pub(crate) proxy_updates: tokio::sync::RwLock<()>,
+    /// The proxy engine processes behind proxies the gateway cannot dial itself.
+    pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
+    /// Held while an account's own folder is found or made, so two requests never pick one.
+    pub(crate) workspaces: tokio::sync::Mutex<()>,
+    /// Held while the wallpaper's file and version change, so they always match.
+    pub(crate) wallpaper_updates: tokio::sync::Mutex<()>,
+    /// Held while the accounts' shared folders are worked out from the settings and handed to
+    /// them, so folders worked out from older settings never replace newer ones.
+    pub(crate) sharing_updates: tokio::sync::Mutex<()>,
+    /// The shared folders the daemon keeps finding unusable, and since when.
+    pub(crate) folder_outages: crate::sharing::Outages,
+    /// Pictures being sent for the wallpaper, chunk by chunk.
+    pub(crate) wallpaper_uploads: Arc<crate::wallpaper::upload::Uploads>,
+    instance_updates: std::sync::Mutex<
+        std::collections::HashMap<cm_model::InstanceId, Arc<tokio::sync::Mutex<()>>>,
+    >,
+    crash_notice_pending: AtomicBool,
+    update_notice_pending: AtomicBool,
+    /// `None` when the program file cannot be found; it then never counts as outdated.
+    program: Option<ProgramFile>,
+    /// Cancelled to begin shutting down.
+    pub(crate) shutdown: CancellationToken,
+    /// Cancelled once accounts have stopped, to close the remaining connections.
+    pub(crate) closing: CancellationToken,
+}
+
+pub(crate) struct DaemonParts {
+    pub(crate) paths: Paths,
+    pub(crate) store: StoreHandle,
+    pub(crate) events: EventBus,
+    pub(crate) instances: InstanceRegistry,
+    pub(crate) secrets: Arc<dyn SecretStore>,
+    pub(crate) rules: FolderRules,
+    pub(crate) runtime: RuntimeKind,
+    pub(crate) preferences: watch::Sender<Preferences>,
+    pub(crate) logs: LogFeed,
+    pub(crate) shortcuts: Shortcuts,
+    pub(crate) components: Arc<Components>,
+    pub(crate) logins: Arc<Logins>,
+    pub(crate) endpoints: Endpoints,
+    pub(crate) auth: Arc<crate::auth::Auth>,
+    pub(crate) updates: Arc<crate::update::Updates>,
+    pub(crate) guard: Option<Arc<GitGuard>>,
+    pub(crate) mcp: Arc<McpHost>,
+    pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
+    pub(crate) recovered_from_crash: bool,
+    /// The previous daemon stopped running accounts for an update.
+    pub(crate) stopped_for_update: bool,
+    pub(crate) backup_work_factor: u8,
+    pub(crate) shutdown: CancellationToken,
+}
+
+/// Phone remote control on the daemon's chat service. The simulated runtime keeps the
+/// computer's sleep untouched and simulates its keyboard and mouse. The accounts and folders it
+/// offers phones are the daemon's own once it is bound.
+fn start_remote(
+    parts: &DaemonParts,
+    chat: &Arc<crate::chat::ChatService>,
+) -> (
+    crate::remote::Remote,
+    Arc<crate::remote::api::machine::daemon::DaemonMachine>,
+    Arc<crate::remote::push::desk::DeskInput>,
+    Arc<crate::remote::accounts::DaemonAccounts>,
+) {
+    use crate::remote::api::machine::daemon::DaemonMachine;
+    use crate::remote::api::{Chats, Notes, PhoneApi, ServiceChats, Shared};
+    use crate::remote::push::desk::{AtDesk, DeskInput};
+    use crate::remote::{Remote, Setup, awake, power, presence, server};
+    let is_simulated = parts.runtime == RuntimeKind::Fake;
+    let power: Box<dyn power::Power> = if is_simulated {
+        Box::new(power::Simulated::default())
+    } else {
+        Box::new(power::Platform::default())
+    };
+    let desk_input = Arc::new(if is_simulated {
+        DeskInput::Simulated(std::sync::Mutex::new(None))
+    } else {
+        DeskInput::System
+    });
+    let presence: Arc<dyn presence::Presence> = if is_simulated {
+        Arc::new(presence::Simulated)
+    } else {
+        Arc::new(presence::System)
+    };
+    let name = parts.auth.device_name().unwrap_or_default();
+    let machine = Arc::new(DaemonMachine::new(crate::remote::computer_name(&name)));
+    let accounts = Arc::new(crate::remote::accounts::DaemonAccounts::new(
+        crate::remote::computer_name(&name),
+    ));
+    let conditions = crate::remote::api::resumable::conditions(
+        chat,
+        parts.events.subscribe(),
+        parts.shutdown.child_token(),
+    );
+    let chats: Arc<dyn Chats> = Arc::new(ServiceChats::new(Arc::clone(chat), conditions));
+    let shared = Arc::new(Shared {
+        chats: Arc::clone(&chats),
+        machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
+        notes: Arc::new(Notes::default()),
+        accounts: Arc::clone(&accounts) as Arc<dyn crate::remote::accounts::Accounts>,
+        answers: crate::remote::api::Answers::default(),
+    });
+    let remote = Remote::start(Setup {
+        server: Arc::new(server::AuthServer(Arc::clone(&parts.auth))),
+        secrets: Arc::clone(&parts.secrets),
+        store: parts.store.clone(),
+        events: parts.events.clone(),
+        preferences: parts.preferences.subscribe(),
+        turns: Arc::new(awake::ChatTurns::follow(
+            &chats,
+            parts.shutdown.child_token(),
+        )),
+        power,
+        services: Box::new(PhoneApi::new(Arc::clone(&shared))),
+        shared,
+        desk: Arc::new(AtDesk {
+            chats: Arc::clone(chat),
+            input: Arc::clone(&desk_input),
+        }),
+        presence,
+        shutdown: parts.shutdown.child_token(),
+    });
+    (remote, machine, desk_input, accounts)
+}
+
+impl Daemon {
+    pub(crate) fn new(parts: DaemonParts) -> Arc<Self> {
+        let teams = crate::teams::Teams::new(
+            parts.store.clone(),
+            parts.events.clone(),
+            parts.paths.data_dir(),
+        );
+        teams.follow(parts.shutdown.child_token());
+        crate::teams::profiles::follow(
+            parts.store.clone(),
+            parts.events.clone(),
+            parts.shutdown.child_token(),
+        );
+        let accounts = Arc::new(crate::team::Accounts::default());
+        let team = crate::team::Team::new(
+            parts.store.clone(),
+            parts.events.clone(),
+            parts.paths.instances_dir(),
+            Arc::clone(&accounts) as Arc<dyn crate::team::Linux>,
+            crate::team::Computer::new(
+                parts.mcp.login_environment(),
+                parts.mcp.children().clone(),
+                parts.mcp.home().to_owned(),
+                parts.shortcuts.program().map(Path::to_path_buf),
+            ),
+            {
+                let preferences = parts.preferences.subscribe();
+                Box::new(move || {
+                    let preference = preferences.borrow().language;
+                    preference.resolve(system_locale().as_deref())
+                })
+            },
+        );
+        let ssh_servers = crate::ssh_servers::SshServers::new(
+            parts.store.clone(),
+            Arc::clone(&parts.secrets),
+            parts.events.clone(),
+            parts.paths.instances_dir(),
+            parts.mcp.home().to_owned(),
+        );
+        ssh_servers.bind_proxy_cores(Arc::clone(&parts.proxy_cores));
+        let chat_hosts = crate::chat_host::ChatHosts::new(
+            parts.paths.data_dir(),
+            &parts.paths.run_dir(),
+            parts.events.clone(),
+            parts.preferences.subscribe(),
+            parts.instances.idle_unit(),
+        );
+        chat_hosts.follow(parts.shutdown.child_token());
+        let chat_archive = Arc::new(crate::chat::DaemonArchive::default());
+        let chat = crate::chat::ChatService::new(crate::chat::Surroundings {
+            hosts: Arc::clone(&chat_hosts),
+            accounts: {
+                let archive = Arc::clone(&chat_archive);
+                Arc::new(move |id| archive.has_account(id))
+            },
+            archive: Arc::clone(&chat_archive) as Arc<dyn crate::chat::Archive>,
+            switch: Arc::new(crate::chat::engine_switch::EngineSwitch::open(
+                parts.paths.data_dir(),
+                parts.paths.profile(),
+                parts.preferences.subscribe(),
+            )),
+        });
+        crate::chat::follow(
+            &chat,
+            parts.events.clone(),
+            parts.updates.features(),
+            parts.shutdown.child_token(),
+        );
+        let (remote, machine, desk_input, remote_accounts) = start_remote(&parts, &chat);
+        let closing = CancellationToken::new();
+        {
+            let (closing, cores) = (closing.clone(), Arc::clone(&parts.proxy_cores));
+            tokio::spawn(async move {
+                closing.cancelled().await;
+                cores.stop_all();
+            });
+        }
+        let daemon = Arc::new(Self {
+            feedback: crate::feedback::Drafts::new(parts.paths.cache_dir().join("feedback")),
+            claude_reports: crate::feedback::ClaudeReports::new(
+                parts.paths.data_dir().join("feedback").join("claude"),
+                parts.events.clone(),
+            ),
+            share_pages: crate::share_pages::SharePages::new(
+                parts.store.clone(),
+                parts.events.clone(),
+                Arc::new(crate::share_pages::AuthServer::new(Arc::clone(&parts.auth))),
+            ),
+            team,
+            teams,
+            leads: Arc::default(),
+            chat_hosts,
+            remote,
+            remote_accounts,
+            chat,
+            chat_archive,
+            desk_input,
+            ssh_servers,
+            browsers: crate::browser::Browsers::new(parts.paths.clone(), parts.events.clone()),
+            local_services: crate::browser::local_services::LocalServices::new(
+                parts.store.clone(),
+                parts.shutdown.child_token(),
+            ),
+            ssh: crate::ssh_access::LocalSsh::new(
+                parts.paths.profile(),
+                parts.shortcuts.home(),
+                parts.shortcuts.program(),
+                parts.shortcuts.ssh_client(),
+            ),
+            paths: parts.paths,
+            store: parts.store,
+            events: parts.events,
+            instances: parts.instances,
+            secrets: parts.secrets,
+            rules: parts.rules,
+            runtime: parts.runtime,
+            preferences: parts.preferences,
+            logs: parts.logs,
+            shortcuts: parts.shortcuts,
+            components: parts.components,
+            logins: parts.logins,
+            endpoints: parts.endpoints,
+            auth: parts.auth,
+            updates: parts.updates,
+            guard: parts.guard,
+            mcp: parts.mcp,
+            ports: crate::port_forward::PortForwards::new(),
+            monitoring: crate::monitoring::Monitoring::new(),
+            meters: Arc::default(),
+            desktop: crate::streams::desktop::DesktopSessions::default(),
+            open_files: crate::open_files::OpenFiles::new(),
+            conversation_projects: Arc::default(),
+            conversation_index: Arc::default(),
+            started_at: Timestamp::now(),
+            recovered_from_crash: parts.recovered_from_crash,
+            backup_work_factor: parts.backup_work_factor,
+            proxy_updates: tokio::sync::RwLock::new(()),
+            proxy_cores: parts.proxy_cores,
+            workspaces: tokio::sync::Mutex::new(()),
+            wallpaper_updates: tokio::sync::Mutex::new(()),
+            sharing_updates: tokio::sync::Mutex::new(()),
+            folder_outages: crate::sharing::Outages::default(),
+            wallpaper_uploads: Arc::default(),
+            instance_updates: std::sync::Mutex::default(),
+            crash_notice_pending: AtomicBool::new(parts.recovered_from_crash),
+            update_notice_pending: AtomicBool::new(parts.stopped_for_update),
+            program: ProgramFile::current(),
+            shutdown: parts.shutdown,
+            closing,
+        });
+        daemon.mcp.bind_daemon(Arc::downgrade(&daemon));
+        daemon.chat_archive.bind(Arc::downgrade(&daemon));
+        daemon
+            .chat
+            .use_starter(Arc::new(crate::chat::runners::DaemonStarter::new(
+                Arc::new(crate::chat::handle::DaemonOpener {
+                    daemon: Arc::downgrade(&daemon),
+                }),
+            )));
+        accounts.bind(Arc::downgrade(&daemon));
+        daemon.mcp.bind_team(Arc::clone(&daemon.team));
+        daemon.mcp.bind_ssh(Arc::clone(&daemon.ssh_servers));
+        daemon
+            .claude_reports
+            .bind(Arc::new(crate::feedback::claude::DaemonPipeline::new(
+                Arc::downgrade(&daemon),
+            )));
+        daemon.mcp.bind_feedback(Arc::clone(&daemon.claude_reports));
+        daemon.mcp.bind_pages(Arc::clone(&daemon.share_pages));
+        #[cfg(all(feature = "fake", unix))]
+        crate::testing::register(&daemon);
+        daemon.ssh_servers.bind_daemon(Arc::downgrade(&daemon));
+        daemon.browsers.bind_daemon(Arc::downgrade(&daemon));
+        machine.bind(&daemon);
+        let chat = Arc::downgrade(&daemon.chat);
+        tokio::spawn(async move {
+            if let Some(chat) = chat.upgrade() {
+                chat.recall_desktop_modes().await;
+            }
+        });
+        daemon
+    }
+
+    pub(crate) fn profile(&self) -> Profile {
+        self.paths.profile()
+    }
+
+    pub(crate) fn instance_update_lock(
+        &self,
+        id: cm_model::InstanceId,
+    ) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self
+            .instance_updates
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(locks.entry(id).or_default())
+    }
+
+    /// What may be shared now: the fixed rules, also protecting the folder that holds the
+    /// terminal commands, which moves when they are installed elsewhere.
+    pub(crate) fn folder_rules(&self) -> FolderRules {
+        let commands = self
+            .preferences
+            .borrow()
+            .shortcuts
+            .as_ref()
+            .map(|shortcuts| std::path::PathBuf::from(&shortcuts.dir));
+        self.rules.clone().with_protected(commands)
+    }
+
+    pub(crate) fn language(&self) -> Language {
+        let preference = self.preferences.borrow().language;
+        preference.resolve(system_locale().as_deref())
+    }
+
+    /// True exactly once after a crash, for the first subscriber.
+    pub(crate) fn take_crash_notice(&self) -> bool {
+        self.crash_notice_pending.swap(false, Ordering::AcqRel)
+    }
+
+    /// True exactly once after the previous daemon stopped accounts for an update, for the
+    /// first subscriber.
+    pub(crate) fn take_update_notice(&self) -> bool {
+        self.update_notice_pending.swap(false, Ordering::AcqRel)
+    }
+
+    /// Whether an update replaced this daemon's program since it started.
+    pub(crate) fn is_outdated(&self) -> bool {
+        self.program.as_ref().is_some_and(ProgramFile::is_replaced)
+    }
+
+    /// Whether stopping the daemon would interrupt running accounts or sessions.
+    pub(crate) fn is_busy(&self) -> bool {
+        self.browsers.is_busy()
+            || self.instances.all().iter().any(|handle| {
+                let status = handle.status();
+                status.state.is_active() || status.sessions > 0
+            })
+    }
+}

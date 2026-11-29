@@ -1,0 +1,110 @@
+// A reply full of code, as models write it: the message that showed a fence inside a list item
+// as stray backticks, code spans of every delimiter length, long paths, and each language the
+// highlighter knows. Asked for by 「程式碼」 in a prompt.
+
+const FENCE = '```';
+
+const LOGIN_STEPS = [
+  '**登录：**',
+  '',
+  '1. 浏览器打开 **http://172.16.0.212**。',
+  '2. 在这里的输入框里输入下面这条命令，token 只会显示在你的终端里：',
+  `   ${FENCE}`,
+  '   ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env',
+  `   ${FENCE}`,
+  '3. 复制等号后面那一长串，粘贴到登录页的 token 框里。token 有效期到 2027-11-20。',
+  '',
+  '**能看什么：**',
+].join('\n');
+
+const CODE_SPANS = [
+  '### 行內程式碼',
+  '',
+  '- 兩個反引號包住開頭是驚嘆號的命令：`` ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env ``',
+  '- 三個反引號也是行內程式碼：``` ! grep HEADLAMP_VIEW_TOKEN ~/.config/feedying/headlamp.env ```',
+  '- 程式碼裡有反引號：`` `cm shell` `` 和 ``` echo `date` ```，只有一個反引號也行：`` ` ``。',
+  '- 沒有關上的反引號 ` 照原樣顯示。',
+  '- 很長的路徑會在斜線處換行：`~/Library/Application Support/dev.zoe.claude-manager/conversations/-Users-me-Developer-ai-opencdn/2f9c1d7e-5b3a-4e0f-9c41-7a1d2b8e6f30.jsonl`',
+  '- **粗體裡的 `code` 也會顯示**，跳脫的 \\`反引號\\` 不算程式碼。',
+].join('\n');
+
+const BLOCKS = [
+  '### 程式碼區塊',
+  '',
+  `${FENCE}bash`,
+  '# Start the dev server from the worktree',
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: shell source shown as text.
+  'cd "$HOME/src/app" && ./node_modules/.bin/vite --port 1421 | tee "${LOG:-out.log}"',
+  'curl -fsSL https://example.com/install.sh#latest | sh',
+  FENCE,
+  '',
+  `${FENCE}ts`,
+  'interface Token { value: string; expiresAt: number }',
+  '',
+  '// Refresh a minute before it expires.',
+  'export async function refresh(token: Token): Promise<string> {',
+  '  const left = token.expiresAt - Date.now();',
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source shown as text.
+  '  return left < 60_000 ? await fetchNew(`https://example.com/${token.value}`) : token.value;',
+  '}',
+  FENCE,
+  '',
+  `${FENCE}rust`,
+  '#[derive(Debug, Clone)]',
+  "pub struct Session<'a> { name: &'a str, retries: u32 }",
+  '',
+  "impl<'a> Session<'a> {",
+  '    pub fn label(&self) -> String {',
+  '        format!("{} ({})", self.name, self.retries)',
+  '    }',
+  '}',
+  FENCE,
+  '',
+  `${FENCE}json`,
+  '{ "name": "auth", "retries": 3, "ok": true, "proxy": null }',
+  FENCE,
+  '',
+  `${FENCE}diff`,
+  '--- a/src/auth.rs',
+  '+++ b/src/auth.rs',
+  '@@ -12,3 +12,3 @@ pub fn needs_refresh(token: &Token, now: u64) -> bool {',
+  '-    token.expires_at <= now',
+  '+    token.expires_at <= now + REFRESH_MARGIN',
+  ' }',
+  FENCE,
+  '',
+  `${FENCE}python`,
+  '@dataclass',
+  'class Report:',
+  '    """What one run found."""',
+  '    passed: int = 0',
+  '',
+  '    def summary(self) -> str:',
+  '        return f"{self.passed} passed"  # short',
+  FENCE,
+  '',
+  '沒有標語言的區塊照原樣顯示：',
+  '',
+  FENCE,
+  'running 42 tests',
+  'test result: ok. 42 passed; 0 failed; finished in 2.04s',
+  FENCE,
+].join('\n');
+
+const LISTS = [
+  '### 清單',
+  '',
+  '1. 先確認分支：',
+  '',
+  '   ```console',
+  '   $ git status --short',
+  '    M src/auth.rs',
+  '   ```',
+  '',
+  '2. 再跑測試，子項目會縮排：',
+  '   - `cargo test -p cm-daemon`',
+  '   - `./node_modules/.bin/vitest run`',
+  '3. 最後一步。',
+].join('\n');
+
+export const CODE_REPLY = [LOGIN_STEPS, CODE_SPANS, BLOCKS, LISTS].join('\n\n');

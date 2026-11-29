@@ -1,0 +1,507 @@
+{
+  "teams": {
+    "page": {
+      "title": "协作"
+    },
+    "loading": "正在载入团队…",
+    "header": {
+      "teams": "团队",
+      "switcherLabel": "{name}，切换团队",
+      "newTeam": "新建团队…",
+      "legacyName": "{account} 的团队",
+      "unnamed": "未命名的团队",
+      "running": "{count, plural, other {# 个任务进行中}}",
+      "idle": "没有进行中的任务",
+      "file": "团队档案"
+    },
+    "summary": {
+      "working": "{count, plural, other {# 位成员正在工作}}",
+      "review": "{count, plural, other {# 待验收}}",
+      "quotaWait": "{count, plural, other {# 等额度}}",
+      "idle": "目前没有成员在工作",
+      "legacyAsks": "{count, plural, other {# 条旧记录等你回答}}"
+    },
+    "empty": {
+      "title": "还没有团队",
+      "body": "建立一个团队，为角色加入成员，再跟监工说要做什么。",
+      "action": "新建团队"
+    },
+    "newTeam": {
+      "title": "新建团队",
+      "description": "新团队从 12 个预设角色开始，成员与文件夹在团队设置里加入。",
+      "name": "名称",
+      "placeholder": "例如：Claude Manager 开发",
+      "create": "建立"
+    },
+    "when": {
+      "startedToday": "今天 {time} 开始",
+      "started": "{time} 开始"
+    },
+    "cause": {
+      "weekly_limit": "7 天额度用完",
+      "five_hour_limit": "5 小时额度用完",
+      "failures": "连续失败",
+      "sign_in_ended": "登录失效",
+      "member_held": "被暂停",
+      "member_removed": "移出了角色",
+      "unavailable": "暂时无法使用",
+      "rerouted": "改派到其他角色",
+      "other": "交给下一位",
+      "escalated": "被退回两次"
+    },
+    "window": {
+      "five_hour": "5 小时额度",
+      "weekly": "7 天额度"
+    },
+    "workerState": {
+      "working": "工作中",
+      "available": "可接单",
+      "nearly_full": "额度快用完",
+      "five_hour_limit": "5 小时额度用完",
+      "weekly_limit": "7 天额度用完",
+      "resting": "休息中",
+      "signed_out": "登录失效",
+      "held": "已暂停",
+      "unavailable": "无法使用"
+    },
+    "goals": {
+      "label": "目标",
+      "none": "还没有目标。按“新目标”跟监工说要做什么。",
+      "untitled": "未命名的目标",
+      "empty": "还没有任务",
+      "needsYou": "等你回复",
+      "decide": "等你处理建议卡",
+      "review": "待验收",
+      "legacy": "旧记录",
+      "more": "目标选项",
+      "archive": "归档这个目标",
+      "loadFailed": "无法读取这个团队的目标",
+      "legacyAsks": "{count, plural, other {旧记录，# 条等你回答}}",
+      "enginePaused": "服务器暂停中",
+      "folderNotShared": "文件夹没有共享",
+      "groups": {
+        "running": "进行中",
+        "waiting": "等待中",
+        "done": "已完成"
+      },
+      "hosts": "{name} 主持",
+      "activeCount": "{count, plural, other {# 个进行中}}",
+      "queuedCount": "{count, plural, other {# 个排队}}",
+      "failedCount": "{count, plural, other {# 个没有完成}}",
+      "starting": "准备中",
+      "paused": "任务已暂停",
+      "notReady": "Claude Code 没有准备好",
+      "roleWait": "等 {role} 成员恢复 · {time}",
+      "roleWaitNoTime": "等 {role} 成员恢复",
+      "memberWait": "等成员恢复 · {time}",
+      "memberWaitNoTime": "等成员恢复",
+      "leadWait": "等 {name} 恢复 · {time}",
+      "leadWaitNoTime": "等 {name} 恢复",
+      "leadHeld": "{name} 已暂停",
+      "noLead": "没有监工能接手",
+      "progressLabel": "{count, plural, other {# 个任务}}：{parts}",
+      "parts": {
+        "done": "{count, plural, other {# 个完成}}",
+        "active": "{count, plural, other {# 个进行中}}",
+        "waiting": "{count, plural, other {# 个等待}}",
+        "failed": "{count, plural, other {# 个没有完成}}",
+        "todo": "{count, plural, other {# 个排队}}"
+      },
+      "now": "现在",
+      "new": "新目标",
+      "count": "{count, plural, other {# 个目标}}",
+      "loading": "正在读取目标"
+    },
+    "lead": {
+      "panelLabel": "监工主对话：{title}",
+      "transcriptLabel": "跟监工的对话：{title}",
+      "running": "{name} 执行中",
+      "starting": "{name} 准备中",
+      "idle": "{name} 待命",
+      "backup": "备援 {name}",
+      "nobody": "现在没有监工能接手",
+      "took": "{to} 担任监工 · {time}",
+      "changed": "{from} {cause}，改由 {to} 担任监工，对话接续 · {time}",
+      "changedFresh": "{from} {cause}，改由 {to} 担任监工，从团队状态重新开始 · {time}",
+      "handover": "{from} {cause}，{role}改由 {to} 续接 · {time}",
+      "enginePaused": "服务器暂停了对话引擎",
+      "folderNotShared": "文件夹没有共享给 {name}",
+      "held": "{name} 已暂停",
+      "waitingForNoTime": "等 {name} 恢复",
+      "idleNobody": "待命中",
+      "startingCli": "正在启动 {name} 的 Claude Code…",
+      "notReady": "{name} 没有准备好",
+      "expected": "预计 {time}",
+      "loading": "正在读取跟监工的对话"
+    },
+    "composer": {
+      "label": "跟监工说话",
+      "startLabel": "跟监工说新目标",
+      "placeholder": "对监工说…",
+      "mentionRole": "角色",
+      "mentionAddTeam": "提及角色或成员",
+      "mentionAdd": "提及角色、成员或文件",
+      "mentionEmptyTeam": "没有符合的角色或成员",
+      "mentionEmpty": "没有符合的角色、成员或文件",
+      "mentionFiles": "文件",
+      "mentionTeam": "角色・成员",
+      "startPlaceholder": "跟监工说要做什么",
+      "waiting": "监工恢复后会接着回复",
+      "opening": "正在请监工接手这段对话…",
+      "lead": "监工",
+      "sent": "已发给 {name}",
+      "queueFull": "监工的待发消息已满，等它回完再发",
+      "notSent": "没有发出，消息还在输入框里",
+      "stopped": "监工这段对话暂时停了，恢复后就能再发",
+      "enginePaused": "服务器暂停了对话引擎，暂时不能发消息",
+      "afterRetry": "按“再试一次”后就能跟监工说话",
+      "afterResume": "恢复 {name} 后就能跟监工说话"
+    },
+    "newGoal": {
+      "title": "新目标",
+      "body": "跟监工说要做什么：它会拆成任务、派给各角色，收齐结果后回复你。",
+      "noLead": "这个团队的监工还没有账号。先在团队设置里为监工加入一个账号。",
+      "addLead": "为监工加入账号",
+      "noLeadShort": "这个团队还没有监工账号，先在团队设置里加入",
+      "noFolder": "这个团队还没有项目文件夹。先在团队设置里加入一个，监工才知道要在哪里做。",
+      "noFolderShort": "这个团队还没有项目文件夹，先在团队设置里加入",
+      "addFolder": "加入项目文件夹"
+    },
+    "legacy": {
+      "title": "旧记录",
+      "body": "团队建立前的协作任务，做完后只能查看。"
+    },
+    "plan": {
+      "title": "派工计划"
+    },
+    "standing": {
+      "needsYou": "等你回复",
+      "decide": "等你决定",
+      "asksLead": "问监工中",
+      "starting": "准备中",
+      "running": "进行中",
+      "resumed": "续接中",
+      "pausing": "暂停中",
+      "paused": "已暂停",
+      "quotaWait": "等额度",
+      "quotaWaitUntil": "暂停 · {time} 续做",
+      "changes": "重做中",
+      "queued": "排队中",
+      "review": "待验收",
+      "done": "完成",
+      "failed": "没有完成",
+      "cancelled": "已取消"
+    },
+    "board": {
+      "stats": {
+        "running": "进行中",
+        "review": "待验收",
+        "quotaWait": "等额度",
+        "doneToday": "今天完成",
+        "handedOverToday": "今天换人续接"
+      },
+      "goalAll": "目标：全部",
+      "goalOne": "目标：{title}",
+      "goalMenu": "只看一个目标",
+      "goalEvery": "全部目标",
+      "onlyOpen": "只看进行中",
+      "quiet": "{count, plural, other {另 # 个角色}}：{names}",
+      "tasks": "{count, plural, other {# 个任务}}",
+      "slots": "{running}／{capacity} 名额",
+      "oneMember": "{name} · {slots}",
+      "membersLabel": "成员：{names}",
+      "noMembers": "还没有成员",
+      "emptyLane": "没有任务",
+      "emptyTitle": "这个团队还没有任务",
+      "emptyBody": "跟监工说要做什么，它派出的任务会按角色出现在这里。",
+      "cardLabel": "{title}，{standing}，{who}",
+      "quote": "“{text}”",
+      "reply": "回复",
+      "loadFailed": "无法读取任务",
+      "showMore": "显示更多（还有 {left, number} 个）",
+      "emptyAction": "告诉监工",
+      "loading": "正在读取任务…"
+    },
+    "who": {
+      "waitsFor": "等“{title}”",
+      "waitsOthers": "等其他任务完成",
+      "waitsSlot": "等 {name} 空出名额",
+      "waitsAnySlot": "等成员空出名额",
+      "noMembers": "这个角色还没有成员",
+      "waitsWorker": "等 {name} 恢复",
+      "waitsWorkerUntil": "等 {name} 恢复，预计 {time}",
+      "waitsHeld": "{name} 已暂停 · 恢复它或加入成员",
+      "paused": "团队暂停派工中",
+      "limit": "{name} · {window}用完",
+      "review": "{name} · 等监工验收",
+      "accepted": "{name} · 验收通过",
+      "step": "{name} · 第 {done}／{total} 步",
+      "waitsHeldAnyone": "成员都已暂停 · 恢复一位或加入成员",
+      "dropped": "等的任务不会完成 · 需要你处理",
+      "rateLimited": "开工太频繁 · 稍后开始",
+      "openFiles": "这台电脑打开的文件太多 · 稍后开始"
+    },
+    "task": {
+      "gone": "找不到这个任务",
+      "goneBody": "它可能已经删除，或属于另一个团队。",
+      "chipStep": "{standing} · 第 {step}／{total} 步",
+      "goal": "目标“{title}”",
+      "dispatched": "监工 {time} 派出",
+      "branch": "分支 {branch}",
+      "watch": "看实时对话",
+      "reassign": "换人",
+      "reassignTo": "交给",
+      "pause": "暂停",
+      "resume": "继续",
+      "cancel": "取消",
+      "cancelTitle": "取消“{title}”？",
+      "cancelBody": "正在做的这一步结束后就停下，工作分支与对话都会保留。",
+      "cancelConfirm": "取消任务",
+      "keep": "继续做",
+      "executors": "执行者",
+      "span": "{from}–{to}",
+      "since": "{from} 起",
+      "steps": "{span} · 第 {steps} 步",
+      "kept": "交接包＋原对话",
+      "keptIn": "交接包＋原对话 · {seconds} 秒接上",
+      "fresh": "带交接包重新开始",
+      "next": "下一位备援：{name}",
+      "handoffFailed": "无法读取执行者与交接包",
+      "reassignFull": "名额已满",
+      "dispatchedBy": "{name} {time} 派出",
+      "sheetLabel": "任务：{title}",
+      "loading": "正在读取任务…"
+    },
+    "pack": {
+      "title": "交接包",
+      "updated": "换谁来都从这里接 · {time} 更新",
+      "note": "换谁来都从这里接",
+      "goal": "目标与验收条件",
+      "empty": "成员第一次汇报进度后，交接包就会有内容。",
+      "progress": "进度",
+      "decisions": "已做的决定",
+      "open": "还没解决",
+      "files": "改过的文件",
+      "lastReport": "最后一次汇报",
+      "added": "新增",
+      "removed": "删除",
+      "doing": "· {name} 做到一半",
+      "state": {
+        "done": "已完成：",
+        "doing": "进行中：",
+        "todo": "未开始："
+      }
+    },
+    "history": {
+      "title": "经过",
+      "dispatched": "监工派给 <b>{role}</b>",
+      "picked": "排程挑中 {name}",
+      "unpicked": "等成员接手",
+      "left": "{name} {cause}",
+      "leftSub": "交给同角色的下一位",
+      "tookKept": "<b>{name}</b> 接手，对话接续",
+      "tookFresh": "<b>{name}</b> 接手，带交接包重新开始",
+      "fromStep": "带交接包，从第 {step} 步开始",
+      "withPack": "带交接包",
+      "checkpointSub": "{name} · 第 {done}／{total} 步",
+      "reported": "交回：{summary}",
+      "askedYou": "问你：{question}",
+      "askedLead": "问监工：{question}",
+      "limitWait": "{window}用完，{time} 恢复后续做",
+      "limitWaitNoTime": "{window}用完，恢复后续做",
+      "accepted": "验收通过",
+      "sentBack": "退回重做",
+      "failed": "没有完成",
+      "cancelled": "已取消",
+      "partial": "更早的记录太多，这里只列出较近的部分",
+      "dispatchedBy": "{name} 派给 <b>{role}</b>"
+    },
+    "members": {
+      "until": "{state} · {time} 恢复",
+      "doing": "{role} · {what}",
+      "free": "{role} · 可接单",
+      "joiner": "；",
+      "leadingOne": "{role} · 主持“{title}”",
+      "leadingMany": "{role} · 主持 {count, plural, other {# 个目标}}"
+    },
+    "retry": "再试一次",
+    "loadFailed": "无法读取团队",
+    "editor": {
+      "dutySecret": "第 {line} 行看起来像密码或密钥。职责会交给每位成员，请删掉这一行"
+    },
+    "wait": {
+      "leadRole": "设置监工角色",
+      "engine": {
+        "title": "服务器暂时停用了对话引擎",
+        "body": "监工不会开始新的回合，消息也先不发出。服务器恢复后，原监工会接着这段对话，不必重新开始。"
+      },
+      "folder": {
+        "title": "没办法把“{folder}”共享给 {name}",
+        "titleUnnamed": "没办法把目标的文件夹共享给 {name}",
+        "body": "监工要能修改目标的文件夹才能接手。到“项目与文件夹”确认这个文件夹还在、仍在共享文件夹里，再点“再试一次”。",
+        "open": "打开项目与文件夹"
+      },
+      "held": {
+        "title": "{name} 已暂停",
+        "body": "恢复 {name}，或在监工角色加入其他账号，这个目标就会接着进行。"
+      },
+      "until": {
+        "title": "等 {name} 的额度恢复",
+        "body": "预计 {time} 恢复，到时监工会接着这段对话。也可以在监工角色加入其他账号。"
+      },
+      "member": {
+        "title": "等 {name} 回来",
+        "body": "{name} 现在不能接手，可能是登录失效或没有在运行。它恢复后，监工会接着这段对话；也可以在监工角色加入其他账号。"
+      },
+      "nobody": {
+        "title": "现在没有监工能接手",
+        "body": "在监工角色加入账号，这个目标就会开始；成员恢复后也会自动开始。"
+      },
+      "notReady": {
+        "title": "{name} 的 Claude Code 没有准备好",
+        "titleUnnamed": "监工的 Claude Code 没有准备好",
+        "body": "Claude Code 没有在时间内准备好，可能卡在文件夹信任的提示。可以再试一次，或在监工角色换一个账号。"
+      }
+    },
+    "held": {
+      "resume": "恢复 {name}",
+      "toRole": "角色设置",
+      "one": "{name} 已暂停，不接新任务。恢复 {name}，或在“{role}”加入其他成员，任务就会自动开始。",
+      "anyone": "能做它的成员都已暂停。恢复其中一位，或在“{role}”加入成员，任务就会自动开始。",
+      "laneOne": "{name} 已暂停，这个角色的任务先等着",
+      "laneAll": "成员都已暂停，这个角色的任务先等着"
+    },
+    "queue": {
+      "label": "等着发给监工的消息",
+      "whenReady": "等 Claude Code 准备好就发出"
+    },
+    "modes": {
+      "label": "协作模式",
+      "chat": "对话",
+      "lineup": "阵容",
+      "tasks": "任务"
+    },
+    "live": {
+      "label": "{name} 的实时对话",
+      "gone": "找不到这位成员",
+      "loading": "正在读取团队成员…",
+      "loadFailed": "无法读取团队成员",
+      "watching": "正在处理的工作",
+      "leading": "主持“{title}”",
+      "tabsLabel": "{name} 的内容",
+      "tabs": {
+        "live": "实时对话",
+        "tasks": "它的任务",
+        "history": "交接记录"
+      },
+      "atOnce": "同时 {running}/{concurrency}",
+      "nothing": "{name} 现在没有在做的任务",
+      "noTasks": "{name} 在这个团队还没有任务",
+      "runningFor": "进行中 · {minutes} 分",
+      "detail": "详情",
+      "noHistory": "{name} 还没有交接记录",
+      "readOnly": "这是 {name} 的实时对话，只能看。想调整做法，请在主对话告诉监工。",
+      "tellLead": "告诉监工",
+      "working": "工作中 · {minutes} 分",
+      "leadingCount": "{count, plural, other {主持 # 个目标}}",
+      "restingUntil": "休息中 · {time}",
+      "resting": "休息中",
+      "held": "已暂停",
+      "problem": "无法工作",
+      "idle": "闲置",
+      "asked": "监工派的任务 · {time}",
+      "history": {
+        "took": "接手 {from} 的“{title}”",
+        "tookKept": "接手 {from} 的“{title}”，对话接续",
+        "left": "“{title}”交给 {to}",
+        "ledGoal": "开始主持“{title}”",
+        "ledGoalFrom": "接手 {from} 主持“{title}”",
+        "leftGoal": "“{title}”改由 {to} 主持"
+      }
+    },
+    "talk": {
+      "lead": "监工",
+      "state": {
+        "running": "进行中",
+        "starting": "启动中",
+        "waiting": "等待中",
+        "idle": "待命",
+        "done": "已完成"
+      },
+      "folder": "文件夹 {name}，在团队档案打开",
+      "more": "这个目标的更多操作",
+      "showGoals": "目标",
+      "showScene": "现场",
+      "queue": {
+        "afterTurn": "排在这一轮之后发出",
+        "withdraw": "撤回",
+        "failed": "没有发出"
+      },
+      "plan": {
+        "tasks": "{count, plural, other {# 个任务}}",
+        "running": "{count} 进行中",
+        "waiting": "{count} 等待",
+        "review": "{count} 待验收",
+        "queued": "{count} 排队",
+        "done": "{count} 完成",
+        "failed": "{count} 没有完成",
+        "minutes": "{count, plural, other {# 分钟}}",
+        "justStarted": "刚开始",
+        "after": "等 {roles} 完成",
+        "afterTasks": "等 {count, plural, other {# 个任务}}完成",
+        "quota": "等额度 · {time}",
+        "quotaNoTime": "等额度",
+        "busy": "等成员有空",
+        "endedAt": "{time} 完成",
+        "reviewWaits": "交回了，等验收",
+        "asksYou": "等你回复",
+        "pausedWords": "暂停中",
+        "failedWords": "没有完成",
+        "planned": "派工中…",
+        "rowLabel": "{title}，{role}，{state}",
+        "watch": "看 {name} 的实时对话"
+      },
+      "chip": {
+        "running": "进行中",
+        "queued": "排队",
+        "waiting": "等待",
+        "needsYou": "等你",
+        "paused": "暂停",
+        "review": "待验收",
+        "done": "完成",
+        "failed": "没有完成",
+        "planned": "派工中"
+      }
+    },
+    "scene": {
+      "title": "现场",
+      "hint": "点成员看实时对话",
+      "leading": "主持 {count, plural, other {# 个目标}}",
+      "running": "{count} 进行中",
+      "queued": "{count} 排队",
+      "noTasks": "没有任务",
+      "noMembers": "还没有成员",
+      "addMember": "加入成员",
+      "addMemberTo": "为 {role} 加入成员",
+      "lineup": "调整阵容",
+      "minutes": "{count, plural, other {# 分}}",
+      "taskLabel": "{title}，{name}，{minutes}",
+      "handover": "{from} 休息中，{to} 接手",
+      "handoverPaused": "{from} 已暂停，{to} 接手",
+      "chip": {
+        "working": "{name}，工作中",
+        "resting": "{name}，休息中，{time} 恢复",
+        "restingNoTime": "{name}，休息中",
+        "paused": "{name}，已暂停",
+        "problem": "{name}，{state}",
+        "idle": "{name}，闲置"
+      },
+      "paused": "已暂停"
+    },
+    "tasksMode": {
+      "label": "任务的视图",
+      "board": "看板",
+      "map": "地图"
+    }
+  }
+}

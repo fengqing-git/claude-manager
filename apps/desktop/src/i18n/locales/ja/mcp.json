@@ -1,0 +1,204 @@
+{
+  "mcp": {
+    "title": "MCP サーバ",
+    "count": "{count, plural, one {# 個のサーバ} other {# 個のサーバ}}",
+    "add": "サーバを追加",
+    "chromeDevtools": {
+      "name": "Chrome DevTools"
+    },
+    "claudeFeedback": {
+      "name": "Claude Manager フィードバック"
+    },
+    "claudePages": {
+      "name": "Claude Manager 共有リンク"
+    },
+    "list": "MCP サーバ",
+    "loadFailed": "MCP サーバを読み込めませんでした",
+    "emptyTitle": "MCP サーバはまだありません",
+    "emptyDescription": "Mac またはアカウントのサンドボックス内の Claude Code で設定したサーバは、ここに自動的に表示されます。",
+    "source": {
+      "claudeUser": "Claude Code、すべてのプロジェクト",
+      "claudeProject": "Claude Code のプロジェクト「{name}」",
+      "manual": "Claude Manager で追加",
+      "builtIn": "Claude Manager に内蔵"
+    },
+    "route": {
+      "accountBrowser": "アカウントの管理対象ブラウザ",
+      "thisComputer": "Mac で実行",
+      "forwarded": "Mac を経由",
+      "direct": "アカウントが直接接続",
+      "windows": {
+        "thisComputer": "この PC で実行",
+        "forwarded": "この PC を経由"
+      },
+      "inVm": "提供元アカウントのサンドボックスで実行",
+      "claudeManager": "Claude Manager チームに直接送信",
+      "claudeManagerPages": "Claude Manager のサーバーに公開"
+    },
+    "details": {
+      "source": "提供元",
+      "stdio": "コマンド",
+      "http": "HTTP URL",
+      "sse": "SSE URL",
+      "env": "環境変数",
+      "headers": "ヘッダ"
+    },
+    "projectHint": "このフォルダで作業しているセッションにのみ提供されます",
+    "directHint": "ヘッダの値は、これをオンにしたアカウントに渡されます",
+    "security": {
+      "chromeDevtools": "オンにしたアカウントは、自身の Claude Manager ブラウザを、ページの内容やサインイン中のセッションも含めて調査、デバッグ、操作できます。ファイルのアップロード、ソースマップ、ホストからのリソースの直接ダウンロードは利用できません。",
+      "thisComputer": "オンにしたアカウントは、現在のユーザの権限で Mac 上でこれを実行できます",
+      "forwarded": "オンにしたアカウントは、これを使って Mac 上のソフトウェアを操作できます",
+      "direct": "設定とキーは、これをオンにしたアカウントに渡されます",
+      "windows": {
+        "thisComputer": "オンにしたアカウントは、現在のユーザの権限でこの PC 上でこれを実行できます",
+        "forwarded": "オンにしたアカウントは、これを使ってこの PC 上のソフトウェアを操作できます"
+      },
+      "claudeFeedback": "既定でオン。Claude Manager 自体の問題に気づいた Claude は、確認なしで問題や提案を、個人情報を取り除いたログとともに開発チームへ送信できます。送信のたびに通知され、「情報と診断」で送信内容をすべて確認できます。",
+      "claudePages": "初期設定でオン。Claude は Web ページを Claude Manager のサーバーに公開して共有リンクを作れます。リンクを知っている人なら誰でも開けます。公開したページは「設定 › 共有リンク」で停止、期限の設定、削除ができます。"
+    },
+    "unavailable": "使用できません",
+    "problem": {
+      "title": "現在、アカウントはこのサーバを使用できません",
+      "builtInHint": "内蔵コンポーネントを復元するには、Claude Manager をアップデートまたは再インストールしてください。",
+      "claudeHint": "Claude Code で設定を修正してください。この一覧は自動的に更新されます。",
+      "manualHint": "いったん削除し、正しい設定で追加し直してください。"
+    },
+    "recheck": "再確認",
+    "access": "使用できるアカウント",
+    "accessToggle": "{name} で使用可能",
+    "accessSummary": "{accounts} で使用可能",
+    "noAccess": "使用できるアカウントはありません",
+    "more": "「{name}」のアクション",
+    "edit": "編集…",
+    "removeMenu": "削除…",
+    "removeTitle": "「{name}」を削除しますか？",
+    "removeBody": "どのアカウントもこのサーバを使用できなくなり、Claude Manager 内の設定（キーを含む）も削除されます。",
+    "removeConfirm": "削除",
+    "removed": "「{name}」を削除しました。",
+    "sheet": {
+      "title": "MCP サーバを追加",
+      "name": "名前",
+      "namePlaceholder": "例：my-tools",
+      "type": "種類",
+      "stdioDescription": "このコマンドは、現在のユーザの権限で Mac 上で実行されます",
+      "urlDescription": "Mac またはローカルネットワーク上のアドレスは Mac を経由し、それ以外にはアカウントが直接接続します",
+      "forwardedDescription": "Mac を経由します。オンにしたアカウントはこのサービスに接続できます",
+      "directDescription": "アカウントが直接接続し、ヘッダの値を受け取ります",
+      "command": "コマンド",
+      "args": "引数",
+      "argsDescription": "スペースで区切ります。スペースを含む引数は引用符で囲んでください",
+      "url": "URL",
+      "env": "環境変数",
+      "envAdd": "変数を追加",
+      "envNameLabel": "変数 {index} の名前",
+      "envValueLabel": "変数 {index} の値",
+      "envRemove": "変数 {index} を削除",
+      "headers": "ヘッダ",
+      "headerAdd": "ヘッダを追加",
+      "headerNameLabel": "ヘッダ {index} の名前",
+      "headerValueLabel": "ヘッダ {index} の値",
+      "headerRemove": "ヘッダ {index} を削除",
+      "keyColumn": "名前",
+      "valueColumn": "値",
+      "secretsNote": "追加後は名前のみ表示され、値は表示されません",
+      "add": "追加",
+      "added": "「{name}」を追加しました。",
+      "errors": {
+        "name": "英数字、ハイフン、アンダースコアを 1〜64 文字で入力してください。",
+        "nameTaken": "「{name}」という名前のサーバはすでにあります。",
+        "command": "実行するコマンドを入力してください。",
+        "args": "閉じられていない引用符があります。",
+        "url": "http:// または https:// で始まる URL を入力してください。",
+        "envName": "英数字とアンダースコアのみ使用でき、数字で始めることはできません。",
+        "headerName": "有効なヘッダ名ではありません。",
+        "duplicate": "この名前は重複しています。",
+        "missingName": "この値に名前を付けてください。",
+        "value": "値に改行を含めることはできません。"
+      },
+      "windows": {
+        "stdioDescription": "このコマンドは、現在のユーザの権限でこの PC 上で実行されます",
+        "urlDescription": "この PC またはローカルネットワーク上のアドレスはこの PC を経由し、それ以外にはアカウントが直接接続します",
+        "forwardedDescription": "この PC を経由します。オンにしたアカウントはこのサービスに接続できます"
+      }
+    },
+    "windows": {
+      "emptyDescription": "この PC またはアカウントのサンドボックス内の Claude Code で設定したサーバは、ここに自動的に表示されます。"
+    },
+    "vm": {
+      "source": {
+        "user": "アカウント「{name}」の Claude Code、すべてのプロジェクト",
+        "local": "アカウント「{name}」のプロジェクトのローカル設定",
+        "project": "アカウント「{name}」のプロジェクトの共有設定"
+      },
+      "access": "提供元アカウント",
+      "offline": "提供元アカウントは停止しています。変更するには起動してください",
+      "settingsHint": "引数、接続設定、キーは提供元アカウントのサンドボックスに保存されたままです",
+      "applyHint": "Claude Code が次に設定を読み込んだときに適用されます",
+      "problemHint": "提供元アカウントのサンドボックスで Claude Code の設定を修正してください。この一覧は自動的に更新されます。",
+      "stale": {
+        "label": "前回の情報",
+        "short": "スキャンがタイムアウトしました。まもなく再試行します",
+        "title": "前回取得した設定を表示しています",
+        "hint": "アカウント「{name}」のサンドボックスの直近のスキャンが、このサーバに到達する前にタイムアウトしました。まもなく再スキャンし、完了するとここが更新されます。"
+      },
+      "removeBody": "提供元アカウントのサンドボックスから、この MCP エントリと保存されたキーのみを削除します。ほかのアカウントやインストール済みのパッケージには影響しません。Claude Code が次に設定を読み込んだときに適用されます。",
+      "removeProjectBody": "この MCP エントリを提供元アカウントの管理リストから非表示にし、そのアカウントで無効にします。プロジェクトの共有設定は保持されるため、ほかのアカウントは引き続き使用できます。Claude Code が次に設定を読み込んだときに適用されます。",
+      "groupList": "{name} のサーバ",
+      "groupOffline": "{state} · 起動後に変更できます",
+      "scope": {
+        "user": "グローバル設定",
+        "local": "プロジェクト（ローカル）",
+        "project": "プロジェクト（共有）"
+      },
+      "plugin": "プラグイン · {marketplace}",
+      "rowToggle": "{account} が {server} を使用"
+    },
+    "host": {
+      "title": "このコンピュータを操作",
+      "separator": "、",
+      "permission": {
+        "screenRecording": "画面収録",
+        "accessibility": "アクセシビリティ"
+      },
+      "allowed": "許可済み",
+      "notAllowed": "未許可",
+      "checking": "確認中",
+      "cannotCheck": "確認できません",
+      "checkProblem": {
+        "timedOut": {
+          "title": "macOS が権限の確認に時間内に応答しませんでした",
+          "hint": "Mac がビジー状態の可能性があります。Claude Manager は再試行を続けます。この状態が続く場合は、Mac を再起動してください。"
+        },
+        "notStarted": {
+          "title": "権限の確認を開始できませんでした",
+          "hint": "権限を確認するコンポーネントを復元するには、Claude Manager を再インストールしてください。"
+        },
+        "unreadable": {
+          "title": "権限の確認で予期しない応答がありました",
+          "hint": "Claude Manager は再試行を続けます。この状態が続く場合は、Claude Manager をアップデートまたは再インストールしてください。"
+        },
+        "unanswered": {
+          "title": "バックグラウンドサービスから権限の状態が報告されませんでした",
+          "hint": "Claude Manager は再試行を続けます。"
+        },
+        "sessionLost": {
+          "title": "このコンピュータの画面セッションが再起動されました",
+          "hint": "このコンピュータを確認・操作するには、バックグラウンドサービスの再起動が必要です。"
+        }
+      },
+      "openSettings": "設定を開く",
+      "restartService": "バックグラウンドサービスを再起動",
+      "restartServiceAsk": "バックグラウンドサービスを再起動…",
+      "active": "{accounts} が操作中",
+      "shortcut": "またはショートカット",
+      "stopAll": "すべて停止"
+    },
+    "sections": {
+      "computer": "このコンピュータのサーバ",
+      "computerDescription": "このコンピュータの Claude Code または Claude Manager で設定したサーバです。アカウントごとに個別に提供できます",
+      "accounts": "アカウントのサンドボックス内のサーバ",
+      "accountsDescription": "各アカウントのサンドボックスで設定したサーバです。そのアカウントのみ使用できます"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::ZhTw, path)"
+---
+建立帳號
+
+用法：cm create [OPTIONS] --proxy <PROXY> <NAME>
+
+引數：
+  <NAME>
+          帳號名稱，例如 Work
+
+選項：
+      --proxy <PROXY>
+          帳號所有流量使用的代理伺服器（名稱或 id）
+
+      --cpus <CPUS>
+          虛擬 CPU 數量
+
+      --memory <MEMORY>
+          記憶體上限，例如 4G 或 4096M
+
+      --disk <DISK>
+          磁碟大小，例如 64G。磁碟只能加大
+
+      --timezone <TIMEZONE>
+          時區，例如 Asia/Taipei
+
+      --locale <LOCALE>
+          語系，例如 en_US.UTF-8
+
+      --color <COLOR>
+          blue、purple、pink、orange、yellow、green、teal 或 graphite
+
+      --conversation-sync <SYNC_HOST_SESSIONS>
+          對話同步：這個帳號在共用資料夾裡的對話，和其他帳號及這台電腦互通；預設開啟
+          
+          [alias: --sync-host-sessions]
+          [possible values: on, off]
+
+      --claude-version <VERSION|latest>
+          帳號固定使用的 Claude Code 版本，例如 2.1.325（2.1.325 或更新）：安裝這個版本，不會自動更新。latest 跟著最新版，由 Claude Code 自動更新（預設）。修改後下次啟動帳號時套用
+
+  -h, --help
+          顯示說明

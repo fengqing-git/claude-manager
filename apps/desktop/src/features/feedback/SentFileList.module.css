@@ -1,0 +1,68 @@
+.groups {
+  display: grid;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+  overflow: hidden;
+}
+
+.group + .group {
+  border-top: 1px solid var(--color-separator);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 14px 2px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.items {
+  display: grid;
+  margin: 0;
+  padding: 2px 0 8px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 4px 14px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+/* The name, then when and what was kept, on one line while it fits. */
+.text {
+  display: inline-flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+}
+
+.size {
+  flex: none;
+  min-width: 64px;
+  padding-top: 1px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--color-text-tertiary);
+}

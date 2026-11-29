@@ -1,0 +1,227 @@
+use std::collections::HashMap;
+
+use cm_chat_proto::{ChatEventBatch, ChatOpened, ChatRef};
+
+use super::accounts::AccountsEvent;
+use super::codec::{self, EncodeError};
+use super::conversation::ChatWatch;
+use super::error::{ApiError, BusyReason};
+use super::event::{ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
+use super::limits::{MAX_BATCH_BYTES, MAX_LAG_BYTES, MAX_OPEN_CHATS};
+use crate::channel::{Body, Event, Message, SubscriptionId};
+
+const FIRST_SEQUENCE: u64 = 1;
+
+/// The computer's side of one session's streams: which it sends, under which subscription, and
+/// the sequence number each event gets.
+#[derive(Debug)]
+pub struct Streams {
+    next_id: u64,
+    session: u64,
+    computer: Option<Stream>,
+    chats: HashMap<ChatRef, Stream>,
+    accounts: Option<Stream>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Stream {
+    id: SubscriptionId,
+    next: u64,
+}
+
+impl Default for Streams {
+    fn default() -> Self {
+        Self {
+            next_id: SESSION_STREAM.0 + 1,
+            session: FIRST_SEQUENCE,
+            computer: None,
+            chats: HashMap::new(),
+            accounts: None,
+        }
+    }
+}
+
+impl Streams {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Asking again, as after a gap, keeps the subscription and its numbering.
+    pub fn watch_computer(&mut self) -> Watching {
+        let stream = match self.computer {
+            Some(stream) => stream,
+            None => {
+                let stream = self.allocate();
+                self.computer = Some(stream);
+                stream
+            }
+        };
+        Watching {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        }
+    }
+
+    pub fn is_watching_computer(&self) -> bool {
+        self.computer.is_some()
+    }
+
+    /// Asking again, as after a gap, keeps the subscription and its numbering.
+    pub fn watch_accounts(&mut self) -> Watching {
+        let stream = match self.accounts {
+            Some(stream) => stream,
+            None => {
+                let stream = self.allocate();
+                self.accounts = Some(stream);
+                stream
+            }
+        };
+        Watching {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        }
+    }
+
+    pub fn unwatch_accounts(&mut self) -> Option<SubscriptionId> {
+        self.accounts.take().map(|stream| stream.id)
+    }
+
+    pub fn is_watching_accounts(&self) -> bool {
+        self.accounts.is_some()
+    }
+
+    /// The message to send, unless the phone does not follow the accounts.
+    pub fn accounts_event(
+        &mut self,
+        event: &AccountsEvent,
+    ) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.accounts.as_mut() else {
+            return Ok(None);
+        };
+        let body = codec::encode(event)?;
+        Ok(Some(next_event(stream, body)))
+    }
+
+    /// Whether `chat` may be opened: it is open already, or there is room for one more.
+    pub fn check_open(&self, chat: &ChatRef) -> Result<(), ApiError> {
+        if self.chats.contains_key(chat) || self.chats.len() < MAX_OPEN_CHATS {
+            Ok(())
+        } else {
+            Err(ApiError::Busy {
+                reason: BusyReason::Subscriptions,
+            })
+        }
+    }
+
+    /// Follows `chat` from what the chat contract answered. Opening it again, as after a gap,
+    /// keeps the subscription and its numbering.
+    pub fn open_chat(&mut self, chat: ChatRef, opened: ChatOpened) -> Result<ChatWatch, ApiError> {
+        self.check_open(&chat)?;
+        let stream = match self.chats.get(&chat) {
+            Some(stream) => *stream,
+            None => {
+                let stream = self.allocate();
+                self.chats.insert(chat, stream);
+                stream
+            }
+        };
+        Ok(ChatWatch {
+            subscription: stream.id.0,
+            sequence: stream.next,
+            opened,
+        })
+    }
+
+    pub fn close_chat(&mut self, chat: &ChatRef) -> Option<SubscriptionId> {
+        self.chats.remove(chat).map(|stream| stream.id)
+    }
+
+    pub fn open_chats(&self) -> impl Iterator<Item = &ChatRef> {
+        self.chats.keys()
+    }
+
+    /// Stops every stream but the session's; returns the conversations that were open.
+    pub fn close_all(&mut self) -> Vec<ChatRef> {
+        self.computer = None;
+        self.accounts = None;
+        self.chats.drain().map(|(chat, _)| chat).collect()
+    }
+
+    pub fn session_event(&mut self, event: &SessionEvent) -> Result<Message, EncodeError> {
+        let body = codec::encode(event)?;
+        let sequence = self.session;
+        self.session = sequence.saturating_add(1);
+        Ok(event_message(SESSION_STREAM, sequence, body))
+    }
+
+    /// The message to send, unless the phone does not follow the computer.
+    pub fn computer_event(
+        &mut self,
+        event: &ComputerEvent,
+    ) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.computer.as_mut() else {
+            return Ok(None);
+        };
+        let body = codec::encode(event)?;
+        Ok(Some(next_event(stream, body)))
+    }
+
+    /// The message to send, unless the phone does not follow the conversation. A batch over
+    /// [`MAX_BATCH_BYTES`], or one while `queued_bytes` already wait in the channel beyond
+    /// [`MAX_LAG_BYTES`], goes out empty with its `next`: the phone fetches it with `chat.open`.
+    pub fn chat_events(
+        &mut self,
+        batch: &ChatEventBatch,
+        queued_bytes: usize,
+    ) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.chats.get_mut(&batch.chat) else {
+            return Ok(None);
+        };
+        let whole = if queued_bytes > MAX_LAG_BYTES {
+            None
+        } else {
+            match codec::encode(batch) {
+                Ok(body) if body.len() <= MAX_BATCH_BYTES => Some(body),
+                Ok(_) | Err(EncodeError::TooLarge { .. }) => None,
+                Err(error) => return Err(error),
+            }
+        };
+        let body = match whole {
+            Some(body) => body,
+            None => codec::encode(&ChatEventBatch {
+                chat: batch.chat.clone(),
+                epoch: batch.epoch.clone(),
+                events: Vec::new(),
+                next: batch.next,
+            })?,
+        };
+        Ok(Some(next_event(stream, body)))
+    }
+
+    fn allocate(&mut self) -> Stream {
+        let id = SubscriptionId(self.next_id);
+        self.next_id = self.next_id.saturating_add(1);
+        Stream {
+            id,
+            next: FIRST_SEQUENCE,
+        }
+    }
+}
+
+fn next_event(stream: &mut Stream, body: Body) -> Message {
+    let sequence = stream.next;
+    stream.next = sequence.saturating_add(1);
+    event_message(stream.id, sequence, body)
+}
+
+fn event_message(subscription: SubscriptionId, sequence: u64, body: Body) -> Message {
+    Message::Event(Event {
+        subscription,
+        sequence,
+        body,
+    })
+}
+
+#[cfg(test)]
+#[path = "streams_tests.rs"]
+mod tests;

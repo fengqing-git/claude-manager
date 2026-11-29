@@ -1,0 +1,267 @@
+/* Tall enough for the code in every state, so the sheet never jumps as the pairing moves on. */
+.stage {
+  display: grid;
+  min-height: 322px;
+  place-items: center;
+  animation: var(--motion-fade-in);
+}
+
+/* A phone that signed in to the member, above whatever the pairing shows. */
+.notices {
+  margin-bottom: 12px;
+}
+
+/* ── The code ── */
+
+.qrPanel {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  padding-top: 4px;
+}
+
+/*
+ * Under the plate: how long the code works and how to scan it, or the system's verification
+ * before there is one. Room for either, so the plate stays put as one gives way to the other.
+ */
+.qrFoot {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  min-height: 70px;
+  margin-top: 10px;
+}
+
+/* The lines come in with the code, as the note does. */
+.qrFoot > p {
+  animation: var(--motion-fade-in);
+}
+
+.plateText {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.expiry,
+.scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.expiry {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  transition:
+    opacity var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+/* The last seconds: scan now, or make another once it runs out. */
+.expiry[data-urgent] {
+  color: var(--color-warn);
+}
+
+/* Keeps its line so nothing moves when the code runs out. */
+.expiry[data-hidden] {
+  opacity: 0;
+}
+
+.scan {
+  color: var(--color-text-tertiary);
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.scan[data-hidden] {
+  opacity: 0;
+}
+
+.expiry svg:global(.lucide),
+.scan svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+/* ── A phone asking ── */
+
+.request {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  text-align: center;
+}
+
+.requestGlyph {
+  --glyph-ring: var(--color-sheet);
+  margin-bottom: 8px;
+}
+
+.requestTitle {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+.requestDetail {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.check {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 14px 16px 16px;
+  border-radius: var(--radius-tile);
+  background: var(--color-sheet-group);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+}
+
+.checkLabel {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* The six digits read at a glance and compare digit for digit with the phone's. */
+.checkDigits {
+  font: var(--weight-semibold) 42px / 48px var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+/* When to allow and when to refuse, one line each. */
+.checkRules {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 0 4px;
+  list-style: none;
+  text-align: start;
+}
+
+.checkRules li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.checkRules svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+}
+
+.checkRules [data-rule="allow"] svg {
+  color: var(--color-ok);
+}
+
+.checkRules [data-rule="decline"] svg {
+  color: var(--color-danger);
+}
+
+/* The system's verification, where the two rules were; or under a phone added without it. */
+.presence {
+  margin-top: 10px;
+}
+
+/* What the phone still waits for, read as a note rather than as the centered outcome. */
+.engine {
+  width: 100%;
+  margin-top: 10px;
+  text-align: start;
+}
+
+/* Room for the note to read as a paragraph beside the centered outcome. */
+.outcome:has(.engine) {
+  max-width: 380px;
+}
+
+/* ── How it ended ── */
+
+.outcome {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 320px;
+  text-align: center;
+}
+
+.outcomeIcon {
+  display: flex;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-tile);
+  color: var(--color-text-secondary);
+  background: var(--color-fill);
+  animation: var(--motion-pop-in);
+}
+
+.outcomeIcon[data-tone="ok"] {
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.outcomeIcon[data-tone="warn"] {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+.outcomeIcon svg:global(.lucide) {
+  width: 24px;
+  height: 24px;
+}
+
+.outcomeTitle {
+  overflow-wrap: anywhere;
+  font:
+    var(--weight-semibold) var(--text-subheading) / var(--leading-subheading) var(--font-display);
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+.outcomeBody {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.failure {
+  width: 100%;
+  align-self: start;
+}
+
+/* ── Footer ── */
+
+.footerNote {
+  margin-inline-end: auto;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}

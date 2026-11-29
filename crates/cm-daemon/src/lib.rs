@@ -1,0 +1,532 @@
+//! Background service that owns configuration, accounts, VMs, and networking.
+//!
+//! [`serve`] runs the daemon inside an existing tokio runtime (tests use it with a temporary
+//! data folder); [`run`] is the `cm-daemon run` entry point with logging and signals.
+
+mod account_archive;
+pub mod auth;
+mod avatar;
+mod backup;
+mod browser;
+mod chat;
+mod chat_host;
+mod children;
+mod claude_launch;
+mod company_proxy;
+mod components;
+mod connection;
+mod conversations;
+mod daemon;
+mod delivery;
+mod dispatch;
+mod doctor;
+mod errors;
+mod events;
+#[cfg(all(feature = "fake", unix))]
+mod fake_chats;
+mod feedback;
+mod folder_health;
+mod free_name;
+mod guard;
+mod handlers;
+mod hardware_network;
+mod hidden_proxy;
+mod image_decode;
+mod instance;
+mod lead;
+mod logging;
+mod login;
+mod mcp;
+mod meters;
+mod monitoring;
+mod open_files;
+mod options;
+mod port_forward;
+mod program;
+mod proxy_check;
+mod proxy_core;
+mod proxy_upstream;
+mod releases;
+mod remote;
+mod resolve;
+mod runtime;
+mod seat_copies;
+mod server;
+mod share_pages;
+mod sharing;
+mod shortcuts;
+#[cfg_attr(windows, path = "signals_windows.rs")]
+mod signals;
+mod ssh_access;
+mod ssh_servers;
+mod startup;
+mod state_file;
+mod store_handle;
+mod streams;
+mod team;
+mod teams;
+#[cfg(all(feature = "fake", unix))]
+pub mod testing;
+mod traffic;
+mod update;
+mod views;
+mod wallpaper;
+
+use std::io;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cm_model::Preferences;
+use cm_platform::{FolderRules, Paths, PathsError, SingleInstanceLock, inspect_folder};
+use cm_proto::{Event, RuntimeKind};
+use cm_store::{Store, StoreError};
+use thiserror::Error;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+pub use auth::{Intervals, Membership, MonitoringIntervals, ServerConfig, SigningKeys};
+pub use logging::{LogFeed, LoggingError, LoggingGuard};
+pub use options::{AppOpener, Endpoints, Options, RuntimeChoice, ShortcutOptions, Timing};
+pub use releases::{ReleaseConfig, ReleaseConfigError};
+#[cfg(all(feature = "fake", unix))]
+pub use runtime::SCRIPTED_CLAUDE;
+
+use crate::auth::{Auth, AuthSetup};
+use crate::children::ChildRegistry;
+use crate::components::{ComponentPaths, Components};
+use crate::daemon::{Daemon, DaemonParts};
+use crate::errors::Chain;
+use crate::events::EventBus;
+use crate::instance::{ActorContext, InstanceRegistry};
+use crate::login::Logins;
+use crate::runtime::{Runtime, Services};
+use crate::shortcuts::Shortcuts;
+use crate::store_handle::StoreHandle;
+
+/// How long connections get to finish once accounts have stopped.
+const CLOSE_GRACE: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Error)]
+pub enum DaemonError {
+    #[error(transparent)]
+    Paths(#[from] PathsError),
+    #[error("could not take the daemon lock")]
+    Lock(#[source] io::Error),
+    #[error("could not prepare the data folder")]
+    Prepare(#[source] io::Error),
+    #[error("could not open the configuration database")]
+    Store(#[from] StoreError),
+    #[error("could not listen on {path}")]
+    Listen {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("could not record a clean shutdown")]
+    StateFile(#[source] io::Error),
+    #[error("could not start the async runtime")]
+    Runtime(#[source] io::Error),
+    #[error("could not install signal handlers")]
+    Signals(#[source] io::Error),
+    #[error("a startup task failed")]
+    Task(#[from] tokio::task::JoinError),
+    #[error("could not open the component cache")]
+    Components(#[from] cm_vm::image::ImageError),
+}
+
+/// Creates the data folders and takes the lock that keeps a single daemon per profile.
+/// `None` means another daemon holds it.
+pub fn acquire_lock(paths: &Paths) -> Result<Option<SingleInstanceLock>, DaemonError> {
+    paths.create_all()?;
+    paths.check_socket_path()?;
+    SingleInstanceLock::try_acquire(&paths.lock_file()).map_err(DaemonError::Lock)
+}
+
+/// Runs the daemon until `shutdown` is cancelled or a client asks it to stop, then stops every
+/// account (forcibly after the stop timeout) and records a clean shutdown.
+pub async fn serve(
+    options: Options,
+    lock: SingleInstanceLock,
+    logs: LogFeed,
+    shutdown: CancellationToken,
+) -> Result<(), DaemonError> {
+    let Options {
+        paths,
+        runtime,
+        secrets,
+        home,
+        timing,
+        shortcuts: shortcut_options,
+        endpoints,
+        open_app,
+    } = options;
+    tracing::info!(
+        profile = %paths.profile(),
+        version = cm_proto::VERSION,
+        login = ?cm_platform::login_session(),
+        "starting"
+    );
+
+    let prepared_paths = paths.clone();
+    let previous_run = tokio::task::spawn_blocking(move || startup::prepare(&prepared_paths))
+        .await?
+        .map_err(DaemonError::Prepare)?;
+    let trash = paths.trash_dir();
+    tokio::task::spawn_blocking(move || startup::purge_trash(&trash));
+
+    let state_db = paths.state_db();
+    let account_directories = paths.instances_dir();
+    let archive_data = paths.data_dir().to_owned();
+    let archive_secrets = Arc::clone(&secrets);
+    let opened = tokio::task::spawn_blocking(move || {
+        let mut store = Store::open(&state_db)?;
+        account_archive::recover(&store, archive_secrets.as_ref(), &archive_data)
+            .map_err(DaemonError::Prepare)?;
+        hardware_network::reconcile(&mut store, &account_directories)?;
+        conversations::upgrade(&mut store)?;
+        Ok::<_, DaemonError>(store)
+    })
+    .await?;
+    let store = match opened {
+        Ok(store) => store,
+        Err(error) => {
+            // Nothing ran: how the previous daemon ended still holds, so a refused start
+            // (such as a database from a newer version) is not reported as a crash later.
+            if let Err(write) = state_file::write(&paths.daemon_state(), previous_run) {
+                tracing::warn!(error = %Chain(&write), "could not restore the previous run's state");
+            }
+            return Err(error);
+        }
+    };
+    let initial_preferences = store.load_preferences()?;
+    let instances = store.list_instances()?;
+    let copy_checks = store.copy_checks()?;
+    let copy_restrictions = store.copy_restrictions().unwrap_or_else(|error| {
+        tracing::warn!(error = %Chain(&error), "the kept list of seats that may not be copied is damaged; nothing is restricted until the next list");
+        None
+    });
+    let store = StoreHandle::new(store);
+
+    let events = EventBus::new();
+    let (preferences, preferences_receiver) =
+        watch::channel::<Preferences>(initial_preferences.clone());
+    let auth = Auth::open(
+        endpoints.membership.clone(),
+        AuthSetup {
+            paths: &paths,
+            secrets: Arc::clone(&secrets),
+            store: store.clone(),
+            events: events.clone(),
+            preferences: preferences_receiver.clone(),
+        },
+    )
+    .await;
+    auth.copies().load(copy_checks, copy_restrictions);
+    let updates = update::Updates::new(
+        Arc::clone(&auth),
+        endpoints.releases.clone(),
+        preferences_receiver.clone(),
+        paths.data_dir(),
+        events.clone(),
+    );
+    let component_paths = ComponentPaths {
+        linux: paths.components_dir().join("linux"),
+        downloads: paths.downloads_dir(),
+        trash: paths.trash_dir(),
+    };
+    let component_releases = endpoints.releases.clone();
+    let component_events = events.clone();
+    let components = tokio::task::spawn_blocking(move || {
+        Components::open(component_paths, component_releases, component_events)
+    })
+    .await??;
+    let components = Arc::new(components);
+    let logins = Logins::new(events.clone(), paths.profile(), open_app);
+    let children = ChildRegistry::new(paths.pids_dir());
+    let protected_paths = protected_paths(&paths, &shortcut_options, &initial_preferences);
+    let mcp = mcp::McpHost::new(
+        home.clone(),
+        store.clone(),
+        Arc::clone(&secrets),
+        children.clone(),
+        paths.instances_dir(),
+    );
+    let proxy_cores = Arc::new(proxy_core::ProxyCores::new(
+        children.clone(),
+        paths.run_dir(),
+    ));
+    let services = Services {
+        paths: paths.clone(),
+        home: home.clone(),
+        children,
+        proxy_cores: Arc::clone(&proxy_cores),
+        store: store.clone(),
+        secrets: Arc::clone(&secrets),
+        components: Arc::clone(&components),
+        logins: Arc::clone(&logins),
+        idle_unit: timing.idle_unit,
+        protected_paths: protected_paths.clone(),
+        mcp: Arc::clone(&mcp),
+    };
+    let runtime = Runtime::new(runtime, timing, services).map(Arc::new);
+    let runtime_kind = runtime
+        .as_ref()
+        .map_or(RuntimeKind::None, |runtime| runtime.kind());
+    if runtime_kind == RuntimeKind::Real {
+        mcp.warm_up();
+    }
+    let (stopped_on_its_own, linux_stops) = tokio::sync::mpsc::unbounded_channel();
+    let registry = InstanceRegistry::new(ActorContext {
+        events: events.clone(),
+        auth: Arc::clone(&auth),
+        runtime,
+        preferences: preferences_receiver,
+        idle_unit: timing.idle_unit,
+        stop_timeout: timing.stop_timeout,
+        lifecycle: tokio::sync::RwLock::default(),
+        stopped_on_its_own,
+    });
+    for instance in instances {
+        registry.spawn(instance);
+    }
+    let guard = guard::start(&paths, &home, events.clone()).await;
+    let rules = folder_rules(home, &protected_paths);
+    let socket = paths.socket();
+    let paths_profile = paths.profile();
+    let daemon = Daemon::new(DaemonParts {
+        paths,
+        store,
+        events,
+        instances: registry,
+        secrets,
+        rules,
+        runtime: runtime_kind,
+        preferences,
+        logs,
+        shortcuts: Shortcuts::new(shortcut_options, paths_profile),
+        components,
+        logins,
+        endpoints,
+        auth,
+        updates,
+        recovered_from_crash: !previous_run.clean_shutdown,
+        stopped_for_update: previous_run.clean_shutdown && previous_run.stopped_for_update,
+        backup_work_factor: timing.backup_work_factor,
+        guard,
+        mcp,
+        proxy_cores,
+        shutdown,
+    });
+    {
+        let daemon = Arc::clone(&daemon);
+        let _ = tokio::task::spawn_blocking(move || daemon.feedback.clear_leftovers()).await;
+    }
+    #[cfg(target_os = "macos")]
+    daemon.browsers.retry_encryption_cleanup();
+    daemon.team.set_rest_unit(timing.team_rest_unit);
+    daemon.teams.load().await;
+    daemon.team.load_quota().await;
+    remote::accounts::follow(&daemon);
+    lead::prepare(&daemon).await;
+    daemon.team.recover().await;
+    daemon.team.start_scheduler();
+    daemon.team.follow_sign_ins();
+    daemon.team.start_quota_probes();
+    lead::follow(&daemon).await;
+    team::review_in_background(&daemon);
+    shortcuts::repair_at_startup(&daemon).await;
+    ssh_access::repair_at_startup(&daemon).await;
+    ssh_access::follow(&daemon);
+    browser::follow(&daemon);
+    browser::close_after_linux_stops(&daemon, linux_stops);
+    sharing::sync(&daemon).await;
+    sharing::follow(&daemon, timing.folder_recheck);
+    port_forward::follow(&daemon);
+    guard::follow(&daemon);
+    auth::follow(&daemon);
+    monitoring::follow(&daemon);
+    update::follow(&daemon);
+    delivery::follow(&daemon);
+    traffic::follow(&daemon);
+    conversations::follow(&daemon);
+    open_files::follow(&daemon);
+    #[cfg(all(feature = "fake", unix))]
+    fake_chats::start(&daemon);
+
+    let listener = server::bind(&socket).map_err(|source| DaemonError::Listen {
+        path: socket.clone(),
+        source,
+    })?;
+    let connections = TaskTracker::new();
+    let accepting = tokio::spawn(server::accept(
+        Arc::clone(&daemon),
+        listener,
+        connections.clone(),
+    ));
+    tracing::info!(socket = %socket.display(), runtime = ?runtime_kind, "ready");
+
+    daemon.shutdown.cancelled().await;
+    stop(&daemon, accepting, connections, timing).await;
+    drop(lock);
+    tracing::info!("stopped");
+    Ok(())
+}
+
+async fn stop(
+    daemon: &Arc<Daemon>,
+    accepting: tokio::task::JoinHandle<()>,
+    connections: TaskTracker,
+    timing: Timing,
+) {
+    tracing::info!("stopping");
+    let _ = accepting.await;
+    remove_quietly(&daemon.paths.socket());
+    daemon.auth.before_stop().await;
+    // Stopping accounts because the app was updated is worth telling the next daemon's user.
+    let stopped_for_update = daemon.is_outdated() && daemon.is_busy();
+    daemon.events.publish(Event::DaemonStopping);
+    // Before the accounts stop: their programs ending with them must not move a goal.
+    daemon.leads.stop_all().await;
+    if let Err(error) = daemon.browsers.shutdown().await {
+        tracing::error!(code = %error.code, "could not close account browsers");
+    }
+    daemon.ports.shutdown().await;
+    // Running tasks pause while their Linux still runs, so they can be resumed later.
+    daemon.team.shutdown().await;
+    daemon.ssh_servers.shutdown();
+    daemon.instances.shutdown_all(timing.stop_timeout).await;
+    daemon.monitoring.settle().await;
+    guard::stop(daemon).await;
+    daemon.closing.cancel();
+    connections.close();
+    if tokio::time::timeout(CLOSE_GRACE, connections.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("some connections did not close in time");
+    }
+    let store = daemon.store.clone();
+    if let Err(error) = store.call(|store| store.checkpoint()).await {
+        tracing::warn!(code = %error.code, "could not checkpoint the database");
+    }
+    remove_quietly(&daemon.paths.pid_file());
+    let state = state_file::DaemonState {
+        clean_shutdown: true,
+        stopped_for_update,
+    };
+    if let Err(error) = state_file::write(&daemon.paths.daemon_state(), state) {
+        tracing::error!(error = %Chain(&error), "could not record a clean shutdown");
+    }
+}
+
+fn remove_quietly(path: &std::path::Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(path = %path.display(), error = %Chain(&error), "could not remove a file")
+        }
+    }
+}
+
+/// Claude Manager's own folders, which Linux must never see, not even inside a shared folder:
+/// the app's data and logs, and the folders holding the terminal commands (the installed one
+/// and this profile's default), whose programs run on this computer.
+fn protected_paths(
+    paths: &Paths,
+    shortcuts: &ShortcutOptions,
+    preferences: &Preferences,
+) -> Vec<PathBuf> {
+    let default_commands = match paths.profile() {
+        cm_model::Profile::Prod => shortcuts.home.join(".local/bin"),
+        cm_model::Profile::Dev => shortcuts
+            .home
+            .join(".local/share")
+            .join(paths.profile().app_id())
+            .join("bin"),
+    };
+    let installed = preferences
+        .shortcuts
+        .as_ref()
+        .map(|shortcuts| PathBuf::from(&shortcuts.dir));
+    [
+        paths.data_dir().to_owned(),
+        paths.log_dir().to_owned(),
+        default_commands,
+    ]
+    .into_iter()
+    .chain(installed)
+    .collect()
+}
+
+/// The `protected` folders are never shared. They are compared both as given and in their
+/// canonical spelling, when it can be read.
+fn folder_rules(home: PathBuf, protected: &[PathBuf]) -> FolderRules {
+    let home = inspect_folder(&home).map_or(home, |info| PathBuf::from(info.path));
+    let canonical = protected
+        .iter()
+        .filter_map(|path| std::fs::canonicalize(path).ok());
+    FolderRules::new(home, protected.iter().cloned().chain(canonical))
+}
+
+/// `cm-daemon run [--foreground]`.
+/// `cm-daemon presence-check`: the system's verification dialog once, changing nothing.
+pub fn presence_check(args: &[String]) -> ExitCode {
+    remote::presence::check::run(args)
+}
+
+pub fn run(foreground: bool) -> ExitCode {
+    // Started elevated, the daemon's folders would belong to the Administrators group.
+    #[cfg(windows)]
+    if let Err(error) = cm_platform::own_new_files() {
+        eprintln!("cm-daemon: could not own new files: {error}");
+    }
+    let paths = match Paths::from_env() {
+        Ok(paths) => paths,
+        Err(error) => return fail(&error),
+    };
+    let lock = match acquire_lock(&paths) {
+        Ok(Some(lock)) => lock,
+        // Another daemon is already running; nothing to do.
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(error) => return fail(&error),
+    };
+    let feed = LogFeed::new();
+    let _logging = match logging::init(paths.log_dir(), foreground, &feed) {
+        Ok(guard) => Some(guard),
+        Err(error) => {
+            eprintln!("cm-daemon: {}", Chain(&error));
+            None
+        }
+    };
+    let options = match Options::from_env() {
+        Ok(options) => options,
+        Err(error) => return fail(&error),
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => return fail(&DaemonError::Runtime(error)),
+    };
+    let result = runtime.block_on(async {
+        let shutdown = CancellationToken::new();
+        let children = ChildRegistry::new(options.paths.pids_dir());
+        signals::install(shutdown.clone(), children).map_err(DaemonError::Signals)?;
+        serve(options, lock, feed, shutdown).await
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => fail(&error),
+    }
+}
+
+fn fail(error: &(dyn std::error::Error + 'static)) -> ExitCode {
+    tracing::error!(error = %Chain(error), "the daemon failed");
+    eprintln!("cm-daemon: {}", Chain(error));
+    ExitCode::FAILURE
+}

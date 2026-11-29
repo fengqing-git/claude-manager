@@ -1,0 +1,13 @@
+{
+  "qemu": {
+    "version": "11.1.0",
+    "git": "https://github.com/qemu/qemu.git",
+    "commit": "84f07211cc5b4fc6a371559bf8a5de4fb068e648"
+  },
+  "glib": {
+    "version": "2.86.3",
+    "git": "https://github.com/GNOME/glib.git",
+    "commit": "7a54787e16ceb20cecda8ad6caab05b24a61e414"
+  },
+  "tools": ["meson==1.11.2", "ninja==1.13.2", "pkgconf==2.4.3.post2", "tomli==2.5.0", "packaging==25.0"]
+}

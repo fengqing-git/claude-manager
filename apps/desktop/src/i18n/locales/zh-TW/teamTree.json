@@ -1,0 +1,32 @@
+{
+  "teamTree": {
+    "row": {
+      "helper": "交給 {helper}",
+      "notices": "{count, plural, other {# 則通知等待送達}}"
+    },
+    "board": {
+      "waiting": "{count, plural, other {# 則通知等待送達主帳號的對話}}",
+      "waitingHint": "開啟那段對話，通知會在它空閒時送進去。",
+      "waitingDesktop": "對話在桌面版，Claude 下次使用協作工具時會收到。",
+      "open": "開啟對話",
+      "dismiss": "略過",
+      "dismissHint": "略過的通知不會再送到對話。",
+      "noParent": "這個任務沒有對應的對話（例如在協作頁新增，或從終端機、claudeN 派出），它的進度只會留在協作頁。",
+      "kind": {
+        "finished": "完成",
+        "failed": "失敗",
+        "paused": "已暫停",
+        "cancelled": "已取消",
+        "message": "訊息",
+        "user_message": "你的訊息"
+      }
+    },
+    "message": {
+      "toLeader": "{helper} → 主帳號",
+      "toLeaderSpoken": "{helper} 寫給主帳號"
+    },
+    "announce": {
+      "toLeader": "{helper} 傳了訊息給主帳號"
+    }
+  }
+}

@@ -1,0 +1,136 @@
+/*
+ * The 任務引擎 choice in an account's settings: the chat menu's rows (a tile, the name and a
+ * capsule saying how fast it runs) laid in a settings group. The faster engine wears the accent;
+ * the sandbox stays neutral. The chosen row carries a check, as lists of choices do on macOS.
+ */
+.options {
+  display: grid;
+}
+
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  outline: none;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+/* Hairline between the rows, starting under the names as grouped lists do. */
+.option + .option::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  background: var(--color-separator);
+}
+
+.option[data-hovered] {
+  background: var(--color-row-hover);
+}
+
+.option[data-pressed] {
+  background: var(--color-row-pressed);
+}
+
+.option[data-focus-visible] {
+  box-shadow: inset 0 0 0 3px var(--color-focus);
+}
+
+.option[data-disabled] {
+  opacity: 0.5;
+}
+
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  color: var(--color-text-secondary);
+}
+
+.tile :global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.option[data-place="host"] .tile {
+  background: var(--color-accent-tint);
+  box-shadow: none;
+  color: var(--color-accent-ink);
+}
+
+/* Only a translation too long for the row gives way, and the name before its tag. */
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.option[data-place="host"] .tag {
+  background: var(--color-accent-tint);
+  color: var(--color-link);
+}
+
+.check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: auto;
+  color: var(--color-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-short) var(--ease-spring);
+}
+
+.check[data-on] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option,
+  .check {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tile,
+  .tag {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

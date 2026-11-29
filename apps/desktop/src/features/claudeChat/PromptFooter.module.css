@@ -1,0 +1,368 @@
+/*
+ * The row under the message box (Composer), outside it and without a fill: the folder and the
+ * worktree on the left; model, mode and usage on the right. Quiet text that lights up under the
+ * pointer, its edges in line with the controls inside the box.
+ */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 calc(var(--composer-inset, 8px) + 1px);
+}
+
+.left,
+.right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.right {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+/* A control of the row: words and marks, no fill until the pointer is on it. */
+.control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: var(--control);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-font);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.control[data-hovered],
+.control[aria-expanded="true"] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.control[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.control[data-focus-visible],
+.control:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* The folder's name gives way first; the rest of the row keeps its words. */
+.control[data-kind="folder"],
+.control[role="img"] {
+  flex: 0 1 auto;
+}
+
+.glyph {
+  flex: none;
+  color: var(--cc-icon);
+}
+
+.chevron {
+  flex: none;
+  margin-inline-start: -1px;
+  color: var(--cc-text-muted);
+}
+
+.folderName {
+  min-width: 0;
+  max-width: 18em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Worktree: a small checkbox and its word, muted until it is on. */
+.worktree {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.checkHolder {
+  display: inline-flex;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--control);
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  outline: none;
+  color: var(--cc-text-muted);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.check[data-hovered]:not([data-readonly]) {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.check[data-selected] {
+  color: var(--cc-text-secondary);
+}
+
+.check[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.checkBox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-tag);
+  background: var(--color-field);
+  color: var(--color-accent-text);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    border-color var(--duration-micro) var(--ease);
+}
+
+.checkBox svg:global(.lucide) {
+  width: 10px;
+  height: 10px;
+}
+
+.check[data-selected] .checkBox {
+  border-color: transparent;
+  background: var(--color-accent-fill);
+  animation: var(--motion-pop-in);
+}
+
+.check[data-pressed] .checkBox {
+  filter: brightness(0.94);
+}
+
+/* Git says there can be none here, or has yet to answer: it reads off, and says why. */
+.check[data-readonly] {
+  color: var(--cc-text-disabled);
+}
+
+.check[data-readonly] .checkBox {
+  opacity: 0.55;
+}
+
+.checkSpinner {
+  color: var(--cc-text-muted);
+}
+
+/* The branch mark stands in for the word where the row is short of room. */
+.checkMark {
+  display: none;
+  flex: none;
+}
+
+/* The worktree's settings, joined to the checkbox while it is on. */
+.options {
+  justify-content: center;
+  width: 22px;
+  margin-inline-start: -6px;
+  padding: 0;
+  color: var(--cc-text-muted);
+  animation: var(--motion-fade-in);
+}
+
+.options[data-invalid] {
+  color: var(--cc-danger);
+}
+
+.starting,
+.launched {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--control);
+  padding: 0 8px;
+  color: var(--cc-text-secondary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+}
+
+.starting {
+  animation: var(--motion-fade-in);
+}
+
+.startingLabel,
+.launchedName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The permission mode reads as its name alone; full access keeps its warning, mark and color. */
+.control[data-danger] {
+  color: var(--color-warn);
+}
+
+.modeIcon {
+  display: none;
+  flex: none;
+}
+
+.control[data-danger] .modeIcon {
+  display: inline-flex;
+}
+
+/* The model gives way after the folder: its name ends in an ellipsis before the row overflows. */
+.model {
+  flex: 0 1 auto;
+}
+
+.modelName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modelEffort {
+  color: var(--cc-text-muted);
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+.control:is([data-hovered], [aria-expanded="true"]) .modelEffort {
+  color: var(--cc-text-secondary);
+}
+
+.ultracode {
+  color: var(--cc-info);
+  font-weight: var(--weight-medium);
+}
+
+.ultracode[data-flash] {
+  background: linear-gradient(
+    100deg,
+    var(--cc-info) 20%,
+    var(--cc-ultra-light) 50%,
+    var(--cc-info) 80%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1400ms var(--cc-ease) forwards;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
+.modelWarn {
+  flex: none;
+  color: var(--cc-warn-glyph);
+}
+
+/* Fast mode on: a small bolt, named for screen readers, beside the model it speeds up. */
+.fast {
+  flex: none;
+  color: var(--cc-info);
+}
+
+/*
+ * A narrower box: words step back to marks, in the order they matter least, but stay readable to
+ * screen readers. The row never runs wider than the box.
+ */
+@container composer (width < 420px) {
+  .modelEffort,
+  .buildLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .folderName {
+    max-width: 10em;
+  }
+}
+
+@container composer (width < 380px) {
+  .modeLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .modeIcon {
+    display: inline-flex;
+  }
+}
+
+@container composer (width < 330px) {
+  .checkLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .checkMark {
+    display: inline-flex;
+  }
+
+  .folderName {
+    max-width: 6em;
+  }
+
+  .footer {
+    gap: 4px;
+  }
+}
+
+@container composer (width < 290px) {
+  .folderName {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ultracode[data-flash] {
+    background: none;
+    color: var(--cc-info);
+    animation: none;
+  }
+}

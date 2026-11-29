@@ -1,0 +1,91 @@
+//! The parser against the real `/usr/bin/git` on generated files: both must accept the same
+//! files and see the same names and values. Needs the Command Line Tools' git.
+
+use std::path::Path;
+use std::process::Command;
+
+use proptest::prelude::*;
+use proptest::test_runner::{Config, TestRunner};
+
+use super::parse::parse;
+use super::tests::config_text;
+
+const GIT: &str = "/usr/bin/git";
+
+type Pairs = Vec<(Vec<u8>, Option<Vec<u8>>)>;
+
+/// What `git config --list -z` reports, or `None` when git refuses the file.
+fn git_reads(file: &Path, home: &Path) -> Option<Pairs> {
+    let mut command = Command::new(GIT);
+    command
+        .args(["config", "--file"])
+        .arg(file)
+        .args(["--list", "-z"])
+        .env_clear()
+        .env("HOME", home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("PATH", "/usr/bin:/bin");
+    let output = cm_platform::std_child_output(&mut command).expect("git runs");
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("bad config"),
+            "unexpected git failure: {stderr}"
+        );
+        return None;
+    }
+    Some(
+        output
+            .stdout
+            .split(|&byte| byte == 0)
+            .filter(|record| !record.is_empty())
+            .map(
+                |record| match record.iter().position(|&byte| byte == b'\n') {
+                    Some(newline) => (
+                        record[..newline].to_vec(),
+                        Some(record[newline + 1..].to_vec()),
+                    ),
+                    None => (record.to_vec(), None),
+                },
+            )
+            .collect(),
+    )
+}
+
+#[test]
+fn agrees_with_git_on_generated_files() {
+    if !Path::new(GIT).exists() {
+        eprintln!("skipped: {GIT} is missing");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config");
+    let mut runner = TestRunner::new(Config {
+        cases: 400,
+        ..Config::default()
+    });
+    let accepted = std::cell::Cell::new(0);
+    runner
+        .run(&config_text(), |source| {
+            std::fs::write(&file, &source).unwrap();
+            let ours = parse(&source).ok().map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|entry| (entry.name, entry.value))
+                    .collect::<Pairs>()
+            });
+            let theirs = git_reads(&file, dir.path());
+            if theirs.is_some() {
+                accepted.set(accepted.get() + 1);
+            }
+            prop_assert_eq!(ours, theirs, "file: {:?}", String::from_utf8_lossy(&source));
+            Ok(())
+        })
+        .unwrap();
+    // The generated files must exercise both outcomes.
+    assert!(
+        (100..=380).contains(&accepted.get()),
+        "{} accepted",
+        accepted.get()
+    );
+}

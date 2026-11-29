@@ -1,0 +1,129 @@
+/*
+ * The organization's announcement: a quiet card in the conversation's column, its words as the
+ * administrator wrote them. Folded, a long one fades out under its seventh line.
+ */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: 11px 14px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-tile);
+  background: var(--cc-bg-card);
+  animation: var(--motion-row-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.icon {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-text-secondary);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  color: var(--cc-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.body[data-clamped] {
+  max-height: calc(var(--leading-body) * 7);
+  overflow: hidden;
+}
+
+.body[data-cut] {
+  mask-image: linear-gradient(to bottom, #000 58%, transparent);
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Several announcements: each its own paragraph, a hairline between them. */
+.text + .text {
+  padding-top: 10px;
+  border-top: 1px solid var(--cc-border-subtle);
+}
+
+.more {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 4px;
+  height: var(--control-small);
+  margin: -4px -8px -6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--cc-info);
+  font: inherit;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.more:hover {
+  background: var(--cc-bg-hover);
+}
+
+.more:active {
+  background: var(--cc-bg-pressed);
+}
+
+.more:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    border-color: var(--cc-border-strong);
+  }
+
+  .body[data-cut] {
+    mask-image: none;
+  }
+}

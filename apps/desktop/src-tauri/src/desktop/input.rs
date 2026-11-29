@@ -1,0 +1,347 @@
+//! What a window's page sends: its input events, checked before any reaches Linux, and the
+//! commands of its keyboard shortcuts.
+
+use cm_desktop_wire::{MAX_BUFFER_SIDE, MAX_TEXT_BYTES, ToGuest, WindowId};
+use cm_proto::ApiError;
+use serde::Deserialize;
+use serde_json::Value;
+
+/// Events in one `desktop_input` call; the page sends what it gathered in one frame.
+const MAX_EVENTS: usize = 256;
+/// How far outside its surface a pointer may be, in logical pixels (a drag leaves it).
+const MAX_POSITION: f64 = 2.0 * MAX_BUFFER_SIDE as f64;
+const MAX_SCROLL: f64 = 100_000.0;
+/// Pointer buttons: `BTN_LEFT` (0x110) up to the last mouse button.
+const BUTTONS: std::ops::RangeInclusive<u32> = 0x110..=0x11f;
+/// Linux key codes up to `KEY_MAX`.
+const KEYS: std::ops::RangeInclusive<u32> = 1..=0x2ff;
+
+pub(super) const KEY_LEFT_CTRL: u32 = 29;
+pub(super) const KEY_RIGHT_CTRL: u32 = 97;
+const KEY_V: u32 = 47;
+/// Ctrl, Shift, Alt, Meta on either side, Caps Lock and Fn: held for a shortcut, or for the
+/// system's own (⌘Tab), not something done in the window.
+const MODIFIERS: [u32; 10] = [29, 97, 42, 54, 56, 100, 125, 126, 58, 464];
+
+/// One input event, in the surface's logical pixels.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum PageInput {
+    PointerMotion {
+        id: WindowId,
+        x: f64,
+        y: f64,
+    },
+    PointerLeave {
+        id: WindowId,
+    },
+    PointerButton {
+        id: WindowId,
+        button: u32,
+        pressed: bool,
+    },
+    Scroll {
+        id: WindowId,
+        dx: f64,
+        dy: f64,
+        discrete: bool,
+    },
+    Key {
+        code: u32,
+        pressed: bool,
+    },
+    Preedit {
+        text: String,
+        cursor_begin: i32,
+        cursor_end: i32,
+    },
+    Commit {
+        text: String,
+    },
+}
+
+/// `desktop_window_command`'s `command`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WindowCommand {
+    /// ⌘W: ask Linux to close the window.
+    Close,
+    /// ⌘M.
+    Minimize,
+    /// ⌘Q: end the session, with all of its windows.
+    Quit,
+}
+
+/// The page's `events`, each checked on its own; nothing of a refused batch is sent.
+pub(super) fn decode(events: Value) -> Result<Vec<PageInput>, ApiError> {
+    let Value::Array(events) = events else {
+        return Err(ApiError::invalid_request(
+            "desktop input is a list of events",
+        ));
+    };
+    if events.len() > MAX_EVENTS {
+        return Err(ApiError::invalid_request(
+            "too many desktop input events at once",
+        ));
+    }
+    events
+        .into_iter()
+        .enumerate()
+        .map(|(index, event)| {
+            let event: PageInput = serde_json::from_value(event).map_err(|_| refused(index))?;
+            event
+                .check()
+                .map_err(|reason| refused(index).with_param("reason", reason))?;
+            Ok(event)
+        })
+        .collect()
+}
+
+/// Names the event, never its contents.
+fn refused(index: usize) -> ApiError {
+    ApiError::invalid_request("a desktop input event is not valid").with_param("index", index)
+}
+
+impl PageInput {
+    /// The surface the event is about; keys and composed text go to the focused window.
+    pub(super) fn surface(&self) -> Option<WindowId> {
+        match self {
+            Self::PointerMotion { id, .. }
+            | Self::PointerLeave { id }
+            | Self::PointerButton { id, .. }
+            | Self::Scroll { id, .. } => Some(*id),
+            Self::Key { .. } | Self::Preedit { .. } | Self::Commit { .. } => None,
+        }
+    }
+
+    /// Something the person expects to see the window answer: a deliberate input or a scroll.
+    pub(super) fn shows_on_screen(&self) -> bool {
+        self.is_deliberate() || matches!(self, Self::Scroll { .. })
+    }
+
+    /// A press, a key or typed text: something the person meant, unlike moving the pointer or
+    /// holding a modifier.
+    pub(super) fn is_deliberate(&self) -> bool {
+        match self {
+            Self::PointerButton { pressed, .. } => *pressed,
+            Self::Key { code, pressed } => *pressed && !MODIFIERS.contains(code),
+            Self::Commit { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn check(&self) -> Result<(), &'static str> {
+        match self {
+            Self::PointerMotion { x, y, .. } if !is_position(*x) || !is_position(*y) => {
+                Err("position out of range")
+            }
+            Self::Scroll { dx, dy, .. } if !is_scroll(*dx) || !is_scroll(*dy) => {
+                Err("scroll out of range")
+            }
+            Self::PointerButton { button, .. } if !BUTTONS.contains(button) => {
+                Err("unknown button")
+            }
+            Self::Key { code, .. } if !KEYS.contains(code) => Err("unknown key"),
+            Self::Commit { text } if text.len() > MAX_TEXT_BYTES => Err("text too long"),
+            Self::Preedit {
+                text,
+                cursor_begin,
+                cursor_end,
+            } => check_preedit(text, *cursor_begin, *cursor_end),
+            _ => Ok(()),
+        }
+    }
+
+    pub(super) fn into_guest(self) -> ToGuest {
+        match self {
+            Self::PointerMotion { id, x, y } => ToGuest::PointerMotion { id, x, y },
+            Self::PointerLeave { id } => ToGuest::PointerLeave { id },
+            Self::PointerButton {
+                id,
+                button,
+                pressed,
+            } => ToGuest::PointerButton {
+                id,
+                button,
+                pressed,
+            },
+            Self::Scroll {
+                id,
+                dx,
+                dy,
+                discrete,
+            } => ToGuest::Scroll {
+                id,
+                dx,
+                dy,
+                discrete,
+            },
+            Self::Key { code, pressed } => ToGuest::Key { code, pressed },
+            Self::Preedit {
+                text,
+                cursor_begin,
+                cursor_end,
+            } => ToGuest::Preedit {
+                text,
+                cursor_begin,
+                cursor_end,
+            },
+            Self::Commit { text } => ToGuest::Commit { text },
+        }
+    }
+}
+
+fn is_position(value: f64) -> bool {
+    value.is_finite() && value.abs() <= MAX_POSITION
+}
+
+fn is_scroll(value: f64) -> bool {
+    value.is_finite() && value.abs() <= MAX_SCROLL
+}
+
+/// Byte offsets inside the text on character boundaries, or both -1 to hide the caret.
+fn check_preedit(text: &str, begin: i32, end: i32) -> Result<(), &'static str> {
+    if text.len() > MAX_TEXT_BYTES {
+        return Err("text too long");
+    }
+    if begin == -1 && end == -1 {
+        return Ok(());
+    }
+    let (Ok(begin), Ok(end)) = (usize::try_from(begin), usize::try_from(end)) else {
+        return Err("caret out of range");
+    };
+    if begin > end || !text.is_char_boundary(begin) || !text.is_char_boundary(end) {
+        return Err("caret out of range");
+    }
+    Ok(())
+}
+
+/// The keystrokes of a paste: Ctrl+V, or only V while the person holds Ctrl (⌘ on a Mac) so
+/// their own Ctrl stays down for the next shortcut.
+pub(super) fn paste_keys(is_ctrl_down: bool) -> Vec<ToGuest> {
+    let key = |code, pressed| ToGuest::Key { code, pressed };
+    if is_ctrl_down {
+        vec![key(KEY_V, true), key(KEY_V, false)]
+    } else {
+        vec![
+            key(KEY_LEFT_CTRL, true),
+            key(KEY_V, true),
+            key(KEY_V, false),
+            key(KEY_LEFT_CTRL, false),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn decodes_every_kind_of_event() {
+        let events = decode(json!([
+            {"type": "pointer_motion", "id": 1, "x": 10.5, "y": -3.0},
+            {"type": "pointer_leave", "id": 1},
+            {"type": "pointer_button", "id": 2, "button": 272, "pressed": true},
+            {"type": "scroll", "id": 1, "dx": 0.0, "dy": 12.0, "discrete": true},
+            {"type": "key", "code": 30, "pressed": false},
+            {"type": "preedit", "text": "にほ", "cursor_begin": 3, "cursor_end": 6},
+            {"type": "commit", "text": "日本"},
+        ]))
+        .unwrap();
+        assert_eq!(events.len(), 7);
+        assert_eq!(events[2].surface(), Some(2));
+        assert_eq!(events[4].surface(), None);
+        assert_eq!(
+            events[5].clone().into_guest(),
+            ToGuest::Preedit {
+                text: "にほ".to_owned(),
+                cursor_begin: 3,
+                cursor_end: 6
+            }
+        );
+    }
+
+    #[test]
+    fn refuses_events_out_of_range() {
+        for event in [
+            json!({"type": "pointer_motion", "id": 1, "x": 1e9, "y": 0.0}),
+            json!({"type": "scroll", "id": 1, "dx": 1e9, "dy": 0.0, "discrete": false}),
+            json!({"type": "pointer_button", "id": 1, "button": 30, "pressed": true}),
+            json!({"type": "key", "code": 0, "pressed": true}),
+            json!({"type": "key", "code": 4096, "pressed": true}),
+            json!({"type": "preedit", "text": "に", "cursor_begin": 1, "cursor_end": 1}),
+            json!({"type": "preedit", "text": "ab", "cursor_begin": 2, "cursor_end": 1}),
+            json!({"type": "preedit", "text": "ab", "cursor_begin": -1, "cursor_end": 1}),
+            json!({"type": "commit", "text": "a".repeat(MAX_TEXT_BYTES + 1)}),
+            json!({"type": "key", "code": 30, "pressed": true, "repeat": true}),
+            json!({"type": "launch", "argv": ["sh"]}),
+        ] {
+            let refused = decode(json!([event.clone()])).unwrap_err();
+            assert_eq!(refused.param("index"), Some("0"), "{event}");
+        }
+        assert!(decode(json!({"type": "key"})).is_err());
+        assert!(
+            decode(Value::Array(vec![
+                json!({"type": "pointer_leave", "id": 1});
+                257
+            ]))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn hides_the_caret_with_both_offsets_at_minus_one() {
+        assert!(check_preedit("abc", -1, -1).is_ok());
+        assert!(check_preedit("", 0, 0).is_ok());
+    }
+
+    #[test]
+    fn counts_presses_keys_and_text_but_not_modifiers_alone_as_deliberate() {
+        let events = decode(json!([
+            {"type": "pointer_motion", "id": 1, "x": 0.0, "y": 0.0},
+            {"type": "pointer_button", "id": 1, "button": 272, "pressed": true},
+            {"type": "pointer_button", "id": 1, "button": 272, "pressed": false},
+            {"type": "key", "code": 30, "pressed": true},
+            {"type": "commit", "text": "x"},
+            {"type": "key", "code": 29, "pressed": true},
+            {"type": "key", "code": 125, "pressed": true},
+        ]))
+        .unwrap();
+        let deliberate: Vec<bool> = events.iter().map(PageInput::is_deliberate).collect();
+        assert_eq!(deliberate, [false, true, false, true, true, false, false]);
+    }
+
+    #[test]
+    fn pastes_with_the_persons_own_ctrl_when_held() {
+        assert_eq!(paste_keys(false).len(), 4);
+        assert_eq!(
+            paste_keys(true),
+            [
+                ToGuest::Key {
+                    code: KEY_V,
+                    pressed: true
+                },
+                ToGuest::Key {
+                    code: KEY_V,
+                    pressed: false
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn commands_use_the_contracts_names() {
+        for (name, command) in [
+            ("close", WindowCommand::Close),
+            ("minimize", WindowCommand::Minimize),
+            ("quit", WindowCommand::Quit),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<WindowCommand>(json!(name)).unwrap(),
+                command
+            );
+        }
+    }
+}

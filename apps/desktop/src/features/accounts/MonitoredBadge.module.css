@@ -1,0 +1,250 @@
+/* A quiet neutral chip: something to know about the account, not a problem with it. */
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font: var(--weight-medium) 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  animation: var(--motion-fade-in);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.badge[data-hovered],
+.badge[aria-expanded="true"] {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.badge[data-pressed] {
+  background: var(--color-control-pressed);
+  transform: scale(calc(1 - 0.04 * var(--motion-scale)));
+}
+
+/* A plugin the provider installed failed: amber, never red, worth a look rather than alarm. */
+.badge[data-warn] {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+.badge[data-warn]:is([data-hovered], [aria-expanded="true"]) {
+  color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn-dot) 24%, transparent);
+}
+
+.badge[data-warn][data-pressed] {
+  background: color-mix(in srgb, var(--color-warn-dot) 28%, transparent);
+}
+
+.badge[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * Short of room, the building stays and the account's name keeps its space; the button's
+ * name and tooltip still say it. In the overview, the name, command and label share a column.
+ */
+@container workspace-toolbar (width < 430px) {
+  .badge {
+    width: 20px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .text {
+    display: none;
+  }
+}
+
+@container accounts (width < 820px) {
+  .badge {
+    width: 20px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .text {
+    display: none;
+  }
+}
+
+/* Details */
+
+.popover {
+  width: min(328px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+}
+
+.details {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-item);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.glyphIcon {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+
+.headingText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-subheading);
+  color: var(--color-text);
+}
+
+.lead {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.reported {
+  display: grid;
+  gap: 8px;
+}
+
+.listLabel {
+  margin: 0;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item,
+.private,
+.note {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  margin: 0;
+}
+
+.item {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+/* Centered on the first line, however many lines the text wraps to. */
+.itemIcon {
+  width: 15px;
+  height: 15px;
+  margin-top: calc((var(--leading-body) - 15px) / 2);
+  margin-inline-start: 0.5px;
+  color: var(--color-text-tertiary);
+  stroke-width: 1.85;
+}
+
+.private {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-separator);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+/* Claude Desktop's terms, kept close under the line above. */
+.note {
+  margin-top: -6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.privateIcon {
+  width: 14px;
+  height: 14px;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  margin-inline-start: 1px;
+  color: var(--color-text-tertiary);
+  stroke-width: 1.85;
+}
+
+/* Sidebar */
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.markIcon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+@media (prefers-contrast: more) {
+  .badge {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "desktopPicker": {
+    "title": "Choose a Folder",
+    "titleMultiple": "Choose Folders",
+    "description": "Claude wants to use a folder. Choose one on this computer, in a shared folder, or in Linux.",
+    "descriptionMultiple": "Claude wants to use folders. Choose one or more on this computer, in a shared folder, or in Linux.",
+    "close": "Cancel",
+    "loadingPlaces": "Getting ready…",
+    "places": {
+      "label": "Places",
+      "computer": "This Computer",
+      "shared": "Shared Folders",
+      "linux": "Linux",
+      "home": "Home",
+      "desktop": "Desktop",
+      "documents": "Documents",
+      "downloads": "Downloads",
+      "linuxHome": "Home",
+      "readOnly": "Read-only",
+      "unavailable": "Unavailable right now",
+      "windows": {
+        "documents": "Documents",
+        "downloads": "Downloads"
+      }
+    },
+    "crumbs": {
+      "label": "Location",
+      "root": "This Mac",
+      "windows": {
+        "root": "This PC"
+      },
+      "drive": "Local Disk ({drive})",
+      "linuxRoot": "Linux",
+      "linuxHome": "Linux Home"
+    },
+    "toolbar": {
+      "up": "Enclosing Folder",
+      "newFolder": "New Folder",
+      "showHidden": "Show Hidden Folders",
+      "browse": "Choose in Finder…",
+      "windows": {
+        "browse": "Choose in File Explorer…"
+      }
+    },
+    "list": {
+      "label": "Folders in “{folder}”",
+      "emptyTitle": "No folders here",
+      "emptyHint": "You can choose “{folder}” itself, or make a new folder here.",
+      "emptyHintLinux": "You can choose “{folder}” itself.",
+      "hiddenOnly": "{count, plural, one {# hidden folder} other {# hidden folders}}",
+      "showHidden": "Show",
+      "truncated": "{count, plural, one {This folder holds too many folders; only the first is listed.} other {This folder holds too many folders; only the first # are listed.}}",
+      "shared": "Shared",
+      "openNamed": "Open “{name}”",
+      "retry": "Try Again",
+      "loaded": "{count, plural, =0 {“{folder}”, no folders} one {“{folder}”, # folder} other {“{folder}”, # folders}}"
+    },
+    "newFolder": {
+      "label": "Name of the new folder",
+      "default": "untitled folder",
+      "create": "Create",
+      "cancel": "Cancel",
+      "empty": "Enter a name.",
+      "invalid": "A name can’t contain a slash.",
+      "created": "Created “{name}”."
+    },
+    "footer": {
+      "choose": "Choose",
+      "shareAndChoose": "Share and Choose",
+      "cancel": "Cancel",
+      "chosenMany": "{count, plural, one {# folder selected} other {# folders selected}}",
+      "willShare": "This folder will be shared with “{account}”, and Claude can read and change the files in it.",
+      "willShareMany": "These folders will be shared with “{account}”, and Claude can read and change the files in them.",
+      "shared": "“{account}” can already use this folder.",
+      "sharedMany": "“{account}” can already use these folders.",
+      "readOnly": "“{account}” can only read this folder, so Claude can’t change the files in it.",
+      "linux": "A folder in Linux",
+      "linuxMany": "All folders in Linux",
+      "tooMany": "Choose at most {max} folders at a time.",
+      "shareOuter": "Share “{folder}” Instead",
+      "replace": "Replace and Share"
+    },
+    "errors": {
+      "title": "Couldn’t do that",
+      "hint": "Try again. If it keeps happening, reopen Claude Desktop."
+    }
+  }
+}

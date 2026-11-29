@@ -1,0 +1,223 @@
+/* The folder list: 34px rows on the content panel, Finder's accent selection. */
+.list {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px;
+  outline: none;
+}
+
+.list[data-focus-visible] {
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-focus) 55%, transparent);
+  border-radius: var(--radius-list);
+}
+
+.row {
+  --_ink: var(--color-text);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-item);
+  color: var(--_ink);
+  outline: none;
+  cursor: default;
+  scroll-margin: 6px;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.row[data-hovered] {
+  background: var(--color-control);
+}
+
+.row[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+/* Selected while the list is elsewhere: a tint of the accent, never mistaken for hover. */
+.row[data-selected] {
+  background: var(--color-accent-tint);
+}
+
+.list:focus-within .row[data-selected] {
+  --_ink: var(--color-accent-text);
+  background: var(--color-accent-fill);
+}
+
+.row[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.list:focus-within .row[data-selected][data-focus-visible] {
+  outline-color: color-mix(in srgb, var(--color-accent-text) 80%, transparent);
+  outline-offset: -3px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-accent);
+}
+
+/* Hidden folders read quieter, as Finder shows them. */
+.icon[data-quiet],
+.name[data-quiet] {
+  opacity: 0.6;
+}
+
+.icon svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+  fill: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  stroke-width: 1.75;
+}
+
+.list:focus-within .row[data-selected] .icon {
+  color: var(--color-accent-text);
+}
+
+.list:focus-within .row[data-selected] .icon svg:global(.lucide) {
+  fill: color-mix(in srgb, var(--color-accent-text) 28%, transparent);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+}
+
+.tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.list:focus-within .row[data-selected] .tag {
+  color: var(--color-accent-text);
+  background: color-mix(in srgb, var(--color-accent-text) 20%, transparent);
+}
+
+.check {
+  flex: none;
+}
+
+/* On the accent fill the box turns white, so a ticked row still shows its tick. */
+.list:focus-within .row[data-selected] .check > span:first-child {
+  color: var(--color-accent-fill);
+  background: var(--color-accent-text);
+  box-shadow: none;
+}
+
+/* The way into a folder for those who do not double-click: quiet until the row is under hand. */
+.open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  color: var(--_ink);
+  background: transparent;
+  opacity: 0.32;
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    background-color var(--duration-micro) var(--ease);
+}
+
+.open svg {
+  width: 16px;
+  height: 16px;
+}
+
+.row[data-hovered] .open,
+.row[data-selected] .open,
+.open[data-focus-visible] {
+  opacity: 0.85;
+}
+
+.open[data-hovered] {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.open[data-pressed] {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.open[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 24px 16px;
+  animation: var(--motion-fade-in);
+}
+
+/* The skeleton waits a moment before it shows, so a quick listing never flickers. */
+.skeleton {
+  display: grid;
+  gap: 1px;
+  padding-top: 0;
+  animation: var(--motion-fade-in);
+  animation-delay: 160ms;
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+}
+
+.skeletonIcon,
+.skeletonName {
+  height: 12px;
+  border-radius: var(--radius-tag);
+  background: var(--color-control-hover);
+  animation: var(--motion-breathe);
+}
+
+.skeletonIcon {
+  flex: none;
+  width: 18px;
+  height: 14px;
+}
+
+.skeletonRow:nth-child(2n) .skeletonName {
+  animation-delay: 120ms;
+}
+
+.skeletonRow:nth-child(3n) .skeletonName {
+  animation-delay: 240ms;
+}
+
+@media (prefers-contrast: more) {
+  .row[data-selected] {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+
+  .tag {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

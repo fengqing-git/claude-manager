@@ -1,0 +1,159 @@
+#!/usr/bin/python3
+# Copies the conversations this account kept on its own Linux disk into its conversation view
+# (docs/conversation-sync.md), once. Runs as the account's user, beside the view, so a large
+# history never holds up the account. Safe to stop and run again: nothing is overwritten, an
+# interrupted copy is completed, and empty files (placeholders of the old per-file sync) are
+# skipped. Prints one JSON summary line, and leaves it in the report file when one is named so
+# that Claude Manager can say when something could not be moved.
+import json
+import os
+import stat
+import sys
+
+DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+CHUNK = 1024 * 1024
+MAX_DEPTH = 8
+MAX_FILES = 200000
+
+
+def same_prefix(source, target, length):
+    done = 0
+    while done < length:
+        size = min(CHUNK, length - done)
+        if os.pread(source, size, done) != os.pread(target, size, done):
+            return False
+        done += size
+    return True
+
+
+def copy_rest(source, target, start, length):
+    offset = start
+    while offset < length:
+        data = os.pread(source, min(CHUNK, length - offset), offset)
+        if not data:
+            break
+        written = 0
+        while written < len(data):
+            written += os.write(target, data[written:])
+        offset += len(data)
+
+
+def copy_file(source_parent, target_parent, name, counts):
+    source = os.open(name, FILE, dir_fd=source_parent)
+    try:
+        found = os.fstat(source)
+        if not stat.S_ISREG(found.st_mode) or found.st_size == 0:
+            counts['skipped'] += 1
+            return
+        try:
+            target = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
+                             dir_fd=target_parent)
+            created = True
+        except FileExistsError:
+            target = os.open(name, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW, dir_fd=target_parent)
+            created = False
+        try:
+            existing = os.fstat(target)
+            if not stat.S_ISREG(existing.st_mode):
+                counts['skipped'] += 1
+                return
+            if not created:
+                if existing.st_size >= found.st_size:
+                    counts['present'] += 1
+                    return
+                if not same_prefix(source, target, existing.st_size):
+                    counts['diverged'] += 1
+                    return
+            copy_rest(source, target, existing.st_size if not created else 0, found.st_size)
+            if created:
+                os.utime(target, ns=(found.st_atime_ns, found.st_mtime_ns))
+            counts['copied'] += 1
+        finally:
+            os.close(target)
+    finally:
+        os.close(source)
+
+
+def copy_tree(source_parent, target_parent, depth, counts):
+    for name in sorted(os.listdir(source_parent)):
+        if counts['seen'] >= MAX_FILES:
+            return
+        counts['seen'] += 1
+        try:
+            found = os.stat(name, dir_fd=source_parent, follow_symlinks=False)
+            if stat.S_ISDIR(found.st_mode):
+                if depth >= MAX_DEPTH:
+                    continue
+                try:
+                    os.mkdir(name, 0o700, dir_fd=target_parent)
+                except FileExistsError:
+                    pass
+                source = os.open(name, DIRECTORY, dir_fd=source_parent)
+                try:
+                    target = os.open(name, DIRECTORY, dir_fd=target_parent)
+                    try:
+                        copy_tree(source, target, depth + 1, counts)
+                    finally:
+                        os.close(target)
+                finally:
+                    os.close(source)
+            elif stat.S_ISREG(found.st_mode):
+                copy_file(source_parent, target_parent, name, counts)
+        except OSError:
+            counts['failed'] += 1
+
+
+def write_report(report, summary):
+    if not report:
+        return
+    try:
+        partial = report + '.tmp'
+        with open(partial, 'w') as stream:
+            json.dump(summary, stream)
+        os.replace(partial, report)
+    except OSError:
+        pass
+
+
+def migrate(source_path, target_path, marker):
+    counts = {'seen': 0, 'copied': 0, 'present': 0, 'skipped': 0, 'diverged': 0, 'failed': 0}
+    source = os.open(source_path, DIRECTORY)
+    try:
+        target = os.open(target_path, DIRECTORY)
+        try:
+            found, view = os.fstat(source), os.fstat(target)
+            if (found.st_dev, found.st_ino) == (view.st_dev, view.st_ino):
+                return {'error': 'the disk history and the view are the same folder'}
+            copy_tree(source, target, 0, counts)
+        finally:
+            os.close(target)
+    finally:
+        os.close(source)
+    counts['complete'] = counts['failed'] == 0 and counts['seen'] < MAX_FILES
+    if counts['complete']:
+        with open(marker, 'w') as stream:
+            json.dump(counts, stream)
+    return counts
+
+
+def main():
+    source_path, target_path, marker = sys.argv[1:4]
+    report = sys.argv[4] if len(sys.argv) > 4 else None
+    if report:
+        try:
+            os.unlink(report)
+        except OSError:
+            pass
+    try:
+        summary = migrate(source_path, target_path, marker)
+    except OSError as error:
+        summary = {'error': error.strerror or type(error).__name__}
+    summary.setdefault('complete', False)
+    write_report(report, summary)
+    print(json.dumps(summary))
+    return 0 if 'error' not in summary and summary['failed'] == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

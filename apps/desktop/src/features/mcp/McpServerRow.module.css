@@ -1,0 +1,152 @@
+.row {
+  --row-separator-inset: 48px;
+  display: grid;
+  /* The end slot has one width down the whole list, so faces and switches line up. */
+  grid-template-columns: 20px minmax(0, 1fr) var(--access-width, 128px) auto;
+  grid-template-areas:
+    "icon identity access actions"
+    ". notice notice notice";
+  align-items: center;
+  column-gap: 12px;
+  min-height: 60px;
+  padding: 11px 12px 11px 16px;
+}
+
+.icon {
+  grid-area: icon;
+  display: flex;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+.icon svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+}
+
+.identity {
+  grid-area: identity;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.kind {
+  flex: none;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.source {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+/* Out of date, not broken: said quietly, in the row's secondary voice. */
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.stale svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.access {
+  grid-area: access;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Faces overlap a little, like people standing together; each keeps a ring of the row. */
+.avatars {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.avatars > * + * {
+  margin-inline-start: -2px;
+}
+
+.avatars > * {
+  box-shadow: 0 0 0 1.5px var(--group-gap, var(--group-fill, var(--color-surface)));
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  min-width: 0;
+  text-align: end;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-tertiary);
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+}
+
+/* Padding, not margin, so the space folds away with the notice. */
+.notice {
+  grid-area: notice;
+  padding-top: 10px;
+}
+
+/* Narrow windows: the end slot keeps only what it needs. */
+@media (max-width: 720px) {
+  .row {
+    --access-width: auto;
+  }
+}

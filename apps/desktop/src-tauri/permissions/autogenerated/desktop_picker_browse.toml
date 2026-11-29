@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-picker-browse"
+description = "Enables the desktop_picker_browse command without any pre-configured scope."
+commands.allow = ["desktop_picker_browse"]
+
+[[permission]]
+identifier = "deny-desktop-picker-browse"
+description = "Denies the desktop_picker_browse command without any pre-configured scope."
+commands.deny = ["desktop_picker_browse"]

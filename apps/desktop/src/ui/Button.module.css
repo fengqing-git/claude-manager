@@ -1,0 +1,182 @@
+.button {
+  --_height: var(--control);
+  --_padding: 0 14px;
+  --_font-size: 13px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--_height);
+  padding: var(--_padding);
+  border: 0;
+  border-radius: var(--radius-control);
+  font: var(--weight-medium) var(--_font-size) / 1 var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text);
+  background: var(--button-fill, var(--color-fill));
+  box-shadow:
+    inset 0 0 0 0.5px var(--button-edge, var(--glass-edge)),
+    var(--button-shadow, 0 1px 2px rgba(0, 0, 0, 0.04));
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    filter var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+  margin-inline-start: -2px;
+}
+
+.button[data-icon-only] {
+  --_padding: 0;
+  width: var(--_height);
+}
+
+.button[data-icon-only] svg:global(.lucide) {
+  margin: 0;
+}
+
+.button[data-hovered] {
+  background: var(--button-fill-hover, var(--color-fill-hover));
+}
+
+/* Down at once, back on a spring. */
+.button[data-pressed] {
+  background: var(--button-fill-pressed, var(--color-fill-pressed));
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform 60ms var(--ease);
+}
+
+.button[data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+.button[data-pending] {
+  color: var(--color-text-secondary);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Primary: the one action a view expects. */
+.button[data-variant="primary"] {
+  color: var(--color-accent-text);
+  background: var(--color-accent-fill);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.25),
+    0 1px 2.5px color-mix(in srgb, var(--color-accent-fill) 35%, transparent);
+}
+
+.button[data-variant="primary"][data-hovered] {
+  background: var(--color-accent-fill);
+  filter: brightness(1.07);
+}
+
+.button[data-variant="primary"][data-pressed] {
+  background: var(--color-accent-fill);
+  filter: brightness(0.92);
+}
+
+.button[data-variant="primary"][data-disabled] {
+  color: var(--color-accent-text);
+  opacity: 0.42;
+}
+
+/* Destructive: only for actions that remove things. */
+.button[data-variant="destructive"] {
+  color: var(--color-danger-fill-text);
+  background: var(--color-danger-fill);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2.5px color-mix(in srgb, var(--color-danger-fill) 35%, transparent);
+}
+
+.button[data-variant="destructive"][data-hovered] {
+  background: var(--color-danger-fill);
+  filter: brightness(1.07);
+}
+
+.button[data-variant="destructive"][data-pressed] {
+  background: var(--color-danger-fill);
+  filter: brightness(0.92);
+}
+
+.button[data-variant="destructive"][data-disabled] {
+  color: var(--color-danger-fill-text);
+  opacity: 0.4;
+}
+
+/* Plain: no fill until hovered, for toolbars and secondary actions. */
+.button[data-variant="plain"] {
+  color: var(--color-text-secondary);
+  background: transparent;
+  box-shadow: none;
+}
+
+.button[data-variant="plain"][data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.button[data-variant="plain"][data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.button[data-variant="plain"][data-disabled] {
+  color: var(--color-text-disabled);
+  background: transparent;
+}
+
+.button[data-size="small"] {
+  --_height: var(--control-small);
+  --_padding: 0 10px;
+  --_font-size: 12px;
+  gap: 5px;
+}
+
+.button[data-size="small"] svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.button[data-size="large"] {
+  --_height: var(--control-large);
+  --_padding: 0 18px;
+  --_font-size: 14px;
+  gap: 7px;
+}
+
+.button[data-size="large"] svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.button[data-tone="danger"]:is([data-variant="secondary"], [data-variant="plain"]) {
+  color: var(--color-danger);
+}
+
+.button[data-tone="danger"][data-variant="plain"][data-hovered] {
+  background: var(--color-tint-danger);
+}
+
+.button[data-tone="danger"][data-disabled] {
+  color: var(--color-text-disabled);
+}
+
+@media (prefers-contrast: more) {
+  .button:not([data-variant="primary"], [data-variant="destructive"], [data-variant="plain"]) {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "browser": {
+    "open": "Open browser",
+    "openFor": "Open {name}’s browser",
+    "close": "Close browser",
+    "retry": "Retry opening browser",
+    "label": "Account browser",
+    "unknown": "Checking browser status",
+    "states": {
+      "stopped": "Browser closed",
+      "starting": "Opening browser…",
+      "running": "Browser open",
+      "stopping": "Closing browser…",
+      "blocked": "Browser unavailable",
+      "failed": "Browser could not open"
+    },
+    "blockedTitle": "The account browser is not ready",
+    "blockedHint": "The browser’s required security setup is not ready, so it cannot open yet.",
+    "failedHint": "This account’s browser could not open. Try again later.",
+    "memoryClosedHint": "This account’s browser used too much memory, so it was closed to protect your computer. Its data is kept, and you can open it again.",
+    "reasons": {
+      "coreMissing": "Some browser files are missing. If antivirus software quarantined them, restore them; otherwise reinstall Claude Manager.",
+      "coreInvalid": "The browser files are incomplete or have been changed. Reinstall Claude Manager.",
+      "isolationUnavailable": "Browser security isolation is not ready on this computer, so the browser cannot open yet.",
+      "unsupportedPlatform": "Account browsers are not supported on this platform yet.",
+      "proxyUnavailable": "This account’s proxy is not ready. Check its settings and connection, then try again.",
+      "identityCorrupt": "This account’s browser identity data is damaged. Repair it first; the identity will not be reset automatically."
+    },
+    "login": {
+      "title": "Sign in using {name}’s browser",
+      "titleNoName": "Sign in using the account browser",
+      "hint": "After signing in, paste the code shown on the page into the terminal of the original Claude conversation.",
+      "blocked": "{name}’s sign-in browser is unavailable",
+      "blockedNoName": "The sign-in browser is unavailable"
+    }
+  },
+  "browserLocalServices": {
+    "description": "Allow this account’s browser to access specific local websites. Start the website service, then add its port.",
+    "guest": "This account’s sandbox",
+    "host": "This computer",
+    "guestDescription": "localhost and 127.0.0.1 lead to this account’s sandbox, separately from other accounts.",
+    "hostDescription": "Websites running on this computer use host.cm.localhost, separately from the sandbox.",
+    "guestAddress": "Use localhost or 127.0.0.1 in the address.",
+    "hostAddress": "Use host.cm.localhost in the address.",
+    "guestStopped": "Start this account’s sandbox to open these websites.",
+    "empty": "No ports allowed yet",
+    "allowed": "Access allowed for this account",
+    "disabled": "Disabled",
+    "addTitle": "Add local website",
+    "target": "Website location",
+    "port": "Service port",
+    "exactPort": "Allows only this location and port",
+    "allow": "Allow access",
+    "open": "Open website",
+    "duplicate": "This port is already configured. Use its switch above.",
+    "ruleMenu": "Actions for {url}",
+    "enableRule": "Allow access to {url}",
+    "limit": "Up to 64 settings per account",
+    "loadFailed": "Could not load local website settings",
+    "reconnectHint": "Changing these settings briefly reconnects all local websites in this account."
+  }
+}

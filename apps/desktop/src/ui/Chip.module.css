@@ -1,0 +1,100 @@
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-chip);
+  font: var(--weight-medium) 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.chip svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
+}
+
+.chip[data-variant="command"] {
+  font: var(--weight-medium) 11.5px / 1 var(--font-mono);
+  letter-spacing: 0.01em;
+}
+
+.chip[data-variant="ok"] {
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.chip[data-variant="warn"] {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+.chip[data-variant="danger"] {
+  color: var(--color-danger);
+  background: var(--color-tint-danger);
+}
+
+.chip[data-variant="info"] {
+  color: var(--color-link);
+  background: var(--color-tint-info);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.toggle[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.toggle[data-selected] {
+  color: var(--color-text);
+  background: var(--color-accent-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+.toggle[data-pressed] {
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+}
+
+.toggle[data-disabled] {
+  opacity: 0.5;
+}
+
+.toggleLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mark {
+  display: inline-flex;
+  width: 12px;
+  color: var(--color-accent-ink);
+}
+
+.mark svg:global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}

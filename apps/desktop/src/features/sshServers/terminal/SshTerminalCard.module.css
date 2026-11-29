@@ -1,0 +1,103 @@
+/* The SSH terminals page keeps the capsule tab strip the account pages had before their conversation list. */
+.card {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  /* Named so what sits in the tab bar can give way when the card is narrow. */
+  container: tab-card / inline-size;
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) auto;
+  grid-template-rows: 44px minmax(0, 1fr);
+  min-width: 0;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface-glass);
+  box-shadow: var(--shadow-surface);
+  overflow: hidden;
+}
+
+/* The tab bar's bottom edge. */
+.card::before {
+  content: "";
+  grid-row: 1;
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--color-separator);
+  pointer-events: none;
+}
+
+/* Tabs only groups the tab list with its panels; they sit in the card's grid. */
+.tabs {
+  display: contents;
+}
+
+.tabList {
+  display: flex;
+  grid-row: 1;
+  grid-column: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabList::-webkit-scrollbar {
+  display: none;
+}
+
+.add {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  align-items: center;
+  padding: 0 8px 0 4px;
+}
+
+.card > .add:first-child {
+  padding-left: 10px;
+}
+
+.trailing {
+  display: flex;
+  grid-row: 1;
+  grid-column: 4;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+}
+
+.panel,
+.empty {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-height: 0;
+  flex-direction: column;
+  outline: none;
+}
+
+.panel[data-focus-visible] {
+  outline: none;
+}
+
+/* Changing tabs: the new one settles in instead of snapping. */
+.panel {
+  animation: var(--motion-fade-in);
+}
+
+.empty {
+  overflow: auto;
+}
+
+.emptyStack {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  width: min(100% - 48px, 480px);
+  margin: auto;
+}

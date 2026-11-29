@@ -1,0 +1,39 @@
+.block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Model and effort side by side, the refresh button level with their pop-up buttons. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+
+.refresh {
+  display: inline-flex;
+  padding-top: 28px;
+}
+
+.problem {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-tint-warn);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  overflow-wrap: anywhere;
+}
+
+.problem > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--color-warn);
+}

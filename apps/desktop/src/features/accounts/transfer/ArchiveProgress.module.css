@@ -1,0 +1,147 @@
+.progress {
+  --step-height: 30px;
+  /* The bar under the running step: its padding, the bar, the gap and one line of numbers. */
+  --measure-height: calc(2px + 6px + 6px + var(--leading-secondary) + 10px);
+  display: grid;
+  gap: 14px;
+  animation: var(--motion-rise-in);
+}
+
+/* The file being written or read, as a quiet line above the steps. */
+.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.fileIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+/*
+ * Room for every step the operation may list (`--room`) and one bar, from the start: steps
+ * named later and the bar moving between steps stay inside it, so the footer never moves.
+ */
+.steps {
+  display: grid;
+  align-content: start;
+  min-height: calc(var(--room, 0) * var(--step-height) + var(--measure-height));
+}
+
+/* Marker, then the label; the running step's bar goes under its label. */
+.step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: var(--step-height);
+  align-items: center;
+  column-gap: 10px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-tertiary);
+  transition: color var(--duration-short) var(--ease);
+}
+
+.step[data-status="done"] {
+  color: var(--color-text-secondary);
+}
+
+.step[data-status="current"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.marker {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.step[data-status="done"] .marker {
+  color: var(--color-ok);
+}
+
+.step[data-status="done"] .marker svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.75;
+  animation: var(--motion-pop-in);
+}
+
+.step[data-status="current"] .marker {
+  color: var(--color-accent-ink);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: var(--motion-pop-in);
+}
+
+.pending {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * The bar, then how much of how much and, once known, the time left: as Finder copies. Its
+ * height is fixed, and a step that runs before its size is known keeps the same room empty.
+ */
+.measure {
+  display: grid;
+  grid-column: 2;
+  grid-template-rows: 6px var(--leading-secondary);
+  gap: 6px;
+  height: var(--measure-height);
+  padding: 2px 0 10px;
+  overflow: hidden;
+  font-weight: var(--weight-regular);
+  animation: var(--motion-fade-in);
+}
+
+.measure[data-idle] {
+  animation: none;
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.remaining {
+  animation: var(--motion-fade-in);
+}

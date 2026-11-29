@@ -1,0 +1,2 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "go"}}
+{"type": "user", "uuid": "b", "parentUuid": "a", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}

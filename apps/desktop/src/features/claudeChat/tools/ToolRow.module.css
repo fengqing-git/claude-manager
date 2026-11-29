@@ -1,0 +1,12 @@
+.row {
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.failed {
+  color: var(--cc-danger);
+}

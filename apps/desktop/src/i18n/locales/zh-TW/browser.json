@@ -1,0 +1,62 @@
+{
+  "browser": {
+    "open": "開啟瀏覽器",
+    "openFor": "開啟 {name} 的瀏覽器",
+    "close": "關閉瀏覽器",
+    "retry": "重試開啟瀏覽器",
+    "label": "帳號瀏覽器",
+    "unknown": "瀏覽器狀態確認中",
+    "states": {
+      "stopped": "瀏覽器未開啟",
+      "starting": "瀏覽器開啟中…",
+      "running": "瀏覽器已開啟",
+      "stopping": "瀏覽器關閉中…",
+      "blocked": "瀏覽器尚無法開啟",
+      "failed": "瀏覽器開啟失敗"
+    },
+    "blockedTitle": "帳號瀏覽器尚未就緒",
+    "blockedHint": "瀏覽器必要的安全設定尚未就緒，暫時無法開啟。",
+    "failedHint": "無法開啟此帳號的瀏覽器，請稍後再試。",
+    "memoryClosedHint": "此帳號的瀏覽器使用了過多記憶體，為了保護電腦已將它關閉。資料都已保留，可以再次開啟。",
+    "reasons": {
+      "coreMissing": "部分瀏覽器檔案遺失。如果是被防毒軟體隔離，請將檔案還原；否則請重新安裝 Claude Manager。",
+      "coreInvalid": "瀏覽器檔案不完整或已被更動，請重新安裝 Claude Manager。",
+      "isolationUnavailable": "這台電腦的瀏覽器安全隔離尚未就緒，暫時無法開啟。",
+      "unsupportedPlatform": "這個平台尚不支援帳號瀏覽器。",
+      "proxyUnavailable": "此帳號的代理尚未就緒，請確認代理設定與連線後再試。",
+      "identityCorrupt": "此帳號的瀏覽器身分資料損毀，請先修復資料；不會自動重設身分。"
+    },
+    "login": {
+      "title": "請在 {name} 的瀏覽器登入",
+      "titleNoName": "請在帳號瀏覽器登入",
+      "hint": "登入後，把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機。",
+      "blocked": "{name} 的登入瀏覽器尚無法開啟",
+      "blockedNoName": "登入瀏覽器尚無法開啟"
+    }
+  },
+  "browserLocalServices": {
+    "description": "允許這個帳號的瀏覽器存取指定的本機網站。請先啟動網站服務，再新增它使用的連接埠。",
+    "guest": "這個帳號的沙箱",
+    "host": "這台電腦",
+    "guestDescription": "localhost 與 127.0.0.1 指向這個帳號的沙箱，與其他帳號分開。",
+    "hostDescription": "這台電腦的網站使用 host.cm.localhost，與沙箱分開。",
+    "guestAddress": "網址使用 localhost 或 127.0.0.1。",
+    "hostAddress": "網址使用 host.cm.localhost。",
+    "guestStopped": "啟動這個帳號的沙箱後，才能開啟這裡的網站。",
+    "empty": "尚未允許任何連接埠",
+    "allowed": "已允許此帳號存取",
+    "disabled": "已停用",
+    "addTitle": "新增本機網站",
+    "target": "網站執行位置",
+    "port": "服務連接埠",
+    "exactPort": "只允許這個位置與連接埠",
+    "allow": "允許存取",
+    "open": "開啟網站",
+    "duplicate": "這個連接埠已有設定，請使用上方的開關。",
+    "ruleMenu": "{url} 的動作",
+    "enableRule": "允許存取 {url}",
+    "limit": "每個帳號最多 64 個設定",
+    "loadFailed": "無法取得本機網站設定",
+    "reconnectHint": "變更設定時，這個帳號所有本機網站會短暫重新連線。"
+  }
+}

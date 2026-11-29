@@ -1,0 +1,24 @@
+.elapsed {
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.done,
+.failed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+}
+
+.done {
+  color: var(--cc-text-faint);
+}
+
+.failed {
+  color: var(--cc-danger);
+}
+
+.word {
+  color: var(--cc-text-faint);
+}

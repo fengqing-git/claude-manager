@@ -1,0 +1,69 @@
+physmem: release discarded guest RAM on Windows
+
+Windows has no madvise(), so ram_block_discard_shared_range() failed every
+free page report from virtio-balloon with "MADVISE not available" and gave
+nothing back to Windows.
+
+Guest RAM on Windows is private memory that qemu_anon_ram_alloc() commits
+with VirtualAlloc(). Discard it with DiscardVirtualMemory() (Windows 8.1 and
+later): the physical pages are freed at once and leave QEMU's working set,
+while the range stays committed. WHPX maps guest RAM with WHvMapGpaRange()
+and does not pin it, so Windows can already take those pages away (trimming
+and paging); the next vCPU access faults a page back in through the same
+mapping, and QEMU's own accesses fault in the usual way. Nothing is unmapped
+or remapped. Because the commit charge stays, such a fault never fails for
+lack of commit: the VM keeps counting against the commit limit at its full
+size, as before. A discarded page reads back as zero or with its old
+contents, which the balloon allows: the guest only gives up pages it no
+longer needs, and free page reporting is skipped when the guest wants them
+to keep a poison value. A failure is reported once, not per report.
+
+--- a/system/physmem.c
++++ b/system/physmem.c
+@@ -63,6 +63,11 @@
+ 
+ #ifdef CONFIG_FALLOCATE_PUNCH_HOLE
+ #include <linux/falloc.h>
++#endif
++
++#ifdef _WIN32
++/* Windows 8.1 and later; osdep.h only asks for the Windows 8 API. */
++WINBASEAPI DWORD WINAPI DiscardVirtualMemory(PVOID VirtualAddress, SIZE_T Size);
+ #endif
+ 
+ #include "qemu/rcu_queue.h"
+@@ -4112,6 +4117,34 @@
+             goto err;
+         }
+ 
++#ifdef _WIN32
++        /*
++         * Windows has no madvise(): guest RAM is private memory that
++         * qemu_anon_ram_alloc() commits with VirtualAlloc(). Discard it with
++         * DiscardVirtualMemory(), which frees the physical pages at once but
++         * keeps the range committed. The range stays valid: the next access
++         * by QEMU, or by a vCPU through the WHPX mapping of this range,
++         * faults in a fresh page, and since the commit charge stays the guest
++         * can always take the memory back. A discarded page reads back as
++         * zero or with the contents it had, which is all a balloon promises:
++         * the guest only gives up pages it no longer needs, and free page
++         * reporting is skipped when the guest wants them to keep a poison
++         * value. A failure is reported once, not per report.
++         */
++        {
++            DWORD error = DiscardVirtualMemory(host_startaddr, length);
++
++            ret = error == ERROR_SUCCESS ? 0 : -EINVAL;
++            if (ret) {
++                error_report_once("%s: Failed to discard %s:%" PRIx64
++                                  " +%zx (Windows error %lu)", __func__,
++                                  rb->idstr, offset, length, error);
++            }
++            trace_ram_block_discard_shared_range(rb->idstr, host_startaddr,
++                                                 length, true, false, ret);
++            return ret;
++        }
++#endif
+         errno = ENOTSUP; /* If we are missing MADVISE etc */
+ 
+         /* The logic here is messy;

@@ -1,0 +1,266 @@
+//! Each item, page and answer as a phone may see it: built anew, field by field.
+
+use cm_chat_proto::{
+    Card, CardAsk, CardState, ChatCommandResult, ChatItem, ChatItemsPage, ItemBody, ToolCall,
+};
+
+/// `item` as a phone may see it.
+pub(crate) fn item(item: ChatItem) -> ChatItem {
+    let ChatItem {
+        id,
+        order,
+        at,
+        fallback,
+        body,
+    } = item;
+    let (body, is_whole) = body_of(body);
+    ChatItem {
+        id,
+        order,
+        at,
+        fallback: fallback.filter(|_| is_whole),
+        body,
+    }
+}
+
+/// The body a phone may see, and whether it is whole, so that its plain text may go with it.
+fn body_of(body: ItemBody) -> (ItemBody, bool) {
+    match body {
+        ItemBody::User {
+            text,
+            text_total,
+            images,
+            from_queue,
+            reference: _,
+        } => (
+            ItemBody::User {
+                text,
+                text_total,
+                images,
+                from_queue,
+                reference: None,
+            },
+            true,
+        ),
+        ItemBody::Assistant {
+            text,
+            text_total,
+            is_streaming,
+        } => (
+            ItemBody::Assistant {
+                text,
+                text_total,
+                is_streaming,
+            },
+            true,
+        ),
+        ItemBody::Thinking {
+            text: _,
+            text_total: _,
+            is_streaming,
+            ended_at,
+        } => (
+            ItemBody::Thinking {
+                text: String::new(),
+                text_total: None,
+                is_streaming,
+                ended_at,
+            },
+            false,
+        ),
+        ItemBody::Tool(call) => (ItemBody::Tool(Box::new(tool(*call))), false),
+        ItemBody::Card(card) => {
+            let (card, is_whole) = card_of(*card);
+            (ItemBody::Card(Box::new(card)), is_whole)
+        }
+        ItemBody::Notice { code, params } => (ItemBody::Notice { code, params }, true),
+        ItemBody::TurnEnd {
+            reason,
+            files,
+            duration_ms,
+            tokens,
+            cost_usd,
+        } => (
+            ItemBody::TurnEnd {
+                reason,
+                files,
+                duration_ms,
+                tokens,
+                cost_usd,
+            },
+            true,
+        ),
+        ItemBody::Command { name, text: _ } => (
+            ItemBody::Command {
+                name,
+                text: String::new(),
+            },
+            false,
+        ),
+        ItemBody::Worktree {
+            change,
+            name,
+            branch,
+            base,
+            default_branch,
+        } => (
+            ItemBody::Worktree {
+                change,
+                name,
+                branch,
+                base,
+                default_branch,
+            },
+            true,
+        ),
+        ItemBody::TaskResult {
+            task,
+            title,
+            state,
+            summary: _,
+        } => (
+            ItemBody::TaskResult {
+                task,
+                title,
+                state,
+                summary: String::new(),
+            },
+            false,
+        ),
+        ItemBody::Unknown => (ItemBody::Unknown, false),
+    }
+}
+
+/// A call's summary line, without what it was given or gave back.
+fn tool(call: ToolCall) -> ToolCall {
+    let ToolCall {
+        call,
+        name,
+        category,
+        group,
+        target,
+        state,
+        is_blocked,
+        file_change,
+        input: _,
+        output: _,
+        output_total: _,
+        detail: _,
+        ended_at,
+    } = call;
+    ToolCall {
+        call,
+        name,
+        category,
+        group,
+        target,
+        state,
+        is_blocked,
+        file_change,
+        input: None,
+        output: None,
+        output_total: None,
+        detail: None,
+        ended_at,
+    }
+}
+
+/// A card as a phone answers it: a permission card's whole `detail` is what it approves.
+fn card_of(card: Card) -> (Card, bool) {
+    let Card { ask, state } = card;
+    let (ask, is_whole) = match ask {
+        CardAsk::Permission {
+            tool,
+            subject,
+            description,
+            options,
+            detail,
+            detail_total,
+        } => (
+            CardAsk::Permission {
+                tool,
+                subject,
+                description,
+                options,
+                detail,
+                detail_total,
+            },
+            true,
+        ),
+        CardAsk::Question { questions } => (CardAsk::Question { questions }, true),
+        CardAsk::PlanReview {
+            plan,
+            plan_total,
+            then,
+        } => (
+            CardAsk::PlanReview {
+                plan,
+                plan_total,
+                then,
+            },
+            true,
+        ),
+        CardAsk::SubSession { title, prompt: _ } => (
+            CardAsk::SubSession {
+                title,
+                prompt: String::new(),
+            },
+            false,
+        ),
+        CardAsk::Unknown => (CardAsk::Unknown, false),
+    };
+    let state = match state {
+        CardState::Pending => CardState::Pending,
+        CardState::Answered {
+            answer,
+            by,
+            at,
+            viewer,
+            label,
+        } => CardState::Answered {
+            answer,
+            by,
+            at,
+            viewer,
+            label,
+        },
+        CardState::Settled {
+            answer,
+            outcome,
+            reason,
+        } => CardState::Settled {
+            answer,
+            outcome,
+            reason,
+        },
+        CardState::InTerminal { is_expired } => CardState::InTerminal { is_expired },
+        CardState::Cancelled => CardState::Cancelled,
+        CardState::Unknown => CardState::Unknown,
+    };
+    (Card { ask, state }, is_whole)
+}
+
+pub(crate) fn page(page: ChatItemsPage) -> ChatItemsPage {
+    let ChatItemsPage { items, earlier } = page;
+    ChatItemsPage {
+        items: items.into_iter().map(item).collect(),
+        earlier,
+    }
+}
+
+pub(crate) fn command_result(result: ChatCommandResult) -> ChatCommandResult {
+    match result {
+        ChatCommandResult::Done => ChatCommandResult::Done,
+        ChatCommandResult::Queued { position } => ChatCommandResult::Queued { position },
+        ChatCommandResult::AlreadyAnswered { item: answered } => {
+            ChatCommandResult::AlreadyAnswered {
+                item: item(answered),
+            }
+        }
+        // The person's own message, back to the box it was written in.
+        ChatCommandResult::Withdrawn { text, images } => {
+            ChatCommandResult::Withdrawn { text, images }
+        }
+        ChatCommandResult::Unknown => ChatCommandResult::Unknown,
+    }
+}

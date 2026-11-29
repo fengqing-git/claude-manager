@@ -1,0 +1,8 @@
+/*
+ * One line, like the rows above: the picture centered on their icons' line (it spills 3px
+ * past the 18px icon box on each side), the name on their text line.
+ */
+.avatar {
+  display: inline-flex;
+  margin-inline: -3px;
+}

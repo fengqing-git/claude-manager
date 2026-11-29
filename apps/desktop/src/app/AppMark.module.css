@@ -1,0 +1,51 @@
+/* The colors of the app icon's light and dark appearances (icons/source/piece-1024.svg). */
+.mark {
+  flex: none;
+  overflow: visible;
+}
+
+.blockTop {
+  stop-color: light-dark(#3a4766, #e8ecf4);
+}
+
+.blockBottom {
+  stop-color: light-dark(#141a2b, #aeb9cc);
+}
+
+.pieceTop {
+  stop-color: light-dark(#3d9cff, #62b0ff);
+}
+
+.pieceBottom {
+  stop-color: light-dark(#0a62e6, #2477f2);
+}
+
+.piece {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* From where it sat, upright in the notch, out along the diagonal: the piece being picked up. */
+.mark[data-entering] .piece {
+  animation: lift-out calc(640ms * var(--motion-scale)) var(--ease-out)
+    calc(160ms * var(--motion-scale)) backwards;
+}
+
+@keyframes lift-out {
+  from {
+    transform: translate(calc(-60px * var(--motion-scale)), calc(-60px * var(--motion-scale)))
+      rotate(calc(8deg * var(--motion-scale)));
+  }
+}
+
+@media (forced-colors: active) {
+  .blockTop,
+  .blockBottom {
+    stop-color: CanvasText;
+  }
+
+  .pieceTop,
+  .pieceBottom {
+    stop-color: Highlight;
+  }
+}

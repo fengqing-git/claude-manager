@@ -1,0 +1,25 @@
+cm_browser_network_sources = [
+  "cm_broker_channel.cc",
+  "cm_broker_channel.h",
+  "cm_broker_client.cc",
+  "cm_broker_client.h",
+  "cm_broker_dns.cc",
+  "cm_broker_dns.h",
+  "cm_broker_protocol.cc",
+  "cm_broker_protocol.h",
+  "cm_client_socket_factory.cc",
+  "cm_client_socket_factory.h",
+  "cm_denied_datagram_socket.cc",
+  "cm_denied_datagram_socket.h",
+  "cm_transport_client_socket.cc",
+  "cm_transport_client_socket.h",
+]
+
+cm_browser_network_test_sources = [
+  "cm_broker_channel_unittest.cc",
+  "cm_broker_client_unittest.cc",
+  "cm_broker_protocol_unittest.cc",
+  "cm_broker_test_support.cc",
+  "cm_broker_test_support.h",
+  "cm_transport_client_socket_unittest.cc",
+]

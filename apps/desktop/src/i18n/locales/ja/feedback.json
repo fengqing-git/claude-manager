@@ -1,0 +1,139 @@
+{
+  "feedback": {
+    "title": "問題の報告・ご提案",
+    "descriptionBug": "何が起きたかを教えてください。添付するログは、送信前にこのコンピュータ上で個人情報を取り除きます。",
+    "descriptionSuggestion": "Claude Manager をもっと使いやすくするアイデアを教えてください。",
+    "kind": {
+      "label": "種類",
+      "bug": "不具合の報告",
+      "suggestion": "機能の提案"
+    },
+    "summaryLabel": "概要",
+    "summaryPlaceholderBug": "例：アカウントのブラウザを開くとすぐに閉じる",
+    "summaryPlaceholderSuggestion": "例：アカウントを名前順に並べ替えたい",
+    "summaryRequired": "概要を短く入力してください。",
+    "detailsLabel": "詳細",
+    "detailsPlaceholderBug": "何が起きて、本来はどうなるはずでしたか？再現できる場合は手順も書いてください。",
+    "detailsPlaceholderSuggestion": "何をしたいですか？今はどこが不便ですか？",
+    "characters": "{count, number}／{limit, number}",
+    "account": {
+      "label": "関連するアカウント",
+      "none": "特定のアカウントではない",
+      "option": "{name} · {command}"
+    },
+    "screenshots": {
+      "label": "スクリーンショット",
+      "hint": "ここにドロップ、{shortcut} で貼り付け、またはファイルを選択（最大 {limit, number} 枚）。",
+      "choose": "選択…",
+      "remove": "「{name}」を削除",
+      "adding": "「{name}」を追加しています…",
+      "failed": "「{name}」を追加できませんでした",
+      "full": "1 件のレポートに添付できるのは {limit, number} 枚までです。",
+      "drop": "ドロップして追加",
+      "pasted": "貼り付けた画像"
+    },
+    "attachments": {
+      "title": "送信される内容",
+      "optionalTitle": "診断情報を添付",
+      "optional": "任意",
+      "preparing": "ログを集めて個人情報を取り除いています…",
+      "prepareFailed": "ログを集められませんでした",
+      "retry": "再試行",
+      "summary": "{count, plural, other {# 個のファイル}} · 圧縮前 {size}",
+      "nothing": "何も添付されません。",
+      "privacy": "パスワード、トークン、プロキシのアドレス、共有リンク、他の人のメールアドレスは、このコンピュータ上で取り除かれています。返信できるよう、サインインに使っているあなたのメールアドレスは残ります。",
+      "showFiles": "Finder で表示",
+      "older": "以前のログ",
+      "truncated": "最新の部分のみ",
+      "masked": "{count, plural, other {# か所を伏せ字に}}",
+      "selectGroup": "すべて添付：{group}",
+      "dumps": "クラッシュダンプも添付する",
+      "dumpsHint": "ダンプには、その時点でメモリにあった内容（Web ページの内容など）が含まれることがあります。こちらからお願いした場合にのみ添付してください。",
+      "groups": {
+        "diagnostics": "診断",
+        "logs": "App のログ",
+        "crashes": "クラッシュレポート",
+        "dumps": "クラッシュダンプ",
+        "unknownAccount": "削除されたアカウント"
+      },
+      "items": {
+        "summary": "診断情報",
+        "system": "バージョンとシステム",
+        "systemFiles": "この Mac で開いているファイル数",
+        "doctor": "システムチェックの結果",
+        "daemonLog": "バックグラウンドサービスのログ",
+        "appLog": "App のログ",
+        "linuxConsole": "サンドボックスの起動メッセージ",
+        "linuxHelper": "サンドボックスヘルパーのログ",
+        "browserLog": "ブラウザのログ",
+        "crashReport": "{process} のクラッシュレポート",
+        "crashDump": "{process} のクラッシュダンプ"
+      },
+      "windows": {
+        "showFiles": "エクスプローラーで表示"
+      }
+    },
+    "send": "送信",
+    "sending": {
+      "title": "レポートを送信しています…",
+      "packing": "添付ファイルを圧縮しています…",
+      "uploading": "アップロードしています…",
+      "finishing": "すべて届いたか確認しています…",
+      "progress": "{sent}／{total}",
+      "stop": "停止"
+    },
+    "sent": {
+      "title": "レポートを受け付けました。ありがとうございます！",
+      "bodyBug": "ログを確認し、できるだけ早く修正します。詳しい情報が必要なときは、サインインに使っているメールアドレスにご連絡します。",
+      "bodySuggestion": "いただいたご提案はすべて読み、今後の改善に役立てます。",
+      "reference": "レポート番号",
+      "copy": "レポート番号をコピー",
+      "copied": "レポート番号をコピーしました。"
+    },
+    "failed": {
+      "title": "レポートを送信できませんでした",
+      "edit": "編集に戻る",
+      "retry": "再試行",
+      "resumes": "再試行すると、中断したところから続けて送信します。",
+      "rateTitle": "本日のレポート数の上限に達しました",
+      "rateHint": "1 日に送信できるレポートは 10 件までです。{time} 以降にもう一度お試しください。"
+    },
+    "discard": {
+      "title": "このレポートを破棄しますか？",
+      "body": "入力した内容と集めたログは、このコンピュータから削除されます。",
+      "confirm": "破棄",
+      "keep": "編集を続ける"
+    },
+    "claude": {
+      "toast": {
+        "title": "Claude がフィードバックを送信しました",
+        "description": "{account} · {summary}",
+        "view": "内容を見る"
+      },
+      "sheet": {
+        "title": "Claude が送信したフィードバック",
+        "description": "{account} の Claude が {time} にこのフィードバックを直接送信しました。開発チームに届いた内容をすべて表示しています。",
+        "loading": "フィードバックを読み込み中…",
+        "missing": "このフィードバックの控えはこのコンピュータにありません",
+        "account": "アカウント",
+        "count": "{count, plural, other {# 枚}}",
+        "dimensions": "{width, number} × {height, number}",
+        "screenshotAlt": "スクリーンショット {number}（{size}）",
+        "noPreview": "プレビューを表示できません",
+        "files": "添付したファイル",
+        "noFiles": "ログや診断データは添付していません。",
+        "privacy": "送信前に、パスワード、トークン、プロキシサーバのアドレス、共有リンク、ほかの人のメールアドレスをこのコンピュータ上で取り除きました。Claude が書いた文章も対象です。スクリーンショットはそのまま送信されます。",
+        "manage": "Claude のフィードバック権限を管理"
+      },
+      "list": {
+        "title": "Claude が自動で送信したフィードバック",
+        "description": "アカウント内の Claude は、Claude Manager 自体の問題や改善案に気づくと、内蔵の cm-feedback ツールで直接報告します。",
+        "detail": "{account} · {time} · 番号 {reference}",
+        "view": "表示",
+        "viewNamed": "「{summary}」を表示",
+        "all": "すべて表示（{count, number} 件）",
+        "fewer": "最新の 5 件だけ表示"
+      }
+    }
+  }
+}

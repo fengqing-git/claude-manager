@@ -1,0 +1,43 @@
+{
+  "onboarding": {
+    "later": "Not now",
+    "progress": "Step {current} of {total}: {name}",
+    "steps": {
+      "welcome": "Welcome",
+      "linux": "Download the sandbox",
+      "commands": "Terminal commands"
+    },
+    "back": "Back",
+    "continue": "Continue",
+    "welcome": {
+      "title": "Use several Claude accounts at once",
+      "pointLinux": "Every account has its own sandbox",
+      "pointProxy": "Every account goes online only through its own proxy",
+      "pointCommand": "Open it from any terminal with <code>claude1</code>",
+      "start": "Get started",
+      "restore": "Restore from a backup…"
+    },
+    "linux": {
+      "title": "Download the sandbox",
+      "subtitle": "Shared by all accounts and downloaded once",
+      "ready": "The sandbox is ready",
+      "finish": "Get started"
+    },
+    "commands": {
+      "title": "Install terminal commands",
+      "location": "Location: {dir}",
+      "onPath": "In your PATH",
+      "managerCommand": "Manage accounts, folders, and proxies",
+      "accountCommand": "Open Claude Code with {name}",
+      "notOnPath": "{dir} isn’t in your PATH",
+      "notOnPathDescription": "Adds a block to {file}. Uninstalling removes it.",
+      "conflict": "Already taken: {what}",
+      "install": "Install",
+      "installed": "Installed",
+      "addToPath": "Add to PATH for me",
+      "windows": {
+        "notOnPathDescription": "Adds the folder to {file}. Uninstalling removes it."
+      }
+    }
+  }
+}

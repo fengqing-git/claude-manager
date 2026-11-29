@@ -1,0 +1,260 @@
+# 桌面版（Claude Desktop 在帳號的 Linux 裡）
+
+帳號總覽的「桌面版」把 Anthropic 官方的 Linux 版 Claude Desktop（測試版，`claude-desktop` apt 套件）裝在帳號的 Linux 裡執行，每個 Linux 視窗都以這台電腦上的原生視窗顯示。可行性調查與使用者的決定見 side-session notes `claude-desktop-in-linux-feasibility.md`。
+
+- 只用公開介面：官方套件庫、未修改的程式、使用者自己登入；啟動參數只用 Chromium／Electron 公開的開關。
+- 連線照舊只經帳號的代理；Linux 仍不能主動連到這台電腦。
+
+## 組成
+
+```
+App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.open（cm.sock 串流）──▶ cm-daemon
+                                  │  每個 Linux 視窗一個 Tauri 視窗（desktop.html）        │ SSH exec channel（stdin／stdout）
+                                  │  畫面：Channel（ArrayBuffer）；輸入：desktop_input     ▼
+                                  └──────────────────────────────────────────── cm-desktop-session ─ dbus-run-session
+                                                                                  └ cm-desktop-display（Wayland 伺服器）
+                                                                                       └ claude-desktop（Wayland 用戶端）
+```
+
+| 部分 | 位置 | 責任 |
+|---|---|---|
+| 傳輸格式 | `crates/cm-desktop-wire` | 兩端的訊息、長度與內容上限、LZ4 區塊 |
+| Linux 端顯示程式 | `crates/cm-desktop-display` | 無螢幕的 Wayland 伺服器：每個 toplevel 是一個視窗；送畫面、收輸入；啟動並看管 Claude Desktop |
+| 安裝與更新 | `crates/cm-instance/src/desktop` | 官方套件庫（驗 key 指紋）、apt 經帳號代理；放上顯示程式與啟動腳本 |
+| 串流 | `crates/cm-daemon/src/streams/desktop.rs` | `desktop.open`：開機、需要時安裝、開 exec channel、原樣轉送位元組、保持活動 |
+| 視窗 | `apps/desktop/src-tauri/src/desktop` | 解析訊息、建立與關閉視窗、標題與大小、轉送輸入、剪貼簿、開連結 |
+| 視窗頁面 | `apps/desktop/src/desktop-window` | 畫面（WebGL）、指標、鍵盤、輸入法、游標形狀；選資料夾時的選擇器（`picker/`） |
+| 入口 | `features/accounts` | 總覽每列的「桌面版」按鈕與選單項目；按啟動時的選擇（`startChoice`，見下方〈啟動時選擇與建議二選一〉） |
+| Dock 與工作列 | `desktop/icon`、`desktop/icon_store.rs`、`desktop/helper`（macOS）、`desktop/native/taskbar.rs`（Windows） | 每個帳號自己的 Claude 圖示（見下方〈Dock 與工作列〉） |
+
+## 傳輸
+
+- 一條 exec channel 的 stdin／stdout，格式見 `cm-desktop-wire`：`[u32 標頭長度][u32 內容長度][JSON 標頭][內容]`。daemon 不解析，只轉送；殼與顯示程式各自以 `validate` 檢查對方送來的每則訊息，任何錯誤都結束工作階段。
+- 畫面：每個視窗最多兩張畫面同時在路上（`MAX_FRAMES_IN_FLIGHT`）：這台電腦還在傳、解、畫上一張時，Linux 已經做好並送出下一張，一輪的時間從「各段相加」變成「最慢的一段」。更多的變動累積起來，等最舊的一張回了 `frame_done` 才送。每張畫面各回一次 `frame_done`，照送出的順序寫出與畫出。
+  - 協商：殼在 `hello` 帶 `frames_in_flight: 2`；顯示程式取它與自己上限的較小值（0 當成 1；比上限大的也收，以後的殼可以提更多）。加入這個欄位之前的殼沒有它，顯示程式當成 1；以前的顯示程式不認得這個欄位、照舊一次一張，殼兩種都收。每次開桌面版前，daemon 都比對 Linux 裡顯示程式的 hash，不同就換成自己帶的那一支，所以顯示程式總是和 daemon 同一版；殼和 daemon 版本不同時（更新途中、舊的 daemon 還在跑）兩邊才會相遇，這時也照樣能用，`VERSION` 不變。
+  - 節奏：Claude Desktop 的 wl_surface frame callback 照舊等到這個視窗有一張畫面回了 `frame_done`（騰出一個位子）才回；兩個位子讓它在一張還在路上時就能送出下一張 commit（調整大小時尤其多）。只有它是在等這台電腦時才「先畫」（一張送出、後面還有空位就回 callback）：連續 3 張都是它拿到 callback 後很快就畫好（不超過螢幕間隔的 5/4）、張與張之間卻比螢幕慢四分之一以上（60 Hz 時約 21 ms），而且量到的一來一回（送出到 `frame_done`）至少占一張的四分之一。這樣一來一回再長（Windows 量到 50–72 ms）都會啟動；Chromium 自己畫得慢、回應卻快時不會。啟動後，App 拿到 callback 卻超過 4 個螢幕間隔都沒畫（真的閒下來）、連續 8 個回應都快於螢幕間隔的四分之一、或先畫了 120 張，就停下來重新判斷。量測發現準時的 Chromium 早拿到 callback 反而等到它下一次 refresh 才畫，動畫捲動最多慢一成，所以只在它本來就趕不上時才提早。它最多比這台電腦畫到的多做一張。沒有畫面在路上時照舊交給閒置的節奏（約 16 ms）。
+  - 殼：每個 surface 最多存兩張（頁面還沒載好時先存著，載好後依序送出），所有 surface 存著的合計上限是每個位子 256 MiB；頁面重新載入或視窗被放掉時，每張都回 `frame_done`。重新載入的頁面材質是空的，而 Linux 可能在收到殼的 configure 之前就用第二個位子送出只蓋一部分的畫面：這種畫面直接回 `frame_done`、不給頁面，直到第一張整張的畫面。頁面收到就解壓、上傳、回 `desktop_frame_done`，在下一個 animation frame 才畫，所以兩張接連到時只畫得到後一張的內容。
+- 像素：BGRA、預乘 alpha；每個變動的矩形一個 LZ4 區塊。
+
+### 顯示程式怎麼做一張畫面
+
+- commit 時只把變動的區域從 App 的 buffer 複製到這個 surface 自己的像素（`canvas.rs`），buffer 立刻還給 App。這一步不分執行緒：試過 6 MiB 以上分 4 段複製，2× 捲動每張只快約 0.2 ms（0.6 → 0.4），顯示程式每張卻多用 0.3–0.8 ms CPU，在 Linux 裡和 Claude 搶 vCPU。
+- 送畫面時（`pack/`）：視窗只有一層、矩形又是 canvas 的整列時，直接從 canvas 壓縮，不另外合成；Claude 的視窗 buffer 四周多了陰影（2× 時 2440×1640 裡的 2400×1600），矩形只占列的一段，就逐列複製到暫存再壓縮；有 subsurface 疊著時才合成，最底一層蓋滿矩形時不先清空。結果與逐層合成逐位元相同（`canvas::tests` 以原本的合成方式比對）。
+- 壓縮在寫出的執行緒上做（`linux/frame_out.rs`），主執行緒（Wayland 與輸入）不等：它只把這張畫面的矩形和各層像素的共用參照（`canvas::Shared`）排進寫出的佇列，寫出的執行緒照順序壓縮、寫出，所以畫面仍在它之前送出的訊息之後。各層像素在壓縮期間是共用的；同一個 surface 這時又 commit，就先複製一份再改（copy-on-write），這張畫面照舊是排進佇列時的內容。App 等 frame callback 才畫下一張，實際上很少碰到。壓縮完先放掉共用參照才寫出。
+- 1 MiB 以上的畫面切成整列的橫條，由寫出的執行緒和最多 3 個常駐的幫手執行緒（`pack/pool.rs`，合計不超過 Linux 的 vCPU 數，最多 4）一起壓縮，每個執行緒約四條、每條至少 128 KiB。幫手平常停在 condvar 上，不會每張畫面開關執行緒；喚醒它們（vCPU 閒著時要 IPI）在 Mac 上最後一個約晚 0.1 ms，Windows（WHPX）未量測，`late_start_us`／`busy_max_us`／`pack_us` 留著就是為了量它。小畫面（打字、游標、串流回覆的幾行）只在寫出的執行緒上一次壓完。只有 1 個 vCPU 時一律不分條，也不在主執行緒上壓。同一個矩形的各條再接回一個 LZ4 區塊（`lz4_join.rs`）：每條的最後一個 sequence 只有 literals，與下一條第一個 sequence 的 literals 併成一個 token，各條的 match 都不會往前跨出自己那條。所以線路格式、殼、頁面與 e2e 工具都不用改；頁面的解碼器另有一個接起來的區塊當測試資料（`lz4Fixtures.ts` 的 `joined96x48`）。分條讓壓縮後大約多 1%。
+- 暫存、壓縮輸出、LZ4 雜湊表與 payload 都留給下一張畫面。一個緩衝占用的空間（capacity，不是目前的長度）超過 16 MiB，而最近 120 張畫面（約 2 秒）需要的都不到它的一半，才縮到那些畫面需要的大小；所以 1 vCPU 的帳號每張送整個 2× 視窗（輸出要 16.9 MB）也不會每張重新配置，一張很大的畫面之後空間也會還回去。
+- 畫面編不成訊息時（壓縮後超過 `MAX_PAYLOAD_LEN`），寫出的執行緒把矩形交回主執行緒（只記一行到 stderr，payload 的空間放掉），放回這個視窗待送的變動，之後這個視窗每張畫面最多帶失敗那張一半的像素，矩形在列之間切開，剩下的下一張再送，還太大就再減半；視窗大小改變時取消這個上限，失敗回報到達時視窗已經是別的大小就不設上限（新大小的畫面本來就整張送）。frame callback 照閒置的節奏回。
+- 寫出或讀入的執行緒 panic 時送 `Broken` 結束工作階段（和收到壞訊息相同，結束碼 1，這台電腦看到串流結束），不會留下等不到 `frame_done` 的視窗；幫手執行緒結束時把自己標成不能用，之後的畫面不再等它，stderr 壞掉也不會讓它結束。
+
+## Linux 端
+
+- 套件：`claude-desktop`、`libglib2.0-bin`（滿足它的 trash 相依而不拉進 KDE）、`gnome-keyring`、`dbus-user-session`、`xdg-desktop-portal-gtk`、`fonts-noto-cjk`，全部 `--no-install-recommends`（不裝 Cowork 用的 QEMU）。
+- 啟動參數：`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret`。
+- 鑰匙圈：每個帳號一組隨機密碼，存在這台電腦的鑰匙圈；開啟時由 stdin 的第一行交給 `gnome-keyring-daemon --unlock`，不經 argv 或環境變數。
+- 帳號副本（擁有者 2026-11-26 決定）：鑰匙圈檔案本來就在 Linux 磁碟裡跟著副本走，但打不開它的密碼只在來源電腦；所以匯出時密碼一起放進以使用者密碼加密的副本（帳號紀錄裡的 `desktopKeyring`），匯入時存進新電腦的鑰匙圈、放在新帳號 id 底下，桌面版在另一台電腦開起來仍是登入的。不論登入的是誰都帶（公司席位的限制只看終端機的登入，見 `docs/monitoring.md`〈帳號副本〉）。0.1.45 以前的副本、或匯入到不認得這個欄位的 App，桌面版照舊要求重新登入（顯示程式把打不開的鑰匙圈移到一旁）。格式、匯入日誌與復原見 `crates/cm-daemon/src/account_archive/README.md`〈Claude Desktop sign-in〉。
+- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。
+- 安裝與更新的重試（`desktop/install.rs`、`desktop/scope.rs`）：每次嘗試以 root 在 systemd 的 transient scope `cm-desktop-apt.scope` 裡執行（`systemd-run --scope`；沒有 systemd 時照舊直接執行）。下載停滯或逾時而結束一次嘗試時，結束 SSH 工作階段只殺得到 `sudo`（它無法轉送 SIGKILL），腳本與 apt 會被 PID 1 收養、繼續下載並握著 dpkg 的鎖；所以每次嘗試之前與被結束之後，都以另一個 root 指令 `systemctl kill --signal=KILL` 整個 scope（連 apt 另開 session 的 dpkg 也在裡面），等它消失、systemd 也放掉這個 unit 名稱（合計最多 30 秒；還在就把這次算成可重試，不啟動新的）。
+- 等 dpkg 的鎖（`packages/scripts.rs` 的 `settle`，Debian 套件步驟共用）：等 apt-daily 之後，再等 `/var/lib/dpkg/lock-frontend` 與 `lock` 被放開（`fcntl` 鎖，以 Python 的 `lockf` 試，最多 600 秒），才執行 `dpkg --configure -a`；等不到，或 `dpkg --configure -a` 失敗時鎖正被別人握著，以 124 結束。桌面版把 124 當成可重試（在 preparing 階段也是），Debian 套件步驟照舊當成失敗。
+
+## 視窗
+
+- Mac：隱藏標題列；Linux 視窗上方留一條 28 點高的條（標準標題列的高度），紅綠燈由 macOS 照預設位置放在條裡，條可拖動、按兩下縮放；Linux 版自己的視窗按鈕以 GTK 的 decoration layout 藏起來。
+- Windows：無邊框，用 Linux 版自己畫的按鈕。
+- 深淺色（擁有者 2026-11-26 決定）：Linux 裡的 Claude 跟著這台電腦的深淺色（Mac 的外觀、Windows 的「預設應用程式模式」）。Mac 深色模式替每個視窗畫一圈近黑的外框，淺色的 Claude 看起來就多了一圈黑邊。`hello` 帶 `dark`，顯示程式在開 App 之前把 GSettings 的 `org.gnome.desktop.interface color-scheme` 設成 `prefer-dark` 或 `default`，xdg-desktop-portal-gtk 再以設定入口的 `org.freedesktop.appearance color-scheme` 交給 Claude Desktop；這台電腦切換時，每個視窗都回報一次，殼只送一則 `appearance`，顯示程式改同一個設定。`e2e desktop-appearance` 在真的 Linux 裡驗證開啟時與執行中的切換。
+  - 圓角外的舊顏色（`repaint.rs`）：執行中切換後，Chromium 重畫了整個視窗，只有 Claude 上方圓角外那幾個像素還是舊的顏色；Mac 的上方條重複第一列，就成了左右兩條長條。只有改變大小才會全部重畫（同樣大小的 `configure` 不會）。所以每次切換後、等 Claude 重畫過（第一個超過四分之一視窗的變動後 1 秒；沒看到就 8 秒後），顯示程式把每個 toplevel 設成矮 1 點、畫好後再設回原來的大小（已在最小高度時改成高 1 點；開著 popup 時等它關掉，最多 30 秒）。只動高度：窄 1 點可能跨過頁面的寬度斷點而改了版面。這段期間（約 0.1 秒）不送 `window`、也不送畫面，這台電腦照舊顯示上一張；回到原大小的第一張畫面是完整的。期間這台電腦送來的 `configure` 照常生效、取代設回原大小那一步；Claude 太慢時 1 秒後照樣設回、再 2 秒後不再隱藏。連續切換只算最後一次。`e2e desktop-appearance` 也檢查第一列兩端跟著換色、這台電腦沒看到別的大小或那個大小的畫面，以及隱藏期間這台電腦改大小的情形。
+- ⌘ 對應 Ctrl；⌘W 關視窗、⌘M 縮到 Dock 由這台電腦處理。
+- 貼上：按下貼上時才讀這台電腦的剪貼簿並送進 Linux；Linux 複製的文字沿用「從 Linux 拷貝」的開關與 10 秒內操作過的規則。
+
+## Dock 與工作列（擁有者 2026-11-25 決定）
+
+每個帳號的桌面版在 Dock／工作列是一個獨立的 App：圖示是 Claude Desktop 自己的，右下角加上帳號徽章（和 App 裡的帳號頭像相同：帳號的照片，或帳號顏色上的第一個字；太小的尺寸只有顏色）。
+
+- **圖示的來源**：Linux 裡已安裝套件的圖示（6.28899.6 是 `/usr/share/icons/hicolor/256x256/apps/claude-desktop.png`，`.desktop` 為 `com.anthropic.Claude.desktop`、`Icon=claude-desktop`）。顯示程式在 `hello` 之後送一次 `ToHost::AppIcon`（PNG，最多 1 MiB），找 hicolor 512／256／192／128／64，再找 `pixmaps`。我們的安裝檔不帶這個圖示。
+- **殼的處理**：每個工作階段只收第一個；以 `image` 的上限解碼（只收 PNG、邊長 16–1024、接近正方形），通過才存到快取 `desktop-icons/<帳號>.png`，下次開啟先用它。還沒收過時用這裡畫的替代圖示（圓角方塊加視窗圖形，不仿 Claude 的標誌）。帳號的名稱、顏色、照片向 daemon 問（`instance.get`、`instance.avatar`），帳號改名、換色、換照片（`instance.changed`）或 daemon 重新連上時重畫。
+- **Mac：每個帳號一個「Claude」小程式**。Claude Manager.app 的 `Contents/Helpers/Claude.app`（`scripts/macos/desktop-helper.sh` 在 `tauri build` 之後放進去：主程式的副本、識別碼 `dev.zoe.claude-manager.desktop`、名稱 Claude、`LSUIElement`；`sign-app.sh` 先簽它再簽 App；`release.sh` 核對它的簽章與版本）。
+  - 同一個程式以 `--desktop-host <帳號 id> --language <語言>` 啟動、而且是從這個 bundle 啟動時才當小程式（`desktop::helper::start`）；不帶帳號開啟（例如被留在 Dock）時改開 Claude Manager 後結束。
+  - Claude Manager 直接執行 bundle 裡的程式（自己的行程群組、不繼承檔案描述子、不搶前景；不經 Launch Services，它會把開發版的連結解開而失去 bundle）。Claude Manager 仍是它的負責程序，所以 macOS 不會為它讀共用資料夾（包括外接磁碟上的）另外詢問權限；Dock 名稱與圖示照樣取自程式所在的 bundle。小程式自己連 daemon（`ClientKind::Cli`、不啟動也不取代 daemon）、開那個帳號的 `desktop.open`，用和 Windows 相同的工作階段程式管理視窗。先以背景程式啟動，設好 Dock 圖示（快取的，再換成新畫的）才變成一般 App，所以 Dock 不會先閃一個別的圖示。
+  - 小程式註冊桌面視窗頁面能呼叫的全部指令（`capabilities/desktop.json`，包括選資料夾），並載入系統資料夾對話框；選資料夾的頁面用啟動時的 `--language`。`commands::tests` 核對它的 `generate_handler!` 與權限檔一致：漏了的指令只在 Mac 失敗。
+  - 選單列：「Claude」（隱藏、隱藏其他、顯示全部、結束 Claude）與「視窗」（列出它的視窗）。Dock 選單由 macOS 列出它的視窗；結束（⌘Q、Dock 的結束）就是結束那個帳號的桌面版。關掉最後一個視窗不結束；點 Dock 圖示把視窗帶回來，沒有視窗時請 Linux 顯示主視窗。
+  - 和 Claude Manager 之間：小程式在 `run/desktop-<帳號 id 前 8 個十六進位字元>.sock`（0600，另持 `run/desktop-<帳號 id>.lock` 保證一個帳號一個）提供一行一則的 JSON（每行最多 64 KiB）：小程式送 `hello`（帳號 id）、`status`（`DesktopStatus`，連上時先送最新的）、`activate`；Claude Manager 送 `open`、`close`（結束這個帳號的桌面版，和在它的視窗按 ⌘Q 相同；小程式在自己的工作階段上照做，最後的狀態送出後結束，Claude Manager 等到小程式離開才回答 `desktop_close`；只有離開前送過結束或失敗的狀態才算關好，舊版小程式把看不懂的 `close` 當成錯誤而斷線時回錯誤（`disconnected`，`reason` 為 `desktop_helper_left`）。小程式的工作階段還沒開就收到 `close` 時，那個工作階段不再打開，小程式送出結束狀態後離開；重複的 `close` 併成一次）。兩邊都只接受同一位使用者的連線，對方是誰以 socket 為準（`peer_cred`），帳號以 `hello` 核對。
+  - 狀態：Claude Manager 把小程式的 `status` 照樣以 `desktop-status` 給主視窗，`desktop_statuses` 也包含它們；socket 斷了而最後不是 `failed` 就算 `closed`。Claude Manager 啟動時找 `run/` 裡已在執行的小程式並連上。
+  - 前景（macOS 14 的協作式啟用）：再按「桌面版」時 Claude Manager 先以 `activateFromApplication` 讓小程式成為前景 App，再送 `open`。第一個視窗或允許取得焦點的視窗出現時，若使用者正在 Claude Manager（它是前景 App），小程式送 `activate` 請它讓出前景；否則自己請求（macOS 可能不給，視窗就只排到前面）。
+  - 生命週期：工作階段結束（使用者結束、Claude Desktop 結束、帳號或 daemon 停止、出錯）小程式就結束；最後的狀態先交給 Claude Manager（沒有人連著時最多等 5 秒）。Claude Manager 結束（讓帳號繼續執行）時小程式照常執行；選擇停止所有帳號時隨 daemon 停止而結束。
+  - 開發：`just desktop-helper-dev` 在 debug 程式旁建 `desktop-helper.noindex/Claude.app`，裡面的程式是連到 debug 程式的連結：核心記錄的程式路徑在 bundle 外，所以小程式沿用 Claude Manager 傳下去的 `CM_*` 開發設定；安裝好的小程式是副本，一律不讀。沒有小程式時桌面版照舊在 Claude Manager 自己的程序裡（`CM_DESKTOP_DEV_SOCKET` 的開發工作階段一律如此）。
+- **Windows：同一個程序，每個帳號一個工作列群組**。每個桌面版視窗設 `PKEY_AppUserModel_ID` = `<識別碼>.desktop.<帳號 id>`，以及 `RelaunchCommand`（`claude-manager.exe --desktop <帳號 id>`）、`RelaunchDisplayNameResource`（「Claude · 帳號名稱」）、`RelaunchIconResource`（快取的 `desktop-icons/<帳號>.ico`）；還沒有 `.ico` 時改設 `PreventPinning`。視窗的大、小圖示都換成帳號的圖示（tao 只設小圖示，所以由 `native/taskbar` 自己建兩個 HICON）。視窗先隱藏建立，設好這些才顯示（要取得焦點時一般顯示，否則以 `SW_SHOWNOACTIVATE` 顯示並請求注意），所以不會先閃進 Claude Manager 的按鈕；圖示在開始開啟時就畫好，第一個視窗通常已有。視窗關閉前先在主執行緒清掉這些屬性。釘選到工作列的圖示以 `--desktop <帳號 id>` 啟動 Claude Manager（已在執行時經單一實例交給它），開啟那個帳號的桌面版，等同按「桌面版」；上一個工作階段還在結束時最多等 10 秒。
+
+## 介面約定
+
+### daemon → Linux：工作階段
+
+- 執行 `/usr/local/libexec/cm/cm-desktop-session --buttons hidden|default [--plugin-dir <資料夾>] [--shell-prefix /usr/local/libexec/cm/claude-shell]`（`DesktopSession::argv`，`SessionCommand::Exec`，cwd `/`，算活動；Mac 用 `hidden`，Windows 用 `default`）。`--plugin-dir` 是下方〈內建功能〉的外掛資料夾（絕對路徑），只在寫好時給；`--shell-prefix` 只在這次開機 build guard 就緒時給。啟動腳本把參數原樣交給顯示程式。
+- stdin 第一行：鑰匙圈密碼（64 個十六進位字元）加 `\n`；之後是 `ToGuest` 訊息。stdout 全部是 `ToHost` 訊息（第一則是 `hello`，接著是 Claude Desktop 的圖示 `app_icon`，有的話；傳輸格式版本 3）。stderr 是顯示程式自己的診斷，daemon 只記到 log（截斷、不含內容）。
+- `cm-desktop-session`（`crates/cm-instance/src/desktop/cm-desktop-session`）建立 0700 的工作資料夾與 fifo，把密碼寫進 fifo，再 `exec dbus-run-session -- cm-desktop-display session --dir <資料夾> --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 --buttons … [--plugin-dir …] [--shell-prefix …]`：D-Bus 與它啟動的服務（portal、dconf、由 D-Bus 啟動的 gnome-keyring）繼承的 stdin／stdout／stderr 都換成 `/dev/null`（它們曾把文字印進 stdout，混進顯示協定），顯示程式從 fd 4、5、3 拿到真正的 stdin、stdout（顯示協定）與 stderr。
+- `cm-desktop-display` 的命令列：
+  - `session --dir <資料夾> --buttons hidden|default`：先開 `<資料夾>/unlock`，以它當 stdin 執行 `gnome-keyring-daemon --unlock --components=secrets`；在 `<資料夾>` 建 Wayland socket 與開連結的 socket `open.sock`；在工作階段的 D-Bus 上取得 `org.freedesktop.FileManager1`（見下方〈由這台電腦打開檔案〉）；啟動並看管 Claude Desktop；stdin EOF 時先 SIGTERM、5 秒後 SIGKILL 整個行程群組，刪掉資料夾後結束。
+  - `open-url <網址>`：把網址交給同一工作階段的 `open.sock`（由環境變數 `CM_DESKTOP_SOCKET` 指出）。`/usr/local/bin/xdg-open` 與 `BROWSER` 的 `open-url` 在沒有終端機而有 `CM_DESKTOP_SOCKET` 時改用它。
+
+### 殼 ↔ 主視窗
+
+- `invoke('desktop_open', { instance })`：`instance` 是帳號 id。開啟該帳號的桌面版，已開著就把它的視窗帶到前面。失敗以 `ApiError` reject。Mac 有小程式時交給那個帳號的小程式（上方〈Dock 與工作列〉）。
+- `invoke('desktop_close', { instance })`：結束該帳號的桌面版，和在它的視窗按 ⌘Q 相同（`session::End::Quit`：視窗關掉、串流道別，Linux 的顯示程式讓 Claude Desktop 自己結束），工作階段結束後才 resolve；沒有開著的就直接 resolve。等超過 20 秒（`sessions::CLOSE_LIMIT`；Mac 經小程式再多等它離開的 5 秒）以 `busy` reject。只有主視窗能呼叫。Mac 有小程式時交給它（`close`），否則（Windows、開發用的工作階段）在這個程序裡結束。帳號停止時先結束桌面版的路徑（〈帳號停止時〉）不變。
+- `invoke('desktop_statuses')` → `DesktopStatus[]`：頁面重新載入時取得現況。
+- 事件 `desktop-status`（只送主視窗），內容 `DesktopStatus`：
+
+  ```ts
+  type DesktopStatus = {
+    instance: string;
+    phase: 'starting' | 'installing' | 'opening' | 'running' | 'closed' | 'failed';
+    bootPhase?: BootPhase;        // starting
+    received?: number;            // installing：已下載位元組
+    total?: number;               // installing：知道時
+    error?: ApiError;             // failed
+  };
+  ```
+
+  `closed` 之後該帳號不再有狀態；`failed` 保留到下次 `desktop_open`。Claude Desktop 已在執行後帳號停止（daemon 以 `instance_not_running` 結束串流）算 `closed`：視窗隨 Linux 關掉，Linux 出錯由帳號自己的狀態說明。
+
+### 殼 ↔ 視窗頁面（`desktop.html`）
+
+- 每個 Linux toplevel 一個 Tauri 視窗，label `desktop-<n>`，載入 `desktop.html`。popup（選單、提示、下拉）畫在它的 toplevel 頁面裡，不另開視窗。
+- 頁面啟動：`invoke('desktop_window_attach', { channel })` → `{ platform: 'macos' | 'windows', window: number, topInset: number }`。之後殼經 Channel 送：
+  - JSON：
+    - `{ type: 'surface', id, role: 'toplevel' | 'popup', parent, x, y, width, height }`：toplevel 自己（x、y 為 0）或它的 popup（相對 toplevel 左上角），邏輯像素。
+    - `{ type: 'closed', id }`、`{ type: 'cursor', shape }`（CSS 游標名稱）。
+    - `{ type: 'text_input', id, active, x, y, width, height }`：輸入法游標位置，相對該 surface。
+    - `{ type: 'focus', focused }`、`{ type: 'inset', topInset }`（條高改變時，見下方「上方的條」）。
+  - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
+- 頁面送輸入：`invoke('desktop_input', { events })`，`events` 是下列物件的陣列（座標都是該 surface 的邏輯像素）：
+  `{ type: 'pointer_motion', id, x, y }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
+- `invoke('desktop_paste')`：殼讀這台電腦剪貼簿的文字，先送 `clipboard_set` 再送 Ctrl+V 的按下與放開。頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵。
+- `invoke('desktop_window_command', { command })`，`command` 為 `close`（⌘W）、`minimize`（⌘M）、`quit`（⌘Q：關掉這個工作階段的所有視窗）。
+- 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
+- 拖動與調整大小：Linux 送 `request` 的 `move`／`resize` 時，殼呼叫 `start_dragging`／`start_resize_dragging`；除了上方的條，頁面不判斷可拖動的區域。
+- 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× scale），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
+
+### 貼上與拖放（圖片、檔案）
+
+- 貼上：頁面呼叫 `desktop_paste`；殼讀這台電腦的剪貼簿：文字與圖片（轉成 PNG）放進 `clipboard_offer` 的 `items`（內容依序接在 payload），在 Finder 複製的檔案放進 `files`；然後送 Ctrl+V。Linux 端以這些類型提供選取（`text/plain;charset=utf-8`、`image/png`、`text/uri-list`），Claude 自己決定貼成文字、圖片或附件。
+- 檔案：位在這個帳號共用資料夾裡的，以 `FileRef::Shared { path }` 傳路徑（Linux 裡同一個路徑）；其他的先以 `file_begin`／`file_chunk`／`file_end` 送進 Linux（放在工作階段自己的資料夾，名字只取檔名），再以 `FileRef::Sent { transfer }` 指向它。
+- 拖放：殼收到原生視窗的拖放事件，送 `drag_enter`／`drag_motion`／`drag_leave`；放下時先送完需要傳的檔案，再送 `drag_drop`。Linux 端以 `text/uri-list` 對 Claude 合成一次 Wayland 拖放。
+- 從 Linux 複製的圖片：`clipboard_image`（PNG，payload），和文字同樣只在使用者剛操作過、視窗在前景時才寫進這台電腦。
+- 輸入的優先順序：按鍵與指標事件排在檔案區塊前面，傳大檔案時打字不卡。上限見 `cm-desktop-wire` 的 `transfer.rs`。
+- 殼的做法：剪貼簿有檔案時只送檔案（Finder 同時放的檔名文字與圖示不送）；Finder 放的是檔案參照網址（`file:///.file/id=…`），由 `NSURL filePathURL` 換回實際路徑；連結先解析到實際位置再判斷是否在共用資料夾內（指向資料夾外的連結會改成傳送）；共用資料夾外的資料夾暫不支援，會略過；檔案以 1 MiB 為一塊送出，全部寫出後才送 `clipboard_offer` 與 Ctrl+V（或 `drag_drop`），按下 Ctrl 的狀態以那一刻為準；視窗關閉或工作階段結束時，正在傳的檔案送 `file_abort`。剪貼簿的圖片沿用終端機貼圖的讀取，但用桌面版的上限（`ImageLimits::DESKTOP`：PNG 最多 32 MiB、邊長 16384、4000 萬像素，6K 螢幕的整張截圖可貼；終端機仍是 8 MiB、1600 萬像素）；Linux 複製的圖片以同樣的上限解碼後寫入。拖放位置扣掉上方的條後，落在最上層的 popup 或 toplevel。
+
+### Google／公司帳號登入的回程
+
+- Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
+- daemon 在該帳號有桌面版工作階段時，經帳號瀏覽器的私有 DevTools 通道看 claude.ai 頁面要求前往的 `claude://` 連結，以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
+- 只接受 `claude://`（`cm_desktop_wire::is_claude_link`），只送同一個帳號，沒有桌面版工作階段時丟掉；網址不寫進 log。
+- 殼只在 Claude Desktop 已在執行（已有視窗）時轉送，每分鐘最多幾則（連續 3 則，之後每 20 秒 1 則），其餘丟掉；轉送後把該工作階段最後在前面的視窗帶到前面，這也算使用者剛使用過這個工作階段（之後 Linux 開的視窗可取得焦點）。
+
+### 內建功能（擁有者 2026-11-25 決定，盤點見 side notes `claude-desktop-feature-matrix.md`）
+
+不寫 `~/.claude/settings.json`、不動 `~/.claude.json` 的既有登記：終端機與 daemon 開的 Claude Code 工作階段行為不變。每次 `desktop.open`，在裝好之後、開工作階段之前，daemon 依帳號當下的狀態決定內容（`runtime/real/desktop.rs`、`desktop_features.rs`、`mcp/desktop.rs`），以帳號的使用者身分執行 `cm-instance` 的 `desktop/features.py` 寫進 Linux。讀不到 MCP 設定（15 秒上限）或寫入失敗時照樣開啟，只是少了這些，記 log。
+
+**桌面版專用外掛 `cm-desktop`**（Code 分頁經 `CLAUDE_CODE_PLUGIN_DIRS` 載入）
+
+- 位置：`~/.cache/cm-desktop/plugin-<內容雜湊前 16 個十六進位字元>/`，資料夾 0700、檔案 0600；內容一變就是另一個資料夾（先寫在 `.scratch-*` 再 rename），其他 `plugin-*` 與殘留的 `.scratch-*` 刪掉。`~/.cache`、`cm-desktop` 是連結或不屬於使用者時不寫（`plugin_problem`）。沒有任何內容時不給外掛、舊的全刪。
+- `.claude-plugin/plugin.json`：`name: cm-desktop`、`engines: {"claude-code": ">=2.1.323"}`（文件：`engines` 從 2.1.323 起才認得；2.1.280–2.1.322 會忽略它照樣載入，外掛只用這些版本都有的功能；更舊的不讀 `CLAUDE_CODE_PLUGIN_DIRS`）。
+- `.mcp.json`：`team`（主帳號、協作開著且有可派工的對象，和 CLI 的 `--mcp-config` 同一個判斷 `McpHost::offers_team`）、`ssh`（有授權的 SSH 伺服器，`offers_ssh`），都是 `{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect",<id>]}`：`team` 的 id 是 `builtin:team/desktop`（同一個伺服器，標出呼叫的對話在桌面版，見 `docs/delegation.md`〈從桌面版派工〉），`ssh` 是 `builtin:ssh`。它們的工具在 Code 分頁叫 `mcp__plugin_cm-desktop_team__…`、`mcp__plugin_cm-desktop_ssh__…`；`team` 在桌面版的連線給的伺服器說明與工具說明改說法（沒有 `[Collaboration update]`，消息隨下一次呼叫帶回）。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。
+- `hooks/hooks.json`：
+  - build guard：這次開機 guard 就緒（`has_build_guard`）時，放 `cm_instance::build_guard_settings()` 的三個 hook（`PreToolUse` Bash、`SessionStart`、`UserPromptSubmit`），指令與 CLI 的 `--settings` 相同。hook 每次執行時才讀 `/etc/cm/builds.json`，所以在帳號設定 › 沙箱（或聊天輸入框下方）切換任務引擎，桌面版不必重開：下一個指令照新的選擇，下一則訊息告訴 Claude 改了（`docs/host-builds.md`〈介面〉）。
+  - 協作指導：有 `team` 時一個 `SessionStart`（不設 matcher），以 `printf` 印出 `additionalContext`：工具在這裡的完整名稱、Claude Manager 不能對桌面版打字、任務的消息隨下一次 team 呼叫（`taskUpdates`、`helperMessages`）或 `wait` 帶回、使用者在協作頁看得到每個任務（`desktop_features.rs` 的 `COLLABORATION_GUIDE`，不含 `'`）。
+  - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、開著時的 `cm-chrome-devtools`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `team`、`ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
+- 啟動腳本參數見上方〈daemon → Linux：工作階段〉；顯示程式啟動 claude-desktop 時設 `CLAUDE_CODE_PLUGIN_DIRS`、`CLAUDE_CODE_SHELL_PREFIX`。
+
+**聊天分頁的 MCP**（`~/.config/Claude/claude_desktop_config.json` 的 `mcpServers`）
+
+- 內容：`cm-mcp-sync` 寫進 `~/.claude.json` 最上層的那組持久登記中，stdio 的伺服器（Claude Desktop 只收有 `command` 的條目；HTTP 的與只屬於某個資料夾的 local／project 伺服器不給；Linux 自己 user scope 已有同名的，和 `cm-mcp-sync` 一樣讓給它），每個 `{"command":"/usr/local/libexec/cm/cm-mcp","args":["connect","<伺服器 id>"]}`。
+- 名稱：`cm-` 加上登記的名稱（`cm-host`、`cm-cm-pages`、`cm-<使用者的伺服器>`），和 `~/.claude.json` 的名稱不同。只有「`cm-` 開頭而且指令是 `cm-mcp connect`」的條目算我們的：只增刪這些；同名但不是我們的條目保留（`conflicts`），其他鍵與使用者的條目原樣保留，順序不變、我們的新條目接在後面。
+- 寫入：Claude Desktop 還在執行（`/proc` 裡有這個使用者的 claude-desktop）時不寫；檔案不是 JSON 物件、`mcpServers` 不是物件、超過 4 MiB、是連結或不是一般檔案時原樣不動，只記 log；暫存檔寫完、`fsync` 後確認原檔沒被改過才 rename，保留原檔權限（新檔 0600、資料夾 0700）；內容沒變就不寫。沒有要加的而檔案不存在時不建立。
+- 風險（研究 R4，待實測）：這些條目也會載入 Code 分頁，和 `~/.claude.json` 的同一個伺服器可能各開一條連線、工具以兩種名稱出現（`cm-host` 的不在預先核准內，會詢問）。Claude Desktop 啟動的連線沒有 `CLAUDE_CODE_SESSION_ID`，每段對話的連線上限退化成以它的 pid 計；cwd 不是專案資料夾。
+
+**由這台電腦打開檔案**：兩條路都到顯示程式，送 `ToHost::OpenPath { path, reveal }`；殼只接受位在這個帳號共用資料夾裡、存在的檔案或資料夾，換回這台電腦的路徑後以預設 App 打開，或在 Finder（選取該檔案，`NSWorkspace activateFileViewerSelectingURLs`）／檔案總管（`SHOpenFolderAndSelectItems`，等同 `explorer /select,`）顯示；需要使用者剛操作過、視窗在前景，並限速。規則見 `docs/security.md`〈2026-11-25 桌面版〉。
+
+- 「打開方式」（Electron 的 `shell.openPath`）：Linux 的 `xdg-open <檔案或 file://>` 交給 `open-url` 與 `open.sock`；資料夾只顯示（`reveal`），檔案打開。
+- 「在檔案管理器中顯示」（Code 分頁檔案連結的右鍵選單、☰ › Help › Troubleshooting › Show Logs in File Manager 等，都是 Electron 的 `shell.showItemInFolder`）不走 `xdg-open`（2026-11-25 在 6.28899.6／Electron 45.3.3 實測）：Electron 先看 portal（`org.freedesktop.portal.Desktop`）在不在，在就呼叫 `OpenURI.OpenDirectory`（傳檔案的 fd），portal 再呼叫 `org.freedesktop.FileManager1.ShowItems`（URI 是那個檔案）；portal 不在時 Electron 自己呼叫 `ShowItems`。Linux 裡沒有檔案管理器時，portal 改用 GTK 的「Open With…」視窗問要用哪個 Linux App 開上一層資料夾（顯示「No Apps available」），這就是之前「在檔案管理器中顯示」跳出 Linux 視窗的原因。
+- 所以顯示程式在工作階段的 D-Bus 上取得 `org.freedesktop.FileManager1`（zbus；在 Claude Desktop 啟動前取得，因為 Electron 只判斷一次）：`ShowItems`、`ShowFolders`、`ShowItemProperties` 都當成「顯示」，每個項目都送 `reveal: true`（資料夾也不打開，和 `xdg-open` 一樣）。只收 `file://`（本機、不帶 `?` `#`，解開百分比編碼）、一次最多 8 個、每個不超過連結長度上限；之後和 `open.sock` 同一套檢查（存在、連結解開後仍在共用資料夾、乾淨的絕對路徑），共用同一個頻率上限（10 秒 5 次）。檢查在自己的執行緒做，D-Bus 呼叫一律立刻回成功：回錯誤會讓 portal 又跳出 Linux 的 App 選擇視窗。不在共用資料夾的項目（例如 Show Logs 存在 Linux 家目錄的 zip）只記一行拒絕原因，不打開任何東西。取不到名稱時記一行，工作階段照常。
+- 端對端：`e2e desktop` 與單獨的 `e2e desktop-reveal` 直接呼叫 `ShowItems`／`ShowFolders`／`ShowItemProperties`（`gdbus`）、經 portal 的 `OpenDirectory`（python3-dbus 傳 fd），並從選單按 Show Logs in File Manager（先以 `~/.config/user-dirs.dirs` 把 Linux 的下載資料夾指到共用資料夾，檢查後刪掉）；都要收到 `reveal: true` 的 `open_path`，且沒有新的 Linux 視窗。
+
+**選資料夾**：Claude Desktop 要使用者選資料夾時，不出現 Linux 的 GTK 視窗，而是在那個桌面版視窗裡落下我們自己畫的選擇器，見下方〈選資料夾〉。
+
+**被監控席位**：照常開放；監控的 managed settings drop-in 加 `"parentSettingsBehavior": "merge"`（`monitor_hooks::settings`），否則 Code 分頁的 Claude Code 會丟掉 Claude Desktop 傳下來的限制。桌面版要登入同一個席位、聊天分頁不在回報範圍，見 `docs/monitoring.md`〈桌面版〉。席位只認 Linux 裡 CLI 的登入：公司管理過的帳號開桌面版時若 CLI 不在席位上，帳號列提醒用終端機登入同一個公司帳號，否則公司的外掛不會安裝、它的檢查可能擋下桌面版。
+
+**協作**：從 Code 分頁派出的任務在協作頁標出「桌面版」，通知隨那段對話下一次 team 呼叫帶回，桌面版開著時不背景驗收，詳見 `docs/delegation.md`〈從桌面版派工〉。
+
+**實作與文件的差異、待實測**：行程環境變數會不會傳進 Code 分頁的 CLI（R1）、外掛與 Desktop 自己的外掛選項能否並存（R2）、`PreToolUse` 的 `allow` 在 Desktop 以 Agent SDK 開的工作階段裡是否跳過它自己的權限卡片，都只讀過程式、還沒在已登入的桌面版實測。
+
+### 選資料夾（擁有者 2026-11-25 決定）
+
+Claude Desktop 以 Electron 的 `dialog.showOpenDialog`（`openDirectory`）要資料夾；Chromium 經 xdg-desktop-portal 的 `org.freedesktop.portal.FileChooser.OpenFile`（`directory: true`）交給後端。我們以 portal 公開的後端機制接手，不改 Claude Desktop：
+
+- **Linux 端**：安裝時寫入 `/usr/share/xdg-desktop-portal/portals/claudemanager.portal`（`DBusName=org.freedesktop.impl.portal.desktop.claudemanager`、`Interfaces=org.freedesktop.impl.portal.FileChooser;`）與 `/usr/share/xdg-desktop-portal/claudemanager-portals.conf`（`[preferred]` 只設 `org.freedesktop.impl.portal.FileChooser=claudemanager`，其他介面照舊）。工作階段的 `XDG_CURRENT_DESKTOP=ClaudeManager`，所以只有桌面版的工作階段用到這份設定；使用者自己的 `~/.config/xdg-desktop-portal/portals.conf` 優先（xdg-desktop-portal 只讀第一份找到的設定）。兩個檔案和啟動腳本一樣在安裝的 files 階段以 root 寫入（暫存檔、0644、`mv`）；狀態檔多一行 `portal=`（兩個檔案的 sha256），舊的安裝沒有這一行，下次開啟會重跑 files 階段補上。
+- 顯示程式在啟動 Claude Desktop 之前連上工作階段的 D-Bus（zbus），擁有上述名稱並在 `/org/freedesktop/portal/desktop` 提供 `org.freedesktop.impl.portal.FileChooser`：
+  - `OpenFile` 帶 `directory: true` → `ToHost::ChooseFolders`；等 `ToGuest::Chosen`，確認每個資料夾在 Linux 裡存在（剛共用的掛載點最多等幾秒）後回 `uris`（`file://`）。等待中在 `handle` 提供 `org.freedesktop.impl.portal.Request`，`Close` → `ToHost::ChooseClosed`。
+  - 取消一律在請求進來 500 毫秒之後才回：Claude Desktop 把 300 毫秒內就取消的對話框當成「選擇器沒出現」，會提議以 `--xdg-portal-required-version=99` 重開、改用 GTK 的選擇器。
+  - 同時只有一個（第二個不問這台電腦，等 500 毫秒後回取消）；同時進行的呼叫最多 8 個。其他（選檔案、另存新檔）原樣轉給 `org.freedesktop.impl.portal.desktop.gtk`，照舊是 GTK 視窗，期間的 `Close` 轉給 GTK 同一路徑的 Request。
+  - 選項逐一檢查型別，不對就當作沒給；標題與按鈕文字截到線路的上限，按鈕文字去掉 GTK 的底線快捷鍵記號；`current_folder` 必須是絕對、乾淨的 UTF-8 路徑。家目錄依 uid 讀 `/etc/passwd`，讀不到才用 `$HOME`；兩者都不可用時改交給 GTK。`multiple` 為 false 卻收到多個時只用第一個。
+  - D-Bus 在 zbus 自己的執行緒上；和 Wayland 主迴圈之間以 `calloop::channel` 傳事件，回覆走 `futures` 的 oneshot；確認資料夾存在與列資料夾各在另一條執行緒。工作階段結束時，等待中的呼叫回 `(2, {})`。顯示程式因此大約多 1.6 MB（aarch64：1.83 → 3.41 MB）。
+  - `ToGuest::ListFolders` 只在選擇器開著時回答，在另一條執行緒列出資料夾（只列資料夾、最多 4096 個）。
+- **這台電腦（殼）**：`desktop/engine/chooser.rs` 決定在哪個視窗顯示（使用者正在用的、最後用的，或任何一個頁面在聽的視窗；不搶焦點，人不在時只請求注意），同時只一個、連續 3 次之後每 10 秒 1 次，其餘直接回取消；視窗關掉時取消；頁面重新載入時重送。`desktop/picker/` 是頁面的指令：列出這台電腦的常用位置與資料夾、帳號的共用資料夾、Linux 的資料夾，新增資料夾，系統的資料夾對話框，以及回答。
+- **共用**：選到帳號還看不到的本機資料夾時，頁面的按鈕寫「共用並選擇」並說明會共用給這個帳號、Claude 可以讀寫；按下時殼以 `folder.add`（只給這個帳號）共用，再把路徑換成 Linux 裡的路徑（Mac 相同，Windows 是 `/mnt/cm-host/<磁碟代號>/…`）交給 Linux。資料夾在其他共用資料夾裡面或包含它們時，照 `folder.add` 的不重疊規則回錯誤，由頁面詢問改共用外層或取代。帳號執行中共用不必重開。
+- 介面約定（殼 ↔ 頁面）：
+  - 殼經 Channel 送 `{ type: 'picker', request, title, acceptLabel, multiple, language, platform }`、`{ type: 'picker_closed', request }`。
+  - 頁面呼叫（都帶 `request`，不是這個視窗開著的選擇器就回 `not_found`）：`desktop_picker_places` → `{ account, start, computer, shared, linuxHome }`；`desktop_picker_list({ path })` → 本機資料夾的子資料夾（`sharing: 'shared' | 'none'`、`hidden`）；`desktop_picker_linux_list({ path })`；`desktop_picker_make_folder({ parent, name })`；`desktop_picker_browse()`（系統的資料夾對話框）；`desktop_picker_answer({ answer })`，`answer` 為 `{ kind: 'cancel' }`、`{ kind: 'host', paths, share, replace? }` 或 `{ kind: 'linux', paths }`。
+  - 線路（`cm-desktop-wire` 的 `chooser.rs`，`VERSION` 3）：`ToHost::ChooseFolders { request, title, accept_label, multiple, current_folder, home }`、`ToHost::ChooseClosed { request }`、`ToHost::Folders { listing, path, entries, truncated, error }`、`ToGuest::Chosen { request, folders }`（空 = 取消）、`ToGuest::ListFolders { listing, path }`。
+- 安全規則見 `docs/security.md`〈2026-11-25 桌面版的選資料夾〉。
+- 實測（2026-11-25／26，拋棄式帳號）：Linux 端 `e2e desktop-chooser` 16 項；Mac 以真實 daemon 與開發版 App 走過共用並選擇（帳號執行中共用、不重開）、取代裡面的共用資料夾、Linux 頁與取消；Windows 測試電腦（簡體中文介面）走過共用並選擇（Linux 收到 `/mnt/cm-host/c/Users/…`，共用加回答約 4.5 秒）、Linux 頁、Esc 取消、系統的資料夾對話框開啟與關閉。WKWebView 裡雙擊打開資料夾的點擊會落在 `<html>`，所以只有點到變暗的背景才關閉選擇器。
+
+### 對話清單（擁有者 2026-11-25 決定）
+
+- 對話本身已經共用：桌面版 Code 分頁的 Claude Code 讀寫 `~/.claude/projects`，開著對話同步的帳號那裡就是對話庫（`docs/conversation-sync.md`），所以在桌面版開始的對話，App 的對話列表、終端機的 `/resume` 和這台電腦的 `claude --resume` 都看得到。
+- 桌面版左側的清單是它自己的索引，只列它開始或匯入過的對話。它不會自己列出終端機、App 或其他帳號的對話；官方的做法是 ☰ › Help › Troubleshooting › Import Claude Code CLI Sessions…（6.28899.6）：先掃描、跳出「Import N Claude Code sessions?」確認，略過已在清單裡的、刪除過的、以及還沒在桌面版信任（開過）的資料夾，需要已登入帳號／組織。之後有新的對話要再匯入一次。
+- 擁有者選擇只用這個官方匯入，不替使用者按選單，也不改寫桌面版的內部資料：選單位置一變就會失效，內部格式也會隨桌面版更新而改。App 在桌面版執行中時，帳號列下方顯示一則可關閉的說明（`AccountDesktopTip`），寫出上面的選單路徑；關掉一次後所有帳號都不再顯示（`uiPreferences.desktopListTipDismissed`）。選單名稱照桌面版 Linux 版的英文原文。
+
+## 啟動時選擇與建議二選一（擁有者 2026-11-26 決定）
+
+同一個帳號同時開桌面版與終端機版（App 裡的對話與終端機分頁）會讓沙箱多用一份記憶體與 CPU，所以 App 建議一次用一邊，但從不替使用者關掉任何一邊。程式在 `features/accounts/startChoice`。
+
+- **按下啟動時選擇**：使用者在 App 裡按「啟動」（帳號列、各處的帳號選單、工作區工具列與 ⌥⌘R、帳號錯誤提示的「再啟動一次」），帳號（以按下當時的狀態為準）沒在執行時跳出兩張卡片（`StartChoiceSheet`）：桌面版、終端機版（預設選終端機版）。方向鍵切換、Return 啟動、Esc 取消。選桌面版就開桌面版（它會順便開機）；選終端機版就開機並切到帳號的工作區，不自動新增對話。勾「記住這個帳號的選擇」後下次不再問，帳號設定 › 一般 ›「啟動時使用」可改回每次詢問。
+- **不問的啟動**：重新啟動、開對話時順便開機、對話或 Shell 自己錯誤提示裡的「再啟動一次」、協作任務、`cm start`／`claudeN`、個性化頁的「啟動沙箱」，照舊直接開機。記住桌面版而 App 裡還有在執行的分頁時，照樣先問（下方的提醒）。這台電腦顯示不了桌面版時（`isSupported` 為 false）按啟動也只開機。桌面版卡片的可否與帳號列的桌面版按鈕相同（`desktopIsDisabled`），不能用時寫出原因（方向鍵會跳過它，所以這個原因也是整組卡片的說明）；公司席位顯示「請用這個帳號登入」。
+- **桌面版使用中的工作區**：帳號的桌面版正在準備或已開啟、App 裡又沒有分頁時，空白的工作區改成「正在使用桌面版」：「回到桌面版」把視窗帶到前面，「改用終端機版」先問，再換回一般的空白工作區。桌面版沒能開啟時，工作區寫出原因並可重試。
+- **同時開的提醒**（`BothSidesDialog`，可勾「這個帳號不再提醒」，帳號設定可再打開）：桌面版開著時開第一個對話或 Shell（＋選單、⌘T、側欄、接續對話）；App 裡還有在執行的分頁時開桌面版。往終端機版的兩種提醒（開對話或 Shell、「改用終端機版」）由上而下是「先關掉桌面版／關掉桌面版，改用終端機版」（預設，`desktop_close`，關的這幾秒按鈕轉圈、Esc 不關對話框，失敗時寫出原因、可再試；更新前開的舊小程式看不懂 `close`，會斷線但留著視窗，這時說明從 Dock 圖示結束它）、「仍要同時開」、「取消」。選了「仍要同時開」後，這個帳號在這個桌面版關掉或失敗之前，工作區不再顯示「正在使用桌面版」，⌘T、＋選單、側欄開分頁也不再問（只記在這個視窗）；開桌面版的提醒只有「仍要開桌面版」與「取消」，從不關掉對話。終端機登入的提醒（公司席位、登入已結束）打開終端機時不再提醒。
+- **一次性的小提示**：第一次經過選擇後（只有這時，自己按「桌面版」不算），工作區空白處說明為什麼一次用一邊比較順，關掉後不再出現。
+- 偏好都是介面偏好（`app/uiPreferences.ts` 的 `startWith`、`bothSidesReminderOff`、`oneSideTipDismissed`），不經 daemon。
+
+## 帳號停止時（擁有者 2026-11-26 決定）
+
+- 正常停止（停止、重新啟動、刪除、daemon 結束；桌面版開著算活動，不會閒置停止）先結束這台 Linux 上開著的桌面版，再要 Linux 關機：cm-instance 的 `Machine::shut_down` 對每個以 `open_desktop_session` 開的工作階段送 stdin 的結束（和關掉視窗相同），顯示程式照〈daemon → Linux〉SIGTERM Claude Desktop、5 秒後 SIGKILL 剩下的、刪掉工作資料夾後結束，工作階段以結束碼 0 結束。最多等 10 秒（`desktop/ending.rs` 的 `DESKTOP_END_LIMIT`），等不到也照樣關機（記 warning）；等待中 Linux 自己結束了就不再等，連線已斷時直接跳過。強制停止不等；等待中來了強制停止（App 的強制停止、`cm stop --force`、帳號或 daemon 的期限到了）也立刻中斷：`instance.stop` 帶 force 時，在等帳號的更新鎖與 actor 之前，就先取消 actor 正在跑的那次停止的期限（`InstanceHandle::force_running_stop`、`instance/running_stop.rs`），不必排在那次正常停止後面。
+- 原因（2026-11-26 調查）：以前桌面版開著時直接 `systemctl poweroff`，systemd 同時 SIGTERM（與 SIGHUP）顯示程式和 Claude Desktop。顯示程式立刻結束，Claude Desktop 的 Wayland 連線跟著斷掉，它自己的結束程序被截斷：Claude Desktop（6.28899.6）收到 SIGTERM 時先藏起視窗、跑 `onQuitCleanup`（存資料、送出事件、停掉 Code 分頁的工作階段與 MCP，整體上限 75 秒），之後才真的結束。Mac 測試帳號停止時，`~/.config/Claude*/logs/main.log` 只有 `received signal 'SIGTERM'`，沒有 `readyForQuit`；Windows 測試電腦 cmt-a 的紀錄裡也有三次這樣被截斷（看不出每次是怎麼停的），關掉視窗的幾次則都有 `readyForQuit`。它或它啟動的程式沒有馬上結束時，systemd 預設會等 90 秒，daemon 的 15 秒期限一到就強制停止 VM（使用者在 Windows 上的紀錄）。現在 Claude Desktop 在 Wayland 還在時完成自己的結束，Linux 關機時已經沒有它的程序，它的畫面串流也停了，不會拖慢關機要求。
+- 時間：daemon 的正常停止期限（15 秒）在桌面版開著時多 10 秒（`InstanceRuntime::extra_stop_time`，帳號的 actor 與 daemon 結束時的 `shutdown_all` 都會加上）。每個帳號的期限各自計算（`force` 的子 token）：沒開桌面版、停得慢的帳號到 15 秒只強制它自己，不會截斷桌面版那個帳號多出的 10 秒。之後強制停止最多再 5 秒，所以帳號最慢約 30 秒停好；等 daemon 停止的用戶端（App 結束與更新、替換 daemon）因此等到 45 秒，從外部停止不回應的 daemon 時 40 秒後才 SIGKILL。Mac 實測：桌面版開著時停止要 4.3–6.3 秒（Claude Desktop 在 SIGTERM 後約 2 秒 `readyForQuit`，整個工作階段 3.0–5.0 秒結束，再關機 1.2 秒），桌面版關著時照舊約 1.3 秒。
+- 實測：`e2e desktop-stop` 照 daemon 的方式開工作階段，停止期間這個測試仍照常收畫面，下次開機時檢查 Claude Desktop 的 main.log 有 `readyForQuit`、journal 有完整的關機紀錄。`tests/lifecycle/desktop_stop.rs` 以假的 guest 檢查順序、上限、強制停止、停止開始後才開好的工作階段與等待中 Linux 結束；cm-daemon 的 `instance/stop_tests.rs` 以模擬帳號檢查各帳號各自的期限與從外部強制停止。
+
+## 順暢度統計
+
+殼替每個桌面版視窗（含它的 popup）邊收畫面邊計數，不開計時器，視窗沒有畫面時什麼都不做（`desktop/frame_stats/`）。每個視窗在活動滿 30 秒（期間連續作畫至少 1 秒）、閒著也滿 10 分鐘、視窗關閉、工作階段結束或 App 結束時，寫一行 INFO 到 App 的 log（Windows 與開發版是 `gui.log`，Mac 的小程式是 `desktop-<帳號>.log`），然後重新計數：
+
+```
+desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx=1.21 size=2400x1600@2 late=12 superseded=3 inputs=37 unanswered=0 gap=16.4/24.3 turn=8.1/12.0 shell=0.3/0.9 page=2.2/3.5 work=1.5/2.4 paint=7.9/15.2 drawn=11.3/19.8 input=24.1/41.0
+```
+
+- 只有次數、大小與時間；沒有標題、內容、帳號或路徑。時間都是毫秒的中位數／第 95 百分位（以每個八度 16 格的直方圖計，誤差 ≤3%；沒有樣本寫 `-`）。
+- `window`：Linux 的視窗編號；`secs`：這段的長度；`frames`、`kib`（每張壓縮後）、`mpx`（每張變動的百萬像素）、`size`（最後一張的 buffer 與倍率）。
+- 連續作畫：同一個 surface 兩張畫面間隔不到 250 毫秒算同一段；`busy` 是這些間隔的總和，`fps` = 間隔數 ÷ `busy`，`gap` 是間隔，`late` 是超過 33 毫秒（60 Hz 的兩格）的間隔數。
+- `turn`：這台電腦回 `frame_done` 到它讓出的位子來了下一張（只算 250 毫秒內的；兩張同時在路上時是隔一張的那張，回覆與畫面都依序號配對）：Linux 的 App 畫下一張、顯示程式合成與壓縮、兩個方向的傳輸（daemon、SSH、虛擬機網路）。顯示程式的畫面沒有帶自己的時間，所以這段拆不開；要拆開時用下方〈效能量測〉的 `DESKTOP_DISPLAY_TIMING`。
+- `shell`：畫面完整到達殼，到交給頁面的 Channel；`page`：交給 Channel 到頁面回覆（Tauri 傳遞、解壓、上傳材質、回覆的 IPC）；`work`：頁面自己量的解壓與上傳（`page` − `work` ≈ 兩個方向的 IPC）。
+- `paint`：頁面回覆後到真的畫上（下一個動畫影格；視窗被遮住時最多等 100 毫秒的備援計時器），頁面在同一個 surface 的下一次回覆時才告訴殼；`superseded`：下一張先到、上一張沒單獨畫過的次數。`drawn` = 到達殼到畫上（`shell` + `page` + `paint`，多算了回覆那一趟 IPC）。頁面同時說是哪一張（序號），殼依序號配對，兩個回覆在路上交錯也不會配錯；頁面的時間讀不懂就略過，畫面照樣回覆。
+- `input`：按鍵、按下、輸入法送出的文字或捲動，到那個視窗下一張畫上；`inputs` 是樣本數。換下的畫面所帶的輸入交給下一張；一秒內沒有畫面跟上的輸入不配對，記在 `unanswered`。
+- 回報問題時，daemon 從 `gui*.log` 與 `desktop-*.log`（各取最後 2 MiB，跟其他附件一樣不跟連結、不開 FIFO）只取殼寫的那種格式的行（時間＋` INFO claude_manager::desktop::frame_stats: desktop frame stats `＋只含殼寫的那 20 個鍵、值只用數字與 `.` `/` `x` `@` `s` `-` 的 `key=value`），依每行自己的時間取最近 7 天中最新的 40 行，接在 `diagnostics.txt`（診斷資訊）後面的「desktop frame stats (newest last)」底下（`feedback/desktop_frames.rs`），所以沒附 log、或 Mac 小程式的 log 本來就不附時也帶得到；照樣經過遮罩。頁面自己寫進 log 的文字不會被當成統計。上面的範例行有兩邊的測試對照：殼寫出的鍵與它一致，daemon 的過濾收得下它，而且 daemon 認得的鍵正是它的鍵。
+- `performance.now()` 的精度有限（WebKit 約 1 毫秒），小畫面的 `work`、`paint` 只到這個精度。
+
+## 效能量測
+
+- 顯示程式：環境變數 `DESKTOP_DISPLAY_TIMING=<檔案>` 時逐行記下每張畫面的 shm 複製、合成、LZ4、寫出、`frame_done` 與輸入抵達的時間（只有種類、大小與時間，不含內容；`commit` 行的 `shared=1` 表示這次 commit 時還有畫面在等或在壓縮、握著這個 surface 的像素，得先整份複製，`shared_total` 是這個工作階段的累計）；`DESKTOP_DISPLAY_REFRESH_MHZ` 改告訴 Linux 應用程式的螢幕更新率（預設 60000）。兩者都只給量測用，daemon 不設。`send` 行由寫出的執行緒在壓縮完、寫出前記下。合成與壓縮在同幾個執行緒上一起做，`send` 行的 `compose_us`（含主執行緒收集各層的時間）與 `wrote` 行的 `encode_us` 是這段時間依各執行緒花在兩者的時間比例分開，兩者相加仍是整段；`send` 行另記 `pack_us`（整段）、`bands`、`threads`、`prepare_busy_us` 與 `lz4_busy_us`（各執行緒花的實際時間加總，不是 CPU 時間）、`busy_max_us`（最久的一個執行緒）、`late_start_us`（最晚開始的執行緒晚了多久）、`join_us`（接回一個區塊）與 `wait_us`（在寫出佇列裡等了多久）。
+- `e2e desktop-perf`（拋棄式 Linux）：先量 exec channel 的一來一回與大量傳輸，再以 Claude Desktop 自己的 Electron 開長對話替身頁（`examples/e2e/desktop/perf_app/`），每個縮放倍率量閒置、打字、動畫與觸控板捲動、串流回覆、調整大小；這一端收到畫面立即回 `frame_done`、不解碼，所以不含這台電腦畫圖的時間。結果在報告與 `$CM_HOME/desktop/perf/`（逐張 CSV、Linux 端記錄、擷取的畫面）。`E2E_PERF_SCALES`、`E2E_PERF_REFRESH_MHZ`、`E2E_PERF_IN_FLIGHT`（1 或 2，預設 2，用同一支顯示程式比較）、`E2E_PERF_PAGE_MS`（當成有一個頁面每張畫面要畫這麼久、一張畫完才畫下一張，畫完才回 `frame_done`；預設 0，收到就回）、`E2E_PERF_ACK_DELAY_MS`（每個回應再晚這麼久，各張重疊，像很長的回程）、`E2E_PERF_ONLY=transport`、`E2E_PERF_BURSTS`、`E2E_PERF_SPLIT`（以對時拆成去程／Linux／回程）、`E2E_PERF_SPIN`。
+- 2026-11-26 的量測與選項見 side notes `desktop-frame-performance.md`。
+- 2026-11-27 兩張同時在路上（同一支顯示程式，`E2E_PERF_IN_FLIGHT=1` 對 `2`，2×）：調整大小每秒張數約加倍（4 vCPU 12 → 22、1 vCPU 加 3 ms 頁面 6 → 11）；觸控板捲動在一來一回長的時候大幅改善（1 vCPU 加 3 ms 頁面 42 → 73 張/秒、2 vCPU 51 → 58）；其他捲動在誤差內（±5%）；打字的按鍵到畫面不變。這一端收到畫面就回時，Chromium 自己的節奏（約 60–75 張/秒）才是上限。
+
+## 尚未做
+
+系統通知、伺服器端轉址（302）交回的 `claude://`（目前只接頁面要求的導覽）、Windows 帳號瀏覽器核心的登入回程實測、Cowork（帳號的 Linux 沒有巢狀虛擬化）。

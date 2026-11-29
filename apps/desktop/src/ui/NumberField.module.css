@@ -1,0 +1,45 @@
+.group {
+  padding-inline-end: 3px;
+}
+
+.input {
+  font-variant-numeric: tabular-nums;
+}
+
+.steppers {
+  display: flex;
+  gap: 2px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  color: var(--color-text-secondary);
+  background: transparent;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.step svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.step[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}
+
+.step[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.step[data-disabled] {
+  color: var(--color-text-disabled);
+  background: transparent;
+}

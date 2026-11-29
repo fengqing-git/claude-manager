@@ -1,0 +1,193 @@
+diff --git a/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c b/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
+index d9f6175..485214d 100644
+--- a/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
++++ b/OvmfPkg/Library/PlatformBootManagerLib/BdsPlatform.c
+@@ -14,6 +14,7 @@
+ #include <Library/PlatformBmPrintScLib.h>
+ #include <Library/Tcg2PhysicalPresenceLib.h>
+ #include <Library/XenPlatformLib.h>
++#include <Library/IoLib.h>
+ 
+ //
+ // Global data
+@@ -82,6 +83,121 @@ InstallDevicePathCallback (
+   VOID
+   );
+ 
++/**
++  Check whether the firmware volume this driver was loaded from contains a file.
++
++  @param[in] FileGuid  The FILE_GUID to look for.
++
++  @retval TRUE   The file is in the firmware volume.
++  @retval FALSE  It is not, or the firmware volume cannot be read.
++**/
++STATIC
++BOOLEAN
++IsFvFilePresent (
++  IN EFI_GUID  *FileGuid
++  )
++{
++  EFI_STATUS                     Status;
++  EFI_LOADED_IMAGE_PROTOCOL      *LoadedImage;
++  EFI_FIRMWARE_VOLUME2_PROTOCOL  *FvProtocol;
++  UINTN                          BufferSize;
++  EFI_FV_FILETYPE                FoundType;
++  EFI_FV_FILE_ATTRIBUTES         FileAttributes;
++  UINT32                         AuthenticationStatus;
++
++  Status = gBS->HandleProtocol (
++                  gImageHandle,
++                  &gEfiLoadedImageProtocolGuid,
++                  (VOID **)&LoadedImage
++                  );
++  if (EFI_ERROR (Status)) {
++    return FALSE;
++  }
++
++  Status = gBS->HandleProtocol (
++                  LoadedImage->DeviceHandle,
++                  &gEfiFirmwareVolume2ProtocolGuid,
++                  (VOID **)&FvProtocol
++                  );
++  if (EFI_ERROR (Status)) {
++    return FALSE;
++  }
++
++  Status = FvProtocol->ReadFile (
++                         FvProtocol,
++                         FileGuid,
++                         NULL,
++                         &BufferSize,
++                         &FoundType,
++                         &FileAttributes,
++                         &AuthenticationStatus
++                         );
++  return (BOOLEAN) !EFI_ERROR (Status);
++}
++
++/**
++  Check whether a 16550 UART answers at an I/O port base, the same scratch
++  register test PciSioSerialDxe uses before it produces a serial device.
++
++  @param[in] IoBase  The UART's I/O port base.
++
++  @retval TRUE   A UART is present.
++  @retval FALSE  Nothing answers there.
++**/
++STATIC
++BOOLEAN
++IsIsaSerialPortPresent (
++  IN UINT16  IoBase
++  )
++{
++  UINT8    Saved;
++  BOOLEAN  Present;
++
++  Saved = IoRead8 (IoBase + 7);
++  IoWrite8 (IoBase + 7, 0xAA);
++  Present = (BOOLEAN)(IoRead8 (IoBase + 7) == 0xAA);
++  IoWrite8 (IoBase + 7, 0x55);
++  Present = (BOOLEAN)(Present && (IoRead8 (IoBase + 7) == 0x55));
++  IoWrite8 (IoBase + 7, Saved);
++  return Present;
++}
++
++/**
++  Hardware vendor device paths in the platform console list (the debug agent
++  UART and ramfb) are added only when a handle provides them. An absent one
++  would be removed again by the console connection on every boot, rewriting
++  ConIn, ConOut and ErrOut in the variable store each time.
++
++  @param[in] DevicePath  A platform console device path.
++
++  @retval TRUE   Register the device path.
++  @retval FALSE  It is a vendor device path that nothing provides.
++**/
++STATIC
++BOOLEAN
++IsPlatformConsolePresent (
++  IN EFI_DEVICE_PATH_PROTOCOL  *DevicePath
++  )
++{
++  EFI_DEVICE_PATH_PROTOCOL  *Remaining;
++  EFI_HANDLE                Handle;
++
++  if ((DevicePathType (DevicePath) != HARDWARE_DEVICE_PATH) ||
++      (DevicePathSubType (DevicePath) != HW_VENDOR_DP))
++  {
++    return TRUE;
++  }
++
++  Remaining = DevicePath;
++  return (BOOLEAN) !EFI_ERROR (
++                      gBS->LocateDevicePath (
++                             &gEfiDevicePathProtocolGuid,
++                             &Remaining,
++                             &Handle
++                             )
++                      );
++}
++
+ VOID
+ PlatformRegisterFvBootOption (
+   EFI_GUID  *FileGuid,
+@@ -761,8 +877,12 @@ PrepareLpcBridgeDevicePath (
+   EfiBootManagerUpdateConsoleVariable (ErrOut, DevicePath, NULL);
+ 
+   //
+-  // Register COM2
++  // Register COM2 only if a UART answers at its standard I/O base
+   //
++  if (!IsIsaSerialPortPresent (0x2F8)) {
++    return EFI_SUCCESS;
++  }
++
+   DevicePath                     = TempDevicePath;
+   gPnp16550ComPortDeviceNode.UID = 1;
+ 
+@@ -1295,6 +1415,10 @@ PlatformInitializeConsole (
+   // the platform should support
+   //
+   for (Index = 0; PlatformConsole[Index].DevicePath != NULL; ++Index) {
++    if (!IsPlatformConsolePresent (PlatformConsole[Index].DevicePath)) {
++      continue;
++    }
++
+     //
+     // Update the console variable with the connect type
+     //
+@@ -1844,13 +1968,15 @@ PlatformBootManagerAfterConsole (
+     );
+ 
+   //
+-  // Register Grub
++  // Register Grub only if this firmware contains it
+   //
+-  PlatformRegisterFvBootOption (
+-    &gGrubFileGuid,
+-    L"Grub Bootloader",
+-    LOAD_OPTION_ACTIVE
+-    );
++  if (IsFvFilePresent (&gGrubFileGuid)) {
++    PlatformRegisterFvBootOption (
++      &gGrubFileGuid,
++      L"Grub Bootloader",
++      LOAD_OPTION_ACTIVE
++      );
++  }
+ 
+   RemoveStaleFvFileOptions ();
+   SetBootOrderFromQemu ();
+diff --git a/OvmfPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf b/OvmfPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
+index c6ffc1e..1d3cd08 100644
+--- a/OvmfPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
++++ b/OvmfPkg/Library/PlatformBootManagerLib/PlatformBootManagerLib.inf
+@@ -45,6 +45,7 @@
+   UefiBootManagerLib
+   BootLogoLib
+   DevicePathLib
++  IoLib
+   PciLib
+   NvVarsFileLib
+   QemuFwCfgLib

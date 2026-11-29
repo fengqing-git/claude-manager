@@ -1,0 +1,8 @@
+{"type": "user", "uuid": "a", "parentUuid": null, "message": {"role": "user", "content": "fix it"}}
+{"type": "assistant", "uuid": "b", "parentUuid": "a", "message": {"id": "m-b", "role": "assistant", "content": [{"type": "thinking", "thinking": "hm"}]}}
+{"type": "assistant", "uuid": "c", "parentUuid": "b", "message": {"id": "m-c", "role": "assistant", "content": [{"type": "text", "text": "Looking."}]}}
+{"type": "assistant", "uuid": "d", "parentUuid": "c", "message": {"id": "m-d", "role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/a"}}]}}
+{"type": "user", "uuid": "e", "parentUuid": "d", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "data"}]}]}}
+{"type": "assistant", "uuid": "f", "parentUuid": "e", "message": {"id": "m-f", "role": "assistant", "content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "x"}}]}}
+{"type": "user", "uuid": "g", "parentUuid": "f", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": true, "content": "boom"}]}}
+{"type": "assistant", "uuid": "h", "parentUuid": "g", "message": {"id": "m-h", "role": "assistant", "content": [{"type": "tool_use", "id": "t3", "name": "Bash", "input": {}}]}}

@@ -1,0 +1,83 @@
+.plan {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-card);
+}
+
+.head {
+  margin-bottom: 4px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 0;
+  color: var(--cc-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.item[data-status="completed"] {
+  color: var(--cc-text-muted);
+}
+
+.done,
+.progress,
+.pending {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
+.done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--cc-text-muted);
+  color: var(--cc-bg-app);
+}
+
+.progress {
+  box-sizing: border-box;
+  border: 1.5px solid var(--cc-border-strong);
+  border-top-color: var(--cc-text);
+  border-radius: 50%;
+  animation: var(--motion-spin);
+}
+
+.progress[data-paused] {
+  animation: none;
+}
+
+/* Nobody can see it (kit/stillWhenUnseen): it waits where it is. */
+.progress[data-still] {
+  animation-play-state: paused;
+}
+
+.pending {
+  color: var(--cc-text-faint);
+}
+
+.pending > svg {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    animation: none;
+  }
+}

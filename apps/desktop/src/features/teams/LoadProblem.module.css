@@ -1,0 +1,18 @@
+.problem {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-24);
+}
+
+.problem > * {
+  width: min(520px, 100%);
+}
+
+.compact {
+  flex: none;
+  padding: var(--space-8) 0;
+}

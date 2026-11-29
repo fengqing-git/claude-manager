@@ -1,0 +1,968 @@
+{
+  "x86_64": [
+    {
+      "id": "asus-rog-strix-b650e-7800x3d",
+      "label": "ASUS ROG STRIX B650E-F · Ryzen 7 7800X3D",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "amd",
+        "brand": "AMD Ryzen 7 7800X3D 8-Core Processor",
+        "family": 25,
+        "model": 97,
+        "stepping": 2,
+        "cores": 8,
+        "threads": 16,
+        "socket": "AM5",
+        "familyCode": 107
+      },
+      "board": {
+        "manufacturer": "ASUSTeK COMPUTER INC.",
+        "product": "ROG STRIX B650E-F GAMING WIFI",
+        "version": "Rev 1.xx",
+        "serialFormat": "asus_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "American Megatrends Inc.",
+        "version": "2613",
+        "releaseDate": "09/13/2024",
+        "smbiosVersion": "3.5"
+      },
+      "system": {
+        "manufacturer": "ASUS",
+        "product": "System Product Name",
+        "version": "System Version",
+        "serialFormat": "asus_board",
+        "sku": "SKU",
+        "family": "ASUS"
+      },
+      "chassis": {
+        "manufacturer": "ASUS",
+        "version": "Default string",
+        "assetFormat": "alnum12",
+        "kind": 3
+      },
+      "memorySummary": "2 × 16 GB DDR5-6000 · G.Skill Trident Z5 Neo",
+      "memory": [
+        {
+          "bank": "P0 CHANNEL A",
+          "manufacturer": "G.Skill",
+          "partNumber": "F5-6000J3038F16GX2-TZ5N",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 16384,
+          "kind": "DDR5"
+        },
+        {
+          "bank": "P0 CHANNEL B",
+          "manufacturer": "G.Skill",
+          "partNumber": "F5-6000J3038F16GX2-TZ5N",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 16384,
+          "kind": "DDR5"
+        }
+      ],
+      "disk": {
+        "model": "Samsung SSD 990 PRO 2TB",
+        "firmware": "4B2QJXD7",
+        "sizeGib": 1863,
+        "serialFormat": "samsung_ssd",
+        "wwnPrefix": "5002538",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Intel Corporation",
+        "model": "Ethernet Controller I225-V",
+        "pciVendor": 32902,
+        "pciDevice": 5619,
+        "oui": "00:1b:21"
+      },
+      "gpu": {
+        "vendor": "NVIDIA Corporation",
+        "model": "GeForce RTX 4070 Ti",
+        "pciVendor": 4318,
+        "pciDevice": 10114,
+        "vbios": "95.04.3C.00.B1",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1133,
+          "productId": 50475,
+          "description": "Logitech USB Receiver",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": {
+        "manufacturer": "IFX",
+        "firmwareVersion": "7.85.4864.0",
+        "vendorId": "49465800"
+      },
+      "display": {
+        "manufacturer": "AOC",
+        "productId": 9984,
+        "model": "AOC 27G2G4",
+        "year": 2023
+      },
+      "acpi": {
+        "oemId": "ALASKA",
+        "oemTableId": "A M I",
+        "creator": "INTL"
+      }
+    },
+    {
+      "id": "msi-mag-b760-i7-14700kf",
+      "label": "MSI MAG B760 TOMAHAWK · Core i7-14700KF",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "intel",
+        "brand": "Intel(R) Core(TM) i7-14700KF",
+        "family": 6,
+        "model": 183,
+        "stepping": 1,
+        "cores": 20,
+        "threads": 28,
+        "socket": "LGA1700",
+        "familyCode": 198
+      },
+      "board": {
+        "manufacturer": "Micro-Star International Co., Ltd.",
+        "product": "MAG B760 TOMAHAWK WIFI (MS-7D96)",
+        "version": "2.0",
+        "serialFormat": "alnum15",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "American Megatrends Inc.",
+        "version": "7D96vAK",
+        "releaseDate": "08/13/2024",
+        "smbiosVersion": "3.5"
+      },
+      "system": {
+        "manufacturer": "Micro-Star International Co., Ltd.",
+        "product": "MS-7D96",
+        "version": "2.0",
+        "serialFormat": "alnum15",
+        "sku": "Default string",
+        "family": "MAG"
+      },
+      "chassis": {
+        "manufacturer": "Micro-Star International Co., Ltd.",
+        "version": "2.0",
+        "assetFormat": "alnum12",
+        "kind": 3
+      },
+      "memorySummary": "2 × 16 GB DDR5-6000 · Kingston FURY Beast",
+      "memory": [
+        {
+          "bank": "P0 CHANNEL A",
+          "manufacturer": "Kingston",
+          "partNumber": "KF560C36BBEK2-32",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 16384,
+          "kind": "DDR5"
+        },
+        {
+          "bank": "P0 CHANNEL B",
+          "manufacturer": "Kingston",
+          "partNumber": "KF560C36BBEK2-32",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 16384,
+          "kind": "DDR5"
+        }
+      ],
+      "disk": {
+        "model": "WDC WD_BLACK SN850X 2000GB",
+        "firmware": "620311WD",
+        "sizeGib": 1863,
+        "serialFormat": "wd_ssd",
+        "wwnPrefix": "50014ee2",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Realtek Semiconductor Co., Ltd.",
+        "model": "RTL8125 2.5GbE Controller",
+        "pciVendor": 4332,
+        "pciDevice": 33061,
+        "oui": "00:e0:4c"
+      },
+      "gpu": {
+        "vendor": "NVIDIA Corporation",
+        "model": "GeForce RTX 4070 SUPER",
+        "pciVendor": 4318,
+        "pciDevice": 10115,
+        "vbios": "95.03.4A.00.9B",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1133,
+          "productId": 50475,
+          "description": "Logitech USB Receiver",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": {
+        "manufacturer": "IFX",
+        "firmwareVersion": "7.85.4864.0",
+        "vendorId": "49465800"
+      },
+      "display": {
+        "manufacturer": "SAM",
+        "productId": 3844,
+        "model": "Samsung Odyssey G5 S27AG320",
+        "year": 2023
+      },
+      "acpi": {
+        "oemId": "ALASKA",
+        "oemTableId": "A M I",
+        "creator": "INTL"
+      }
+    },
+    {
+      "id": "gigabyte-x670e-ryzen9-7950x",
+      "label": "GIGABYTE X670E AORUS MASTER · Ryzen 9 7950X",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "amd",
+        "brand": "AMD Ryzen 9 7950X 16-Core Processor",
+        "family": 25,
+        "model": 97,
+        "stepping": 2,
+        "cores": 16,
+        "threads": 32,
+        "socket": "AM5",
+        "familyCode": 107
+      },
+      "board": {
+        "manufacturer": "Gigabyte Technology Co., Ltd.",
+        "product": "X670E AORUS MASTER",
+        "version": "x.x",
+        "serialFormat": "alnum15",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "American Megatrends Inc.",
+        "version": "F32",
+        "releaseDate": "05/16/2025",
+        "smbiosVersion": "3.6"
+      },
+      "system": {
+        "manufacturer": "Gigabyte Technology Co., Ltd.",
+        "product": "X670E AORUS MASTER",
+        "version": "Default string",
+        "serialFormat": "alnum15",
+        "sku": "Default string",
+        "family": "X670E AORUS MASTER"
+      },
+      "chassis": {
+        "manufacturer": "Gigabyte Technology Co., Ltd.",
+        "version": "Default string",
+        "assetFormat": "alnum12",
+        "kind": 3
+      },
+      "memorySummary": "2 × 32 GB DDR5-6000 · Corsair Vengeance",
+      "memory": [
+        {
+          "bank": "P0 CHANNEL A",
+          "manufacturer": "Corsair",
+          "partNumber": "CMK64GX5M2B6000Z30",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 32768,
+          "kind": "DDR5"
+        },
+        {
+          "bank": "P0 CHANNEL B",
+          "manufacturer": "Corsair",
+          "partNumber": "CMK64GX5M2B6000Z30",
+          "serialFormat": "hex8",
+          "speedMts": 6000,
+          "sizeMib": 32768,
+          "kind": "DDR5"
+        }
+      ],
+      "disk": {
+        "model": "CT1000T700SSD3",
+        "firmware": "PACR5101",
+        "sizeGib": 931,
+        "serialFormat": "alnum12",
+        "wwnPrefix": "500a0751",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Intel Corporation",
+        "model": "Ethernet Controller I225-V",
+        "pciVendor": 32902,
+        "pciDevice": 5619,
+        "oui": "00:1b:21"
+      },
+      "gpu": {
+        "vendor": "Advanced Micro Devices, Inc. [AMD/ATI]",
+        "model": "Navi 31 [Radeon RX 7900 XTX]",
+        "pciVendor": 4098,
+        "pciDevice": 29772,
+        "vbios": "022.001.002.009",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1241,
+          "productId": 592,
+          "description": "Keychron Q1 Keyboard",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": {
+        "manufacturer": "IFX",
+        "firmwareVersion": "7.85.4864.0",
+        "vendorId": "49465800"
+      },
+      "display": {
+        "manufacturer": "GSM",
+        "productId": 23418,
+        "model": "LG UltraGear 27GP850",
+        "year": 2023
+      },
+      "acpi": {
+        "oemId": "ALASKA",
+        "oemTableId": "A M I",
+        "creator": "INTL"
+      }
+    },
+    {
+      "id": "asrock-b550m-ryzen5-5600x",
+      "label": "ASRock B550M Steel Legend · Ryzen 5 5600X",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "amd",
+        "brand": "AMD Ryzen 5 5600X 6-Core Processor",
+        "family": 25,
+        "model": 33,
+        "stepping": 2,
+        "cores": 6,
+        "threads": 12,
+        "socket": "AM4",
+        "familyCode": 107
+      },
+      "board": {
+        "manufacturer": "ASRock",
+        "product": "B550M Steel Legend",
+        "version": "Default string",
+        "serialFormat": "alnum12",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "American Megatrends Inc.",
+        "version": "P4.30",
+        "releaseDate": "10/05/2023",
+        "smbiosVersion": "3.4"
+      },
+      "system": {
+        "manufacturer": "ASRock",
+        "product": "B550M Steel Legend",
+        "version": "Default string",
+        "serialFormat": "alnum12",
+        "sku": "To Be Filled By O.E.M.",
+        "family": "To Be Filled By O.E.M."
+      },
+      "chassis": {
+        "manufacturer": "ASRock",
+        "version": "Default string",
+        "assetFormat": "alnum12",
+        "kind": 3
+      },
+      "memorySummary": "2 × 8 GB DDR4-3200 · Corsair Vengeance LPX",
+      "memory": [
+        {
+          "bank": "P0 CHANNEL A",
+          "manufacturer": "Corsair",
+          "partNumber": "CMK16GX4M2B3200C16",
+          "serialFormat": "hex8",
+          "speedMts": 3200,
+          "sizeMib": 8192,
+          "kind": "DDR4"
+        },
+        {
+          "bank": "P0 CHANNEL B",
+          "manufacturer": "Corsair",
+          "partNumber": "CMK16GX4M2B3200C16",
+          "serialFormat": "hex8",
+          "speedMts": 3200,
+          "sizeMib": 8192,
+          "kind": "DDR4"
+        }
+      ],
+      "disk": {
+        "model": "WDC WD Blue SN570 1TB",
+        "firmware": "234110WD",
+        "sizeGib": 931,
+        "serialFormat": "wd_ssd",
+        "wwnPrefix": "50014ee2",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Realtek Semiconductor Co., Ltd.",
+        "model": "RTL8125 2.5GbE Controller",
+        "pciVendor": 4332,
+        "pciDevice": 33061,
+        "oui": "00:e0:4c"
+      },
+      "gpu": {
+        "vendor": "Advanced Micro Devices, Inc. [AMD/ATI]",
+        "model": "Navi 22 [Radeon RX 6700 XT]",
+        "pciVendor": 4098,
+        "pciDevice": 29663,
+        "vbios": "020.002.000.019",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1133,
+          "productId": 49271,
+          "description": "Logitech G502 HERO Gaming Mouse",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": {
+        "manufacturer": "AMD",
+        "firmwareVersion": "3.92.0.5",
+        "vendorId": "414D4400"
+      },
+      "display": {
+        "manufacturer": "DEL",
+        "productId": 16859,
+        "model": "Dell P2419H",
+        "year": 2020
+      },
+      "acpi": {
+        "oemId": "ALASKA",
+        "oemTableId": "A M I",
+        "creator": "INTL"
+      }
+    },
+    {
+      "id": "dell-optiplex-7010-i5-13500",
+      "label": "Dell OptiPlex 7010 · Core i5-13500",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "intel",
+        "brand": "Intel(R) Core(TM) i5-13500",
+        "family": 6,
+        "model": 191,
+        "stepping": 2,
+        "cores": 14,
+        "threads": 20,
+        "socket": "LGA1700",
+        "familyCode": 205
+      },
+      "board": {
+        "manufacturer": "Dell Inc.",
+        "product": "0K240Y",
+        "version": "A00",
+        "serialFormat": "alnum12",
+        "assetFormat": "dell_tag"
+      },
+      "bios": {
+        "vendor": "Dell Inc.",
+        "version": "1.9.0",
+        "releaseDate": "06/11/2024",
+        "smbiosVersion": "3.3"
+      },
+      "system": {
+        "manufacturer": "Dell Inc.",
+        "product": "OptiPlex 7010",
+        "version": "1.0",
+        "serialFormat": "dell_tag",
+        "sku": "0A0C",
+        "family": "OptiPlex"
+      },
+      "chassis": {
+        "manufacturer": "Dell Inc.",
+        "version": "1.0",
+        "assetFormat": "dell_tag",
+        "kind": 3
+      },
+      "memorySummary": "1 × 16 GB DDR4-3200 · SK hynix",
+      "memory": [
+        {
+          "bank": "DIMM 1",
+          "manufacturer": "SK hynix",
+          "partNumber": "HMCG78MEBRA107N",
+          "serialFormat": "hex8",
+          "speedMts": 3200,
+          "sizeMib": 16384,
+          "kind": "DDR4"
+        }
+      ],
+      "disk": {
+        "model": "KIOXIA BG5 512GB",
+        "firmware": "1104A0A0",
+        "sizeGib": 477,
+        "serialFormat": "kioxia_ssd",
+        "wwnPrefix": "500002b6",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Intel Corporation",
+        "model": "Ethernet Connection (14) I219-LM",
+        "pciVendor": 32902,
+        "pciDevice": 3527,
+        "oui": "00:1b:21"
+      },
+      "gpu": {
+        "vendor": "Intel Corporation",
+        "model": "AlderLake-S GT1 [UHD Graphics 770]",
+        "pciVendor": 32902,
+        "pciDevice": 18048,
+        "vbios": "100D",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1118,
+          "productId": 781,
+          "description": "Microsoft Classic IntelliMouse",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": {
+        "manufacturer": "NTC",
+        "firmwareVersion": "5.63.3144.0",
+        "vendorId": "4E544300"
+      },
+      "display": {
+        "manufacturer": "DEL",
+        "productId": 16642,
+        "model": "Dell E2422HN",
+        "year": 2022
+      },
+      "acpi": {
+        "oemId": "DELL  ",
+        "oemTableId": "CBX3",
+        "creator": "INTL"
+      }
+    },
+    {
+      "id": "lenovo-thinkpad-t14-i7-1365u",
+      "label": "Lenovo ThinkPad T14 Gen 4 · Core i7-1365U",
+      "arch": "x86_64",
+      "cpu": {
+        "vendor": "intel",
+        "brand": "Intel(R) Core(TM) i7-1365U",
+        "family": 6,
+        "model": 186,
+        "stepping": 3,
+        "cores": 10,
+        "threads": 12,
+        "socket": "BGA1744",
+        "familyCode": 198
+      },
+      "board": {
+        "manufacturer": "LENOVO",
+        "product": "21HDCTO1WW",
+        "version": "SDK0T76463 WIN",
+        "serialFormat": "lenovo_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "LENOVO",
+        "version": "N3QET47W (1.47)",
+        "releaseDate": "07/09/2024",
+        "smbiosVersion": "3.4"
+      },
+      "system": {
+        "manufacturer": "LENOVO",
+        "product": "21HDCTO1WW",
+        "version": "ThinkPad T14 Gen 4",
+        "serialFormat": "lenovo_board",
+        "sku": "LENOVO_MT_21HD_BU_Think_FM_ThinkPad T14 Gen 4",
+        "family": "ThinkPad T14 Gen 4"
+      },
+      "chassis": {
+        "manufacturer": "LENOVO",
+        "version": "None",
+        "assetFormat": "alnum12",
+        "kind": 10
+      },
+      "memorySummary": "16 GB LPDDR5-6400 · soldered",
+      "memory": [],
+      "disk": {
+        "model": "SK hynix HFS512GEJ9X110N",
+        "firmware": "51040C20",
+        "sizeGib": 477,
+        "serialFormat": "sk_hynix_ssd",
+        "wwnPrefix": "5000cca2",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Intel Corporation",
+        "model": "Wi-Fi 6E AX211 160MHz",
+        "pciVendor": 32902,
+        "pciDevice": 20977,
+        "oui": "00:1b:21"
+      },
+      "gpu": {
+        "vendor": "Intel Corporation",
+        "model": "Raptor Lake-P [Iris Xe Graphics]",
+        "pciVendor": 32902,
+        "pciDevice": 39561,
+        "vbios": "100C",
+        "serialFormat": "hex12"
+      },
+      "usb": [],
+      "tpm": {
+        "manufacturer": "IFX",
+        "firmwareVersion": "7.85.17.0",
+        "vendorId": "49465800"
+      },
+      "display": {
+        "manufacturer": "LGD",
+        "productId": 1449,
+        "model": "ThinkPad 14-inch WUXGA (LGD)",
+        "year": 2023
+      },
+      "acpi": {
+        "oemId": "LENOVO",
+        "oemTableId": "TP-J3",
+        "creator": "PTEC"
+      }
+    }
+  ],
+  "aarch64": [
+    {
+      "id": "apple-macbook-air-13-m2",
+      "label": "MacBook Air 13-inch · Apple M2",
+      "arch": "aarch64",
+      "cpu": {
+        "vendor": "apple",
+        "brand": "Apple M2",
+        "family": 0,
+        "model": 0,
+        "stepping": 0,
+        "cores": 8,
+        "threads": 8,
+        "socket": "Soldered",
+        "familyCode": 257
+      },
+      "board": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,2",
+        "version": "1.0",
+        "serialFormat": "apple_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "Apple Inc.",
+        "version": "11881.61.3",
+        "releaseDate": "06/21/2023",
+        "smbiosVersion": "3.3"
+      },
+      "system": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,2",
+        "version": "1.0",
+        "serialFormat": "apple_serial",
+        "sku": "MacBookAir",
+        "family": "MacBook Air"
+      },
+      "chassis": {
+        "manufacturer": "Apple Inc.",
+        "version": "MacBook Air",
+        "assetFormat": "alnum12",
+        "kind": 10
+      },
+      "memorySummary": "16 GB unified LPDDR5-6400",
+      "memory": [],
+      "disk": {
+        "model": "APPLE SSD AP0512Z",
+        "firmware": "A233",
+        "sizeGib": 476,
+        "serialFormat": "apple_ssd",
+        "wwnPrefix": "5001a0f1",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Broadcom Inc.",
+        "model": "BCM4387 Wireless Network Adapter",
+        "pciVendor": 5348,
+        "pciDevice": 17287,
+        "oui": "f0:18:98"
+      },
+      "gpu": {
+        "vendor": "Apple",
+        "model": "M2 (8-core GPU)",
+        "pciVendor": 4203,
+        "pciDevice": 0,
+        "vbios": "12.3",
+        "serialFormat": "hex12"
+      },
+      "usb": [],
+      "tpm": null,
+      "display": {
+        "manufacturer": "APP",
+        "productId": 41029,
+        "model": "Liquid Retina 13.6-inch",
+        "year": 2022
+      },
+      "acpi": {
+        "oemId": "APPLE ",
+        "oemTableId": "Apple00",
+        "creator": "APPL"
+      }
+    },
+    {
+      "id": "apple-mac-mini-m2",
+      "label": "Mac mini · Apple M2",
+      "arch": "aarch64",
+      "cpu": {
+        "vendor": "apple",
+        "brand": "Apple M2",
+        "family": 0,
+        "model": 0,
+        "stepping": 0,
+        "cores": 8,
+        "threads": 8,
+        "socket": "Soldered",
+        "familyCode": 257
+      },
+      "board": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,3",
+        "version": "1.0",
+        "serialFormat": "apple_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "Apple Inc.",
+        "version": "11881.61.3",
+        "releaseDate": "01/17/2023",
+        "smbiosVersion": "3.3"
+      },
+      "system": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,3",
+        "version": "1.0",
+        "serialFormat": "apple_serial",
+        "sku": "Macmini",
+        "family": "Mac mini"
+      },
+      "chassis": {
+        "manufacturer": "Apple Inc.",
+        "version": "Mac mini",
+        "assetFormat": "alnum12",
+        "kind": 35
+      },
+      "memorySummary": "16 GB unified LPDDR5-6400",
+      "memory": [],
+      "disk": {
+        "model": "APPLE SSD AP0512Z",
+        "firmware": "A233",
+        "sizeGib": 476,
+        "serialFormat": "apple_ssd",
+        "wwnPrefix": "5001a0f1",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Broadcom Inc.",
+        "model": "BCM4387 Wireless Network Adapter",
+        "pciVendor": 5348,
+        "pciDevice": 17287,
+        "oui": "f0:18:98"
+      },
+      "gpu": {
+        "vendor": "Apple",
+        "model": "M2 (10-core GPU)",
+        "pciVendor": 4203,
+        "pciDevice": 0,
+        "vbios": "12.3",
+        "serialFormat": "hex12"
+      },
+      "usb": [],
+      "tpm": null,
+      "display": {
+        "manufacturer": "GSM",
+        "productId": 23419,
+        "model": "LG UltraFine 5K (27MD5KL)",
+        "year": 2021
+      },
+      "acpi": {
+        "oemId": "APPLE ",
+        "oemTableId": "Apple00",
+        "creator": "APPL"
+      }
+    },
+    {
+      "id": "apple-macbook-pro-16-m2-max",
+      "label": "MacBook Pro 16-inch · Apple M2 Max",
+      "arch": "aarch64",
+      "cpu": {
+        "vendor": "apple",
+        "brand": "Apple M2 Max",
+        "family": 0,
+        "model": 0,
+        "stepping": 0,
+        "cores": 12,
+        "threads": 12,
+        "socket": "Soldered",
+        "familyCode": 257
+      },
+      "board": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,10",
+        "version": "1.0",
+        "serialFormat": "apple_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "Apple Inc.",
+        "version": "10151.121.15",
+        "releaseDate": "01/17/2023",
+        "smbiosVersion": "3.3"
+      },
+      "system": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac14,10",
+        "version": "1.0",
+        "serialFormat": "apple_serial",
+        "sku": "MacBookPro",
+        "family": "MacBook Pro"
+      },
+      "chassis": {
+        "manufacturer": "Apple Inc.",
+        "version": "MacBook Pro",
+        "assetFormat": "alnum12",
+        "kind": 10
+      },
+      "memorySummary": "32 GB unified LPDDR5-6400",
+      "memory": [],
+      "disk": {
+        "model": "APPLE SSD AP1024Z",
+        "firmware": "A233",
+        "sizeGib": 953,
+        "serialFormat": "apple_ssd",
+        "wwnPrefix": "5001a0f1",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Broadcom Inc.",
+        "model": "BCM4387 Wireless Network Adapter",
+        "pciVendor": 5348,
+        "pciDevice": 17287,
+        "oui": "f0:18:98"
+      },
+      "gpu": {
+        "vendor": "Apple",
+        "model": "M2 Max (38-core GPU)",
+        "pciVendor": 4203,
+        "pciDevice": 0,
+        "vbios": "12.3",
+        "serialFormat": "hex12"
+      },
+      "usb": [],
+      "tpm": null,
+      "display": {
+        "manufacturer": "APP",
+        "productId": 41039,
+        "model": "Liquid Retina XDR 16-inch",
+        "year": 2023
+      },
+      "acpi": {
+        "oemId": "APPLE ",
+        "oemTableId": "Apple00",
+        "creator": "APPL"
+      }
+    },
+    {
+      "id": "apple-mac-studio-m1-max",
+      "label": "Mac Studio · Apple M1 Max",
+      "arch": "aarch64",
+      "cpu": {
+        "vendor": "apple",
+        "brand": "Apple M1 Max",
+        "family": 0,
+        "model": 0,
+        "stepping": 0,
+        "cores": 10,
+        "threads": 10,
+        "socket": "Soldered",
+        "familyCode": 257
+      },
+      "board": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac13,2",
+        "version": "1.0",
+        "serialFormat": "apple_board",
+        "assetFormat": "alnum12"
+      },
+      "bios": {
+        "vendor": "Apple Inc.",
+        "version": "7459.141.1",
+        "releaseDate": "03/04/2022",
+        "smbiosVersion": "3.3"
+      },
+      "system": {
+        "manufacturer": "Apple Inc.",
+        "product": "Mac13,2",
+        "version": "1.0",
+        "serialFormat": "apple_serial",
+        "sku": "MacStudio",
+        "family": "Mac Studio"
+      },
+      "chassis": {
+        "manufacturer": "Apple Inc.",
+        "version": "Mac Studio",
+        "assetFormat": "alnum12",
+        "kind": 35
+      },
+      "memorySummary": "32 GB unified LPDDR5-6400",
+      "memory": [],
+      "disk": {
+        "model": "APPLE SSD AP1024Z",
+        "firmware": "A233",
+        "sizeGib": 953,
+        "serialFormat": "apple_ssd",
+        "wwnPrefix": "5001a0f1",
+        "bus": "nvme"
+      },
+      "nic": {
+        "vendor": "Broadcom Inc.",
+        "model": "BCM4387 Wireless Network Adapter",
+        "pciVendor": 5348,
+        "pciDevice": 17287,
+        "oui": "f0:18:98"
+      },
+      "gpu": {
+        "vendor": "Apple",
+        "model": "M1 Max (24-core GPU)",
+        "pciVendor": 4203,
+        "pciDevice": 0,
+        "vbios": "12.1",
+        "serialFormat": "hex12"
+      },
+      "usb": [
+        {
+          "vendorId": 1133,
+          "productId": 50475,
+          "description": "Logitech USB Receiver",
+          "serialFormat": "alnum10"
+        }
+      ],
+      "tpm": null,
+      "display": {
+        "manufacturer": "APP",
+        "productId": 41038,
+        "model": "Studio Display 27-inch",
+        "year": 2022
+      },
+      "acpi": {
+        "oemId": "APPLE ",
+        "oemTableId": "Apple00",
+        "creator": "APPL"
+      }
+    }
+  ]
+}

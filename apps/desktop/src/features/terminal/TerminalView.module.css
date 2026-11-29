@@ -1,0 +1,49 @@
+.terminal {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.terminal :global(.cm-terminal-host) {
+  position: absolute;
+  inset: 0;
+}
+
+/* In view again with output it has not drawn: unseen until xterm draws it (terminalCover). */
+.terminal :global(.cm-terminal-host[data-waking]) {
+  opacity: 0;
+}
+
+.terminal :global(.xterm) {
+  height: 100%;
+  padding: 16px 22px;
+  /* The app's thin antialiasing greys terminal text out; this weight is Terminal.app's. */
+  -webkit-font-smoothing: auto;
+}
+
+/*
+ * The scroll thumb as a slim pill that widens under the pointer, like macOS overlay scrollbars.
+ * xterm sizes the thumb inline, so the pill is cut out of it.
+ */
+.terminal :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider) {
+  clip-path: inset(0 3px 0 4px round 999px);
+  transition: clip-path var(--duration-micro) var(--ease-out);
+}
+
+.terminal :global(.xterm .xterm-scrollable-element > .scrollbar.vertical:hover > .slider),
+.terminal :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active) {
+  clip-path: inset(0 2px round 999px);
+}
+
+.terminal :global(.xterm .xterm-viewport) {
+  background-color: transparent;
+  /* Where scrollbars always show (Windows), a slim thumb without a track. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.terminal :global(.xterm:focus),
+.terminal :global(.xterm .xterm-helper-textarea:focus) {
+  outline: none;
+}

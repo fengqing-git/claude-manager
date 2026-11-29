@@ -1,0 +1,42 @@
+/*
+ * One quiet line of the conversation, as its system rows are. The element in the selector
+ * outranks the transcript's fade on its direct children: a row joins with the row preset.
+ */
+div.row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 6px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  animation: var(--motion-row-in);
+}
+
+.row > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.text {
+  min-width: 0;
+  margin: 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Where the line runs out of room it breaks between its parts, and inside one only at need. */
+.part {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.dot {
+  white-space: pre;
+}
+
+.name {
+  color: var(--cc-text);
+}

@@ -1,0 +1,14 @@
+/* The compact editor, for popovers: fields stacked with their own labels. */
+.editor {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}

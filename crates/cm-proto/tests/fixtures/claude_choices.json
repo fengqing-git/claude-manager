@@ -1,0 +1,18 @@
+{
+  "models": [
+    "opus",
+    "sonnet",
+    "fable",
+    "haiku",
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-opus-4-8"
+  ],
+  "efforts": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ]
+}

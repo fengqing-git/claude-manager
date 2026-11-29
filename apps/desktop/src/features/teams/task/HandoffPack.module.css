@@ -1,0 +1,277 @@
+.pack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 28px 24px;
+  box-shadow: inset -1px 0 0 var(--teams-hairline);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--teams-text);
+  font: var(--weight-bold) var(--text-subheading) / var(--leading-subheading) var(--font-ui);
+}
+
+.sectionNote {
+  color: var(--teams-text-3);
+  font-size: var(--text-secondary);
+}
+
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kt {
+  color: var(--teams-text-2);
+  font-size: var(--text-body);
+  line-height: 1.65;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.why {
+  display: block;
+  color: var(--teams-text-3);
+  font-size: var(--text-secondary);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+
+.notes > li {
+  padding-bottom: 6px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+/* The space under each item is its own, so it folds away with one that leaves. */
+.steps > li {
+  padding-bottom: 10px;
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--teams-text);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  transition: color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.step[data-size="small"] {
+  gap: 9px;
+  font-size: var(--text-secondary);
+}
+
+.step[data-state="doing"] {
+  font-weight: var(--weight-semibold);
+}
+
+.step[data-state="todo"] {
+  color: var(--teams-text-3);
+}
+
+.check {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1.5px var(--color-border-strong);
+  transition:
+    background-color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    box-shadow var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.step[data-size="small"] .check {
+  width: 16px;
+  height: 16px;
+}
+
+/* The tick and the dot are always there; the step's state shows one, popping into place. */
+.tick,
+.dot {
+  position: absolute;
+  opacity: 0;
+  transform: scale(calc(1 - 0.5 * var(--motion-scale)));
+  transition:
+    opacity var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    transform var(--motion-base, 180ms) var(--ease-spring, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--teams-live);
+}
+
+.step[data-state="done"] .check {
+  background: var(--color-ok-dot);
+  box-shadow: inset 0 0 0 1.5px transparent;
+}
+
+.step[data-state="done"] .tick,
+.step[data-state="doing"] .dot {
+  opacity: 1;
+  transform: none;
+}
+
+.step[data-state="doing"] .check {
+  box-shadow: inset 0 0 0 2px var(--teams-live);
+}
+
+.doer {
+  margin-left: 6px;
+  color: var(--color-link);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  color: var(--teams-text-2);
+  font: 12px / 1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A long path is cut at its start, where the folders are, so the file's name stays: the box
+ * runs right to left and the path inside it left to right.
+ */
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.pathText {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.added {
+  color: var(--color-ok);
+}
+
+.removed {
+  width: 32px;
+  color: var(--color-danger);
+  text-align: right;
+}
+
+/* The first read: the shape of a few steps under the goal. */
+.skeleton {
+  display: grid;
+  gap: 12px;
+  animation: var(--motion-fade-in);
+  animation-delay: 120ms;
+}
+
+.skelCap,
+.skelCheck,
+.skelLine {
+  display: block;
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.skelCap {
+  width: 48px;
+  height: 8px;
+  border-radius: var(--radius-control);
+}
+
+.skelStep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skelCheck {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.skelLine {
+  height: 10px;
+  border-radius: var(--radius-control);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skelCap,
+  .skelCheck,
+  .skelLine {
+    animation: none;
+  }
+}
+
+@container teams-page (width < 980px) {
+  .pack {
+    box-shadow: none;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cap {
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  line-height: var(--leading-caption);
+}

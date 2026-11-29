@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DesktopAppBridge, DesktopStatus } from '@/ipc/desktopApp';
+import { DesktopStatuses } from './desktopStatuses';
+
+function fakeBridge(initial: DesktopStatus[] = []) {
+  let resolveList: (list: DesktopStatus[]) => void = () => {};
+  const listeners = new Set<(status: DesktopStatus) => void>();
+  const bridge: DesktopAppBridge = {
+    isSupported: true,
+    open: async () => {},
+    statuses: vi.fn(
+      () =>
+        new Promise<DesktopStatus[]>((resolve) => {
+          resolveList = resolve;
+        }),
+    ),
+    onStatus: vi.fn((listener: (status: DesktopStatus) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
+  };
+  return {
+    bridge,
+    send: (status: DesktopStatus) => {
+      for (const listener of listeners) listener(status);
+    },
+    answer: async (list: DesktopStatus[] = initial) => {
+      resolveList(list);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+  };
+}
+
+describe('Claude Desktop statuses in the window', () => {
+  it('listens once and fills in from the shell when first read', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    const first = vi.fn();
+    const stopFirst = store.subscribe(first);
+    store.subscribe(vi.fn());
+    expect(shell.bridge.onStatus).toHaveBeenCalledTimes(1);
+    expect(shell.bridge.statuses).toHaveBeenCalledTimes(1);
+    await shell.answer([{ instance: 'work', phase: 'running' }]);
+    expect(store.get('work')).toEqual({ instance: 'work', phase: 'running' });
+    expect(first).toHaveBeenCalled();
+    stopFirst();
+  });
+
+  it('trusts what it heard over an older list', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    shell.send({ instance: 'work', phase: 'opening' });
+    await shell.answer([{ instance: 'work', phase: 'installing', received: 1 }]);
+    expect(store.get('work')?.phase).toBe('opening');
+  });
+
+  it('forgets an account once its windows are closed', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    await shell.answer([]);
+    shell.send({ instance: 'work', phase: 'running' });
+    shell.send({ instance: 'work', phase: 'closed' });
+    expect(store.get('work')).toBeNull();
+  });
+
+  it('keeps statuses for accounts nobody shows within bounds', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    await shell.answer([]);
+    for (let index = 0; index < 100; index += 1) {
+      shell.send({ instance: `stale-${index}`, phase: 'running' });
+    }
+    expect(store.get('stale-0')).toBeNull();
+    expect(store.get('stale-99')?.phase).toBe('running');
+  });
+
+  it('remembers a failed open, and lets it go when tried again', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    await shell.answer([]);
+    const error = { code: 'internal' as const, message: 'x' };
+    store.fail('work', error);
+    expect(store.get('work')).toEqual({ instance: 'work', phase: 'failed', error });
+    // The shell's own failure is kept as it said it.
+    shell.send({ instance: 'work', phase: 'failed', error: { code: 'busy', message: 'y' } });
+    store.fail('work', error);
+    expect(store.get('work')?.error?.code).toBe('busy');
+    store.forgetFailure('work');
+    expect(store.get('work')).toBeNull();
+  });
+
+  it('shows nothing when the shell cannot list them', async () => {
+    const bridge: DesktopAppBridge = {
+      isSupported: true,
+      open: async () => {},
+      statuses: () => Promise.reject(new Error('no such command')),
+      onStatus: () => () => {},
+    };
+    const store = new DesktopStatuses(bridge);
+    store.subscribe(() => {});
+    await Promise.resolve();
+    expect(store.get('work')).toBeNull();
+  });
+});

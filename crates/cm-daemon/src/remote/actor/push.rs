@@ -1,0 +1,414 @@
+//! Notifications as the subsystem's task sends them: the chat service's changes go through the
+//! policy, each phone that may hear of one gets it at the pace's rate, sealed with its push
+//! key, and the server's answer comes back. Push keys rotate inside sessions.
+
+use std::sync::Arc;
+
+use cm_chat_proto::{ChatNeed, ChatRef, Timestamp};
+use cm_remote::api::{NotificationKind, SeenDigest};
+use cm_remote::{PushMessage, PushMessageKind, PushTarget, PushTrigger};
+use tokio::sync::broadcast;
+use tokio::time::Instant;
+
+use super::{Actor, Internal};
+use crate::remote::api::{ChatChange, ChatState, Notified, gate};
+use crate::remote::push::policy::Happened;
+use crate::remote::push::send::{
+    FAILED_TTL, FINISHED_TTL, NEEDS_YOU_TTL, OutgoingPush, PushKind, PushRefusal, WITHDRAW_TTL,
+};
+use crate::remote::push::{Pending, Trigger, allow, collapse, words};
+use crate::remote::secrets::PhoneId;
+
+use super::link::short_phone;
+use super::push_prefs::prefs_of;
+
+/// The push state of a phone the server said has no push token.
+const UNREGISTERED: &str = "unregistered";
+
+impl Actor {
+    pub(super) fn on_chat_change(
+        &mut self,
+        change: Result<ChatChange, broadcast::error::RecvError>,
+    ) {
+        let now = Instant::now();
+        match change {
+            Ok(ChatChange::Listed(entry)) => {
+                let chat = entry.chat.clone();
+                // What `/clear` went on from is done with, as one no longer live.
+                for session in &entry.previous {
+                    let before = ChatRef {
+                        instance: chat.instance,
+                        session: session.clone(),
+                    };
+                    if self.pushes.entries.contains_key(&before) {
+                        self.on_gone(&before, now);
+                    }
+                }
+                let happened = self.pushes.policy.observe(&entry, now);
+                self.pushes.entries.insert(chat.clone(), *entry);
+                for happened in happened {
+                    self.on_happened(&chat, happened, now);
+                }
+            }
+            Ok(ChatChange::Gone(chat)) => self.on_gone(&chat, now),
+            Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                tracing::warn!(skipped, "notifications missed conversation changes");
+            }
+            Err(broadcast::error::RecvError::Closed) => self.chat_changes = None,
+        }
+    }
+
+    fn on_gone(&mut self, chat: &ChatRef, now: Instant) {
+        for happened in self.pushes.policy.gone(chat) {
+            self.on_happened(chat, happened, now);
+        }
+        self.pushes.entries.remove(chat);
+    }
+
+    fn on_happened(&mut self, chat: &ChatRef, happened: Happened, now: Instant) {
+        match happened {
+            Happened::Finished => self.notify(chat, Trigger::Finished, now),
+            Happened::Failed => self.notify(chat, Trigger::Failed, now),
+            Happened::Settled => self.withdraw(chat, now),
+        }
+    }
+
+    pub(super) fn tick_pushes(&mut self, now: Instant) {
+        for chat in self.pushes.policy.due(now) {
+            if self.pushes.policy.still_needs(&chat) {
+                self.notify(&chat, Trigger::NeedsYou, now);
+            }
+        }
+        for (phone, _, pending) in self.pushes.throttle.due(now) {
+            self.push_soon(phone, pending);
+        }
+        let dropped = self.pushes.throttle.take_dropped();
+        if dropped > 0 {
+            tracing::info!(dropped, "notifications over a phone's day were dropped");
+        }
+    }
+
+    /// Whether a phone shows `chat` in the foreground over a session that still lasts. By its
+    /// session alone: a phone may name it under another account that shares its folder.
+    fn is_shown_on_a_phone(&self, chat: &ChatRef) -> bool {
+        self.peers.iter().any(|(phone, peer)| {
+            peer.is_connected()
+                && self
+                    .shared
+                    .notes
+                    .visible(*phone)
+                    .is_some_and(|shown| shown.session == chat.session)
+        })
+    }
+
+    /// The phones a notification may go to: paired, with a push token as far as is known.
+    fn push_phones(&self) -> Vec<PhoneId> {
+        let Some(pairings) = self.pairings() else {
+            return Vec::new();
+        };
+        self.rows
+            .iter()
+            .filter(|(phone, row)| {
+                row.push_state != UNREGISTERED && pairings.phones.contains_key(phone)
+            })
+            .map(|(phone, _)| *phone)
+            .collect()
+    }
+
+    fn tag_of(&self, chat: &ChatRef) -> Option<String> {
+        let pairings = self.pairings()?;
+        let subject = subject_of(chat);
+        Some(collapse::collapse_tag(
+            pairings.collapse_salt.as_slice(),
+            &pairings.computer_id,
+            &subject,
+        ))
+    }
+
+    fn notify(&mut self, chat: &ChatRef, trigger: Trigger, now: Instant) {
+        if self.is_shown_on_a_phone(chat) {
+            return;
+        }
+        // A conversation that needs the person reaches the phones even while they sit at the
+        // computer (decided 2026-11-23); only news of a turn waits for them to look away.
+        if trigger != Trigger::NeedsYou && self.desk.is_watching(chat) {
+            return;
+        }
+        let Some(tag) = self.tag_of(chat) else {
+            return;
+        };
+        for phone in self.push_phones() {
+            if !self.wants(phone, trigger) {
+                continue;
+            }
+            let pending = Pending {
+                chat: chat.clone(),
+                trigger,
+            };
+            if let Some(pending) = self.pushes.throttle.offer(phone, tag.clone(), pending, now) {
+                self.push_soon(phone, pending);
+            }
+        }
+    }
+
+    /// Whether `phone` takes notifications of this kind at all, so that one it would not get
+    /// does not count against its pace.
+    fn wants(&self, phone: PhoneId, trigger: Trigger) -> bool {
+        let kind = match trigger {
+            Trigger::NeedsYou => NotificationKind::NeedsYou,
+            Trigger::Finished => NotificationKind::Finished,
+            Trigger::Failed => NotificationKind::Failed,
+            Trigger::Withdraw => return true,
+        };
+        let Some(row) = self.rows.get(&phone) else {
+            return false;
+        };
+        let prefs = self
+            .shared
+            .notes
+            .prefs(phone)
+            .unwrap_or_else(|| prefs_of(row));
+        prefs.wants(kind)
+            && self
+                .capabilities(phone)
+                .contains(cm_remote::api::PhoneCapability::View)
+    }
+
+    /// Takes down what went out about `chat`, from the phones it went to only.
+    fn withdraw(&mut self, chat: &ChatRef, now: Instant) {
+        let Some(tag) = self.tag_of(chat) else {
+            return;
+        };
+        let delivered = self.pushes.delivered.get(&tag).cloned().unwrap_or_default();
+        let phones: Vec<PhoneId> = self.rows.keys().copied().collect();
+        for phone in phones {
+            self.shared.notes.clear_notified(phone, chat);
+            let has_push = self
+                .rows
+                .get(&phone)
+                .is_some_and(|row| row.push_state != UNREGISTERED);
+            if !delivered.contains(&phone) || !has_push {
+                self.pushes.throttle.drop_held(phone, &tag);
+                continue;
+            }
+            let pending = Pending {
+                chat: chat.clone(),
+                trigger: Trigger::Withdraw,
+            };
+            if let Some(pending) = self.pushes.throttle.offer(phone, tag.clone(), pending, now) {
+                self.push_soon(phone, pending);
+            }
+        }
+    }
+
+    /// Sends `pending` to `phone` once where its conversation stands is read; a withdrawal needs
+    /// none of it.
+    fn push_soon(&mut self, phone: PhoneId, pending: Pending) {
+        if pending.trigger == Trigger::Withdraw {
+            self.push_to(phone, &pending, None);
+            return;
+        }
+        let chats = Arc::clone(&self.shared.chats);
+        let internal = self.internal.clone();
+        tokio::spawn(async move {
+            let state = chats.current(&pending.chat).await.map(Box::new);
+            let _ = internal.send(Internal::Stood {
+                phone,
+                pending,
+                state,
+            });
+        });
+    }
+
+    /// Builds, seals and sends one notification to `phone`, as things stand now: `state` was
+    /// read just before.
+    pub(super) fn push_to(&mut self, phone: PhoneId, pending: &Pending, state: Option<&ChatState>) {
+        let Some(tag) = self.tag_of(&pending.chat) else {
+            return;
+        };
+        let was_delivered = self
+            .pushes
+            .delivered
+            .get(&tag)
+            .is_some_and(|phones| phones.contains(&phone));
+        let mut trigger = pending.trigger;
+        if trigger == Trigger::NeedsYou && !self.pushes.policy.still_needs(&pending.chat) {
+            if !was_delivered {
+                return;
+            }
+            trigger = Trigger::Withdraw;
+        }
+        if trigger == Trigger::Withdraw && !was_delivered {
+            return;
+        }
+        let Some(row) = self.rows.get(&phone) else {
+            return;
+        };
+        let prefs = self
+            .shared
+            .notes
+            .prefs(phone)
+            .unwrap_or_else(|| prefs_of(row));
+        let capabilities = self.capabilities(phone);
+        let waiting = state
+            .filter(|_| trigger == Trigger::NeedsYou)
+            .and_then(|state| state.first_card())
+            .map(|waiting| {
+                // Where Claude runs commands without asking, a phone without full access gets
+                // 拒絕 only: its 允許 would just be refused.
+                let may_allow = allow::may_allow(&waiting.card)
+                    && allow::allows_in_mode(&waiting.id, gate::mode_now(state), &capabilities);
+                (waiting.id.clone(), waiting.card.clone(), may_allow)
+            });
+        let line = state.and_then(|state| state.last_line.clone());
+        let built_trigger = match (trigger, &waiting) {
+            (Trigger::NeedsYou, Some((id, card, _))) => PushTrigger::Card { id, card },
+            (Trigger::NeedsYou, None) => PushTrigger::NeedsYou,
+            (Trigger::Finished, _) => PushTrigger::Finished {
+                summary: line.as_deref(),
+            },
+            (Trigger::Failed, _) => PushTrigger::Failed {
+                reason: line.as_deref(),
+            },
+            (Trigger::Withdraw, _) => PushTrigger::Withdraw,
+        };
+        let Some(pairings) = self.pairings() else {
+            return;
+        };
+        let Some(keys) = pairings.phones.get(&phone) else {
+            return;
+        };
+        let entry = self.pushes.entries.get(&pending.chat);
+        let title = entry.map(|entry| entry.title.clone()).unwrap_or_default();
+        // A card nobody answered in time moved to the terminal: the line says where it went.
+        let is_moved = entry.is_some_and(|entry| {
+            matches!(
+                entry.need,
+                Some(ChatNeed::Terminal {
+                    is_expired: true,
+                    ..
+                })
+            )
+        });
+        let conversation = uuid::Uuid::parse_str(&pending.chat.session)
+            .ok()
+            .map(uuid::Uuid::into_bytes);
+        let now = Timestamp::now();
+        let target = PushTarget {
+            computer: pairings.computer_id,
+            account: pending.chat.instance.as_uuid().into_bytes(),
+            conversation,
+            title: &title,
+            collapse_tag: &tag,
+            created_at_millis: u64::try_from(now.as_millisecond()).unwrap_or_default(),
+            capabilities: &capabilities,
+        };
+        let account = self
+            .shared
+            .machine
+            .account_name(pending.chat.instance)
+            .unwrap_or_default();
+        let computer = self.shared.machine.name();
+        let built = PushMessage::build(built_trigger, &target, &prefs, |message, language| {
+            words::fallback(message, language, &account, &computer, is_moved)
+        });
+        let mut message = match built {
+            Ok(Some(message)) => message,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(%error, "a notification could not be built");
+                return;
+            }
+        };
+        if let Some((_, card, may_allow)) = &waiting {
+            allow::settle_allow(&mut message, allow::whole_input(card), *may_allow);
+        }
+        let sealed = match message.seal(keys.push.current()) {
+            Ok(sealed) => sealed,
+            Err(error) => {
+                tracing::warn!(%error, "a notification could not be sealed");
+                return;
+            }
+        };
+        let (kind, ttl) = match message.kind {
+            PushMessageKind::Withdraw => (PushKind::Dismiss, WITHDRAW_TTL),
+            PushMessageKind::Finished => (PushKind::Alert, FINISHED_TTL),
+            PushMessageKind::Failed => (PushKind::Alert, FAILED_TTL),
+            _ => (PushKind::Alert, NEEDS_YOU_TTL),
+        };
+        let outgoing =
+            OutgoingPush::new(keys.device, kind, message.collapse_id.clone(), sealed, ttl);
+        let alert = if kind == PushKind::Dismiss {
+            if let Some(phones) = self.pushes.delivered.get_mut(&tag) {
+                phones.remove(&phone);
+            }
+            None
+        } else {
+            self.pushes
+                .delivered
+                .entry(tag.clone())
+                .or_default()
+                .insert(phone);
+            Some(tag)
+        };
+        if let (Some((id, card, _)), Some(_)) = (&waiting, &message.card) {
+            self.shared.notes.set_notified(
+                phone,
+                &pending.chat,
+                id,
+                Notified {
+                    digest: gate::card_digest(id, card),
+                    shown: SeenDigest::of(&message),
+                    at: now,
+                },
+            );
+        }
+        tracing::debug!(phone = %short_phone(phone), kind = ?message.kind, "a notification goes out");
+        let server = Arc::clone(&self.server);
+        let internal = self.internal.clone();
+        tokio::spawn(async move {
+            let result = server.push(&outgoing).await;
+            let _ = internal.send(Internal::Pushed {
+                phone,
+                alert,
+                result,
+            });
+        });
+    }
+
+    pub(super) async fn on_pushed(
+        &mut self,
+        phone: PhoneId,
+        alert: Option<String>,
+        result: Result<(), PushRefusal>,
+    ) {
+        let Err(refusal) = result else {
+            return;
+        };
+        // Nothing reached the phone, so nothing is to be taken down there.
+        if let Some(phones) = alert
+            .as_ref()
+            .and_then(|tag| self.pushes.delivered.get_mut(tag))
+        {
+            phones.remove(&phone);
+        }
+        tracing::info!(phone = %short_phone(phone), code = refusal.code(), "the server did not take a notification");
+        *self.pushes.refused.entry(refusal.code()).or_default() += 1;
+        if matches!(refusal, PushRefusal::NotRegistered | PushRefusal::Gone)
+            && let Some(row) = self.rows.get_mut(&phone)
+        {
+            row.push_state = UNREGISTERED.to_owned();
+            let row = row.clone();
+            if let Err(error) = self.keep.save_phone(row).await {
+                tracing::warn!(code = %error.code, "could not record a phone without push");
+            }
+        }
+    }
+}
+
+/// The UUID a conversation's tag is keyed by: its session's, or its account's.
+fn subject_of(chat: &ChatRef) -> [u8; 16] {
+    uuid::Uuid::parse_str(&chat.session)
+        .map(uuid::Uuid::into_bytes)
+        .unwrap_or_else(|_| chat.instance.as_uuid().into_bytes())
+}

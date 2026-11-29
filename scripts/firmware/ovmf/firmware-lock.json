@@ -1,0 +1,23 @@
+{
+  "edk2-x86_64-code.fd": {
+    "size": 3653632,
+    "sha256": "e18318c65323b8985011dcaf06e3c0c41cd6accfb2b4edd994592fba2266c333"
+  },
+  "edk2-x86_64-code.fd.licenses.txt": {
+    "size": 59196,
+    "sha256": "fc19b4b3f14b0e1eb6ecb991de3da5947f894f8b0257a1284506ee905b3a2265"
+  },
+  "source_lock_sha256": "b1826dfcb588ef05046d9ba72cd5c044a919600f4615ffcba2cee941bbf4a826",
+  "built": {
+    "work_directory": "/home/samuel/ovmf-work",
+    "toolchain": {
+      "os": "Debian GNU/Linux 13 (trixie)",
+      "machine": "x86_64",
+      "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+      "nasm": "NASM version 2.16.03",
+      "iasl": "ASL+ Optimizing Compiler/Disassembler version 20250404",
+      "python": "3.13.5"
+    },
+    "variable_store_template_sha256": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+  }
+}

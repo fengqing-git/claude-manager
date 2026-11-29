@@ -1,0 +1,101 @@
+{
+  "sidebar": {
+    "shell": "シェル",
+    "newConversation": "新しい会話",
+    "row": {
+      "running": "実行中",
+      "notRunning": "未実行",
+      "startedBy": "{place} から",
+      "close": "タブを閉じる",
+      "worktree": "worktree {name}",
+      "unseen": "新しい内容あり",
+      "opening": "開いています",
+      "headless": "バックグラウンド",
+      "headlessWords": "バックグラウンドの会話",
+      "phone": "スマートフォン",
+      "atTerminal": "ターミナルで応答待ち",
+      "movedToTerminal": "コンピュータのターミナルに移りました"
+    },
+    "chatTask": {
+      "label": "{kind}「{title}」",
+      "running": "実行時間 {elapsed}",
+      "doing": "現在：{step}",
+      "seconds": "{count}秒",
+      "minutes": "{count}分",
+      "hours": "{hours}時間{minutes}分",
+      "more": "{count, plural, other {ほか # 件が実行中}}",
+      "moreLabel": "{count, plural, other {ほかに # 件のタスクが実行中}}、バックグラウンドタスクを開く"
+    },
+    "age": {
+      "now": "たった今",
+      "minutes": "{count, plural, other {# 分}}",
+      "hours": "{count, plural, other {# 時間}}",
+      "days": "{count, plural, other {# 日}}",
+      "weeks": "{count, plural, other {# 週間}}",
+      "months": "{count, plural, other {# か月}}",
+      "years": "{count, plural, other {# 年}}"
+    },
+    "project": {
+      "count": "{count, plural, other {# 件の会話}}",
+      "linuxOnly": "サンドボックス内のみ：{path}",
+      "linuxOnlyShort": "サンドボックス内のみ",
+      "new": "ここで新しい会話を始める",
+      "newShell": "ここでシェルを開く",
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動",
+      "resetOrder": "最近のアクティビティ順に戻す",
+      "moved": "「{name}」を {count} 件中 {place} 番目に移動しました",
+      "reset": "プロジェクトを最近のアクティビティ順に戻しました"
+    },
+    "linuxOnly": {
+      "title": "この会話はアカウントのサンドボックス内にしかありません",
+      "body": "フォルダがこのコンピュータから共有されていないため、サンドボックスのターミナルで claude --resume を使って続けてください。",
+      "copy": "コマンドをコピー"
+    },
+    "menu": {
+      "continue": "会話を続ける"
+    },
+    "more": {
+      "show": "さらに表示",
+      "showCount": "さらに {count} 件表示",
+      "less": "表示を減らす"
+    },
+    "note": {
+      "saved": "アカウントのサンドボックスが実行されていないため、前回の一覧を表示しています。",
+      "partial": "会話が多いため、最新の {count} 件だけを表示しています。"
+    },
+    "failed": "会話の一覧を読み込めませんでした。",
+    "empty": "会話はまだありません。",
+    "search": {
+      "label": "会話を検索",
+      "placeholder": "会話を検索",
+      "clear": "検索をクリア",
+      "none": "「{query}」に一致する会話はありません。"
+    },
+    "section": {
+      "pinned": "ピン留め",
+      "projects": "プロジェクト"
+    },
+    "start": {
+      "title": "「{name}」を起動しますか？",
+      "body": "「{name}」のサンドボックスは実行されていません。「{title}」を続けるには先に起動する必要があり、少し時間がかかることがあります。",
+      "confirm": "起動して続ける",
+      "blockedTitle": "「{name}」を起動できません"
+    },
+    "filter": {
+      "label": "会話の絞り込み",
+      "showHeadless": "バックグラウンドの会話を表示",
+      "headlessHint": "claude -p で実行された会話（コラボレーションのタスクやスクリプトなど）",
+      "hidden": "{count, plural, other {# 件}}を非表示中",
+      "onlyHeadless": "バックグラウンドの会話（{count, plural, other {# 件}}）だけがあり、非表示にしています。"
+    },
+    "phone": {
+      "handedBack": {
+        "title": "会話はスマートフォンで続いています",
+        "body": "「{title}」はスマートフォンで始めた会話なので、タブを閉じても終わりません。会話リストからもう一度開けます。",
+        "bodyUntitled": "スマートフォンで始めた会話なので、タブを閉じても終わりません。会話リストからもう一度開けます。",
+        "end": "会話を終了"
+      }
+    }
+  }
+}

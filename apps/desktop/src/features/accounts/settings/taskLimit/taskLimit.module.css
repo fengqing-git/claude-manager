@@ -1,0 +1,10 @@
+/* The limit's pop-up: numbers keep one width as they change. */
+.select {
+  font-variant-numeric: tabular-nums;
+}
+
+/* What automatic means, wrapped without a lone word on its last line. */
+.note {
+  display: block;
+  text-wrap: pretty;
+}

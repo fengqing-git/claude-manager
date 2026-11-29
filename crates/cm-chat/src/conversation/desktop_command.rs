@@ -1,0 +1,177 @@
+//! The desktop's commands that the engine carries out (`stage2.md`, 本機協定): Ultracode, fast
+//! mode, the output style and stopping a background task. Each is checked and answered once per
+//! key like a `chat.command`; what the CLI then makes of it shows in the desktop's state, and
+//! its outcome is kept with the command's key.
+
+use cm_chat_proto::ViewerRequest;
+use cm_chat_proto::desktop::DesktopAction;
+
+use super::effects::{CommandOutcome, CommandRefused};
+use super::input::ViewerDesktopCommand;
+use super::keys::Kept;
+use super::modes::{FastSwitch, StyleSwitch};
+use super::task_stop::TaskStopping;
+use super::ultracode::{UltracodeFollow, UltracodeSwitch};
+use super::{Conversation, UltracodeOutcome};
+use cm_chat_proto::Timestamp;
+
+/// Outcomes kept, the newest: as many as `chat.desktop` holds.
+const KEPT_OUTCOMES: usize = cm_chat_proto::limits::DESKTOP_OUTCOMES;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopSwitch {
+    Ultracode,
+    Fast,
+    OutputStyle,
+    StopTask,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchResult {
+    Done,
+    /// The CLI did not answer in time; it may still act on it once idle.
+    Unconfirmed,
+    /// `reason`: the CLI's own sentence, when it gave one.
+    Failed {
+        reason: Option<String>,
+    },
+}
+
+/// What became of one desktop command the engine carried out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopOutcome {
+    /// The command's key.
+    pub key: String,
+    pub switch: DesktopSwitch,
+    pub result: SwitchResult,
+}
+
+/// The desktop commands on their way.
+#[derive(Debug, Default)]
+pub(super) struct DesktopSwitches {
+    pub(super) ultracode: Option<UltracodeSwitch>,
+    pub(super) follow: Option<UltracodeFollow>,
+    /// The newest outcome the screen drew, and when: a reply that comes after it is taken up.
+    pub(super) drawn: Option<(UltracodeOutcome, Timestamp)>,
+    pub(super) fast: Option<FastSwitch>,
+    pub(super) style: Option<StyleSwitch>,
+    pub(super) stops: Vec<TaskStopping>,
+    pub(super) next_stop: u32,
+}
+
+impl Conversation {
+    pub(super) fn on_desktop_command(&mut self, given: ViewerDesktopCommand) -> CommandOutcome {
+        let ViewerDesktopCommand {
+            capabilities,
+            command,
+            ..
+        } = given;
+        command.validate()?;
+        command.check_rights(&capabilities)?;
+        if command.chat != self.chat && self.alias.as_ref() != Some(&command.chat) {
+            return Err(CommandRefused::OtherChat);
+        }
+        // Desktop commands answer `done` alone.
+        if let Some(Kept::Result(result)) = self.desktop_keys.result_of(&command.key, self.now) {
+            return Ok(result);
+        }
+        if self.is_ended() {
+            return Err(CommandRefused::Ended);
+        }
+        if !self.is_active() {
+            return Err(CommandRefused::NotReady);
+        }
+        let key = command.key;
+        let outcome = match command.action {
+            DesktopAction::SetUltracode { is_on } => self.set_ultracode(&key, is_on),
+            DesktopAction::SetFast { is_on } => self.set_fast(&key, is_on),
+            DesktopAction::SetOutputStyle { name } => self.set_output_style(&key, &name),
+            DesktopAction::StopTask { task } => self.stop_task(&key, &task),
+            // The service's own: none waits on the CLI's answer here.
+            DesktopAction::ReconnectMcp { .. }
+            | DesktopAction::Refresh { .. }
+            | DesktopAction::AnswerAppRequest { .. } => Err(CommandRefused::NotOffered),
+        };
+        if let Ok(result) = &outcome {
+            self.desktop_keys.remember(&key, self.now, result);
+        }
+        outcome
+    }
+
+    pub(super) fn note_outcome(
+        &mut self,
+        key: String,
+        switch: DesktopSwitch,
+        result: SwitchResult,
+    ) {
+        let outcomes = &mut self.desktop_mut().outcomes;
+        outcomes.push(DesktopOutcome {
+            key,
+            switch,
+            result,
+        });
+        if outcomes.len() > KEPT_OUTCOMES {
+            outcomes.remove(0);
+        }
+    }
+
+    /// The conversation can no longer be followed: nothing it waited for will answer.
+    pub(super) fn end_desktop_switches(&mut self) {
+        let failed = || SwitchResult::Failed { reason: None };
+        let switches = std::mem::take(&mut self.switches);
+        let desktop = self.desktop_mut();
+        desktop.is_switching_ultracode = false;
+        desktop.modes.is_switching_fast = false;
+        desktop.modes.is_switching_style = false;
+        let pending = [
+            switches
+                .ultracode
+                .map(|s| (s.key, DesktopSwitch::Ultracode)),
+            switches.fast.map(|s| (s.key, DesktopSwitch::Fast)),
+            switches.style.map(|s| (s.key, DesktopSwitch::OutputStyle)),
+        ];
+        let stops = switches
+            .stops
+            .into_iter()
+            .map(|stop| (stop.key, DesktopSwitch::StopTask));
+        for (key, switch) in pending.into_iter().flatten().chain(stops) {
+            self.note_outcome(key, switch, failed());
+        }
+    }
+}
+
+/// The CLI's first sentence of `text`: up to its first `.`, `!` or `?` before white space or the
+/// end, within 300 characters; none for no words (`firstSentence` in `sessionModes.ts`).
+pub(super) fn first_sentence(text: &str) -> Option<String> {
+    let trimmed = cm_chat_proto::limits::cut_chars(text.trim(), 300);
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut chars = trimmed.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        let ends = chars.peek().is_none_or(|(_, next)| next.is_whitespace());
+        if matches!(c, '.' | '!' | '?') && ends {
+            return Some(trimmed[..at + c.len_utf8()].trim().to_owned());
+        }
+    }
+    Some(trimmed.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_first_sentence_as_the_desktop_does() {
+        assert_eq!(
+            first_sentence("  Fast mode requires credits. Buy some."),
+            Some("Fast mode requires credits.".to_owned())
+        );
+        assert_eq!(
+            first_sentence("v1.2 is out"),
+            Some("v1.2 is out".to_owned())
+        );
+        assert_eq!(first_sentence("   "), None);
+        assert_eq!(first_sentence("Done!"), Some("Done!".to_owned()));
+    }
+}

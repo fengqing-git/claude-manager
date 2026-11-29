@@ -1,0 +1,191 @@
+//! The menu bar at the top of the screen, on macOS. Items for the interface's own actions go
+//! to the window as `cm://menu`, where they run the same code as the keyboard shortcuts, under
+//! the same rules (nothing happens behind an open dialog). The page sees a shortcut's keystroke
+//! first; the menu only acts on keys the page leaves alone (see `keys`).
+//!
+//! Windows has no menu bar: the windows draw their own title bar, as on the Mac, and the page
+//! answers every shortcut there. `handle` still runs the items of the menu bar extra.
+
+mod actions;
+#[cfg(any(not(windows), test))]
+mod keys;
+mod labels;
+
+use cm_model::Language;
+use cm_proto::StopAll;
+use cm_proto::method::InstanceStopAll;
+#[cfg(not(windows))]
+use tauri::menu::{
+    AboutMetadataBuilder, Menu, MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder,
+};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
+
+#[cfg(not(windows))]
+use self::actions::WindowAction;
+pub(crate) use self::actions::{MenuCommand, MenuRequest};
+#[cfg(not(windows))]
+use self::keys::{Keys, page_keys};
+pub(crate) use self::labels::Label;
+use crate::link::DaemonLink;
+use crate::{lifecycle, window};
+
+pub(crate) const MENU_EVENT: &str = "cm://menu";
+
+/// Puts the menu bar in place, in `language`; again whenever the language changes.
+pub(crate) fn install<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<()> {
+    #[cfg(not(windows))]
+    app.set_menu(build(app, language)?)?;
+    #[cfg(windows)]
+    let _ = (app, language);
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn build<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<Menu<R>> {
+    let text = |label: Label| label.text(language);
+    let item = |command: MenuCommand, label: Label, keys: Keys| {
+        MenuItemBuilder::with_id(command.id(), text(label))
+            .accelerator(keys.accelerator())
+            .build(app)
+    };
+    let action = |action: WindowAction, label: Label| {
+        item(MenuCommand::Window(action), label, page_keys(action))
+    };
+
+    let about = AboutMetadataBuilder::new()
+        .name(Some(app.package_info().name.clone()))
+        .version(Some(app.package_info().version.to_string()))
+        .icon(app.default_window_icon().cloned())
+        .build();
+    let app_menu = SubmenuBuilder::new(app, &app.package_info().name)
+        .about_with_text(text(Label::About), Some(about))
+        .separator()
+        .item(&action(WindowAction::Settings, Label::Settings)?)
+        .separator()
+        .services_with_text(text(Label::Services))
+        .separator()
+        .hide_with_text(text(Label::Hide))
+        .hide_others_with_text(text(Label::HideOthers))
+        .show_all_with_text(text(Label::ShowAll))
+        .separator()
+        .item(&item(MenuCommand::Quit, Label::Quit, keys::QUIT)?)
+        .item(&item(
+            MenuCommand::QuitAndStopAll,
+            Label::QuitAndStopAll,
+            keys::QUIT_AND_STOP_ALL,
+        )?)
+        .build()?;
+
+    let file = SubmenuBuilder::new(app, text(Label::File))
+        .item(&action(WindowAction::NewAccount, Label::NewAccount)?)
+        .item(&action(WindowAction::ClaudeTab, Label::NewClaudeTab)?)
+        .item(&action(WindowAction::ShellTab, Label::NewShellTab)?)
+        .separator()
+        .item(&action(WindowAction::ShareFolder, Label::ShareFolder)?)
+        .separator()
+        .item(&action(WindowAction::CloseTab, Label::CloseTab)?)
+        .item(&item(
+            MenuCommand::CloseWindow,
+            Label::CloseWindow,
+            keys::CLOSE_WINDOW,
+        )?)
+        .build()?;
+
+    let edit = SubmenuBuilder::new(app, text(Label::Edit))
+        .undo_with_text(text(Label::Undo))
+        .redo_with_text(text(Label::Redo))
+        .separator()
+        .cut_with_text(text(Label::Cut))
+        .copy_with_text(text(Label::Copy))
+        .paste_with_text(text(Label::Paste))
+        .select_all_with_text(text(Label::SelectAll))
+        .separator()
+        .item(&action(WindowAction::Find, Label::Find)?)
+        .item(&action(WindowAction::FindNext, Label::FindNext)?)
+        .item(&action(WindowAction::FindPrevious, Label::FindPrevious)?)
+        .separator()
+        .item(&action(WindowAction::Clear, Label::ClearTerminal)?)
+        .build()?;
+
+    let view = SubmenuBuilder::new(app, text(Label::View))
+        .item(&action(WindowAction::Overview, Label::Overview)?)
+        .item(&action(WindowAction::Sidebar, Label::ToggleSidebar)?)
+        .separator()
+        .item(&action(WindowAction::FontBigger, Label::BiggerText)?)
+        .item(&action(WindowAction::FontSmaller, Label::SmallerText)?)
+        .item(&action(WindowAction::FontReset, Label::ActualSize)?)
+        .separator()
+        .fullscreen_with_text(text(Label::FullScreen))
+        .build()?;
+
+    let account = SubmenuBuilder::new(app, text(Label::Account))
+        .item(&action(WindowAction::Start, Label::StartAccount)?)
+        .item(&action(WindowAction::Stop, Label::StopAccount)?)
+        .separator()
+        .item(&action(WindowAction::PreviousTab, Label::PreviousTab)?)
+        .item(&action(WindowAction::NextTab, Label::NextTab)?)
+        .build()?;
+
+    MenuBuilder::new(app)
+        .items(&[&app_menu, &file, &edit, &view, &account])
+        .item(&window_menu(app, language)?)
+        .build()
+}
+
+#[cfg(not(windows))]
+fn window_menu<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri::Result<Submenu<R>> {
+    let text = |label: Label| label.text(language);
+    SubmenuBuilder::new(app, text(Label::Window))
+        .minimize_with_text(text(Label::Minimize))
+        .maximize_with_text(text(Label::Zoom))
+        .separator()
+        .bring_all_to_front_with_text(text(Label::BringAllToFront))
+        .build()
+}
+
+/// Runs a clicked item of the menu bar or of the menu bar extra.
+pub(crate) fn handle(app: &AppHandle<Wry>, id: &str) {
+    let Some(command) = MenuCommand::parse(id) else {
+        tracing::debug!(id, "ignoring an unknown menu item");
+        return;
+    };
+    match command {
+        MenuCommand::Window(action) => forward(app, action.name(), None),
+        MenuCommand::OpenAccount(slot) => forward(app, "openAccount", Some(slot)),
+        MenuCommand::OpenPhoneSettings | MenuCommand::OpenPhoneNotice => {
+            forward(app, actions::OPEN_PHONE_SETTINGS, None);
+        }
+        MenuCommand::OpenTeam => forward(app, actions::OPEN_TEAM, None),
+        MenuCommand::OpenApp => window::reveal(app),
+        MenuCommand::StopAll => stop_all(app),
+        MenuCommand::CloseWindow => window::hide(app),
+        MenuCommand::Quit => lifecycle::request_quit(app, false),
+        MenuCommand::QuitAndStopAll => lifecycle::request_quit(app, true),
+    }
+}
+
+/// Brings the window up on 「協作」, as clicking a failed task's notification does.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_team<R: Runtime>(app: &AppHandle<R>) {
+    forward(app, actions::OPEN_TEAM, None);
+}
+
+/// The window acts on menu items even when hidden, so it is brought up first.
+pub(crate) fn forward<R: Runtime>(app: &AppHandle<R>, action: &'static str, slot: Option<u32>) {
+    window::reveal(app);
+    if let Err(error) = app.emit_to(window::MAIN, MENU_EVENT, MenuRequest { action, slot }) {
+        tracing::warn!(%error, action, "could not pass a menu item to the window");
+    }
+}
+
+fn stop_all<R: Runtime>(app: &AppHandle<R>) {
+    let link = app.state::<DaemonLink>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = link
+            .call_typed::<InstanceStopAll>(StopAll { force: false })
+            .await
+        {
+            tracing::warn!(code = %error.code, error = %error.message, "could not stop every account");
+        }
+    });
+}

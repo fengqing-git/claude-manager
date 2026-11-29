@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -IS
+"""Prints how the files an MCP registration reads are, one line each, for the host's passes
+while nobody looks at the MCP list: far cheaper than a registration or a scan. The host hashes
+the lines (without the last newline) into the token cm-mcp-sync and cm-mcp-account report as
+`files`; cm-mcp-sync's files_token makes the same lines, keep the two in step. Fails, printing
+nothing, when a file cannot be looked at."""
+
+import os
+import sys
+
+CACHE_FILES = ("registration.json", "registration-journal.json", "account.json",
+               "account-journal.json")
+
+
+def identity(path):
+    info = os.stat(path, follow_symlinks=False)
+    return " ".join(str(value) for value in (info.st_dev, info.st_ino, info.st_size,
+                                              info.st_mtime_ns, info.st_ctime_ns, info.st_mode,
+                                              info.st_uid, info.st_nlink))
+
+
+def main():
+    home = os.path.expanduser("~")
+    base = os.environ.get("CLAUDE_CONFIG_DIR", home)
+    lines = []
+    for path in (base.rstrip("/") + "/.claude.json",
+                 *(home.rstrip("/") + "/.cache/cm-mcp/" + name for name in CACHE_FILES)):
+        try:
+            lines.append(identity(path))
+        except FileNotFoundError:
+            lines.append("-")
+    sys.stdout.write("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        sys.exit(1)

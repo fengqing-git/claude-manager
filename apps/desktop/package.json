@@ -1,0 +1,60 @@
+{
+  "name": "claude-manager-desktop",
+  "version": "0.1.53",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "lint": "biome ci .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:guest": "python3 -I guest/claude-gui/test_history.py && python3 -I guest/claude-gui/test_subagents.py && python3 -I guest/claude-gui/test_branch.py && python3 -I guest/claude-gui/test_bridge_marketplace.py && python3 -I guest/claude-gui/test_bridge_sudo.py && python3 -I guest/claude-gui/test_bridge_seat.py && python3 -I guest/claude-gui/test_bridge_stale.py && python3 -I guest/claude-gui/test_gitrepo.py && python3 -I guest/claude-gui/test_worktrees.py && python3 -I guest/claude-gui/test_worktree_removal.py && python3 -I guest/claude-gui/test_bridge_permission.py && python3 -I guest/claude-gui/test_bridge_expiry.py && python3 -I guest/claude-gui/test_bridge_wire.py && python3 -I guest/claude-gui/test_files.py && python3 -I guest/claude-gui/test_notes.py && python3 -I guest/claude-gui/test_mcpsources.py",
+    "test:plugin": "claude plugin test guest/claude-gui/plugin",
+    "check": "biome ci . && pnpm typecheck && vitest run && pnpm test:guest"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.104.0",
+    "@tanstack/react-router": "1.170.40",
+    "@tauri-apps/api": "2.12.0",
+    "@tauri-apps/plugin-log": "2.10.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "i18next": "26.4.2",
+    "i18next-icu": "2.4.4",
+    "intl-messageformat": "11.2.15",
+    "lucide-react": "1.49.0",
+    "react": "19.3.0",
+    "react-aria-components": "1.21.1",
+    "react-dom": "19.3.0",
+    "react-i18next": "17.0.15",
+    "zustand": "5.0.15"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.14",
+    "@tauri-apps/cli": "2.12.0",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.7",
+    "@types/node": "22.20.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "jsdom": "30.1.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.1",
+    "vitest": "5.0.2"
+  }
+}

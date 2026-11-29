@@ -1,0 +1,1155 @@
+/* 團隊檔案: an 880 px sheet centred over the scrim, one page of sentences that scrolls. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 34px 24px;
+  background: var(--teams-scrim);
+}
+
+.scrim[data-entering] {
+  animation: var(--motion-scrim-in);
+}
+
+.scrim[data-exiting] {
+  animation: var(--motion-scrim-out);
+}
+
+.sheet {
+  display: flex;
+  width: min(880px, 100%);
+  height: min(832px, 100%);
+  border-radius: 20px;
+  /* The overlay material: solid on a plain window, thick glass over a wallpaper. */
+  background: var(--teams-overlay);
+  -webkit-backdrop-filter: var(--teams-overlay-blur);
+  backdrop-filter: var(--teams-overlay-blur);
+  box-shadow: var(--teams-shadow-pop);
+  color: var(--teams-text);
+  outline: none;
+  overflow: hidden;
+}
+
+/* It rises into place and, closing, settles back down a little as it fades with the scrim. */
+.sheet[data-entering] {
+  animation: var(--motion-rise-in);
+}
+
+.sheet[data-exiting] {
+  animation: file-sheet-out var(--motion-base, 180ms) var(--ease-exit, cubic-bezier(0.4, 0, 1, 1))
+    both;
+}
+
+.dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 24px 18px 36px;
+  border-bottom: 1px solid var(--teams-line);
+}
+
+.headText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--teams-text);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.intro {
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+}
+
+.close,
+.iconButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--teams-text-3);
+  cursor: default;
+  outline: none;
+  transition:
+    background-color var(--motion-fast, 100ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 100ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.close svg,
+.iconButton svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+}
+
+.close[data-hovered],
+.iconButton[data-hovered] {
+  background: var(--teams-line);
+  color: var(--teams-text);
+}
+
+.close[data-pressed],
+.iconButton[data-pressed] {
+  background: var(--teams-line-2);
+}
+
+.iconButton[data-disabled] {
+  opacity: 0.45;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 44px 28px 36px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The page settles a beat after the sheet that holds it. */
+.body > * {
+  animation: var(--motion-fade-in);
+  animation-delay: 60ms;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px 16px 36px;
+  border-top: 1px solid var(--teams-line);
+}
+
+.saved {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+  color: var(--teams-ok-ink);
+}
+
+.footText {
+  flex: 1;
+  color: var(--teams-text-3);
+  font-size: 12px;
+}
+
+.done,
+.primarySmall {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--teams-accent-fill);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  transition: background-color var(--motion-fast, 100ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.primarySmall {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.done[data-hovered],
+.primarySmall[data-hovered] {
+  background: color-mix(in srgb, var(--teams-accent-fill) 88%, white);
+}
+
+.done[data-pressed],
+.primarySmall[data-pressed] {
+  background: color-mix(in srgb, var(--teams-accent-fill) 86%, black);
+}
+
+.primarySmall[data-disabled] {
+  opacity: 0.5;
+}
+
+/* Sections */
+.section {
+  scroll-margin-top: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 0 10px;
+}
+
+.sectionIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--teams-well);
+  color: var(--teams-text-2);
+}
+
+.sectionIcon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--teams-text);
+  font-size: 15px;
+  font-weight: 650;
+  outline: none;
+}
+
+.aside {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.asideText {
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.asideText[data-over] {
+  color: var(--teams-danger-ink);
+}
+
+/* Sentences and their blue words */
+.sentences {
+  display: flex;
+  flex-direction: column;
+}
+
+.sentence {
+  margin: 0;
+  color: var(--teams-text-2);
+  font-size: 15px;
+  line-height: 2.15;
+}
+
+.sentence b {
+  color: var(--teams-text);
+  font-weight: 650;
+}
+
+.sentence[data-fixed] {
+  color: var(--teams-text-3);
+}
+
+.sentence[data-fixed] b {
+  color: var(--teams-text-3);
+  font-weight: inherit;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  margin: 0 2px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 620;
+  line-height: 1;
+  vertical-align: baseline;
+  cursor: default;
+  outline: none;
+  transition: background var(--duration-short) var(--ease);
+}
+
+.pick svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+.pick[data-hovered],
+.pick[data-pressed],
+.pick[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--teams-live) 24%, transparent);
+}
+
+.pick[data-focus-visible],
+.cmdRemove[data-focus-visible],
+.addCmd[data-focus-visible],
+.close[data-focus-visible],
+.iconButton[data-focus-visible],
+.done[data-focus-visible],
+.primarySmall[data-focus-visible],
+.smallButton[data-focus-visible],
+.dangerButton[data-focus-visible],
+.textButton[data-focus-visible],
+.inlineLink[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--teams-well);
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.fixed svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fixed[data-later] {
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+}
+
+/* The budgets: their sentences, a number typed in place of the blue words, a refusal under one. */
+.budgets {
+  display: contents;
+}
+
+.sentence[data-invalid] .pick {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.pickTyping {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 2px;
+  vertical-align: baseline;
+}
+
+.pickInput {
+  width: 6.5ch;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--teams-live-tint);
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+  color: var(--teams-live-ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pickInput:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.pickInput[aria-invalid] {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.pickWrong,
+.sentenceWrong {
+  color: var(--teams-danger-ink);
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.5;
+}
+
+.sentenceWrong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 6px;
+}
+
+.sentenceWrong svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+.dispatchNote {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--teams-rest-tint);
+  color: var(--teams-rest-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.own {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--teams-well);
+}
+
+.ownTitle {
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ownLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--teams-text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.inlineLink,
+.textButton {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--teams-live-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+  outline: none;
+}
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.textButton svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.8;
+}
+
+/* Small marks with a hand-sized target: the box around them takes the press too. */
+.cmdRemove,
+.textButton,
+.smallButton,
+.dangerButton,
+.primarySmall {
+  position: relative;
+}
+
+.cmdRemove::after,
+.textButton::after,
+.smallButton::after,
+.dangerButton::after,
+.primarySmall::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.smallButton::after,
+.dangerButton::after,
+.primarySmall::after {
+  inset: -1px;
+}
+
+.check > .textButton {
+  align-self: flex-start;
+  margin: -2px 0 4px;
+}
+
+.inlineLink[data-hovered],
+.textButton[data-hovered] {
+  text-decoration: underline;
+}
+
+/* Checks: commands as monospace chips */
+.check {
+  display: flex;
+  flex-direction: column;
+}
+
+.chips {
+  display: inline;
+}
+
+.cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  margin: 0 2px;
+  padding: 0 4px 0 9px;
+  border-radius: 7px;
+  background: var(--teams-well);
+  box-shadow: inset 0 0 0 0.5px var(--teams-line-2);
+  color: var(--teams-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  vertical-align: baseline;
+}
+
+.cmdText {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+  cursor: default;
+  outline: none;
+}
+
+.cmdText[data-hovered] {
+  text-decoration: underline;
+  text-decoration-color: var(--teams-line-3);
+  text-underline-offset: 3px;
+}
+
+.cmdText[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* A command that is not a clean list of steps: one chip, as it is, lines and all. */
+.cmd[data-whole] {
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+
+.cmd[data-whole] .cmdText {
+  white-space: pre-wrap;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.editingNote {
+  color: var(--teams-text-3);
+  font-size: 13px;
+}
+
+.wholeEditor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+
+.wholeField {
+  display: flex;
+}
+
+.wholeArea {
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--teams-well);
+  box-shadow: inset 0 0 0 1px var(--teams-line-2);
+  color: var(--teams-text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+
+.wholeArea[data-focused] {
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+}
+
+.wholeField[data-invalid] .wholeArea {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.wholeActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wholeHint {
+  flex: 1;
+  color: var(--teams-text-3);
+  font-size: 12px;
+}
+
+.quietNote {
+  margin: 2px 0 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+}
+
+.cmdRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--teams-text-4);
+  opacity: 0.55;
+  cursor: default;
+  outline: none;
+}
+
+.cmdRemove svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.2;
+}
+
+.cmd:hover .cmdRemove,
+.cmdRemove[data-focus-visible] {
+  opacity: 1;
+}
+
+.cmdRemove[data-hovered] {
+  background: var(--teams-line-2);
+  color: var(--teams-text);
+}
+
+.addCmd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 2px;
+  padding: 0;
+  border: 1.5px dashed var(--teams-line-3);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--teams-text-3);
+  vertical-align: middle;
+  cursor: default;
+  outline: none;
+}
+
+.addCmd svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.addCmd[data-hovered] {
+  border-color: var(--teams-text-4);
+  color: var(--teams-text);
+}
+
+.cmdField {
+  display: inline-flex;
+  vertical-align: baseline;
+}
+
+.cmdInput {
+  height: 28px;
+  margin: 0 2px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 7px;
+  background: var(--teams-well);
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+  color: var(--teams-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+}
+
+.cmdField[data-invalid] .cmdInput {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.inlineError {
+  margin-left: 8px;
+  color: var(--teams-danger-ink);
+  font-size: 12px;
+}
+
+.notice {
+  margin: 6px 0;
+}
+
+/* Memory */
+.well {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--teams-well);
+  color: var(--teams-text-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.document {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.docHeading {
+  margin-top: 4px;
+  color: var(--teams-text);
+  font-weight: 650;
+}
+
+.docLine,
+.docPoint {
+  overflow-wrap: anywhere;
+}
+
+.docPoint {
+  position: relative;
+  padding-left: 14px;
+}
+
+.docPoint::before {
+  content: "";
+  position: absolute;
+  top: 0.72em;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--teams-text-4);
+}
+
+.gap {
+  height: 4px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.emptyMemory {
+  margin: 0;
+  color: var(--teams-text-3);
+}
+
+.wellNote {
+  padding-top: 4px;
+  color: var(--teams-text-3);
+  font-size: 12px;
+}
+
+.memoryEdit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memoryField {
+  display: flex;
+}
+
+.memoryArea {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 12px;
+  background: var(--teams-well);
+  box-shadow: inset 0 0 0 1px var(--teams-line-2);
+  color: var(--teams-text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+
+.memoryArea[data-focused] {
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+}
+
+.memoryField[data-invalid] .memoryArea {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.warning,
+.warn,
+.danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.warning {
+  color: var(--teams-text-3);
+}
+
+.warning svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.warn {
+  color: var(--teams-rest-ink);
+}
+
+.danger {
+  color: var(--teams-danger-ink);
+}
+
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--teams-rest-tint);
+  color: var(--teams-text-2);
+  font-size: 12.5px;
+}
+
+.conflict > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--teams-rest-ink);
+}
+
+.conflictText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+
+.conflictText strong {
+  color: var(--teams-text);
+  font-weight: 600;
+}
+
+.conflictActions {
+  display: flex;
+  gap: 6px;
+}
+
+/* A first read: quiet lines where the words will be. */
+.skeleton {
+  display: grid;
+  gap: 12px;
+  animation: var(--motion-fade-in);
+  animation-delay: 120ms;
+}
+
+.skelLine {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.skelSentence {
+  display: flex;
+  align-items: center;
+  height: calc(15px * 2.15);
+}
+
+/* Rows: folders, the team's name, deleting it */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The folders, each with the space under it, so a folder taken out folds away smoothly. */
+.rowList {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: -8px;
+}
+
+.rowItem {
+  padding-bottom: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: light-dark(#fbfbfc, var(--teams-card));
+  box-shadow: var(--teams-shadow-card);
+}
+
+:global(:root[data-wallpaper]) .row {
+  background: var(--teams-card);
+}
+
+.rowIcon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--teams-text-3);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--teams-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rowLabel {
+  color: var(--teams-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.rowPath {
+  overflow: hidden;
+  color: var(--teams-text-4);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.footnote {
+  margin: 2px 2px 0;
+  color: var(--teams-text-4);
+  font-size: 12px;
+}
+
+.nameField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nameInput {
+  max-width: 360px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--teams-well);
+  box-shadow: inset 0 0 0 1px var(--teams-line-2);
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.nameInput[data-focused] {
+  box-shadow: inset 0 0 0 1.5px var(--teams-live);
+}
+
+.nameField[data-invalid] .nameInput {
+  box-shadow: inset 0 0 0 1.5px var(--teams-danger-ink);
+}
+
+.smallButton,
+.dangerButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: light-dark(#ffffff, var(--teams-card));
+  box-shadow: var(--teams-shadow-card);
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  transition: background-color var(--motion-fast, 100ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.smallButton svg,
+.dangerButton svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.smallButton[data-hovered] {
+  background: light-dark(#f4f4f6, var(--teams-card-2));
+}
+
+.smallButton[data-pressed] {
+  background: light-dark(#ececf0, color-mix(in srgb, var(--teams-card-2) 88%, white));
+}
+
+.smallButton[data-disabled],
+.dangerButton[data-disabled] {
+  opacity: 0.45;
+}
+
+.dangerButton {
+  color: var(--teams-danger-ink);
+}
+
+.dangerButton[data-hovered] {
+  background: color-mix(in srgb, var(--teams-danger-ink) 12%, transparent);
+}
+
+.dangerButton[data-pressed] {
+  background: color-mix(in srgb, var(--teams-danger-ink) 18%, transparent);
+}
+
+@keyframes file-sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--motion-scale, 1)))
+      scale(calc(1 - 0.01 * var(--motion-scale, 1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skelLine {
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .sheet {
+    box-shadow:
+      var(--teams-shadow-pop),
+      0 0 0 1px var(--teams-line-3);
+  }
+
+  .pick {
+    box-shadow: inset 0 0 0 1px var(--teams-live);
+  }
+
+  .row {
+    box-shadow: 0 0 0 1px var(--teams-line-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .head,
+  .foot {
+    padding-left: 20px;
+  }
+
+  .body {
+    padding: 0 20px 24px;
+  }
+}

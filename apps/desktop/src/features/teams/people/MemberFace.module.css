@@ -1,0 +1,118 @@
+.face {
+  --_ring: transparent;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 8px;
+  /* A change of state eases its ring in, as 陣容's faces do. */
+  transition:
+    opacity var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    box-shadow var(--motion-slow, 260ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* Accounts are round, agents rounded squares (v3 .av / .av.agent); a ring follows the shape. */
+.face[data-kind="account"],
+.face[data-kind="account"] > :first-child {
+  border-radius: 50%;
+}
+
+.face[data-kind="agent"],
+.face[data-kind="agent"] > :first-child {
+  border-radius: 8px;
+}
+
+.face[data-kind="agent"][data-size="tiny"],
+.face[data-kind="agent"][data-size="tiny"] > :first-child {
+  border-radius: 4px;
+}
+
+.face[data-kind="agent"][data-size="small"],
+.face[data-kind="agent"][data-size="small"] > :first-child {
+  border-radius: 6px;
+}
+
+.face[data-tone] {
+  box-shadow:
+    0 0 0 2px var(--teams-ring-gap, var(--color-content)),
+    0 0 0 3.5px var(--_ring);
+}
+
+.face[data-size="tiny"][data-tone] {
+  box-shadow:
+    0 0 0 1.5px var(--teams-ring-gap, var(--color-content)),
+    0 0 0 2.5px var(--_ring);
+}
+
+.face[data-tone="working"] {
+  --_ring: var(--teams-live, var(--color-accent));
+  animation: breathe 2.4s ease-in-out infinite;
+  animation-play-state: var(--endless-play);
+}
+
+/* Working breathes: the ring's glow swells and settles, with no blur or filter. */
+@keyframes breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--teams-ring-gap, var(--color-content)),
+      0 0 0 3.5px var(--_ring),
+      0 0 10px 0 color-mix(in srgb, var(--_ring) 35%, transparent);
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 2px var(--teams-ring-gap, var(--color-content)),
+      0 0 0 3.5px var(--_ring),
+      0 0 18px 3px color-mix(in srgb, var(--_ring) 55%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face[data-tone="working"] {
+    animation: none;
+  }
+}
+
+.face[data-tone="waiting"] {
+  --_ring: var(--color-warn-dot);
+}
+
+.face[data-tone="lead"] {
+  --_ring: var(--color-ok-dot);
+}
+
+.face[data-tone="problem"] {
+  --_ring: var(--color-danger-dot);
+}
+
+.face[data-faint] {
+  opacity: 0.62;
+}
+
+.badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 2px var(--teams-ring-gap, var(--color-content));
+}
+
+.badge[data-badge="rest"] {
+  background: var(--teams-rest, var(--color-warn-dot));
+  color: #241500;
+}
+
+.badge[data-badge="pause"] {
+  background: #6c6c74;
+  color: #ffffff;
+}
+
+/* An agent's mark as large as an account's largest avatar, beside it in a member's header. */
+.agentLarge.agentLarge.agentLarge {
+  --_size: 56px;
+}

@@ -1,0 +1,121 @@
+/*
+ * The worktree's settings, over the row under the message box: its name, then where it starts
+ * and what its branch will be called, then the one-time reminder about ignoring worktrees.
+ */
+.panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  outline: none;
+  color: var(--cc-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.name {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--cc-text-secondary);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+}
+
+/* Where the worktree starts from, in a row of its own under the name and its branch. */
+.baseRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-small);
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cc-border);
+}
+
+/* Its words end where the field does. */
+.base {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: var(--control-small);
+  margin-inline-end: -6px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.base[data-hovered],
+.base[aria-expanded="true"] {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.base[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.base[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--cc-text-muted);
+}
+
+.preview {
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.preview[data-tone="danger"] {
+  color: var(--cc-danger);
+}
+
+.previewIcon {
+  display: inline-block;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+
+/* Set off by a hairline: a question about the repository, not about this worktree. */
+.reminder {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-text-secondary);
+  animation: var(--motion-fade-in);
+}
+
+.reminderText {
+  margin: 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.reminderActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

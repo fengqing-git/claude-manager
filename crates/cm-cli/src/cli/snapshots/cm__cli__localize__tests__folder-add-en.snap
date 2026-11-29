@@ -1,0 +1,21 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::En, path)"
+---
+Share a folder with accounts (all accounts when none are named)
+
+Usage: cm folder add [OPTIONS] <PATH>
+
+Arguments:
+  <PATH>
+          The folder to share
+
+Options:
+      --account <ACCOUNT>
+          Account to share with; repeat for more
+
+      --replace
+          Replace shared folders inside this one; their accounts get the whole folder
+
+  -h, --help
+          Print help

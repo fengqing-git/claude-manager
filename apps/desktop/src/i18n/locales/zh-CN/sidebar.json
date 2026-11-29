@@ -1,0 +1,101 @@
+{
+  "sidebar": {
+    "shell": "Shell",
+    "newConversation": "新对话",
+    "row": {
+      "running": "运行中",
+      "notRunning": "未运行",
+      "startedBy": "来自 {place}",
+      "close": "关闭标签页",
+      "worktree": "worktree {name}",
+      "unseen": "有新内容",
+      "opening": "正在打开",
+      "headless": "后台",
+      "headlessWords": "后台对话",
+      "phone": "手机",
+      "atTerminal": "在电脑的终端等你",
+      "movedToTerminal": "已转到电脑的终端"
+    },
+    "chatTask": {
+      "label": "{kind}“{title}”",
+      "running": "已运行 {elapsed}",
+      "doing": "当前：{step}",
+      "seconds": "{count} 秒",
+      "minutes": "{count} 分钟",
+      "hours": "{hours} 小时 {minutes} 分钟",
+      "more": "{count, plural, other {另有 # 个在运行}}",
+      "moreLabel": "{count, plural, other {另有 # 个任务在运行}}，打开后台任务"
+    },
+    "age": {
+      "now": "刚刚",
+      "minutes": "{count, plural, other {# 分钟}}",
+      "hours": "{count, plural, other {# 小时}}",
+      "days": "{count, plural, other {# 天}}",
+      "weeks": "{count, plural, other {# 周}}",
+      "months": "{count, plural, other {# 个月}}",
+      "years": "{count, plural, other {# 年}}"
+    },
+    "project": {
+      "count": "{count, plural, other {# 个对话}}",
+      "linuxOnly": "仅在沙箱中：{path}",
+      "linuxOnlyShort": "仅在沙箱中",
+      "new": "在这里开始新对话",
+      "newShell": "在这里打开 Shell",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "resetOrder": "改回按最近活动排序",
+      "moved": "已将“{name}”移到第 {place} 个，共 {count} 个",
+      "reset": "项目已改回按最近活动排序"
+    },
+    "linuxOnly": {
+      "title": "这段对话只在账号的沙箱中",
+      "body": "它的文件夹没有从这台电脑共享，只能在沙箱的终端里用 claude --resume 继续。",
+      "copy": "复制命令"
+    },
+    "menu": {
+      "continue": "继续对话"
+    },
+    "more": {
+      "show": "显示更多",
+      "showCount": "显示更多（{count}）",
+      "less": "显示更少"
+    },
+    "note": {
+      "saved": "账号的沙箱没有在运行，这是它上次列出的对话。",
+      "partial": "对话太多，仅列出最近的 {count} 个。"
+    },
+    "failed": "无法读取对话列表。",
+    "empty": "还没有对话。",
+    "search": {
+      "label": "搜索对话",
+      "placeholder": "搜索对话",
+      "clear": "清除搜索",
+      "none": "没有与“{query}”匹配的对话。"
+    },
+    "section": {
+      "pinned": "置顶",
+      "projects": "项目"
+    },
+    "start": {
+      "title": "要启动“{name}”吗？",
+      "body": "“{name}”的沙箱没有在运行。继续“{title}”之前需要先启动它，可能要等一会儿。",
+      "confirm": "启动并继续",
+      "blockedTitle": "无法启动“{name}”"
+    },
+    "filter": {
+      "label": "筛选对话",
+      "showHeadless": "显示后台对话",
+      "headlessHint": "以 claude -p 运行的对话，例如协作任务与脚本",
+      "hidden": "当前隐藏 {count, plural, other {# 个}}",
+      "onlyHeadless": "这里只有后台对话（{count, plural, other {# 个}}），当前已隐藏。"
+    },
+    "phone": {
+      "handedBack": {
+        "title": "对话仍在手机上进行",
+        "body": "“{title}”是从手机开始的，关掉标签页不会结束它；在对话列表点它就能再打开。",
+        "bodyUntitled": "这段对话是从手机开始的，关掉标签页不会结束它；在对话列表点它就能再打开。",
+        "end": "结束对话"
+      }
+    }
+  }
+}

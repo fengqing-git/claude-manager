@@ -1,0 +1,86 @@
+{
+  "desktopApp": {
+    "open": "打开桌面版",
+    "openFor": "打开 {name} 的桌面版",
+    "monitoredHint": "请用这个账号登录",
+    "states": {
+      "starting": "正在启动沙箱…",
+      "installing": "正在安装桌面版…",
+      "installingLabel": "正在安装桌面版",
+      "installingShort": "安装中",
+      "opening": "正在打开桌面版…"
+    },
+    "amount": "{received} / {total}",
+    "amountReceived": "已下载 {received}",
+    "failedTitle": "无法打开 {name} 的桌面版",
+    "listTip": {
+      "lead": "桌面版左侧列表只列出它自己开的对话。终端、App 里的对话，以及其他账号在共享文件夹的对话，都已同步到这个账号；要列进列表，请在桌面版选择：",
+      "menu": "菜单",
+      "after": "文件夹要先在桌面版打开过一次。之后有新的对话，再导入一次即可。"
+    },
+    "seatNotice": "{name} 是公司管理的账号，但它终端里的 Claude Code 没有登录公司账号。公司的用量上报插件要有这个登录才会安装；只登录桌面版时，消息可能会被公司的检查拦下。请打开终端，用 /login 登录同一个公司账号。"
+  },
+  "startChoice": {
+    "title": "启动 {name}",
+    "description": "要用哪一个？一次只开一个，沙箱运行最流畅。",
+    "sides": "启动方式",
+    "desktop": {
+      "name": "桌面版",
+      "summary": "Claude 官方桌面应用，含聊天和代码标签页",
+      "detail": "在这个账号的沙箱里打开"
+    },
+    "terminal": {
+      "name": "终端版",
+      "summary": "在 Claude Manager 里开对话，启动快、最省资源",
+      "detail": "启动后在这里新建 Claude 对话或 Shell"
+    },
+    "unavailable": {
+      "unsupported": "这台电脑无法显示桌面版",
+      "preparing": "桌面版正在打开…",
+      "busy": "账号正在停止或删除，现在不能打开桌面版"
+    },
+    "remember": "记住这个账号的选择",
+    "rememberHint": "之后可以在账号设置里更改",
+    "inUse": {
+      "title": "正在使用桌面版",
+      "running": "{name} 的桌面版开在单独的窗口里",
+      "back": "回到桌面版",
+      "switch": "改用终端版"
+    },
+    "tip": {
+      "text": "一次只用一个就好：两边同时开，沙箱要分出更多内存和 CPU，运行起来就没那么流畅。",
+      "dismiss": "知道了"
+    },
+    "both": {
+      "tab": {
+        "title": "桌面版正在使用中",
+        "body": "{name} 的桌面版还开着，在这里开对话或 Shell 会让两边同时运行，沙箱要多用一些内存和 CPU。"
+      },
+      "switch": {
+        "title": "改用终端版？",
+        "body": "{name} 的桌面版还开着。先关掉它，沙箱的内存和 CPU 就都留给终端版。"
+      },
+      "desktop": {
+        "title": "终端版正在使用中",
+        "body": "{name} 在 Claude Manager 里还开着对话。同时打开桌面版，沙箱要多用一些内存和 CPU；开着的对话不会被关掉。"
+      },
+      "keepBoth": "仍要同时开",
+      "openDesktop": "仍要打开桌面版",
+      "closeFirst": "先关掉桌面版",
+      "closeAndSwitch": "关掉桌面版，改用终端版",
+      "closingNow": "正在关掉桌面版…",
+      "closeFailed": "无法关掉 {name} 的桌面版",
+      "stillClosing": "桌面版还在退出，请稍等一下再试一次。",
+      "noMore": "这个账号不再提醒"
+    },
+    "settings": {
+      "title": "桌面版与终端版",
+      "startWith": "启动时使用",
+      "ask": "每次询问",
+      "desktop": "桌面版",
+      "terminal": "终端版",
+      "remind": "两边同时打开时提醒",
+      "footer": "只用于在 Claude Manager 里点的启动，协作任务和终端里的命令不受影响。"
+    }
+  }
+}

@@ -1,0 +1,96 @@
+/*
+ * The cards' pictures, in the manner of macOS's appearance thumbnails: a quiet drawing in the
+ * window's own surfaces and inks, whose accents take the system's accent color once chosen.
+ */
+.art {
+  display: block;
+  overflow: visible;
+}
+
+.frame {
+  fill: var(--color-surface);
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.pane {
+  fill: var(--color-surface-muted);
+}
+
+.rule {
+  fill: none;
+  stroke: var(--color-separator);
+  stroke-width: 1;
+}
+
+.light {
+  fill: var(--color-border-strong);
+}
+
+.ink,
+.faint {
+  fill: var(--color-text-tertiary);
+}
+
+.ink {
+  opacity: 0.5;
+}
+
+.faint {
+  opacity: 0.26;
+}
+
+.field {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.pill {
+  fill: var(--color-control);
+}
+
+.tab,
+.accent,
+.prompt {
+  transition:
+    fill var(--duration-short) var(--ease),
+    stroke var(--duration-short) var(--ease),
+    opacity var(--duration-short) var(--ease);
+}
+
+.tab {
+  fill: var(--color-control-hover);
+}
+
+.accent {
+  fill: var(--color-text-tertiary);
+  opacity: 0.38;
+}
+
+.prompt {
+  fill: none;
+  stroke: var(--color-text-tertiary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.5;
+}
+
+.art[data-selected] .accent {
+  fill: var(--color-accent);
+  opacity: 1;
+}
+
+.art[data-selected] .tab {
+  fill: var(--color-accent-tint);
+}
+
+.art[data-selected] .prompt {
+  stroke: var(--color-accent);
+  opacity: 1;
+}
+
+.art[data-disabled] {
+  opacity: 0.5;
+}

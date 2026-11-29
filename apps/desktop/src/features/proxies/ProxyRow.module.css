@@ -1,0 +1,142 @@
+/* The dot hangs in the gutter, so names, addresses, and hairlines share one edge. */
+.row {
+  --row-separator-inset: 31px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.05fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "identity exit users actions"
+    "notice notice notice notice";
+  align-items: center;
+  column-gap: 16px;
+  min-height: 60px;
+  padding: 11px 12px 11px 16px;
+}
+
+.identity {
+  grid-area: identity;
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  min-width: 0;
+}
+
+.dot {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.title {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text);
+}
+
+.address {
+  display: flex;
+  grid-column: 2;
+  min-width: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+/* The address keeps its room; how the link connects gives way first. */
+.addressText {
+  flex: none;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+
+.separator {
+  flex: none;
+  padding-inline: 5px;
+}
+
+.detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exit {
+  grid-area: exit;
+}
+
+.users {
+  grid-area: users;
+}
+
+.actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.test {
+  color: var(--color-text-secondary);
+}
+
+.test[data-hovered] {
+  color: var(--color-text);
+}
+
+/* Padding, not margin, so the space folds away with the notice. */
+.notice {
+  grid-area: notice;
+  padding-top: 10px;
+  margin-inline-start: 15px;
+}
+
+/* Narrow windows: the test button keeps its icon, so every column keeps its words. */
+@container proxies (width < 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.7fr) auto;
+    column-gap: 12px;
+  }
+
+  .test {
+    width: var(--control-small);
+    padding: 0;
+  }
+
+  .test > span {
+    display: none;
+  }
+
+  .test svg:global(.lucide) {
+    margin: 0;
+  }
+}
+
+@container proxies (width < 480px) {
+  .row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity exit actions"
+      "notice notice notice";
+  }
+
+  .users {
+    display: none;
+  }
+}

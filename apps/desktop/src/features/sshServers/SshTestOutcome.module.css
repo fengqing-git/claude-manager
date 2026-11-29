@@ -1,0 +1,31 @@
+.ok,
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  animation: var(--motion-drop-in);
+}
+
+.ok {
+  color: var(--color-ok);
+}
+
+.note {
+  color: var(--color-text-secondary);
+}
+
+.ok svg:global(.lucide),
+.note svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: calc((var(--leading-body) - 15px) / 2);
+}
+
+.note svg:global(.lucide) {
+  color: var(--color-text-tertiary);
+}

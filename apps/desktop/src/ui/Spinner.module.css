@@ -1,0 +1,35 @@
+.spinner {
+  --_size: 16px;
+  width: var(--_size);
+  height: var(--_size);
+  flex: none;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  animation: var(--motion-spin);
+}
+
+.spinner[data-size="small"] {
+  --_size: 13px;
+}
+
+.spinner[data-size="large"] {
+  --_size: 22px;
+  stroke-width: 1.6;
+}
+
+.track {
+  stroke: currentColor;
+  opacity: 0.18;
+}
+
+.arc {
+  stroke: currentColor;
+}
+
+/* Activity still needs to read as activity; slow it rather than freeze it. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}

@@ -1,0 +1,10 @@
+{"name":"resize-history-120x30-60x30","cols":120,"rows":30,"events":[
+{"o":"G1swbRtbSBtbMko="},
+{"o":"4p2vIC9lZmZvcnQgdWx0cmFjb2RlIG9uDQogIOKOvyAgVWx0cmFjb2RlIG5lZWRzIGR5bmFtaWMgd29ya2Zsb3dzIGVuYWJsZWQgaW4gL2NvbmZpZywgd2hpY2ggdGhpcyBhY2NvdW50IGNhbm5vdCBjaGFuZ2UgdG9kYXkuDQoNCg=="},
+{"o":"4p2vIC9mYXN0IG9uDQogIOKOvyAgRmFzdCBtb2RlIHVuYXZhaWxhYmxlOiBGYXN0IG1vZGUgcmVxdWlyZXMgdXNhZ2UgY3JlZGl0cyB0aGF0IHRoaXMgb3JnYW5pemF0aW9uIGhhcyBub3QgYm91Z2h0IHlldC4gVHJ5IGxhdGVyDQo="},
+{"c":"history at 120 columns"},
+{"r":[60,30]},
+{"c":"history after narrowing to 60 columns","expect":{"beforeRedraw":true}},
+{"r":[120,30]},
+{"c":"history after widening back to 120 columns","expect":{"beforeRedraw":true}}
+]}

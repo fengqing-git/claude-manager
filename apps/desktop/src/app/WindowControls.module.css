@@ -1,0 +1,73 @@
+/*
+ * Windows 11's caption buttons: 46×32 each, flush with the window's top right edge, above
+ * everything but notifications, so a dialog never hides them.
+ */
+.controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: calc(var(--z-modal) + 10);
+  display: flex;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--color-text);
+  background: transparent;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) linear,
+    color var(--duration-micro) linear;
+}
+
+.controls[data-inactive] .button {
+  color: var(--color-text-tertiary);
+}
+
+.button:hover {
+  background: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.065));
+}
+
+.button:active {
+  background: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.1));
+  color: var(--color-text-secondary);
+}
+
+.button[data-glyph="close"]:hover {
+  color: #ffffff;
+  background: #c42b1c;
+}
+
+.button[data-glyph="close"]:active {
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(196, 43, 28, 0.9);
+}
+
+.font {
+  font:
+    10px / 1 "Segoe Fluent Icons",
+    "Segoe MDL2 Assets",
+    sans-serif;
+}
+
+.svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+@media (prefers-contrast: more) {
+  .button:hover {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

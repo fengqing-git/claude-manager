@@ -1,0 +1,165 @@
+{
+  "folders": {
+    "title": "共享文件夹",
+    "count": "{count, plural, one {# 个} other {# 个}}",
+    "share": "共享文件夹…",
+    "list": "共享文件夹",
+    "access": "有访问权限的账号",
+    "accessToggle": "{name} 可以访问",
+    "accessSummary": "已共享给 {accounts}",
+    "noAccess": "没有账号可以访问",
+    "readersSummary": "{accounts} 只能读取",
+    "taskSummary": "{accounts} 的权限由协作自动加上",
+    "task": {
+      "shared": "协作时自动共享（{task}）",
+      "madeWritable": "协作时改为可以修改（{task}）",
+      "name": "{leader} 的 {label}",
+      "fromLeader": "{leader} 派的任务"
+    },
+    "concurrentWriters": "多个账号可以同时修改此文件夹。两个账号修改同一个文件时，后保存的会覆盖先保存的，建议在不同的 git 分支或 worktree 上工作。",
+    "mode": {
+      "label": "{name} 的权限",
+      "write": "可修改",
+      "read": "只读"
+    },
+    "showInFinder": "在 Finder 中显示",
+    "more": "“{name}”的操作",
+    "recheck": "重新检查",
+    "reshare": "重新共享",
+    "rechecked": "“{name}”可以正常使用了。",
+    "openSettings": "打开系统设置",
+    "stopSharing": "停止共享…",
+    "stopSharingTitle": "要停止共享“{name}”吗？",
+    "stopSharingBody": "{accounts} 将无法再访问此文件夹。Mac 上的文件不受影响。",
+    "stopSharingNobody": "Mac 上的文件不受影响。",
+    "stopSharingConfirm": "停止共享",
+    "stopped": "已停止共享“{name}”。",
+    "emptyTitle": "还没有共享文件夹",
+    "emptyDescription": "共享文件夹在沙箱中的路径与 Mac 上相同。",
+    "states": {
+      "missing": "找不到",
+      "diskMissing": "磁盘未连接",
+      "changed": "已变更",
+      "refused": "被 macOS 阻止",
+      "noPermission": "没有权限",
+      "inaccessible": "无法打开",
+      "unreachable": "暂时无法访问",
+      "windows": {
+        "inaccessible": "无法访问"
+      }
+    },
+    "problem": {
+      "missing": "找不到此文件夹",
+      "missingHint": "请把它放回原位置，或停止共享。",
+      "diskMissing": "磁盘“{disk}”未连接",
+      "diskMissingHint": "连接后，账号会自动重新获得此文件夹。",
+      "changed": "此路径现在是另一个文件夹",
+      "changedHint": "如果这正是你要的文件夹，请重新共享。",
+      "refused": "macOS 拒绝了 Claude Manager 的后台服务",
+      "refusedHint": "可能是“隐私与安全性”›“文件与文件夹”中的设置、安全软件，或暂时的拒绝。检查后点击“重新检查”。",
+      "noPermission": "你的用户账户没有此文件夹的权限",
+      "noPermissionHint": "在 Finder 中选中“{name}”，选择“文件”›“显示简介”，在“共享与权限”中给自己“读与写”权限，然后点击“重新检查”。",
+      "inaccessible": "Claude Manager 无法打开此文件夹",
+      "inaccessibleHint": "磁盘可能没有响应。确认在 Finder 中能打开“{name}”，然后点击“重新检查”。",
+      "unreachableSince": "自 {time} 起暂时无法访问",
+      "unreachable": {
+        "refused": "macOS 拒绝了 Claude Manager 的后台服务，可能是“隐私与安全性”中的设置、安全软件，或暂时的拒绝。恢复后，账号会自动重新获得此文件夹。",
+        "noPermission": "你的用户账户没有此文件夹的权限。在 Finder 的“显示简介”中给自己“读与写”权限后，账号会自动重新获得。",
+        "diskMissing": "磁盘“{disk}”未连接。连接后，账号会自动重新获得此文件夹。",
+        "inaccessible": "磁盘可能没有响应。恢复后，账号会自动重新获得此文件夹。"
+      },
+      "windows": {
+        "inaccessible": "Windows 不允许 Claude Manager 打开此文件夹",
+        "inaccessibleHint": "在文件资源管理器中右键点击“{name}”›“属性”›“安全”，点击“编辑”，为你的用户账户授予读取和写入权限，然后点击“重新检查”。"
+      }
+    },
+    "errors": {
+      "refused": {
+        "title": "macOS 拒绝 Claude Manager 的后台服务访问“{path}”",
+        "hint": "可能是“隐私与安全性”中的设置、安全软件，或暂时的拒绝。如果在 Finder 中能打开，请稍等片刻再试。"
+      },
+      "noPermission": {
+        "title": "你的用户账户没有“{path}”的权限",
+        "hint": "在 Finder 中选择“文件”›“显示简介”，在“共享与权限”中给自己“读与写”权限，然后重试。"
+      },
+      "diskMissing": {
+        "title": "“{path}”所在的磁盘未连接",
+        "hint": "连接磁盘后重试。"
+      }
+    },
+    "overlap": {
+      "useOuter": "改为共享“{folder}”",
+      "replaceInner": "替换其中的 {count, plural, one {# 个共享文件夹} other {# 个共享文件夹}}"
+    },
+    "sheet": {
+      "title": "共享文件夹",
+      "choose": "选择文件夹…",
+      "change": "更改…",
+      "chooseTitle": "选择要共享的文件夹",
+      "chooseDescription": "除了 Claude Manager 自己的文件夹，以及会盖住沙箱里的系统文件夹（例如 /usr）的文件夹，任何文件夹都可以共享。即使位于共享的文件夹中，沙箱也看不到 Claude Manager 的文件夹。",
+      "accounts": "共享给",
+      "noAccounts": "请至少选择一个账号",
+      "everyoneWrites": "新获得此文件夹的账号都可以修改它。之后可以在文件夹设置中把某个账号改为只读。",
+      "share": "共享",
+      "shared": "已将“{name}”共享给 {accounts}。",
+      "windows": {
+        "chooseDescription": "这台电脑磁盘上的任何文件夹都可以共享，Claude Manager 自己的文件夹除外。即使位于共享的文件夹中，沙箱也看不到它们。"
+      }
+    },
+    "windows": {
+      "showInFinder": "在文件资源管理器中显示",
+      "stopSharingBody": "{accounts} 将无法再访问此文件夹。这台电脑上的文件不受影响。",
+      "stopSharingNobody": "这台电脑上的文件不受影响。",
+      "emptyDescription": "共享文件夹在沙箱中位于 /mnt/cm-host 下的对应路径。"
+    }
+  },
+  "guard": {
+    "listTitle": "Git 防护",
+    "detail": {
+      "config": "{account} 添加了 {keys}",
+      "hook": "{account} 添加了 {hooks}",
+      "link": "指向“{target}”"
+    },
+    "config": {
+      "title": "已移出“{repo}”中会运行程序的 git 配置",
+      "description": "{account} 在沙箱中添加了 {keys}。Mac 上没有运行任何程序；如果这是你有意设置的，可以恢复。",
+      "windows": {
+        "description": "{account} 在沙箱中添加了 {keys}。这台电脑上没有运行任何程序；如果这是你有意设置的，可以恢复。"
+      }
+    },
+    "hook": {
+      "title": "已移出“{repo}”的 git hook",
+      "description": "{account} 在沙箱中添加了 {hooks}。Mac 上没有运行任何程序；如有需要，可以恢复。",
+      "windows": {
+        "description": "{account} 在沙箱中添加了 {hooks}。这台电脑上没有运行任何程序；如有需要，可以恢复。"
+      }
+    },
+    "link": {
+      "title": "已移出“{repo}”中指向别处的 .git 链接",
+      "description": "它指向“{target}”。Mac 上没有运行任何程序；如有需要，可以恢复。",
+      "windows": {
+        "description": "它指向“{target}”。这台电脑上没有运行任何程序；如有需要，可以恢复。"
+      }
+    },
+    "failed": {
+      "title": "无法撤销“{repo}”中的一项危险更改",
+      "description": "检查“{path}”之前，请不要在此仓库中运行 git。"
+    },
+    "throttled": {
+      "title": "又处理了共享仓库中的 {count, plural, one {# 项更改} other {# 项更改}}",
+      "description": "Mac 上没有运行任何程序。所有更改都列在“共享文件夹”的 Git 防护中。",
+      "windows": {
+        "description": "这台电脑上没有运行任何程序。所有更改都列在“共享文件夹”的 Git 防护中。"
+      }
+    },
+    "states": {
+      "quarantined": "已移出",
+      "restored": "已恢复",
+      "expired": "副本已删除"
+    },
+    "restore": "恢复",
+    "view": "查看",
+    "restored": "已将更改恢复到“{repo}”。",
+    "restoredShort": "已恢复。"
+  }
+}

@@ -1,0 +1,133 @@
+/* Shared parts of labeled form fields: label, input box, help text, error. */
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.description {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+  /* Once, as it appears; its room is taken at once, so nothing below moves twice. */
+  animation: var(--motion-drop-in);
+}
+
+.error svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+/* The box around text: one style for inputs, groups, and select triggers. */
+.box {
+  --_height: var(--control);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--_height);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0.5px 1px rgba(0, 0, 0, 0.04);
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.box[data-size="large"] {
+  --_height: var(--control-large);
+}
+
+.box:is([data-focus-within], [data-focused]):not(button) {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+.box[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.box[data-invalid]:is([data-focus-within], [data-focused]) {
+  box-shadow:
+    inset 0 0 0 1px var(--color-danger),
+    0 0 0 3px color-mix(in srgb, var(--color-danger) 26%, transparent);
+}
+
+.box[data-disabled] {
+  opacity: 0.55;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  outline: none;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  background: transparent;
+}
+
+.input::placeholder {
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
+.input[data-mono],
+.box[data-mono] .input {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+/* Inputs draw their focus inside the box, so no outline on the input itself. */
+.input[data-focus-visible],
+.input:focus-visible {
+  outline: none;
+}
+
+.adornment {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 4px;
+  color: var(--color-text-tertiary);
+}
+
+.adornment:first-child {
+  padding-inline-start: 10px;
+}
+
+.adornment:last-child {
+  padding-inline-end: 3px;
+}
+
+.adornment svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+@media (prefers-contrast: more) {
+  .box {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "signOut": {
+    "button": "Sign out…",
+    "title": "Sign out?",
+    "confirm": "Sign out",
+    "running": "{count, plural, one {# account is} other {# accounts are}} running and will stop.",
+    "phones": "{count, plural, one {The phone paired with this computer is removed too.} other {The # phones paired with this computer are removed too.}}"
+  },
+  "accountSection": {
+    "changePicture": "Change picture",
+    "choosePicture": "Choose picture…",
+    "removePicture": "Remove picture",
+    "editName": "Edit username",
+    "username": "Username",
+    "nameEmpty": "Enter a username",
+    "nameTooLong": "Use at most 32 characters",
+    "nameControl": "Remove line breaks and control characters",
+    "passkeys": {
+      "title": "Passkeys",
+      "description": "Sign in with your fingerprint, face or device passcode instead of waiting for an email code.",
+      "add": "Add passkey",
+      "adding": "Finish in your browser. The new passkey shows up here.",
+      "added": "Passkey added",
+      "loading": "Loading passkeys",
+      "loadFailed": "Couldn’t load passkeys",
+      "emptyTitle": "No passkeys yet",
+      "emptyBody": "You add one in your browser. It takes a few seconds.",
+      "created": "Created {date}",
+      "lastUsed": "Last used {time}",
+      "neverUsed": "Not used yet",
+      "remove": "Remove “{name}”…",
+      "removeTitle": "Remove “{name}”?",
+      "removeBody": "You won’t be able to sign in with it anymore. It stays on your device or in your password manager, where you can delete it separately.",
+      "removeConfirm": "Remove",
+      "removed": "Removed “{name}”"
+    },
+    "linked": {
+      "title": "Linked accounts",
+      "description": "You can also sign in with these accounts.",
+      "since": "Linked {date}"
+    }
+  },
+  "avatarCrop": {
+    "title": "Adjust picture",
+    "area": "Picture area",
+    "keys": "Drag or use the arrow keys to move, + and − to zoom",
+    "zoom": "Zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
+  }
+}

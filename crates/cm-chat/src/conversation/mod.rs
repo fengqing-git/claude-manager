@@ -1,0 +1,286 @@
+//! One conversation, as the daemon runs it: a deterministic, synchronous state machine without
+//! I/O. It is fed the bridge's lines, the viewers' commands, what the terminal's screen shows,
+//! timers and the processes' lifecycle, and answers with [`Effects`]: the numbered events of its
+//! [`Log`] and requests for the world, as data (`protocol.md`, 事件與快照 and 指令).
+
+mod access;
+mod background;
+mod bridge;
+mod cards;
+mod checked;
+mod clear;
+mod commands;
+mod controls;
+mod delivery;
+mod desktop;
+mod desktop_command;
+mod desktop_view;
+mod effects;
+mod emit;
+mod events;
+mod fit;
+mod history;
+mod input;
+mod interest;
+mod items;
+mod keys;
+mod log;
+mod memory;
+mod model_read;
+mod modes;
+mod plan;
+mod print;
+mod queue;
+mod relaunch;
+mod restore;
+mod screen;
+mod status;
+mod switch;
+mod task_stop;
+mod tasks;
+mod text;
+mod timers;
+mod tools;
+mod turn;
+mod typing;
+mod ultracode;
+mod view;
+
+use cm_chat_proto::Timestamp;
+use cm_chat_proto::{
+    ChatControls, ChatEndReason, ChatItem, ChatRef, ChatStatus, ItemBody, QueuedMessage,
+};
+
+pub use desktop::{Announcements, Desktop, OrgStatus, SessionModes, UltracodeReply};
+pub use desktop_command::{DesktopOutcome, DesktopSwitch, SwitchResult};
+pub use effects::{CommandOutcome, CommandRefused, Effects, Request, TimerId};
+pub use history::HistoryBoundary;
+pub use input::{
+    Checked, Config, DialogOption, Fact, Input, Observation, SessionWorktree, TerminalDialog,
+    UltracodeOutcome, ViewerCommand, ViewerDesktopCommand,
+};
+pub use interest::{Interest, ScreenFact};
+pub use log::{Log, Page};
+pub use print::TextPrint;
+pub use restore::WaitingMessage;
+pub use tasks::{Step, Task, TaskKind, TaskState};
+pub use text::BlockKind;
+pub use view::{ItemText, LetGo, text_page};
+
+use controls::Controls;
+use delivery::Delivery;
+use desktop_command::DesktopSwitches;
+use items::Items;
+use keys::Keys;
+use model_read::ModelRead;
+use plan::PlanFollow;
+use queue::Queue;
+use relaunch::Relaunching;
+use tasks::Tasks;
+use text::OpenBlock;
+use timers::Timers;
+use turn::Turn;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// The bridge has not said `ready`.
+    Starting,
+    /// `claude` is starting; its plugin has not said `hello`.
+    Waiting,
+    Active,
+    Ended(ChatEndReason),
+    /// `/clear`: the same `claude` went on as another conversation.
+    Cleared,
+}
+
+/// What the CLI waits for in its terminal, as the plugin said, or as a card that expired left it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Attention {
+    reason: crate::wire::AttentionReason,
+    message: String,
+    /// A card nobody answered in time moved there (`ChatNeed::Terminal`'s `isExpired`).
+    is_expired: bool,
+}
+
+/// What the log last said of the derived values, which snapshots give as they are.
+#[derive(Debug, Clone)]
+struct Shown {
+    status: ChatStatus,
+    controls: ChatControls,
+    queue: Vec<QueuedMessage>,
+}
+
+#[derive(Debug, Default)]
+struct Outbox {
+    events: Vec<cm_chat_proto::ChatEvent>,
+    requests: Vec<Request>,
+}
+
+#[derive(Debug)]
+pub struct Conversation {
+    chat: ChatRef,
+    /// A conversation `/clear` or a fork started knows its session id only once `hello` or a
+    /// turn reports it.
+    is_named: bool,
+    /// The plugin said `hello`.
+    has_hello: bool,
+    /// What a successor answers to until it is named: its predecessor's.
+    alias: Option<ChatRef>,
+    request_prefix: String,
+    launched_mode: cm_chat_proto::PermissionModeId,
+    launched_model: Option<String>,
+    launched_effort: Option<String>,
+    is_resumed: bool,
+    /// Claude Code's record holds a past older than anything memory has.
+    has_past: bool,
+    now: Timestamp,
+    out: Outbox,
+    log: Log,
+    /// A run of streamed text not yet numbered: (when, item, text).
+    unnumbered: Option<(Timestamp, String, String)>,
+    shown: Shown,
+    items: Items,
+    open_block: Option<OpenBlock>,
+    tasks: Tasks,
+    queue: Queue,
+    delivery: Delivery,
+    controls: Controls,
+    turn: Turn,
+    phase: Phase,
+    attention: Option<Attention>,
+    /// A dialog the chat would not answer waits in the terminal.
+    is_dialog_waiting: bool,
+    plan_follow: Option<PlanFollow>,
+    model_read: ModelRead,
+    desktop: Desktop,
+    /// Changes whenever what [`Conversation::chat_desktop`] gives may have.
+    desktop_revision: u64,
+    switches: DesktopSwitches,
+    relaunch: Option<Relaunching>,
+    keys: Keys,
+    desktop_keys: Keys,
+    timers: Timers,
+    last_line: u64,
+    next_id: u64,
+    next_request: u64,
+    successors: u64,
+    title: String,
+    cwd: String,
+    worktree: Option<SessionWorktree>,
+    has_announced_worktree: bool,
+    successor: Option<Box<Conversation>>,
+}
+
+impl Conversation {
+    /// A conversation whose bridge is about to start; its first events say how it stands.
+    pub fn new(now: Timestamp, config: Config) -> (Self, Effects) {
+        let mut chat = config.chat;
+        chat.session = chat.session.to_ascii_lowercase();
+        let mut conversation = Self {
+            chat,
+            is_named: !config.is_fork,
+            has_hello: false,
+            alias: None,
+            request_prefix: request_prefix(&config.request_prefix),
+            launched_mode: config.mode,
+            launched_model: config.model,
+            launched_effort: config.effort,
+            is_resumed: config.is_resumed,
+            has_past: config.is_resumed,
+            now,
+            out: Outbox::default(),
+            log: Log::new(config.epoch),
+            unnumbered: None,
+            shown: Shown {
+                status: status::initial(),
+                controls: ChatControls::default(),
+                queue: Vec::new(),
+            },
+            items: Items::default(),
+            open_block: None,
+            tasks: Tasks::default(),
+            queue: Queue::default(),
+            delivery: Delivery::default(),
+            controls: Controls::new(config.mode),
+            turn: Turn::default(),
+            phase: Phase::Starting,
+            attention: None,
+            is_dialog_waiting: false,
+            plan_follow: None,
+            model_read: ModelRead::default(),
+            desktop: Desktop::default(),
+            desktop_revision: 0,
+            switches: DesktopSwitches::default(),
+            relaunch: None,
+            keys: Keys::default(),
+            desktop_keys: Keys::default(),
+            timers: Timers::default(),
+            last_line: 0,
+            next_id: 1,
+            next_request: 1,
+            successors: 0,
+            title: config.title,
+            cwd: config.cwd,
+            worktree: None,
+            has_announced_worktree: false,
+            successor: None,
+        };
+        conversation.announce();
+        let effects = conversation.take_effects();
+        (conversation, effects)
+    }
+
+    pub fn handle(&mut self, now: Timestamp, input: Input) -> Effects {
+        self.now = now;
+        if self.successor.is_some() {
+            return self.forward(input);
+        }
+        if self.is_session_change(&input) {
+            self.begin_successor();
+            return self.forward(input);
+        }
+        let reply = match input {
+            Input::Bridge { line, message } => {
+                self.on_bridge(line, message);
+                None
+            }
+            Input::Command(command) => Some(self.on_command(command)),
+            Input::Desktop(command) => Some(self.on_desktop_command(command)),
+            Input::Screen(observation) => {
+                self.on_screen(observation);
+                None
+            }
+            Input::Timer(timer) => {
+                self.on_timer(timer);
+                None
+            }
+            Input::Fact(fact) => {
+                self.on_fact(fact);
+                None
+            }
+        };
+        self.refresh();
+        let mut effects = self.take_effects();
+        effects.reply = reply;
+        effects
+    }
+}
+
+fn new_item(id: String, body: ItemBody) -> ChatItem {
+    ChatItem {
+        id,
+        order: 0,
+        at: Timestamp::UNIX_EPOCH,
+        fallback: None,
+        body,
+    }
+}
+
+/// The prefix kept to what a request id may hold.
+fn request_prefix(given: &str) -> String {
+    given
+        .chars()
+        .filter(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
+        .take(12)
+        .collect()
+}

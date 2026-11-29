@@ -1,0 +1,192 @@
+//! The service's view of the task that runs one chat host's conversation: the daemon's own
+//! runner ([`RunnerHandle`], `chat/handle.rs`) and, in tests of the `fake` build, scripted ones
+//! that play the engine on lines a test writes (`chat/scripted/`). The service reaches a runner
+//! only through [`Runner`], whose methods mean what the handle's of the same name do, and
+//! starts one through a [`Starter`].
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use cm_chat::conversation::{
+    CommandOutcome, HistoryBoundary, ItemText, ViewerCommand, ViewerDesktopCommand, WaitingMessage,
+};
+use cm_proto::ApiError;
+use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
+use cm_proto::chat::{ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery, OpenChat};
+use tokio::sync::watch;
+
+use super::handle::RoleOpener;
+pub(crate) use super::handle::{
+    Answers, AskRefused, DeliveredImage, EndedChat, LaunchChoice, LaunchStart, LeadLaunch, Opened,
+    Question, RunnerConfig, RunnerEvent, RunnerGone, RunnerHandle, RunnerStart, RunnerStatus,
+    WorktreeLaunch,
+};
+use crate::chat_host::Host;
+
+/// The service's end of one runner. Every call answers [`RunnerGone`] once its task ended.
+#[async_trait]
+pub(crate) trait Runner: Send + Sync {
+    fn status(&self) -> watch::Receiver<RunnerStatus>;
+    async fn open(&self, request: OpenChat) -> Result<Opened, RunnerGone>;
+    /// `chat.command`; `images` are the bytes of the images the command names, in order.
+    async fn command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone>;
+    async fn desktop_command(
+        &self,
+        command: ViewerDesktopCommand,
+    ) -> Result<CommandOutcome, RunnerGone>;
+    async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone>;
+    /// `chat.itemText` as memory answers it; a reply's or thinking's text it let go says how to
+    /// find it in the record.
+    async fn item_text(&self, query: ItemTextQuery) -> Result<Option<ItemText>, RunnerGone>;
+    /// Item `item` as memory holds it now.
+    async fn item(&self, item: String) -> Result<Option<ChatItem>, RunnerGone>;
+    /// The `uuid` the session file gives a person's message (`user_ref`), once it is there.
+    async fn reference_of(&self, item: String) -> Result<Option<String>, RunnerGone>;
+    async fn desktop(&self) -> Result<ChatDesktop, RunnerGone>;
+    async fn history_boundary(&self) -> Result<HistoryBoundary, RunnerGone>;
+    /// Claude's requests of the app not yet answered, for a desktop that starts watching.
+    async fn app_requests(&self) -> Result<Vec<ChatAppRequest>, RunnerGone>;
+    async fn ask(&self, question: Question) -> Result<Answers, AskRefused>;
+    /// `chat.seen`; every viewer is told at once.
+    async fn seen(&self) -> Result<(), RunnerGone>;
+    /// The messages that have not gone in yet, whole: the one going in until its Enter, then
+    /// the queue. Viewers see only their first characters.
+    async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone>;
+    async fn approx_bytes(&self) -> Result<usize, RunnerGone>;
+    /// Lets go of the items' whole texts; the bytes it freed.
+    async fn drop_full_texts(&self) -> Result<usize, RunnerGone>;
+    async fn close(&self);
+    async fn finished(&self);
+    /// Makes the runner now fail as a test asks; runners a test plays ignore it.
+    #[cfg(all(feature = "fake", unix))]
+    async fn fault(&self, _fault: super::probe::ChatFault) {}
+}
+
+/// How runners come to be.
+pub(crate) trait Starter: Send + Sync {
+    /// Takes `host` for the daemon's engine and starts its conversation as `config` says.
+    fn start(&self, host: Arc<Host>, config: RunnerConfig) -> Result<Arc<dyn Runner>, ApiError>;
+}
+
+/// The daemon's own runners, which open the host's roles through `opener`.
+pub(crate) struct DaemonStarter {
+    opener: Arc<dyn RoleOpener>,
+}
+
+impl DaemonStarter {
+    pub(crate) fn new(opener: Arc<dyn RoleOpener>) -> Self {
+        Self { opener }
+    }
+}
+
+impl Starter for DaemonStarter {
+    fn start(&self, host: Arc<Host>, config: RunnerConfig) -> Result<Arc<dyn Runner>, ApiError> {
+        let handle = RunnerHandle::start(RunnerStart {
+            host,
+            opener: Arc::clone(&self.opener),
+            config,
+        })?;
+        Ok(Arc::new(handle))
+    }
+}
+
+/// What starts runners before the daemon around the service is there to open roles: nothing,
+/// so that `chat.start` is refused and the app runs the tab on its own engine.
+pub(crate) struct Unavailable;
+
+impl Starter for Unavailable {
+    fn start(&self, _: Arc<Host>, _: RunnerConfig) -> Result<Arc<dyn Runner>, ApiError> {
+        Err(super::unsupported())
+    }
+}
+
+#[async_trait]
+impl Runner for RunnerHandle {
+    fn status(&self) -> watch::Receiver<RunnerStatus> {
+        RunnerHandle::status(self)
+    }
+
+    async fn open(&self, request: OpenChat) -> Result<Opened, RunnerGone> {
+        RunnerHandle::open(self, request).await
+    }
+
+    async fn command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        RunnerHandle::command(self, command, images).await
+    }
+
+    async fn desktop_command(
+        &self,
+        command: ViewerDesktopCommand,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        RunnerHandle::desktop_command(self, command).await
+    }
+
+    async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
+        RunnerHandle::items(self, query).await
+    }
+
+    async fn item_text(&self, query: ItemTextQuery) -> Result<Option<ItemText>, RunnerGone> {
+        RunnerHandle::item_text(self, query).await
+    }
+
+    async fn item(&self, item: String) -> Result<Option<ChatItem>, RunnerGone> {
+        RunnerHandle::item(self, item).await
+    }
+
+    async fn reference_of(&self, item: String) -> Result<Option<String>, RunnerGone> {
+        RunnerHandle::reference_of(self, item).await
+    }
+
+    async fn desktop(&self) -> Result<ChatDesktop, RunnerGone> {
+        RunnerHandle::desktop(self).await
+    }
+
+    async fn history_boundary(&self) -> Result<HistoryBoundary, RunnerGone> {
+        RunnerHandle::history_boundary(self).await
+    }
+
+    async fn app_requests(&self) -> Result<Vec<ChatAppRequest>, RunnerGone> {
+        RunnerHandle::app_requests(self).await
+    }
+
+    async fn ask(&self, question: Question) -> Result<Answers, AskRefused> {
+        RunnerHandle::ask(self, question).await
+    }
+
+    async fn seen(&self) -> Result<(), RunnerGone> {
+        RunnerHandle::seen(self).await
+    }
+
+    async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone> {
+        RunnerHandle::waiting(self).await
+    }
+
+    async fn approx_bytes(&self) -> Result<usize, RunnerGone> {
+        RunnerHandle::approx_bytes(self).await
+    }
+
+    async fn drop_full_texts(&self) -> Result<usize, RunnerGone> {
+        RunnerHandle::drop_full_texts(self).await
+    }
+
+    async fn close(&self) {
+        RunnerHandle::close(self).await;
+    }
+
+    async fn finished(&self) {
+        RunnerHandle::finished(self).await;
+    }
+
+    #[cfg(all(feature = "fake", unix))]
+    async fn fault(&self, fault: super::probe::ChatFault) {
+        RunnerHandle::fault(self, fault).await;
+    }
+}

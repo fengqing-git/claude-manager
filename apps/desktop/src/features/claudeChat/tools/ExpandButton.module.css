@@ -1,0 +1,58 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-secondary);
+  font: inherit;
+  font-family: var(--cc-font);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.button:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+.button:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.button[data-expanded] .chevron {
+  transform: rotate(90deg);
+}
+
+/* A fold inside a frame of lines: the full width of its row, quiet until pointed at. */
+.button[data-inline] {
+  justify-content: center;
+  width: 100%;
+  min-height: 26px;
+  border-radius: 0;
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-muted);
+}
+
+.button[data-inline]:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.button[data-inline]:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--cc-focus);
+}

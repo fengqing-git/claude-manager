@@ -1,0 +1,39 @@
+/* Quiet on purpose: it sits beside a title the eye is already reading. */
+.origin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 104px;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The same rounded square as an account's avatar, in the interface's own grey. */
+.glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--cc-bg-hover);
+  box-shadow: inset 0 0 0 0.5px var(--cc-border-subtle);
+  color: var(--cc-icon);
+}
+
+.glyph svg:global(.lucide) {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2;
+}

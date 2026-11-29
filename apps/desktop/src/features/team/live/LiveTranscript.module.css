@@ -1,0 +1,63 @@
+/* Fills the box it is given; in a card, only as tall as what it holds. */
+.transcript {
+  /* Holds the hidden announcer: placed against the page, it would make the window scrollable. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.transcript[data-compact] {
+  flex: 0 1 auto;
+}
+
+.placeholder {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 20px 16px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.placeholder > svg {
+  flex: none;
+}
+
+.retry {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: var(--cc-btn-secondary);
+  color: var(--cc-btn-secondary-fg);
+  font: inherit;
+}
+
+.retry:hover {
+  background: var(--cc-bg-active);
+}
+
+.retry:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+/* Older activity is gone or not drawn: said once, quietly, above the first row. */
+.note {
+  align-self: center;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--radius-control);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}

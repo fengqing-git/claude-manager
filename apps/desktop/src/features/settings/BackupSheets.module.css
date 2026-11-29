@@ -1,0 +1,85 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+/* The chosen backup file, or the button that chooses one. */
+.file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.fileIcon {
+  display: flex;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+}
+
+.fileIcon svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.fileText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.fileName {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filePath,
+.noFile {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.noFile {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.previewLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.previewIcon {
+  display: inline-flex;
+  flex: none;
+  height: var(--leading-body);
+  align-items: center;
+  color: var(--color-text-tertiary);
+}
+
+.previewIcon svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.footLine {
+  display: block;
+}

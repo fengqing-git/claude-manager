@@ -1,0 +1,14 @@
+.select {
+  flex: none;
+  animation: var(--motion-fade-in);
+}
+
+.icon:global(.lucide) {
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-secondary);
+}
+
+[data-focused] .icon:global(.lucide) {
+  color: inherit;
+}

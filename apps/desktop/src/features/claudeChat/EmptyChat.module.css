@@ -1,0 +1,31 @@
+/* Lines up with the message box below: the same column, the same gutters. */
+.empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  padding: max(40px, 13vh) calc(16px + var(--cc-scrollbar)) 40px 16px;
+  overflow-y: auto;
+}
+
+.inner {
+  width: min(var(--cc-column), 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  animation: var(--motion-rise-in);
+}
+
+.greeting {
+  margin: 0;
+  color: var(--cc-text);
+  font: var(--weight-bold) var(--text-hero) / var(--leading-hero) var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.announcement {
+  margin-top: 16px;
+}

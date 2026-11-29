@@ -1,0 +1,18 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::ZhTw, path)"
+---
+還原備份中的設定。備份裡的帳號與代理伺服器會取代這裡相同的項目，其他項目都不會被刪除
+
+用法：cm backup restore [OPTIONS] <FILE>
+
+引數：
+  <FILE>
+          備份檔
+
+選項：
+  -y, --yes
+          不經詢問直接還原
+
+  -h, --help
+          顯示說明

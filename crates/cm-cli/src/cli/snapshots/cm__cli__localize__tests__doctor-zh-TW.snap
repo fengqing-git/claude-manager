@@ -1,0 +1,14 @@
+---
+source: crates/cm-cli/src/cli/localize.rs
+expression: "help(Language::ZhTw, path)"
+---
+檢查帳號需要的一切，並提供修正方式
+
+用法：cm doctor [OPTIONS]
+
+選項：
+      --json
+          以 JSON 輸出，而不是清單
+
+  -h, --help
+          顯示說明

@@ -1,0 +1,8 @@
+/* What a rewind cannot undo, under the choices: the menu reads it out as its description. */
+.limit {
+  margin: 0;
+  padding: 2px 15px 10px;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}

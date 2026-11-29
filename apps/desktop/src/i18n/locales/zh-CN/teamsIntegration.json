@@ -1,0 +1,202 @@
+{
+  "teamsIntegration": {
+    "someTask": "一个任务",
+    "panel": {
+      "label": "{branch} 的整合状态",
+      "merged": "已合 {merged}／{total}",
+      "mergedLabel": "已合入 {merged} 个任务，共 {total} 个",
+      "details": "显示详情",
+      "hideDetails": "收起详情",
+      "folder": "文件夹 {name}",
+      "queue": "合并顺序",
+      "pushNever": "只合到这台电脑上的 {branch}，不会推送。"
+    },
+    "status": {
+      "empty": "还没有任务合进来",
+      "waiting": "验收过的都合进来了，等其他任务完成",
+      "queued": "{title}排队等合并",
+      "syncing": "正在带入 {branch} 的新提交",
+      "merging": "正在合并{title}",
+      "checkingMerge": "正在验收{title}合并后的结果",
+      "checkingFinal": "正在跑总验收",
+      "conflict": "{title}合并时冲突，等{fix}解决",
+      "conflictNoFix": "{title}合并时冲突，还没有人接手",
+      "checkFailed": "{title}合并后验收没过，等{fix}修好",
+      "checkFailedNoFix": "{title}合并后验收没过，还没有人接手",
+      "mergeFailed": "{title}没能合并",
+      "passed": "总验收通过，可以合到 {branch}",
+      "passedNoChecks": "都合进来了，可以合到 {branch}",
+      "failed": "总验收没过",
+      "failedCheck": "总验收没过：{check}",
+      "failedFix": "总验收没过：{check}，已派出{fix}",
+      "landed": "已合到 {branch}",
+      "landedFast": "已合到 {branch}（快进）"
+    },
+    "problem": {
+      "no_git_account": {
+        "title": "团队里没有账号能修改这个文件夹",
+        "fix": "到阵容加入一个共享了这个文件夹的账号，合并就会继续。"
+      },
+      "worktree_failed": {
+        "title": "建不起验收用的工作树",
+        "fix": "Claude Manager 会再试；一直不行时，看看磁盘空间。"
+      },
+      "sync_conflict": {
+        "title": "{branch} 的新提交和整合分支冲突",
+        "fix": "合到 {branch} 之前，请监工派一个任务把 {branch} 合进整合分支。要解决的文件："
+      },
+      "git_failed": {
+        "title": "git 报告错误",
+        "fix": "Claude Manager 会再试。"
+      },
+      "note": "git 的消息"
+    },
+    "checks": {
+      "final": "总验收",
+      "merge": "合并后验收",
+      "task": "验收",
+      "ran": "{time} 在 {commit} 跑",
+      "mergeOf": "{title}合并后",
+      "none": "项目没有设总验收，都合进来就算通过。",
+      "outcome": {
+        "passed": "通过",
+        "failed": "没过",
+        "timed_out": "超时",
+        "did_not_run": "没有执行"
+      },
+      "exit": "退出码 {code}",
+      "output": "看输出结尾",
+      "hideOutput": "收起输出",
+      "outputLabel": "{name} 的输出结尾",
+      "noOutput": "没有输出"
+    },
+    "land": {
+      "button": "合并到 {branch}",
+      "confirmTitle": "总验收还没通过，仍要合并吗？",
+      "confirmTitleNoChecks": "还有任务没合进来，仍要合并吗？",
+      "confirmFailed": "最近一次总验收没过。合并后，{branch} 会带着没过的地方。",
+      "confirmPending": "{count, plural, other {还有任务没合进来，或总验收还没跑。现在合并，只会带入已合的 # 个任务。}}",
+      "confirmPendingNoChecks": "{count, plural, other {现在合并，只会带入已合的 # 个任务。}}",
+      "confirm": "仍要合并",
+      "cancel": "先不要",
+      "done": "已合到 {branch}",
+      "doneFast": "已合到 {branch}（快进）",
+      "refusedTitle": "没有合并",
+      "reason": {
+        "busy": "整合分支正在合并或验收，等它完成再合并。",
+        "no_work_branch": "这个文件夹开始时不在任何分支上，没有可以合进去的分支。",
+        "branch_changed": "文件夹现在在 {branch}，切回 {into} 再合并。",
+        "branchChangedNone": "文件夹现在不在任何分支上，切回 {into} 再合并。",
+        "dirty": "{count, plural, other {文件夹有 # 个文件还没提交，先提交或暂存再合并。}}",
+        "nothing_to_land": "{into} 已经有整合分支的全部内容，不用再合并。",
+        "conflict": "{count, plural, other {整合分支和 {into} 有 # 个文件冲突，文件夹没有动。请监工派一个任务把 {into} 合进整合分支后再试。}}",
+        "no_git_account": "团队里没有账号能修改这个文件夹，文件夹没有动。",
+        "git_failed": "git 没能完成合并，文件夹没有动。",
+        "other": "这次没有合并，文件夹没有动。"
+      },
+      "dismiss": "知道了"
+    },
+    "retry": {
+      "button": "再合并一次",
+      "done": "{title}重新排入合并",
+      "label": "再合并一次{title}",
+      "busy": "正在合并或验收，稍后再试。",
+      "notRetryable": "这个任务的合并没有停下来，不用再合并。"
+    },
+    "mark": {
+      "queued": "排队合并",
+      "merging": "合并中",
+      "checking": "合并后验收中",
+      "merged": "已合并",
+      "conflict": "{count, plural, =0 {合并冲突} other {冲突 # 个文件}}",
+      "check_failed": "合并后验收没过",
+      "failed": "合并失败",
+      "reviewOpen": "交叉审查中 · 第 {round} 轮",
+      "reviewPass": "审查通过",
+      "reviewChanges": "审查要修改 · 第 {round} 轮",
+      "escalated": "已升级 · 第 {level} 级",
+      "integrates": "整合{title}",
+      "reviews": "审查{title}"
+    },
+    "detail": {
+      "title": "合并与审查",
+      "byCheck": "Claude Manager 派出 · {time}",
+      "open": "打开{title}",
+      "integrates": {
+        "conflict": "这是整合任务：{title}合并时有文件冲突，由它解开。",
+        "check_failed": "这是整合任务：{title}合并后验收没过，由它修好。",
+        "round": "第 {round} 次整合"
+      },
+      "reviews": "这是交叉审查：看{title}第 {round} 轮的改动，只给结论、不改文件。",
+      "merge": {
+        "queued": "排队等合进 {branch}",
+        "merging": "正在合进 {branch}",
+        "checking": "合进 {branch} 前，正在跑合并后验收",
+        "merged": "已合进 {branch} · {time}",
+        "conflict": "{count, plural, =0 {合进 {branch} 时冲突} other {合进 {branch} 时有 # 个文件冲突}}",
+        "check_failed": "合进 {branch} 前，合并后验收没过",
+        "failed": "没能合进 {branch}",
+        "fixBy": "由{title}处理",
+        "noFix": "还没有人接手。可以再合并一次，或请监工处理。",
+        "rounds": "已试过 {count} 次整合"
+      },
+      "review": {
+        "title": "交叉审查",
+        "by": "{name} · 第 {round} 轮",
+        "sameEngine": "找不到另一种 AI，由同一种 AI 审查",
+        "pending": "审查中",
+        "pass": "通过",
+        "changes": "要修改",
+        "findings": "第 {round} 轮的意见",
+        "openReview": "打开审查任务",
+        "skipped": "没有合适的审查者，跳过了交叉审查",
+        "no_verdict": "审查者没有给结论"
+      },
+      "escalation": {
+        "title": "升级",
+        "level2": "第 2 级：{from} 被退回两次，改由 {to} 接手",
+        "level2Plain": "第 2 级：改由另一位成员接手",
+        "level2Next": "第 2 级：{from} 被退回两次，改由另一位成员接手",
+        "level3": "升级后仍没能通过验收。监工会重新拆解或改写，仍不行时会问你。",
+        "rejections": "{count, plural, other {这一级已退回 # 次}}"
+      }
+    },
+    "activity": {
+      "crossReviewed": {
+        "pass": "交叉审查通过（第 {round} 轮）",
+        "changes": "交叉审查要修改（第 {round} 轮）",
+        "skipped": "没有合适的审查者，跳过交叉审查",
+        "no_verdict": "审查者没有给结论"
+      },
+      "escalated": {
+        "level2": "升到第 2 级",
+        "level3": "升级后仍没能通过验收",
+        "other": "升到第 {level} 级"
+      },
+      "merged": "合进 {branch}",
+      "mergeStopped": {
+        "conflict": "{count, plural, =0 {合并时冲突} other {合并时冲突（# 个文件）}}",
+        "check_failed": "合并后验收没过"
+      },
+      "finalChecked": {
+        "passed": "总验收通过",
+        "failed": "总验收没过"
+      },
+      "landed": "已合到 {into}",
+      "line": {
+        "conflict": "{title}合并时冲突，Claude Manager 派人处理 · {time}",
+        "check_failed": "{title}合并后验收没过，Claude Manager 派人处理 · {time}",
+        "finalPassed": "总验收通过，可以合并了 · {time}",
+        "finalFailed": "总验收没过 · {time}",
+        "landed": "已合到 {into} · {time}"
+      }
+    },
+    "speaker": {
+      "reviewer": "交叉审查",
+      "check": "Claude Manager"
+    },
+    "files": {
+      "more": "{count, plural, other {还有 # 个文件}}"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+//! Records of every shape the reader decides on, for property tests and the cross-check.
+
+use proptest::prelude::*;
+use serde_json::{Value, json};
+
+use super::PNG;
+
+pub fn id() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        Just(json!("a")),
+        Just(json!("b")),
+        Just(json!("c")),
+        Just(json!("d")),
+        Just(Value::Null),
+        Just(json!(1)),
+    ]
+}
+
+pub fn block() -> impl Strategy<Value = Value> {
+    let call = prop_oneof![
+        Just(json!("t1")),
+        Just(json!("t2")),
+        Just(json!("../t")),
+        Just(Value::Null)
+    ];
+    prop_oneof![
+        "[a-z <>\\[\\]#0-9]{0,12}".prop_map(|text| json!({"type": "text", "text": text})),
+        Just(json!({"type": "text", "text": "[Request interrupted by user]"})),
+        "[a-z ]{0,8}".prop_map(|text| json!({"type": "thinking", "thinking": text})),
+        (call.clone(), prop_oneof![Just("Read"), Just("Agent"), Just("EnterWorktree")]).prop_map(
+            |(id, name)| json!({"type": "tool_use", "id": id, "name": name, "input": {"path": "/r/.claude/worktrees/w"}})
+        ),
+        (call, any::<bool>()).prop_map(|(id, is_error)| {
+            json!({"type": "tool_result", "tool_use_id": id, "is_error": is_error, "content": "out"})
+        }),
+        Just(json!({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}})),
+        Just(json!({"type": "image", "source": "nothing"})),
+        Just(json!("loose")),
+    ]
+}
+
+pub fn record() -> impl Strategy<Value = Value> {
+    let kind = prop_oneof![
+        4 => Just("user"),
+        4 => Just("assistant"),
+        1 => Just("system"),
+        1 => Just("ai-title"),
+    ];
+    let content = prop_oneof![
+        5 => prop::collection::vec(block(), 1..5).prop_map(Value::Array),
+        2 => "[a-z ]{0,10}".prop_map(Value::String),
+        1 => Just(json!("<task-notification><tool-use-id>t1</tool-use-id><status>failed</status><result>r</result>")),
+        1 => Just(json!(7)),
+    ];
+    let extra = prop_oneof![
+        8 => Just(json!({})),
+        1 => Just(json!({"isSidechain": true})),
+        1 => Just(json!({"isMeta": true})),
+        1 => Just(json!({"origin": {"kind": "task-notification"}})),
+        1 => Just(json!({"toolUseResult": {"agentId": "x"}})),
+        1 => Just(json!({"toolUseResult": {"handback": 1}})),
+        1 => Just(json!({"logicalParentUuid": "a", "timestamp": "2026-11-17T08:00:00Z"})),
+        1 => Just(json!({"aiTitle": "named", "message": {"id": "m"}})),
+    ];
+    (kind, id(), id(), content, extra).prop_map(|(kind, uuid, parent, content, extra)| {
+        let mut record = json!({"type": kind, "uuid": uuid, "parentUuid": parent,
+            "message": {"id": "m1", "content": content}});
+        if let (Some(record), Some(extra)) = (record.as_object_mut(), extra.as_object()) {
+            record.extend(extra.clone());
+        }
+        record
+    })
+}
+
+/// A run of records that mostly chain one to the one before, as a conversation does, with
+/// rewinds to earlier ones, records without a parent, and uuids used twice.
+pub fn transcript() -> impl Strategy<Value = Vec<Value>> {
+    prop::collection::vec((record(), 0_u8..10, any::<prop::sample::Index>()), 0..40).prop_map(
+        |rows| {
+            rows.into_iter()
+                .enumerate()
+                .map(|(at, (mut record, choice, pick))| {
+                    if choice < 9 {
+                        record["uuid"] = json!(format!("r{at}"));
+                    }
+                    match choice {
+                        0..=6 if at > 0 => record["parentUuid"] = json!(format!("r{}", at - 1)),
+                        7 if at > 0 => record["parentUuid"] = json!(format!("r{}", pick.index(at))),
+                        8 => record["parentUuid"] = Value::Null,
+                        _ => {}
+                    }
+                    record
+                })
+                .collect()
+        },
+    )
+}

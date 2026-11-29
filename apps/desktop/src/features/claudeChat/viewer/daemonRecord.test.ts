@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { releaseChatHost } from '@/features/terminal/chatHosts';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ChatHost } from '@/ipc/types';
+import { forgetChat } from '../bridgeSession';
+import { useChatStore } from '../chatStore';
+import { readDraft, setDraftText } from '../draft/draftStore';
+import { EMPTY_CHAT_RECORD } from '../hosting/chatRecord';
+import { fakeSeam } from '../hosting/hostTestKit';
+import { installHostSeam } from '../hostSeam';
+import { restoreHost } from '../rehydrate';
+import { outboxOf } from '../subSession/courier';
+import { readDaemonRecord } from './daemonRecord';
+import { startDaemonTab, watchDaemonHost } from './daemonStart';
+import { FakeChatClient, freshHost, HELLO_ON } from './daemonTestKit';
+import { engineSwitchOf } from './engineSwitch';
+import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
+import { noteWaitingPutBack } from './waitingPutBack';
+
+vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
+  readTerminalTail: () => '',
+  inputTerminal: vi.fn(),
+}));
+
+const PNG = btoa(String.fromCharCode(137, 80, 78, 71, 13, 10, 26, 10));
+const REWIND = { promptId: 'user-3', ref: 'r-3', text: 'go back here' };
+
+const v1 = (waiting: unknown[]) => ({
+  ...EMPTY_CHAT_RECORD,
+  seenSeq: 41,
+  cli: '2.1.330',
+  session: chatRef().session,
+  pane: 'terminal',
+  draft: 'half written',
+  waiting,
+  rewind: REWIND,
+});
+
+let fake: FakeChatClient;
+let side: ReturnType<typeof fakeSeam>;
+let uninstall: () => void;
+let tabId = '';
+
+beforeEach(() => {
+  let nextUrl = 1;
+  URL.createObjectURL = vi.fn(() => `blob:kept-${nextUrl++}`);
+  URL.revokeObjectURL = vi.fn();
+  useChatStore.setState({ chats: {}, viewers: {} });
+  fake = new FakeChatClient()
+    .answer('chat.hello', () => HELLO_ON)
+    .answer('chat.start', () => ({ chat: chatRef(), host: 'h1' }))
+    .answer('chat.ask', () => ({ replies: [] }))
+    .answer('chat.command', () => ({ outcome: 'queued', position: 1 }))
+    .answer('chat.addImage', () => ({
+      id: 'img-up',
+      image: { id: 'img-up', mediaType: 'image/png', bytes: 8 },
+    }))
+    .answer('chatHost.image', () => ({ id: 'kept-1', mediaType: 'image/png', data: PNG }));
+  side = fakeSeam(fake as never, '0.1.0');
+  uninstall = installHostSeam(side.seam);
+  tabId = useTerminalStore.getState().openTab(8, 'claude', '/work', { chat: true });
+  side.hosts.set(tabId, 'h1');
+});
+
+afterEach(() => {
+  uninstall();
+  forgetChat(tabId);
+  releaseChatHost(tabId);
+  useTerminalStore.getState().closeTab(tabId);
+});
+
+const sends = () =>
+  fake.sent('chat.command').map((params) => (params as { action: Record<string, unknown> }).action);
+
+describe('the record of a tab on the daemon’s engine', () => {
+  it('reads version 2 as what this window shows, and version 1 with what waited', () => {
+    const two = readDaemonRecord({ v: 2, pane: 'chat', draft: 'x', rewind: REWIND, outbox: [] });
+    expect(two).toEqual({
+      record: { v: 2, pane: 'chat', draft: 'x', cards: [], rewind: REWIND, outbox: [] },
+      waiting: [],
+    });
+    const one = readDaemonRecord(v1([{ id: 'w1', text: 'later', images: [], state: 'waiting' }]));
+    expect(one.record).toMatchObject({ v: 2, pane: 'terminal', draft: 'half written' });
+    expect(one.waiting).toEqual([{ id: 'w1', text: 'later', images: [], state: 'waiting' }]);
+    expect(readDaemonRecord('nonsense').record).toMatchObject({ v: 2, draft: '', pane: null });
+  });
+
+  it('hands a version 1 record’s waiting messages to the daemon in order, pictures and all', async () => {
+    side.records.set(
+      tabId,
+      v1([
+        { id: 'w1', text: 'first', images: [], state: 'waiting' },
+        { id: 'w2', text: 'with a picture', images: ['kept-1'], state: 'waiting' },
+      ]),
+    );
+    await startDaemonTab(
+      tabId,
+      fake as never,
+      freshHost('h1', INSTANCE),
+      {},
+      engineSwitchOf(HELLO_ON as never),
+    );
+    await vi.waitFor(() => expect(sends()).toHaveLength(2));
+    expect(sends()).toEqual([
+      { kind: 'send', text: 'first', images: [], when: 'queue' },
+      { kind: 'send', text: 'with a picture', images: ['img-up'], when: 'queue' },
+    ]);
+    expect(fake.sent('chatHost.image')).toEqual([{ host: 'h1', image: 'kept-1' }]);
+  });
+
+  it('hands nothing on that already went back in the box', async () => {
+    side.records.set(tabId, v1([{ id: 'w1', text: 'first', images: [], state: 'waiting' }]));
+    noteWaitingPutBack(tabId);
+    await startDaemonTab(
+      tabId,
+      fake as never,
+      freshHost('h1', INSTANCE),
+      {},
+      engineSwitchOf(HELLO_ON as never),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sends()).toEqual([]);
+  });
+
+  it('is written as version 2: the box, the pane, a rewind half done, what waits to go in', async () => {
+    await startDaemonTab(
+      tabId,
+      fake as never,
+      freshHost('h1', INSTANCE),
+      {},
+      engineSwitchOf(HELLO_ON as never),
+    );
+    fake.watch.push('opened', new DaemonLog().opened());
+    setDraftText(tabId, 'still typing');
+    useChatStore.getState().setPendingRewind(tabId, REWIND);
+    await vi.waitFor(() =>
+      expect(side.records.get(tabId)).toEqual({
+        v: 2,
+        pane: 'chat',
+        draft: 'still typing',
+        cards: [],
+        rewind: REWIND,
+        outbox: [],
+      }),
+    );
+  });
+});
+
+describe('putting a tab on the daemon’s engine back', () => {
+  const host = (patch: Partial<ChatHost> = {}): ChatHost => ({
+    ...freshHost('h1', INSTANCE),
+    appVersion: '0.1.0',
+    engine: 'daemon',
+    chat: chatRef(),
+    terminal: {
+      state: { kind: 'running' },
+      first: 0,
+      next: 10,
+      size: { cols: 100, rows: 30 },
+      hasViewer: false,
+    },
+    ...patch,
+  });
+
+  it('puts the box and the outbox back, and the pane and the rewind once the chat shows', async () => {
+    side.records.set(tabId, {
+      v: 2,
+      pane: 'terminal',
+      draft: 'was typing',
+      cards: [],
+      rewind: REWIND,
+      outbox: [{ kind: 'message', text: 'from the parent' }],
+    });
+    restoreHost(tabId, host());
+    expect(readDraft(tabId).text).toBe('was typing');
+    expect(outboxOf(tabId)).toHaveLength(1);
+    await watchDaemonHost(tabId, fake as never, host());
+    fake.watch.push('opened', new DaemonLog().opened());
+    expect(useChatStore.getState().chats[tabId]).toMatchObject({
+      phase: 'active',
+      pane: 'terminal',
+      pendingRewind: REWIND,
+    });
+  });
+
+  it('leaves a host that ended to a resume, its box back where it was', () => {
+    side.records.set(tabId, {
+      v: 2,
+      pane: 'chat',
+      draft: 'unsent',
+      cards: [],
+      rewind: null,
+      outbox: [],
+    });
+    restoreHost(tabId, host({ state: { kind: 'ended', endedBy: 'daemon_restarted' } }));
+    expect(readDraft(tabId).text).toBe('unsent');
+    expect(useChatStore.getState().viewers[tabId]).toBeUndefined();
+    expect(fake.watches).toEqual([]);
+  });
+});

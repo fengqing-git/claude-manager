@@ -1,0 +1,66 @@
+/* A program's own words, as a terminal shows them: monospace, its own height, the end in view. */
+.log {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  margin: 0 0 0 6px;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+
+.box {
+  min-width: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: 8px 12px;
+  border-radius: var(--radius-item);
+  outline: none;
+  overscroll-behavior: contain;
+  background: var(--cc-bg-inset);
+  color: var(--cc-text-secondary);
+  font-family: var(--cc-mono);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.box:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.box::-webkit-scrollbar {
+  width: var(--cc-scrollbar);
+  height: var(--cc-scrollbar);
+}
+
+.box::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+.text {
+  margin: 0;
+  font: inherit;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.run[data-stream="stderr"] {
+  color: color-mix(in srgb, var(--cc-danger) 82%, var(--cc-text-secondary));
+}
+
+.hidden {
+  margin: 0 0 6px;
+  color: var(--cc-text-faint);
+  font-family: var(--cc-font);
+  font-style: italic;
+}

@@ -1,0 +1,651 @@
+"""Past sessions of the tab's folder, for the chat view's history.
+
+Sent ahead of subagents.py, branch.py, gitrepo.py, worktrees.py and bridge.py as one program. It
+only reads the CLI's own session files, reads a bounded amount of each, and answers with plain
+text: the app draws it and never runs it. A session kept in one of the repository's worktrees is
+found with worktrees.py's `session_folder`.
+"""
+
+import json
+import os
+import re
+import stat
+import threading
+import time
+
+SESSION_ID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+REQUEST_ID = re.compile(r"[0-9a-z-]{1,40}")
+MAX_LISTED = 200
+MAX_SCANNED = 300
+LIST_BUDGET_S = 10
+HEAD_SCAN = 1024 * 1024
+# Titles are written mid-file too, so the tail read is generous. Past it, the first prompt names it.
+TAIL_SCAN = 4 * 1024 * 1024
+MAX_SESSION_BYTES = 64 * 1024 * 1024
+MAX_RECORD = 16 * 1024 * 1024
+MAX_TITLE = 200
+MAX_TEXT = 200 * 1024
+MAX_THINKING = 64 * 1024
+MAX_OUTPUT = 16 * 1024
+MAX_INPUT_TEXT = 16 * 1024
+MAX_INPUT_ITEMS = 100
+MAX_INPUT_DEPTH = 6
+MAX_ITEMS = 2000
+MAX_ANSWER_CHARS = 24 * 1024 * 1024
+CHUNK_CHARS = 512 * 1024
+MAX_RUNNING = 2
+MAX_IMAGE_CHARS = 16 * 1024 * 1024
+MAX_IMAGE_INDEX = 100
+SAVED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+NOTIFIED_TOOL = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
+NOTIFIED_STATUS = re.compile(r"<status>([^<]+)</status>")
+NOTIFIED_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
+NOTIFIED_RESULT = re.compile(r"<result>(.*)</result>", re.DOTALL)
+
+HIDDEN_FLAGS = ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")
+HIDDEN_ORIGINS = ("peer", "task-notification")
+HIDDEN_TEXT = re.compile(
+    r"\s*(?:<(?:command-name|command-message|command-args|local-command-stdout|local-command-stderr"
+    r"|local-command-caveat|bash-input|bash-stdout|bash-stderr|task-notification|system-reminder)[\s>]"
+    r"|Caveat: The messages below were generated)"
+)
+STOPPED_TEXT = re.compile(r"\s*\[Request interrupted by user(?: for tool use)?\]\s*")
+SYNTHETIC_MODEL = "<synthetic>"
+IMAGE_MARK = re.compile(r"\s*\[Image #\d+\]")
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+TITLE_KINDS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("summary", "summary"))
+# The same rules as the app's promptTitle.ts: a first message's wrappers never name a session.
+WRAPPERS = (
+    "system-reminder|command-name|command-message|command-args|command-contents|local-command-stdout"
+    "|local-command-stderr|local-command-caveat|bash-input|bash-stdout|bash-stderr|task-notification"
+    "|user-prompt-submit-hook"
+)
+# Only the start of a first message is looked at for its title; every scan below is linear in
+# it, and bounded besides, so no message can hold up the bridge.
+MAX_TITLE_SCAN = 16 * 1024
+WRAPPER_OPEN = re.compile(rf"<({WRAPPERS})\b[^>]{{0,500}}>", re.IGNORECASE)
+WRAPPER_CLOSE = {
+    name: re.compile(rf"</{name}\s*>", re.IGNORECASE) for name in WRAPPERS.split("|")
+}
+PASTE_BLOCK = re.compile(r"<pasted_content\b[^>]{0,500}>([\s\S]*?)(?:</pasted_content\s*>|\Z)", re.IGNORECASE)
+MARKERS = re.compile(r"\[(?:Image|Pasted text) #\d+[^\]\n]{0,200}\]", re.IGNORECASE)
+LEADING_BLOCK = re.compile(r"\s*<([A-Za-z][\w:.-]{0,100})\b[^<>]{0,500}>[\s\S]*?</\1\s*>")
+LEADING_TAG = re.compile(r"\s*(?:</?[A-Za-z][\w:.-]{0,100}(?:\s[^<>]{0,500})?/?>|<\?[^>]{0,500}\?>|<!--[\s\S]*?-->)")
+TAG = re.compile(r"</?[A-Za-z][\w:.-]{0,100}(?:\s[^<>]{0,500})?/?>")
+SLASH_COMMAND = re.compile(r"\s*/[\w:.-]+(?:\s|$)")
+MAX_ENTRYPOINT = 64
+# The record's own key: inside a message, quotes come escaped and never match.
+ENTRYPOINT = re.compile(rb'"entrypoint"\s*:\s*"([A-Za-z0-9._-]{1,64})"')
+
+history_slots = threading.BoundedSemaphore(MAX_RUNNING)
+
+
+def config_home():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def project_folder(cwd):
+    """Where the CLI keeps this folder's sessions. Very long paths, which it hashes, are not found."""
+    return os.path.join(config_home(), "projects", re.sub(r"[^a-zA-Z0-9]", "-", cwd))
+
+
+def open_session(folder, key):
+    if not SESSION_ID.fullmatch(key):
+        raise ValueError("bad session id")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    descriptor = os.open(os.path.join(folder, f"{key}.jsonl"), flags)
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise ValueError("not a session file")
+    return os.fdopen(descriptor, "rb")
+
+
+def parse_record(line):
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def clean(text, limit):
+    return CONTROL.sub("", text)[:limit]
+
+
+def one_line(text, limit):
+    return " ".join(clean(text, limit * 4).split())[:limit]
+
+
+def person_prompt(record):
+    """(text, images) when a person wrote this record, else None."""
+    if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
+        return None
+    origin = record.get("origin")
+    if isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS:
+        return None
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    texts, images = [], 0
+    if isinstance(content, str):
+        texts.append(content)
+    elif isinstance(content, list):
+        for block in content:
+            kind = block.get("type") if isinstance(block, dict) else None
+            if kind == "tool_result":
+                return None
+            if kind == "image":
+                images += 1
+            elif kind == "text" and isinstance(block.get("text"), str):
+                texts.append(block["text"])
+    else:
+        return None
+    text = "\n".join(texts)
+    if HIDDEN_TEXT.match(text) or STOPPED_TEXT.fullmatch(text):
+        return None
+    text = IMAGE_MARK.sub("", text).strip()
+    return (text, images) if text or images else None
+
+
+def without_wrappers(text):
+    """`text` with each wrapper block, from its tag to its closing tag, as a line break. A
+    wrapper never closed stays as it is, and is not looked for again."""
+    kept, at, unclosed = [], 0, set()
+    for found in WRAPPER_OPEN.finditer(text):
+        name = found.group(1).lower()
+        if found.start() < at or name in unclosed:
+            continue
+        closing = WRAPPER_CLOSE[name].search(text, found.end())
+        if closing is None:
+            unclosed.add(name)
+            continue
+        kept.append(text[at : found.start()])
+        kept.append("\n")
+        at = closing.end()
+    kept.append(text[at:])
+    return "".join(kept)
+
+
+def without_trailing_tags(line):
+    """`line` without the tags it ends with, read from the end once."""
+    end = len(line)
+    while True:
+        while end and line[end - 1].isspace():
+            end -= 1
+        if not end or line[end - 1] != ">":
+            return line[:end]
+        start = line.rfind("<", 0, end)
+        if start < 0 or not TAG.fullmatch(line, start, end):
+            return line[:end]
+        end = start
+
+
+def first_line(text, is_typed):
+    """The first line of `text` with words in it, once wrappers, tags and markers are gone. What
+    the person typed also loses a tag-shaped block it opens with; pasted text only its tags."""
+    rest = MARKERS.sub(" ", without_wrappers(text))
+    at = 0
+    found = LEADING_BLOCK.match(rest) if is_typed else None
+    while found:
+        at = found.end()
+        found = LEADING_BLOCK.match(rest, at)
+    for line in rest[at:].split("\n"):
+        start = 0
+        tag = LEADING_TAG.match(line)
+        while tag and tag.end() > start:
+            start = tag.end()
+            tag = LEADING_TAG.match(line, start)
+        line = without_trailing_tags(line[start:])
+        if SLASH_COMMAND.match(line):
+            continue
+        words = " ".join(CONTROL.sub("", line).split())
+        if any(character.isalnum() for character in words):
+            return words[:MAX_TITLE]
+    return None
+
+
+def prompt_title(text):
+    """The person's typed words around a paste, else the first line of what was pasted."""
+    pasted = []
+
+    def keep(found):
+        pasted.append(found.group(1))
+        return "\n"
+
+    text = text[:MAX_TITLE_SCAN].replace("\r\n", "\n").replace("\r", "\n")
+    typed = PASTE_BLOCK.sub(keep, text)
+    for part, is_typed in [(typed, True), *((paste, False) for paste in pasted)]:
+        line = first_line(part, is_typed)
+        if line:
+            return line
+    return None
+
+
+def first_prompt(file, entrypoints=None):
+    """The first message a person wrote, noting into `entrypoints` how each record read ran."""
+    used = 0
+    while used < HEAD_SCAN:
+        line = file.readline(HEAD_SCAN)
+        if not line:
+            return None
+        used += len(line)
+        record = parse_record(line)
+        if record and entrypoints is not None:
+            value = record.get("entrypoint")
+            if isinstance(value, str):
+                entrypoints.add(value[:MAX_ENTRYPOINT])
+        found = person_prompt(record) if record else None
+        if found:
+            return found[0]
+    return None
+
+
+def is_headless(entrypoints):
+    """Only ever run without a person at a terminal: `claude -p` or the Agent SDK write an
+    `entrypoint` of `sdk-…`, anything interactive another one. None written says nothing."""
+    return bool(entrypoints) and all(value.startswith("sdk-") for value in entrypoints)
+
+
+def last_title(data, kinds=TITLE_KINDS):
+    for kind, field in kinds:
+        mark = f'"{kind}"'.encode()
+        end = len(data)
+        for _ in range(8):
+            at = data.rfind(mark, 0, end)
+            if at < 0:
+                break
+            start = data.rfind(b"\n", 0, at) + 1
+            stop = data.find(b"\n", at)
+            record = parse_record(data[start:] if stop < 0 else data[start:stop])
+            value = record.get(field) if record and record.get("type") == kind else None
+            if isinstance(value, str) and value.strip():
+                return one_line(value, MAX_TITLE)
+            end = start
+    return None
+
+
+def summarize(folder, key):
+    """A session's row, or None when nobody ever wrote anything in it."""
+    entrypoints = set()
+    with open_session(folder, key) as file:
+        info = os.fstat(file.fileno())
+        prompt = first_prompt(file, entrypoints)
+        if prompt is None:
+            return None
+        file.seek(max(0, info.st_size - TAIL_SCAN))
+        tail = file.read(TAIL_SCAN)
+    title = last_title(tail)
+    # A session taken up at a terminal later says so near its end.
+    entrypoints.update(found.decode("ascii", "replace") for found in ENTRYPOINT.findall(tail))
+    shown = one_line(prompt, MAX_TITLE)
+    row = {
+        "id": key,
+        "title": title or prompt_title(prompt) or shown,
+        "prompt": shown,
+        "updatedAt": int(info.st_mtime * 1000),
+    }
+    if is_headless(entrypoints):
+        row["headless"] = True
+    return row
+
+
+def session_title(folder, key):
+    """The title Claude Code keeps in the session's file, and whether a person gave it."""
+    with open_session(folder, key) as file:
+        size = os.fstat(file.fileno()).st_size
+        file.seek(max(0, size - TAIL_SCAN))
+        data = file.read(TAIL_SCAN)
+    custom = last_title(data, TITLE_KINDS[:1])
+    if custom:
+        return custom, True
+    return last_title(data, TITLE_KINDS[1:]), False
+
+
+def list_sessions(folder, clock=time.monotonic):
+    """The newest sessions first, and whether more exist than were looked at."""
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                name = entry.name
+                if name.endswith(".jsonl") and SESSION_ID.fullmatch(name[:-6]):
+                    if entry.is_file(follow_symlinks=False):
+                        found.append((entry.stat(follow_symlinks=False).st_mtime, name[:-6]))
+    except FileNotFoundError:
+        return [], False
+    found.sort(reverse=True)
+    deadline = clock() + LIST_BUDGET_S
+    sessions = []
+    is_partial = len(found) > MAX_SCANNED
+    for _, key in found[:MAX_SCANNED]:
+        if len(sessions) >= MAX_LISTED or clock() > deadline:
+            is_partial = True
+            break
+        try:
+            summary = summarize(folder, key)
+        except (OSError, ValueError):
+            continue
+        if summary:
+            sessions.append(summary)
+    return sessions, is_partial
+
+
+def read_records(file):
+    """Each record, newest window only when the file is huge; True in the end means some were skipped."""
+    size = os.fstat(file.fileno()).st_size
+    skipped = False
+    if size > MAX_SESSION_BYTES:
+        file.seek(size - MAX_SESSION_BYTES)
+        file.readline(MAX_RECORD)
+        skipped = True
+    while True:
+        line = file.readline(MAX_RECORD)
+        if not line:
+            break
+        if len(line) == MAX_RECORD and not line.endswith(b"\n"):
+            skipped = True
+            while line and not line.endswith(b"\n"):
+                line = file.readline(MAX_RECORD)
+            continue
+        record = parse_record(line)
+        if record:
+            yield record
+    if skipped:
+        yield None
+
+
+def tool_output(block):
+    content = block.get("content")
+    if isinstance(content, str):
+        return clean(content, MAX_OUTPUT)
+    if not isinstance(content, list):
+        return ""
+    parts = [part.get("text") for part in content if isinstance(part, dict)]
+    return clean("\n".join(part for part in parts if isinstance(part, str)), MAX_OUTPUT)
+
+
+def trim_input(value, depth=0):
+    if isinstance(value, str):
+        return value[:MAX_INPUT_TEXT]
+    if depth >= MAX_INPUT_DEPTH:
+        return None
+    if isinstance(value, list):
+        return [trim_input(item, depth + 1) for item in value[:MAX_INPUT_ITEMS]]
+    if isinstance(value, dict):
+        kept = list(value.items())[:MAX_INPUT_ITEMS]
+        return {str(key)[:100]: trim_input(item, depth + 1) for key, item in kept}
+    return value
+
+
+def is_made_up(record):
+    """A reply Claude Code wrote itself, not a model: an API error, or the placeholder it adds on
+    taking up a session whose last word was the person's."""
+    message = record.get("message")
+    model = message.get("model") if isinstance(message, dict) else None
+    return bool(record.get("isApiErrorMessage")) or model == SYNTHETIC_MODEL
+
+
+def assistant_items(record):
+    if is_made_up(record):
+        return []
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    items = []
+    for block in content if isinstance(content, list) else []:
+        kind = block.get("type") if isinstance(block, dict) else None
+        if kind == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+            items.append({"k": "text", "text": clean(block["text"], MAX_TEXT)})
+        elif kind == "thinking" and isinstance(block.get("thinking"), str) and block["thinking"].strip():
+            items.append({"k": "thinking", "text": clean(block["thinking"], MAX_THINKING)})
+        elif kind == "tool_use" and isinstance(block.get("name"), str):
+            items.append(
+                {
+                    "k": "tool",
+                    "id": str(block.get("id", ""))[:100],
+                    "name": block["name"][:100],
+                    "input": trim_input(block.get("input")),
+                }
+            )
+    return items
+
+
+def user_items(record):
+    if not record.get("isSidechain") and not record.get("isMeta"):
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list) and any(
+            isinstance(block, dict)
+            and block.get("type") == "text"
+            and STOPPED_TEXT.fullmatch(str(block.get("text")))
+            for block in content
+        ):
+            return [{"k": "stopped"}]
+        if isinstance(content, str) and STOPPED_TEXT.fullmatch(content):
+            return [{"k": "stopped"}]
+    found = person_prompt(record)
+    if not found:
+        return []
+    item = {"k": "user", "text": clean(found[0], MAX_TEXT), "images": found[1]}
+    if isinstance(record.get("uuid"), str):
+        item["ref"] = record["uuid"]
+    return [item]
+
+
+def handed_back(record):
+    """A subagent's own report when it handed one back; the call's text then only points to it."""
+    result = record.get("toolUseResult")
+    if not isinstance(result, dict) or "handback" not in result:
+        return None
+    report = result.get("handbackReport")
+    text = report.get("text") if isinstance(report, dict) else None
+    return clean(text, MAX_OUTPUT) if isinstance(text, str) else ""
+
+
+def task_notification(record):
+    """(the call that started it, what it says) when this record is a background task's last word."""
+    origin = record.get("origin")
+    if not isinstance(origin, dict) or origin.get("kind") != "task-notification":
+        return None
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "\n".join(
+            block["text"]
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        )
+    if not isinstance(content, str):
+        return None
+    head = content.split("<result>", 1)[0]
+    tool = NOTIFIED_TOOL.search(head)
+    status = NOTIFIED_STATUS.search(head)
+    if not tool or not status:
+        return None
+    summary = NOTIFIED_SUMMARY.search(head)
+    result = NOTIFIED_RESULT.search(content)
+    return tool.group(1)[:100], {
+        "status": status.group(1)[:40],
+        "summary": clean(summary.group(1), MAX_TITLE * 10) if summary else "",
+        "result": clean(result.group(1), MAX_OUTPUT) if result else None,
+    }
+
+
+def active_branch(parents, leaf):
+    """The records on the conversation's current line: a rewind leaves others behind in the file."""
+    branch = set()
+    key = leaf
+    while isinstance(key, str) and key not in branch:
+        branch.add(key)
+        key = parents.get(key)
+    return branch
+
+
+def read_session(folder, key):
+    """The session as the view's items, oldest first, and whether any were left out."""
+    parents, results, ended, agents, rows = {}, {}, {}, {}, []
+    leaf = None
+    is_partial = False
+    with open_session(folder, key) as file:
+        for record in read_records(file):
+            if record is None:
+                is_partial = True
+                continue
+            if record.get("isSidechain"):
+                continue
+            uuid = record.get("uuid")
+            if isinstance(uuid, str):
+                parents[uuid] = record.get("parentUuid") or record.get("logicalParentUuid")
+            kind = record.get("type")
+            if kind == "user":
+                notified = task_notification(record)
+                if notified:
+                    ended[notified[0]] = notified[1]
+                message = record.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
+                for block in content if isinstance(content, list) else []:
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        call = str(block.get("tool_use_id"))[:100]
+                        report = handed_back(record)
+                        results[call] = (
+                            block.get("is_error") is True,
+                            tool_output(block) if report is None else report,
+                        )
+                        agent = started_agent(record)
+                        if agent:
+                            agents[call] = agent
+                items = user_items(record)
+                message_id = None
+            elif kind == "assistant":
+                items = assistant_items(record)
+                message = record.get("message")
+                message_id = message.get("id") if isinstance(message, dict) else None
+            else:
+                continue
+            leaf = uuid if isinstance(uuid, str) else leaf
+            if items:
+                rows.append((uuid, message_id, items))
+    branch = active_branch(parents, leaf)
+    # One reply's blocks can sit side by side in the file, so its id keeps all of them together.
+    replies = {row[1] for row in rows if row[0] in branch and row[1]}
+    items = [
+        item
+        for uuid, message_id, row in rows
+        if leaf is None or uuid in branch or (message_id and message_id in replies)
+        for item in row
+    ]
+    for item in items:
+        if item["k"] == "tool":
+            result = results.get(item["id"])
+            if result:
+                item["isError"], item["output"] = result
+            else:
+                item["isOpen"] = True
+            word = ended.get(item["id"])
+            if word:
+                item["ended"] = {"status": word["status"], "summary": word["summary"]}
+                if word["result"] is not None:
+                    item["output"] = word["result"]
+    add_agent_runs(folder, key, items, agents)
+    return items, is_partial
+
+
+def newest_within_limits(items):
+    """What fits, counted from the end: the latest of a long conversation matters most."""
+    kept, used = [], 0
+    for item in reversed(items):
+        cost = len(json.dumps(item, ensure_ascii=False))
+        if len(kept) >= MAX_ITEMS or used + cost > MAX_ANSWER_CHARS:
+            break
+        kept.append((item, cost))
+        used += cost
+    kept.reverse()
+    return kept, len(kept) < len(items)
+
+
+def send_session(emit, request, items, is_partial):
+    kept, was_cut = newest_within_limits(items)
+    chunk, used, chunks = [], 0, 0
+    for item, cost in kept:
+        if chunk and used + cost > CHUNK_CHARS:
+            emit({"type": "history_chunk", "requestId": request, "items": chunk})
+            chunks += 1
+            chunk, used = [], 0
+        chunk.append(item)
+        used += cost
+    if chunk:
+        emit({"type": "history_chunk", "requestId": request, "items": chunk})
+        chunks += 1
+    emit({"type": "history_end", "requestId": request, "chunks": chunks, "isPartial": is_partial or was_cut})
+
+
+def read_image(folder, key, ref, index):
+    """One image of one saved message: its kind and base64 data, checked before they go anywhere."""
+    if not SESSION_ID.fullmatch(str(ref)) or not isinstance(index, int) or not 0 <= index < MAX_IMAGE_INDEX:
+        raise ValueError("bad image request")
+    mark = ref.encode()
+    with open_session(folder, key) as file:
+        while True:
+            line = file.readline(MAX_RECORD)
+            if not line:
+                raise ValueError("no such image")
+            if mark not in line:
+                continue
+            record = parse_record(line)
+            if record and record.get("uuid") == ref and record.get("type") == "user":
+                break
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    images = [block for block in content if isinstance(block, dict) and block.get("type") == "image"]
+    source = images[index].get("source")
+    kind = source.get("media_type")
+    data = source.get("data")
+    if source.get("type") != "base64" or kind not in SAVED_IMAGE_TYPES or not isinstance(data, str):
+        raise ValueError("not an image this app shows")
+    if not data or len(data) > MAX_IMAGE_CHARS or not BASE64.fullmatch(data):
+        raise ValueError("unusable image data")
+    return kind, data
+
+
+def send_image(emit, request, kind, data):
+    chunks = 0
+    for start in range(0, len(data), CHUNK_CHARS):
+        emit({"type": "history_image_chunk", "requestId": request, "data": data[start : start + CHUNK_CHARS]})
+        chunks += 1
+    emit({"type": "history_image_end", "requestId": request, "chunks": chunks, "mediaType": kind})
+
+
+def answer_history(emit, command):
+    request = command["requestId"]
+    try:
+        key = str(command.get("id", ""))
+        if command["type"] == "list_sessions":
+            sessions, is_partial = list_sessions(project_folder(os.getcwd()))
+            emit({"type": "history_list", "requestId": request, "sessions": sessions, "isPartial": is_partial})
+        elif command["type"] == "copy_session":
+            answer_copy(emit, request, command)
+        elif command["type"] == "read_title":
+            title, is_custom = session_title(session_folder(key), key)
+            emit({"type": "session_title", "requestId": request, "id": key, "title": title, "isCustom": is_custom})
+        elif command["type"] == "read_image":
+            kind, data = read_image(session_folder(key), key, command.get("ref"), command.get("index"))
+            send_image(emit, request, kind, data)
+        else:
+            items, is_partial = read_session(session_folder(key), key)
+            send_session(emit, request, items, is_partial)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, MemoryError):
+        # Says nothing of paths or contents: the app shows its own words.
+        emit({"type": "history_failed", "requestId": request})
+    finally:
+        history_slots.release()
+
+
+def start_history(emit, command):
+    """Answers on its own thread, so a long read never holds up a person's answer to a question."""
+    request = command.get("requestId")
+    if not isinstance(request, str) or not REQUEST_ID.fullmatch(request):
+        return
+    if not history_slots.acquire(blocking=False):
+        emit({"type": "history_failed", "requestId": request})
+        return
+    threading.Thread(target=answer_history, args=(emit, command), daemon=True).start()

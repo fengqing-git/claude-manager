@@ -1,0 +1,86 @@
+{
+  "desktopApp": {
+    "open": "開啟桌面版",
+    "openFor": "開啟 {name} 的桌面版",
+    "monitoredHint": "請用這個帳號登入",
+    "states": {
+      "starting": "正在啟動沙箱…",
+      "installing": "正在安裝桌面版…",
+      "installingLabel": "正在安裝桌面版",
+      "installingShort": "安裝中",
+      "opening": "正在開啟桌面版…"
+    },
+    "amount": "{received}／{total}",
+    "amountReceived": "已下載 {received}",
+    "failedTitle": "無法開啟 {name} 的桌面版",
+    "listTip": {
+      "lead": "桌面版左側清單只列它自己開的對話。終端機、App 裡的對話，以及其他帳號在共用資料夾的對話，都已同步到這個帳號；要列進清單，請在桌面版選：",
+      "menu": "選單",
+      "after": "資料夾要先在桌面版開過一次。之後有新的對話，再匯入一次即可。"
+    },
+    "seatNotice": "{name} 是公司管理的帳號，但它終端機裡的 Claude Code 沒有登入公司帳號。公司的用量回報外掛要有這個登入才會安裝；只登入桌面版時，訊息可能會被公司的檢查擋下。請打開終端機，用 /login 登入同一個公司帳號。"
+  },
+  "startChoice": {
+    "title": "啟動 {name}",
+    "description": "要用哪一邊？一次只開一邊，沙箱跑起來最順。",
+    "sides": "啟動方式",
+    "desktop": {
+      "name": "桌面版",
+      "summary": "Claude 官方桌面 App，含聊天與程式碼分頁",
+      "detail": "在這個帳號的沙箱裡開啟"
+    },
+    "terminal": {
+      "name": "終端機版",
+      "summary": "在 Claude Manager 裡開對話，啟動快、最省資源",
+      "detail": "啟動後在這裡新增 Claude 對話或 Shell"
+    },
+    "unavailable": {
+      "unsupported": "這台電腦無法顯示桌面版",
+      "preparing": "桌面版正在開啟…",
+      "busy": "帳號正在停止或刪除，現在不能開桌面版"
+    },
+    "remember": "記住這個帳號的選擇",
+    "rememberHint": "之後可在帳號設定裡更改",
+    "inUse": {
+      "title": "正在使用桌面版",
+      "running": "{name} 的桌面版開在自己的視窗裡",
+      "back": "回到桌面版",
+      "switch": "改用終端機版"
+    },
+    "tip": {
+      "text": "一次用一邊就好：兩邊同時開，沙箱要分出更多記憶體和 CPU，跑起來就沒那麼順。",
+      "dismiss": "知道了"
+    },
+    "both": {
+      "tab": {
+        "title": "桌面版正在使用中",
+        "body": "{name} 的桌面版還開著，在這裡開對話或 Shell 會讓兩邊同時執行，沙箱要多用一些記憶體和 CPU。"
+      },
+      "switch": {
+        "title": "改用終端機版？",
+        "body": "{name} 的桌面版還開著。先關掉它，沙箱的記憶體和 CPU 就都留給終端機版。"
+      },
+      "desktop": {
+        "title": "終端機版正在使用中",
+        "body": "{name} 在 Claude Manager 裡還開著對話。同時開桌面版，沙箱要多用一些記憶體和 CPU；開著的對話不會被關掉。"
+      },
+      "keepBoth": "仍要同時開",
+      "openDesktop": "仍要開桌面版",
+      "closeFirst": "先關掉桌面版",
+      "closeAndSwitch": "關掉桌面版，改用終端機版",
+      "closingNow": "正在關掉桌面版…",
+      "closeFailed": "無法關掉 {name} 的桌面版",
+      "stillClosing": "桌面版還在結束，請稍等一下再試一次。",
+      "noMore": "這個帳號不再提醒"
+    },
+    "settings": {
+      "title": "桌面版與終端機版",
+      "startWith": "啟動時使用",
+      "ask": "每次詢問",
+      "desktop": "桌面版",
+      "terminal": "終端機版",
+      "remind": "兩邊同時開時提醒",
+      "footer": "只套用在 Claude Manager 裡按下的啟動，協作任務與終端機裡的指令不受影響。"
+    }
+  }
+}

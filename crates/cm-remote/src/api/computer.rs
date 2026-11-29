@@ -1,0 +1,160 @@
+use cm_chat_proto::{ChatHello, ChatHelloReply, InstanceId};
+use serde::{Deserialize, Serialize};
+
+use super::capability::PhoneCapabilities;
+use super::method::Method;
+
+/// `computer.get`: the phone's side of the chat contract's hello. Unlike every other request it
+/// is read leniently, so that any two versions can at least tell each other apart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetComputer {
+    pub chat: ChatHello,
+}
+
+/// The computer as this phone sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerInfo {
+    pub name: String,
+    pub platform: ComputerPlatform,
+    /// Claude Manager's version on the computer.
+    pub app_version: String,
+    /// The chat contract's versions, and what of it this phone is given.
+    pub chat: ChatHelloReply,
+    /// The methods the computer serves this phone, by name: a phone calls no other.
+    #[serde(default)]
+    pub methods: Vec<String>,
+    /// The switches the person at the computer set for this phone.
+    #[serde(default = "PhoneCapabilities::none")]
+    pub capabilities: PhoneCapabilities,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+}
+
+impl ComputerInfo {
+    pub fn serves(&self, method: Method) -> bool {
+        self.methods.iter().any(|name| name == method.name())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ComputerPlatform {
+    Mac,
+    Windows,
+    #[serde(other)]
+    Unknown,
+}
+
+/// One Claude account on the computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    pub id: InstanceId,
+    pub name: String,
+    /// The account's colour, 0–7.
+    pub color_index: u8,
+    #[serde(default, deserialize_with = "super::lenient::or_unknown")]
+    pub state: AccountState,
+    /// The member account lets it start.
+    #[serde(default)]
+    pub is_startable: bool,
+    /// The version of the account's picture, to fetch with `account.avatar` when it is not the
+    /// one the phone keeps. None when the account has none, and from an older computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+    /// Why the computer cannot start a conversation of this account for a phone now; the tabs
+    /// the computer opens meanwhile run where a phone only views them. None when nothing stands
+    /// in the way, and from an older computer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::lenient::or_unknown"
+    )]
+    pub chat_start_blocked: Option<ChatStartBlock>,
+}
+
+/// Why a phone cannot start a conversation on this computer now. The same word is the `what` of
+/// [`ApiError::Unsupported`](super::ApiError::Unsupported) when `chat.start` is refused for it;
+/// an older phone reads that as any other refusal. Conversations already running for phones go
+/// on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChatStartBlock {
+    /// The new conversation engine is off at the computer: its person turns it on there, in
+    /// Settings › Phone or Settings › Advanced.
+    EngineOff,
+    /// The server paused the new conversation engine for everyone for now.
+    EnginePaused,
+    #[serde(other)]
+    Unknown,
+}
+
+impl ChatStartBlock {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::EngineOff => "engineOff",
+            Self::EnginePaused => "enginePaused",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// What a refusal of `chat.start` or `chat.command` says stood in the way, if it was this.
+    pub fn of_error(error: &super::ApiError) -> Option<Self> {
+        match error {
+            super::ApiError::Unsupported { what } => match what.as_str() {
+                "engineOff" => Some(Self::EngineOff),
+                "enginePaused" => Some(Self::EnginePaused),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// Where the account's Linux environment stands.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AccountState {
+    Stopped,
+    Starting {
+        /// Of the whole start, when known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        percent: Option<u8>,
+    },
+    Running,
+    Stopping,
+    /// The last start failed and the account can be started again; `code` is the computer's,
+    /// for the phone to word.
+    Failed {
+        #[serde(default)]
+        code: String,
+    },
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl AccountState {
+    pub fn is_running(&self) -> bool {
+        matches!(self, Self::Running)
+    }
+}
+
+/// `computer.watch`: follow the accounts, the open conversations' entries and the name.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchComputer {}
+
+/// `account.start`: start the account's Linux environment. The answer is the account as it
+/// then stands; its progress follows as `accountChanged` on the computer's stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StartAccount {
+    pub account: InstanceId,
+}

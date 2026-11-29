@@ -1,0 +1,12 @@
+.details {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Long notes scroll on their own, so the progress and the buttons stay in view. */
+.notes {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

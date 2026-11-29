@@ -1,0 +1,140 @@
+.icon {
+  display: flex;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--color-text-secondary);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.icon svg:global(.lucide) {
+  width: 18px;
+  height: 18px;
+}
+
+.body {
+  display: grid;
+  gap: 20px;
+}
+
+.problem {
+  display: grid;
+  gap: 4px;
+}
+
+/* Last known settings, shown calmly: nothing is wrong with them, they are only old. */
+.stale {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.staleIcon {
+  display: inline-flex;
+  flex: none;
+  padding-top: 1px;
+  color: var(--color-text-secondary);
+}
+
+.staleIcon svg:global(.lucide) {
+  width: 16px;
+  height: 16px;
+}
+
+.staleText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.staleTitle {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.reason {
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: end;
+  color: var(--color-text-secondary);
+}
+
+.valueStacked {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.path {
+  max-width: 100%;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  overflow-wrap: anywhere;
+  color: var(--color-text-tertiary);
+}
+
+.target {
+  display: block;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command {
+  flex: none;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.remove {
+  margin-inline: -6px auto;
+}
+
+/* The danger tone would otherwise keep a disabled button red. */
+.remove[data-disabled][data-tone][data-variant] {
+  color: var(--color-text-disabled);
+}

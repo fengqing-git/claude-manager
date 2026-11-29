@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Native host screen input probe</title>
+<style>
+body{font:16px system-ui;margin:24px;color:#18232f;background:#f5f8fb}button,input{font:inherit;padding:10px;margin:4px}button{cursor:pointer}pre{white-space:pre-wrap;background:white;padding:16px;border-radius:8px;max-height:140px;overflow:auto}#targets{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;height:300px;margin:24px 0}#targets button{background:#dbeafe;border:2px solid #2563eb;border-radius:8px}iframe{width:640px;height:320px;border:3px solid #6b7280}label{display:block}
+.child>h1,.child>p,.child>label,.child>button{display:none}.child #targets{height:200px;margin:0;gap:12px}.child #output{font-size:10px;max-height:60px;overflow:auto}
+</style>
+<h1>Native screen, rendering and input verification</h1>
+<p>Use real mouse input. The window, viewport and rendering must follow native resize, movement, page zoom and fullscreen. Supply a fresh native driver baseline after each change; this page cannot attest its source.</p>
+<button id="snapshot">Capture</button><button id="fullscreen">Toggle fullscreen</button><button id="popup">Open immediate about:blank popup</button><button id="details">Read ScreenDetails (permission may be requested)</button>
+<label>Native UI: <select id="native-select"><option>First option</option><option>Second option</option></select><input id="native-date" type="date"><input id="native-color" type="color"></label>
+<label>Dedicated local cross-site fixture URL (only the URL explicitly entered here is loaded): <input id="childurl" size="65"><button id="loadchild">Load iframe</button></label>
+<div id="targets"><button>Top left target</button><button>Center target</button><button>Top right target</button><button>Bottom left target</button><button>Bottom center target</button><button>Bottom right target</button></div>
+<pre id="output"></pre><div id="child"></div>
+<script src="probe.js"></script>
+<script src="native_click_contract.js"></script>
+<script>
+const record = {firstScript: null, nativeBaseline: null,
+  baselineProvenance: 'not-attested-by-page', snapshots: [], events: [], childMessages: [], popups: []};
+const rawEarly = object => ({screen:{width:object.screen.width,height:object.screen.height,
+  availWidth:object.screen.availWidth,availHeight:object.screen.availHeight,
+  availLeft:object.screen.availLeft,availTop:object.screen.availTop,
+  colorDepth:object.screen.colorDepth,pixelDepth:object.screen.pixelDepth,isExtended:object.screen.isExtended},
+  window:{innerWidth:object.innerWidth,innerHeight:object.innerHeight,
+  outerWidth:object.outerWidth,outerHeight:object.outerHeight,
+  screenX:object.screenX,screenY:object.screenY,devicePixelRatio:object.devicePixelRatio}});
+record.firstScript = rawEarly(window);
+globalThis.cmAccountScreenNativeRecord = record;
+if (window !== top) document.body.classList.add('child');
+document.querySelectorAll('#targets button').forEach((button,index) => button.dataset.cmTarget = index);
+const output = document.querySelector('#output');
+const show = () => output.textContent = JSON.stringify(record,null,2);
+const targetGeometry = () => Array.from(document.querySelectorAll('#targets button'),button => {
+  const rect = button.getBoundingClientRect();
+  return {targetIndex:Number(button.dataset.cmTarget),expectedEvent:{clientX:rect.left+rect.width/2,
+    clientY:rect.top+rect.height/2}};
+});
+const snapshot = async (details = false) => {
+  const options = {requestScreenDetails:details};
+  if (record.nativeBaseline) options.nativeBaseline = record.nativeBaseline;
+  record.snapshots.push(await cmAccountScreenProbe(options));
+  show();
+};
+globalThis.cmAccountScreenSetNativeBaseline = value => {
+  cmAccountScreenReadBaseline(value);
+  record.nativeBaseline = JSON.parse(JSON.stringify(value));
+};
+document.querySelector('#snapshot').onclick = () => snapshot();
+document.querySelector('#details').onclick = () => snapshot(true);
+document.querySelector('#fullscreen').onclick = async () => {
+  try {if(document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();}
+  catch(error) {record.events.push({type:'fullscreen-error',name:error.name});show();}
+};
+document.querySelector('#popup').onclick = () => {
+  const popup = window.open('about:blank','_blank','width=700,height=500');
+  if (!popup) {record.popups.push({state:'blocked'});show();return;}
+  const early = rawEarly(popup);
+  record.popups.push({state:'immediate',...early});
+  popup.document.body.textContent = JSON.stringify(early,null,2);
+  show();
+};
+for (const type of ['click','pointerdown','pointermove']) {
+  document.addEventListener(type,event => {
+    if (!event.isTrusted || (type === 'pointermove' && !event.buttons)) return;
+    const hit = document.elementFromPoint(event.clientX,event.clientY);
+    let expected = null, expectedError = null;
+    if (window === top && record.nativeBaseline?.contentBounds) {
+      try {expected = cmAccountScreenExpectedScreenPoint(event.clientX,event.clientY,record.nativeBaseline);}
+      catch(error) {expectedError = error.message;}
+    }
+    record.events.push({type,trusted:event.isTrusted,target:event.target.textContent.slice(0,45),
+      targetIndex:event.target.dataset.cmTarget === undefined ? null : Number(event.target.dataset.cmTarget),
+      actualHit:hit === event.target,clientX:event.clientX,clientY:event.clientY,
+      screenX:event.screenX,screenY:event.screenY,movementX:event.movementX,movementY:event.movementY,
+      expectedScreen:expected,expectedError,screenConsistent:expected ? Math.abs(event.screenX-expected.x)<2 &&
+      Math.abs(event.screenY-expected.y)<2 : null});
+    show();
+  });
+}
+addEventListener('resize',() => snapshot());
+addEventListener('fullscreenchange',() => snapshot());
+addEventListener('message',event => {
+  const iframe = document.querySelector('iframe');
+  if (!iframe || event.source !== iframe.contentWindow ||
+      event.data?.kind !== 'cm-screen-native-child') return;
+  const data = {...event.data};
+  if (data.event) {
+    const box = iframe.getBoundingClientRect();
+    let expected = null, expectedError = null;
+    if (record.nativeBaseline?.contentBounds) {
+      try {expected = cmAccountScreenExpectedScreenPoint(box.x+iframe.clientLeft+data.event.clientX,
+        box.y+iframe.clientTop+data.event.clientY,record.nativeBaseline);}
+      catch(error) {expectedError = error.message;}
+    }
+    data.parentContext = {iframe:{x:box.x,y:box.y,width:box.width,height:box.height},
+      expectedScreen:expected,expectedError,screenConsistent:expected ?
+        Math.abs(data.event.screenX-expected.x)<3 && Math.abs(data.event.screenY-expected.y)<3 : null};
+  }
+  record.childMessages.push(data);show();
+});
+document.querySelector('#loadchild').onclick = () => {
+  const value = document.querySelector('#childurl').value;
+  let url;
+  try {url = new URL(value);if(!['http:','https:'].includes(url.protocol)) return;}
+  catch {return;}
+  const iframe = document.createElement('iframe');
+  iframe.allow = 'window-management';iframe.src = url.href;
+  document.querySelector('#child').replaceChildren(iframe);
+};
+if(window !== top) {
+  snapshot().then(() => parent.postMessage({kind:'cm-screen-native-child',
+    firstScript:record.firstScript,snapshot:record.snapshots.at(-1),targets:targetGeometry()},'*'));
+  document.addEventListener('click',event => {
+    if (event.isTrusted) parent.postMessage({kind:'cm-screen-native-child',
+      event:record.events.at(-1)},'*');
+  });
+} else snapshot();
+show();
+</script></html>

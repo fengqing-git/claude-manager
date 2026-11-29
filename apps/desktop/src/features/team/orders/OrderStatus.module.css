@@ -1,0 +1,51 @@
+.status {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-text-tertiary);
+}
+
+.icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.status[data-tone="review"] {
+  background: var(--color-tint-review);
+}
+
+.status[data-tone="review"] .icon {
+  color: var(--color-review);
+}
+
+.status[data-tone="changes"] {
+  background: var(--color-tint-changes);
+}
+
+.status[data-tone="changes"] .icon {
+  color: var(--color-changes);
+}
+.status[data-tone="warn"] {
+  background: var(--color-tint-warn);
+}
+
+.status[data-tone="warn"] .icon {
+  color: var(--color-warn);
+}
+
+/* Something happens about it now, such as a review: the mark breathes, slowly. */
+.icon[data-live] {
+  animation: var(--motion-breathe);
+}

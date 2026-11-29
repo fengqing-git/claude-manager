@@ -1,0 +1,13 @@
+{
+  "data_dir.wrong_owner": "{path} はほかのユーザが所有しています。所有者を現在の Windows ユーザアカウントに戻してください。",
+  "filevault.unknown": "アカウントを保存しているディスクが暗号化されているかどうかを確認できませんでした。アカウントのデータを保護するには、BitLocker またはデバイスの暗号化をオンにしてください。",
+  "virtualization.ok": "この PC は、アカウントが使用するサンドボックスを実行できます。",
+  "virtualization.unavailable": "この PC ではサンドボックスを実行できないため、アカウントを起動できません。「Windows の機能」で「Windows ハイパーバイザー プラットフォーム」をオンにして再起動し、BIOS または UEFI の設定で仮想化（Intel VT-x または AMD-V/SVM）が有効になっていることを確認してください。",
+  "virtualization.unknown": "この PC でサンドボックスを実行できるかどうかを確認できませんでした。",
+  "shortcuts.shadowed": "新しいターミナルでは、PATH で先に見つかる同じ名前の別のプログラムが {commands} の代わりに実行されます。",
+  "shortcuts_path.unknown": "新しいターミナルが使用する PATH を確認できませんでした（{shell}）。",
+  "keychain.ok": "Windows 資格情報マネージャーにプロキシのパスワードを保存できます。",
+  "keychain.denied": "Windows 資格情報マネージャーにプロキシのパスワードへのアクセスを拒否されました。",
+  "keychain.failed": "Windows 資格情報マネージャーを読み取れませんでした。",
+  "keychain.no_answer": "Windows 資格情報マネージャーから時間内に応答がありませんでした。しばらくしてからもう一度確認してください。"
+}

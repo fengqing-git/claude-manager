@@ -1,0 +1,402 @@
+//! One conversation's runners, one after another (stage2.md, 執行者當掉後的重建). The handle
+//! reaches whichever runs it now; when one ends though nobody let it go (it panicked, stopped
+//! by itself, or a program ended under it), the supervisor stops what is left of its programs,
+//! keeps the host meanwhile, and starts the next from what the host kept (`conversation.json`,
+//! as [繼續] does), each rebuild in a row later than the one before. Past the limit the next
+//! runner only ends the conversation: it stays readable, and the host ends for [繼續].
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use cm_proto::ApiError;
+use cm_proto::chat::PermissionModeId;
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinError;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+use super::answered::{Answer, Answered};
+use super::earlier_texts::EarlierTexts;
+use super::handle::{RunnerStart, RunnerStatus};
+use super::recovery::{self, Breakage, Recovery};
+use super::runner::config::{LaunchStart, Rebuild, RunnerConfig};
+use super::runner::{self, Generation, Message, RoleOpener, RunnerExit};
+use crate::chat_host::{Host, HostHold};
+
+/// How long a runner that ended gets to write what it kept.
+const FLUSH_WAIT: Duration = Duration::from_secs(5);
+
+/// The runner now, by its number from 0; none between two.
+type Current = Option<(u32, mpsc::Sender<Message>)>;
+
+/// What every handle of one conversation shares.
+pub(crate) struct Shared {
+    current: watch::Receiver<Current>,
+    pub(crate) status: watch::Receiver<RunnerStatus>,
+    finished: CancellationToken,
+    closing: CancellationToken,
+    answered: Mutex<Answered>,
+    answered_desktop: Mutex<Answered>,
+    /// What the runners before the one now let go of their whole texts.
+    pub(crate) earlier: Arc<EarlierTexts>,
+}
+
+/// The runner a call goes to.
+pub(crate) struct Reached {
+    pub(crate) generation: u32,
+    pub(crate) inbox: mpsc::Sender<Message>,
+}
+
+impl Shared {
+    /// The runner now, waiting while one is rebuilt; with `after`, one later than that.
+    pub(crate) async fn current(&self, after: Option<u32>) -> Option<Reached> {
+        let mut current = self.current.clone();
+        loop {
+            if let Some((generation, inbox)) = current.borrow_and_update().clone()
+                && after.is_none_or(|after| generation > after)
+            {
+                return Some(Reached { generation, inbox });
+            }
+            if self.finished.is_cancelled() {
+                return None;
+            }
+            tokio::select! {
+                changed = current.changed() => changed.ok()?,
+                () = self.finished.cancelled() => return None,
+            }
+        }
+    }
+
+    pub(crate) fn finished(&self) -> &CancellationToken {
+        &self.finished
+    }
+
+    /// The service lets go: the runner now ends, and so does any rebuild.
+    pub(crate) fn close(&self) {
+        self.closing.cancel();
+    }
+
+    fn keys(&self, is_desktop: bool) -> MutexGuard<'_, Answered> {
+        let keys = if is_desktop {
+            &self.answered_desktop
+        } else {
+            &self.answered
+        };
+        keys.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What a runner before `generation` answered `key`.
+    pub(crate) fn answered(&self, is_desktop: bool, key: &str, generation: u32) -> Option<Answer> {
+        self.keys(is_desktop)
+            .before(key, generation, Instant::now())
+    }
+
+    pub(crate) fn remember(&self, is_desktop: bool, key: &str, generation: u32, answer: Answer) {
+        self.keys(is_desktop)
+            .put(key, generation, answer, Instant::now());
+    }
+}
+
+/// Starts the conversation's first runner and its supervisor.
+pub(crate) fn start(start: RunnerStart) -> Result<Arc<Shared>, ApiError> {
+    let recovery = Arc::new(Recovery::new(start.config.recovery));
+    let host = Arc::clone(&start.host);
+    let opener = Arc::clone(&start.opener);
+    let config = start.config.clone();
+    let first = runner::spawn(start, Arc::clone(&recovery), None, None)?;
+    let (current_sender, current) = watch::channel(Some((0, first.inbox.clone())));
+    let shared = Arc::new(Shared {
+        current,
+        status: first.status.subscribe(),
+        finished: CancellationToken::new(),
+        closing: CancellationToken::new(),
+        answered: Mutex::default(),
+        answered_desktop: Mutex::default(),
+        earlier: Arc::default(),
+    });
+    let supervisor = Supervisor {
+        host,
+        opener,
+        recovery,
+        config,
+        current: current_sender,
+        status: Arc::clone(&first.status),
+        finished: shared.finished.clone(),
+        closing: shared.closing.clone(),
+        earlier: Arc::clone(&shared.earlier),
+    };
+    tokio::spawn(supervisor.run(first));
+    Ok(shared)
+}
+
+struct Supervisor {
+    host: Arc<Host>,
+    opener: Arc<dyn RoleOpener>,
+    recovery: Arc<Recovery>,
+    /// What the runner now was started with.
+    config: RunnerConfig,
+    current: watch::Sender<Current>,
+    /// The conversation's status, kept by the runner now.
+    status: Arc<watch::Sender<RunnerStatus>>,
+    finished: CancellationToken,
+    closing: CancellationToken,
+    /// Not the handles' [`Shared`]: the runner ends once no handle is left.
+    earlier: Arc<EarlierTexts>,
+}
+
+impl Supervisor {
+    async fn run(mut self, mut generation: Generation) {
+        let mut number = 0;
+        loop {
+            let mut exit = self.follow(&mut generation).await;
+            if let Ok(RunnerExit::Broken { texts, .. }) = &mut exit {
+                self.earlier.keep(std::mem::take(texts));
+            }
+            self.current.send_replace(None);
+            let _ = tokio::time::timeout(FLUSH_WAIT, generation.flushed.cancelled()).await;
+            let Some((cause, hold)) = broken(exit) else {
+                break;
+            };
+            let is_given_up = self
+                .config
+                .rebuild
+                .as_ref()
+                .is_some_and(|rebuild| rebuild.is_given_up);
+            if is_given_up || self.closing.is_cancelled() || self.recovery.is_off() {
+                break;
+            }
+            number += 1;
+            match self.rebuild(cause, hold, number).await {
+                Some(next) => generation = next,
+                None => break,
+            }
+        }
+        self.current.send_replace(None);
+        self.finished.cancel();
+    }
+
+    /// Waits for the runner's task to end; asks it to end once the service lets go or no
+    /// handle is left.
+    async fn follow(&mut self, generation: &mut Generation) -> Result<RunnerExit, JoinError> {
+        let mut is_closing = false;
+        loop {
+            tokio::select! {
+                exit = &mut generation.task => return exit,
+                () = self.closing.cancelled(), if !is_closing => {
+                    is_closing = true;
+                    ask_to_close(&generation.inbox);
+                }
+                () = self.current.closed(), if !is_closing => {
+                    is_closing = true;
+                    ask_to_close(&generation.inbox);
+                }
+            }
+        }
+    }
+
+    /// Starts the next runner after `cause`; none when there is nothing to rebuild.
+    async fn rebuild(
+        &mut self,
+        cause: Breakage,
+        hold: Option<HostHold>,
+        number: u32,
+    ) -> Option<Generation> {
+        // A conversation that had ended is not started again: its log was all there was.
+        if self.status.borrow().ended.is_some() {
+            return None;
+        }
+        let Some(hold) = hold.or_else(|| self.host.hold()) else {
+            tracing::info!(host = %self.host.id, cause = cause.word(), "a conversation broke as its host ended; nothing to rebuild");
+            return None;
+        };
+        if matches!(cause, Breakage::RunnerPanicked | Breakage::RunnerStopped) {
+            tracing::error!(host = %self.host.id, cause = cause.word(), "a conversation's runner failed");
+        }
+        let attempt = self.recovery.claim(Instant::now());
+        self.host.stop_programs();
+        self.until_quiet().await;
+        if self.closing.is_cancelled() || !self.host.is_steady() {
+            return None;
+        }
+        let previous = self.status.borrow().clone();
+        let mut config = super::resume::kept_here(&self.host)
+            .await
+            .unwrap_or_else(|| self.config.clone());
+        go_on_as(&mut config, &previous, &self.config);
+        config.recovery = self.config.recovery;
+        config.rebuild = Some(Rebuild {
+            cause,
+            delay: attempt.map_or(Duration::ZERO, |attempt| attempt.delay),
+            stand_in: stand_in(&config, &previous),
+            is_given_up: attempt.is_none(),
+        });
+        match attempt {
+            Some(attempt) => {
+                tracing::warn!(host = %self.host.id, cause = cause.word(), attempt = attempt.number, delay_ms = attempt.delay.as_millis() as u64, "rebuilding a conversation");
+                self.host
+                    .set_recovery(Some(recovery::rebuilding(cause, attempt.number)));
+            }
+            None => {
+                let count = self.recovery.count(Instant::now());
+                tracing::warn!(host = %self.host.id, cause = cause.word(), rebuilds = count, "a conversation broke too often; it stays ended until it is continued");
+            }
+        }
+        let start = RunnerStart {
+            host: Arc::clone(&self.host),
+            opener: Arc::clone(&self.opener),
+            config: config.clone(),
+        };
+        let status = Some(Arc::clone(&self.status));
+        match runner::spawn(start, Arc::clone(&self.recovery), Some(hold), status) {
+            Ok(generation) => {
+                self.config = config;
+                self.current
+                    .send_replace(Some((number, generation.inbox.clone())));
+                Some(generation)
+            }
+            Err(error) => {
+                tracing::warn!(host = %self.host.id, code = %error.code, "could not rebuild a conversation");
+                None
+            }
+        }
+    }
+
+    /// Waits for the programs that are left to end, a while at most.
+    async fn until_quiet(&self) {
+        let mut tap = self.host.tap.subscribe();
+        let deadline = Instant::now() + self.recovery.policy().settle;
+        while self.host.has_programs() {
+            tokio::select! {
+                changed = tap.changed() => if changed.is_err() {
+                    return;
+                },
+                () = tokio::time::sleep_until(deadline) => {
+                    tracing::warn!(host = %self.host.id, "a conversation's programs did not end in time; rebuilding it anyway");
+                    return;
+                }
+                () = self.closing.cancelled() => return,
+            }
+        }
+    }
+}
+
+/// What a runner's end calls for: what ended under it, and the host's hold when it kept one.
+fn broken(exit: Result<RunnerExit, JoinError>) -> Option<(Breakage, Option<HostHold>)> {
+    match exit {
+        Ok(RunnerExit::Done) => None,
+        Ok(RunnerExit::Broken { cause, hold, .. }) => Some((cause, Some(hold))),
+        Ok(RunnerExit::Stopped) => Some((Breakage::RunnerStopped, None)),
+        Err(error) if error.is_panic() => Some((Breakage::RunnerPanicked, None)),
+        // Cancelled: the runtime itself is going.
+        Err(_) => None,
+    }
+}
+
+fn ask_to_close(inbox: &mpsc::Sender<Message>) {
+    let inbox = inbox.clone();
+    tokio::spawn(async move {
+        let (reply, _answer) = oneshot::channel();
+        let _ = inbox.send(Message::Close { reply }).await;
+    });
+}
+
+/// `claude` starts again with what it ran with last, never with more rights than the person
+/// chose afresh: full access, which only a confirmed relaunch gives, comes back as the default.
+fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerConfig) {
+    let running = &previous.running;
+    config.launch.mode = match running.mode.or(config.launch.mode) {
+        Some(PermissionModeId::Bypass) => Some(PermissionModeId::Default),
+        mode => mode,
+    };
+    if running.model.is_some() {
+        config.launch.model.clone_from(&running.model);
+    }
+    if running.effort.is_some() {
+        config.launch.effort.clone_from(&running.effort);
+    }
+    // No size of its own: `claude` starts at the size the host's terminal had last.
+    config.size = None;
+    config.parent = config.parent.clone().or_else(|| before.parent.clone());
+    config.is_sub_session |= before.is_sub_session;
+    // A 監工's tools and instructions are never kept on disk: they come from the run before.
+    config.lead.clone_from(&before.lead);
+}
+
+/// A fork that never said anything goes on under the name its viewers know.
+fn stand_in(config: &RunnerConfig, previous: &RunnerStatus) -> Option<String> {
+    matches!(config.start, LaunchStart::Fork { .. }).then(|| previous.chat.session.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::runner::config::LaunchChoice;
+
+    fn status(running: LaunchChoice) -> RunnerStatus {
+        RunnerStatus {
+            host: "h".into(),
+            is_linked: false,
+            stuck: None,
+            chat: cm_proto::chat::ChatRef {
+                instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
+                session: "33333333-2222-4333-8444-555555555555".into(),
+            },
+            chain: Vec::new(),
+            epoch: "e".into(),
+            status: cm_proto::chat::ChatStatus {
+                state: cm_proto::chat::ConversationState::Idle,
+                need: None,
+                is_live: true,
+                turn_started_at: None,
+                turn_tokens: 0,
+                cannot_send: None,
+                cannot_resume: None,
+                is_unseen: false,
+            },
+            title: String::new(),
+            cwd: "/p".into(),
+            worktree: None,
+            parent: None,
+            is_unseen: false,
+            ended: None,
+            running,
+            tasks: Vec::new(),
+            updated_at: cm_proto::chat::Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn resumed(mode: Option<PermissionModeId>) -> RunnerConfig {
+        RunnerConfig::new(
+            LaunchStart::Resume {
+                session: "33333333-2222-4333-8444-555555555555".into(),
+            },
+            LaunchChoice {
+                mode,
+                model: Some("sonnet".into()),
+                ..LaunchChoice::default()
+            },
+        )
+    }
+
+    #[test]
+    fn goes_on_as_it_ran_last_but_never_with_full_access() {
+        let mut config = resumed(Some(PermissionModeId::AcceptEdits));
+        let running = LaunchChoice {
+            mode: Some(PermissionModeId::Plan),
+            effort: Some("high".into()),
+            ..LaunchChoice::default()
+        };
+        go_on_as(&mut config, &status(running), &resumed(None));
+        assert_eq!(config.launch.mode, Some(PermissionModeId::Plan));
+        assert_eq!(config.launch.model.as_deref(), Some("sonnet"), "kept");
+        assert_eq!(config.launch.effort.as_deref(), Some("high"));
+
+        let mut config = resumed(Some(PermissionModeId::Default));
+        let running = LaunchChoice {
+            mode: Some(PermissionModeId::Bypass),
+            ..LaunchChoice::default()
+        };
+        go_on_as(&mut config, &status(running), &resumed(None));
+        assert_eq!(config.launch.mode, Some(PermissionModeId::Default));
+    }
+}

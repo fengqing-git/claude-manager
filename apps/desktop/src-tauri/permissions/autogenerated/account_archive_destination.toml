@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-archive-destination"
+description = "Enables the account_archive_destination command without any pre-configured scope."
+commands.allow = ["account_archive_destination"]
+
+[[permission]]
+identifier = "deny-account-archive-destination"
+description = "Denies the account_archive_destination command without any pre-configured scope."
+commands.deny = ["account_archive_destination"]

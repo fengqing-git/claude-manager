@@ -1,0 +1,209 @@
+import type { ChatHost } from '@/ipc/types';
+import { baseName } from '@/lib/paths';
+import { isRoleRunning } from './chatHosts';
+import { readHostRecord } from './hostRecord';
+import type { TabRecord } from './tabRecord';
+import type { HeldEnd, TerminalTab } from './terminalStore';
+
+/** One account's tabs to put back. */
+export interface RestoredSlot {
+  slot: number;
+  /** In their order, every sub-session right after its own conversation. */
+  tabs: TerminalTab[];
+  active: string | null;
+  collapsed: string[];
+}
+
+export interface RestorePlan {
+  slots: RestoredSlot[];
+  /** Every tab put back, with its host. */
+  restored: { tabId: string; host: ChatHost }[];
+  /** Live hosts to watch again, the tabs that were on screen first. */
+  attach: { tabId: string; host: ChatHost; isActive: boolean }[];
+  /** Hosts of tabs the window has already: it follows them again. */
+  kept: { tabId: string; host: ChatHost }[];
+  /** Hosts of closed tabs, and spare ended ones for a tab that has another: they end. */
+  closing: ChatHost[];
+}
+
+export interface RestoreContext {
+  appVersion: string;
+  /** The account slot of an account id; null for an account that is gone. */
+  slotOf: (instance: string) => number | null;
+  tabs: Readonly<Record<string, TerminalTab>>;
+}
+
+/** Why a host's tab cannot be watched again; null while its `claude` runs for this app. */
+export function heldEndOf(host: ChatHost, appVersion: string): HeldEnd | null {
+  if (host.state.kind === 'ended') return host.state.endedBy;
+  if (host.appVersion !== appVersion) return 'otherVersion';
+  // On the daemon's engine the daemon starts `claude` itself: until it has, the tab waits for it.
+  if (host.engine === 'daemon' && host.terminal === null) return null;
+  return isRoleRunning(host.terminal) ? null : 'exited';
+}
+
+/**
+ * The app went between a tab's bridge starting and its `claude`: the bridge runs, `claude` never
+ * started. The tab starts it as a new tab does, the rejoined bridge giving its arguments.
+ */
+export function isClaudeUnstarted(host: ChatHost, appVersion: string): boolean {
+  return (
+    host.state.kind === 'live' &&
+    host.engine !== 'daemon' &&
+    host.appVersion === appVersion &&
+    host.terminal === null &&
+    isRoleRunning(host.bridge)
+  );
+}
+
+interface Found {
+  record: TabRecord;
+  host: ChatHost;
+}
+
+function tabOf(
+  found: Found,
+  slot: number,
+  parent: string | null,
+  end: HeldEnd | null,
+  startsClaude: boolean,
+) {
+  const { record, host } = found;
+  const tab: TerminalTab = {
+    id: record.id,
+    slot,
+    kind: 'claude',
+    cwd: host.cwd,
+    chat: true,
+    ...(record.resume ? { resume: record.resume } : {}),
+    ...(record.resume && record.fork ? { fork: true } : {}),
+    ...(record.newSession ? { newSession: record.newSession } : {}),
+    ...(record.mode ? { mode: record.mode } : {}),
+    ...(record.worktree ? { worktree: record.worktree } : {}),
+    ...(parent ? { parent } : {}),
+    title: record.title || baseName(host.cwd),
+    phase: end === null ? 'connecting' : 'exited',
+    exitCode: null,
+    endedByStop: end === 'instance_stopping',
+    error: null,
+    // Out of sight, the tab still starts its `claude` (`BackgroundSessions`).
+    ...(startsClaude
+      ? { isBackground: true as const }
+      : { held: end === null ? { kind: 'attaching' } : { kind: 'ended', reason: end } }),
+  };
+  return tab;
+}
+
+/** Parent links that hold: to a tab of the same account, without a loop. */
+function parentsOf(found: readonly Found[], others: ReadonlySet<string>): Map<string, string> {
+  const ids = new Set(found.map((entry) => entry.record.id));
+  const links = new Map<string, string>();
+  for (const { record } of found) {
+    if (record.parent && (ids.has(record.parent) || others.has(record.parent))) {
+      links.set(record.id, record.parent);
+    }
+  }
+  for (const id of [...links.keys()]) {
+    const seen = new Set([id]);
+    for (let up = links.get(id); up !== undefined; up = links.get(up)) {
+      if (seen.has(up)) {
+        links.delete(id);
+        break;
+      }
+      seen.add(up);
+    }
+  }
+  return links;
+}
+
+/** The tabs in their recorded order, each conversation followed by its own sub-sessions. */
+function treeOrder(found: readonly Found[], parents: ReadonlyMap<string, string>): Found[] {
+  const sorted = [...found].sort(
+    (one, other) =>
+      one.record.order - other.record.order || one.record.id.localeCompare(other.record.id),
+  );
+  const ids = new Set(sorted.map((entry) => entry.record.id));
+  const children = new Map<string, Found[]>();
+  const roots: Found[] = [];
+  for (const entry of sorted) {
+    const parent = parents.get(entry.record.id);
+    if (parent !== undefined && ids.has(parent)) {
+      children.set(parent, [...(children.get(parent) ?? []), entry]);
+    } else roots.push(entry);
+  }
+  const ordered: Found[] = [];
+  const visit = (entry: Found) => {
+    ordered.push(entry);
+    for (const child of children.get(entry.record.id) ?? []) visit(child);
+  };
+  for (const root of roots) visit(root);
+  return ordered;
+}
+
+/**
+ * Which tabs the background service's hosts put back, and how: each under its own id, in its
+ * account, order, place in the tree and selection; live ones to be watched again, the rest
+ * ended with the reason. Hosts this app did not write, or of accounts that are gone, stay as
+ * they are.
+ */
+export function planRestore(hosts: readonly ChatHost[], context: RestoreContext): RestorePlan {
+  const plan: RestorePlan = { slots: [], restored: [], attach: [], kept: [], closing: [] };
+  // A live host wins over an ended one for the same tab.
+  const ranked = [...hosts].sort(
+    (one, other) => Number(other.state.kind === 'live') - Number(one.state.kind === 'live'),
+  );
+  const claimed = new Set<string>();
+  const bySlot = new Map<number, Found[]>();
+  for (const host of ranked) {
+    const record = readHostRecord(host.record);
+    if (!record) continue;
+    if (record.tab.isClosing) {
+      plan.closing.push(host);
+      continue;
+    }
+    const tabId = record.tab.id;
+    if (claimed.has(tabId)) {
+      if (host.state.kind === 'ended') plan.closing.push(host);
+      continue;
+    }
+    claimed.add(tabId);
+    if (context.tabs[tabId]) {
+      plan.kept.push({ tabId, host });
+      continue;
+    }
+    const slot = context.slotOf(host.instance);
+    if (slot === null) continue;
+    bySlot.set(slot, [...(bySlot.get(slot) ?? []), { record: record.tab, host }]);
+  }
+  for (const [slot, found] of [...bySlot].sort(([one], [other]) => one - other)) {
+    const others = new Set(
+      Object.values(context.tabs)
+        .filter((tab) => tab.slot === slot)
+        .map((tab) => tab.id),
+    );
+    const parents = parentsOf(found, others);
+    const ordered = treeOrder(found, parents);
+    const active = ordered.find((entry) => entry.record.isActive)?.record.id ?? null;
+    const tabs = ordered.map((entry) => {
+      const startsClaude = isClaudeUnstarted(entry.host, context.appVersion);
+      const end = startsClaude ? null : heldEndOf(entry.host, context.appVersion);
+      const tab = tabOf(entry, slot, parents.get(entry.record.id) ?? null, end, startsClaude);
+      plan.restored.push({ tabId: tab.id, host: entry.host });
+      if (end === null && !startsClaude) {
+        plan.attach.push({ tabId: tab.id, host: entry.host, isActive: tab.id === active });
+      }
+      return tab;
+    });
+    plan.slots.push({
+      slot,
+      tabs,
+      active: active ?? tabs[0]?.id ?? null,
+      collapsed: ordered
+        .filter((entry) => entry.record.isCollapsed)
+        .map((entry) => entry.record.id),
+    });
+  }
+  // The tabs that were on screen attach first.
+  plan.attach.sort((one, other) => Number(other.isActive) - Number(one.isActive));
+  return plan;
+}

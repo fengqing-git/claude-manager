@@ -1,0 +1,88 @@
+{
+  "desktopPicker": {
+    "title": "選擇資料夾",
+    "titleMultiple": "選擇一或多個資料夾",
+    "description": "Claude 要使用一個資料夾，可以從本機電腦、共用資料夾或 Linux 裡選擇。",
+    "descriptionMultiple": "Claude 要使用資料夾，可以從本機電腦、共用資料夾或 Linux 裡選擇一個或多個。",
+    "close": "取消",
+    "loadingPlaces": "正在準備…",
+    "places": {
+      "label": "位置",
+      "computer": "本機電腦",
+      "shared": "共用資料夾",
+      "linux": "Linux",
+      "home": "個人資料夾",
+      "desktop": "桌面",
+      "documents": "文件",
+      "downloads": "下載項目",
+      "linuxHome": "個人資料夾",
+      "readOnly": "只能讀取",
+      "unavailable": "目前無法使用",
+      "windows": {
+        "documents": "文件",
+        "downloads": "下載"
+      }
+    },
+    "crumbs": {
+      "label": "目前位置",
+      "root": "這台 Mac",
+      "windows": {
+        "root": "這台電腦"
+      },
+      "drive": "本機磁碟（{drive}）",
+      "linuxRoot": "Linux",
+      "linuxHome": "Linux 個人資料夾"
+    },
+    "toolbar": {
+      "up": "上一層",
+      "newFolder": "新增資料夾",
+      "showHidden": "顯示隱藏的資料夾",
+      "browse": "用 Finder 選擇…",
+      "windows": {
+        "browse": "用檔案總管選擇…"
+      }
+    },
+    "list": {
+      "label": "「{folder}」裡的資料夾",
+      "emptyTitle": "這裡沒有其他資料夾",
+      "emptyHint": "可以直接選擇「{folder}」，或在這裡新增一個資料夾。",
+      "emptyHintLinux": "可以直接選擇「{folder}」。",
+      "hiddenOnly": "{count, plural, other {另有 # 個隱藏的資料夾}}",
+      "showHidden": "顯示",
+      "truncated": "{count, plural, other {這裡的資料夾太多，只列出前 # 個。}}",
+      "shared": "已共用",
+      "openNamed": "打開「{name}」",
+      "retry": "再試一次",
+      "loaded": "{count, plural, =0 {「{folder}」，沒有資料夾} other {「{folder}」，# 個資料夾}}"
+    },
+    "newFolder": {
+      "label": "新資料夾的名稱",
+      "default": "未命名資料夾",
+      "create": "建立",
+      "cancel": "取消",
+      "empty": "請輸入名稱。",
+      "invalid": "名稱不能包含斜線。",
+      "created": "已建立「{name}」。"
+    },
+    "footer": {
+      "choose": "選擇",
+      "shareAndChoose": "共用並選擇",
+      "cancel": "取消",
+      "chosenMany": "{count, plural, other {已選 # 個資料夾}}",
+      "willShare": "這個資料夾會共用給「{account}」，Claude 可以讀寫裡面的檔案。",
+      "willShareMany": "這些資料夾會共用給「{account}」，Claude 可以讀寫裡面的檔案。",
+      "shared": "「{account}」已經可以使用這個資料夾。",
+      "sharedMany": "「{account}」已經可以使用這些資料夾。",
+      "readOnly": "「{account}」只能讀取這個資料夾，Claude 無法修改裡面的檔案。",
+      "linux": "Linux 裡的資料夾",
+      "linuxMany": "都是 Linux 裡的資料夾",
+      "tooMany": "一次最多選擇 {max} 個資料夾。",
+      "shareOuter": "改為共用「{folder}」",
+      "replace": "取代並共用"
+    },
+    "errors": {
+      "title": "無法完成這個動作",
+      "hint": "請再試一次。如果一直發生，請重新開啟桌面版。"
+    }
+  }
+}

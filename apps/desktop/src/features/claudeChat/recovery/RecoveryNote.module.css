@@ -1,0 +1,37 @@
+/* A sibling of the cards above the box, slimmer: it only says what is going on. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  font-size: 13px;
+  line-height: 19px;
+  animation: var(--motion-row-in);
+}
+
+.spinner {
+  flex: none;
+  color: var(--cc-icon);
+}
+
+.what {
+  min-width: 0;
+  color: var(--cc-text);
+  overflow-wrap: anywhere;
+}
+
+.attempt {
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  min-width: 0;
+  color: var(--cc-text-muted);
+  overflow-wrap: anywhere;
+}

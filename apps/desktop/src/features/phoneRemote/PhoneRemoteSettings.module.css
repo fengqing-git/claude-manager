@@ -1,0 +1,38 @@
+/* What the connection is doing, with a dot that agrees with the words. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.fix {
+  animation: var(--motion-fade-in);
+}
+
+/* Under the list: the way to add one more. */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.empty {
+  padding-block: 28px 26px;
+}

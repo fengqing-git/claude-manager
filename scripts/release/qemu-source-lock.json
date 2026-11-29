@@ -1,0 +1,78 @@
+{
+  "archives": [
+    {
+      "name": "dtc",
+      "git": "https://gitlab.com/qemu-project/dtc",
+      "commit": "b6910bec11614980a21e46fbccc35934b671bd81",
+      "url": "https://gitlab.com/qemu-project/dtc/-/archive/b6910bec11614980a21e46fbccc35934b671bd81/dtc-b6910bec11614980a21e46fbccc35934b671bd81.tar.gz",
+      "sha256": "e115f987eec23a1ba25150a46ced1675de3716072d3b4905afb3a9cda0f007c7"
+    },
+    {
+      "name": "glib",
+      "git": "https://github.com/GNOME/glib",
+      "commit": "7a54787e16ceb20cecda8ad6caab05b24a61e414",
+      "url": "https://github.com/GNOME/glib/archive/7a54787e16ceb20cecda8ad6caab05b24a61e414.tar.gz",
+      "sha256": "946eb7376aceb99f8c7c5d7deeaee8b6b0d2ef88143283a0f8c84649202b87f3"
+    },
+    {
+      "name": "gvdb",
+      "git": "https://github.com/GNOME/gvdb",
+      "commit": "2b42fc75f09dbe1cd1057580b5782b08f2dcb400",
+      "url": "https://github.com/GNOME/gvdb/archive/2b42fc75f09dbe1cd1057580b5782b08f2dcb400.tar.gz",
+      "sha256": "069a00aa1fc893f18423602f4e095583be5a220429f6e8a58d70511490b4b019"
+    },
+    {
+      "name": "keycodemapdb",
+      "git": "https://gitlab.com/qemu-project/keycodemapdb",
+      "commit": "f5772a62ec52591ff6870b7e8ef32482371f22c6",
+      "url": "https://gitlab.com/qemu-project/keycodemapdb/-/archive/f5772a62ec52591ff6870b7e8ef32482371f22c6/keycodemapdb-f5772a62ec52591ff6870b7e8ef32482371f22c6.tar.gz",
+      "sha256": "d014b53382dbb17b8196ad12f50de7f20d0ef1b9f7d54b0be51a6cbb14209195"
+    },
+    {
+      "name": "libffi",
+      "git": "https://gitlab.freedesktop.org/gstreamer/meson-ports/libffi",
+      "commit": "83d0cfd00d7d37af4b4349511d29f1f0512621b3",
+      "url": "https://gitlab.freedesktop.org/gstreamer/meson-ports/libffi/-/archive/83d0cfd00d7d37af4b4349511d29f1f0512621b3/libffi-83d0cfd00d7d37af4b4349511d29f1f0512621b3.tar.gz",
+      "sha256": "ab95eb62c77a0c7613458ed14972d9ba8448bb99de5e7901db7c98a49940c9fc"
+    },
+    {
+      "name": "pixman",
+      "git": "https://gitlab.freedesktop.org/pixman/pixman",
+      "commit": "9cc163c9da0fb4da430641715313d95a6ec466d9",
+      "url": "https://gitlab.freedesktop.org/pixman/pixman/-/archive/9cc163c9da0fb4da430641715313d95a6ec466d9/pixman-9cc163c9da0fb4da430641715313d95a6ec466d9.tar.gz",
+      "sha256": "1b9c00ff8498e120c52147bd42adf51c0456b7e23d053179621d26bd005a17db"
+    },
+    {
+      "name": "proxy-libintl",
+      "git": "https://github.com/frida/proxy-libintl",
+      "commit": "33934de09af6a6627eb44e310a8079df009abdbb",
+      "url": "https://github.com/frida/proxy-libintl/archive/33934de09af6a6627eb44e310a8079df009abdbb.tar.gz",
+      "sha256": "4ab5af85ec6124cb526a15c58bbc0877d241807e30855779808dbf9292d861aa"
+    },
+    {
+      "name": "qemu",
+      "git": "https://github.com/qemu/qemu",
+      "commit": "84f07211cc5b4fc6a371559bf8a5de4fb068e648",
+      "url": "https://github.com/qemu/qemu/archive/84f07211cc5b4fc6a371559bf8a5de4fb068e648.tar.gz",
+      "sha256": "b3b5942a5e4f270749c32bb2e82cd804a74dcab3f525011ab658ae6f990e634d"
+    },
+    {
+      "name": "zlib",
+      "git": "https://github.com/madler/zlib",
+      "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+      "url": "https://github.com/madler/zlib/archive/da607da739fa6047df13e66a2af6b8bec7c2a498.tar.gz",
+      "sha256": "b9258cf6254e7f7c37f1cd61dba943a1c5ea3cff5718c789834dac359094f5f7"
+    }
+  ],
+  "release": {
+    "version": "11.1.0",
+    "url": "https://download.qemu.org/qemu-11.1.0.tar.xz",
+    "sha256": "6ee1d1a61f68212476b27108c26da5f449dc09b626d42f8279ba0dc2e08fa858"
+  },
+  "libffi_branch": {
+    "git": "https://gitlab.freedesktop.org/gstreamer/meson-ports/libffi",
+    "branch": "meson",
+    "commit": "83d0cfd00d7d37af4b4349511d29f1f0512621b3",
+    "checked": "2026-11-29"
+  }
+}

@@ -1,0 +1,68 @@
+//! The timers a conversation asked for, by what each is for. One that is no longer wanted is
+//! forgotten here; when it goes off anyway it is ignored.
+
+use std::collections::BTreeMap;
+
+use super::effects::TimerId;
+
+/// What a timer is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// Streamed text waits this long to be numbered with what follows it.
+    Flush,
+    /// The bridge has this long to say `ready`.
+    Ready,
+    /// A prompt handed over has this long to start a turn.
+    Handover,
+    /// A step of the message being typed in.
+    Delivery,
+    /// A press of Shift+Tab has this long to change the footer.
+    ModePress,
+    ModelAnswer,
+    EffortAnswer,
+    /// An approved plan has this long to have its mode set.
+    PlanDeadline,
+    /// The CLI redraws its footer a moment after leaving plan mode.
+    PlanFooter,
+    /// A step of reading `/model`.
+    ModelRead,
+    /// An Ultracode switch waits this long for the CLI, from when it is idle.
+    UltracodeAnswer,
+    /// A reply no switch waited for is taken up from the screen this long.
+    UltracodeFollow,
+    FastAnswer,
+    StyleAnswer,
+    /// One stop of a task, by its number.
+    TaskStop(u32),
+    /// A `claude` started again has this long to say `hello`.
+    Relaunch,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Timers {
+    next: u64,
+    waiting: BTreeMap<TimerId, Purpose>,
+}
+
+impl Timers {
+    pub(crate) fn start(&mut self, purpose: Purpose) -> TimerId {
+        self.next += 1;
+        let id = TimerId(self.next);
+        self.waiting.insert(id, purpose);
+        id
+    }
+
+    /// Forgets every timer for `purpose`.
+    pub(crate) fn cancel(&mut self, purpose: Purpose) {
+        self.waiting.retain(|_, waiting| *waiting != purpose);
+    }
+
+    pub(crate) fn cancel_all(&mut self) {
+        self.waiting.clear();
+    }
+
+    /// What a timer that went off was for, once.
+    pub(crate) fn fire(&mut self, id: TimerId) -> Option<Purpose> {
+        self.waiting.remove(&id)
+    }
+}

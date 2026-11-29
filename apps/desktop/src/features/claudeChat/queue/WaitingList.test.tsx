@@ -1,0 +1,174 @@
+import { act, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import type { QueuedPrompt } from '../chatModel';
+import { useChatStore } from '../chatStore';
+import type { PendingImage } from '../composerFiles';
+import { trackTakeBack, WaitingList } from './WaitingList';
+
+const mocks = vi.hoisted(() => ({
+  announce: vi.fn(),
+  onTakeBack: vi.fn(),
+  onDiscard: vi.fn(),
+  onSendNow: vi.fn(),
+  onEmptied: vi.fn(),
+}));
+
+vi.mock('@/ui/LiveRegion', () => ({ announce: mocks.announce }));
+
+const TAB = 'tab';
+
+const photo = (id: string): PendingImage => ({
+  id,
+  ext: 'png',
+  preview: `blob:${id}`,
+  file: new File(['x'], `${id}.png`, { type: 'image/png' }),
+});
+
+const entry = (id: string, text: string, change: Partial<QueuedPrompt> = {}): QueuedPrompt => ({
+  id,
+  text,
+  images: [],
+  state: 'waiting',
+  ...change,
+});
+
+const setWaiting = (waiting: readonly QueuedPrompt[]) =>
+  act(() => useChatStore.getState().updateWaiting(TAB, () => waiting));
+
+async function list(waiting: readonly QueuedPrompt[]) {
+  setWaiting(waiting);
+  const rendered = renderWithProviders(
+    <WaitingList
+      tabId={TAB}
+      onTakeBack={mocks.onTakeBack}
+      onDiscard={mocks.onDiscard}
+      onSendNow={mocks.onSendNow}
+      onEmptied={mocks.onEmptied}
+    />,
+  );
+  const region = await screen.findByRole('region', { name: '等待中的訊息' });
+  return { ...rendered, region };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useChatStore.getState().begin(TAB);
+  useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+});
+
+describe('WaitingList', () => {
+  it('is not there while nothing waits', async () => {
+    renderWithProviders(
+      <>
+        <button type="button">ready</button>
+        <WaitingList
+          tabId={TAB}
+          onTakeBack={mocks.onTakeBack}
+          onDiscard={mocks.onDiscard}
+          onSendNow={mocks.onSendNow}
+          onEmptied={mocks.onEmptied}
+        />
+      </>,
+    );
+    await screen.findByRole('button', { name: 'ready' });
+    expect(screen.queryByRole('region', { name: '等待中的訊息' })).toBeNull();
+  });
+
+  it('says how many wait and when they go, one line each, in order', async () => {
+    const long = 'line one\nline two\nline three\nline four';
+    const { region } = await list([
+      entry('a', long),
+      entry('b', '', { images: [photo('p1'), photo('p2')] }),
+    ]);
+    expect(within(region).getByText('2 則等待中 · 這一輪結束後送出')).toBeInTheDocument();
+    const rows = within(region).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    // One line on screen; the whole text stays at hand.
+    const first = rows[0] as HTMLElement;
+    expect(
+      within(first)
+        .getByText(/line one/)
+        .closest('[title]'),
+    ).toHaveAttribute('title', long);
+    expect(within(rows[1] as HTMLElement).getByText('2 張相片')).toBeInTheDocument();
+  });
+
+  it('takes one entry back, or deletes it, by its own named buttons', async () => {
+    const { user, region } = await list([entry('a', 'first'), entry('b', 'second')]);
+    const takeBack = within(region).getAllByRole('button', { name: '收回' });
+    expect(takeBack).toHaveLength(2);
+    expect(takeBack[1]).toHaveAttribute('aria-label', '收回');
+    await user.click(takeBack[1] as HTMLElement);
+    expect(mocks.onTakeBack).toHaveBeenCalledWith('b');
+    const remove = within(region).getAllByRole('button', { name: '刪除' });
+    expect(remove).toHaveLength(2);
+    await user.click(remove[0] as HTMLElement);
+    expect(mocks.onDiscard).toHaveBeenCalledWith('a');
+  });
+
+  it('sends now from its head', async () => {
+    const { user, region } = await list([entry('a', 'first')]);
+    await user.click(within(region).getByRole('button', { name: '立即送出' }));
+    expect(mocks.onSendNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a message that was not sent with words and a mark, and offers to send it again', async () => {
+    const { user, region } = await list([
+      entry('a', 'look at this', { images: [photo('p1')], state: 'failed' }),
+      entry('b', 'and this'),
+    ]);
+    expect(within(region).queryByText(/則等待中/)).toBeNull();
+    const failed = within(region).getAllByText('沒有送出');
+    // The head line, and the entry itself: never colour alone.
+    expect(failed).toHaveLength(2);
+    const row = within(region).getAllByRole('listitem')[0] as HTMLElement;
+    expect(row).toHaveAttribute('data-state', 'failed');
+    expect(row.querySelector('svg')).not.toBeNull();
+    await user.click(within(region).getByRole('button', { name: '再送一次' }));
+    expect(mocks.onSendNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces messages that went, and not those taken back', async () => {
+    await list([entry('a', 'first'), entry('b', 'second'), entry('c', 'third')]);
+    act(() => {
+      trackTakeBack(TAB, () =>
+        useChatStore
+          .getState()
+          .updateWaiting(TAB, (waiting) => waiting.filter((item) => item.id !== 'c')),
+      );
+    });
+    expect(mocks.announce).not.toHaveBeenCalled();
+    setWaiting([]);
+    expect(mocks.announce).toHaveBeenCalledWith('等待中的訊息已送出');
+    expect(mocks.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells how many entries a take back moved', async () => {
+    await list([entry('a', 'first'), entry('b', 'second')]);
+    let moved = 0;
+    act(() => {
+      ({ moved } = trackTakeBack(TAB, () => useChatStore.getState().updateWaiting(TAB, () => [])));
+    });
+    expect(moved).toBe(2);
+  });
+
+  it('gives the keyboard back to the box when the list it was in goes', async () => {
+    const { user, region } = await list([entry('a', 'first'), entry('b', 'second')]);
+    const sendNow = within(region).getByRole('button', { name: '立即送出' });
+    await user.click(within(region).getAllByRole('button', { name: '收回' })[0] as HTMLElement);
+    // The entry whose button had the keyboard went: the head takes it.
+    setWaiting([entry('b', 'second')]);
+    expect(sendNow).toHaveFocus();
+    expect(mocks.onEmptied).not.toHaveBeenCalled();
+    setWaiting([]);
+    expect(screen.queryByRole('region', { name: '等待中的訊息' })).toBeNull();
+    expect(mocks.onEmptied).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the keyboard alone when it was elsewhere', async () => {
+    await list([entry('a', 'first')]);
+    setWaiting([]);
+    expect(mocks.onEmptied).not.toHaveBeenCalled();
+  });
+});

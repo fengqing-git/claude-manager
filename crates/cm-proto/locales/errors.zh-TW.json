@@ -1,0 +1,470 @@
+{
+  "invalid_request": {
+    "title": "要求的內容不正確",
+    "hint": "請檢查輸入的內容後再試一次。"
+  },
+  "not_found": {
+    "title": "找不到「{reference}」",
+    "hint": "請確認名稱是否正確，再試一次。"
+  },
+  "busy": {
+    "title": "Claude Manager 正在忙",
+    "hint": "有帳號正在執行，或有其他變更正在進行。請先停止帳號或稍等一下，再試一次。"
+  },
+  "internal": {
+    "title": "發生了未預期的問題",
+    "hint": "這是 Claude Manager 本身的問題，詳細資訊已寫入記錄檔。"
+  },
+  "cancelled": {
+    "title": "操作已取消",
+    "hint": "準備好後可以再試一次。"
+  },
+  "disconnected": {
+    "title": "和背景服務的連線中斷了",
+    "hint": "請再試一次。如果一直發生，請查看記錄檔。"
+  },
+  "incompatible_version": {
+    "title": "背景服務的版本不同（{daemonVersion}）",
+    "hint": "因為還有帳號在執行，所以沒有自動重新啟動背景服務。請先停止所有帳號，再試一次。"
+  },
+  "invalid_name": {
+    "title": "「{name}」不能當作名稱",
+    "hint": "請使用 1 到 40 個字元。名稱不能只有數字、不能像 claude2 這樣的指令名稱，也不能包含控制字元。"
+  },
+  "name_taken": {
+    "title": "名稱「{name}」已經有人使用",
+    "hint": "請換一個名稱。英文大小寫視為相同。"
+  },
+  "invalid_host": {
+    "title": "「{host}」不是有效的伺服器位址",
+    "hint": "請輸入主機名稱（例如 proxy.example.com）或 IP 位址。"
+  },
+  "invalid_port": {
+    "title": "連接埠號碼不正確",
+    "hint": "請輸入 1 到 65535 之間的數字。"
+  },
+  "invalid_resources": {
+    "title": "這組資源設定不允許",
+    "hint": "CPU：1 到 64 個。記憶體：2 到 256 GB。磁碟：16 到 8192 GB，而且只能加大。"
+  },
+  "invalid_timezone": {
+    "title": "「{timezone}」不是已知的時區",
+    "hint": "請使用時區名稱，例如 Asia/Taipei 或 America/New_York。"
+  },
+  "invalid_locale": {
+    "title": "「{locale}」不是有效的語系",
+    "hint": "請使用 en_US.UTF-8 或 zh_TW.UTF-8 這樣的格式。"
+  },
+  "invalid_claude_version": {
+    "title": "「{version}」不是 Claude Code 的版本號碼",
+    "hint": "請輸入像 2.1.325 這樣的版本號碼，或選擇最新版。"
+  },
+  "claude_version_too_old": {
+    "title": "Claude Code {version} 太舊了",
+    "hint": "請選擇 {minimum} 或更新的版本，或選擇最新版。"
+  },
+  "confirmation_mismatch": {
+    "title": "確認文字不相符",
+    "hint": "請完整輸入 {expected} 來確認。"
+  },
+  "proxy_unreachable": {
+    "title": "無法連上代理伺服器「{proxy}」",
+    "hint": "請確認代理伺服器正在運作，而且位址和連接埠都正確。"
+  },
+  "proxy_auth_failed": {
+    "title": "代理伺服器「{proxy}」拒絕了使用者名稱或密碼",
+    "hint": "請到代理伺服器設定檢查使用者名稱和密碼。"
+  },
+  "proxy_rejected": {
+    "title": "代理伺服器「{proxy}」拒絕連線",
+    "hint": "代理伺服器可能不允許連到這個目的地。請檢查它的規則，或改用其他代理伺服器。"
+  },
+  "proxy_timeout": {
+    "title": "代理伺服器「{proxy}」沒有及時回應",
+    "hint": "請檢查網路連線和代理伺服器，再試一次。"
+  },
+  "proxy_in_use": {
+    "title": "代理伺服器「{proxy}」還在使用中",
+    "hint": "使用中的帳號：{accounts}。請先把這些帳號改用其他代理伺服器。"
+  },
+  "proxy_not_set": {
+    "title": "「{account}」還沒有設定代理伺服器",
+    "hint": "請在帳號設定中選擇代理伺服器。沒有代理伺服器，帳號就無法連上網路。"
+  },
+  "proxy_managed": {
+    "title": "代理由公司管理",
+    "hint": "如需更換請聯絡管理員。"
+  },
+  "proxy_link_invalid": {
+    "title": "無法使用這個代理連結",
+    "hint": "請確認連結完整複製。支援 SOCKS5、HTTP、HTTPS、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2 與 WireGuard。"
+  },
+  "proxy_core_failed": {
+    "title": "代理核心無法啟動",
+    "hint": "請重新安裝 Claude Manager；持續發生請傳送診斷報告。"
+  },
+  "virtualization_unavailable": {
+    "title": "這台 Mac 無法執行沙箱",
+    "hint": "Claude Manager 需要 Apple 的虛擬化功能，但這裡無法使用。"
+  },
+  "vm_start_failed": {
+    "title": "「{account}」的沙箱無法啟動",
+    "hint": "請再啟動一次帳號。如果一直失敗，請查看記錄檔。"
+  },
+  "vm_crashed": {
+    "title": "「{account}」的沙箱意外停止了",
+    "hint": "請再啟動一次帳號。帳號裡的檔案都還在。"
+  },
+  "guest_unreachable": {
+    "title": "無法連到「{account}」的沙箱",
+    "hint": "請重新啟動帳號。如果一直發生，請查看記錄檔。"
+  },
+  "not_enough_disk": {
+    "title": "磁碟可用空間不足",
+    "hint": "請清出 Mac 的磁碟空間，再試一次。"
+  },
+  "instance_not_running": {
+    "title": "「{account}」沒有在執行",
+    "hint": "請先啟動帳號。"
+  },
+  "claude_not_installed": {
+    "title": "「{account}」裡還沒有安裝 Claude Code",
+    "hint": "請重新啟動帳號，讓設定完成。"
+  },
+  "claude_version_unavailable": {
+    "title": "無法在「{account}」安裝 Claude Code {version}",
+    "hint": "Claude Code 沒有這個版本。請到帳號設定改選其他版本或最新版，下次啟動帳號時套用。"
+  },
+  "claude_version_switch_failed": {
+    "title": "無法把「{account}」切換到 Claude Code {version}",
+    "hint": "原本的版本還在。代理伺服器恢復或開啟 Claude 時會再試一次；也可以重新啟動帳號，或到帳號設定改選其他版本。"
+  },
+  "component_missing": {
+    "title": "缺少必要的下載項目：{component}",
+    "hint": "請在設定中下載後再試一次。"
+  },
+  "download_failed": {
+    "title": "無法下載 {component}",
+    "hint": "請檢查網路連線，再試一次。"
+  },
+  "checksum_mismatch": {
+    "title": "下載的 {component} 已損毀",
+    "hint": "請重新下載。"
+  },
+  "folder_not_shared": {
+    "title": "「{path}」沒有和 {account} 共用",
+    "hint": "請把這個資料夾共用給這個帳號，再試一次。"
+  },
+  "folder_missing": {
+    "title": "資料夾「{path}」已經不存在",
+    "hint": "請把資料夾放回原處，或從共用資料夾中移除。"
+  },
+  "folder_changed": {
+    "title": "資料夾「{path}」已被替換",
+    "hint": "這個路徑現在是另一個資料夾。請重新共用，才能允許存取。"
+  },
+  "folder_forbidden": {
+    "title": "「{path}」不能共用",
+    "hint": "這是 Claude Manager 自己的資料夾（資料、記錄檔，或 claude 指令所在的資料夾），或位於其中，絕不能讓沙箱看到。請改選其他資料夾。包含它們的資料夾（例如家目錄）可以共用，只是沙箱看不到其中 Claude Manager 的資料夾。"
+  },
+  "folder_replaces_linux": {
+    "title": "「{path}」不能共用",
+    "hint": "共用資料夾在沙箱裡會出現在相同的路徑，所以這個資料夾會蓋住沙箱運作所需的 {linux_path}。請改選其他資料夾。"
+  },
+  "folder_access_denied": {
+    "title": "Claude Manager 無法開啟「{path}」",
+    "hint": "請檢查「系統設定 › 隱私權與安全性」、資安軟體，以及 Finder 裡這個資料夾的權限，再試一次。"
+  },
+  "not_a_directory": {
+    "title": "「{path}」不是資料夾",
+    "hint": "請選擇資料夾，而不是檔案。"
+  },
+  "too_many_folders": {
+    "title": "最多只能共用 {limit} 個資料夾",
+    "hint": "請移除不再需要的共用資料夾，再試一次。"
+  },
+  "folder_inside_shared": {
+    "title": "「{path}」位於共用資料夾「{folder}」裡",
+    "hint": "共用資料夾不能重疊。若要讓 {accounts} 使用，請把「{folder}」共用給它們。"
+  },
+  "folder_contains_shared": {
+    "title": "「{path}」裡已有共用資料夾：{folders}",
+    "hint": "共用它會取代這些資料夾，原本使用它們的帳號會改為存取整個資料夾。請確認後再繼續。"
+  },
+  "workspace_overlaps_shared": {
+    "title": "「{path}」無法作為這個帳號自己的資料夾",
+    "hint": "它和共用資料夾「{folder}」重疊。「這臺電腦」的資料夾只屬於一個帳號，不能位於共用資料夾裡，也不能包含共用資料夾。請停止共用「{folder}」或把它移到別處，再試一次。"
+  },
+  "shortcut_conflict": {
+    "title": "指令 {command} 已經存在：{path}",
+    "hint": "Claude Manager 不會取代不是它建立的檔案。請移除或改名後，再重新安裝指令。"
+  },
+  "shortcut_dir_not_on_path": {
+    "title": "{dir} 不在你的 PATH 中",
+    "hint": "Claude Manager 只能自動為 zsh、bash 和 fish 加入。請自行把它加入 PATH，claude 指令才能在每個終端機中使用。"
+  },
+  "shortcut_dir_not_writable": {
+    "title": "無法寫入 {dir}",
+    "hint": "請為指令選擇其他資料夾，或修正它的權限。"
+  },
+  "shell_config_not_writable": {
+    "title": "無法更新 {file} 裡的 PATH 設定",
+    "hint": "這個檔案可能指向家目錄以外、屬於其他使用者、不是一般檔案、超過 1 MiB、有其他硬連結，或無法寫入。請修正這個檔案後再試一次，或自行為 {dir} 設定 PATH。"
+  },
+  "keychain_denied": {
+    "title": "鑰匙圈存取遭到拒絕",
+    "hint": "macOS 詢問時請允許存取，再試一次。"
+  },
+  "keychain_failed": {
+    "title": "無法讀取或儲存代理伺服器密碼",
+    "hint": "請確認登入鑰匙圈已解鎖，再試一次。"
+  },
+  "login_expired": {
+    "title": "「{account}」的登入已過期",
+    "hint": "請重新登入。"
+  },
+  "login_callback_failed": {
+    "title": "無法完成「{account}」的登入",
+    "hint": "請再試一次。如果一直失敗，請改用驗證碼登入。"
+  },
+  "gui_unavailable": {
+    "title": "無法開啟 Claude Manager App",
+    "hint": "請自行開啟 App，再試一次。"
+  },
+  "backup_wrong_password": {
+    "title": "備份密碼不正確",
+    "hint": "請檢查密碼後再試一次。"
+  },
+  "backup_corrupt": {
+    "title": "備份檔已損毀",
+    "hint": "請選擇其他備份檔。"
+  },
+  "backup_unsupported_version": {
+    "title": "這份備份是由較新的版本建立的",
+    "hint": "請更新 Claude Manager，再重新還原備份。"
+  },
+  "backup_password_too_short": {
+    "title": "備份密碼太短",
+    "hint": "請至少使用 {min} 個字元。"
+  },
+  "backup_file_exists": {
+    "title": "「{path}」已經存在",
+    "hint": "請換一個檔名，或確認要取代這個檔案。"
+  },
+  "exit_ip_unavailable": {
+    "title": "代理伺服器「{proxy}」可以連線，但查不到它的出口 IP",
+    "hint": "查詢 IP 的服務沒有經由它回應。帳號仍然可以使用這個代理伺服器；請稍後再檢查一次。"
+  },
+  "folder_unresponsive": {
+    "title": "存放「{path}」的磁碟沒有回應",
+    "hint": "請確認磁碟或網路卷宗仍然連接著，再試一次。"
+  },
+  "guard_file_changed": {
+    "title": "「{path}」在 Claude Manager 撤銷變更之後又被修改了",
+    "hint": "為了保留較新的內容，這次沒有放回任何東西。保存的副本在「{saved}」，可以拿來比對。"
+  },
+  "guard_not_restorable": {
+    "title": "項目 {id} 無法放回",
+    "hint": "它已經放回過了，或保存的副本已被較新的項目取代而移除。"
+  },
+  "instructions_changed": {
+    "title": "CLAUDE.md 在你編輯時被改過了",
+    "hint": "沙箱裡有其他程式（例如 Claude Code 儲存記憶）寫入了較新的版本。可以重新載入查看，或保留你的版本並覆寫它。"
+  },
+  "instructions_unsupported": {
+    "title": "無法在這裡編輯「{path}」",
+    "hint": "它是符號連結、不是一般檔案、不是 UTF-8 文字，或所在資料夾屬於其他使用者。為了安全，Claude Manager 不會跟隨或取代它；請在沙箱的終端機裡修改。"
+  },
+  "instructions_too_large": {
+    "title": "「{path}」超過 {limit}",
+    "hint": "請控制在 {limit} 以內。每次對話都會載入這些指示，太長也會佔用 Claude Code 的上下文。"
+  },
+  "account_archive_conflict": {
+    "title": "這個帳號已經存在",
+    "hint": "請匯入其他安裝環境。既有帳號與裝置身分不會被覆寫。"
+  },
+  "account_archive_unsupported": {
+    "title": "無法在這裡搬移這個帳號",
+    "hint": "請使用支援的沙箱磁碟格式、相同的作業系統與 CPU 架構，且兩邊 App 版本相差不超過 10 版；匯出時需能建立不含對話歷史的環境副本。"
+  },
+  "account_archive_source_changed": {
+    "title": "帳號的檔案在複製期間有變動",
+    "hint": "請確認帳號已停止、瀏覽器已關閉，再匯出一次。"
+  },
+  "account_copy_restricted": {
+    "title": "這個帳號登入的是公司管理的 Claude 帳號",
+    "hint": "公司不允許匯出、匯入或在這裡使用這類帳號的副本。如有需要，請洽詢公司。"
+  },
+  "file_in_use": {
+    "title": "另一個程式正在使用 Claude Manager 需要的檔案",
+    "hint": "請稍等一下，並關閉可能正在使用它的程式（例如備份工具或防毒掃描），再試一次。"
+  },
+  "file_name_invalid": {
+    "title": "無法使用這個檔名或位置",
+    "hint": "檔名或資料夾路徑太長，或含有這個磁碟不接受的字元。請換一個較短的檔名或其他資料夾。"
+  },
+  "file_too_large": {
+    "title": "這個磁碟無法存放這麼大的檔案",
+    "hint": "這個磁碟的格式（例如 FAT32）單一檔案最大 4 GB。請存到其他磁碟，或把磁碟格式化成 exFAT。"
+  },
+  "browser_core_damaged": {
+    "title": "這個安裝的瀏覽器檔案不完整",
+    "hint": "請重新安裝 Claude Manager，再試一次。"
+  },
+  "auth_required": {
+    "title": "請先登入",
+    "hint": "登入或註冊後才能使用 Claude Manager。"
+  },
+  "server_unreachable": {
+    "title": "連不上 Claude Manager 伺服器",
+    "hint": "請檢查網路連線後再試一次。"
+  },
+  "email_taken": {
+    "title": "這個 email 已經註冊過",
+    "hint": "請改用登入。"
+  },
+  "email_not_registered": {
+    "title": "這個 email 還沒有註冊",
+    "hint": "請先註冊。"
+  },
+  "email_code_invalid": {
+    "title": "驗證碼不正確",
+    "hint": "請確認信中的 6 位數驗證碼。"
+  },
+  "email_code_expired": {
+    "title": "驗證碼已過期",
+    "hint": "請重新傳送驗證碼。"
+  },
+  "rate_limited": {
+    "title": "嘗試次數太多",
+    "hint": "請在 {retryAfter} 秒後再試。"
+  },
+  "turnstile_failed": {
+    "title": "人機驗證沒有通過",
+    "hint": "請重新完成驗證後再試一次。"
+  },
+  "user_banned": {
+    "title": "這個會員帳戶已停用",
+    "hint": "請聯絡客服。"
+  },
+  "avatar_invalid": {
+    "title": "無法使用這張圖片",
+    "hint": "請改用 5 MB 以內的 PNG、JPEG 或 WebP 圖片。"
+  },
+  "update_required": {
+    "title": "需要更新 Claude Manager 才能繼續使用",
+    "hint": "這個版本已不再支援，請安裝 {minimumVersion} 或更新的版本。"
+  },
+  "update_invalid": {
+    "title": "下載的更新未通過驗證",
+    "hint": "內容和簽章的版本不符，已經捨棄。請稍後再試。"
+  },
+  "update_failed": {
+    "title": "無法更新 Claude Manager",
+    "hint": "{detail}"
+  },
+  "update_location_read_only": {
+    "title": "Claude Manager 目前無法自動更新",
+    "hint": "它在唯讀的位置執行（例如直接從下載的檔案或磁碟映像開啟）。請把 Claude Manager 拖到「應用程式」資料夾，從那裡開啟後再更新。"
+  },
+  "app_move_failed": {
+    "title": "無法把 Claude Manager 移到「應用程式」資料夾",
+    "hint": "請在 Finder 中自行把 Claude Manager 拖到「應用程式」資料夾，再從那裡開啟。"
+  },
+  "ssh_access_disabled": {
+    "title": "這個帳號沒有開啟 SSH 連線",
+    "hint": "請在 Claude Manager 為這個帳號開啟 SSH 連線，再重新連線。"
+  },
+  "ssh_config_not_writable": {
+    "title": "無法更新 {file} 裡的 SSH 設定",
+    "hint": "這個檔案可能指向家目錄以外、屬於其他使用者、不是一般檔案、超過 1 MiB、有其他硬連結，或無法寫入。請修正這個檔案，再重新開啟 SSH 連線。"
+  },
+  "ssh_alias_conflict": {
+    "title": "你的 SSH 設定裡已經有名為 {alias} 的主機",
+    "hint": "Claude Manager 不會取代你自己設定的主機。請在 ~/.ssh/config 把「Host {alias}」改名或移除，再重新開啟 SSH 連線。"
+  },
+  "ssh_client_missing": {
+    "title": "這台 Mac 上找不到 ssh 程式",
+    "hint": "Claude Manager 使用 macOS 內建的 /usr/bin/ssh 連線。請確認它存在而且可以執行，再重新開啟 SSH 連線。"
+  },
+  "ssh_host_key_unknown": {
+    "title": "還沒確認這台伺服器的身分",
+    "hint": "它的主機金鑰是 {fingerprint}。請在 Claude Manager 測試連線、核對金鑰並選擇信任，之後才會登入。"
+  },
+  "ssh_host_key_changed": {
+    "title": "這台伺服器的主機金鑰變了",
+    "hint": "現在是 {fingerprint}，不是之前信任的 {expected}。可能有人攔截連線，或伺服器重新安裝過。這次沒有登入。確定原因後，請測試連線並信任新的金鑰。"
+  },
+  "ssh_auth_failed": {
+    "title": "伺服器不讓 {user} 登入",
+    "hint": "請確認使用者名稱，以及密碼或金鑰是否正確。使用金鑰時，公鑰必須在伺服器的 ~/.ssh/authorized_keys 裡。"
+  },
+  "ssh_connect_failed": {
+    "title": "無法連上 {host}",
+    "hint": "{detail}"
+  },
+  "ssh_key_invalid": {
+    "title": "無法使用這把私鑰",
+    "hint": "{detail}"
+  },
+  "ssh_key_passphrase_required": {
+    "title": "這把私鑰需要密語",
+    "hint": "請輸入保護這把金鑰的密語。Claude Manager 會把它和金鑰一起存在鑰匙圈。"
+  },
+  "ssh_key_install_failed": {
+    "title": "無法把金鑰加到伺服器上",
+    "hint": "{detail} 你也可以複製公鑰，自己加到伺服器的 ~/.ssh/authorized_keys。"
+  },
+  "ssh_server_in_use": {
+    "title": "「{name}」要經過這台伺服器連線",
+    "hint": "請先修改「{name}」的連線方式，再試一次。"
+  },
+  "ssh_server_name_invalid": {
+    "title": "「{name}」不能當作伺服器名稱",
+    "hint": "請使用 1 到 64 個英文字母、數字、點（.）、底線（_）或連字號（-）。Claude 會用這個名稱指定伺服器。"
+  },
+  "feedback_too_large": {
+    "title": "這份回報太大，無法送出",
+    "hint": "加上附件共 {size}，上限是 {limit}。請少附幾張截圖或較舊的記錄後再送出。"
+  },
+  "conversation_in_use": {
+    "title": "這段對話還開著",
+    "hint": "請先在開著它的地方關閉，再試一次。"
+  },
+  "conflict": {
+    "title": "內容在這期間已經變了",
+    "hint": "另一個視窗先存了較新的版本。請重新載入後再試一次。"
+  },
+  "phone_limit_reached": {
+    "title": "這台電腦的手機已達上限",
+    "hint": "每台電腦最多配對 {limit} 支手機。請先在「設定 › 手機」移除一支，再加入新的。"
+  },
+  "presence_cancelled": {
+    "title": "已取消驗證",
+    "hint": "沒有做任何更改。準備好後再按一次就好。"
+  },
+  "presence_failed": {
+    "title": "無法確認是你本人",
+    "hint": "沒有做任何更改。請用 Touch ID 或這台 Mac 的登入密碼再試一次。"
+  },
+  "presence_timed_out": {
+    "title": "驗證逾時",
+    "hint": "{seconds} 秒內沒有完成驗證，所以沒有做任何更改。要繼續，再按一次就好。"
+  },
+  "phone_remote_off": {
+    "title": "手機遙控暫停中",
+    "hint": "Claude Manager 伺服器目前暫停了所有人的手機遙控，暫時無法加入手機或連線。請稍後再試一次。"
+  },
+  "desktop_install_failed": {
+    "title": "無法在「{account}」的沙箱裡安裝 Claude Desktop",
+    "hint": "請確認帳號的代理伺服器可以連線，再試一次。如果一直失敗，請查看記錄檔。"
+  },
+  "desktop_unsupported": {
+    "title": "「{account}」的沙箱無法執行 Claude Desktop",
+    "hint": "Anthropic 的 Linux 版 Claude Desktop 只支援 64 位元的 Intel、AMD 與 Arm 處理器，這個沙箱是 {architecture}。"
+  },
+  "desktop_keyring_failed": {
+    "title": "無法讀取或儲存保護 Claude Desktop 登入資料的密碼",
+    "hint": "請確認登入鑰匙圈已解鎖，再試一次。"
+  }
+}

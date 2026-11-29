@@ -1,0 +1,78 @@
+#!/bin/sh
+# Claude Manager session launcher (installed by the host; changes are overwritten).
+# Usage: session [-t token] [-e NAME=VALUE]... -- <cwd> [command [argument]...]
+set -u
+
+# The SSH connection keeps the environment it got at login, so a locale changed
+# since (localectl) would not reach new sessions: start from the system's current
+# locale instead. `-e` below still overrides it.
+unset LANG LANGUAGE LC_ALL LC_ADDRESS LC_COLLATE LC_CTYPE LC_IDENTIFICATION LC_MEASUREMENT \
+    LC_MESSAGES LC_MONETARY LC_NAME LC_NUMERIC LC_PAPER LC_TELEPHONE LC_TIME
+if [ -r /etc/default/locale ]; then
+    set -a
+    . /etc/default/locale
+    set +a
+fi
+
+usage() {
+    echo "cm session: usage: session [-t token] [-e NAME=VALUE]... -- cwd [command...]" >&2
+    exit 125
+}
+
+token=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -t)
+            [ "$#" -ge 2 ] || usage
+            token=$2
+            shift 2
+            ;;
+        -e)
+            [ "$#" -ge 2 ] || usage
+            case "$2" in
+                [A-Za-z_]*=*) export "$2" ;;
+                *) usage ;;
+            esac
+            shift 2
+            ;;
+        --)
+            shift
+            break
+            ;;
+        *) usage ;;
+    esac
+done
+[ "$#" -ge 1 ] || usage
+cwd=$1
+shift
+
+unset SSH_CONNECTION SSH_CLIENT SSH_TTY
+export PATH="$HOME/.local/bin:${PATH:-/usr/local/bin:/usr/bin:/bin}"
+export BROWSER=/usr/local/libexec/cm/open-url
+# The account is held to one Claude Code release, so Claude Code must not update itself. Once it
+# no longer is, a value PAM read from /etc/environment while it still was (the SSH connection
+# outlives that) goes; one the environment file still names stays.
+if [ -f /etc/cm/claude-version ]; then
+    export DISABLE_AUTOUPDATER=1
+elif [ "${DISABLE_AUTOUPDATER:-}" = 1 ] && ! grep -qx 'DISABLE_AUTOUPDATER=1' /etc/environment 2>/dev/null; then
+    unset DISABLE_AUTOUPDATER
+fi
+if [ -n "$token" ]; then
+    export CM_OSC_TOKEN="$token"
+else
+    unset CM_OSC_TOKEN
+fi
+if [ -n "${TERM:-}" ] && ! infocmp "$TERM" >/dev/null 2>&1; then
+    export TERM=xterm-256color
+fi
+
+if ! cd -- "$cwd" 2>/dev/null; then
+    echo "cm: cannot open $cwd inside the sandbox. Make sure the folder is shared with this account." >&2
+    exit 126
+fi
+
+if [ "$#" -eq 0 ]; then
+    shell=$(getent passwd "$(id -un)" | cut -d: -f7)
+    exec "${shell:-/bin/bash}" -l
+fi
+exec "$@"

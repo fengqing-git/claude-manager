@@ -1,0 +1,337 @@
+{
+  "teamsDispatch": {
+    "listJoin": ", ",
+    "kind": {
+      "algorithm": "Algorithms",
+      "performance": "Performance",
+      "backend": "Backend",
+      "systems": "Systems",
+      "frontend": "Frontend",
+      "ui_design": "UI design",
+      "architecture": "Architecture",
+      "planning": "Planning",
+      "testing": "Testing",
+      "acceptance": "Acceptance",
+      "review": "Review",
+      "debugging": "Debugging",
+      "docs": "Docs",
+      "devops": "DevOps",
+      "research": "Research",
+      "data": "Data",
+      "chores": "Chores",
+      "bulk": "Bulk work",
+      "long_context": "Long reading"
+    },
+    "kindHint": {
+      "algorithm": "Data structures, algorithms, math",
+      "performance": "Finding what is slow and speeding it up",
+      "backend": "Services, databases, APIs",
+      "systems": "Native code, frameworks, codecs",
+      "frontend": "Screens of web pages and apps",
+      "ui_design": "Layout, interaction, visuals",
+      "architecture": "How modules split and data flows",
+      "planning": "Needs, scope, milestones",
+      "testing": "Writing and running tests",
+      "acceptance": "Checking the acceptance criteria are met",
+      "review": "Looking over changes for problems",
+      "debugging": "Reproducing a problem and finding its cause",
+      "docs": "Documentation and notes",
+      "devops": "Builds, packaging, signing, releases",
+      "research": "Looking things up, comparing options",
+      "data": "Cleaning, converting, analyzing data",
+      "chores": "Odd jobs and small fixes",
+      "bulk": "Lots of repetitive work",
+      "long_context": "Reading very long documents or code"
+    },
+    "engine": {
+      "claude": "Claude",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "other": "Other program"
+    },
+    "class": {
+      "claude_opus": "Claude Opus",
+      "claude_sonnet": "Claude Sonnet",
+      "claude_haiku": "Claude Haiku",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "general": "General program"
+    },
+    "cost": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "costLong": {
+      "low": "Low cost",
+      "medium": "Medium cost",
+      "high": "High cost"
+    },
+    "size": {
+      "small": "Small task",
+      "medium": "Medium task",
+      "large": "Large task"
+    },
+    "factor": {
+      "onlyChoice": "the only one who can",
+      "engine": "the task asked for {engine}",
+      "engineNamed": "the task asked for it",
+      "strength": "good at it",
+      "strengthOf": "good at {kind}",
+      "record": "{percent}% passed first time over {count, plural, one {# task} other {# tasks}}",
+      "continuity": "carries on from “{title}”",
+      "continuityAny": "carries on earlier work",
+      "headroom": "{percent}% usage left",
+      "headroomEstimate": "about {percent}% usage left",
+      "cost": {
+        "saving": "cheapest",
+        "balanced": "right cost",
+        "quality": "best quality"
+      },
+      "platform": "works on {platform}",
+      "ownerOrder": "first in your order",
+      "lightLoad": "free now"
+    },
+    "reason": {
+      "sentence": "{head} · {worker}: {reasons}",
+      "plain": "{head} · {worker}",
+      "waiting": "{head} · waiting for a member",
+      "needsOwner": "{head} · needs your call",
+      "join": ", ",
+      "someWork": "This work"
+    },
+    "badge": {
+      "related": "Related role",
+      "borrowed": "Borrowed from {role}",
+      "lead": "Lead does it",
+      "needsOwner": "Needs your call",
+      "owner": "Placed by you",
+      "pinned": "Only {name}"
+    },
+    "step": {
+      "named": "The role the lead named",
+      "role": "The role that covers this kind",
+      "related_role": "A role covering related work",
+      "borrowed": "Borrowed from {role}",
+      "lead": "The lead does it",
+      "needs_owner": "Waiting for you to fill the gap",
+      "owner": "Placed by you"
+    },
+    "wait": {
+      "roleEmpty": "No one in its role can take it; moves at {time}",
+      "roleEmptySoon": "No one in its role can take it; moves soon",
+      "needsOwner": "Waiting for your suggestion card",
+      "teamFull": "Team at its limit of running tasks",
+      "setAside": "You set the suggestion aside; the task keeps waiting",
+      "busy": "Waiting for {name} to have room",
+      "busyUntil": "Waiting for {name} to have room; a free member takes it by {time} at the latest",
+      "areaLocked": "Waiting for “{title}” to merge: it changes the same folders",
+      "areaLockedMany": "{count, plural, offset:1 other {Waiting for “{title}” and # more to merge: it changes the same folders}}",
+      "areaLockedAny": "Waiting for another task to merge: it changes the same folders",
+      "areaLockedTasks": "{count, plural, one {Waiting for # task to merge: it changes the same folders} other {Waiting for # tasks to merge: it changes the same folders}}",
+      "openHolder": "Open the task “{title}”",
+      "budgetReached": "Today’s run hours are used up; starts again at {time}",
+      "budgetReachedSoon": "Today’s run hours are used up; starts again after midnight",
+      "raiseBudget": "Change the limit"
+    },
+    "quota": {
+      "recent": "Hit a limit {count, plural, one {once} other {# times}} in the last 7 days; about {percent}% left",
+      "noLimits": "No limits in the last 7 days; about {percent}% left",
+      "unread": "No usage reading yet; about {percent}% left"
+    },
+    "seat": {
+      "tag": "{engine}, good at {kinds}, {cost}",
+      "tagNone": "{engine}, no particular strengths, {cost}",
+      "custom": "changed by you",
+      "more": "+{count}"
+    },
+    "profile": {
+      "strengths": "Good at",
+      "strengthsOf": "What {name} is good at",
+      "cost": "Cost",
+      "costOf": "{name}’s cost",
+      "reset": "Back to default",
+      "defaultFrom": "Default for {class}",
+      "shared": "Strengths and cost are the same in every team and guide who gets which task.",
+      "costHint": "Low takes small jobs first; high is kept for hard ones."
+    },
+    "picker": {
+      "add": "Add",
+      "addLabel": "{what}: add",
+      "empty": "None yet",
+      "main": "Main",
+      "makeMain": "Make main",
+      "makeFirst": "Move to front",
+      "earlier": "Move earlier",
+      "later": "Move later",
+      "remove": "Remove",
+      "chip": "{kind}, {position} of {total}",
+      "chipMain": "{kind}, main",
+      "moved": "{kind} moved to place {position}",
+      "removed": "Removed {kind}",
+      "added": "Added {kind}",
+      "keys": "Option or Alt with the left and right arrows changes the order; Delete removes."
+    },
+    "lane": {
+      "kindsLabel": "Covers: {kinds}",
+      "noKinds": "Covers no kind of work",
+      "custom": "you changed what it covers"
+    },
+    "editor": {
+      "kinds": "Work it covers",
+      "kindsHint": "The first is its main kind. Tasks the lead hands out go first to the role that covers their kind.",
+      "kindsNone": "Covering nothing, it only gets tasks that name it.",
+      "kindsLabel": "Work this role covers",
+      "reset": "Back to default",
+      "lead": "The lead covers no kind of work: it runs the conversation, splits the goal and hands tasks out."
+    },
+    "plan": {
+      "doItYourself": "Lead does it",
+      "doItYourselfSub": "Small and low-risk: the lead handles it",
+      "refused": "Not handed out",
+      "refusedChip": "Not handed out",
+      "selfAfter": "The lead does it once {roles} finish",
+      "selfAfterTasks": "{count, plural, one {The lead does it once # task finishes} other {The lead does it once # tasks finish}}",
+      "refusedSelfFirst": "One task is for the lead to do first, and the others wait on it; the lead will adjust and hand them out again.",
+      "refusedNoKind": "A task named neither a kind of work nor a role; the lead will add one and hand it out again.",
+      "refusedGeneric": "These tasks were not accepted; the lead will adjust them and hand them out again.",
+      "milestoneOther": "Other",
+      "milestoneDone": "{done} of {total} done"
+    },
+    "place": {
+      "button": "Place",
+      "label": "Place “{title}”",
+      "give": "Give to",
+      "move": "Move to",
+      "pinTitle": "Pin",
+      "pin": "Only {name} does it",
+      "unpin": "Unpin",
+      "auto": "Back to automatic",
+      "noMembers": "No members",
+      "current": "Has it now",
+      "given": "Given to {name}",
+      "moved": "Moved to {role}",
+      "pinned": "Pinned to {name}",
+      "released": "Back to automatic placing"
+    },
+    "card": {
+      "title": "Nobody can take the {kind} work",
+      "titleRole": "Nobody in {role} can take these tasks",
+      "titleAny": "Nobody can take these tasks",
+      "addMember": "Add {worker} to {role} and these tasks can start.",
+      "addRole": "The team has no {role} role. Add it back to take these tasks.",
+      "addRoleWith": "The team has no {role} role. Add it back with {worker} in it and these tasks can start.",
+      "addKind": "Let {role} cover {kind} too, so its members take it.",
+      "allowBorrowing": "The team does not borrow members now. Allow it, and a free member of another role who is good at this can take it.",
+      "openLineup": "No account or agent on this computer is good at {kind}. Find someone in the lineup.",
+      "openLineupRole": "Find someone for {role} in the lineup.",
+      "openLineupAny": "Find someone in the lineup.",
+      "button": {
+        "addMember": "Add",
+        "addRole": "Add role back",
+        "addKind": "Cover it too",
+        "allowBorrowing": "Allow borrowing",
+        "openLineup": "Open lineup"
+      },
+      "later": "Not now",
+      "waiting": "{count, plural, one {# task waiting} other {# tasks waiting}}",
+      "more": "{count} more",
+      "applied": "Done: {what}",
+      "appliedLineup": "Handled in the lineup",
+      "dismissed": "Not now: {what}; the tasks keep waiting",
+      "obsolete": "This suggestion is no longer needed",
+      "at": "{line} · {time}",
+      "seeInChat": "See in conversation",
+      "done": "Suggestion applied",
+      "kept": "Not now; the tasks keep waiting",
+      "what": {
+        "addMember": "add {worker} to {role}",
+        "addRole": "add {role} back",
+        "addRoleWith": "add {role} back with {worker}",
+        "addKind": "let {role} cover {kind}",
+        "allowBorrowing": "allow borrowing",
+        "openLineup": "find someone in the lineup"
+      }
+    },
+    "activity": {
+      "suggested": "Asked you to {what}",
+      "reroutedFrom": "Moved from {from} to {role}",
+      "unpinned": "{name} left the role, so the task is no longer pinned",
+      "line": "{text} · {time}",
+      "placed": "Placed in {role}"
+    },
+    "detail": {
+      "title": "Placement",
+      "fromRole": "It named {role}, which has nobody who can take it",
+      "pinned": "Pinned: only {name} does it",
+      "unpinned": "Not pinned: hands over by order and usage",
+      "legacy": "Handed out before automatic dispatch: the role’s order picks who does it.",
+      "estimate": "{count, plural, one {about # minute} other {about # minutes}}",
+      "engine": "{engine} only",
+      "wasIn": "It was in {role}, which had nobody who could take it"
+    },
+    "board": {
+      "parked": "To place",
+      "parkedHint": "The roles these tasks wait for are not in the team yet",
+      "parkedLabel": "Tasks to place"
+    },
+    "policy": {
+      "title": "Dispatch",
+      "costLabel": "When picking members",
+      "cost": {
+        "saving": "save money first",
+        "balanced": "balance cost and quality",
+        "quality": "put quality first"
+      },
+      "costSaving": "When picking members, <pick></pick>: use a cheaper AI whenever it will do.",
+      "costBalanced": "When picking members, <pick></pick>: small jobs go to cheaper AI, big ones to the strongest.",
+      "costQuality": "When picking members, <pick></pick>: every job goes to the strongest AI it can.",
+      "borrowLabel": "When no role fits",
+      "borrowOn": "borrow",
+      "borrowOff": "don’t borrow",
+      "borrowAllowed": "When no role fits, <pick></pick> a free member of another role who is good at the work.",
+      "borrowRefused": "When no role fits, <pick></pick> from other roles; ask me how to fill the gap.",
+      "reviewLabel": "Cross review",
+      "review": {
+        "risky_or_large": "Medium-, high-risk and large",
+        "all": "All",
+        "off": "off"
+      },
+      "reviewOn": "<pick></pick> tasks get a second AI’s review before the lead sees them.",
+      "reviewOff": "Cross review is <pick></pick>; tasks go straight to the lead.",
+      "later": "Coming in a later update",
+      "leadLabel": "The lead doing small work",
+      "leadOn": "may",
+      "leadOff": "does not",
+      "leadMinutesLabel": "Longest work the lead does itself",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "leadAllowed": "The lead <pick></pick> do small, low-risk work of up to <minutes></minutes> itself instead of handing it out.",
+      "leadRefused": "The lead <pick></pick> do work itself; every job goes to a member.",
+      "runningLabel": "Team tasks running at once",
+      "unlimited": "no limit",
+      "count": "{count, plural, one {# task} other {# tasks}}",
+      "runningFree": "Tasks the team runs at once: <pick></pick>; only each member’s own limit counts.",
+      "runningCapped": "The team runs at most <pick></pick> at once; the rest wait their turn.",
+      "nobody": "Never handed to a role without members; when a role empties, its waiting tasks move after 10 minutes.",
+      "older": "The background service has not been updated: these are the defaults, and changes can be kept once it is."
+    },
+    "deletedRole": "Deleted role",
+    "refused": {
+      "engineMismatch": {
+        "title": "This member uses a different AI than the task asks for",
+        "hint": "The task names another AI; give it to a member that uses that one."
+      },
+      "decided": {
+        "title": "This suggestion was already handled",
+        "hint": "The page updates to how things stand now; there is nothing more to do."
+      },
+      "memberGone": {
+        "title": "That member is no longer on this computer",
+        "hint": "The account or agent was removed. Find someone else in the lineup."
+      },
+      "memberGoneNamed": "{name} is no longer on this computer"
+    }
+  }
+}

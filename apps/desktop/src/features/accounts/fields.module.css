@@ -1,0 +1,23 @@
+/* Controls at the trailing end of settings rows share one width, so their edges line up. */
+
+.control {
+  width: 260px;
+  max-width: 100%;
+}
+
+.narrowControl {
+  width: 168px;
+  max-width: 100%;
+}
+
+/*
+ * Rows whose field can grow an error line keep the label level with the field, not
+ * centered on field and error together.
+ */
+.fieldRow[data-layout] {
+  align-items: flex-start;
+}
+
+.fieldRow[data-layout] > :first-child {
+  padding-top: calc((var(--control) - var(--leading-body)) / 2);
+}

@@ -1,0 +1,580 @@
+use std::io;
+use std::path::{Path, PathBuf};
+
+use cm_model::{
+    Environment, HardwareArch, Instance, InstanceId, InstanceName, Locale, ProxyId, Timezone,
+};
+use cm_platform::create_private_dir;
+use cm_proto::{
+    ApiError, ClaudeVersionChange, DeleteInstance, ErrorCode, Event, InstancePatch, InstanceStatus,
+    InstanceTarget, InstanceView, NewInstance, ProxyLocationChange, Removed, SessionInfo,
+    StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance,
+};
+use cm_store::NewInstanceRecord;
+use jiff::Timestamp;
+
+use super::preferences::apply_resources;
+use crate::daemon::Daemon;
+use crate::errors::{Chain, api, claude_version, claude_version_choice, internal, proxy_managed};
+use crate::views::{self, instance_view};
+use crate::{resolve, sharing, shortcuts, ssh_access};
+
+pub(crate) async fn list(daemon: &Daemon) -> Result<Vec<InstanceView>, ApiError> {
+    views::instance_views(daemon).await
+}
+
+pub(crate) async fn get(daemon: &Daemon, params: InstanceTarget) -> Result<InstanceView, ApiError> {
+    let instance = resolve::instance(daemon, &params.instance).await?;
+    Ok(instance_view(daemon, instance).await)
+}
+
+pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<InstanceView, ApiError> {
+    let name = InstanceName::parse(&params.name).map_err(api)?;
+    let timezone = match &params.timezone {
+        Some(timezone) => Timezone::parse(timezone).map_err(api)?,
+        None => mac_timezone(),
+    };
+    let locale = Locale::parse(params.locale.as_deref().unwrap_or(Locale::DEFAULT)).map_err(api)?;
+    let mut resources = daemon.preferences.borrow().default_resources;
+    apply_resources(&mut resources, params.resources);
+    resources.validate().map_err(api)?;
+    let claude_version = claude_version_choice(params.claude_version.as_deref().unwrap_or(""))?;
+    if let Some(proxy_id) = params.proxy_id {
+        ensure_proxy_exists(daemon, proxy_id).await?;
+    }
+    // Created here first, even offline; the next sync registers it with the server.
+    daemon.auth.require_signed_in()?;
+    let id = InstanceId::generate();
+    let created = daemon
+        .store
+        .call(move |store| {
+            let profiles: Vec<_> = store
+                .list_instances()?
+                .into_iter()
+                .map(|instance| instance.hardware)
+                .collect();
+            let hardware = match super::hardware::generate_new(&profiles, resources.memory_mib) {
+                Ok(hardware) => hardware,
+                Err(error) => return Ok(Err(error)),
+            };
+            let record = NewInstanceRecord {
+                id,
+                name,
+                color: params.color,
+                proxy_id: params.proxy_id,
+                environment: Environment { timezone, locale },
+                resources,
+                hardware,
+                share_sessions: params.share_sessions,
+                sync_host_sessions: params.sync_host_sessions,
+                claude_version,
+                created_at: Timestamp::now(),
+            };
+            Ok(store.create_instance(record).map_err(api))
+        })
+        .await
+        .and_then(|created| created);
+    let instance = created?;
+    let folder = daemon.paths.instance_dir(instance.id);
+    if let Err(error) = tokio::task::spawn_blocking(move || create_private_dir(&folder))
+        .await
+        .map_err(api)?
+    {
+        tracing::warn!(error = %Chain(&error), "could not create an account folder");
+    }
+    tracing::info!(instance = %instance.id, slot = instance.slot.get(), "created an account");
+    daemon.auth.accounts_changed();
+    daemon.instances.spawn(instance.clone());
+    shortcuts::account_added(daemon, instance.slot).await;
+    sharing::sync(daemon).await;
+    let view = instance_view(daemon, instance).await;
+    daemon
+        .events
+        .publish(Event::InstanceChanged(Box::new(view.clone())));
+    Ok(view)
+}
+
+pub(crate) async fn update(
+    daemon: &Daemon,
+    params: UpdateInstance,
+) -> Result<InstanceView, ApiError> {
+    let id = params.id;
+    let update_lock = daemon.instance_update_lock(id);
+    let _updating = update_lock.lock().await;
+    let current = daemon
+        .store
+        .call(move |store| store.instance(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("account", id))?;
+    let updated = patched(daemon, &current, params.patch).await?;
+    if updated.environment != current.environment
+        && daemon.instances.get(id).is_some_and(|handle| {
+            let status = handle.status();
+            status.state.is_active() && status.state != cm_proto::InstanceState::Running
+        })
+    {
+        return Err(ApiError::new(
+            ErrorCode::Busy,
+            "wait until the account finishes starting or stopping before changing its environment",
+        ));
+    }
+    if updated.proxy_id != current.proxy_id || updated.environment != current.environment {
+        daemon
+            .browsers
+            .close(id, crate::browser::CloseCause::SettingsChanged)
+            .await?;
+    }
+    apply_environment(daemon, &current, &updated).await?;
+    let stored = save_update(&daemon.store, updated.clone()).await;
+    let updated = match stored {
+        Ok(updated) => updated,
+        Err(error) => {
+            if updated.environment != current.environment {
+                undo_environment(daemon, &current).await;
+            }
+            return Err(error);
+        }
+    };
+    // A new proxy, time zone, locale, or LAN access applies at once; resources and the machine
+    // profile only at the next start, and so does the Claude Code release once a boot took one
+    // (the account's actor asks its runtime).
+    let needs_restart =
+        updated.resources != current.resources || updated.hardware != current.hardware;
+    if let Some(handle) = daemon.instances.get(id) {
+        handle.config_changed(updated.clone(), needs_restart);
+        if updated.proxy_id != current.proxy_id
+            && let Some(account) = handle.account()
+        {
+            account.proxy_changed(&updated).await;
+        }
+        if updated.lan_access != current.lan_access
+            && let Some(account) = handle.account()
+        {
+            account.set_lan_access(updated.lan_access);
+        }
+        if updated.build_place != current.build_place
+            && let Some(account) = handle.account()
+        {
+            account.set_build_place(updated.build_place);
+        }
+    }
+    if updated.share_sessions != current.share_sessions
+        || updated.sync_host_sessions != current.sync_host_sessions
+    {
+        sharing::sync(daemon).await;
+    }
+    if updated.name != current.name {
+        daemon.auth.rename_account(id, updated.name.as_str()).await;
+    }
+    let view = instance_view(daemon, updated).await;
+    daemon
+        .events
+        .publish(Event::InstanceChanged(Box::new(view.clone())));
+    Ok(view)
+}
+
+async fn save_update(
+    store: &crate::store_handle::StoreHandle,
+    saved: Instance,
+) -> Result<Instance, ApiError> {
+    store
+        .call(move |store| {
+            store.update_instance(&saved)?;
+            Ok(saved)
+        })
+        .await
+}
+
+/// Applies settings before saving; a failure restores Linux's previous environment.
+async fn apply_environment(
+    daemon: &Daemon,
+    current: &Instance,
+    updated: &Instance,
+) -> Result<(), ApiError> {
+    if updated.environment == current.environment {
+        return Ok(());
+    }
+    let Some(handle) = daemon.instances.get(updated.id) else {
+        return Ok(());
+    };
+    let Some(account) = handle.account() else {
+        return Ok(());
+    };
+    match account.set_environment(updated).await {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            undo_environment(daemon, current).await;
+            Err(error)
+        }
+    }
+}
+
+/// Puts the account's previous time zone and locale back into its runtime.
+async fn undo_environment(daemon: &Daemon, previous: &Instance) {
+    let account = daemon
+        .instances
+        .get(previous.id)
+        .and_then(|handle| handle.account().cloned());
+    if let Some(account) = account
+        && let Err(error) = account.set_environment(previous).await
+    {
+        tracing::warn!(instance = %previous.id, code = %error.code, "could not restore the previous time zone and locale");
+    }
+}
+
+async fn patched(
+    daemon: &Daemon,
+    current: &Instance,
+    patch: InstancePatch,
+) -> Result<Instance, ApiError> {
+    let mut updated = current.clone();
+    if let Some(name) = &patch.name {
+        updated.name = InstanceName::parse(name).map_err(api)?;
+    }
+    if let Some(color) = patch.color {
+        updated.color = color;
+    }
+    if let Some(proxy_id) = patch.proxy_id
+        && current.proxy_id != Some(proxy_id)
+    {
+        if is_proxy_managed(daemon, current).await? {
+            return Err(proxy_managed());
+        }
+        ensure_proxy_exists(daemon, proxy_id).await?;
+        updated.proxy_id = Some(proxy_id);
+    }
+    if let Some(timezone) = &patch.timezone {
+        updated.environment.timezone = Timezone::parse(timezone).map_err(api)?;
+    }
+    if let Some(locale) = &patch.locale {
+        updated.environment.locale = Locale::parse(locale).map_err(api)?;
+    }
+    apply_resources(&mut updated.resources, patch.resources);
+    updated
+        .resources
+        .validate_change(&current.resources)
+        .map_err(api)?;
+    if let Some(change) = patch.proxy_location_override {
+        updated.proxy_location_override = match change {
+            ProxyLocationChange::Auto => None,
+            ProxyLocationChange::Set(value) => {
+                // Its exit address is never shown, so it cannot be corrected by hand either.
+                if is_proxy_managed(daemon, current).await? {
+                    return Err(proxy_managed());
+                }
+                value.validate().map_err(api)?;
+                Some(*value)
+            }
+        };
+    }
+    if let Some(sync) = patch.sync_host_sessions {
+        updated.sync_host_sessions = sync;
+    }
+    if let Some(lan_access) = patch.lan_access {
+        updated.lan_access = lan_access;
+    }
+    if let Some(place) = patch.build_place {
+        updated.build_place = place;
+    }
+    if let Some(change) = patch.claude_version {
+        updated.claude_version = match change {
+            ClaudeVersionChange::Latest => None,
+            ClaudeVersionChange::Pin(text) => Some(claude_version(&text)?),
+        };
+    }
+    if let Some(options) = patch.claude_options {
+        // Sessions already running keep the flags they started with.
+        updated.claude_options = crate::claude_launch::chosen(options, &current.claude_options)?;
+    }
+    if let Some(change) = patch.task_limit {
+        // Work already running goes on; new work waits until there is room.
+        updated.task_limit = match change {
+            TaskLimitChange::Auto => None,
+            TaskLimitChange::Set(limit) if cm_model::is_task_limit(limit) => Some(limit),
+            TaskLimitChange::Set(_) => {
+                return Err(ApiError::invalid_request(format!(
+                    "taskLimit must be 1 to {}",
+                    cm_model::MAX_TASK_LIMIT
+                )));
+            }
+        };
+    }
+    if let Some(share) = patch.share_sessions {
+        updated.share_sessions = share;
+    }
+    if let Some(order) = patch.sort_order {
+        updated.sort_order = order;
+    }
+    let memory_changed = updated.resources.memory_mib != current.resources.memory_mib;
+    let preset_or_identity_changed = patch.hardware.as_ref().is_some_and(|edit| {
+        edit.reseed.unwrap_or(false)
+            || edit
+                .preset
+                .as_ref()
+                .is_some_and(|preset| preset != &updated.hardware.preset)
+    });
+    if let Some(edit) = &patch.hardware {
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed)
+            .map_err(|error| internal("no randomness for a hardware profile", &error))?;
+        updated.hardware = updated.hardware.edited(edit, seed).map_err(api)?;
+        if updated.hardware.arch != HardwareArch::host() {
+            return Err(ApiError::invalid_request(
+                "the machine profile does not match this host's architecture",
+            ));
+        }
+    }
+    if memory_changed || preset_or_identity_changed {
+        super::hardware::fit_memory(&mut updated.hardware, updated.resources.memory_mib)?;
+    }
+    updated.updated_at = Timestamp::now();
+    Ok(updated)
+}
+
+/// Deletes an account after the user typed its command (such as `claude2`) to confirm.
+pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<(), ApiError> {
+    let id = params.id;
+    let lock = daemon.instance_update_lock(id);
+    let _guard = lock.lock().await;
+    let instance = daemon
+        .store
+        .call(move |store| store.instance(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("account", id))?;
+    let expected = instance.slot.command();
+    if params.confirm.trim() != expected {
+        return Err(ApiError::new(
+            ErrorCode::ConfirmationMismatch,
+            "the confirmation does not match the account's command",
+        )
+        .with_param("expected", expected));
+    }
+    daemon
+        .browsers
+        .close(id, crate::browser::CloseCause::AccountDeleted)
+        .await?;
+    let handle = daemon
+        .instances
+        .get(id)
+        .ok_or_else(|| ApiError::not_found("account", id))?;
+    handle.begin_delete().await?;
+    crate::teams::account::before_delete(daemon, instance.id, instance.name.as_str()).await;
+    match remove_account(daemon, &instance, params.delete_proxy).await {
+        Ok(()) => {
+            daemon.local_services.forget(id).await?;
+            daemon.team.forget_account(id).await;
+            daemon.chat_hosts.forget_account(id).await;
+            daemon.ssh_servers.account_removed(id).await;
+            crate::streams::desktop::forget_keyring(&daemon.secrets, id).await;
+            handle.finish_delete(true);
+            daemon.instances.remove(id);
+            daemon.browsers.remove(id).await?;
+            daemon.auth.remove_account(id).await;
+            tracing::info!(instance = %id, "deleted an account");
+            Ok(())
+        }
+        Err(error) => {
+            handle.finish_delete(false);
+            Err(error)
+        }
+    }
+}
+
+/// Moves the account's files to the trash, deletes its rows (folder access goes with them),
+/// optionally deletes its now unused proxy, and tells everyone. The files are only erased
+/// once the rows are gone, so a failure leaves the account intact.
+async fn remove_account(
+    daemon: &Daemon,
+    instance: &Instance,
+    delete_proxy: bool,
+) -> Result<(), ApiError> {
+    let id = instance.id;
+    let folder = daemon.paths.instance_dir(id);
+    let trashed = daemon
+        .paths
+        .trash_dir()
+        .join(format!("{id}-{}", Timestamp::now().as_millisecond()));
+    let moved = move_aside(folder.clone(), trashed.clone()).await?;
+
+    let (records, workspace) = daemon
+        .store
+        .call(move |store| Ok((store.list_folders()?, store.workspace(id)?)))
+        .await?;
+    // Its own folder stops being anyone's, even when it no longer sees it.
+    let is_own = |path: &str| workspace.as_ref().is_some_and(|own| own.path == path);
+    let affected_folders: Vec<_> = records
+        .into_iter()
+        .filter(|record| record.instances.contains(&id) || is_own(&record.folder.path))
+        .map(|record| record.folder.id)
+        .collect();
+    let hidden_proxy = match instance.proxy_id {
+        Some(proxy) => daemon
+            .store
+            .call(move |store| store.is_proxy_hidden(proxy))
+            .await?
+            .then_some(proxy),
+        None => None,
+    };
+    // A hidden proxy always goes with its account.
+    let deleted = daemon
+        .store
+        .call(move |store| store.delete_instance(id, delete_proxy || hidden_proxy.is_some()))
+        .await;
+    let deleted_proxy = match deleted {
+        Ok(deleted_proxy) => deleted_proxy,
+        Err(error) => {
+            if moved {
+                let _ = move_aside(trashed, folder).await;
+            }
+            return Err(error);
+        }
+    };
+    #[cfg(any(target_os = "macos", windows))]
+    daemon.browsers.retry_encryption_cleanup();
+    if moved {
+        tokio::task::spawn_blocking(move || erase(&trashed));
+    }
+    shortcuts::account_removed(daemon, instance.slot).await;
+    ssh_access::accounts_changed(daemon).await;
+
+    daemon
+        .events
+        .publish(Event::InstanceRemoved(Removed { id }));
+    if let Some(proxy_id) = deleted_proxy {
+        super::proxies::forget_credentials(daemon, proxy_id).await;
+        if hidden_proxy == Some(proxy_id) {
+            crate::hidden_proxy::forget(&daemon.secrets, proxy_id).await;
+        } else {
+            daemon
+                .events
+                .publish(Event::ProxyRemoved(Removed { id: proxy_id }));
+        }
+    }
+    for folder_id in affected_folders {
+        if let Some(record) = daemon
+            .store
+            .call(move |store| store.folder(folder_id))
+            .await?
+        {
+            let view = views::folder_view_of(daemon, record).await?;
+            daemon.events.publish(Event::FolderChanged(view));
+        }
+    }
+    Ok(())
+}
+
+/// Renames `from` to `to`; reports whether there was anything to move.
+pub(crate) async fn move_aside(from: PathBuf, to: PathBuf) -> Result<bool, ApiError> {
+    let outcome = tokio::task::spawn_blocking(move || match std::fs::rename(&from, &to) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    })
+    .await
+    .map_err(api)?;
+    outcome.map_err(|error| internal("could not move an account's files", &error))
+}
+
+/// Erases a trashed folder. Blocking.
+pub(crate) fn erase(path: &Path) {
+    if let Err(error) = std::fs::remove_dir_all(path) {
+        tracing::warn!(path = %path.display(), error = %Chain(&error), "could not erase trashed files");
+    }
+}
+
+pub(crate) async fn start(
+    daemon: &Daemon,
+    params: StartInstance,
+) -> Result<InstanceStatus, ApiError> {
+    let (_, handle) = resolve::handle(daemon, &params.instance).await?;
+    handle.start(params.wait).await
+}
+
+pub(crate) async fn stop(
+    daemon: &Daemon,
+    params: StopInstance,
+) -> Result<InstanceStatus, ApiError> {
+    let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
+    if params.force {
+        // Before the lock: a graceful stop holds it until it is done.
+        handle.force_running_stop();
+    }
+    let lock = daemon.instance_update_lock(instance.id);
+    let _guard = lock.lock().await;
+    daemon
+        .browsers
+        .close(instance.id, crate::browser::CloseCause::AccountStopped)
+        .await?;
+    handle.stop(params.force).await
+}
+
+pub(crate) async fn restart(
+    daemon: &Daemon,
+    params: StartInstance,
+) -> Result<InstanceStatus, ApiError> {
+    let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
+    let lock = daemon.instance_update_lock(instance.id);
+    let _guard = lock.lock().await;
+    daemon
+        .browsers
+        .close(instance.id, crate::browser::CloseCause::AccountStopped)
+        .await?;
+    handle.stop(false).await?;
+    handle.start(params.wait).await
+}
+
+pub(crate) async fn stop_all(daemon: &Daemon, params: StopAll) -> Result<(), ApiError> {
+    let _paused = daemon.browsers.pause().await;
+    daemon.browsers.close_all().await?;
+    let handles = daemon.instances.all();
+    let stops = handles.iter().map(|handle| handle.stop(params.force));
+    for result in futures::future::join_all(stops).await {
+        result?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn sessions(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<Vec<SessionInfo>, ApiError> {
+    let (_, handle) = resolve::handle(daemon, &params.instance).await?;
+    handle.sessions().await
+}
+
+/// Whether the company manages the account's proxy: it is hidden, or the account is
+/// company-managed (with or without a proxy).
+async fn is_proxy_managed(daemon: &Daemon, account: &Instance) -> Result<bool, ApiError> {
+    let (id, proxy) = (account.id, account.proxy_id);
+    daemon
+        .store
+        .call(move |store| {
+            let is_hidden = match proxy {
+                Some(proxy) => store.is_proxy_hidden(proxy)?,
+                None => false,
+            };
+            Ok(is_hidden || store.is_company_managed(id)?)
+        })
+        .await
+}
+
+/// A proxy the user may pick: one that exists and is not hidden.
+async fn ensure_proxy_exists(daemon: &Daemon, id: ProxyId) -> Result<(), ApiError> {
+    match daemon
+        .store
+        .call(move |store| Ok((store.proxy(id)?, store.is_proxy_hidden(id)?)))
+        .await?
+    {
+        (Some(_), _) => Ok(()),
+        (None, true) => Err(proxy_managed()),
+        (None, false) => Err(ApiError::not_found("proxy", id)),
+    }
+}
+
+/// The Mac's time zone, which new accounts use unless told otherwise.
+fn mac_timezone() -> Timezone {
+    jiff::tz::TimeZone::system()
+        .iana_name()
+        .and_then(|name| Timezone::parse(name).ok())
+        .unwrap_or_else(Timezone::utc)
+}

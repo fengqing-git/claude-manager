@@ -1,0 +1,454 @@
+//! The native window of each Linux toplevel, made to look like the Claude app on this system.
+//! macOS: a hidden title bar whose traffic lights sit in a strip of [`TOP_INSET`] above Linux's
+//! window, which the page draws as a drag region (Linux hides its own window buttons).
+//! Windows: no frame, a shadow and resizable edges, Linux's own buttons.
+//!
+//! Sizes here are Linux's, in logical pixels; only this module adds or takes off the strip.
+
+mod appearance;
+mod geometry;
+#[cfg(windows)]
+mod show;
+pub(super) mod taskbar;
+
+use std::path::PathBuf;
+
+use cm_desktop_wire::{
+    Edge, MAX_BUFFER_SIDE, MAX_SCALE, MAX_TRANSFER_FILES, WindowAction, WindowId,
+};
+#[cfg(target_os = "macos")]
+use tauri::TitleBarStyle;
+use tauri::window::Color;
+use tauri::{
+    DragDropEvent, LogicalSize, Monitor, Theme, UserAttentionType, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
+};
+use tauri_runtime::ResizeDirection;
+use tokio::sync::mpsc;
+
+pub(super) use self::appearance::system_theme;
+use self::geometry::{area_of, centered, fit, window_limits};
+use super::engine::{NativeState, Size};
+
+/// The strip above Linux's window that holds the traffic lights, in logical pixels: the height
+/// of a standard title bar, where macOS centres them on its own.
+#[cfg(target_os = "macos")]
+pub(super) const TOP_INSET: u32 = 28;
+#[cfg(not(target_os = "macos"))]
+pub(super) const TOP_INSET: u32 = 0;
+/// What shows before the page draws, as Claude's own background in each appearance.
+const LIGHT_BACKGROUND: Color = Color(0xfa, 0xf9, 0xf5, 0xff);
+const DARK_BACKGROUND: Color = Color(0x26, 0x26, 0x24, 0xff);
+const PAGE: &str = "desktop.html";
+/// Labels are this and a number; the capability `desktop` grants windows named so.
+pub(super) const LABEL_PREFIX: &str = "desktop-";
+/// The title until Linux names the window.
+const FIRST_TITLE: &str = "Claude";
+/// The smallest side a window opens with, in logical pixels.
+const MIN_SIDE: f64 = 200.0;
+/// The screen assumed when none can be found.
+const FALLBACK_OUTPUT: (u32, u32, u32) = (1, 1280, 800);
+
+pub(super) struct NativeEvent {
+    pub(super) toplevel: WindowId,
+    /// Which native window of the toplevel: one the session no longer keeps says nothing.
+    pub(super) generation: u64,
+    pub(super) kind: NativeEventKind,
+}
+
+#[derive(Debug)]
+pub(super) enum NativeEventKind {
+    /// Files dragged over the window, with their position in physical pixels of its content.
+    Drag(Drag),
+    Resized,
+    /// The scale changed, perhaps on another screen.
+    Rescaled,
+    Moved,
+    Focused(bool),
+    CloseRequested,
+    Theme(Theme),
+    Destroyed,
+}
+
+#[derive(Debug)]
+pub(super) enum Drag {
+    Enter { has_files: bool, at: (f64, f64) },
+    Over { at: (f64, f64) },
+    Drop { paths: Vec<PathBuf>, at: (f64, f64) },
+    Leave,
+}
+
+/// What a new window needs before it shows (Windows: its taskbar group and icon). Runs on the
+/// main thread.
+pub(super) type BeforeShowing = Box<dyn FnOnce(&WebviewWindow) + Send>;
+
+/// Opens the window of `toplevel` at `size` (Linux's, fitted to the screen of `near` or of the
+/// main window) with the focus when `focus`, otherwise shown behind and asking for attention;
+/// its events go to `events`. It closes only through [`destroy`]: a close request goes to
+/// Linux instead.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn create(
+    app: &tauri::AppHandle,
+    label: &str,
+    (toplevel, generation): (WindowId, u64),
+    (width, height): Size,
+    near: Option<&WebviewWindow>,
+    focus: bool,
+    events: mpsc::UnboundedSender<NativeEvent>,
+    before_showing: BeforeShowing,
+) -> tauri::Result<WebviewWindow> {
+    let main = crate::window::main_window(app);
+    let monitor = monitor_near(app, near.or(main.as_ref()));
+    let (width, height) = fit(monitor.as_ref(), width, height.saturating_add(TOP_INSET));
+    // The window follows the system (`theme(None)`), and so does Linux (`system_theme`).
+    let theme = system_theme();
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PAGE.into()))
+        .title(FIRST_TITLE)
+        .inner_size(width, height)
+        // macOS: shown as it is made, since showing later would take the focus. Windows: shown
+        // once it is in its own taskbar group, so it never flashes under Claude Manager's.
+        .visible(cfg!(not(windows)))
+        .focused(focus)
+        .resizable(true)
+        .theme(None)
+        .background_color(background(theme))
+        // A press on an inactive window reaches Linux, so its top bar drags in one go.
+        .accept_first_mouse(true);
+    if let Some(monitor) = &monitor {
+        let (x, y) = centered(monitor, width, height);
+        builder = builder.position(x, y);
+    }
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .allow_link_preview(false);
+    #[cfg(windows)]
+    let builder = builder.decorations(false).shadow(true);
+    let window = builder.build()?;
+    window.on_window_event(move |event| {
+        let kind = match event {
+            WindowEvent::DragDrop(drop) => NativeEventKind::Drag(match drop {
+                DragDropEvent::Enter { paths, position } => Drag::Enter {
+                    has_files: !paths.is_empty(),
+                    at: (position.x, position.y),
+                },
+                DragDropEvent::Over { position } => Drag::Over {
+                    at: (position.x, position.y),
+                },
+                DragDropEvent::Drop { paths, position } => Drag::Drop {
+                    paths: paths.iter().take(MAX_TRANSFER_FILES + 1).cloned().collect(),
+                    at: (position.x, position.y),
+                },
+                DragDropEvent::Leave => Drag::Leave,
+                _ => return,
+            }),
+            WindowEvent::Resized(_) => NativeEventKind::Resized,
+            WindowEvent::ScaleFactorChanged { .. } => NativeEventKind::Rescaled,
+            WindowEvent::Moved(_) => NativeEventKind::Moved,
+            WindowEvent::Focused(focused) => NativeEventKind::Focused(*focused),
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                NativeEventKind::CloseRequested
+            }
+            WindowEvent::ThemeChanged(theme) => NativeEventKind::Theme(*theme),
+            WindowEvent::Destroyed => NativeEventKind::Destroyed,
+            _ => return,
+        };
+        // The session is gone once nobody reads these.
+        let _ = events.send(NativeEvent {
+            toplevel,
+            generation,
+            kind,
+        });
+    });
+    crate::browser_chrome::tame(&window);
+    #[cfg(windows)]
+    {
+        keep_on_screen(&window);
+        let target = window.clone();
+        app.run_on_main_thread(move || {
+            crate::system_menu::keep_keys_out(&target);
+            before_showing(&target);
+            if focus {
+                let shown = target.show().and_then(|()| target.set_focus());
+                if let Err(error) = shown {
+                    tracing::debug!(%error, "could not show a desktop window");
+                }
+            } else {
+                show::show_inactive(&target);
+                ask_for_attention(&target);
+            }
+        })?;
+    }
+    #[cfg(not(windows))]
+    {
+        before_showing(&window);
+        // Claude Manager's own Dock icon comes back for a desktop window in its process (no
+        // helper app), even one shown without the keyboard.
+        crate::dock::refresh(app);
+        if focus {
+            window.set_focus()?;
+        } else {
+            ask_for_attention(&window);
+        }
+    }
+    Ok(window)
+}
+
+/// The frame's invisible resize borders lie outside Linux's size: a window as wide or tall as
+/// the work area shrinks by them and is centred again, so none of Claude sits off the screen.
+#[cfg(windows)]
+fn keep_on_screen(window: &WebviewWindow) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    let (Ok(Some(monitor)), Ok(outer), Ok(inner)) = (
+        window.current_monitor(),
+        window.outer_size(),
+        window.inner_size(),
+    ) else {
+        return;
+    };
+    let area = monitor.work_area();
+    if outer.width <= area.size.width && outer.height <= area.size.height {
+        return;
+    }
+    let border = (
+        outer.width.saturating_sub(inner.width),
+        outer.height.saturating_sub(inner.height),
+    );
+    let width = inner.width.min(area.size.width.saturating_sub(border.0));
+    let height = inner.height.min(area.size.height.saturating_sub(border.1));
+    let offset = |origin: i32, side: u32, used: u32| {
+        origin.saturating_add(i32::try_from(side.saturating_sub(used) / 2).unwrap_or(0))
+    };
+    let placed = window
+        .set_size(PhysicalSize::new(width, height))
+        .and_then(|()| {
+            window.set_position(PhysicalPosition::new(
+                offset(area.position.x, area.size.width, width + border.0),
+                offset(area.position.y, area.size.height, height + border.1),
+            ))
+        });
+    if let Err(error) = placed {
+        tracing::debug!(%error, "could not keep a desktop window on the screen");
+    }
+}
+
+/// A bounce in the Dock, a flash in the taskbar: nothing that takes the keyboard.
+pub(super) fn ask_for_attention(window: &WebviewWindow) {
+    if let Err(error) = window.request_user_attention(Some(UserAttentionType::Informational)) {
+        tracing::debug!(%error, "could not ask for attention");
+    }
+}
+
+pub(super) fn destroy(window: &WebviewWindow) {
+    // The shell asks for a window's taskbar properties to go before the window does; both run
+    // on the main thread, in this order.
+    #[cfg(windows)]
+    {
+        let target = window.clone();
+        if let Err(error) = window.run_on_main_thread(move || taskbar::clear(&target)) {
+            tracing::debug!(%error, "could not clear a desktop window's taskbar group");
+        }
+    }
+    if let Err(error) = window.destroy() {
+        tracing::debug!(%error, "could not close a desktop window");
+    }
+}
+
+/// The strip as it is now: full screen hides the traffic lights, and the strip goes with them.
+fn inset(is_fullscreen: bool) -> u32 {
+    if is_fullscreen { 0 } else { TOP_INSET }
+}
+
+/// The size and state of Linux's part of the window, in logical pixels; none while it is
+/// minimized.
+pub(super) fn read_state(window: &WebviewWindow) -> Option<NativeState> {
+    if window.is_minimized().unwrap_or(false) {
+        return None;
+    }
+    let scale = window.scale_factor().ok()?;
+    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    let top_inset = inset(fullscreen);
+    let side = |value: f64| (value.round() as u32).min(MAX_BUFFER_SIDE);
+    let (width, height) = (
+        side(size.width),
+        side(size.height).saturating_sub(top_inset),
+    );
+    if width == 0 || height == 0 {
+        return None;
+    }
+    Some(NativeState {
+        width,
+        height,
+        activated: crate::focus::has_focus(&window.as_ref().window()),
+        maximized: window.is_maximized().unwrap_or(false),
+        fullscreen,
+        top_inset,
+    })
+}
+
+/// A position in the window's content, from physical to logical pixels.
+pub(super) fn logical(window: &WebviewWindow, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+    let scale = window.scale_factor().ok().filter(|scale| *scale > 0.0)?;
+    Some((x / scale, y / scale))
+}
+
+/// Neither maximized, full screen nor minimized: only then does a size or a limit from Linux
+/// apply. On Windows, setting limits re-applies the size and takes the window out of those.
+pub(super) fn is_normal(window: &WebviewWindow) -> bool {
+    !(window.is_maximized().unwrap_or(false)
+        || window.is_fullscreen().unwrap_or(false)
+        || window.is_minimized().unwrap_or(false))
+}
+
+/// A size Linux chose, fitted to the window's screen.
+pub(super) fn resize(window: &WebviewWindow, width: u32, height: u32) {
+    let monitor = window.current_monitor().ok().flatten();
+    let top_inset = inset(window.is_fullscreen().unwrap_or(false));
+    let (width, height) = fit(monitor.as_ref(), width, height.saturating_add(top_inset));
+    if let Err(error) = window.set_size(LogicalSize::new(width, height)) {
+        tracing::debug!(%error, "could not resize a desktop window");
+    }
+}
+
+pub(super) fn set_title(window: &WebviewWindow, title: &str) {
+    if let Err(error) = window.set_title(title) {
+        tracing::debug!(%error, "could not name a desktop window");
+    }
+}
+
+/// Linux's limits, with the strip, a minimum no larger than the screen's work area and a
+/// maximum no smaller than the minimum.
+pub(super) fn set_limits(window: &WebviewWindow, min: Option<Size>, max: Option<Size>) {
+    let monitor = window.current_monitor().ok().flatten();
+    let (min, max) = window_limits(area_of(monitor.as_ref()), min, max);
+    let size = |(width, height): (f64, f64)| LogicalSize::new(width, height);
+    let applied = window
+        .set_min_size(min.map(size))
+        .and_then(|()| window.set_max_size(max.map(size)));
+    if let Err(error) = applied {
+        tracing::debug!(%error, "could not limit a desktop window's size");
+    }
+}
+
+/// What Linux asked of the window's frame.
+pub(super) fn act(window: &WebviewWindow, action: WindowAction) {
+    let done = match action {
+        WindowAction::Move => window.start_dragging(),
+        // macOS resizes at the window's own edges and has no such call.
+        WindowAction::Resize { edge } => window
+            .as_ref()
+            .window()
+            .start_resize_dragging(direction(edge)),
+        WindowAction::Minimize => window.minimize(),
+        WindowAction::Maximize => window.maximize(),
+        WindowAction::Unmaximize => window.unmaximize(),
+        WindowAction::Fullscreen => window.set_fullscreen(true),
+        WindowAction::Unfullscreen => window.set_fullscreen(false),
+        // The engine sends it only when the window may take the focus.
+        WindowAction::Activate => {
+            bring_to_front(window);
+            Ok(())
+        }
+    };
+    if let Err(error) = done {
+        tracing::debug!(%error, ?action, "a desktop window could not do what Linux asked");
+    }
+}
+
+/// Brings the window up again, as opening the desktop app does.
+pub(super) fn bring_to_front(window: &WebviewWindow) {
+    let shown = window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus());
+    if let Err(error) = shown {
+        tracing::debug!(%error, "could not bring a desktop window to the front");
+    }
+}
+
+pub(super) fn follow_theme(window: &WebviewWindow, theme: Theme) {
+    if let Err(error) = window.set_background_color(Some(background(theme))) {
+        tracing::debug!(%error, "could not follow the appearance");
+    }
+}
+
+/// The screen for `hello` and `output`: integer scale, logical work area.
+pub(super) fn output_near(
+    app: &tauri::AppHandle,
+    window: Option<&WebviewWindow>,
+) -> (u32, u32, u32) {
+    let main = crate::window::main_window(app);
+    monitor_near(app, window.or(main.as_ref()))
+        .map_or(FALLBACK_OUTPUT, |monitor| output_of(&monitor))
+}
+
+fn output_of(monitor: &Monitor) -> (u32, u32, u32) {
+    let factor = monitor.scale_factor();
+    let area = monitor.work_area().size;
+    let side =
+        |pixels: u32| ((f64::from(pixels) / factor).round() as u32).clamp(1, MAX_BUFFER_SIDE);
+    (scale_of(factor), side(area.width), side(area.height))
+}
+
+/// Linux renders at whole scales; 125 % renders at 2 and is drawn smaller here.
+fn scale_of(factor: f64) -> u32 {
+    if factor.is_finite() {
+        (factor.ceil() as u32).clamp(1, MAX_SCALE)
+    } else {
+        1
+    }
+}
+
+fn monitor_near(app: &tauri::AppHandle, window: Option<&WebviewWindow>) -> Option<Monitor> {
+    window
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
+fn background(theme: Theme) -> Color {
+    match theme {
+        Theme::Dark => DARK_BACKGROUND,
+        _ => LIGHT_BACKGROUND,
+    }
+}
+
+fn direction(edge: Edge) -> ResizeDirection {
+    match edge {
+        Edge::Top => ResizeDirection::North,
+        Edge::Bottom => ResizeDirection::South,
+        Edge::Left => ResizeDirection::West,
+        Edge::Right => ResizeDirection::East,
+        Edge::TopLeft => ResizeDirection::NorthWest,
+        Edge::TopRight => ResizeDirection::NorthEast,
+        Edge::BottomLeft => ResizeDirection::SouthWest,
+        Edge::BottomRight => ResizeDirection::SouthEast,
+    }
+}
+
+pub(crate) fn is_desktop_window(label: &str) -> bool {
+    label.starts_with(LABEL_PREFIX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_fractional_scales_at_the_next_whole_one() {
+        assert_eq!(scale_of(1.0), 1);
+        assert_eq!(scale_of(1.25), 2);
+        assert_eq!(scale_of(2.0), 2);
+        assert_eq!(scale_of(9.0), MAX_SCALE);
+        assert_eq!(scale_of(f64::NAN), 1);
+    }
+
+    #[test]
+    fn labels_desktop_windows_apart_from_the_main_window() {
+        assert!(is_desktop_window("desktop-3"));
+        assert!(!is_desktop_window("main"));
+        assert!(!is_desktop_window("desktop"));
+    }
+}

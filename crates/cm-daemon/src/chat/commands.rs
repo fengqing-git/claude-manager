@@ -1,0 +1,139 @@
+//! What viewers ask of a conversation: `chat.command` (the engine decides, and keeps the keys),
+//! the desktop's own controls (whose keys the service keeps), `chat.seen`, and `chat.addImage`.
+//! Every request is checked again here, so that every caller gets the same rules.
+
+use cm_chat::conversation::{Checked, ViewerCommand, ViewerDesktopCommand};
+use cm_proto::ApiError;
+use cm_proto::chat::desktop::ChatDesktopCommand;
+use cm_proto::chat::{
+    AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatRef,
+    ViewerRequest,
+};
+
+use super::handlers::check;
+use super::service::{ChatService, gone, refused};
+use super::viewers::Viewer;
+
+impl ChatService {
+    /// `chat.command`: the first answer to a card counts; a key sent again gets its first
+    /// result back.
+    pub(crate) async fn command(
+        &self,
+        viewer: &Viewer,
+        command: ChatCommand,
+    ) -> Result<ChatCommandResult, ApiError> {
+        self.command_checked(viewer, command, None).await
+    }
+
+    /// [`Self::command`] for one that was checked against where the conversation stood
+    /// (`checked`): the conversation carries it out only while it still stands so, in the same
+    /// step, and otherwise turns it away with `reason: modeChanged` or `cardChanged`.
+    pub(crate) async fn command_checked(
+        &self,
+        viewer: &Viewer,
+        mut command: ChatCommand,
+        checked: Option<Checked>,
+    ) -> Result<ChatCommandResult, ApiError> {
+        check(command.validate())?;
+        check(command.check_rights(&viewer.capabilities))?;
+        // Its images were given under the account it names, which may not be the one that
+        // holds the conversation here.
+        let instance = command.chat.instance;
+        command.chat = self.resolve(&command.chat);
+        let live = self.live(&command.chat)?;
+        let ids = match &command.action {
+            ChatAction::Send { images, .. } => images.clone(),
+            _ => Vec::new(),
+        };
+        let delivered = self.images.take(instance, &ids)?;
+        let chat_images = delivered.iter().map(|image| image.image.clone()).collect();
+        let request = ViewerCommand {
+            viewer: viewer.reference(),
+            kind: viewer.kind(),
+            capabilities: viewer.capabilities.clone(),
+            command,
+            images: chat_images,
+            checked,
+        };
+        let outcome = live.runner.command(request, delivered).await;
+        let result = match outcome {
+            Ok(Ok(result)) => result,
+            Ok(Err(refusal)) => {
+                self.images.put_back(instance, &ids);
+                return Err(refused(refusal));
+            }
+            Err(error) => {
+                self.images.put_back(instance, &ids);
+                return Err(gone(error));
+            }
+        };
+        let mut result = match result {
+            ChatCommandResult::Withdrawn { text, images } => {
+                let ids: Vec<String> = images.iter().map(|image| image.id.clone()).collect();
+                ChatCommandResult::Withdrawn {
+                    text,
+                    images: self.images.put_back(instance, &ids),
+                }
+            }
+            other => other,
+        };
+        result.redact_for(&viewer.capabilities);
+        Ok(result)
+    }
+
+    /// `chat.desktopCommand`: the desktop's own controls; the engine answers a key once.
+    pub(crate) async fn desktop_command(
+        &self,
+        viewer: &Viewer,
+        command: ChatDesktopCommand,
+    ) -> Result<(), ApiError> {
+        if !viewer.is_desktop() {
+            return Err(super::unsupported());
+        }
+        check(command.validate())?;
+        check(command.check_rights(&viewer.capabilities))?;
+        let live = self.live(&command.chat)?;
+        let request = ViewerDesktopCommand {
+            viewer: viewer.reference(),
+            capabilities: viewer.capabilities.clone(),
+            command,
+        };
+        match live.runner.desktop_command(request).await {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(refusal)) => Err(refused(refusal)),
+            Err(error) => Err(gone(error)),
+        }
+    }
+
+    /// `chat.seen`: the person saw the conversation; every viewer is told at once.
+    pub(crate) async fn seen(&self, chat: &ChatRef) -> Result<(), ApiError> {
+        let live = self.live(&self.resolve(chat))?;
+        live.runner.seen().await.map_err(gone)
+    }
+
+    /// Why a command to `chat` would not be carried out because it is not live here; `None`
+    /// once it is.
+    pub(crate) fn not_live(&self, chat: &ChatRef) -> Option<ApiError> {
+        self.live(&self.resolve(chat)).err()
+    }
+
+    /// `chat.addImage`.
+    pub(crate) fn add_image(
+        &self,
+        viewer: &Viewer,
+        image: &AddChatImage,
+    ) -> Result<ChatImageAdded, ApiError> {
+        check(image.validate())?;
+        check(image.check_rights(&viewer.capabilities))?;
+        if !(self.surroundings.accounts)(cm_model::InstanceId::from(image.instance.as_uuid())) {
+            return Err(ApiError::not_found("account", "?"));
+        }
+        self.images.add(
+            image.instance,
+            &image.data,
+            image.upload.as_deref(),
+            image.offset,
+            image.total,
+        )
+    }
+}

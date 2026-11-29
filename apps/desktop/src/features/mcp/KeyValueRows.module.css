@@ -1,0 +1,51 @@
+/* Changing what kind of server it is swaps these rows; the new ones fade in. */
+.group {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  animation: var(--motion-fade-in);
+}
+
+.group > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.rows {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) var(--control);
+  gap: 8px;
+  align-items: start;
+}
+
+.columns {
+  margin-bottom: -2px;
+  padding-inline-start: 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.row {
+  animation: var(--motion-drop-in);
+}
+
+.remove {
+  color: var(--color-text-tertiary);
+}
+
+.add {
+  margin-inline-start: -8px;
+}

@@ -1,0 +1,227 @@
+/*
+ * The top of the message capsule (Composer) while messages wait: a quiet line saying when they
+ * go, then one line a message on a soft inset, its controls showing on hover or focus.
+ */
+.list {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 10px 14px;
+  animation: var(--motion-row-in);
+}
+
+/* Set off from the text below by a hairline that keeps clear of the capsule's curve. */
+.list::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  bottom: 0;
+  left: 18px;
+  border-bottom: 1px solid var(--cc-border);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--control-small);
+  padding-left: 4px;
+}
+
+.title {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.title[data-failed] {
+  color: var(--cc-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert {
+  flex: none;
+  color: var(--cc-warn-glyph);
+}
+
+.sendNow {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--control-small);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+  font-family: var(--cc-font);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.sendNow[data-hovered] {
+  background: var(--cc-bg-active);
+}
+
+.sendNow[data-pressed] {
+  background: var(--cc-bg-pressed);
+}
+
+.sendNow[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Twenty can wait: past six lines the inset scrolls instead of pushing the conversation away. */
+.entries {
+  display: grid;
+  gap: 1px;
+  max-height: 198px;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.entries::-webkit-scrollbar {
+  width: var(--cc-scrollbar);
+}
+
+.entries::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--cc-thumb);
+  background-clip: padding-box;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 3px 2px 9px;
+  border-radius: 7px;
+  animation: var(--motion-row-in);
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.entry:hover,
+.entry:focus-within {
+  background: var(--cc-task-row-hover);
+}
+
+.entry[data-state="failed"] {
+  background: var(--cc-warn-badge-bg);
+}
+
+.clock {
+  flex: none;
+  color: var(--cc-icon-muted);
+}
+
+.body {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cc-text);
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+}
+
+/* One line each; the whole message is in the line's tooltip and comes back whole when taken back. */
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photos,
+.failed {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.photos {
+  color: var(--cc-text-muted);
+}
+
+.failed {
+  color: var(--cc-warn-glyph);
+  font-weight: var(--weight-medium);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-out);
+}
+
+.entry:hover .actions,
+.entry:focus-within .actions,
+.entry[data-state="failed"] .actions {
+  opacity: 1;
+}
+
+/* Without a pointer that hovers, the controls stay in sight. */
+@media (hover: none) {
+  .actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .entries {
+    border: 1px solid var(--cc-border-strong);
+  }
+
+  .clock,
+  .photos {
+    color: var(--cc-text-secondary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list,
+  .entry {
+    animation: var(--motion-fade-in);
+    animation-duration: var(--duration-fade);
+  }
+
+  .entry,
+  .actions,
+  .sendNow {
+    transition: none;
+  }
+}

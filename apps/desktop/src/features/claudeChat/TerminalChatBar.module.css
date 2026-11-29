@@ -1,0 +1,32 @@
+/* Over the top of the terminal pane, never taking room from it: a new size would make the CLI
+   redraw, which the daemon reads its screen through. */
+.bar {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  left: 14px;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Floating glass, thick enough to read over the terminal's text. */
+.bar .banner {
+  width: min(100%, 620px);
+  pointer-events: auto;
+  background: var(--color-floating-thick);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+}
+
+.bar .banner[data-tone="warn"] {
+  background: color-mix(in srgb, var(--color-warn-dot) 12%, var(--color-floating-thick));
+}
+
+.text {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

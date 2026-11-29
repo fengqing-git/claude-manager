@@ -1,0 +1,17 @@
+/target
+**/node_modules
+/apps/desktop/dist
+/apps/desktop/src-tauri/binaries
+/apps/desktop/src-tauri/gen
+.DS_Store
+*.log
+spikes/**/target
+/apps/desktop/src-tauri/target
+/apps/target
+
+# Editors, local agent state and secrets
+.idea/
+.vscode/
+.claude/
+.env
+.env.*

@@ -1,0 +1,36 @@
+{
+  "teamSteer": {
+    "label": "給 {helper} 的訊息",
+    "compactPlaceholder": "傳訊息給 {helper}…",
+    "afterStep": "這一步結束後送出",
+    "afterStepHint": "{helper} 工作時讀不到訊息，等這一步結束再送出；如果它先完成任務，訊息會等你下次回覆時一起送出",
+    "interrupt": "中斷並送出",
+    "interruptHint": "{helper} 會在手上這個動作結束時暫停，讀了你的訊息再繼續",
+    "moreWays": "其他送出方式",
+    "pause": "暫停任務",
+    "pauseHint": "{helper} 會在這一步結束時暫停",
+    "hint": {
+      "live": "{helper} 正在工作，會在下一步讀到你的訊息",
+      "queued": "{helper} 工作時讀不到新訊息，會等這一步結束後送出；如果它先完成任務，會等你下次回覆時一起送出",
+      "paused": "{helper} 已暫停，送出後會帶著你的訊息繼續",
+      "followUp": "送出後，{helper} 會接著這個任務做",
+      "cancelled": "任務已取消，不能再傳訊息給 {helper}",
+      "cleaned": "worktree 已清理，不能再傳訊息給 {helper}",
+      "cannotContinue": "{helper} 沒辦法接著做這個任務，不能再傳訊息"
+    },
+    "sent": {
+      "now": "已傳給 {helper}",
+      "afterRun": "已排入，這一步結束後傳給 {helper}；如果它先完成，會隨你下次回覆一起送出",
+      "interrupt": "{helper} 會在手上的動作結束時暫停，讀你的訊息"
+    },
+    "tooLong": "訊息太長：{size} KB，最多 {limit} KB",
+    "counter": "{size} / {limit} KB",
+    "image": {
+      "unsupported": "只能加入 PNG、JPEG、GIF 或 WebP 相片"
+    },
+    "drop": {
+      "unreadable": "拖進來的檔案沒有加入",
+      "unreadableHint": "從這裡讀不到拖進來的檔案。請複製圖片後貼上，或按「＋」新增相片。"
+    }
+  }
+}

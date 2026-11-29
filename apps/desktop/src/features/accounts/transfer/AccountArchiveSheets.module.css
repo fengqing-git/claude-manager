@@ -1,0 +1,90 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+}
+
+/* What the file holds, as two short labeled lines. */
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.facts dt {
+  color: var(--color-text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
+.note {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fileIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+
+.fileName[data-empty] {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+.value {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-align: end;
+  color: var(--color-text-secondary);
+}
+
+.path {
+  font-family: var(--font-mono);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+}
+
+/* The company doesn't allow this copy: said calmly in the middle, where the form was. */
+.restricted {
+  display: grid;
+}
+
+.restrictedBody.restrictedBody {
+  max-width: 360px;
+  padding: 12px 8px 8px;
+}
+
+/* Centered lines read best evened out. */
+.restrictedBody p {
+  text-wrap: balance;
+}

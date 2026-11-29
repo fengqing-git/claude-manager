@@ -1,0 +1,73 @@
+.disclosure {
+  display: grid;
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+  background: transparent;
+}
+
+.trigger[data-hovered] {
+  color: var(--color-text);
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-expand) var(--ease);
+}
+
+.disclosure[data-expanded] .chevron {
+  transform: rotate(90deg);
+}
+
+/*
+ * Opens to its content's height and folds back (react-aria sets the height it moves through).
+ * The clip stands 5px off the content on every side but the top, so focus rings still show.
+ */
+.panel {
+  min-width: 0;
+  height: var(--disclosure-panel-height);
+  margin: 0 -5px -5px;
+  padding: 0 5px 5px;
+  overflow: clip;
+  transition: height calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out);
+}
+
+/*
+ * Where `hidden="until-found"` is plain `hidden`, the closed panel isn't drawn at all, and a
+ * height can't ease from nothing: it opens from zero here instead.
+ */
+@starting-style {
+  .panel {
+    height: 0;
+  }
+}
+
+.disclosure:not([data-expanded]) .panel {
+  transition-duration: calc(var(--duration-short) * var(--motion-scale));
+  transition-timing-function: var(--ease-in);
+}
+
+.content {
+  padding-top: 10px;
+}
+
+.disclosure[data-expanded] .content {
+  animation: var(--motion-drop-in);
+}

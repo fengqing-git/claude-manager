@@ -1,0 +1,540 @@
+#!/usr/bin/python3 -I
+# Claude Manager MCP bridge (installed by the host; changes are overwritten).
+#
+#   cm-mcp connect <server>        the stdio command Claude Code runs for a host server
+#   cm-mcp hub                     run by Claude Manager: hands connections to the host
+#   cm-mcp attach <conn> <nonce>   run by Claude Manager: carries one connection
+#   cm-mcp write-config <name>     run by Claude Manager: stores an MCP config from stdin
+#
+# Local clients and forwarded TCP connections reach the hub; the hub asks the host over its
+# stdout ({"open": ...}) and the host answers by running `attach`, which receives the
+# connection's descriptor from the hub and carries its bytes over its own stdin and stdout.
+import asyncio
+import hmac
+import json
+import os
+import re
+import secrets
+import socket
+import stat
+import sys
+import threading
+import time
+
+PROTOCOL = 1
+SOCKET_NAME = "hub.sock"
+MAX_LINE = 64 * 1024
+MAX_HEADER = 8 * 1024
+MAX_PENDING = 64
+MAX_CLIENTS = 64
+MAX_LISTENERS = 64
+CLAIM_TIMEOUT = 30.0
+HEADER_TIMEOUT = 10.0
+CONNECT_WAIT = 20.0
+MAX_CONFIG = 1024 * 1024
+CONFIG_AGE = 2 * 24 * 3600
+CHUNK = 64 * 1024
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+NONCE = re.compile(r"[0-9a-f]{32}")
+SESSION = re.compile(r"[0-9A-Fa-f-]{36}")
+
+
+def fail(message, code=1):
+    sys.stderr.write("cm-mcp: %s\n" % message)
+    sys.stderr.flush()
+    sys.exit(code)
+
+
+def private_dir(path):
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+        fail("%s is not a private folder" % path)
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        os.chmod(path, 0o700)
+    return path
+
+
+def runtime_dir():
+    cache = os.path.join(os.path.expanduser("~"), ".cache")
+    os.makedirs(cache, 0o700, exist_ok=True)
+    return private_dir(os.path.join(cache, "cm-mcp"))
+
+
+def socket_path():
+    return os.path.join(runtime_dir(), SOCKET_NAME)
+
+
+def encode(message):
+    return json.dumps(message, separators=(",", ":")).encode() + b"\n"
+
+
+def write_all(fd, data):
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        view = view[written:]
+
+
+def read_line(sock, limit):
+    """One line, read a byte at a time so nothing after it is consumed."""
+    data = bytearray()
+    while len(data) <= limit:
+        byte = sock.recv(1)
+        if not byte:
+            return None
+        if byte == b"\n":
+            return bytes(data)
+        data += byte
+    return None
+
+
+def pump(sock, infd, outfd, wait_for_both):
+    """Carries infd -> sock and sock -> outfd until the far side is done."""
+    done = threading.Event()
+
+    def upstream():
+        try:
+            while True:
+                data = os.read(infd, CHUNK)
+                if not data:
+                    break
+                sock.sendall(data)
+        except OSError:
+            pass
+        finally:
+            try:
+                sock.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            done.set()
+
+    threading.Thread(target=upstream, daemon=True).start()
+    try:
+        while True:
+            data = sock.recv(CHUNK)
+            if not data:
+                break
+            write_all(outfd, data)
+    except OSError:
+        pass
+    try:
+        os.close(outfd)
+    except OSError:
+        pass
+    if wait_for_both:
+        # OpenSSH delays channel EOF until both output descriptors are closed.
+        try:
+            os.close(2)
+        except OSError:
+            pass
+        done.wait()
+
+
+# --- connect ---------------------------------------------------------------------------
+
+
+def caller():
+    """The Claude Code that started this server: its pid, and the session it began with."""
+    found = {"pid": os.getppid()}
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if SESSION.fullmatch(session):
+        found["session"] = session.lower()
+    return found
+
+
+def checked_caller(value):
+    if not isinstance(value, dict) or type(value.get("pid")) is not int or not 1 < value["pid"] < 2**31:
+        return None
+    found = {"pid": value["pid"]}
+    session = value.get("session")
+    if isinstance(session, str) and SESSION.fullmatch(session):
+        found["session"] = session
+    return found
+
+
+def connect(server):
+    try:
+        cwd = os.getcwd()
+    except OSError:
+        cwd = "/"
+    path = socket_path()
+    deadline = time.monotonic() + CONNECT_WAIT
+    while True:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(path)
+            break
+        except (FileNotFoundError, ConnectionRefusedError):
+            sock.close()
+            if time.monotonic() >= deadline:
+                fail("Claude Manager's MCP bridge is not running in this account")
+            time.sleep(0.25)
+    sock.sendall(encode({"connect": server, "cwd": cwd, "caller": caller()}))
+    sock.settimeout(CLAIM_TIMEOUT + HEADER_TIMEOUT)
+    try:
+        line = read_line(sock, MAX_HEADER)
+        reply = json.loads(line) if line is not None else None
+    except (OSError, ValueError):
+        reply = None
+    if not isinstance(reply, dict):
+        fail("%s: the bridge closed the connection" % server)
+    if reply.get("error") is not None:
+        fail("%s: %s" % (server, reply["error"]))
+    sock.settimeout(None)
+    pump(sock, 0, 1, wait_for_both=False)
+    os._exit(0)
+
+
+# --- attach ----------------------------------------------------------------------------
+
+
+def attach(conn, nonce):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(HEADER_TIMEOUT)
+    try:
+        sock.connect(socket_path())
+        sock.sendall(encode({"attach": conn, "nonce": nonce}))
+        _, fds, _, _ = socket.recv_fds(sock, 1, 1)
+        if fds:
+            sock.sendall(b"\x01")
+    except OSError as error:
+        fail("cannot reach the hub: %s" % error)
+    finally:
+        sock.close()
+    if len(fds) != 1:
+        for fd in fds:
+            os.close(fd)
+        fail("the hub did not hand over connection %s" % conn)
+    client = socket.socket(fileno=fds[0])
+    client.setblocking(True)
+    pump(client, 0, 1, wait_for_both=True)
+    os._exit(0)
+
+
+# --- write-config ----------------------------------------------------------------------
+
+
+def write_config(name):
+    if not NAME.fullmatch(name):
+        fail("invalid config name")
+    data = sys.stdin.buffer.read(MAX_CONFIG + 1)
+    if len(data) > MAX_CONFIG:
+        fail("the config is too large")
+    try:
+        config = json.loads(data)
+    except ValueError:
+        fail("the config is not JSON")
+    if not isinstance(config, dict) or not isinstance(config.get("mcpServers"), dict):
+        fail("the config has no mcpServers")
+    folder = private_dir(os.path.join(runtime_dir(), "configs"))
+    now = time.time()
+    for entry in os.scandir(folder):
+        try:
+            if entry.is_file(follow_symlinks=False) and now - entry.stat(follow_symlinks=False).st_mtime > CONFIG_AGE:
+                os.unlink(entry.path)
+        except OSError:
+            pass
+    path = os.path.join(folder, name + ".json")
+    temporary = path + ".tmp"
+    try:
+        os.unlink(temporary)
+    except FileNotFoundError:
+        pass
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        write_all(fd, json.dumps(config).encode())
+    finally:
+        os.close(fd)
+    os.replace(temporary, path)
+    sys.stdout.write(path + "\n")
+
+
+# --- hub -------------------------------------------------------------------------------
+
+
+class Pending:
+    def __init__(self, sock, nonce, is_local, timer):
+        self.sock = sock
+        self.nonce = nonce
+        self.is_local = is_local
+        self.timer = timer
+
+
+class Hub:
+    def __init__(self, loop):
+        self.loop = loop
+        self.pending = {}
+        self.next_conn = 0
+        self.clients = set()
+        # server id -> (port, [sockets], [tasks])
+        self.listeners = {}
+
+    def send(self, message):
+        sys.stdout.buffer.write(encode(message))
+        sys.stdout.buffer.flush()
+
+    async def reply(self, sock, message):
+        try:
+            await asyncio.wait_for(self.loop.sock_sendall(sock, encode(message)), HEADER_TIMEOUT)
+        except (OSError, asyncio.TimeoutError):
+            pass
+
+    async def refuse(self, entry, reason):
+        if entry.is_local:
+            await self.reply(entry.sock, {"error": reason})
+        entry.sock.close()
+
+    def open(self, server, cwd, sock, is_local, caller=None):
+        if len(self.pending) >= MAX_PENDING:
+            entry = Pending(sock, "", is_local, None)
+            self.loop.create_task(self.refuse(entry, "too many connections are waiting"))
+            return
+        self.next_conn += 1
+        conn = self.next_conn
+        nonce = secrets.token_hex(16)
+        timer = self.loop.call_later(CLAIM_TIMEOUT, self.expire, conn)
+        self.pending[conn] = Pending(sock, nonce, is_local, timer)
+        message = {"open": conn, "nonce": nonce, "server": server, "cwd": cwd}
+        if caller is not None:
+            message["caller"] = caller
+        self.send(message)
+
+    def expire(self, conn):
+        entry = self.pending.pop(conn, None)
+        if entry is not None:
+            self.loop.create_task(self.refuse(entry, "Claude Manager did not answer in time"))
+
+    def reject(self, conn, reason):
+        entry = self.pending.pop(conn, None)
+        if entry is not None:
+            entry.timer.cancel()
+            self.loop.create_task(self.refuse(entry, str(reason)[:500]))
+
+    async def claim(self, conn, nonce, attacher):
+        entry = self.pending.get(conn)
+        if entry is None or not isinstance(nonce, str) or not NONCE.fullmatch(nonce) or not hmac.compare_digest(entry.nonce, nonce):
+            attacher.close()
+            return
+        del self.pending[conn]
+        entry.timer.cancel()
+        try:
+            if entry.is_local:
+                await asyncio.wait_for(self.loop.sock_sendall(entry.sock, encode({"ok": True})), HEADER_TIMEOUT)
+            attacher.settimeout(HEADER_TIMEOUT)
+            socket.send_fds(attacher, [b"\x01"], [entry.sock.fileno()])
+            # Closing a socket while it is in flight can disconnect it (macOS), so the hub
+            # keeps its copy until `attach` says it has one.
+            attacher.setblocking(False)
+            await asyncio.wait_for(self.loop.sock_recv(attacher, 1), HEADER_TIMEOUT)
+        except (OSError, asyncio.TimeoutError):
+            pass
+        finally:
+            entry.sock.close()
+            attacher.close()
+
+    async def local_client(self, sock):
+        handed_over = False
+        try:
+            try:
+                line = await asyncio.wait_for(read_line_async(self.loop, sock, MAX_HEADER), HEADER_TIMEOUT)
+                message = json.loads(line) if line is not None else None
+            except (OSError, ValueError, asyncio.TimeoutError):
+                return
+            if not isinstance(message, dict):
+                return
+            if isinstance(message.get("connect"), str):
+                cwd = message.get("cwd")
+                caller = checked_caller(message.get("caller"))
+                self.open(message["connect"], cwd if isinstance(cwd, str) else None, sock, True, caller)
+                handed_over = True
+            elif type(message.get("attach")) is int:
+                await self.claim(message["attach"], message.get("nonce"), sock)
+        finally:
+            if not handed_over:
+                sock.close()
+
+    async def serve(self, listener, server):
+        while True:
+            try:
+                sock, _ = await self.loop.sock_accept(listener)
+            except asyncio.CancelledError:
+                raise
+            except OSError:
+                await asyncio.sleep(0.1)
+                continue
+            sock.setblocking(False)
+            if server is None:
+                if len(self.clients) >= MAX_CLIENTS:
+                    sock.close()
+                    continue
+                client = self.loop.create_task(self.local_client(sock))
+                self.clients.add(client)
+                client.add_done_callback(self.clients.discard)
+            else:
+                self.open(server, None, sock, False)
+
+    def listen(self, wanted):
+        """Replaces the forwarded servers' listeners; keeps the ports of those that stay."""
+        requested = {}
+        for item in wanted[:MAX_LISTENERS]:
+            if isinstance(item, dict) and isinstance(item.get("server"), str):
+                port = item.get("port")
+                requested[item["server"]] = port if isinstance(port, int) and 0 < port < 65536 else 0
+        for server in list(self.listeners):
+            if server not in requested:
+                self.close_listener(server)
+        ports = {}
+        for server, preferred in requested.items():
+            if server not in self.listeners:
+                opened = open_tcp(preferred)
+                if opened is None:
+                    continue
+                port, sockets = opened
+                tasks = [self.loop.create_task(self.serve(sock, server)) for sock in sockets]
+                self.listeners[server] = (port, sockets, tasks)
+            ports[server] = self.listeners[server][0]
+        self.send({"listening": ports})
+
+    def close_listener(self, server):
+        _, sockets, tasks = self.listeners.pop(server)
+        for task in tasks:
+            task.cancel()
+        for sock in sockets:
+            sock.close()
+
+    def handle(self, message):
+        if not isinstance(message, dict):
+            return
+        if isinstance(message.get("reject"), int):
+            self.reject(message["reject"], message.get("reason", "refused"))
+        elif isinstance(message.get("listen"), list):
+            self.listen(message["listen"])
+
+    def close(self):
+        for client in self.clients:
+            client.cancel()
+        self.clients.clear()
+        for server in list(self.listeners):
+            self.close_listener(server)
+        for entry in self.pending.values():
+            if entry.timer is not None:
+                entry.timer.cancel()
+            entry.sock.close()
+        self.pending.clear()
+
+
+async def read_line_async(loop, sock, limit):
+    data = bytearray()
+    while len(data) <= limit:
+        byte = await loop.sock_recv(sock, 1)
+        if not byte:
+            return None
+        if byte == b"\n":
+            return bytes(data)
+        data += byte
+    return None
+
+
+def open_tcp(preferred):
+    """Listens on 127.0.0.1 (and ::1 when it can) at `preferred`, else at a free port."""
+    for port in ([preferred, 0] if preferred else [0]):
+        first = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        first.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            first.bind(("127.0.0.1", port))
+            first.listen(64)
+        except OSError:
+            first.close()
+            continue
+        first.setblocking(False)
+        port = first.getsockname()[1]
+        sockets = [first]
+        second = None
+        try:
+            second = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            second.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            second.bind(("::1", port))
+            second.listen(64)
+            second.setblocking(False)
+            sockets.append(second)
+        except OSError:
+            if second is not None:
+                second.close()
+        return port, sockets
+    return None
+
+
+def bind_hub(path):
+    # Replaces a socket left by an earlier hub; the folder is private to this user.
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    previous = os.umask(0o177)
+    try:
+        listener.bind(path)
+    finally:
+        os.umask(previous)
+    listener.listen(64)
+    listener.setblocking(False)
+    return listener, os.stat(path).st_ino
+
+
+async def run_hub():
+    loop = asyncio.get_running_loop()
+    path = socket_path()
+    listener, inode = bind_hub(path)
+    hub = Hub(loop)
+    reader = asyncio.StreamReader(limit=MAX_LINE)
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+    accepting = loop.create_task(hub.serve(listener, None))
+    hub.send({"ready": PROTOCOL})
+    try:
+        while True:
+            try:
+                line = await reader.readline()
+            except (ValueError, asyncio.LimitOverrunError):
+                break
+            if not line:
+                break
+            try:
+                hub.handle(json.loads(line))
+            except ValueError:
+                break
+    finally:
+        accepting.cancel()
+        hub.close()
+        listener.close()
+        try:
+            if os.stat(path).st_ino == inode:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def main(argv):
+    if sys.version_info < (3, 9):
+        fail("needs Python 3.9 or later")
+    if len(argv) == 3 and argv[1] == "connect":
+        connect(argv[2])
+    elif len(argv) == 2 and argv[1] == "hub":
+        try:
+            asyncio.run(run_hub())
+        except BrokenPipeError:
+            pass
+    elif len(argv) == 4 and argv[1] == "attach" and len(argv[2]) <= 16 and argv[2].isascii() and argv[2].isdigit():
+        attach(int(argv[2]), argv[3])
+    elif len(argv) == 3 and argv[1] == "write-config":
+        write_config(argv[2])
+    else:
+        fail("usage: cm-mcp connect <server> | hub | attach <conn> <nonce> | write-config <name>", 2)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

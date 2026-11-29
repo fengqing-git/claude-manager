@@ -1,0 +1,229 @@
+{
+  "banner": {
+    "reconnecting": "Reconnecting to the background service…",
+    "connecting": "Connecting to the background service…",
+    "crashed": "The background service stopped unexpectedly, so the accounts stopped",
+    "updated": "Claude Manager was updated, and accounts that were running have stopped",
+    "incompatible": "The background service is a different version. Switching to this one…",
+    "incompatibleHint": "If this persists, reinstall Claude Manager"
+  },
+  "notice": {
+    "idleStopped": "{name} was idle for {minutes} minutes and stopped",
+    "accessEnded": "{name} stopped",
+    "browserMemory": {
+      "warningTitle": "{name}’s browser is using a lot of memory",
+      "warningHint": "If it keeps growing, Claude Manager will stop the page using the most memory, or close the browser if needed.",
+      "pageStoppedTitle": "Stopped a page in {name}’s browser",
+      "pageStoppedHint": "It was using too much memory. Reload the page to continue.",
+      "closedTitle": "Closed {name}’s browser",
+      "closedHint": "It was using too much memory, so it was closed to protect your computer. Its data is kept, and you can open it again."
+    }
+  },
+  "quit": {
+    "title": "Keep {count, plural, one {# account} other {# accounts}} running in the background?",
+    "message": "You can still use them from a terminal.",
+    "messageWithTabs": "You can still use them from a terminal. Open conversations and shells in this window will close.",
+    "messageWithChats": "You can still use them from a terminal, and conversations keep going.",
+    "messageWithChatsAndTabs": "You can still use them from a terminal, and conversations keep going. Other tabs in this window will close.",
+    "waitingMessages": "{count, plural, one {# message is} other {# messages are}} waiting to be sent.",
+    "keepRunning": "Keep running",
+    "stopAll": "Stop all and quit",
+    "dontAskAgain": "Don’t ask again",
+    "stopping": "Stopping all accounts…",
+    "stoppingCount": "{count, plural, one {# account} other {# accounts}} left"
+  },
+  "errorAction": {
+    "retry": "Try again",
+    "startAgain": "Start again",
+    "restartAccount": "Restart account",
+    "showLogs": "Show logs",
+    "checkProxy": "Check proxy",
+    "editProxy": "Edit proxy",
+    "chooseProxy": "Choose a proxy",
+    "chooseClaudeVersion": "Choose a version",
+    "openComponents": "Go to components",
+    "shareFolder": "Share this folder",
+    "reshareFolder": "Share again",
+    "openFolders": "Go to shared folders",
+    "openPrivacySettings": "Open privacy settings",
+    "openStorageSettings": "Open storage settings",
+    "openCommandsSettings": "Go to terminal commands",
+    "addToPath": "Add to PATH for me",
+    "stopAllAndRetry": "Stop all accounts and try again",
+    "revealSaved": "Show the saved copy",
+    "enableHypervisor": "Turn on Windows Hypervisor Platform",
+    "restartWindows": "Restart…",
+    "showRuntimeLogs": "Show logs",
+    "moveToApplications": "Move to Applications and relaunch…",
+    "revealApp": "Show in Finder"
+  },
+  "errorReason": {
+    "terminalImage": {
+      "limit": {
+        "title": "This conversation has reached its image limit",
+        "hint": "Open a new conversation and resume this one to paste more images."
+      },
+      "ended": {
+        "title": "This conversation’s terminal has ended",
+        "hint": "Open a new conversation before pasting the image."
+      }
+    },
+    "virtualizationUnavailable": {
+      "featureOff": {
+        "title": "Windows Hypervisor Platform needs to be turned on",
+        "hint": "The sandbox needs this Windows feature. Turning it on asks for administrator approval and then a restart."
+      },
+      "restartPending": {
+        "title": "Restart to run the sandbox",
+        "hint": "Windows Hypervisor Platform is on and starts working after a restart."
+      },
+      "notRunning": {
+        "title": "Virtualization isn’t running on this PC",
+        "hint": "Enable Intel VT-x or AMD-V (SVM) in the BIOS or UEFI settings, then restart."
+      },
+      "runtimeVerificationFailed": {
+        "title": "Claude Manager’s runtime failed verification",
+        "hint": "The installed files or the background service didn’t pass verification. Reinstall Claude Manager; the log says why."
+      },
+      "runtimeFailed": {
+        "title": "The sandbox runtime couldn’t be prepared",
+        "hint": "The log says why."
+      }
+    },
+    "updateDeclined": {
+      "title": "Administrator rights weren’t granted",
+      "hint": "Windows asked for permission and it wasn’t given, so nothing changed. To update, choose Install and relaunch again, then choose Yes when Windows asks."
+    },
+    "windowsHelper": {
+      "account": {
+        "title": "Company policy blocked the sandbox’s helper account",
+        "hint": "You sign in to Windows with a work account, so Claude Manager runs the sandbox under a hidden local account it creates just for you (its name starts with cmlinux-). A policy on this PC kept the runtime service from creating or setting up that account. Ask your IT department to let the Claude Manager runtime service (ClaudeManagerRuntime, which runs as Local System) create local user accounts, add them to the local Users group and give them the “Log on as a batch job”, “Deny log on locally”, “Deny log on through Remote Desktop Services”, “Deny access to this computer from the network” and “Deny log on as a service” rights. Then start the account again."
+      },
+      "logon": {
+        "title": "Company policy doesn’t let the sandbox’s helper account sign in",
+        "hint": "You sign in to Windows with a work account, so the sandbox runs under a hidden local account Claude Manager made just for you (its name starts with cmlinux-). Starting the sandbox signs that account in as a batch job, which a policy on this PC doesn’t allow. Ask your IT department to allow it: “Log on as a batch job” must include that account (Claude Manager grants it each time the sandbox starts); “Deny log on as a batch job” must not include that account, Local account or a group it’s in; and the account must stay enabled. Then start the account again."
+      },
+      "conflict": {
+        "title": "Another account already has the name of the sandbox’s helper account",
+        "hint": "You sign in to Windows with a work account, so Claude Manager runs the sandbox under a hidden local account it creates just for you. A local account with that name already exists, but Claude Manager didn’t create it, so it won’t use it. Ask your IT department to delete the local accounts whose names start with cmlinux-; Claude Manager creates the ones it needs again by itself. Then start the account again."
+      }
+    },
+    "phonePairings": {
+      "title": "Can’t read or save the phone pairings"
+    },
+    "desktopHelperLeft": {
+      "title": "Couldn’t close Claude Desktop from here",
+      "hint": "It may still be running from before an update. Quit Claude from its icon in the Dock, then try again."
+    },
+    "team": {
+      "handedOutInTeam": {
+        "title": "Collaboration now happens in teams",
+        "hint": "This account’s collaboration became a team. Hand out new work from the team on the Collaboration page."
+      },
+      "noFolder": {
+        "title": "The team has no project folder",
+        "hint": "Add one in team settings › Projects & folders so the lead can start."
+      },
+      "notTeamFolder": {
+        "title": "This folder isn’t one of the team’s",
+        "hint": "Choose one of the team’s project folders, or add this one to the team first."
+      },
+      "leadRole": {
+        "title": "The lead role can’t be changed this way",
+        "hint": "The lead role always comes first and can’t be removed."
+      },
+      "agentLead": {
+        "title": "Only accounts can lead",
+        "hint": "An agent on this computer can’t be the lead. Add an account instead."
+      },
+      "duplicateMember": {
+        "title": "This member is already in the role",
+        "hint": "A member can be in a role only once."
+      },
+      "tooManyMembers": {
+        "title": "This role has too many members",
+        "hint": "Remove some members before adding new ones."
+      },
+      "roleInUse": {
+        "title": "This role still has unfinished tasks",
+        "hint": "Wait for them to end, or hand them to another role, then remove it."
+      },
+      "tooManyTeams": {
+        "title": "You’ve reached the most teams",
+        "hint": "Delete a team you no longer use, then make a new one."
+      },
+      "tooManyRoles": {
+        "title": "This team has the most roles it can",
+        "hint": "Remove a role you no longer use, then add one."
+      },
+      "customRoleNeedsText": {
+        "title": "A custom role needs a name and a duty",
+        "hint": "Give the role a name and describe its duty, then save."
+      },
+      "taskRunning": {
+        "title": "The task is running",
+        "hint": "Pause or cancel it first, then hand it to another member."
+      },
+      "taskNotMovable": {
+        "title": "This task can’t change hands now",
+        "hint": "Only a task that’s queued, paused or failed can go to another member."
+      },
+      "eligibilityAndTo": {
+        "title": "Choose one way to hand it on",
+        "hint": "Name one member, or change who may take it, but not both."
+      },
+      "notATeamTask": {
+        "title": "This isn’t a team’s task",
+        "hint": "Only a team’s task can go to a member you name."
+      },
+      "notInRole": {
+        "title": "This member isn’t in the task’s role",
+        "hint": "Pick a member of the task’s role, or add this one to the role first."
+      },
+      "teamDeleted": {
+        "title": "The task’s team was deleted",
+        "hint": "Once a team is deleted, its tasks can’t go to anyone else."
+      },
+      "roleRemoved": {
+        "title": "The task’s role was removed",
+        "hint": "The role is no longer in the team, so the task can’t change hands. Cancel it and ask the lead to hand it out again."
+      },
+      "memberHeld": {
+        "title": "This member is paused",
+        "hint": "Resume the member first, then hand it the task."
+      },
+      "memberSignedOut": {
+        "title": "This member’s sign-in ended",
+        "hint": "Sign in to Claude Code again in its terminal, then hand it the task."
+      },
+      "memberLimited": {
+        "title": "This member reached a usage limit",
+        "hint": "Pick another member, or wait for its usage to reset."
+      },
+      "assignmentFull": {
+        "title": "This member has no free place in the role",
+        "hint": "Wait for one of its tasks in this role to finish, or pick another member."
+      },
+      "memberFull": {
+        "title": "This member is doing as much as it can at once",
+        "hint": "Wait for some of its work to finish, or pick another member."
+      }
+    }
+  },
+  "hypervisor": {
+    "enable": {
+      "title": "Turn on Windows Hypervisor Platform",
+      "body": "The sandbox needs this Windows feature. Windows asks for administrator approval, turning it on can take a few minutes, and a restart finishes it.",
+      "confirm": "Turn on",
+      "working": "Turning it on. This can take a few minutes…",
+      "cancelled": "Cancelled. Nothing was changed.",
+      "failed": "Couldn’t turn it on (exit code {code}). You can also select Windows Hypervisor Platform in Turn Windows features on or off."
+    },
+    "restart": {
+      "title": "Restart to finish",
+      "body": "Save your work in other apps before restarting.",
+      "confirm": "Restart now",
+      "later": "Later"
+    }
+  }
+}

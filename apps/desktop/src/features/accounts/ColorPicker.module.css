@@ -1,0 +1,66 @@
+.group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* Swatches spread across the picker's width so its edges line up with the fields around it. */
+.swatches {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.swatch {
+  display: flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #ffffff;
+  /* The same fill as the account's avatar, so the swatch picked is the color it gets. */
+  background: var(--hue-fill);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px color-mix(in srgb, var(--hue-fill) 35%, transparent);
+  outline: none;
+  transition:
+    transform var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.swatch[data-hovered] {
+  transform: scale(calc(1 + 0.08 * var(--motion-scale)));
+}
+
+.swatch[data-selected] {
+  box-shadow:
+    0 0 0 2px var(--group-gap, var(--group-fill, var(--color-surface))),
+    0 0 0 4px var(--hue-fill);
+}
+
+.swatch[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+}
+
+.check {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease);
+}
+
+.swatch[data-selected] .check {
+  opacity: 1;
+}

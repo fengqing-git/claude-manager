@@ -1,0 +1,114 @@
+/* The whole body while a report is sending, sent, or stopped: one calm, centered column. */
+.panel {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 36px 8px 28px;
+  text-align: center;
+  animation: var(--motion-rise-in);
+}
+
+.badge {
+  display: flex;
+  width: 56px;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  border-radius: 999px;
+  animation: var(--motion-pop-in);
+}
+
+.badge svg:global(.lucide) {
+  width: 26px;
+  height: 26px;
+}
+
+.badge[data-tone="accent"] {
+  color: var(--color-accent-ink);
+  background: var(--color-accent-tint);
+}
+
+.badge[data-tone="accent"] svg:global(.lucide) {
+  animation: drift 2.4s var(--ease) infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.badge[data-tone="ok"] {
+  color: var(--color-ok);
+  background: var(--color-tint-ok);
+}
+
+.badge[data-tone="warn"] {
+  color: var(--color-warn);
+  background: var(--color-tint-warn);
+}
+
+.title {
+  margin: 0;
+  font: var(--weight-semibold) var(--text-title) / var(--leading-title) var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  outline: none;
+}
+
+.body {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  text-wrap: pretty;
+}
+
+.progress {
+  width: min(100%, 380px);
+  margin-top: 8px;
+  text-align: start;
+}
+
+.reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.referenceLabel {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.referenceValue {
+  font: var(--weight-semibold) var(--text-headline) / var(--leading-headline) var(--font-mono);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  width: 100%;
+  text-align: start;
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(2px, -2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .badge,
+  .badge[data-tone="accent"] svg:global(.lucide) {
+    animation: none;
+  }
+}

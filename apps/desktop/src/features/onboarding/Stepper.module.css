@@ -1,0 +1,49 @@
+.stepper {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.segments {
+  display: flex;
+  gap: 4px;
+}
+
+.segment {
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-control-pressed);
+  transition:
+    background-color var(--duration-panel) var(--ease),
+    width var(--duration-panel) var(--ease);
+}
+
+.segment[data-state="done"] {
+  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+.segment[data-state="current"] {
+  width: 32px;
+  background: var(--color-accent);
+}
+
+.label {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+/* The step's name changes with a soft fade, in time with the bar. */
+.name {
+  display: inline-block;
+  animation: var(--motion-fade-in);
+}
+
+@media (prefers-contrast: more) {
+  .segment[data-state="next"] {
+    background: var(--color-border-strong);
+  }
+}

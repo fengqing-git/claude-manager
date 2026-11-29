@@ -1,0 +1,100 @@
+.region {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  width: min(380px, calc(100vw - 40px));
+  outline: none;
+}
+
+.settling {
+  display: grid;
+}
+
+.region[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-card);
+}
+
+.toast {
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 8px 12px 14px;
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  outline: none;
+  animation: var(--motion-toast-in);
+}
+
+.toast[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: 1px;
+  color: var(--color-link);
+}
+
+.toast[data-tone="success"] .icon {
+  color: var(--color-ok);
+}
+
+.toast[data-tone="warn"] .icon {
+  color: var(--color-warn);
+}
+
+.toast[data-tone="error"] .icon {
+  color: var(--color-danger);
+}
+
+.toast[data-tone="review"] .icon {
+  color: var(--color-review, var(--color-link));
+}
+
+.icon svg:global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.content {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  /* A title that wraps leaves no word, or CJK character, alone on its last line. */
+  text-wrap: balance;
+}
+
+.description {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.close {
+  margin-top: -2px;
+}

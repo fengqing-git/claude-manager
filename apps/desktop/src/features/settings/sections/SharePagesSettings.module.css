@@ -1,0 +1,70 @@
+/* Worded like a group's description, for the one state that has no group under it. */
+.failed {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lead {
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  max-width: 380px;
+  padding: 26px 16px 22px;
+}
+
+/* What to say, drawn as a message to Claude rather than quoted inside the sentence. */
+.prompt {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px auto 2px;
+  padding: 7px 13px;
+  border-radius: var(--radius-card) var(--radius-card) var(--radius-small) var(--radius-card);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+  text-wrap: balance;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Where a page will appear: faint pills that breathe, never a flash of empty rows. */
+.pill {
+  display: block;
+  height: 10px;
+  margin: 4px 0;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+.pill[data-size="small"] {
+  height: 8px;
+  margin: 4px 0 3px;
+}
+
+.usagePlaceholder {
+  display: grid;
+  gap: 10px;
+  padding: 2px 0 3px;
+}
+
+.bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill {
+    animation: none;
+  }
+}

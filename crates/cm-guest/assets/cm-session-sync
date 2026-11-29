@@ -1,0 +1,424 @@
+#!/usr/bin/python3
+import collections
+import hashlib
+import json
+import os
+import stat
+import sys
+import tempfile
+import uuid
+
+LIMIT = 512 * 1024 * 1024
+LINE_LIMIT = 16 * 1024 * 1024
+RECORD_LIMIT = 1000000
+TITLE_LIMIT = 8192
+FLAGS = os.O_NOFOLLOW | os.O_NONBLOCK
+DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | FLAGS
+
+
+def project_key(path):
+    units = path.encode('utf-16-le')
+    codes = [int.from_bytes(units[i:i + 2], 'little') for i in range(0, len(units), 2)]
+    encoded = ''.join(chr(code) if code < 128 and chr(code).isalnum() else '-' for code in codes)
+    if len(encoded) <= 200:
+        return encoded
+    value = 0
+    for code in codes:
+        value = (value * 31 + code) & 0xffffffff
+    if value >= 0x80000000:
+        value -= 0x100000000
+    number, suffix = abs(value), ''
+    while number:
+        number, digit = divmod(number, 36)
+        suffix = '0123456789abcdefghijklmnopqrstuvwxyz'[digit] + suffix
+    return encoded[:200] + '-' + (suffix or '0')
+
+
+def regular(fd, limit=LIMIT):
+    found = os.fstat(fd)
+    if not stat.S_ISREG(found.st_mode) or found.st_nlink != 1 or found.st_size > limit:
+        raise ValueError('unsafe transcript')
+    return found
+
+
+def stamp(found):
+    return [found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns]
+
+
+def open_file(parent, name, create=False):
+    created = False
+    if create:
+        try:
+            fd = os.open(name, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_EXCL | FLAGS, 0o600, dir_fd=parent)
+            created = True
+        except FileExistsError:
+            fd = os.open(name, os.O_RDWR | os.O_APPEND | FLAGS, dir_fd=parent)
+    else:
+        fd = os.open(name, os.O_RDONLY | FLAGS, dir_fd=parent)
+    try:
+        regular(fd)
+        return fd, created
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def rows(fd):
+    os.lseek(fd, 0, os.SEEK_SET)
+    total = 0
+    with os.fdopen(os.dup(fd), 'rb') as stream:
+        while True:
+            raw = stream.readline(LINE_LIMIT + 1)
+            if not raw:
+                return
+            total += len(raw)
+            if len(raw) > LINE_LIMIT or total > LIMIT or not raw.endswith(b'\n'):
+                raise ValueError('incomplete or oversized transcript')
+            if not raw.strip():
+                yield raw, None
+                continue
+            try:
+                value = json.loads(raw)
+            except RecursionError:
+                raise ValueError('nested transcript record') from None
+            if not isinstance(value, dict):
+                raise ValueError('invalid transcript record')
+            yield raw, value
+
+
+def identity(row):
+    digest = hashlib.sha256(json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).digest()
+    if isinstance(row.get('uuid'), str):
+        return ('message', row.get('type'), row['uuid']), digest
+    return ('metadata', digest), digest
+
+
+def scan(fd, sid, key, roots, allow_empty=False):
+    before = regular(fd)
+    digest = hashlib.sha256()
+    fingerprints = {}
+    counts = collections.Counter()
+    metadata = []
+    cwd = None
+    identified = False
+    count = 0
+    for raw, row in rows(fd):
+        digest.update(raw)
+        if row is None:
+            continue
+        count += 1
+        if count > RECORD_LIMIT:
+            raise ValueError('too many transcript records')
+        if 'sessionId' in row and row['sessionId'] != sid:
+            raise ValueError('session identity mismatch')
+        if 'cwd' in row and not isinstance(row['cwd'], str):
+            raise ValueError('invalid conversation directory')
+        if cwd is None and 'cwd' in row:
+            cwd = row['cwd']
+            if (os.path.realpath(cwd) != cwd
+                    or not any(os.path.commonpath([cwd, root]) == root for root in roots)):
+                raise ValueError('conversation outside authorized projects')
+        identified |= row.get('sessionId') == sid
+        fingerprint, semantic = identity(row)
+        if fingerprint[0] == 'message':
+            fingerprints.setdefault(fingerprint, set()).add(semantic)
+            counts[fingerprint] = 1
+        else:
+            counts[fingerprint] += 1
+            metadata.append(semantic)
+    after = regular(fd)
+    if stamp(before) != stamp(after):
+        raise ValueError('conversation changed during scan')
+    if not (allow_empty and before.st_size == 0) and (not identified or cwd is None or project_key(cwd) != key):
+        raise ValueError('conversation project mismatch')
+    return {'stamp': stamp(after), 'mtime': after.st_mtime_ns, 'atime': before.st_atime_ns,
+            'counts': counts, 'fingerprints': fingerprints, 'metadata': metadata, 'digest': digest.digest()}
+
+
+def merge(source, target, incoming, existing, created=False):
+    if incoming['stamp'][:2] == existing['stamp'][:2]:
+        return False, 0
+    common = min(len(incoming['metadata']), len(existing['metadata']))
+    if incoming['metadata'][:common] != existing['metadata'][:common]:
+        return False, 1
+    seen = collections.Counter()
+    source_digest = hashlib.sha256()
+    size = 0
+    conflicts = 0
+    with tempfile.TemporaryFile() as pending:
+        for raw, row in rows(source):
+            source_digest.update(raw)
+            if created:
+                pending.write(raw)
+                size += len(raw)
+                continue
+            if row is None:
+                continue
+            key, semantic = identity(row)
+            if key[0] == 'message':
+                seen[key] = 1
+                prior = existing['fingerprints'].get(key)
+                if prior is not None and semantic not in prior:
+                    conflicts += 1
+                    continue
+            else:
+                seen[key] += 1
+            if seen[key] > existing['counts'][key]:
+                pending.write(raw)
+                size += len(raw)
+                if key[0] == 'message':
+                    existing['counts'][key] = 1
+                    existing['fingerprints'].setdefault(key, set()).add(semantic)
+            if existing['stamp'][2] + size > LIMIT:
+                raise ValueError('oversized destination')
+        if (source_digest.digest() != incoming['digest'] or stamp(regular(source)) != incoming['stamp']
+                or stamp(regular(target)) != existing['stamp']):
+            raise ValueError('conversation changed before merge')
+        if not size:
+            return False, conflicts
+        pending.seek(0)
+        while True:
+            raw = pending.readline(LINE_LIMIT + 1)
+            if not raw:
+                break
+            if os.write(target, raw) != len(raw):
+                raise OSError('short transcript append')
+        os.fsync(target)
+        if created:
+            os.utime(target, ns=(incoming['atime'], incoming['mtime']))
+    return True, conflicts
+
+
+def child(parent, name, create=False):
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
+    return os.open(name, DIRECTORY, dir_fd=parent)
+
+
+def title_digest(data):
+    value = json.loads(data)
+    if (not isinstance(value, dict) or set(value) != {'customTitle'}
+            or not isinstance(value['customTitle'], str)
+            or len(value['customTitle'].encode('utf-8')) > 4096
+            or any(ord(char) < 32 or ord(char) == 127 for char in value['customTitle'])):
+        raise ValueError('invalid session title')
+    return hashlib.sha256(value['customTitle'].encode('utf-8')).hexdigest()
+
+
+def read_title(parent):
+    fd = os.open('custom-title.json', os.O_RDONLY | FLAGS, dir_fd=parent)
+    try:
+        found = regular(fd, TITLE_LIMIT)
+        data = os.pread(fd, TITLE_LIMIT + 1, 0)
+        digest = title_digest(data)
+        if stamp(regular(fd, TITLE_LIMIT)) != stamp(found):
+            raise ValueError('session title changed')
+        return {'data': data, 'stamp': stamp(found), 'digest': digest,
+                'mtime': found.st_mtime_ns, 'atime': found.st_atime_ns}
+    finally:
+        os.close(fd)
+
+
+def publish_title(parent, source, existing=None):
+    temporary = None
+    if existing is None:
+        fd = os.open('custom-title.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | FLAGS, 0o600, dir_fd=parent)
+    else:
+        temporary = '.cm-title-publish-' + str(uuid.uuid4())
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | FLAGS, 0o600, dir_fd=parent)
+    try:
+        regular(fd, TITLE_LIMIT)
+        if os.write(fd, source['data']) != len(source['data']):
+            raise OSError('short session title write')
+        os.fsync(fd)
+        os.utime(fd, ns=(source['atime'], source['mtime']))
+        if existing is not None:
+            fresh = read_title(parent)
+            if (fresh['stamp'], fresh['digest']) != (existing['stamp'], existing['digest']):
+                raise ValueError('session title changed before replacement')
+            pinned = os.open(temporary, os.O_RDONLY | FLAGS, dir_fd=parent)
+            try:
+                if stamp(regular(pinned, TITLE_LIMIT)) != stamp(regular(fd, TITLE_LIMIT)):
+                    raise ValueError('session title publication replaced')
+            finally:
+                os.close(pinned)
+            os.rename(temporary, 'custom-title.json', src_dir_fd=parent, dst_dir_fd=parent)
+            temporary = None
+    finally:
+        os.close(fd)
+        if temporary is not None:
+            os.unlink(temporary, dir_fd=parent)
+
+
+def read_state(parent):
+    try:
+        fd = os.open('.cm-title-sync.json', os.O_RDONLY | FLAGS, dir_fd=parent)
+    except FileNotFoundError:
+        return None
+    try:
+        regular(fd, 2048)
+        value = json.loads(os.pread(fd, 2049, 0))
+        if not isinstance(value, dict) or set(value) != {'native', 'staged'}:
+            raise ValueError('invalid title synchronization state')
+        for item in value.values():
+            if (not isinstance(item, dict) or set(item) != {'stamp', 'digest'}
+                    or not isinstance(item['stamp'], list) or len(item['stamp']) != 5
+                    or not all(type(part) is int and part >= 0 for part in item['stamp'])
+                    or not isinstance(item['digest'], str) or len(item['digest']) != 64
+                    or any(char not in '0123456789abcdef' for char in item['digest'])):
+                raise ValueError('invalid title synchronization state')
+        return value
+    finally:
+        os.close(fd)
+
+
+def write_state(parent, native, staged):
+    value = {name: {key: item[key] for key in ('stamp', 'digest')}
+             for name, item in [('native', native), ('staged', staged)]}
+    name = '.cm-title-' + str(uuid.uuid4())
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | FLAGS, 0o600, dir_fd=parent)
+    try:
+        payload = json.dumps(value, separators=(',', ':')).encode()
+        if os.write(fd, payload) != len(payload):
+            raise OSError('short title state write')
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    try:
+        read_state(parent)
+        os.rename(name, '.cm-title-sync.json', src_dir_fd=parent, dst_dir_fd=parent)
+    except BaseException:
+        os.unlink(name, dir_fd=parent)
+        raise
+
+
+def unchanged(saved, title):
+    # Device numbers are left out: they can change between boots while the file does not.
+    return saved['digest'] == title['digest'] and saved['stamp'][1:] == title['stamp'][1:]
+
+
+def sync_title(native_project, staged_project, sid):
+    native = staged = None
+    try:
+        try:
+            native = child(native_project, sid)
+        except FileNotFoundError:
+            return 0
+        try:
+            local = read_title(native)
+        except FileNotFoundError:
+            return 0
+        staged = child(staged_project, sid, True)
+        try:
+            remote = read_title(staged)
+        except FileNotFoundError:
+            publish_title(staged, local)
+            remote = read_title(staged)
+        if local['stamp'][:2] == remote['stamp'][:2]:
+            return 0
+        baseline = read_state(staged)
+        if local['digest'] != remote['digest']:
+            if baseline is None:
+                return 1
+            local_changed = not unchanged(baseline['native'], local)
+            remote_changed = not unchanged(baseline['staged'], remote)
+            if local_changed == remote_changed:
+                return 1
+            if local_changed:
+                fresh = read_title(native)
+                if (fresh['stamp'], fresh['digest']) != (local['stamp'], local['digest']):
+                    raise ValueError('session title changed before publication')
+                publish_title(staged, local, remote)
+            else:
+                fresh = read_title(staged)
+                if (fresh['stamp'], fresh['digest']) != (remote['stamp'], remote['digest']):
+                    raise ValueError('session title changed before publication')
+                publish_title(native, remote, local)
+            local, remote = read_title(native), read_title(staged)
+        write_state(staged, local, remote)
+        return 0
+    finally:
+        for fd in (native, staged):
+            if fd is not None:
+                os.close(fd)
+
+
+def main():
+    roots = json.loads(sys.argv[1])
+    if not isinstance(roots, list) or not all(isinstance(root, str) and root.startswith('/') for root in roots):
+        raise ValueError('invalid roots')
+    base = os.path.join(os.path.expanduser('~'), '.claude', 'projects')
+    staging = '/mnt/cm/sessions-projects'
+    if not os.path.isdir(base) or not os.path.isdir(staging):
+        return
+    base_fd = os.open(base, DIRECTORY)
+    stage_fd = os.open(staging, DIRECTORY)
+    copied = rejected = conflicts = 0
+    try:
+        for key in sorted(os.listdir(base_fd))[:20000]:
+            native_project = None
+            try:
+                if not key or '/' in key or key in ('.', '..'):
+                    continue
+                native_project = child(base_fd, key)
+                for name in sorted(os.listdir(native_project))[:20000]:
+                    staged_project = native = staged = None
+                    try:
+                        if not name.endswith('.jsonl'):
+                            continue
+                        sid = name[:-6]
+                        if str(uuid.UUID(sid)) != sid:
+                            continue
+                        native, _ = open_file(native_project, name)
+                        try:
+                            staged_project = child(stage_fd, key)
+                            staged, created = open_file(staged_project, name)
+                        except FileNotFoundError:
+                            if staged_project is not None:
+                                os.close(staged_project)
+                                staged_project = None
+                        if staged is not None and stamp(regular(native))[:2] == stamp(regular(staged))[:2]:
+                            conflicts += sync_title(native_project, staged_project, sid)
+                            copied += 1
+                            continue
+                        local = scan(native, sid, key, roots)
+                        if staged is not None:
+                            os.close(staged)
+                            staged = None
+                        if staged_project is None:
+                            staged_project = child(stage_fd, key, True)
+                        staged, created = open_file(staged_project, name, True)
+                        remote = scan(staged, sid, key, roots, True)
+                        _, found = merge(native, staged, local, remote, created)
+                        conflicts += found
+                        remote = scan(staged, sid, key, roots, True)
+                        os.close(native)
+                        native = None
+                        native, _ = open_file(native_project, name, True)
+                        local = scan(native, sid, key, roots)
+                        _, found = merge(staged, native, remote, local)
+                        conflicts += found
+                        conflicts += sync_title(native_project, staged_project, sid)
+                        copied += 1
+                    except (OSError, ValueError, TypeError, KeyError):
+                        rejected += 1
+                    finally:
+                        for fd in (native, staged, staged_project):
+                            if fd is not None:
+                                os.close(fd)
+            except OSError:
+                rejected += 1
+            finally:
+                if native_project is not None:
+                    os.close(native_project)
+    finally:
+        os.close(base_fd)
+        os.close(stage_fd)
+    print(json.dumps({'sessions': copied, 'rejected': rejected, 'conflicts': conflicts}))
+
+
+if __name__ == '__main__':
+    main()

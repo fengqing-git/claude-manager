@@ -1,0 +1,204 @@
+{
+  "mcp": {
+    "title": "MCP 服务器",
+    "count": "{count, plural, one {# 个} other {# 个}}",
+    "add": "添加服务器",
+    "chromeDevtools": {
+      "name": "Chrome DevTools"
+    },
+    "claudeFeedback": {
+      "name": "Claude Manager 反馈"
+    },
+    "claudePages": {
+      "name": "Claude Manager 分享链接"
+    },
+    "list": "MCP 服务器",
+    "loadFailed": "无法读取 MCP 服务器",
+    "emptyTitle": "还没有 MCP 服务器",
+    "emptyDescription": "Mac 上和各账号沙箱中的 Claude Code 配置的服务器，会自动显示在这里。",
+    "source": {
+      "claudeUser": "Claude Code 全局设置",
+      "claudeProject": "Claude Code 项目“{name}”",
+      "manual": "在 Claude Manager 中添加",
+      "builtIn": "Claude Manager 内置"
+    },
+    "route": {
+      "accountBrowser": "账号的托管浏览器",
+      "thisComputer": "在 Mac 上运行",
+      "forwarded": "经由 Mac 转发",
+      "direct": "账号直接连接",
+      "windows": {
+        "thisComputer": "在这台电脑上运行",
+        "forwarded": "经由这台电脑转发"
+      },
+      "inVm": "在来源账号的沙箱中运行",
+      "claudeManager": "直接发送给 Claude Manager 团队",
+      "claudeManagerPages": "发布到 Claude Manager 服务器"
+    },
+    "details": {
+      "source": "来源",
+      "stdio": "命令",
+      "http": "HTTP 网址",
+      "sse": "SSE 网址",
+      "env": "环境变量",
+      "headers": "请求头"
+    },
+    "projectHint": "仅提供给在此文件夹中工作的会话",
+    "directHint": "请求头的值会提供给开启它的账号",
+    "security": {
+      "chromeDevtools": "开启的账号可以查看、调试并操作自己的 Claude Manager 浏览器，包括页面内容和登录状态。暂不支持文件上传、source map 或由主机直接下载网页资源。",
+      "thisComputer": "开启的账号能以你的权限在 Mac 上运行它",
+      "forwarded": "开启的账号能通过它操作 Mac 上的软件",
+      "direct": "它的配置和密钥会提供给开启它的账号",
+      "windows": {
+        "thisComputer": "开启的账号能以你的权限在这台电脑上运行它",
+        "forwarded": "开启的账号能通过它操作这台电脑上的软件"
+      },
+      "claudeFeedback": "默认开启。Claude 遇到 Claude Manager 本身的问题时，可以不经询问，直接把问题或建议连同清理过的日志发送给开发团队。每次发送都会通知你，也能在“关于与诊断”查看发送的完整内容。",
+      "claudePages": "默认开启。Claude 可以把网页发布到 Claude Manager 服务器并生成分享链接，任何拿到链接的人都能打开。发布的页面可以在“设置 › 分享链接”停用、设置期限或删除。"
+    },
+    "unavailable": "无法使用",
+    "problem": {
+      "title": "账号目前无法使用此服务器",
+      "builtInHint": "请更新或重新安装 Claude Manager，以恢复内置组件。",
+      "claudeHint": "在 Claude Code 中修正它的配置后，这里会自动更新。",
+      "manualHint": "移除后，使用正确的配置重新添加。"
+    },
+    "recheck": "重新检查",
+    "access": "可以使用的账号",
+    "accessToggle": "{name} 可以使用",
+    "accessSummary": "可以使用：{accounts}",
+    "noAccess": "没有账号可以使用",
+    "more": "“{name}”的操作",
+    "edit": "编辑…",
+    "removeMenu": "移除…",
+    "removeTitle": "要移除“{name}”吗？",
+    "removeBody": "所有账号都将无法再使用此服务器，它在 Claude Manager 中的配置（包括密钥）也会一并删除。",
+    "removeConfirm": "移除",
+    "removed": "已移除“{name}”。",
+    "sheet": {
+      "title": "添加 MCP 服务器",
+      "name": "名称",
+      "namePlaceholder": "例如 my-tools",
+      "type": "类型",
+      "stdioDescription": "此命令会以你的权限在 Mac 上运行",
+      "urlDescription": "Mac 或局域网上的地址经由 Mac 转发，其他地址由账号直接连接",
+      "forwardedDescription": "经由 Mac 转发，开启的账号能通过它访问此服务",
+      "directDescription": "账号直接连接，请求头的值会提供给账号",
+      "command": "命令",
+      "args": "参数",
+      "argsDescription": "以空格分隔，含空格的参数请加引号",
+      "url": "网址",
+      "env": "环境变量",
+      "envAdd": "添加环境变量",
+      "envNameLabel": "第 {index} 个环境变量的名称",
+      "envValueLabel": "第 {index} 个环境变量的值",
+      "envRemove": "移除第 {index} 个环境变量",
+      "headers": "请求头",
+      "headerAdd": "添加请求头",
+      "headerNameLabel": "第 {index} 个请求头的名称",
+      "headerValueLabel": "第 {index} 个请求头的值",
+      "headerRemove": "移除第 {index} 个请求头",
+      "keyColumn": "名称",
+      "valueColumn": "值",
+      "secretsNote": "添加后只显示名称，不会再显示值",
+      "add": "添加",
+      "added": "已添加“{name}”。",
+      "errors": {
+        "name": "名称需为 1 到 64 个英文字母、数字、- 或 _。",
+        "nameTaken": "已经有名为“{name}”的服务器了。",
+        "command": "请输入要运行的命令。",
+        "args": "有引号未闭合。",
+        "url": "请输入以 http:// 或 https:// 开头的网址。",
+        "envName": "名称只能包含英文字母、数字和 _，且不能以数字开头。",
+        "headerName": "这不是有效的请求头名称。",
+        "duplicate": "此名称重复了。",
+        "missingName": "请为这个值添加名称。",
+        "value": "值不能包含换行符。"
+      },
+      "windows": {
+        "stdioDescription": "此命令会以你的权限在这台电脑上运行",
+        "urlDescription": "这台电脑或局域网上的地址经由这台电脑转发，其他地址由账号直接连接",
+        "forwardedDescription": "经由这台电脑转发，开启的账号能通过它访问此服务"
+      }
+    },
+    "windows": {
+      "emptyDescription": "这台电脑上和各账号沙箱中的 Claude Code 配置的服务器，会自动显示在这里。"
+    },
+    "vm": {
+      "source": {
+        "user": "账号“{name}”的 Claude Code 全局设置",
+        "local": "账号“{name}”的项目本地设置",
+        "project": "账号“{name}”的项目共享设置"
+      },
+      "access": "来源账号",
+      "offline": "来源账号已停止，启动后才能更改",
+      "settingsHint": "参数、连接设置和密钥保留在来源账号的沙箱中",
+      "applyHint": "Claude Code 下次读取配置时生效",
+      "problemHint": "在来源账号的沙箱中修正 Claude Code 配置后，这里会自动更新。",
+      "stale": {
+        "label": "上次的结果",
+        "short": "扫描超时，稍后自动重试",
+        "title": "显示的是上次读取到的配置",
+        "hint": "最近一次扫描账号“{name}”的沙箱时超时，未读取到此服务器。稍后会自动重新扫描，完成后这里会随之更新。"
+      },
+      "removeBody": "只会移除来源账号沙箱中的这条 MCP 配置及其保存的密钥，不影响其他账号或已安装的软件包。Claude Code 下次读取配置时生效。",
+      "removeProjectBody": "将这条 MCP 从来源账号的管理列表中移除，并在该账号中停用。项目的共享配置文件会保留，其他账号仍可使用。Claude Code 下次读取配置时生效。",
+      "groupList": "{name} 的服务器",
+      "groupOffline": "{state}，启动后才能更改",
+      "scope": {
+        "user": "全局设置",
+        "local": "项目本地设置",
+        "project": "项目共享设置"
+      },
+      "plugin": "插件 · {marketplace}",
+      "rowToggle": "{account} 使用 {server}"
+    },
+    "host": {
+      "title": "控制这台电脑",
+      "separator": "、",
+      "permission": {
+        "screenRecording": "屏幕录制",
+        "accessibility": "辅助功能"
+      },
+      "allowed": "已允许",
+      "notAllowed": "未允许",
+      "checking": "正在检查",
+      "cannotCheck": "无法检查",
+      "checkProblem": {
+        "timedOut": {
+          "title": "macOS 未及时响应权限查询",
+          "hint": "Mac 可能正忙，Claude Manager 会自动重试；如果持续出现，请重启 Mac。"
+        },
+        "notStarted": {
+          "title": "无法启动权限检查",
+          "hint": "请重新安装 Claude Manager，以恢复检查权限的组件。"
+        },
+        "unreadable": {
+          "title": "权限检查返回了无法识别的结果",
+          "hint": "Claude Manager 会自动重试；如果持续出现，请更新或重新安装 Claude Manager。"
+        },
+        "unanswered": {
+          "title": "无法从后台服务获取权限状态",
+          "hint": "Claude Manager 会自动重试。"
+        },
+        "sessionLost": {
+          "title": "这台电脑的屏幕会话重新开始过",
+          "hint": "后台服务需要重启才能检查和控制这台电脑。"
+        }
+      },
+      "openSettings": "打开设置",
+      "restartService": "重启后台服务",
+      "restartServiceAsk": "重启后台服务…",
+      "active": "{accounts} 正在操作",
+      "shortcut": "也可以按",
+      "stopAll": "全部停止"
+    },
+    "sections": {
+      "computer": "这台电脑上的服务器",
+      "computerDescription": "这台电脑上的 Claude Code 和 Claude Manager 配置的服务器，可以分别开放给各个账号",
+      "accounts": "账号沙箱中的服务器",
+      "accountsDescription": "各账号在自己的沙箱中配置的服务器，只有该账号能使用"
+    }
+  }
+}

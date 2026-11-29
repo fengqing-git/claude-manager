@@ -1,0 +1,35 @@
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.type {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+/* Read left to right like the command line it becomes. */
+.command {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.secrets {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: -4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.secrets svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: calc((var(--leading-secondary) - 13px) / 2);
+}

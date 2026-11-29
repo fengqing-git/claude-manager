@@ -1,0 +1,179 @@
+/* Chosen kinds as chips in their order, then a quiet 「加入」 for the rest. */
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.picker[data-disabled] {
+  opacity: 0.55;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  min-width: 0;
+}
+
+.item[data-arrived] {
+  animation: var(--motion-pop-in);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--teams-well);
+  color: var(--teams-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  transition:
+    background var(--duration-short) var(--ease),
+    box-shadow var(--duration-short) var(--ease);
+}
+
+.chip[data-hovered],
+.chip[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--teams-well) 70%, var(--teams-line-3));
+}
+
+.chip[data-main] {
+  background: var(--teams-live-tint);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--teams-live) 70%, transparent);
+  color: var(--teams-live-ink);
+}
+
+.chip[data-focus-visible],
+.add[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.order {
+  color: var(--teams-text-4);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--teams-live) 18%, transparent);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.empty {
+  color: var(--teams-text-4);
+  font-size: 12px;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--teams-line-2);
+  color: var(--teams-text-3);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+  transition:
+    background var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+.add svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.add[data-hovered],
+.add[aria-expanded="true"] {
+  background: var(--teams-well);
+  color: var(--teams-text);
+}
+
+/* The kinds to add: each with a few words on what it covers. */
+.menu {
+  max-height: min(420px, 60vh);
+}
+
+.option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.optionName {
+  flex: none;
+}
+
+.optionHint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--teams-text-4);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+
+[data-focused] .optionHint {
+  color: inherit;
+  opacity: 0.8;
+}
+
+@media (prefers-contrast: more) {
+  .chip {
+    box-shadow: inset 0 0 0 1px var(--teams-line-3);
+  }
+
+  .add {
+    box-shadow: inset 0 0 0 1px var(--teams-text-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .add {
+    transition: none;
+  }
+
+  .item[data-arrived] {
+    animation: none;
+  }
+}

@@ -1,0 +1,93 @@
+//! What a viewer may ask beyond the base contract: the capabilities the daemon gave it
+//! (`protocol.md`, 版本相容 and 安全).
+
+use crate::card::{CardAnswer, PlanDecision};
+use crate::command::{AddChatImage, ChatAction, ChatCommand, StartChat};
+use crate::request::RequestError;
+use crate::status::PermissionModeId;
+use crate::version::Capability;
+
+/// Whether `text` would reach the CLI as a slash command; leading blanks do not hide one.
+fn is_slash_command(text: &str) -> bool {
+    text.trim_start().starts_with('/')
+}
+
+fn require(
+    granted: &[Capability],
+    capability: Capability,
+    name: &'static str,
+) -> Result<(), RequestError> {
+    if granted.contains(&capability) {
+        Ok(())
+    } else {
+        Err(RequestError::Unsupported(name))
+    }
+}
+
+fn check_message_rights(
+    text: &str,
+    images: &[String],
+    granted: &[Capability],
+) -> Result<(), RequestError> {
+    if !images.is_empty() {
+        require(granted, Capability::Images, "images")?;
+    }
+    if is_slash_command(text) && !granted.contains(&Capability::SlashCommands) {
+        return Err(RequestError::SlashCommand);
+    }
+    Ok(())
+}
+
+impl ChatCommand {
+    /// Refuses what the viewer was not given: `granted` is what the daemon's `chat.hello`
+    /// answer listed for it.
+    pub fn check_rights(&self, granted: &[Capability]) -> Result<(), RequestError> {
+        if self.viewer.is_some() {
+            require(granted, Capability::Terminal, "viewer")?;
+        }
+        match &self.action {
+            ChatAction::Send { text, images, .. } => check_message_rights(text, images, granted),
+            ChatAction::SetMode { mode, .. } if *mode == PermissionModeId::Bypass => {
+                require(granted, Capability::FullAccess, "fullAccess")
+            }
+            ChatAction::Answer { answer, .. } => match answer {
+                CardAnswer::Plan {
+                    decision: PlanDecision::Approve { .. },
+                } => require(granted, Capability::PlanModes, "planModes"),
+                CardAnswer::SubSession { .. } => {
+                    require(granted, Capability::SubSessions, "subSessions")
+                }
+                CardAnswer::Terminal => require(granted, Capability::Terminal, "terminal"),
+                CardAnswer::Question {
+                    is_skipped: true, ..
+                } => require(granted, Capability::SkipQuestions, "skipQuestions"),
+                _ => Ok(()),
+            },
+            ChatAction::Unqueue { .. } => require(granted, Capability::Queue, "queue"),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl StartChat {
+    pub fn check_rights(&self, granted: &[Capability]) -> Result<(), RequestError> {
+        let is_tab = self.host.is_some()
+            || self.resume.is_some()
+            || self.size.is_some()
+            || self.parent.is_some();
+        if is_tab {
+            require(granted, Capability::Terminal, "host")?;
+        }
+        check_message_rights(&self.text, &self.images, granted)
+    }
+}
+
+impl AddChatImage {
+    pub fn check_rights(&self, granted: &[Capability]) -> Result<(), RequestError> {
+        require(granted, Capability::Images, "images")?;
+        if self.is_part() {
+            require(granted, Capability::ImageParts, "imageParts")?;
+        }
+        Ok(())
+    }
+}

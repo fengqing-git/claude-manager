@@ -1,0 +1,204 @@
+{
+  "mcp": {
+    "title": "MCP 伺服器",
+    "count": "{count, plural, other {# 個}}",
+    "add": "新增伺服器",
+    "chromeDevtools": {
+      "name": "Chrome DevTools"
+    },
+    "claudeFeedback": {
+      "name": "Claude Manager 回報"
+    },
+    "claudePages": {
+      "name": "Claude Manager 分享連結"
+    },
+    "list": "MCP 伺服器",
+    "loadFailed": "無法讀取 MCP 伺服器",
+    "emptyTitle": "還沒有 MCP 伺服器",
+    "emptyDescription": "Mac 上與各帳號沙箱裡的 Claude Code 設定的伺服器，會自動出現在這裡。",
+    "source": {
+      "claudeUser": "Claude Code 全域設定",
+      "claudeProject": "Claude Code 專案「{name}」",
+      "manual": "在 Claude Manager 新增",
+      "builtIn": "Claude Manager 內建"
+    },
+    "route": {
+      "accountBrowser": "帳號的受管瀏覽器",
+      "thisComputer": "在 Mac 上執行",
+      "forwarded": "經 Mac 轉接",
+      "direct": "帳號自行連線",
+      "windows": {
+        "thisComputer": "在這台電腦上執行",
+        "forwarded": "經這台電腦轉接"
+      },
+      "inVm": "在來源帳號的沙箱裡執行",
+      "claudeManager": "直接送給 Claude Manager 團隊",
+      "claudeManagerPages": "發布到 Claude Manager 伺服器"
+    },
+    "details": {
+      "source": "來源",
+      "stdio": "指令",
+      "http": "HTTP 網址",
+      "sse": "SSE 網址",
+      "env": "環境變數",
+      "headers": "標頭"
+    },
+    "projectHint": "只提供給在這個資料夾裡工作的工作階段",
+    "directHint": "標頭的值會交給開啟它的帳號",
+    "security": {
+      "chromeDevtools": "開啟的帳號可查看、除錯並操作自己的 Claude Manager 瀏覽器，包含頁面內容與登入狀態。目前不提供檔案上傳、source map 或主機直接下載網頁資源。",
+      "thisComputer": "開啟的帳號能以你的權限在 Mac 上執行它",
+      "forwarded": "開啟的帳號能透過它操作 Mac 上的軟體",
+      "direct": "它的設定與金鑰會交給開啟的帳號",
+      "windows": {
+        "thisComputer": "開啟的帳號能以你的權限在這台電腦上執行它",
+        "forwarded": "開啟的帳號能透過它操作這台電腦上的軟體"
+      },
+      "claudeFeedback": "預設開啟。Claude 遇到 Claude Manager 本身的問題時，可以不經詢問，直接把問題或建議連同清理過的記錄送給開發團隊。每次送出都會通知你，也能在「關於與診斷」查看送出的完整內容。",
+      "claudePages": "預設開啟。Claude 可以把網頁發布到 Claude Manager 伺服器並產生分享連結，任何拿到連結的人都能開啟。發布的頁面可以在「設定 › 分享連結」停用、設定期限或刪除。"
+    },
+    "unavailable": "無法使用",
+    "problem": {
+      "title": "帳號目前用不到這個伺服器",
+      "builtInHint": "請更新或重新安裝 Claude Manager，恢復內建元件。",
+      "claudeHint": "在 Claude Code 裡修正它的設定後，這裡會自動更新。",
+      "manualHint": "移除後，用正確的設定重新新增。"
+    },
+    "recheck": "重新檢查",
+    "access": "可以使用的帳號",
+    "accessToggle": "{name} 可以使用",
+    "accessSummary": "可以使用：{accounts}",
+    "noAccess": "沒有帳號可以使用",
+    "more": "「{name}」的動作",
+    "edit": "編輯…",
+    "removeMenu": "移除…",
+    "removeTitle": "移除「{name}」？",
+    "removeBody": "所有帳號都將無法使用這個伺服器，它在 Claude Manager 裡的設定（包括金鑰）也會一併刪除。",
+    "removeConfirm": "移除",
+    "removed": "已移除「{name}」。",
+    "sheet": {
+      "title": "新增 MCP 伺服器",
+      "name": "名稱",
+      "namePlaceholder": "例如 my-tools",
+      "type": "類型",
+      "stdioDescription": "這個指令會以你的權限在 Mac 上執行",
+      "urlDescription": "Mac 或區域網路上的位址經 Mac 轉接，其他位址由帳號自行連線",
+      "forwardedDescription": "經 Mac 轉接，開啟的帳號能透過它連到這個服務",
+      "directDescription": "帳號自行連線，標頭的值會交給帳號",
+      "command": "指令",
+      "args": "引數",
+      "argsDescription": "以空格分隔，含空格的引數加上引號",
+      "url": "網址",
+      "env": "環境變數",
+      "envAdd": "新增環境變數",
+      "envNameLabel": "第 {index} 個環境變數的名稱",
+      "envValueLabel": "第 {index} 個環境變數的值",
+      "envRemove": "移除第 {index} 個環境變數",
+      "headers": "標頭",
+      "headerAdd": "新增標頭",
+      "headerNameLabel": "第 {index} 個標頭的名稱",
+      "headerValueLabel": "第 {index} 個標頭的值",
+      "headerRemove": "移除第 {index} 個標頭",
+      "keyColumn": "名稱",
+      "valueColumn": "值",
+      "secretsNote": "新增後只會顯示名稱，不會再顯示值",
+      "add": "新增",
+      "added": "已新增「{name}」。",
+      "errors": {
+        "name": "名稱需要 1 到 64 個英文字母、數字、- 或 _。",
+        "nameTaken": "已經有叫「{name}」的伺服器了。",
+        "command": "輸入要執行的指令。",
+        "args": "有引號沒有成對。",
+        "url": "輸入以 http:// 或 https:// 開頭的網址。",
+        "envName": "名稱只能用英文字母、數字和 _，而且不能以數字開頭。",
+        "headerName": "這不是有效的標頭名稱。",
+        "duplicate": "這個名稱重複了。",
+        "missingName": "替這個值加上名稱。",
+        "value": "值不能包含換行。"
+      },
+      "windows": {
+        "stdioDescription": "這個指令會以你的權限在這台電腦上執行",
+        "urlDescription": "這台電腦或區域網路上的位址經這台電腦轉接，其他位址由帳號自行連線",
+        "forwardedDescription": "經這台電腦轉接，開啟的帳號能透過它連到這個服務"
+      }
+    },
+    "windows": {
+      "emptyDescription": "這台電腦上與各帳號沙箱裡的 Claude Code 設定的伺服器，會自動出現在這裡。"
+    },
+    "vm": {
+      "source": {
+        "user": "帳號「{name}」的 Claude Code 全域設定",
+        "local": "帳號「{name}」的專案本機設定",
+        "project": "帳號「{name}」的專案共用設定"
+      },
+      "access": "來源帳號",
+      "offline": "來源帳號已停止，啟動後才能變更",
+      "settingsHint": "引數、連線設定與金鑰留在來源帳號的沙箱裡",
+      "applyHint": "Claude Code 下次讀取設定時生效",
+      "problemHint": "在來源帳號的沙箱裡修正 Claude Code 設定後，這裡會自動更新。",
+      "stale": {
+        "label": "上次的結果",
+        "short": "掃描逾時，稍後自動重試",
+        "title": "顯示的是上次讀到的設定",
+        "hint": "最近一次掃描帳號「{name}」的沙箱時逾時，沒有讀到這個伺服器。稍後會自動重新掃描，完成後這裡會跟著更新。"
+      },
+      "removeBody": "只會移除來源帳號沙箱裡的這筆 MCP 設定與其儲存的金鑰，不影響其他帳號或已安裝的套件。Claude Code 下次讀取設定時生效。",
+      "removeProjectBody": "將這筆 MCP 從來源帳號的管理清單移除，並在該帳號停用。專案的共用設定檔會保留，其他帳號仍可使用。Claude Code 下次讀取設定時生效。",
+      "groupList": "{name} 的伺服器",
+      "groupOffline": "{state}，啟動後才能變更",
+      "scope": {
+        "user": "全域設定",
+        "local": "專案本機設定",
+        "project": "專案共用設定"
+      },
+      "plugin": "外掛 · {marketplace}",
+      "rowToggle": "{account} 使用 {server}"
+    },
+    "host": {
+      "title": "控制這台電腦",
+      "separator": "、",
+      "permission": {
+        "screenRecording": "螢幕錄製",
+        "accessibility": "輔助使用"
+      },
+      "allowed": "已允許",
+      "notAllowed": "未允許",
+      "checking": "檢查中",
+      "cannotCheck": "無法檢查",
+      "checkProblem": {
+        "timedOut": {
+          "title": "macOS 沒有及時回應權限查詢",
+          "hint": "Mac 可能正在忙碌，Claude Manager 會自動重試；持續發生時，請重新啟動 Mac。"
+        },
+        "notStarted": {
+          "title": "無法啟動權限檢查",
+          "hint": "請重新安裝 Claude Manager，恢復檢查權限的元件。"
+        },
+        "unreadable": {
+          "title": "權限檢查回傳了無法辨識的結果",
+          "hint": "Claude Manager 會自動重試；持續發生時，請更新或重新安裝 Claude Manager。"
+        },
+        "unanswered": {
+          "title": "無法向背景服務取得權限狀態",
+          "hint": "Claude Manager 會自動重試。"
+        },
+        "sessionLost": {
+          "title": "這台電腦的畫面工作階段重新開始過",
+          "hint": "背景服務需要重新啟動才能檢查與控制這台電腦。"
+        }
+      },
+      "openSettings": "開啟設定",
+      "restartService": "重新啟動背景服務",
+      "restartServiceAsk": "重新啟動背景服務…",
+      "active": "{accounts} 正在操作",
+      "shortcut": "也可以按",
+      "stopAll": "全部停止"
+    },
+    "sections": {
+      "computer": "這台電腦上的伺服器",
+      "computerDescription": "這台電腦上的 Claude Code 與 Claude Manager 設定的伺服器，可以分別開放給各帳號",
+      "accounts": "帳號沙箱裡的伺服器",
+      "accountsDescription": "各帳號在自己的沙箱裡設定的伺服器，只有那個帳號能使用"
+    }
+  }
+}

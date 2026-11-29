@@ -1,0 +1,69 @@
+.group {
+  /* The thumb lies under every segment's label, even while it glides past them. */
+  isolation: isolate;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 13px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.segment svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.segment[data-hovered]:not([data-selected]) {
+  color: var(--color-text);
+  background: var(--color-control);
+}
+
+.segment[data-selected] {
+  color: var(--color-text);
+}
+
+/* The selected segment's raised thumb; it glides from the one chosen before. */
+.thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: light-dark(#ffffff, rgba(255, 255, 255, 0.18));
+  box-shadow: var(--shadow-control);
+  transition:
+    translate calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out),
+    width calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out);
+}
+
+.segment[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.segment[data-disabled] {
+  opacity: 0.5;
+}

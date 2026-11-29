@@ -1,0 +1,86 @@
+<!doctype html>
+<!--
+  A stand-in for the server's pages that the system browser opens (/auth/app, the one-time page
+  that adds a passkey), served by Vite for the browser preview. The mock daemon finishes on its
+  own a moment later; this page only says so. Never part of the app build.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mock sign-in</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f5f7;
+        --card: #ffffff;
+        --text: #1d1d1f;
+        --muted: #6e6e73;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1c1c1e;
+          --card: #2c2c2e;
+          --text: #f2f2f4;
+          --muted: #a1a1a6;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        font: 15px/1.45 -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      main {
+        width: min(360px, calc(100% - 48px));
+        padding: 28px;
+        border-radius: 18px;
+        text-align: center;
+        background: var(--card);
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 19px;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .tag {
+        display: inline-block;
+        margin-bottom: 14px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        background: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <span class="tag">MOCK</span>
+      <h1 id="title">Signing in</h1>
+      <p>This page stands in for the server. Go back to Claude Manager: it carries on by itself.</p>
+    </main>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const names = { github: 'GitHub', google: 'Google', passkey: 'a passkey' };
+        const title = document.getElementById('title');
+        if (params.get('purpose') === 'passkey') title.textContent = 'Adding a passkey';
+        else if (names[params.get('method')]) {
+          title.textContent = `Signing in with ${names[params.get('method')]}`;
+        }
+      })();
+    </script>
+  </body>
+</html>

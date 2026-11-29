@@ -1,0 +1,50 @@
+.page {
+  container: page / inline-size;
+  --_max: var(--page-width);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page[data-width="narrow"] {
+  --_max: var(--page-width-narrow);
+}
+
+.header,
+.content {
+  width: 100%;
+  max-width: calc(var(--_max) + 2 * var(--page-gutter));
+  margin: 0 auto;
+  padding-inline: var(--page-gutter);
+}
+
+/*
+ * The header keeps clear of the window's controls: the caption buttons at the top right on
+ * Windows, and the sidebar toggle at the top left while the sidebar is hidden. The page's own
+ * margin covers either only when the window is wide.
+ */
+.header {
+  --_margin: max(0px, (100cqw - var(--_max) - 2 * var(--page-gutter)) / 2);
+  padding-inline: max(var(--page-gutter), var(--leading-reserve) - var(--_margin))
+    max(var(--page-gutter), var(--caption-width) - var(--_margin));
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Content slips under the header through a short fade instead of a hard edge. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-32);
+  animation: var(--motion-rise-in);
+}

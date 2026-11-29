@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-input"
+description = "Enables the desktop_input command without any pre-configured scope."
+commands.allow = ["desktop_input"]
+
+[[permission]]
+identifier = "deny-desktop-input"
+description = "Denies the desktop_input command without any pre-configured scope."
+commands.deny = ["desktop_input"]

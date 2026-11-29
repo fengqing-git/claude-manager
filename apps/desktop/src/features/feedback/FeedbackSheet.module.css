@@ -1,0 +1,97 @@
+.form {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.kind {
+  display: flex;
+  width: 100%;
+}
+
+.kind > * {
+  flex: 1;
+  min-height: 30px;
+}
+
+.account {
+  max-width: 360px;
+}
+
+.attachments {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.attachmentsHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+}
+
+.total {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.optional {
+  min-width: 0;
+}
+
+.optionalTitle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tag {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* Where the list will be: a few faint rows that breathe while logs are gathered. */
+.preparing {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-radius: var(--radius-list);
+  background: var(--group-fill, var(--color-surface-muted));
+}
+
+.preparingLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.placeholder {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder {
+    animation: none;
+  }
+}

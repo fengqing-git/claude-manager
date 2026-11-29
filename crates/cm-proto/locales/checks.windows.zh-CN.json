@@ -1,0 +1,13 @@
+{
+  "data_dir.wrong_owner": "{path} 属于其他用户。请将所有者改回你的 Windows 用户账户。",
+  "filevault.unknown": "无法确认存放账号的磁盘是否已加密。为保护账号数据，请开启 BitLocker 或设备加密。",
+  "virtualization.ok": "这台电脑可以运行账号使用的沙箱。",
+  "virtualization.unavailable": "这台电脑无法运行沙箱，账号无法启动。请在“启用或关闭 Windows 功能”中开启“Windows 虚拟机监控程序平台”并重启电脑，同时确认已在 BIOS 或 UEFI 设置中启用虚拟化（Intel VT-x 或 AMD-V/SVM）。",
+  "virtualization.unknown": "无法确认这台电脑能否运行沙箱。",
+  "shortcuts.shadowed": "在新的终端中，PATH 中排在前面的同名程序会代替 {commands} 运行。",
+  "shortcuts_path.unknown": "无法确认新的终端使用的 PATH（{shell}）。",
+  "keychain.ok": "Windows 凭据管理器可用于存放代理服务器密码。",
+  "keychain.denied": "Windows 凭据管理器拒绝了对代理服务器密码的访问。",
+  "keychain.failed": "无法读取 Windows 凭据管理器。",
+  "keychain.no_answer": "Windows 凭据管理器未及时响应，请稍后再检查一次。"
+}
