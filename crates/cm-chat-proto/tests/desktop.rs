@@ -306,6 +306,7 @@ fn pins_every_desktop_action() {
             },
             json!({ "kind": "reconnectMcp", "server": "all" }),
         ),
+        (DesktopAction::CloseMenu, json!({ "kind": "closeMenu" })),
         (
             DesktopAction::Refresh {
                 what: DesktopRefresh::Context,

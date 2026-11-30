@@ -50,6 +50,10 @@ pub enum DesktopAction {
     ReconnectMcp {
         server: String,
     },
+    /// Closes the CLI's own menu that holds the terminal's keys (`ChatNeed::Terminal` with
+    /// reason `menu`) with Esc, and sends again the message it turned away. Refused while a
+    /// card, a question or a confirmation waits there, where Esc would deny or cancel it.
+    CloseMenu,
     /// Asks the session again for one part of [`super::ChatDesktop`].
     Refresh {
         what: DesktopRefresh,
@@ -144,7 +148,8 @@ fn check_action(action: &DesktopAction) -> Result<(), RequestError> {
     match action {
         DesktopAction::SetUltracode { .. }
         | DesktopAction::SetFast { .. }
-        | DesktopAction::Refresh { .. } => Ok(()),
+        | DesktopAction::Refresh { .. }
+        | DesktopAction::CloseMenu => Ok(()),
         DesktopAction::SetOutputStyle { name } => check_line("name", name, MAX_STYLE_CHARS),
         DesktopAction::StopTask { task } => check_line("task", task, MAX_ID_CHARS),
         DesktopAction::ReconnectMcp { server } => check_line("server", server, MAX_SERVER_CHARS),

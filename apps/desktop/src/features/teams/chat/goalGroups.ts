@@ -30,11 +30,12 @@ export function toneCounts(segments: readonly SegmentTone[]): ToneCounts {
 }
 
 /**
- * 已完成 once every task is done; 等待中 while 監工 waits for a lead, or nothing of the goal moves
- * and something of it waits (for usage, the person, a resume); 進行中 otherwise.
+ * 已完成 once every task is done; 等待中 while 監工 waits for a lead or its terminal is held by a
+ * menu, or nothing of the goal moves and something of it waits (for usage, the person, a
+ * resume); 進行中 otherwise.
  */
 export function groupOf(goal: TeamGoal, progress: GoalProgress, counts: ToneCounts): GoalGroup {
-  if (goal.state === 'waiting_lead') return 'waiting';
+  if (goal.state === 'waiting_lead' || goal.menuSince !== undefined) return 'waiting';
   if (progress.standing.kind === 'done') return 'done';
   const open = progress.total - counts.done - counts.failed;
   if (open > 0 && counts.active === 0 && counts.waiting > 0) return 'waiting';

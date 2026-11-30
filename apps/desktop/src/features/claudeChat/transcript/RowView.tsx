@@ -183,7 +183,7 @@ export const RowView = memo(function RowView({
         </ItemFrame>
       );
     case 'notice':
-      return <NoticeRow item={row} onShowTerminal={onShowTerminal} />;
+      return <NoticeRow tabId={tabId} item={row} onShowTerminal={onShowTerminal} />;
     case 'worktree':
       return (
         <ItemFrame ids={[row.id]}>

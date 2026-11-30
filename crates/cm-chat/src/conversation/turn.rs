@@ -67,6 +67,7 @@ impl Conversation {
             self.alias = None;
         }
         self.turn.is_running = true;
+        self.menu_gone();
         self.turn.is_awaiting = false;
         self.turn.is_queued_handover = false;
         self.turn.started_at = Some(self.now);
@@ -220,6 +221,7 @@ impl Conversation {
         self.end_desktop_switches();
         self.relaunch = None;
         self.is_dialog_waiting = false;
+        self.forget_menu();
         self.abandon_delivery();
         self.controls.end_switches();
         self.plan_follow = None;

@@ -110,7 +110,8 @@
       "now": "現在",
       "new": "新目標",
       "count": "{count, plural, other {# 個目標}}",
-      "loading": "正在讀取目標"
+      "loading": "正在讀取目標",
+      "menuBlocked": "終端機停在選單上 · 需要你處理"
     },
     "lead": {
       "panelLabel": "監工主對話：{title}",
@@ -502,6 +503,20 @@
       "label": "任務的檢視",
       "board": "看板",
       "map": "地圖"
+    },
+    "terminal": {
+      "label": "「{title}」的監工終端機",
+      "title": "監工的終端機",
+      "live": "即時",
+      "connecting": "連線中",
+      "gone": "這段對話現在沒有在執行，沒有終端機可以顯示。",
+      "note": "這是 {name} 正在用的真實終端機，你輸入的內容會直接送給 Claude Code。",
+      "back": "回到對話",
+      "ended": "未在執行"
+    },
+    "menu": {
+      "title": "{name} 的終端機停在一個選單上",
+      "body": "從 {time} 起，終端機被一個 Claude Code 選單佔著，你的訊息和任務進度都送不進去。關掉它之後，等著的內容會自動送進去。"
     }
   }
 }

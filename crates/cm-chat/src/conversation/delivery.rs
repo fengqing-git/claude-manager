@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 use cm_chat_proto::{ChatImage, notice};
 
+use super::menu::Holder;
 use super::queue::{self, Batch};
 use super::timers::Purpose;
 use super::typing::{as_prompt, has_mention, pasted, sanitize};
@@ -249,8 +250,18 @@ impl Conversation {
         }
         self.timers.cancel(Purpose::Delivery);
         match refusal.filter(|_| !is_filled) {
-            None if is_filled => self.entering(),
-            Some(FillRefusal::Dialog) => self.fail_delivery(notice::SUBMIT_BLOCKED, "dialog"),
+            None if is_filled => {
+                self.menu_gone();
+                self.entering();
+            }
+            Some(FillRefusal::Dialog) => {
+                let holder = self.holder();
+                let turned_away = self.delivery.going().first().map(|entry| entry.id.clone());
+                self.fail_delivery(notice::SUBMIT_BLOCKED, "dialog");
+                if holder == Holder::Menu {
+                    self.note_menu(turned_away);
+                }
+            }
             Some(FillRefusal::Draft) => self.fail_delivery(notice::SUBMIT_BLOCKED, "draft"),
             _ => self.paste_words(),
         }

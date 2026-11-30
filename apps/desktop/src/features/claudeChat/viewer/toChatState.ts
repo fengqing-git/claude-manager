@@ -245,6 +245,9 @@ export function toChatState(
     sentImages: [],
     // Whatever waited in the terminal is in front of the person there.
     attention: view.pane === 'terminal' ? null : fields.attention,
+    // The daemon knows when a menu of the CLI's own holds the terminal, and when it went.
+    terminalMenu:
+      status.isLive && status.need?.kind === 'terminal' && status.need.reason === 'menu',
     worktree: view.worktree,
     hasAnnouncedWorktree: viewer.entries.some((entry) => entry.item.id === 'worktree-start'),
     waiting: remember(waitingMade, viewer.queue, [view.sentImages], () =>

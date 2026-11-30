@@ -15,6 +15,7 @@ import {
 } from '../draft/draftStore';
 import { noteRecordChange } from '../hosting/recordSignals';
 import { slashRoute } from '../slashRoutes';
+import { openTerminalElsewhere } from '../terminalOpeners';
 import { stop, tryCommand } from './daemonCommands';
 import { addImage, pendingImageOf } from './daemonContent';
 import { unwithdraw, withdraw } from './daemonState';
@@ -86,7 +87,9 @@ export async function sendDraft(tabId: string, isNow: boolean): Promise<SendOutc
   }
   // Sent: a launch after this one must not find it in the box again.
   noteRecordChange(tabId, true);
-  if (text.startsWith('/') && slashRoute(text) === 'terminal') store().showPane(tabId, 'terminal');
+  if (text.startsWith('/') && slashRoute(text) === 'terminal' && !openTerminalElsewhere(tabId)) {
+    store().showPane(tabId, 'terminal');
+  }
   return handed;
 }
 

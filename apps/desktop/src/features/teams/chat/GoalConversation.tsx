@@ -21,6 +21,7 @@ import { goalEntry } from './goalGroups';
 import { folderName, type GoalWait, goalWaitOf } from './goalWait';
 import { LeadComposer } from './LeadComposer';
 import { LeadTranscript } from './LeadTranscript';
+import { LeadWaits } from './LeadWaits';
 import { useLeadChat } from './leadChat';
 import { leadRoleOf } from './leadLine';
 import { type LeadReadiness, useLeadReadiness } from './queueModel';
@@ -221,6 +222,7 @@ export function GoalConversation({ team, goal }: { team: Team; goal: TeamGoal })
         )}
       </div>
       <div className={styles.composerSlot}>
+        {goal.chat && <LeadWaits chatKey={chatKey} goal={goal} />}
         <LeadComposer
           team={team}
           target={{

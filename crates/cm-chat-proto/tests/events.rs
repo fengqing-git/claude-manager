@@ -212,6 +212,7 @@ fn pins_each_need_state_and_reason() {
         (AttentionReason::Permission, "permission"),
         (AttentionReason::Elicitation, "elicitation"),
         (AttentionReason::Dialog, "dialog"),
+        (AttentionReason::Menu, "menu"),
     ] {
         pins(&reason, json!(text));
     }

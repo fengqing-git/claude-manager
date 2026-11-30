@@ -1,6 +1,6 @@
 //! The desktop's own controls through the runner: Ultracode, fast mode, the output style and
 //! stopping a task go to the engine, which asks the bridge once per key and shows the CLI's
-//! answer in `chat.desktop`; a refresh goes to the bridge straight.
+//! answer in `chat.desktop`, and so does closing a menu; a refresh goes to the bridge straight.
 
 use cm_daemon::testing::{ChatProbe, ProbeEvent, ProbeLaunch};
 use cm_proto::chat::ChatCommandResult;
@@ -188,6 +188,11 @@ async fn the_four_switches_reach_the_bridge_and_show_in_the_desktop() {
             .others
             .iter()
             .any(|event| matches!(event, ProbeEvent::DesktopChanged))
+    );
+    // Closing a menu is the engine's, which knows of none here.
+    assert_eq!(
+        probe.desktop_command("m1", DesktopAction::CloseMenu).await,
+        Err("no menu holds the terminal".to_owned())
     );
     run.stop().await;
 }

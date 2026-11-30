@@ -769,6 +769,18 @@ export class MockTeams {
     return this.dispatch;
   }
 
+  /** Goal `goal`'s lead terminal is held by `/mcp`'s menu, the last message turned away. */
+  holdLeadInMenu(goal: string, minutesAgo?: number): void {
+    const session = this.goals.all().find((one) => one.id === goal)?.chat?.session;
+    if (session) leadChatsOf(this.runtime).holdInMenu(session, minutesAgo);
+  }
+
+  /** Whether a menu or dialog holds goal `goal`'s lead terminal now. */
+  isLeadTerminalHeld(goal: string): boolean {
+    const session = this.goals.all().find((one) => one.id === goal)?.chat?.session;
+    return session !== undefined && leadChatsOf(this.runtime).isTerminalHeld(session);
+  }
+
   /** New goals' lead Claude Code stays starting while held, as behind a slow start or a prompt. */
   holdLeadStarts(isHeld: boolean): void {
     leadChatsOf(this.runtime).holdStarts(isHeld);

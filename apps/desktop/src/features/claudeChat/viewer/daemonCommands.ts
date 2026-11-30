@@ -80,6 +80,23 @@ export async function sendDesktop(
   }
 }
 
+/** Sends one of the desktop's own actions, and says what the daemon answered. */
+export async function tryDesktop(
+  tabId: string,
+  kind: string,
+  action: DesktopAction,
+): Promise<{ key: string } | { error: ApiError }> {
+  const link = linkOf(tabId);
+  if (!link) return { error: { code: 'not_found', message: 'the tab shows no conversation' } };
+  const key = actionKey(kind);
+  try {
+    await onCurrentChat(link, (chat) => link.calls.desktopCommand({ chat, key, action }));
+    return { key };
+  } catch (error) {
+    return { error: toApiError(error) };
+  }
+}
+
 /** Sends one of the desktop's own actions; false when it did not go. */
 export async function desktopCommand(
   tabId: string,

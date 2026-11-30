@@ -302,7 +302,9 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       streams.track((tracked) => sshServers.attachTerminal(params, tracked), terminalHandlers),
     startHeldTerminal: (params, slot, terminalHandlers) =>
       chatHosts.startHeld(params, slot, terminalHandlers),
-    attachChatHost: (params, terminalHandlers) => chatHosts.attach(params, terminalHandlers),
+    attachChatHost: (params, terminalHandlers) =>
+      leadChats.attachTerminal(params.host, terminalHandlers) ??
+      chatHosts.attach(params, terminalHandlers),
     watchChat: (params, watchHandlers) =>
       leadChats.watch(params, watchHandlers) ??
       resumedChats.watch(params, watchHandlers) ??

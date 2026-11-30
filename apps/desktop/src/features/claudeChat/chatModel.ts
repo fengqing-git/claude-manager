@@ -331,6 +331,12 @@ export interface ChatState {
   org: OrgStatus;
   /** Claude Code waits in the terminal for something this view was not given. */
   attention: Attention | null;
+  /**
+   * A menu of Claude Code's own that this view cannot show (`/mcp`'s, `/config`'s) holds the
+   * terminal's keys: its box turned a message away while no card, question or confirmation
+   * waited there. Closing it with Esc chooses nothing (`terminalMenu.ts`).
+   */
+  terminalMenu: boolean;
   /** What the terminal shows under its logo from the settings' `companyAnnouncements`; null for none. */
   companyAnnouncements: CompanyAnnouncements | null;
   /** The linked worktree the session's directory is in; null in none and in the folder's own checkout. */
@@ -412,6 +418,7 @@ export const INITIAL_CHAT: ChatState = {
   sentImages: [],
   org: EMPTY_ORG_STATUS,
   attention: null,
+  terminalMenu: false,
   companyAnnouncements: null,
   worktree: null,
   baseRef: null,
@@ -740,6 +747,7 @@ function applyEvent(state: ChatState, event: ChatEvent, now: number): ChatState 
     case 'turn_start':
       return {
         ...state,
+        terminalMenu: false,
         sessionId: event.session ?? state.sessionId,
         isRunning: true,
         awaitingTurn: false,
@@ -948,6 +956,7 @@ function applyEvent(state: ChatState, event: ChatEvent, now: number): ChatState 
     case 'attention':
       return {
         ...state,
+        terminalMenu: false,
         // The dialog a card that expired moved to is the one the plugin now tells of.
         attention: state.attention?.isExpired
           ? state.attention

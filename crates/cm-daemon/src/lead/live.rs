@@ -23,7 +23,7 @@ use tokio::time::Instant;
 use super::limits::{self, Trouble};
 use super::run::Command;
 use super::start::{Handover, LEAD_KEY, NEWS_KEY, Sending, Sent, Started};
-use super::{Slot, first, goals, news, pending};
+use super::{Slot, first, goals, menu, news, pending};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::RunnerEvent;
 use crate::daemon::Daemon;
@@ -66,6 +66,7 @@ struct Follow {
     news_at: Option<Instant>,
     /// What the daemon put in that Claude Code did not take yet.
     sent: Vec<Sent>,
+    menu: menu::MenuWatch,
 }
 
 fn is_turn(state: ConversationState) -> bool {
@@ -137,6 +138,7 @@ pub(super) async fn follow(
         pause_after_turn: false,
         news_at: None,
         sent,
+        menu: menu::MenuWatch::default(),
     };
     let live = Arc::clone(&follow.started.live);
     let finished = live.runner.finished();
@@ -294,7 +296,12 @@ impl Follow {
         };
         daemon.leads.grants.revoke(self.started.grant);
         daemon.chat.end_for_team(&self.started.live).await;
-        self.slot.shown().chat = None;
+        {
+            let mut shown = self.slot.shown();
+            shown.chat = None;
+            shown.host = None;
+            shown.menu_since = None;
+        }
         self.slot.set_running(None);
         daemon.leads.tell_running(&daemon);
     }
@@ -340,6 +347,14 @@ impl Follow {
         if now.ended.is_some() {
             return Some(self.ended_by_itself().await);
         }
+        let daemon = self.daemon();
+        menu::follow(
+            daemon.as_deref(),
+            &self.slot,
+            &mut self.menu,
+            now.status.need.as_ref(),
+        )
+        .await;
         let was_on = self.is_turn_on;
         self.is_turn_on = is_turn(now.status.state);
         if self.is_turn_on {
@@ -634,6 +649,7 @@ impl Follow {
         self.settle_sent().await;
         self.deliver().await;
         let daemon = self.daemon()?;
+        menu::look_over(&daemon, &self.slot, &self.menu).await;
         let idle = daemon.leads.timing().idle;
         if self.is_turn_on || !self.went_live || self.close_after_turn {
             return None;

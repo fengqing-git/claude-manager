@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { parseTeamsSearch, type TeamsSearchInput } from './teamsSearch';
 
 /** The sheets that open over a mode, by their address key. */
-const SHEETS = ['who', 'job', 'file'] as const;
+const SHEETS = ['who', 'job', 'file', 'terminal'] as const;
 
 /** History entries a sheet opened with a step of its own, which closing it steps back over. */
 const sheetEntries = new Set<string>();

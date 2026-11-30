@@ -14,6 +14,7 @@ import type {
 } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { leadChatsOf } from './leadChats';
+import { MENU_TOLD_MS } from './leadDesktop';
 
 /** What the goals need of the teams' mock. */
 export interface GoalsHost {
@@ -39,6 +40,7 @@ type Choice = { member: LeadMember } | { waiting: TeamGoalWaiting };
 
 /** How long a new goal takes to start on its lead. */
 const START_MS = 1200;
+
 /** At most this many lead changes are kept on a goal (`MAX_LEAD_CHANGES`). */
 const MAX_LEAD_CHANGES = 20;
 const MAX_TITLE_CHARS = 120;
@@ -102,6 +104,28 @@ export class MockGoals {
     goals: TeamGoal[],
   ) {
     this.goals = goals;
+    // A menu that holds a lead's terminal is told with the goal, as the daemon tells it.
+    leadChatsOf(host.runtime).onMenuChange((session) => {
+      const goal = this.goals.find((one) => one.chat?.session === session);
+      if (goal) this.host.runtime.emit({ event: 'teams.goal', data: this.shown(goal) });
+    });
+  }
+
+  /** The goal as the daemon tells it: where its lead's terminal is, and a menu holding it. */
+  private shown(goal: TeamGoal): TeamGoal {
+    const chats = leadChatsOf(this.host.runtime);
+    const session = goal.chat?.session;
+    const isRun = session !== undefined && (goal.state === 'starting' || goal.state === 'running');
+    const since = isRun && goal.state === 'running' ? chats.menuSinceOf(session) : undefined;
+    const isTold =
+      since !== undefined && this.host.runtime.now() - Date.parse(since) >= MENU_TOLD_MS;
+    return structuredClone(
+      trimmed({
+        ...goal,
+        host: isRun ? chats.hostOf(session) : undefined,
+        menuSince: isTold ? since : undefined,
+      }),
+    );
   }
 
   /** A goal the samples bring in later (phase 2's), as if it had always been there. */
@@ -114,11 +138,10 @@ export class MockGoals {
   }
 
   ofTeam(team: string): TeamGoal[] {
-    return structuredClone(
-      this.goals
-        .filter((goal) => goal.team === team)
-        .sort((first, second) => second.createdAt.localeCompare(first.createdAt)),
-    );
+    return this.goals
+      .filter((goal) => goal.team === team)
+      .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
+      .map((goal) => this.shown(goal));
   }
 
   /** Who led goal `id` at `at`: the one a later change moved it from, else its lead now. */
@@ -412,7 +435,7 @@ export class MockGoals {
     const before = this.find(id);
     const next = trimmed({ ...before, ...patch, updatedAt: this.host.runtime.timestamp() });
     this.goals = this.goals.map((goal) => (goal.id === id ? next : goal));
-    this.host.runtime.emit({ event: 'teams.goal', data: structuredClone(next) });
+    this.host.runtime.emit({ event: 'teams.goal', data: this.shown(next) });
     if (this.isRunning(before) !== this.isRunning(next) || before.lead !== next.lead) {
       this.host.leadsChanged(next.team);
     }

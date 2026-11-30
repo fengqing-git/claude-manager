@@ -53,7 +53,7 @@ fn state_of_need(need: &ChatNeed) -> ConversationState {
 
 impl Conversation {
     /// The oldest card still waiting, which the CLI asked first.
-    fn card_need(&self) -> Option<ChatNeed> {
+    pub(super) fn card_need(&self) -> Option<ChatNeed> {
         self.items.iter().find_map(|entry| match &entry.item.body {
             ItemBody::Card(card) if entry.is_waiting_card() => match &card.ask {
                 CardAsk::SubSession { .. } | CardAsk::Unknown => None,
@@ -70,8 +70,12 @@ impl Conversation {
                 reason: reason_of(attention.reason),
                 is_expired: attention.is_expired,
             }),
-            None => self.is_dialog_waiting.then_some(ChatNeed::Terminal {
+            None if self.is_dialog_waiting => Some(ChatNeed::Terminal {
                 reason: AttentionReason::Dialog,
+                is_expired: false,
+            }),
+            None => self.menu.as_ref().map(|_| ChatNeed::Terminal {
+                reason: AttentionReason::Menu,
                 is_expired: false,
             }),
         }

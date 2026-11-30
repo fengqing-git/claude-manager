@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   uploadImage: vi.fn(async () => '/cache/image.png' as string | null),
   notify: vi.fn(),
   addSentImages: vi.fn(),
+  setTerminalMenu: vi.fn(),
 }));
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
@@ -26,7 +27,12 @@ vi.mock('./bridgeSession', () => ({
 vi.mock('./modelDialog', () => ({ dialogClosed: () => Promise.resolve() }));
 vi.mock('./chatStore', () => ({
   useChatStore: {
-    getState: () => ({ notify: mocks.notify, addSentImages: mocks.addSentImages }),
+    getState: () => ({
+      notify: mocks.notify,
+      addSentImages: mocks.addSentImages,
+      setTerminalMenu: mocks.setTerminalMenu,
+      chats: {},
+    }),
   },
 }));
 

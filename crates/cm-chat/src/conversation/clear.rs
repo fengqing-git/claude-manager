@@ -13,6 +13,8 @@ use super::{Conversation, Effects, Phase, Shown, status};
 
 impl Conversation {
     pub(super) fn begin_successor(&mut self) {
+        // The CLI took `/clear` or started another session: no menu holds its keys.
+        self.menu_gone();
         self.close_block();
         self.flush_text();
         self.desktop_revision += 1;
@@ -70,6 +72,8 @@ impl Conversation {
             phase: self.phase,
             attention: self.attention.take(),
             is_dialog_waiting: std::mem::take(&mut self.is_dialog_waiting),
+            menu: None,
+            menu_resend: self.menu_resend.take(),
             plan_follow: self.plan_follow.take(),
             model_read: std::mem::take(&mut self.model_read),
             desktop,

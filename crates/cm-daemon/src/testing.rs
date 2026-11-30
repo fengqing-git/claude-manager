@@ -437,6 +437,18 @@ pub fn time_leads(data: &Path, idle: std::time::Duration, tick: std::time::Durat
         idle,
         tick,
         ready: crate::lead::READY,
+        menu: crate::lead::MENU,
+    });
+    Some(())
+}
+
+/// From now on a menu of Claude Code's own that holds a goal's terminal is told of (the
+/// goal's `menuSince`) once it has for `menu`, on the daemon whose data folder is `data`.
+pub fn time_lead_menus(data: &Path, menu: std::time::Duration) -> Option<()> {
+    let leads = &daemon(data)?.leads;
+    leads.set_timing(crate::lead::Timing {
+        menu,
+        ..leads.timing()
     });
     Some(())
 }

@@ -89,6 +89,8 @@ interface ChatStore {
   setRequest(tabId: string, id: string, state: PermissionState, summary?: string): void;
   showPane(tabId: string, pane: ChatPane): void;
   clearAttention(tabId: string): void;
+  /** Whether a menu this view cannot show holds the terminal (`ChatState.terminalMenu`). */
+  setTerminalMenu(tabId: string, isOpen: boolean): void;
   setMode(tabId: string, mode: ChatMode): void;
   setSwitchingEffort(tabId: string, effort: string | null): void;
   setSwitchingModel(tabId: string, model: string | null): void;
@@ -251,6 +253,11 @@ export const useChatStore = create<ChatStore>()((set, get) => {
     },
     clearAttention(tabId) {
       update(tabId, (chat) => (chat.attention === null ? chat : { ...chat, attention: null }));
+    },
+    setTerminalMenu(tabId, terminalMenu) {
+      update(tabId, (chat) =>
+        chat.terminalMenu === terminalMenu ? chat : { ...chat, terminalMenu },
+      );
     },
     setMode(tabId, mode) {
       update(tabId, (chat) => withMode(chat, mode));

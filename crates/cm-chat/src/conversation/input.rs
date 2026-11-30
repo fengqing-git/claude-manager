@@ -20,7 +20,7 @@ pub enum Input {
     },
     Command(ViewerCommand),
     /// What of a `chat.desktopCommand` the engine carries out itself: Ultracode, fast mode, the
-    /// output style and stopping a task. The other actions are the service's own.
+    /// output style, stopping a task and closing a menu. The other actions are the service's own.
     Desktop(ViewerDesktopCommand),
     Screen(Observation),
     /// A timer this conversation asked for went off.

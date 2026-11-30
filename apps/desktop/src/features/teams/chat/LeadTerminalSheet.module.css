@@ -1,0 +1,185 @@
+/* 監工's terminal in a sheet (v3「泳道」): the member sheet's head and foot around a live terminal. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 18px 14px 22px;
+  border-bottom: 1px solid var(--teams-line);
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--teams-well);
+  color: var(--teams-text-2);
+}
+
+.titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--teams-text);
+  font: 650 15px / 1.35 var(--font-ui);
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.lead {
+  flex: none;
+}
+
+.goal {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sep {
+  flex: none;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 99px;
+  font: 600 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-base, 180ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.state[data-tone="run"] {
+  background: var(--teams-live-tint);
+  color: var(--teams-live-ink);
+}
+
+.state[data-tone="idle"] {
+  background: var(--teams-well);
+  color: var(--teams-text-3);
+}
+
+.pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--teams-live-halo);
+}
+
+/* The terminal fills what the head and foot leave; it keeps its own background. */
+.screen {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gone {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 32px 44px;
+  background: var(--teams-overlay);
+  color: var(--teams-text-3);
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px 16px 22px;
+  border-top: 1px solid var(--teams-line);
+}
+
+.footIcon {
+  flex: none;
+  color: var(--teams-text-3);
+}
+
+.footText {
+  flex: 1;
+  min-width: 0;
+  color: var(--teams-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.key {
+  margin-left: 2px;
+  color: inherit;
+  opacity: 0.6;
+}
+
+/* As the sheet slides in, its parts follow a beat behind it. */
+.head,
+.screen,
+.foot {
+  animation: stage-in var(--motion-slow, 260ms) var(--ease-enter, cubic-bezier(0.16, 1, 0.3, 1))
+    backwards;
+}
+
+.screen {
+  animation-delay: 40ms;
+}
+
+.foot {
+  animation-delay: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .head,
+  .screen,
+  .foot,
+  .state {
+    animation: none;
+    transition: none;
+  }
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(14px * var(--motion-scale, 1)));
+  }
+}

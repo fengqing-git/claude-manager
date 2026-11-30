@@ -69,6 +69,7 @@ function useGoalWords(team: Team, workers: readonly TeamWorkerView[] | undefined
       case 'nobody':
         return t('teams.goals.noLead');
     }
+    if (entry.goal.menuSince !== undefined) return t('teams.goals.menuBlocked');
     if (entry.progress.standing.kind === 'needsYou') return t('teams.goals.needsYou');
     if (entry.progress.standing.kind === 'decide') return t('teams.goals.decide');
     const job = entry.quotaWait;

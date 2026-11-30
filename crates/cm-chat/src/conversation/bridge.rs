@@ -249,7 +249,12 @@ impl Conversation {
             return;
         }
         match observation {
-            Observation::Mode(mode) => self.on_observed_mode(mode),
+            Observation::Mode(mode) => {
+                self.on_observed_mode(mode);
+                if mode.is_some() {
+                    self.footer_back();
+                }
+            }
             Observation::ModelDialog(choices) => self.on_model_dialog(choices),
             Observation::Dialog(dialog) => self.on_dialog(dialog),
             Observation::ImageMarkers(count) => self.on_image_markers(count),

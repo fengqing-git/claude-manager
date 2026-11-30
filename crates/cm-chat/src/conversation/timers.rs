@@ -36,6 +36,8 @@ pub(crate) enum Purpose {
     TaskStop(u32),
     /// A `claude` started again has this long to say `hello`.
     Relaunch,
+    /// A menu closed with Esc: the message it turned away goes again after this.
+    MenuClose,
 }
 
 #[derive(Debug, Default)]

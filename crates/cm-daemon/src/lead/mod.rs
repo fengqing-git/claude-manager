@@ -15,6 +15,7 @@ mod grants;
 pub(crate) mod handlers;
 mod limits;
 mod live;
+mod menu;
 mod news;
 mod owned;
 mod pending;
@@ -53,6 +54,10 @@ const IDLE: Duration = Duration::from_secs(30 * 60);
 pub(crate) const READY: Duration = Duration::from_secs(90);
 /// How often runs and idle goals' news are looked over.
 const TICK: Duration = Duration::from_secs(30);
+/// How long a menu of Claude Code's own may hold a lead's terminal before the goal says so
+/// (`menuSince`): long enough for someone using it in the terminal, short enough for a person
+/// who waits on an answer. A guess the owner may change (`docs/role-teams.md`).
+pub(crate) const MENU: Duration = Duration::from_secs(90);
 /// How long `teams.startGoal` and `teams.openGoal` wait for a lead to be chosen.
 const SETTLE_WAIT: Duration = Duration::from_secs(20);
 const END_WAIT: Duration = Duration::from_secs(30);
@@ -65,6 +70,8 @@ pub(crate) struct Timing {
     pub(crate) tick: Duration,
     /// How long a lead's Claude Code may take to get going once its terminal opened.
     pub(crate) ready: Duration,
+    /// How long a menu may hold a lead's terminal before the goal says so.
+    pub(crate) menu: Duration,
 }
 
 impl Default for Timing {
@@ -73,6 +80,7 @@ impl Default for Timing {
             idle: IDLE,
             tick: TICK,
             ready: READY,
+            menu: MENU,
         }
     }
 }

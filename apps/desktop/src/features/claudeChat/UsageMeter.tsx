@@ -61,7 +61,16 @@ function UsageRow({
   );
 }
 
-function UsagePanel({ tabId, onClose }: { tabId: string; onClose: () => void }) {
+/** The conversation's usage, context and MCP servers; `opensMcp` shows every server at once. */
+export function UsagePanel({
+  tabId,
+  onClose,
+  opensMcp = false,
+}: {
+  tabId: string;
+  onClose: () => void;
+  opensMcp?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const usage = useChatStore((state) => state.chats[tabId]?.usage ?? null);
   const context = useChatStore((state) => state.chats[tabId]?.context ?? null);
@@ -128,7 +137,7 @@ function UsagePanel({ tabId, onClose }: { tabId: string; onClose: () => void }) 
         />
       )}
       {context && <ContextBreakdown categories={context.categories} />}
-      <McpServers tabId={tabId} onClose={onClose} />
+      <McpServers tabId={tabId} onClose={onClose} isOpenAtFirst={opensMcp} />
     </>
   );
 }

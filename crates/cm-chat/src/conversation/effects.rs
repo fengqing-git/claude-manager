@@ -62,6 +62,9 @@ pub enum CommandRefused {
     /// No running background task of that id that the CLI knows by its own.
     #[error("there is no such task to stop")]
     NoTask,
+    /// No menu of the CLI's own is known to hold the terminal's keys.
+    #[error("no menu holds the terminal")]
+    NoMenu,
     /// The mode is no longer the one the command was checked against.
     #[error("the mode changed since the command was checked")]
     ModeChanged,

@@ -219,6 +219,16 @@ describe('陣容: a member’s popover', () => {
     view.unmount();
   });
 
+  it('closes from its close button, not only from Escape or a click outside', async () => {
+    const view = await setup();
+    await view.user.click(card('程式設計', 'Work'));
+    const popover = await screen.findByRole('dialog', { name: 'Work 在「程式設計」的設定' });
+    await view.user.click(within(popover).getByRole('button', { name: '關閉' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Work 在「程式設計」的設定' })).toBeNull(),
+    );
+  });
+
   it('moves a member later in the order and announces where it went', async () => {
     const view = await setup();
     await view.user.click(card('程式設計', 'Work'));

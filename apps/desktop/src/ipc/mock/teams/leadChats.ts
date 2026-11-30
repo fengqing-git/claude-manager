@@ -3,61 +3,38 @@
 // on whichever lead runs it. A message gets a reply streamed a few words at a time. As the
 // daemon does, a message waits in the conversation's queue while a turn runs, and a new goal's
 // first message waits there (key `lead-…`) until its Claude Code said hello, which the desktop
-// frame shows as the plugin's version.
+// frame shows as the plugin's version. Each runs in a terminal of its own, where a menu turns
+// messages away until it closes (`leadMenus.ts`); a message that tells 監工 to ask something gets
+// a question card (AskUserQuestion), and the turn waits on it.
+import type { CardAnswer, ChatDesktopCommand, ChatItem } from '@/gen/proto';
 import type {
-  ChatDesktop,
-  ChatEvent,
-  ChatEventBody,
-  ChatItem,
-  ChatStatus,
-  QueuedMessage,
-} from '@/gen/proto';
-import type { ChatWatch, ChatWatchHandlers } from '../../client';
+  ChatWatch,
+  ChatWatchHandlers,
+  HeldTerminalSession,
+  TerminalHandlers,
+} from '../../client';
 import { apiError, DaemonError } from '../../errors';
 import type { MethodName } from '../../methods';
 import type { ChatCommand, ChatRef, WatchChatParams } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { rankFiles } from '../scripts/chatFiles';
+import { askAnswered, askCard, isAskRequest } from './leadDesktop';
+import { type Conversation, IDLE, LeadLog, madeConversation } from './leadLog';
+import { LeadMenus } from './leadMenus';
 import { LEAD_SESSIONS, leadItems, leadReply } from './leadScripts';
+import { leadHostOf } from './leadTerminals';
+import { goalIds } from './samples';
 
 type AnyHandler = (params: unknown) => unknown;
 
-const IDLE: ChatStatus = { state: 'idle', isLive: true, turnTokens: 0 };
 const WORD_MS = 90;
 /** How long a new goal's Claude Code takes to start: long enough to see in the preview. */
 const START_MS = { live: 2500, quiet: 400 } as const;
 
-interface Conversation {
-  session: string;
-  epoch: string;
-  items: ChatItem[];
-  events: ChatEvent[];
-  status: ChatStatus;
-  /** What waits for the turn to end, or for Claude Code to start. */
-  queue: QueuedMessage[];
-  /** Its Claude Code said hello: messages go in. */
-  isReady: boolean;
-  watchers: Set<{ chat: ChatRef; handlers: ChatWatchHandlers }>;
-}
-
-/** The desktop frame of a conversation whose plugin said hello (its version named). */
-function readyFrame(chat: ChatRef): ChatDesktop {
-  return {
-    chat,
-    org: { usesPluginDir: true, pluginVersion: '0.1.3', tier: 'user', hasSkippedPrompt: false },
-    plan: [],
-    commands: [],
-    modes: {
-      isSwitchingFast: false,
-      outputStyles: [],
-      isStyleListComplete: false,
-      isStyleLocked: false,
-      isSwitchingStyle: false,
-    },
-    ultracode: { isOn: false, isSwitching: false, unanswered: 0 },
-    streamChars: 0,
-    tasks: [],
-  };
+/** `?leadMenu`: the preview opens on the owner's report, a lead held by `/mcp`'s menu. */
+function leadMenuFromUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).has('leadMenu');
 }
 
 export class MockLeadChats {
@@ -65,28 +42,56 @@ export class MockLeadChats {
   /** A test's hold on new goals' start, and the conversations it holds. */
   private isHolding = false;
   private readonly held = new Set<Conversation>();
+  private readonly log: LeadLog;
+  private readonly menus: LeadMenus;
 
   constructor(private readonly runtime: MockRuntime) {
+    this.log = new LeadLog(runtime);
+    this.menus = new LeadMenus(runtime, this.log, (conversation) => this.sendNext(conversation));
     const now = runtime.now();
     for (const [goal, session] of Object.entries(LEAD_SESSIONS)) {
       this.conversations.set(
         session,
-        this.made(session, leadItems(goal, now, this.runtime.options.live)),
+        madeConversation(session, leadItems(goal, now, this.runtime.options.live)),
       );
     }
+    const held = LEAD_SESSIONS[goalIds.scroll];
+    if (leadMenuFromUrl() && held) this.holdInMenu(held);
   }
 
-  private made(session: string, items: ChatItem[]): Conversation {
-    return {
-      session,
-      epoch: `mock-lead-${session.slice(-4)}`,
-      items,
-      events: [],
-      status: IDLE,
-      queue: [],
-      isReady: true,
-      watchers: new Set(),
-    };
+  private find(session: string): Conversation | undefined {
+    return this.conversations.get(session.toLowerCase());
+  }
+
+  /** The chat host its terminal runs in, as `TeamGoal.host` names it. */
+  hostOf(session: string): string | undefined {
+    return this.find(session) ? leadHostOf(session) : undefined;
+  }
+
+  /** Since when a menu has held the conversation's terminal, for its goal's `menuSince`. */
+  menuSinceOf(session: string): string | undefined {
+    return this.find(session)?.menuSince ?? undefined;
+  }
+
+  /** Whether a menu or dialog holds the conversation's terminal now. */
+  isTerminalHeld(session: string): boolean {
+    return this.find(session)?.terminal?.isHeld() === true;
+  }
+
+  /** Hears whenever a menu starts or stops holding a conversation's terminal. */
+  onMenuChange(listener: (session: string) => void): () => void {
+    return this.menus.onChange(listener);
+  }
+
+  /** `chatHost.attach` of a lead's terminal; null for a host of no lead's. */
+  attachTerminal(host: string, handlers: TerminalHandlers): HeldTerminalSession | null {
+    return this.menus.attach(this.conversations.values(), host, handlers);
+  }
+
+  /** The owner's report: `/mcp`'s menu holds the terminal since `minutesAgo` minutes. */
+  holdInMenu(session: string, minutesAgo = 4): void {
+    const conversation = this.find(session);
+    if (conversation) this.menus.hold(conversation, minutesAgo);
   }
 
   /**
@@ -94,9 +99,9 @@ export class MockLeadChats {
    * send, until the lead's Claude Code is up; then it goes in and 監工 answers.
    */
   start(session: string, text: string): void {
-    const conversation = this.made(session, []);
+    const conversation = madeConversation(session, []);
     conversation.isReady = false;
-    conversation.queue = [this.queued(conversation, `lead-${session.slice(-8)}`, text)];
+    conversation.queue = [this.log.queued(conversation, `lead-${session.slice(-8)}`, text)];
     this.conversations.set(session, conversation);
     if (this.isHolding) {
       this.held.add(conversation);
@@ -118,32 +123,26 @@ export class MockLeadChats {
   becomeReady(conversation: Conversation): void {
     conversation.isReady = true;
     for (const watcher of conversation.watchers) {
-      watcher.handlers.onDesktop?.(readyFrame(watcher.chat));
+      watcher.handlers.onDesktop?.(this.menus.frame(conversation, watcher.chat));
     }
     this.sendNext(conversation);
   }
 
-  private queued(conversation: Conversation, key: string, text: string): QueuedMessage {
-    const id = `queued-${conversation.items.length}-${Math.random().toString(36).slice(2, 7)}`;
-    return { id, key, text, images: [], isFailed: false };
-  }
-
-  /** The queue's head goes in when nothing holds it back. */
+  /** The queue's head goes in when nothing holds it back; a failed one waits to be sent. */
   private sendNext(conversation: Conversation): void {
-    if (!conversation.isReady || conversation.status.state === 'replying') return;
+    if (!conversation.isReady || conversation.status.state !== 'idle') return;
     const [next, ...rest] = conversation.queue;
-    if (!next) return;
-    conversation.queue = rest;
-    this.emit(conversation, { kind: 'queueChanged', queue: structuredClone(rest) });
+    if (!next || next.isFailed) return;
+    this.log.setQueue(conversation, rest);
     this.say(conversation, next.text, true);
   }
 
   isLead(chat: ChatRef | undefined): boolean {
-    return chat !== undefined && this.conversations.has(chat.session.toLowerCase());
+    return chat !== undefined && this.find(chat.session) !== undefined;
   }
 
   watch(params: WatchChatParams, handlers: ChatWatchHandlers): ChatWatch | null {
-    const conversation = this.conversations.get(params.chat.session.toLowerCase());
+    const conversation = this.find(params.chat.session);
     if (!conversation) return null;
     const watcher = { chat: params.chat, handlers };
     let isOver = false;
@@ -156,7 +155,7 @@ export class MockLeadChats {
         handlers.onOpened({
           kind: 'events',
           events,
-          next: this.next(conversation),
+          next: this.log.next(conversation),
           hasLater: false,
         });
       } else {
@@ -164,7 +163,7 @@ export class MockLeadChats {
           kind: 'snapshot',
           chat: params.chat,
           epoch: conversation.epoch,
-          next: this.next(conversation),
+          next: this.log.next(conversation),
           title: '',
           cwd: '',
           status: conversation.status,
@@ -173,7 +172,7 @@ export class MockLeadChats {
           items: structuredClone(conversation.items),
         });
       }
-      if (conversation.isReady) handlers.onDesktop?.(readyFrame(params.chat));
+      if (conversation.isReady) handlers.onDesktop?.(this.menus.frame(conversation, params.chat));
       conversation.watchers.add(watcher);
     });
     return {
@@ -192,56 +191,12 @@ export class MockLeadChats {
       if (!handler) throw new DaemonError(apiError('invalid_request', method));
       return handler(params);
     };
-    const own = (params: unknown) =>
-      this.conversations.get(((params as { chat?: ChatRef }).chat?.session ?? '').toLowerCase());
+    const own = (params: unknown) => this.find((params as { chat?: ChatRef }).chat?.session ?? '');
     return {
       'chat.command': (params) => {
         const conversation = own(params);
         if (!conversation) return passOn('chat.command', params);
-        const { action, key } = params as ChatCommand;
-        if (action.kind === 'send') {
-          const isHeld =
-            !conversation.isReady ||
-            conversation.status.state === 'replying' ||
-            conversation.queue.length > 0;
-          if (isHeld) {
-            conversation.queue = [
-              ...conversation.queue,
-              this.queued(conversation, key, action.text),
-            ];
-            this.emit(conversation, {
-              kind: 'queueChanged',
-              queue: structuredClone(conversation.queue),
-            });
-            return { outcome: 'queued', position: conversation.queue.length };
-          }
-          this.say(conversation, action.text);
-          return { outcome: 'done' };
-        }
-        if (action.kind === 'unqueue') {
-          const entry = conversation.queue.find((one) => one.id === action.entry);
-          if (!entry) {
-            throw new DaemonError(
-              apiError('invalid_request', 'no such entry in the queue', { reason: 'noEntry' }),
-            );
-          }
-          conversation.queue = conversation.queue.filter((one) => one.id !== action.entry);
-          this.emit(conversation, {
-            kind: 'queueChanged',
-            queue: structuredClone(conversation.queue),
-          });
-          return action.isBackToBox
-            ? { outcome: 'withdrawn', text: entry.text, images: [] }
-            : { outcome: 'done' };
-        }
-        if (action.kind === 'stop') {
-          this.setStatus(conversation, IDLE);
-          this.sendNext(conversation);
-          return { outcome: 'done' };
-        }
-        throw new DaemonError(
-          apiError('invalid_request', 'not in this conversation', { reason: 'unsupported' }),
-        );
+        return this.command(conversation, params as ChatCommand);
       },
       // The lead's bridge lists its folder for `@`, as an account chat's does.
       'chat.ask': (params) => {
@@ -255,86 +210,136 @@ export class MockLeadChats {
         const query = typeof question.query === 'string' ? question.query.slice(0, 200) : '';
         return { replies: [{ type: 'files', entries: rankFiles(query, 24), isPartial: false }] };
       },
+      'chat.desktopCommand': (params) => {
+        const conversation = own(params);
+        if (!conversation) return passOn('chat.desktopCommand', params);
+        return this.menus.command(params as ChatDesktopCommand, conversation);
+      },
       'chat.seen': (params) => (own(params) ? null : passOn('chat.seen', params)),
       'chat.items': (params) => (own(params) ? { items: [] } : passOn('chat.items', params)),
     };
   }
 
-  private next(conversation: Conversation): number {
-    return (conversation.events.at(-1)?.seq ?? 0) + 1;
-  }
-
-  private emit(conversation: Conversation, body: ChatEventBody): void {
-    const event: ChatEvent = {
-      seq: this.next(conversation),
-      at: this.runtime.timestamp(),
-      body: structuredClone(body),
-    };
-    conversation.events.push(event);
-    if (conversation.events.length > 500) conversation.events.shift();
-    for (const watcher of conversation.watchers) {
-      watcher.handlers.onEvents({
-        chat: watcher.chat,
-        epoch: conversation.epoch,
-        events: [event],
-        next: this.next(conversation),
-      });
+  private command(conversation: Conversation, { action, key }: ChatCommand) {
+    switch (action.kind) {
+      case 'send': {
+        // Commands are typed into the terminal, as the daemon types them.
+        if (action.text.startsWith('/')) {
+          this.menus.type(conversation, action.text);
+          return { outcome: 'done' };
+        }
+        const isHeld =
+          !conversation.isReady ||
+          conversation.status.state !== 'idle' ||
+          conversation.queue.length > 0;
+        if (isHeld) {
+          const entry = this.log.queued(conversation, key, action.text);
+          this.log.setQueue(conversation, [...conversation.queue, entry]);
+          return { outcome: 'queued', position: conversation.queue.length };
+        }
+        if (conversation.terminal?.isHeld()) this.menus.turnAway(conversation, action.text);
+        else this.say(conversation, action.text);
+        return { outcome: 'done' };
+      }
+      case 'answer':
+        this.answer(conversation, action.card, action.answer);
+        return { outcome: 'done' };
+      case 'unqueue': {
+        const entry = conversation.queue.find((one) => one.id === action.entry);
+        if (!entry) {
+          throw new DaemonError(
+            apiError('invalid_request', 'no such entry in the queue', { reason: 'noEntry' }),
+          );
+        }
+        this.log.setQueue(
+          conversation,
+          conversation.queue.filter((one) => one.id !== action.entry),
+        );
+        return action.isBackToBox
+          ? { outcome: 'withdrawn', text: entry.text, images: [] }
+          : { outcome: 'done' };
+      }
+      case 'stop':
+        this.log.setStatus(conversation, IDLE);
+        this.sendNext(conversation);
+        return { outcome: 'done' };
+      default:
+        throw new DaemonError(
+          apiError('invalid_request', 'not in this conversation', { reason: 'unsupported' }),
+        );
     }
-  }
-
-  private add(conversation: Conversation, body: ChatItem['body']): ChatItem {
-    const item: ChatItem = {
-      id: `lead-new-${conversation.items.length}-${Math.random().toString(36).slice(2, 7)}`,
-      order: (conversation.items.at(-1)?.order ?? 0) + 1,
-      at: this.runtime.timestamp(),
-      body,
-    };
-    conversation.items.push(item);
-    this.emit(conversation, { kind: 'itemAdded', item });
-    return item;
-  }
-
-  private setStatus(conversation: Conversation, status: ChatStatus): void {
-    conversation.status = status;
-    this.emit(conversation, { kind: 'statusChanged', status });
   }
 
   /** The person's message, then 監工's reply coming a few words at a time. */
   private say(conversation: Conversation, text: string, fromQueue = false): void {
-    this.add(conversation, { kind: 'user', text, images: [], fromQueue });
-    this.setStatus(conversation, {
+    this.log.add(conversation, { kind: 'user', text, images: [], fromQueue });
+    this.log.setStatus(conversation, {
       state: 'replying',
       isLive: true,
       turnStartedAt: this.runtime.timestamp(),
       turnTokens: 0,
     });
-    const words = leadReply(text).match(/.{1,6}/gsu) ?? [];
-    const reply = this.add(conversation, { kind: 'assistant', text: '', isStreaming: true });
+    if (!isAskRequest(text)) {
+      this.reply(conversation, leadReply(text));
+      return;
+    }
+    // AskUserQuestion: the turn waits on the card until the person answers it.
+    this.runtime.schedule(600, () => {
+      const card = this.log.add(conversation, askCard());
+      conversation.asking = card.id;
+      this.log.setStatus(conversation, {
+        ...conversation.status,
+        state: 'needsAnswer',
+        need: { kind: 'questions', count: 1 },
+        turnTokens: 420,
+      });
+    });
+  }
+
+  /** The person answered the card the turn waits on: 監工 goes on with it. */
+  private answer(conversation: Conversation, card: string, given: CardAnswer): void {
+    const item = conversation.items.find((one) => one.id === card);
+    if (!item || conversation.asking !== card || item.body.kind !== 'card') {
+      throw new DaemonError(apiError('not_found', 'no such card'));
+    }
+    conversation.asking = null;
+    const at = this.runtime.timestamp();
+    this.log.change(conversation, {
+      ...item,
+      body: { ...item.body, state: { state: 'answered', answer: given, by: 'desktop', at } },
+    });
+    const { need: _answered, ...status } = conversation.status;
+    this.log.setStatus(conversation, { ...status, state: 'replying' });
+    const first = given.kind === 'question' ? given.answers[0] : undefined;
+    this.reply(conversation, askAnswered(first?.labels[0] ?? first?.other ?? '—'));
+  }
+
+  /** 監工's words, a few at a time, and the turn's end. */
+  private reply(conversation: Conversation, text: string): void {
+    const words = text.match(/.{1,6}/gsu) ?? [];
+    const said = this.log.add(conversation, { kind: 'assistant', text: '', isStreaming: true });
     let written = '';
     words.forEach((piece, index) => {
       this.runtime.schedule(600 + index * WORD_MS, () => {
         if (conversation.status.state !== 'replying') return;
         written += piece;
-        this.emit(conversation, { kind: 'textAppended', id: reply.id, text: piece });
+        this.log.emit(conversation, { kind: 'textAppended', id: said.id, text: piece });
       });
     });
     this.runtime.schedule(700 + words.length * WORD_MS, () => {
       const settled: ChatItem = {
-        ...reply,
+        ...said,
         body: { kind: 'assistant', text: written, isStreaming: false },
       };
-      conversation.items = conversation.items.map((item) =>
-        item.id === reply.id ? settled : item,
-      );
-      this.emit(conversation, { kind: 'itemChanged', item: settled });
-      this.add(conversation, {
+      this.log.change(conversation, settled);
+      this.log.add(conversation, {
         kind: 'turnEnd',
         reason: 'done',
         files: [],
         durationMs: 700 + words.length * WORD_MS,
         tokens: { input: 1800, output: written.length * 2, cacheRead: 52_000, cacheWrite: 900 },
       });
-      this.setStatus(conversation, IDLE);
+      this.log.setStatus(conversation, IDLE);
       this.sendNext(conversation);
     });
   }

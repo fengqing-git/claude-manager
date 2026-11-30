@@ -48,6 +48,17 @@ pub struct TeamGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub chat: Option<ChatRef>,
+    /// The chat host that runs it now, with `chat`: the app watches the lead's terminal there
+    /// (`chatHost.attach`, role `terminal`). No account's `chatHost.list` shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub host: Option<String>,
+    /// Since when a menu of Claude Code's own that the chat cannot show (such as `/mcp`'s) has
+    /// held the lead's terminal, once it has for a while: no message, the person's or the
+    /// tasks' news, goes in until it closes. Absent while none does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub menu_since: Option<Timestamp>,
     pub state: TeamGoalState,
     /// With `waiting_lead`: whom it waits for, and until when if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]

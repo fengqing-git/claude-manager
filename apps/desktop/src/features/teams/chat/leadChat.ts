@@ -15,7 +15,7 @@ import {
 import { watchChat } from '@/features/claudeChat/viewer/daemonWatch';
 import { isSameChat } from '@/features/claudeChat/viewer/decode';
 import { forgetEngineFailure } from '@/features/claudeChat/viewer/engineFailure';
-import { noteEngine } from '@/features/claudeChat/viewer/engineSwitch';
+import { DESKTOP_CAPABILITIES, noteEngine } from '@/features/claudeChat/viewer/engineSwitch';
 import { activateView, INITIAL_VIEW } from '@/features/claudeChat/viewer/viewState';
 import { chatCalls } from '@/ipc/chat';
 import type { DaemonClient } from '@/ipc/client';
@@ -54,7 +54,8 @@ export function bindLeadChat(key: string, client: DaemonClient, chat: ChatRef): 
     client,
     instance: chat.instance,
     host: '',
-    capabilities: [],
+    // The app's own connection: the daemon gives it what a desktop window may do, cards included.
+    capabilities: [...DESKTOP_CAPABILITIES],
     chat,
   });
   const held = daemonChatOf(key);

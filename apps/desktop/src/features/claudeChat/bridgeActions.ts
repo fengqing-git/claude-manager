@@ -9,6 +9,7 @@ import type { PermissionOption } from './permission/suggestions';
 import { rememberFolderPrefs } from './prefs/folderPrefs';
 import type { ChatEvent } from './protocol';
 import { skipAsked } from './subSession/subSessionActions';
+import { openTerminalElsewhere } from './terminalOpeners';
 import * as daemon from './viewer/daemonChat';
 import { isDaemonTab } from './viewer/engineSwitch';
 
@@ -131,6 +132,7 @@ export function answerQuestion(
 
 /** Shows chat or terminal. The bridge hands waiting questions to the terminal's own dialog. */
 export function showChatPane(tabId: string, pane: 'chat' | 'terminal'): void {
+  if (pane === 'terminal' && openTerminalElsewhere(tabId)) return;
   if (isDaemonTab(tabId)) {
     daemon.showPane(tabId, pane);
     return;

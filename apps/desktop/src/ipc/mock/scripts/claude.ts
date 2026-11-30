@@ -21,7 +21,7 @@ import {
   up,
 } from './ansi';
 import { answerFor, type Block, commandReply, welcomeScreen } from './claudeReplies';
-import { footerFor, MODEL_DIALOG, REWIND_OPTIONS, rewindMenu } from './claudeScreens';
+import { footerFor, MCP_MENU, MODEL_DIALOG, REWIND_OPTIONS, rewindMenu } from './claudeScreens';
 import type { ProgramContext, ScriptProgram } from './program';
 
 /** Control characters other than the newline a paste may contain. */
@@ -211,6 +211,14 @@ export function createClaudeProgram(
     });
   }
 
+  /** A stand-in for `/mcp`: it holds the keys, so the box takes nothing, until Esc. */
+  function openMcpMenu(): void {
+    openDialog(MCP_MENU, (text) => {
+      if (text !== '\x1b') return;
+      closeDialog(MCP_MENU.length, `${DIM}  ⎿  MCP dialog dismissed${RESET}${NEWLINE}${NEWLINE}`);
+    });
+  }
+
   /** A stand-in for `/rewind`: it lists what the session holds, and restores nothing. */
   function openRewindMenu(): void {
     let selected = 0;
@@ -270,6 +278,7 @@ export function createClaudeProgram(
       const prompt = lines.join('\n');
       if (prompt.trim() === '/model') openModelDialog();
       else if (prompt.trim() === '/rewind') openRewindMenu();
+      else if (prompt.trim() === '/mcp') openMcpMenu();
       else if (prompt.trim().length > 0) respond(prompt);
       return;
     }

@@ -11,6 +11,7 @@ import type { Team } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { ChatTab } from './chat/ChatTab';
+import { LeadTerminalSheet } from './chat/LeadTerminalSheet';
 import { NewTeamSheet } from './header/NewTeamSheet';
 import { TeamHeader } from './header/TeamHeader';
 import { LoadProblem } from './LoadProblem';
@@ -82,6 +83,7 @@ export function TeamsPage() {
   const closeSheet = useCloseSheet();
   const shownWho = useLastShown(search.who);
   const shownJob = useLastShown(search.job);
+  const shownTerminal = useLastShown(search.terminal);
 
   useEffect(() => {
     if (team) lastTeam = team.id;
@@ -258,6 +260,15 @@ export function TeamsPage() {
           who={shownWho}
           isOpen={search.who !== undefined}
           onClose={() => closeSheet({ who: undefined })}
+        />
+      )}
+      {shownTerminal && (
+        <LeadTerminalSheet
+          key={shownTerminal}
+          team={team}
+          goal={shownTerminal}
+          isOpen={search.terminal !== undefined}
+          onClose={() => closeSheet({ terminal: undefined })}
         />
       )}
       {shownJob && (

@@ -9,6 +9,7 @@ use cm_proto::{
     TeamGoalState, TeamGoalWaiting, TeamLeadChange, TeamMemberName, TeamMemberRef,
 };
 use cm_store::TeamGoalRecord;
+use jiff::Timestamp;
 
 const ID_CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -16,6 +17,11 @@ const ID_CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub(crate) chat: Option<ChatRef>,
+    /// The chat host that runs `chat`.
+    pub(crate) host: Option<String>,
+    /// Since when a menu of Claude Code's own has held the lead's terminal, once it has for
+    /// `Timing::menu`.
+    pub(crate) menu_since: Option<Timestamp>,
     pub(crate) waiting: Option<TeamGoalWaiting>,
 }
 
@@ -155,6 +161,11 @@ pub(super) fn view(record: &TeamGoalRecord, shown: &Shown, lead_name: Option<Str
             TeamGoalState::Starting | TeamGoalState::Running => shown.chat.clone(),
             TeamGoalState::Idle | TeamGoalState::WaitingLead => None,
         },
+        host: match state {
+            TeamGoalState::Starting | TeamGoalState::Running => shown.host.clone(),
+            TeamGoalState::Idle | TeamGoalState::WaitingLead => None,
+        },
+        menu_since: shown.menu_since.filter(|_| state == TeamGoalState::Running),
         state,
         waiting: (state == TeamGoalState::WaitingLead)
             .then(|| shown.waiting.clone())
@@ -168,8 +179,6 @@ pub(super) fn view(record: &TeamGoalRecord, shown: &Shown, lead_name: Option<Str
 
 #[cfg(test)]
 mod tests {
-    use jiff::Timestamp;
-
     use super::*;
 
     fn record() -> TeamGoalRecord {
@@ -232,6 +241,8 @@ mod tests {
                 instance: cm_proto::chat::InstanceId::from(uuid::Uuid::nil()),
                 session: "s".into(),
             }),
+            host: Some("h1".into()),
+            menu_since: Some(Timestamp::UNIX_EPOCH),
             waiting: Some(TeamGoalWaiting {
                 worker: None,
                 until: None,
@@ -239,12 +250,25 @@ mod tests {
                 cause: None,
             }),
         };
-        assert!(view(&goal, &shown, None).chat.is_none());
+        let idle = view(&goal, &shown, None);
+        assert!(idle.chat.is_none() && idle.host.is_none() && idle.menu_since.is_none());
+        goal.state = "starting".into();
+        let starting = view(&goal, &shown, None);
+        assert_eq!(starting.host.as_deref(), Some("h1"));
+        assert!(
+            starting.menu_since.is_none(),
+            "only a running one is held by a menu"
+        );
         goal.state = "running".into();
         let running = view(&goal, &shown, None);
         assert!(running.chat.is_some() && running.waiting.is_none());
+        assert_eq!(
+            (running.host.as_deref(), running.menu_since),
+            (Some("h1"), Some(Timestamp::UNIX_EPOCH))
+        );
         goal.state = "waiting_lead".into();
         let waiting = view(&goal, &shown, None);
         assert!(waiting.chat.is_none() && waiting.waiting.is_some());
+        assert!(waiting.host.is_none() && waiting.menu_since.is_none());
     }
 }

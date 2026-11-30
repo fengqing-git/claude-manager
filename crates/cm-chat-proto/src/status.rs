@@ -95,6 +95,10 @@ pub enum AttentionReason {
     Elicitation,
     /// The CLI's own confirmation, such as one before a switch, which the chat could not answer.
     Dialog,
+    /// A menu or screen of the CLI's own that the chat cannot show, such as `/mcp`'s, holds the
+    /// terminal's keys: no message reaches the box until it closes. Older viewers read it as
+    /// `unknown`.
+    Menu,
     #[serde(other)]
     Unknown,
 }

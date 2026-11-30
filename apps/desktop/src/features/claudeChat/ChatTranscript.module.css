@@ -181,6 +181,17 @@
   font: inherit;
 }
 
+/* The one way out the row offers itself: closing what holds the terminal. */
+.errorAction[data-primary] {
+  background: var(--cc-btn-primary);
+  color: var(--cc-btn-primary-fg);
+}
+
+.errorAction:disabled {
+  background: var(--cc-btn-disabled);
+  color: var(--cc-btn-disabled-fg);
+}
+
 .jump {
   position: absolute;
   bottom: 12px;

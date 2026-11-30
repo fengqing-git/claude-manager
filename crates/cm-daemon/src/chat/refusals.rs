@@ -49,6 +49,7 @@ pub(crate) fn refused(refusal: CommandRefused) -> ApiError {
         CommandRefused::NotOffered => ApiError::invalid_request("the session does not offer that")
             .with_param("reason", "notOffered"),
         CommandRefused::NoTask => ApiError::not_found("task", "?"),
+        CommandRefused::NoMenu => ApiError::not_found("terminal menu", "?"),
         CommandRefused::ModeChanged => {
             ApiError::invalid_request("the mode changed since the command was checked")
                 .with_param("reason", "modeChanged")
@@ -75,5 +76,15 @@ mod tests {
         let error = refused(CommandRefused::Expired);
         assert_eq!(error.code, ErrorCode::Busy);
         assert_eq!(error.param("reason"), Some("expired"));
+    }
+
+    #[test]
+    fn closing_a_menu_none_holds_is_not_found_and_one_a_card_holds_is_busy() {
+        let none = refused(CommandRefused::NoMenu);
+        assert_eq!(none.code, ErrorCode::NotFound);
+        assert_eq!(none.param("what"), Some("terminal menu"));
+        let card = refused(CommandRefused::Busy(cm_proto::chat::CannotSend::InTerminal));
+        assert_eq!(card.code, ErrorCode::Busy);
+        assert_eq!(card.param("reason"), Some("inTerminal"));
     }
 }

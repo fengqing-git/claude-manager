@@ -163,6 +163,7 @@ pub enum ChatNeed { Approval { tool: String, subject: String }, Questions { coun
 pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier }
 ```
 
+- `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算，提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
 - 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的問帳號的查詢 helper，帳號沒開時回 `instance_not_running`。

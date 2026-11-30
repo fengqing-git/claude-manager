@@ -181,6 +181,7 @@ impl Conversation {
             Some(Purpose::StyleAnswer) => self.style_timed_out(),
             Some(Purpose::TaskStop(number)) => self.task_stop_timed_out(number),
             Some(Purpose::Relaunch) => self.relaunch_timed_out(),
+            Some(Purpose::MenuClose) => self.menu_closed(),
             None => {}
         }
     }

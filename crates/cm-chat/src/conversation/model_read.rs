@@ -10,7 +10,7 @@ const STARTUP_MS: u64 = 800;
 const TYPE_MS: u64 = 100;
 const OPEN_WAIT_MS: u64 = 10_000;
 const CLOSE_WAIT_MS: u64 = 5000;
-const ESCAPE: &str = "\u{1b}";
+pub(super) const ESCAPE: &str = "\u{1b}";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum ModelRead {

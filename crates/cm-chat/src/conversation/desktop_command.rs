@@ -1,7 +1,7 @@
 //! The desktop's commands that the engine carries out (`stage2.md`, 本機協定): Ultracode, fast
-//! mode, the output style and stopping a background task. Each is checked and answered once per
-//! key like a `chat.command`; what the CLI then makes of it shows in the desktop's state, and
-//! its outcome is kept with the command's key.
+//! mode, the output style, stopping a background task and closing a menu of the CLI's own.
+//! Each is checked and answered once per key like a `chat.command`; what the CLI then makes of
+//! it shows in the desktop's state, and its outcome is kept with the command's key.
 
 use cm_chat_proto::ViewerRequest;
 use cm_chat_proto::desktop::DesktopAction;
@@ -87,6 +87,7 @@ impl Conversation {
             DesktopAction::SetFast { is_on } => self.set_fast(&key, is_on),
             DesktopAction::SetOutputStyle { name } => self.set_output_style(&key, &name),
             DesktopAction::StopTask { task } => self.stop_task(&key, &task),
+            DesktopAction::CloseMenu => self.close_menu(),
             // The service's own: none waits on the CLI's answer here.
             DesktopAction::ReconnectMcp { .. }
             | DesktopAction::Refresh { .. }

@@ -34,7 +34,18 @@ lead?: TeamMemberName,
  * Where to watch it now (`chat.watch`) and talk to it (`chat.command`): the conversation
  * on the lead's account. Changes when the lead changes; `None` while nobody runs it.
  */
-chat?: ChatRef, state: TeamGoalState, 
+chat?: ChatRef, 
+/**
+ * The chat host that runs it now, with `chat`: the app watches the lead's terminal there
+ * (`chatHost.attach`, role `terminal`). No account's `chatHost.list` shows it.
+ */
+host?: string, 
+/**
+ * Since when a menu of Claude Code's own that the chat cannot show (such as `/mcp`'s) has
+ * held the lead's terminal, once it has for a while: no message, the person's or the
+ * tasks' news, goes in until it closes. Absent while none does.
+ */
+menuSince?: string, state: TeamGoalState, 
 /**
  * With `waiting_lead`: whom it waits for, and until when if known.
  */

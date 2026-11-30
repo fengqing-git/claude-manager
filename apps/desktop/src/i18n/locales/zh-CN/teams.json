@@ -110,7 +110,8 @@
       "now": "现在",
       "new": "新目标",
       "count": "{count, plural, other {# 个目标}}",
-      "loading": "正在读取目标"
+      "loading": "正在读取目标",
+      "menuBlocked": "终端停在菜单上 · 需要你处理"
     },
     "lead": {
       "panelLabel": "监工主对话：{title}",
@@ -502,6 +503,20 @@
       "label": "任务的视图",
       "board": "看板",
       "map": "地图"
+    },
+    "terminal": {
+      "label": "“{title}”的监工终端",
+      "title": "监工的终端",
+      "live": "实时",
+      "connecting": "连接中",
+      "gone": "这段对话现在没有在运行，没有终端可以显示。",
+      "note": "这是 {name} 正在用的真实终端，你输入的内容会直接送给 Claude Code。",
+      "back": "回到对话",
+      "ended": "未在运行"
+    },
+    "menu": {
+      "title": "{name} 的终端停在一个菜单上",
+      "body": "从 {time} 起，终端被一个 Claude Code 菜单占着，你的消息和任务进度都送不进去。关闭它后，等着的内容会自动送进去。"
     }
   }
 }

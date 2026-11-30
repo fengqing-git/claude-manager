@@ -34,11 +34,11 @@ import {
   withLeadEvents,
   withSayHeads,
 } from './leadRows';
+import { useLeadTerminalOpener } from './leadTerminalNav';
 import { PlanCard } from './PlanCard';
 import { OwnerBubble, SayHead } from './TalkRows';
 
 const NO_ITEMS: readonly ChatItem[] = [];
-const noTerminal = () => {};
 
 /**
  * 監工's conversation as the chat keeps it, drawn the 對話 way: the person's words as bubbles on
@@ -69,12 +69,15 @@ export function LeadTranscript({
     const chat = state.chats[chatKey];
     return chat ? chat.turnTokens + Math.round(chat.streamChars / 4) : 0;
   });
-  const isAwaiting = useChatStore(
-    (state) =>
-      state.chats[chatKey]?.items.some(
-        (item) => item.kind === 'request' && item.state === 'pending',
-      ) === true,
-  );
+  // A card here or a question in the terminal: either way the turn waits on the person.
+  const isAwaiting = useChatStore((state) => {
+    const chat = state.chats[chatKey];
+    return (
+      chat?.attention != null ||
+      chat?.items.some((item) => item.kind === 'request' && item.state === 'pending') === true
+    );
+  });
+  const showTerminal = useLeadTerminalOpener(chatKey, goal.id);
   const hasEarlier = useChatStore(
     (state) => (state.viewers[chatKey]?.viewer.earlier ?? null) !== null,
   );
@@ -210,7 +213,7 @@ export function LeadTranscript({
         rows={placed}
         isRunning={isRunning}
         isLive
-        onShowTerminal={noTerminal}
+        onShowTerminal={showTerminal}
         renderRow={renderRow}
         hasEarlier={hasEarlier}
         onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}

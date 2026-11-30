@@ -6,6 +6,7 @@ import type { ChatItem } from '../chatModel';
 import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
+import { type MenuOffer, useCloseMenu, useMenuOffer } from '../useCloseMenu';
 import { ResumedMark } from './ResumedMark';
 
 const FOLDED_LINES = 3;
@@ -50,13 +51,17 @@ export function ExpiredRow({ onShowTerminal }: { onShowTerminal?: () => void }) 
 }
 
 export function NoticeRow({
+  tabId,
   item,
   onShowTerminal,
 }: {
+  /** The conversation it is in: a menu that holds its terminal can be closed from the row. */
+  tabId?: string;
   item: Extract<ChatItem, { kind: 'notice' }>;
   onShowTerminal: () => void;
 }) {
   const { t } = useTranslation();
+  const menu = useMenuOffer(tabId, item);
   const plain = (text: string) => <SystemRow itemId={item.id}>{text}</SystemRow>;
   if (item.code === 'turn_stopped') return plain(t('chat.turnStopped'));
   if (item.code === 'history_partial') return plain(t('chat.history.resumePartial'));
@@ -84,7 +89,7 @@ export function NoticeRow({
   // the composer for sending again.
   const text =
     item.code === 'submit_blocked'
-      ? t(item.detail === 'dialog' ? 'chat.submitBlocked.dialog' : 'chat.submitBlocked.draft')
+      ? t(blockedWords(item.detail, menu))
       : item.code === 'answer_expired'
         ? t('chat.answerExpired')
         : item.detail
@@ -94,10 +99,33 @@ export function NoticeRow({
     <div className={styles.error} role="alert" data-item-id={item.id}>
       <CircleAlert {...ICON_SM} />
       <span className={styles.errorText}>{text}</span>
+      {menu !== null && tabId && <CloseMenuButton tabId={tabId} />}
       <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
         {t('chat.showTerminal')}
       </button>
     </div>
+  );
+}
+
+function blockedWords(detail: string, menu: MenuOffer | null) {
+  if (detail !== 'dialog') return 'chat.submitBlocked.draft';
+  if (menu === null) return 'chat.submitBlocked.dialog';
+  return menu.isResent ? 'chat.submitBlocked.menu' : 'chat.submitBlocked.menuApp';
+}
+
+function CloseMenuButton({ tabId }: { tabId: string }) {
+  const { t } = useTranslation();
+  const { close, isPending } = useCloseMenu(tabId);
+  return (
+    <button
+      type="button"
+      className={styles.errorAction}
+      data-primary
+      disabled={isPending}
+      onClick={() => void close()}
+    >
+      {t('chat.menu.close')}
+    </button>
   );
 }
 

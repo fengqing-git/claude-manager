@@ -204,14 +204,23 @@ function ServerRow({
  * with how it stands, where it is set and how many tools it gives. A server that failed shows
  * the CLI's own error and can be reconnected with the CLI's own `/mcp reconnect`.
  */
-export function McpServers({ tabId, onClose }: { tabId: string; onClose: () => void }) {
+export function McpServers({
+  tabId,
+  onClose,
+  isOpenAtFirst = false,
+}: {
+  tabId: string;
+  onClose: () => void;
+  /** Asked for by name (`/mcp`): every server shows, not only one that needs a look. */
+  isOpenAtFirst?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const servers = useChatStore((state) => state.chats[tabId]?.mcpServers ?? null);
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
   const reconnects = useReconnects(tabId);
   // Null until the person opens or closes it: it opens by itself while a server needs a look.
-  const [choice, setChoice] = useState<boolean | null>(null);
+  const [choice, setChoice] = useState<boolean | null>(isOpenAtFirst ? true : null);
   const bodyId = useId();
   const sorted = sortServers(servers ?? []);
   const counts = countByStatus(sorted);

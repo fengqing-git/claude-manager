@@ -93,7 +93,7 @@ const STATES = [
   'finished',
   'failed',
 ] as const;
-const REASONS = ['question', 'plan', 'permission', 'elicitation', 'dialog'] as const;
+const REASONS = ['question', 'plan', 'permission', 'elicitation', 'dialog', 'menu'] as const;
 
 export function readMode(value: unknown): PermissionModeId {
   return word(value, MODES);

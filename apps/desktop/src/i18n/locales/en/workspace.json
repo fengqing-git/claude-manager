@@ -243,7 +243,9 @@
     "submitFailed": "The message was not sent",
     "submitBlocked": {
       "draft": "Message not sent: the terminal’s input box still holds unsent text. Send or clear it in the terminal, then send again.",
-      "dialog": "Message not sent: the terminal is waiting for your answer (such as a permission prompt or a menu). Answer it in the terminal, then send again."
+      "dialog": "Message not sent: the terminal is waiting for your answer (such as a permission prompt or a menu). Answer it in the terminal, then send again.",
+      "menu": "Message not sent: a Claude Code menu is open in the terminal, and this view can’t show it. Close it and the message goes again by itself.",
+      "menuApp": "Message not sent: a Claude Code menu is open in the terminal, and this view can’t show it. Close it, then send again."
     },
     "eventsLost": "Some content did not reach this view. See the terminal for all of it.",
     "host": {
@@ -931,7 +933,16 @@
         "startFailed": "Claude Code couldn’t start",
         "unknown": "unknown reason"
       }
-    }
+    },
+    "menu": {
+      "close": "Close the terminal’s menu",
+      "closed": "Closed the terminal’s menu.",
+      "resending": "Closed the terminal’s menu. Your message is going again.",
+      "answerThere": "The terminal is asking you something, and Esc would decline or cancel it. Answer it in the terminal.",
+      "gone": "The menu is already closed. Send your message again.",
+      "failed": "Couldn’t close the menu. Open the terminal and press Esc there."
+    },
+    "inTerminal": "Claude Code is asking something in the terminal that this view wasn’t given."
   },
   "meters": {
     "label": "Performance",

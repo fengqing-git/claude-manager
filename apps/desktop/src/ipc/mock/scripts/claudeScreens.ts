@@ -1,5 +1,6 @@
 // What the scripted Claude Code draws besides its input box: the footer under the box, the
-// `/model` dialog and a stand-in for the `/rewind` menu. Program output, not interface copy.
+// `/model` dialog and stand-ins for the `/rewind` and `/mcp` menus. Program output, not interface
+// copy.
 import type { MockCliMode } from '../cli';
 import { CYAN, DIM, fitHead, MAGENTA, RED, RESET, YELLOW } from './ansi';
 
@@ -66,3 +67,14 @@ export function rewindMenu(prompts: readonly string[], selected: number, width: 
     ` ${DIM}Enter to continue · Esc to exit${RESET}`,
   ];
 }
+
+/** A stand-in for `/mcp`: the session's servers, one of them failed, until Esc closes it. */
+export const MCP_MENU: readonly string[] = [
+  ' Manage MCP servers',
+  '',
+  ` ❯ 1. figma      ${RED}✘ failed${RESET} ${DIM}· Enter to view details${RESET}`,
+  `   2. github     ${CYAN}✔ connected${RESET}`,
+  `   3. team       ${CYAN}✔ connected${RESET}`,
+  '',
+  ` ${DIM}↑↓ to navigate · Enter to select · Esc to go back${RESET}`,
+];

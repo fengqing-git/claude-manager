@@ -26,6 +26,7 @@ mod items;
 mod keys;
 mod log;
 mod memory;
+mod menu;
 mod model_read;
 mod modes;
 mod plan;
@@ -150,6 +151,9 @@ pub struct Conversation {
     attention: Option<Attention>,
     /// A dialog the chat would not answer waits in the terminal.
     is_dialog_waiting: bool,
+    menu: Option<menu::Menu>,
+    /// The queue's entry a menu closed with Esc turned away, which goes again in a moment.
+    menu_resend: Option<String>,
     plan_follow: Option<PlanFollow>,
     model_read: ModelRead,
     desktop: Desktop,
@@ -206,6 +210,8 @@ impl Conversation {
             phase: Phase::Starting,
             attention: None,
             is_dialog_waiting: false,
+            menu: None,
+            menu_resend: None,
             plan_follow: None,
             model_read: ModelRead::default(),
             desktop: Desktop::default(),

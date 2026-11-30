@@ -64,6 +64,12 @@ impl Runner for Scripted {
         if self.closed.is_cancelled() {
             return Err(RunnerGone);
         }
+        // Closing a menu changes what the engine types and sends: the engine carries it out.
+        if command.command.action == DesktopAction::CloseMenu {
+            return Ok(self
+                .input(Input::Desktop(command))
+                .unwrap_or(Err(CommandRefused::NotReady)));
+        }
         let mut engine = lock(&self.engine);
         if command.command.chat != *engine.conversation.chat() {
             return Ok(Err(CommandRefused::OtherChat));

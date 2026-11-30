@@ -9,6 +9,7 @@ import { hasMention } from './mention/mentions';
 import { dialogClosed } from './modelDialog';
 import { enqueue, MAX_WAITING, sendNow } from './queue/waitingQueue';
 import { slashRoute } from './slashRoutes';
+import { noteBoxFilled, noteDialogRefusal } from './terminalMenu';
 import * as daemon from './viewer/daemonChat';
 import { isDaemonTab } from './viewer/engineSwitch';
 
@@ -84,7 +85,10 @@ async function enterWords(
   const outcome = withImages
     ? await fillPrompt(tabId, ` ${words} `, 'append')
     : await fillPrompt(tabId, `${asPrompt(words)} `, 'replace');
-  if (outcome === 'filled') return true;
+  if (outcome === 'filled') {
+    noteBoxFilled(tabId);
+    return true;
+  }
   // Pasted, the words would join whatever the person left in the terminal's box.
   if (outcome === 'unavailable' && !isRelayed) {
     // As these words were pasted before the plugin could fill the box.
@@ -93,6 +97,7 @@ async function enterWords(
     return true;
   }
   if (!isRelayed) useChatStore.getState().notify(tabId, 'submit_blocked', outcome);
+  if (outcome === 'dialog') noteDialogRefusal(tabId);
   return false;
 }
 

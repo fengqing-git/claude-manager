@@ -1,7 +1,8 @@
 //! A desktop window's `chat.desktopCommand` (stage2.md, 本機協定). Ultracode, fast mode, the
-//! output style and stopping a task are the engine's: it checks each, answers once per key and
-//! follows what the CLI makes of it. The rest the runner asks the bridge itself, once `claude`
-//! said `hello`: MCP, the panel's refreshes and the answers to Claude's requests of the app.
+//! output style, stopping a task and closing a menu of the CLI's own are the engine's: it
+//! checks each, answers once per key and follows what the CLI makes of it. The rest the runner
+//! asks the bridge itself, once `claude` said `hello`: MCP, the panel's refreshes and the
+//! answers to Claude's requests of the app.
 
 use cm_chat::conversation::{CommandOutcome, CommandRefused, Input, ViewerDesktopCommand};
 use cm_chat::wire::{BridgeCommand, Decision};
@@ -19,6 +20,7 @@ fn is_engines(action: &DesktopAction) -> bool {
             | DesktopAction::SetFast { .. }
             | DesktopAction::SetOutputStyle { .. }
             | DesktopAction::StopTask { .. }
+            | DesktopAction::CloseMenu
     )
 }
 
@@ -58,7 +60,8 @@ fn service_command(action: DesktopAction, id: String) -> Option<BridgeCommand> {
         DesktopAction::SetUltracode { .. }
         | DesktopAction::SetFast { .. }
         | DesktopAction::SetOutputStyle { .. }
-        | DesktopAction::StopTask { .. } => return None,
+        | DesktopAction::StopTask { .. }
+        | DesktopAction::CloseMenu => return None,
         DesktopAction::ReconnectMcp { server } => BridgeCommand::ReconnectMcp {
             request_id: id,
             server,

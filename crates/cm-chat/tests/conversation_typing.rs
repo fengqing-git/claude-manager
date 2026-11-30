@@ -129,7 +129,8 @@ fn keeps_a_batch_the_terminals_box_would_not_take_first_failed_and_stops_there()
         [("see @README.md".to_owned(), true), queued("and this")]
     );
     assert!(harness.typed().is_empty());
-    assert_eq!(state(&harness), ConversationState::Idle);
+    // Nothing the conversation knows holds the keys: a menu of the CLI's own does.
+    assert_eq!(state(&harness), ConversationState::NeedsAnswer);
     assert_matches(
         harness.items().last().expect("a notice"),
         json!({ "body": { "code": "submit_blocked", "params": { "detail": "dialog" } } }),

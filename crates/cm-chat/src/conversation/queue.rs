@@ -88,6 +88,14 @@ impl Queue {
         self.entries.first().is_some_and(|entry| entry.is_failed)
     }
 
+    /// The id of the head, while it is failed.
+    pub(super) fn failed_head(&self) -> Option<&str> {
+        self.entries
+            .first()
+            .filter(|entry| entry.is_failed)
+            .map(|entry| entry.id.as_str())
+    }
+
     /// Sending again tries a failed head again.
     pub(super) fn retry_head(&mut self) {
         if let Some(head) = self.entries.first_mut() {

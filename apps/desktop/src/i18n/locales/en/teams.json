@@ -110,7 +110,8 @@
       "now": "Now",
       "new": "New Goal",
       "count": "{count, plural, one {# goal} other {# goals}}",
-      "loading": "Loading goals"
+      "loading": "Loading goals",
+      "menuBlocked": "Stuck on a terminal menu · Waiting for you"
     },
     "lead": {
       "panelLabel": "Lead conversation: {title}",
@@ -502,6 +503,20 @@
       "label": "Task views",
       "board": "Board",
       "map": "Map"
+    },
+    "terminal": {
+      "label": "The lead’s terminal for “{title}”",
+      "title": "The lead’s terminal",
+      "live": "Live",
+      "connecting": "Connecting",
+      "gone": "This conversation isn’t running now, so there is no terminal to show.",
+      "note": "The real terminal {name} works in: what you type goes straight to Claude Code.",
+      "back": "Back to the conversation",
+      "ended": "Not running"
+    },
+    "menu": {
+      "title": "{name}’s terminal is stuck on a menu",
+      "body": "Since {time}, a Claude Code menu has held the terminal, so neither your messages nor the tasks’ news can go in. Close it and what waited goes in by itself."
     }
   }
 }

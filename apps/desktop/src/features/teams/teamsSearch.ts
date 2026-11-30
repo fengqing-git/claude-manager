@@ -1,7 +1,7 @@
 // The 協作 page's address (v3「泳道」):
-// `/team?team=<id>&tab=chat|lineup|tasks&view=board|map&file=dispatch|rules|checks|memory|folders&goal=&job=&who=&role=`.
-// Three modes; the team file, a member's live view (`who`) and a task (`job`) open as sheets
-// over whichever mode shows. Every address from before v3 still lands where it meant.
+// `/team?team=<id>&tab=chat|lineup|tasks&view=board|map&file=dispatch|rules|checks|memory|folders&goal=&job=&who=&role=&terminal=`.
+// Three modes; the team file, a member's live view (`who`), a task (`job`) and a goal's 監工
+// terminal (`terminal`) open as sheets over whichever mode shows. Every address from before v3 still lands where it meant.
 import { isUuid } from '@/lib/validation';
 import { parseWorkerKey, type WorkerKey } from './model/workers';
 
@@ -33,6 +33,8 @@ export interface TeamsSearch {
   only?: string;
   /** A member's live view, in its sheet over the mode. */
   who?: WorkerKey;
+  /** The goal whose 監工 terminal shows, in its sheet over the mode. */
+  terminal?: string;
   /** 陣容's role to show, and the old settings' section. */
   section?: string;
   role?: string;
@@ -110,6 +112,7 @@ export function parseTeamsSearch(search: Record<string, unknown>): TeamsSearch {
     ...(job ? { job } : {}),
     ...(idOf(search.only) ? { only: idOf(search.only) } : {}),
     ...(who ? { who } : {}),
+    ...(idOf(search.terminal) ? { terminal: idOf(search.terminal) } : {}),
     ...(section ? { section } : {}),
     ...(nameOf(search.role) ? { role: nameOf(search.role) } : {}),
     ...(isUuid(search.conversation) ? { conversation: search.conversation.toLowerCase() } : {}),

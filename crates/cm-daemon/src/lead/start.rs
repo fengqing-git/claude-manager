@@ -113,8 +113,8 @@ async fn wait_for_lead(
     let leads = &daemon.leads;
     let until = waiting.until;
     let shown = Shown {
-        chat: None,
         waiting: Some(waiting),
+        ..Shown::default()
     };
     let is_same =
         *slot.shown() == shown && goals::state_of(&record.state) == TeamGoalState::WaitingLead;
@@ -495,6 +495,8 @@ async fn launch(
     let counted = daemon.team.open_sub_session(member.id);
     *slot.shown() = Shown {
         chat: Some(live.chat()),
+        host: Some(live.host.id.clone()),
+        menu_since: None,
         waiting: None,
     };
     slot.set_running(Some(member.clone()));

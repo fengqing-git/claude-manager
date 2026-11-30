@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "cm-chat-proto",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-proto"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "jiff",
  "pretty_assertions",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "cm-chat-screen"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "regex",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "cm-cli"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1109,7 +1109,7 @@ dependencies = [
 
 [[package]]
 name = "cm-client"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1127,7 +1127,7 @@ dependencies = [
 
 [[package]]
 name = "cm-conversations"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "cm-chat",
  "cm-chat-proto",
@@ -1143,7 +1143,7 @@ dependencies = [
 
 [[package]]
 name = "cm-daemon"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "aes-gcm",
  "age",
@@ -1213,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -1259,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-display"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "calloop",
  "cm-desktop-wire",
@@ -1278,7 +1278,7 @@ dependencies = [
 
 [[package]]
 name = "cm-desktop-wire"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "lz4_flex",
  "proptest",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "cm-gitguard"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "cm-model",
  "cm-platform",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "cm-guest-bridge"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "bytes",
  "cm-conversations",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "cm-hostctl"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "cm-instance"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1416,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "cm-model"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "idna",
  "jiff",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "cm-netstack"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1456,7 +1456,7 @@ dependencies = [
 
 [[package]]
 name = "cm-platform"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "block2",
  "cm-model",
@@ -1485,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proto"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "bytes",
  "cm-chat-proto",
@@ -1504,7 +1504,7 @@ dependencies = [
 
 [[package]]
 name = "cm-proxy-link"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "cm-remote"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "cm-runtime-service"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "base64 0.23.1",
  "cm-model",
@@ -1556,7 +1556,7 @@ dependencies = [
 
 [[package]]
 name = "cm-ssh"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1583,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "cm-store"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "cm-model",
  "getrandom 0.4.3",
@@ -1600,7 +1600,7 @@ dependencies = [
 
 [[package]]
 name = "cm-virtiofs"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "cm-conversations",
  "libc",
@@ -1614,7 +1614,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vm"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "cm-vmhelper"
-version = "0.1.53"
+version = "0.1.54"
 dependencies = [
  "cm-conversations",
  "cm-model",

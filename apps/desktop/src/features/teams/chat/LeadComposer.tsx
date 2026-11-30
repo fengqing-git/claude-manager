@@ -6,8 +6,11 @@ import {
   type MouseEvent,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
+import { Dialog, Popover } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { showChatPane } from '@/features/claudeChat/bridgeSession';
 import chat from '@/features/claudeChat/Composer.module.css';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { imageExtension, MAX_PROMPT_CHARS } from '@/features/claudeChat/composerFiles';
@@ -29,6 +32,9 @@ import {
 } from '@/features/claudeChat/mention/useMentionMenu';
 import { PlusMenu } from '@/features/claudeChat/PlusMenu';
 import { SendControls } from '@/features/claudeChat/SendControls';
+import { slashRoute } from '@/features/claudeChat/slashRoutes';
+import { UsagePanel } from '@/features/claudeChat/UsageMeter';
+import usage from '@/features/claudeChat/UsageMeter.module.css';
 import { useFieldLayout } from '@/features/claudeChat/useFieldLayout';
 import { useSendHold } from '@/features/claudeChat/useSendHold';
 import * as daemon from '@/features/claudeChat/viewer/daemonChat';
@@ -38,6 +44,7 @@ import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import { NEW_GOAL_BOX, useLeadFocusTarget } from './focusLead';
 import { goalOfChatKey } from './leadChat';
+import { leadSlashOf } from './leadSlash';
 import { useTeamMentions } from './useTeamMentions';
 
 export type ComposerTarget =
@@ -71,7 +78,10 @@ export function LeadComposer({ team, target }: { team: Team; target: ComposerTar
   const key = target.kind === 'chat' ? target.chatKey : target.draftKey;
   const { text, images } = useDraft(key);
   const field = useRef<HTMLTextAreaElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  // The conversation's own usage and MCP panel, which `/mcp` and `/usage` open here.
+  const [panel, setPanel] = useState<'usage' | 'mcp' | null>(null);
   // Where the caret goes once a mention is in the field.
   const caret = useRef<number | null>(null);
   const sendHold = useSendHold();
@@ -143,7 +153,14 @@ export function LeadComposer({ team, target }: { team: Team; target: ComposerTar
 
   const deliver = async () => {
     if (target.kind !== 'chat') return;
+    const typed = readDraft(key).text.trim();
+    const slash = images.length === 0 ? leadSlashOf(typed) : 'send';
     const outcome = await daemon.sendDraft(target.chatKey, false);
+    // A menu opens in the terminal: its sheet comes up to answer it (the engine opens it itself
+    // for the commands it knows draw there).
+    if (slash === 'terminal' && outcome === 'sent' && slashRoute(typed) !== 'terminal') {
+      showChatPane(target.chatKey, 'terminal');
+    }
     if (outcome === 'sent' || outcome === 'queued') {
       const name = typeof target.lead === 'string' ? target.lead : target.lead?.name;
       announce(t('teams.composer.sent', { name: name ?? t('teams.composer.lead') }));
@@ -158,6 +175,14 @@ export function LeadComposer({ team, target }: { team: Team; target: ComposerTar
     if (!canSend || isSending.current) return;
     if (target.kind === 'start') {
       target.onStart(readDraft(key).text.trim());
+      return;
+    }
+    const typed = readDraft(key).text.trim();
+    if (images.length === 0 && leadSlashOf(typed) === 'panel') {
+      // The app answers it, and the panel keeps the keyboard: nothing goes into the terminal to
+      // hold it with a menu.
+      setPanel(typed.startsWith('/mcp') ? 'mcp' : 'usage');
+      setText('');
       return;
     }
     isSending.current = true;
@@ -212,7 +237,23 @@ export function LeadComposer({ team, target }: { team: Team; target: ComposerTar
           : t('teams.composer.placeholder');
 
   return (
-    <div className={chat.frame}>
+    <div ref={frame} className={chat.frame}>
+      {target.kind === 'chat' && (
+        <Popover
+          triggerRef={frame}
+          isOpen={panel !== null}
+          onOpenChange={(isOpen) => !isOpen && setPanel(null)}
+          placement="top end"
+          offset={10}
+          className={usage.popover}
+        >
+          <Dialog className={usage.panel} aria-label={t('chat.usage.title')}>
+            {({ close }) => (
+              <UsagePanel tabId={target.chatKey} onClose={close} opensMcp={panel === 'mcp'} />
+            )}
+          </Dialog>
+        </Popover>
+      )}
       <div className={chat.box}>
         <div className={chat.anchor}>
           <MentionMenu mention={mention} />

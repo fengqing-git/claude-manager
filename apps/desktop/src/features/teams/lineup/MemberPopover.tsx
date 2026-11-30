@@ -219,7 +219,7 @@ export function MemberPopover({
         className={styles.dialog}
         aria-label={t('teamsSettings.popover.label', { name: member.name, role: name })}
       >
-        {({ close }) => (
+        {() => (
           <>
             <div className={styles.head}>
               <SeatFace
@@ -243,7 +243,7 @@ export function MemberPopover({
               <Button
                 className={styles.close}
                 aria-label={t('teamsSettings.popover.close')}
-                onPress={close}
+                onPress={() => onOpenChange(false)}
               >
                 <X aria-hidden="true" />
               </Button>
@@ -427,7 +427,7 @@ export function MemberPopover({
               <Button
                 className={styles.link}
                 onPress={() => {
-                  close();
+                  onOpenChange(false);
                   go({ who: workerKey(member.worker) }, { push: true });
                 }}
               >
