@@ -21,7 +21,7 @@ const MAX_COMPLAINT_CHARS: usize = 300;
 const MAX_STEPS: usize = 4096;
 
 #[derive(Debug, Default)]
-pub(in crate::team) struct Reader {
+pub(crate) struct Reader {
     lines: Lines,
     /// Tool steps that started and have not ended.
     outstanding: HashSet<u64>,
@@ -36,21 +36,21 @@ pub(in crate::team) struct Reader {
 }
 
 impl Reader {
-    pub(in crate::team) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
         let mut lines = Vec::new();
         self.lines.push(chunk, |line| lines.push(line.to_vec()));
         lines.iter().filter_map(|line| self.read(line)).collect()
     }
 
-    pub(in crate::team) fn is_mid_step(&self) -> bool {
+    pub(crate) fn is_mid_step(&self) -> bool {
         !self.outstanding.is_empty()
     }
 
-    pub(in crate::team) fn complaint(&self) -> Option<&str> {
+    pub(crate) fn complaint(&self) -> Option<&str> {
         self.complaint.as_deref()
     }
 
-    pub(in crate::team) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
+    pub(crate) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
         std::mem::take(&mut self.transcript)
     }
 
@@ -138,7 +138,7 @@ impl Reader {
 }
 
 /// A step that is still under way; anything else (`DONE`, an error, a cancel) ended it.
-pub(in crate::team) fn is_running(state: Option<&str>) -> bool {
+pub(crate) fn is_running(state: Option<&str>) -> bool {
     matches!(state, Some("ACTIVE" | "PENDING" | "RUNNING" | "WAITING"))
 }
 
@@ -189,7 +189,7 @@ struct Outcome {
 }
 
 /// Antigravity's tools by the names Claude Code gives the same ones, so steps read alike.
-pub(in crate::team) fn claude_name(name: &str) -> &str {
+pub(crate) fn claude_name(name: &str) -> &str {
     match name {
         "run_command" => "Bash",
         "read_file" | "view_file" => "Read",
@@ -206,7 +206,7 @@ pub(in crate::team) fn claude_name(name: &str) -> &str {
 }
 
 /// Its parameters under the names Claude Code's have, for the step's detail.
-pub(in crate::team) fn claude_parameters(parameters: &Map<String, Value>) -> Value {
+pub(crate) fn claude_parameters(parameters: &Map<String, Value>) -> Value {
     let renamed = parameters.iter().filter_map(|(key, value)| {
         let name = match key.as_str() {
             "CommandLine" => "command",
@@ -272,7 +272,6 @@ mod tests {
                 },
                 Said::ToolUse {
                     step: "Bash python3 -m pytest -q".into(),
-                    host_job: None
                 },
             ]
         );
@@ -291,7 +290,6 @@ mod tests {
             [
                 Said::ToolUse {
                     step: "Write .../src/app/calc.py".into(),
-                    host_job: None
                 },
                 Said::Finished {
                     text: "Added subtract.\n".into(),
@@ -314,7 +312,6 @@ mod tests {
             said,
             [Said::ToolUse {
                 step: "Grep TODO".into(),
-                host_job: None
             }]
         );
         assert!(!reader.is_mid_step());

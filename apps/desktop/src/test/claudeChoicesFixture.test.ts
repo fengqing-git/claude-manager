@@ -1,5 +1,5 @@
-// The Claude Code models and efforts the app offers for a role's default and an account's own
-// in a role, for the daemon to check what it is given against
+// The Claude Code models and efforts the app offers for a 協作 member, for the daemon to check
+// what it is given against
 // (`crates/cm-proto/src/claude_choices.rs`). `CM_WRITE_CHOICE_FIXTURES=1` writes the file;
 // otherwise this checks it is current.
 // The app's types leave Node out (`tsconfig.json`): what this needs of it comes in untyped.
@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EFFORTS } from '@/features/claudeChat/modelCatalog';
-import { ROLE_MODELS } from '@/features/teams/settings/roles/roleLine';
+import { CLAUDE_MODELS } from '@/features/crew/lineup/model/choices';
 
 // Vitest runs in the app's folder.
 // @ts-expect-error
@@ -18,7 +18,7 @@ const FIXTURE = resolve(process.cwd(), '../../crates/cm-proto/tests/fixtures/cla
 describe('the Claude Code choices the daemon checks', () => {
   it('are the ones the app offers', () => {
     const made = `${JSON.stringify(
-      { models: ROLE_MODELS.map((model) => model.value), efforts: [...EFFORTS] },
+      { models: CLAUDE_MODELS.map((model) => model.value), efforts: [...EFFORTS] },
       null,
       2,
     )}\n`;

@@ -1,8 +1,12 @@
 //! Full access starts `claude` again on the same conversation: in the session it writes, never
 //! the one a fork came from, the old one's exit taken for the relaunch's and what waited sent
-//! at the new `hello`; and the desktop's own controls wait for `hello`.
+//! at the new `hello`; and the desktop's own controls wait for `hello`. The terminal pane
+//! follows each new `claude` rather than ending, and a relaunch that fails goes back to the
+//! mode before.
 
+use cm_client::{HeldEvent, HeldSession};
 use cm_daemon::testing::{ProbeEvent, ProbeLaunch};
+use cm_proto::ChatHostDetachReason;
 use cm_proto::chat::desktop::{DesktopAction, DesktopRefresh};
 use cm_proto::chat::{
     ChatAction, ChatCommand, ChatCommandResult, ChatEventBody, ItemBody, PermissionModeId,
@@ -14,15 +18,83 @@ use crate::support::{
 };
 
 fn full_access(chat: &cm_proto::chat::ChatRef) -> ChatCommand {
+    set_mode(chat, "full", PermissionModeId::Bypass)
+}
+
+fn set_mode(chat: &cm_proto::chat::ChatRef, key: &str, mode: PermissionModeId) -> ChatCommand {
     ChatCommand {
         chat: chat.clone(),
-        key: "full".into(),
+        key: key.into(),
         action: ChatAction::SetMode {
-            mode: PermissionModeId::Bypass,
-            confirm_dangerous: true,
+            mode,
+            confirm_dangerous: mode == PermissionModeId::Bypass,
         },
         viewer: None,
     }
+}
+
+/// What the terminal pane hears, through the first event `last` takes.
+async fn pane_until(
+    pane: &mut HeldSession,
+    mut last: impl FnMut(&HeldEvent) -> bool,
+) -> Vec<HeldEvent> {
+    let mut heard = Vec::new();
+    loop {
+        let event = tokio::time::timeout(crate::support::WAIT, pane.next_event())
+            .await
+            .unwrap_or_else(|_| panic!("the pane heard no more: {heard:?}"))
+            .expect("the pane's stream goes on");
+        let is_last = last(&event);
+        heard.push(event);
+        if is_last {
+            return heard;
+        }
+    }
+}
+
+fn is_final(event: &HeldEvent) -> bool {
+    matches!(
+        event,
+        HeldEvent::Detached(_) | HeldEvent::Exit(_) | HeldEvent::Failed(_)
+    )
+}
+
+/// Attaches the pane again and waits until the `claude` it shows drew its box.
+async fn watch_again(run: &Run, host: &str) -> HeldSession {
+    let mut pane = run.terminal(host).await;
+    let mut drawn = Vec::new();
+    pane_until(&mut pane, |event| {
+        if let HeldEvent::Stdout(bytes) = event {
+            drawn.extend_from_slice(bytes);
+        }
+        assert!(!is_final(event), "the new claude goes on: {event:?}");
+        contains(&drawn, "? for shortcuts".as_bytes())
+    })
+    .await;
+    pane
+}
+
+/// Takes the viewer's events until the mode is `mode` with no switch on its way, after `from`.
+async fn settled_in(
+    viewer: &mut crate::support::Viewer,
+    probe: &mut cm_daemon::testing::ChatProbe,
+    from: usize,
+    mode: PermissionModeId,
+) {
+    viewer
+        .until(probe, |viewer| {
+            viewer.events[from.min(viewer.events.len())..]
+                .iter()
+                .any(|event| {
+                    matches!(&event.body, ChatEventBody::ControlsChanged { controls }
+                        if controls.mode == Some(mode) && controls.switching.is_none())
+                })
+        })
+        .await;
+}
+
+fn has_args(args: &[String], wanted: &[&str]) -> bool {
+    args.windows(wanted.len()).any(|window| window == wanted)
 }
 
 async fn args_of(run: &Run, claude: u32) -> Vec<String> {
@@ -208,5 +280,114 @@ async fn a_relaunch_takes_the_old_exit_as_its_own_and_goes_on_at_the_new_hello()
         "one log, never ended"
     );
     assert_eq!(probe.status().chat, chat);
+    run.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_terminal_pane_follows_claude_into_full_access_and_back() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let mut probe = run
+        .chat(&host.id, ProbeLaunch::Resume(SESSION.into()))
+        .await;
+    let mut viewer = open(&mut probe).await;
+    let bridge = run.bridge(&host.id);
+    args_of(&run, 1).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
+    settled_in(&mut viewer, &mut probe, 0, PermissionModeId::Default).await;
+    let mut pane = watch_again(&run, &host.id).await;
+    let chat = probe.status().chat;
+
+    let from = viewer.events.len();
+    let switched = probe.command(full_access(&chat), Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    let quick = set_mode(&chat, "quick", PermissionModeId::Default);
+    assert!(
+        probe.command(quick, Vec::new()).await.is_err(),
+        "one switch at a time"
+    );
+    // The old `claude` ends, yet the pane is never told `exit`: it is told to follow.
+    let heard = pane_until(&mut pane, is_final).await;
+    assert!(heard.contains(&HeldEvent::Relaunching), "{heard:?}");
+    assert_eq!(
+        heard.last(),
+        Some(&HeldEvent::Detached(ChatHostDetachReason::Relaunched))
+    );
+    assert!(has_args(
+        &args_of(&run, 2).await,
+        &["--dangerously-skip-permissions"]
+    ));
+    let mut pane = watch_again(&run, &host.id).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    settled_in(&mut viewer, &mut probe, from, PermissionModeId::Bypass).await;
+
+    // And out of full access the same way.
+    let from = viewer.events.len();
+    let back = set_mode(&chat, "back", PermissionModeId::Default);
+    assert!(probe.command(back, Vec::new()).await.is_ok());
+    let heard = pane_until(&mut pane, is_final).await;
+    assert_eq!(
+        heard.last(),
+        Some(&HeldEvent::Detached(ChatHostDetachReason::Relaunched))
+    );
+    let args = args_of(&run, 3).await;
+    assert!(has_args(&args, &["--permission-mode", "default"]));
+    assert!(!has_args(&args, &["--dangerously-skip-permissions"]));
+    let _pane = watch_again(&run, &host.id).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    settled_in(&mut viewer, &mut probe, from, PermissionModeId::Default).await;
+    assert_eq!(probe.status().ended, None, "one conversation throughout");
+    assert!(!viewer.has(|body| matches!(body, ChatEventBody::Ended { .. })));
+    run.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_relaunch_that_fails_goes_back_to_the_mode_it_had() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let mut probe = run
+        .chat(&host.id, ProbeLaunch::Resume(SESSION.into()))
+        .await;
+    let mut viewer = open(&mut probe).await;
+    let bridge = run.bridge(&host.id);
+    args_of(&run, 1).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
+    settled_in(&mut viewer, &mut probe, 0, PermissionModeId::Default).await;
+    let mut pane = watch_again(&run, &host.id).await;
+    let chat = probe.status().chat;
+    // The `claude` full access starts ends at once, before its plugin says anything.
+    std::fs::write(run.ctl_file("claude-2.exit"), "1").unwrap();
+
+    let from = viewer.events.len();
+    let switched = probe.command(full_access(&chat), Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    let heard = pane_until(&mut pane, is_final).await;
+    assert_eq!(
+        heard.last(),
+        Some(&HeldEvent::Detached(ChatHostDetachReason::Relaunched))
+    );
+    // A third goes back to the mode before, and the conversation with it.
+    let args = args_of(&run, 3).await;
+    assert!(
+        has_args(&args, &["--permission-mode", "default"]),
+        "{args:?}"
+    );
+    assert!(has_args(&args, &["--resume", SESSION]));
+    let _pane = watch_again(&run, &host.id).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    settled_in(&mut viewer, &mut probe, from, PermissionModeId::Default).await;
+    assert!(
+        viewer.has(|body| matches!(body, ChatEventBody::ItemAdded { item }
+        if matches!(&item.body, ItemBody::Notice { code, params }
+            if code == "mode_switch_failed"
+                && params.get("detail").map(String::as_str) == Some("bypass"))))
+    );
+    assert_eq!(probe.status().ended, None, "the conversation goes on");
+    assert!(
+        !run.ctl_file("claude-4.args").exists(),
+        "nothing more is started"
+    );
     run.stop().await;
 }

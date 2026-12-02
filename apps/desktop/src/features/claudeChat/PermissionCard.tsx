@@ -3,7 +3,7 @@ import { CornerDownLeft } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isWindows } from '@/lib/platform';
-import { answerRequest } from './bridgeSession';
+import { answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { DiffView } from './DiffView';
 import type { FileTarget } from './fileLinks';
@@ -148,7 +148,7 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
   const approveButton = useRef<HTMLButtonElement>(null);
   const plan = planText(item.input);
   const isFirst = position === 1;
-  const approve = () => void approvePlan(tabId, item.id, mode);
+  const approve = () => approvePlan(tabId, item.id, mode);
   usePrimaryShortcut(approveButton, isFirst, approve);
 
   return (

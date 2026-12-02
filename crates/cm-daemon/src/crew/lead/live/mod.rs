@@ -1,0 +1,479 @@
+//! A goal's conversation while a lead's Claude Code runs it: whether it got going, how each
+//! turn ended (a usage limit or a sign-in moves it to the next lead at once), its tasks' news,
+//! the idle rule, archiving, and its lead leaving the lead cards.
+//!
+//! Only a limit, a sign-in that ended, or the lead's card going or being held moves the goal to
+//! another lead. Its program ending because the account or the daemon stops, or for no reason
+//! it says, leaves it idle on the same lead. The person's messages still waiting in the
+//! conversation go along whenever it moves or stops (`pending`), and what the daemon put in
+//! counts as taken only once Claude Code took it ([`deliver`]).
+
+mod deliver;
+mod entered;
+mod leave;
+mod lost_pictures;
+
+use std::sync::Arc;
+
+use cm_chat_proto::{ChatEvent, ChatEventBody, ConversationState, ItemBody, TurnEndReason, notice};
+use cm_proto::chat::{ChatRef, OpenChat};
+use cm_proto::{CrewGoalDelay, CrewGoalDelayReason, CrewGoalState, TeamHandoverCause};
+use jiff::Timestamp;
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{broadcast, mpsc, oneshot};
+use tokio::time::Instant;
+
+use super::limits;
+use super::pending::Handover;
+use super::pick::Lead;
+use super::run::{Command, not_running};
+use super::sending::{LEAD_KEY, Sent, key};
+use super::start::Started;
+use super::{Leads, Slot, account, menu};
+use crate::chat::handle::ClaudeStuck;
+use crate::chat::runners::{RunnerEvent, RunnerStatus};
+use crate::crew::lead_port::LeadUpdate;
+use crate::daemon::Daemon;
+
+/// A start that takes longer says what it waits for.
+const SLOW_START: std::time::Duration = std::time::Duration::from_secs(5);
+/// How often that is looked at again.
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+pub(super) enum Next {
+    /// Its program ended and nothing waits: idle until opened or woken.
+    Idle,
+    /// The next lead takes it.
+    Switch(Handover),
+    /// Started once more, the other way round as to Code Mode.
+    Again,
+    /// Its lead's Claude Code could not get going: it waits until someone opens it again.
+    NotReady { lead: Lead, stuck: ClaudeStuck },
+    /// It ends for good.
+    End,
+}
+
+struct Follow<'a> {
+    leads: &'a Leads,
+    slot: Arc<Slot>,
+    started: Started,
+    chat: ChatRef,
+    went_live: bool,
+    is_turn_on: bool,
+    turns_ended: u32,
+    last_error: Option<String>,
+    last_activity: Instant,
+    /// Archived during a turn: it ends once the turn does.
+    close_after_turn: bool,
+    /// The lead's card went or was held during a turn: it moves once the turn ends.
+    leave_after_turn: Option<TeamHandoverCause>,
+    /// What the daemon put in that Claude Code did not take yet.
+    sent: Vec<Sent>,
+    /// Pictures on their way in did not attach.
+    is_picture_refused: bool,
+    /// What went in, to know whose words a row of the conversation is.
+    entered: entered::Entered,
+    /// What the person said since a turn last ended well.
+    unanswered: Vec<String>,
+    /// The person spoke, and no turn ended since.
+    is_person_heard: bool,
+    /// What an answer waits for, as last told.
+    delay: Option<CrewGoalDelayReason>,
+    /// When its start is looked at next.
+    look_at: Instant,
+    menu: menu::MenuWatch,
+}
+
+fn is_turn(state: ConversationState) -> bool {
+    matches!(
+        state,
+        ConversationState::Replying
+            | ConversationState::NeedsApproval
+            | ConversationState::NeedsAnswer
+            | ConversationState::NeedsPlanReview
+    )
+}
+
+async fn subscribe(started: &Started) -> Option<broadcast::Receiver<RunnerEvent>> {
+    let request = OpenChat {
+        chat: started.live.chat(),
+        epoch: None,
+        after: None,
+    };
+    started
+        .live
+        .runner
+        .open(request)
+        .await
+        .ok()
+        .map(|opened| opened.events)
+}
+
+async fn recv(
+    events: &mut Option<broadcast::Receiver<RunnerEvent>>,
+) -> Result<RunnerEvent, RecvError> {
+    match events {
+        Some(events) => events.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+pub(super) async fn follow(
+    leads: &Leads,
+    slot: &Arc<Slot>,
+    mut started: Started,
+    commands: &mut mpsc::UnboundedReceiver<Command>,
+    settled: &mut Vec<oneshot::Sender<()>>,
+) -> Next {
+    let mut status = started.live.runner.status();
+    let mut events = subscribe(&started).await;
+    let sent = std::mem::take(&mut started.sent);
+    let mut entered = entered::Entered::default();
+    for sent in &sent {
+        entered.note(sent);
+    }
+    let began = started.began;
+    let mut follow = Follow {
+        leads,
+        slot: Arc::clone(slot),
+        chat: started.live.chat(),
+        started,
+        went_live: false,
+        is_turn_on: false,
+        turns_ended: 0,
+        last_error: None,
+        last_activity: Instant::now(),
+        close_after_turn: false,
+        leave_after_turn: None,
+        entered,
+        unanswered: Vec::new(),
+        is_person_heard: false,
+        delay: None,
+        look_at: began + SLOW_START,
+        sent,
+        is_picture_refused: false,
+        menu: menu::MenuWatch::default(),
+    };
+    let live = Arc::clone(&follow.started.live);
+    let finished = live.runner.finished();
+    tokio::pin!(finished);
+    let mut tick = tokio::time::interval(leads.timing().tick);
+    tick.tick().await;
+    for reply in settled.drain(..) {
+        let _ = reply.send(());
+    }
+    follow.tell_waiting().await;
+    let first = status.borrow_and_update().clone();
+    if let Some(next) = follow.status_changed(&first).await {
+        return next;
+    }
+    loop {
+        let next = tokio::select! {
+            command = commands.recv() => follow.command(command).await,
+            changed = status.changed() => {
+                if changed.is_err() {
+                    return follow.ended_by_itself().await;
+                }
+                let now = status.borrow_and_update().clone();
+                follow.status_changed(&now).await
+            }
+            received = recv(&mut events) => match received {
+                Ok(RunnerEvent::Events { events: batch, .. }) => {
+                    let mut next = None;
+                    follow.last_activity = Instant::now();
+                    for event in batch.iter() {
+                        next = follow.event(event).await;
+                        if next.is_some() {
+                            break;
+                        }
+                    }
+                    next
+                }
+                Ok(_) => None,
+                Err(RecvError::Lagged(_) | RecvError::Closed) => {
+                    events = subscribe(&follow.started).await;
+                    None
+                }
+            },
+            () = &mut finished => return follow.ended_by_itself().await,
+            _ = tick.tick() => follow.look_over().await,
+            () = tokio::time::sleep_until(follow.look_at), if !follow.went_live => {
+                follow.look_at_start().await;
+                None
+            }
+        };
+        if let Some(next) = next {
+            return next;
+        }
+    }
+}
+
+impl Follow<'_> {
+    fn daemon(&self) -> Option<Arc<Daemon>> {
+        self.leads.daemon.upgrade()
+    }
+
+    async fn update(&self, update: LeadUpdate) {
+        self.leads.update(&self.slot.goal, update).await;
+    }
+
+    /// Ends the run: its program, its host and its hold on the tools go.
+    async fn end(&self) {
+        if let Some(daemon) = self.daemon() {
+            daemon.chat.end_for_team(&self.started.live).await;
+        }
+        self.slot.set_running(None);
+        self.update(not_running()).await;
+        self.leads.tell_waiting(&self.slot.goal, &[]).await;
+    }
+
+    async fn command(&mut self, command: Option<Command>) -> Option<Next> {
+        match command {
+            Some(Command::Open(reply)) => {
+                self.slot.persons_is_over();
+                if let Some(reply) = reply {
+                    let _ = reply.send(());
+                }
+                self.deliver().await;
+                self.tell_waiting().await;
+                None
+            }
+            Some(Command::Archive) if self.is_turn_on => {
+                self.close_after_turn = true;
+                None
+            }
+            Some(Command::Archive) => {
+                self.carry_waiting().await;
+                self.end().await;
+                Some(Next::Idle)
+            }
+            Some(Command::News) => {
+                self.settle_sent().await;
+                self.deliver().await;
+                self.leads.tell_news_waits(&self.slot.goal).await;
+                None
+            }
+            Some(Command::Interrupt(reply)) => {
+                self.interrupt().await;
+                let _ = reply.send(());
+                None
+            }
+            Some(Command::Recheck) => {
+                let next = self.recheck().await;
+                if next.is_none() {
+                    self.deliver().await;
+                }
+                next
+            }
+            Some(Command::End(reply)) => {
+                self.carry_waiting().await;
+                self.end().await;
+                let _ = reply.send(());
+                Some(Next::End)
+            }
+            None => {
+                self.end().await;
+                Some(Next::End)
+            }
+        }
+    }
+
+    /// Its start takes a while: the goal says what it waits for.
+    async fn look_at_start(&mut self) {
+        self.look_at = Instant::now() + LOOK_AGAIN;
+        let Some(daemon) = self.daemon() else {
+            return;
+        };
+        let reason = if account::is_up(&daemon, self.started.lead.account) {
+            CrewGoalDelayReason::Claude
+        } else {
+            CrewGoalDelayReason::Linux
+        };
+        self.tell_delay(Some(reason)).await;
+    }
+
+    async fn tell_delay(&mut self, reason: Option<CrewGoalDelayReason>) {
+        if self.delay == reason {
+            return;
+        }
+        self.delay = reason;
+        let delay = reason.map(|reason| CrewGoalDelay {
+            reason,
+            since: Timestamp::now(),
+            worker: Some(self.started.lead.named()),
+            cause: None,
+        });
+        self.update(LeadUpdate {
+            delay: Some(delay),
+            ..LeadUpdate::default()
+        })
+        .await;
+    }
+
+    async fn interrupt(&mut self) {
+        self.is_person_heard = false;
+        let Some(daemon) = self.daemon() else {
+            return;
+        };
+        let stopped = daemon
+            .chat
+            .interrupt_as_daemon(&self.started.live, key(LEAD_KEY));
+        if let Err(error) = stopped.await {
+            tracing::warn!(goal = self.slot.goal, code = %error.code, "could not interrupt a goal's conversation");
+        }
+    }
+
+    async fn status_changed(&mut self, now: &RunnerStatus) -> Option<Next> {
+        if now.ended.is_some() {
+            return Some(self.ended_by_itself().await);
+        }
+        let need = now.status.need.as_ref();
+        self.leads
+            .follow_menu(&self.slot, &mut self.menu, need)
+            .await;
+        let was_on = self.is_turn_on;
+        self.is_turn_on = is_turn(now.status.state);
+        if self.is_turn_on {
+            self.last_activity = Instant::now();
+            if !was_on {
+                self.settle_sent().await;
+            }
+        }
+        if now.chat != self.chat {
+            self.renamed(now.chat.clone()).await;
+        }
+        if !self.went_live
+            && !now.is_linked
+            && let Some(stuck) = now.stuck
+        {
+            return Some(match self.refused(Some(stuck), None).await {
+                Some(next) => next,
+                None => self.not_ready(stuck).await,
+            });
+        }
+        // Running once its plugin said `hello`: before that its Claude Code may wait in a
+        // prompt nobody sees, such as the folder trust question.
+        if !self.went_live && now.is_linked {
+            self.went_live = true;
+            self.delay = None;
+            *super::lock(&self.slot.second) = None;
+            self.leads
+                .keep_code_mode(
+                    &self.slot.goal,
+                    &self.chat.session,
+                    self.started.code_mode.is_on,
+                )
+                .await;
+            self.update(LeadUpdate {
+                state: Some(CrewGoalState::Running),
+                delay: Some(None),
+                ..LeadUpdate::default()
+            })
+            .await;
+            self.deliver().await;
+        }
+        if self.went_live {
+            let compacting = now.is_compacting.then_some(CrewGoalDelayReason::Compacting);
+            self.tell_delay(compacting).await;
+        }
+        if was_on && !self.is_turn_on {
+            return self.turn_over().await;
+        }
+        None
+    }
+
+    /// `/clear` in the goal's conversation: the goal goes on as the new one.
+    async fn renamed(&mut self, chat: ChatRef) {
+        self.chat = chat.clone();
+        if self.went_live {
+            let is_on = self.started.code_mode.is_on;
+            self.leads
+                .keep_code_mode(&self.slot.goal, &chat.session, is_on)
+                .await;
+        }
+        if let Some(daemon) = self.daemon() {
+            self.leads
+                .owned
+                .goal_session(&daemon, &self.leads.folder, &self.slot.goal, &chat.session)
+                .await;
+        }
+        self.update(LeadUpdate {
+            session: Some(chat.session.clone()),
+            chat: Some(Some(chat)),
+            ..LeadUpdate::default()
+        })
+        .await;
+    }
+
+    async fn event(&mut self, event: &ChatEvent) -> Option<Next> {
+        let body = &event.body;
+        if let ChatEventBody::QueueChanged { queue } = body {
+            self.entered.queued(queue, event.at);
+            self.look_at_pictures(queue).await;
+            return None;
+        }
+        let ChatEventBody::ItemAdded { item } = body else {
+            return None;
+        };
+        match &item.body {
+            ItemBody::Notice { code, params } if code == notice::TURN_ERROR => {
+                self.last_error = params.get(notice::DETAIL).cloned();
+                None
+            }
+            ItemBody::Notice { code, .. } if code == notice::IMAGE_FAILED => {
+                self.is_picture_refused = true;
+                None
+            }
+            ItemBody::TurnEnd { reason, .. } => {
+                self.is_person_heard = false;
+                let error = self.last_error.take();
+                let trouble = (*reason == TurnEndReason::Error)
+                    .then(|| error.as_deref().and_then(limits::trouble))
+                    .flatten();
+                if let Some(trouble) = trouble {
+                    self.settle_sent().await;
+                    return Some(self.ran_into(trouble, error.as_deref()).await);
+                }
+                if *reason == TurnEndReason::Stopped {
+                    self.stopped().await;
+                }
+                if *reason == TurnEndReason::Done && std::mem::take(&mut self.started.has_note) {
+                    self.leads
+                        .change_pending(&self.slot.goal, |pending| pending.note = None)
+                        .await;
+                }
+                self.turns_ended = self.turns_ended.wrapping_add(1);
+                self.unanswered.clear();
+                self.settle_sent().await;
+                // What waited for the turn's end happens now: the next turn may follow before
+                // the conversation is seen idle.
+                if self.close_after_turn || self.leave_after_turn.is_some() {
+                    self.is_turn_on = false;
+                    return self.turn_over().await;
+                }
+                // News waits for a turn that ended well, so none goes to a lead that cannot
+                // take it.
+                self.deliver().await;
+                None
+            }
+            ItemBody::User {
+                text,
+                text_total,
+                images,
+                is_automatic,
+                ..
+            } => {
+                if !is_automatic {
+                    let row = entered::Row {
+                        text,
+                        is_cut: text_total.is_some(),
+                        has_images: !images.is_empty(),
+                    };
+                    self.saw(&row, event.at).await;
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+}

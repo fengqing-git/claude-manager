@@ -63,6 +63,7 @@ fn instance(name: &str, number: u32, proxy_id: Option<ProxyId>) -> Instance {
         claude_options: Vec::new(),
         task_limit: None,
         build_place: Default::default(),
+        engine: Default::default(),
         claude_version: None,
         avatar: None,
         sort_order: number,

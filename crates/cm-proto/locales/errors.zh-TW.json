@@ -223,6 +223,18 @@
     "title": "「{account}」的登入已過期",
     "hint": "請重新登入。"
   },
+  "engine_not_authorized": {
+    "title": "「{account}」的桌面版帳號還沒授權給 Claude Code",
+    "hint": "按一次授權，在瀏覽器同意後就能用桌面版的帳號執行。"
+  },
+  "engine_signed_out": {
+    "title": "「{account}」沒有登入這個引擎",
+    "hint": "請先登入，或換成另一個引擎。"
+  },
+  "engine_sign_in_ended": {
+    "title": "「{account}」的登入已失效",
+    "hint": "請重新登入或授權，或換成另一個引擎。"
+  },
   "login_callback_failed": {
     "title": "無法完成「{account}」的登入",
     "hint": "請再試一次。如果一直失敗，請改用驗證碼登入。"

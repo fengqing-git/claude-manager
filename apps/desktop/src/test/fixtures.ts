@@ -36,6 +36,7 @@ export function sampleSnapshot(): Snapshot {
     components: state.components,
     logins: state.logins,
     browsers: [],
+    authorizations: [],
   };
 }
 

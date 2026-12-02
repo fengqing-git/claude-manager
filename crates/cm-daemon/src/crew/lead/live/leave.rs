@@ -1,0 +1,239 @@
+//! How a run ends, and whether the goal moves on to another lead.
+
+use cm_proto::{ChatHostEndedBy, CrewProblem, TeamHandoverCause};
+use jiff::Timestamp;
+
+use super::super::account;
+use super::super::code_mode::{self, Refused};
+use super::super::limits::{self, Trouble};
+use super::super::pending::Handover;
+use super::super::pick::Lead;
+use super::{Follow, Next};
+use crate::chat::handle::ClaudeStuck;
+use crate::daemon::Daemon;
+use crate::engines::standing::problem_of;
+
+impl Follow<'_> {
+    fn handover(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Handover {
+        Handover {
+            from: Some(self.started.lead.left()),
+            cause: Some(cause),
+            is_interrupted,
+            unanswered: self.unanswered.clone(),
+        }
+    }
+
+    /// The run ends and the next lead takes the goal.
+    async fn hand_over(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Next {
+        self.carry_waiting().await;
+        self.end().await;
+        Next::Switch(self.handover(cause, is_interrupted))
+    }
+
+    /// Its Claude Code could not get going by itself (`chat::runner::lead_start`): the run
+    /// ends, what waited goes along, and the goal waits until someone opens it again.
+    pub(super) async fn not_ready(&self, stuck: ClaudeStuck) -> Next {
+        tracing::warn!(goal = self.slot.goal, instance = %self.started.lead.account, ?stuck, "a goal's Claude Code did not get going; it waits until opened again");
+        self.carry_waiting().await;
+        self.end().await;
+        Next::NotReady {
+            lead: self.started.lead.clone(),
+            stuck,
+        }
+    }
+
+    /// Whose limits and troubles its lead's are.
+    fn key(&self) -> limits::Key {
+        match self.daemon() {
+            Some(daemon) => account::key(&daemon, &self.started.lead),
+            None => (self.started.lead.account, false),
+        }
+    }
+
+    /// The lead reached a limit or its sign-in ended: the next lead takes the conversation
+    /// over at once, the person being right there.
+    pub(super) async fn ran_into(&self, trouble: Trouble, said: Option<&str>) -> Next {
+        let account = self.started.lead.account;
+        let now = Timestamp::now();
+        // Its own words first; else what the usage readings say.
+        let until = match trouble {
+            Trouble::Limit(_) => said
+                .and_then(|said| limits::reset_of(said, now))
+                .or_else(|| {
+                    // The account's readings are Claude Code's own sign-in's.
+                    if self.key().1 {
+                        return None;
+                    }
+                    account::limited_until(self.daemon()?.as_ref(), account, now)
+                }),
+            Trouble::SignedOut => None,
+        };
+        let problem = (trouble == Trouble::SignedOut).then_some(CrewProblem::SignedOut);
+        self.leads
+            .core
+            .observed(account, self.started.lead.engine, until, problem);
+        self.leads.book.ran_into(self.key(), trouble, until, now);
+        tracing::info!(goal = self.slot.goal, instance = %account, cause = ?trouble.cause(), "a goal's lead cannot go on; the next one takes over");
+        self.hand_over(trouble.cause(), true).await
+    }
+
+    /// Code Mode kept its Claude Code from getting going: once more the other way round, then
+    /// the next lead, with the program's own words.
+    pub(super) async fn refused(
+        &mut self,
+        stuck: Option<ClaudeStuck>,
+        words: Option<&str>,
+    ) -> Option<Next> {
+        let words = code_mode::keeps(stuck, words)?;
+        let lead = self.started.lead.clone();
+        let tried = self.started.code_mode;
+        tracing::info!(goal = self.slot.goal, instance = %lead.account, is_on = tried.is_on, is_second = tried.is_second, "Code Mode kept a goal's conversation from starting");
+        self.carry_waiting().await;
+        self.end().await;
+        let account = lead.account;
+        match code_mode::refused(&self.slot, account, &lead.account_name, tried, words) {
+            Refused::Again => Some(Next::Again),
+            Refused::Over(words) => {
+                self.leads.book.refused(self.key(), words, Timestamp::now());
+                Some(Next::Switch(
+                    self.handover(TeamHandoverCause::Unavailable, false),
+                ))
+            }
+        }
+    }
+
+    pub(super) async fn turn_over(&mut self) -> Option<Next> {
+        if self.close_after_turn {
+            self.carry_waiting().await;
+            self.end().await;
+            return Some(Next::Idle);
+        }
+        if let Some(cause) = self.leave_after_turn {
+            return Some(self.hand_over(cause, false).await);
+        }
+        None
+    }
+
+    /// Whether the account or the daemon stops: the program ends with it, which is no reason
+    /// to move the goal.
+    fn is_stopping(&self, daemon: &Daemon) -> bool {
+        let tap = self.started.live.host.tap.subscribe().borrow().clone();
+        let is_host_told = tap.is_account_stopping
+            || matches!(
+                tap.ended,
+                Some(ChatHostEndedBy::InstanceStopping | ChatHostEndedBy::DaemonRestarted)
+            );
+        daemon.shutdown.is_cancelled()
+            || is_host_told
+            || account::is_stopping(daemon, self.started.lead.account)
+    }
+
+    /// The program ended without the daemon ending it. Only a sign-in that ended moves the
+    /// goal on, and a program that never got going (its account could not run it); else it
+    /// waits idle on this lead.
+    pub(super) async fn ended_by_itself(&mut self) -> Next {
+        let was_on = self.is_turn_on;
+        let account = self.started.lead.account;
+        let Some(daemon) = self.daemon() else {
+            return Next::End;
+        };
+        let last_words = self
+            .started
+            .live
+            .runner
+            .status()
+            .borrow()
+            .last_words
+            .clone();
+        if !self.went_live
+            && !self.is_stopping(&daemon)
+            && let Some(next) = self.refused(None, last_words.as_deref()).await
+        {
+            return next;
+        }
+        self.carry_waiting().await;
+        self.end().await;
+        if self.is_stopping(&daemon) {
+            tracing::info!(goal = self.slot.goal, instance = %account, "a goal's conversation ended with its account or the daemon; it waits on its lead");
+            if let Some(news) = self.leads.core.news(&self.slot.goal) {
+                self.leads.guard.park(&self.slot.goal, news.ids);
+            }
+            return Next::Idle;
+        }
+        let refused = self
+            .started
+            .live
+            .runner
+            .status()
+            .borrow()
+            .refused
+            .and_then(problem_of);
+        let engine = self.started.lead.engine;
+        if let Some(problem) = refused.or_else(|| account::trouble(&daemon, account, engine)) {
+            self.leads
+                .core
+                .observed(account, engine, None, Some(problem));
+            return Next::Switch(self.handover(TeamHandoverCause::SignInEnded, was_on));
+        }
+        if !self.went_live {
+            self.leads
+                .book
+                .unavailable(self.key(), last_words, Timestamp::now());
+            tracing::warn!(goal = self.slot.goal, instance = %account, "a goal's conversation ended before it got going");
+            return Next::Switch(self.handover(TeamHandoverCause::Unavailable, false));
+        }
+        if was_on {
+            tracing::warn!(goal = self.slot.goal, instance = %account, "a goal's conversation ended during a turn; it waits on its lead");
+        }
+        Next::Idle
+    }
+
+    /// Whether its lead may still run it.
+    pub(super) async fn recheck(&mut self) -> Option<Next> {
+        let daemon = self.daemon()?;
+        if self.leads.core.goal(&self.slot.goal).is_none() {
+            self.end().await;
+            return Some(Next::End);
+        }
+        let account = self.started.lead.account;
+        let cards = self.leads.core.leads(&self.slot.project);
+        let own: Vec<Lead> = cards
+            .iter()
+            .filter_map(Lead::of)
+            .filter(|lead| lead.account == account)
+            .collect();
+        // Its own card, else another lead card of the same account.
+        let lead = own
+            .iter()
+            .find(|lead| lead.card == self.started.lead.card)
+            .or_else(|| own.first());
+        let engine = lead.map_or(self.started.lead.engine, |lead| lead.engine);
+        let problem = account::trouble(&daemon, account, engine);
+        let is_signed_out = account::is_gone(&daemon, account) || problem.is_some();
+        let cause = match lead {
+            None => TeamHandoverCause::MemberRemoved,
+            Some(lead) if lead.is_held => TeamHandoverCause::MemberHeld,
+            Some(_) if is_signed_out => TeamHandoverCause::SignInEnded,
+            Some(lead) => {
+                self.leave_after_turn = None;
+                if *lead != self.started.lead {
+                    self.started.lead = lead.clone();
+                    self.slot.set_running(Some(lead.clone()));
+                }
+                return None;
+            }
+        };
+        if self.is_turn_on && cause != TeamHandoverCause::SignInEnded {
+            self.leave_after_turn = Some(cause);
+            return None;
+        }
+        tracing::info!(goal = self.slot.goal, instance = %account, ?cause, "a goal's lead may not run it any more");
+        if is_signed_out {
+            let problem = problem.unwrap_or(CrewProblem::SignedOut);
+            self.leads
+                .core
+                .observed(account, engine, None, Some(problem));
+        }
+        Some(self.hand_over(cause, self.is_turn_on).await)
+    }
+}

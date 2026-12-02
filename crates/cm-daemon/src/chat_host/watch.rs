@@ -81,6 +81,9 @@ pub(crate) async fn run(host: Arc<Host>, watching: Watching, mut sink: Sink, fra
         () = &mut writing => {}
         leaving = &mut reader => {
             if let Ok(Leaving::Closed) = leaving {
+                if role == ChatHostRole::Terminal {
+                    host.close_claude();
+                }
                 stop.cancel();
             }
         }

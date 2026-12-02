@@ -1,0 +1,105 @@
+// What a goal says of itself in one line: why it waits, what needs the person, else how its tasks
+// stand.
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+import type { CrewGoal, CrewGoalWaiting } from '@/ipc/types';
+import {
+  type Clock,
+  heldWords,
+  problemWords,
+  restWords,
+  type StateWords,
+  shortWords,
+} from '../model/words';
+import { workerKey } from '../model/workers';
+import { useWhen } from '../useWhen';
+import { openTasksOf } from './goalGroups';
+
+/** Why no lead runs a goal now. */
+export function goalWaitWords(
+  waiting: CrewGoalWaiting | undefined,
+  clock: Clock,
+  t: TFunction,
+): string {
+  const name = waiting?.worker?.name ?? t('crew.lead.name');
+  switch (waiting?.reason) {
+    case 'no_lead':
+      return t('crew.goalWait.no_lead');
+    case 'seats_full':
+      return t('crew.goalWait.seats_full');
+    case 'resting':
+      return restWords(t, waiting.until, clock, name);
+    case 'signed_out':
+      return problemWords(t, 'signed_out', name);
+    case 'needs_authorization':
+      return problemWords(t, 'needs_authorization', name);
+    case 'held':
+      return heldWords(t, name);
+    case 'unavailable':
+      return problemWords(t, undefined, name);
+    case 'folder_not_shared':
+      return t('crew.goalWait.folder_not_shared', { name });
+    case 'claude_not_ready':
+      return t('crew.goalWait.claude_not_ready', { name });
+    case 'paused':
+      return t('crew.goalWait.paused');
+    case 'memory':
+      return shortWords(t, waiting.short, name);
+    case undefined:
+      return t('crew.goalWait.plain');
+  }
+}
+
+/** What an answer of the goal's lead waits for just now, while it starts or runs. */
+export function delayWords(
+  { delay, lead }: Pick<CrewGoal, 'delay' | 'lead'>,
+  t: TFunction,
+): string | null {
+  if (!delay) return null;
+  const left = delay.worker;
+  switch (delay.reason) {
+    case 'linux':
+      return t('crew.delay.linux', { name: left?.name ?? lead?.name ?? t('crew.lead.name') });
+    case 'claude':
+      return t('crew.delay.claude');
+    case 'compacting':
+      return t('crew.delay.compacting');
+    case 'handover': {
+      const next = lead && left && workerKey(lead.worker) !== workerKey(left.worker) ? lead : null;
+      if (!left) return t('crew.delay.handover.plain');
+      const cause = t(`crew.cause.${delay.cause ?? 'other'}`);
+      return next
+        ? t('crew.delay.handover.to', { from: left.name, cause, to: next.name })
+        : t('crew.delay.handover.from', { from: left.name, cause });
+    }
+  }
+}
+
+export function useGoalWords(): (goal: CrewGoal) => StateWords {
+  const { t } = useTranslation();
+  const { clock } = useWhen();
+  return (goal) => {
+    if (goal.state === 'waiting') {
+      return { text: goalWaitWords(goal.waiting, clock, t), tone: 'rest' };
+    }
+    if (goal.menuSince !== undefined) return { text: t('crew.goals.menu'), tone: 'you' };
+    const { needsYou, working, forLead, waiting } = goal.counts;
+    if (needsYou > 0) {
+      return { text: t('crew.goals.parts.needsYou', { count: needsYou }), tone: 'you' };
+    }
+    if (goal.landing?.state === 'blocked') {
+      return { text: t(`crew.goals.landing.${goal.landing.problem ?? 'git'}`), tone: 'you' };
+    }
+    if (goal.newsWaits) return { text: t('crew.goals.newsWaits'), tone: 'you' };
+    const quiet = (text: string): StateWords => ({ text, tone: 'quiet' });
+    const delay = delayWords(goal, t);
+    if (delay) return quiet(delay);
+    if (goal.state === 'starting') return quiet(t('crew.goals.starting'));
+    if (working > 0) return quiet(t('crew.goals.parts.working', { count: working }));
+    if (forLead > 0) return quiet(t('crew.goals.parts.forLead', { count: forLead }));
+    if (waiting > 0) return quiet(t('crew.goals.parts.waiting', { count: waiting }));
+    return quiet(
+      openTasksOf(goal) + goal.counts.closed > 0 ? t('crew.goals.allDone') : t('crew.goals.empty'),
+    );
+  };
+}

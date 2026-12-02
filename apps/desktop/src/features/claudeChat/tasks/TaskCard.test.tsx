@@ -8,7 +8,14 @@ import { TaskCard } from './TaskCard';
 import type { BackgroundTask } from './taskModel';
 import { openTasksInTerminal, type StopResult, stopTask } from './taskStop';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', async (original) => ({
+  ...(await original<typeof import('../chatRoute')>()),
+  send: vi.fn(),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 vi.mock('./taskStop', async (original) => ({
   ...(await original<typeof import('./taskStop')>()),
   stopTask: vi.fn(),

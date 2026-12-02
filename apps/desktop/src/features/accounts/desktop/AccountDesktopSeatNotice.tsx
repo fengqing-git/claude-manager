@@ -11,8 +11,8 @@ export interface AccountDesktopSeatNoticeProps {
 }
 
 /**
- * A company seat's checks and plugins follow Claude Code's sign-in in the terminal, not Claude
- * Desktop's, so the terminal has to be signed in to the same company account.
+ * A company seat's checks and plugins follow Claude Code's sign-in, or Claude Desktop's where
+ * Claude Code has none, so one of them has to be signed in to the company account.
  */
 export function AccountDesktopSeatNotice({
   name,

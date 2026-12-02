@@ -85,15 +85,18 @@ impl StartConversation {
     /// among those it offered.
     pub fn into_start_chat(self, folder: String) -> StartChat {
         StartChat {
+            engine: None,
             instance: self.account,
             folder,
             key: self.key,
             text: self.text,
             images: self.images,
             mode: self.mode,
+            confirm_dangerous: self.confirm_dangerous,
             model: self.model,
             effort: None,
             worktree: None,
+            worktree_start: None,
             host: None,
             resume: None,
             size: None,

@@ -328,6 +328,29 @@ impl InstanceRuntime {
         session::open(&self.inner, request).await
     }
 
+    /// A `claude` session in the account's home folder, for Claude Code's own commands.
+    pub async fn open_home_session(
+        &self,
+        arguments: Vec<String>,
+        pty: cm_guest::Pty,
+        env: Vec<(String, String)>,
+    ) -> Result<SessionHandle> {
+        lifecycle::ensure_ready(&self.inner).await?;
+        let home = self.inner.ready_machine()?.user.home.clone();
+        session::open_in_linux(
+            &self.inner,
+            SessionRequest {
+                cwd: home.into(),
+                command: crate::session::SessionCommand::Claude(arguments),
+                pty: Some(pty),
+                env,
+                is_task: false,
+            },
+        )
+        .await
+        .map(|(handle, _)| handle)
+    }
+
     /// Runs `argv` in Linux for the daemon's own use, without a terminal and from `/`. Fails
     /// with `NotRunning` unless Linux is ready; never boots it, never waits for provisioning,
     /// and never counts as activity.
@@ -363,6 +386,17 @@ impl InstanceRuntime {
         preparation: &crate::DesktopPreparation,
     ) -> Result<crate::DesktopPrepared> {
         crate::desktop::prepare(&self.inner, preparation).await
+    }
+
+    /// Tells `changed` whenever the account Claude Desktop is signed in with may have changed,
+    /// for as long as Claude Desktop is open; what it is now, [`Self::signed_in_account`] reads.
+    /// Ends by itself after most of an hour. Never counts as activity.
+    pub fn watch_desktop_account(
+        &self,
+        changed: tokio::sync::mpsc::Sender<()>,
+    ) -> impl Future<Output = Result<()>> + Send + use<> {
+        let inner = Arc::clone(&self.inner);
+        async move { crate::desktop::watch_account(&inner, changed).await }
     }
 
     /// Opens Claude Desktop's session (`docs/claude-desktop.md`): exec, no terminal, from `/`.
@@ -526,6 +560,31 @@ impl InstanceRuntime {
         account::signed_in(&self.inner).await
     }
 
+    /// The account's two sign-ins of Claude Code, and the account Claude Desktop is signed in
+    /// with.
+    pub async fn sign_ins(&self) -> Result<account::SignIns> {
+        account::read_sign_ins(&self.inner).await
+    }
+
+    /// Makes a place Claude Code keeps a sign-in in ready for a session in `cwd` (a path inside
+    /// Linux); with `check` also asks Claude Code whom it is signed in as there.
+    pub async fn prepare_engine_place(
+        &self,
+        place: account::EnginePlace,
+        cwd: Option<&str>,
+        check: bool,
+    ) -> Result<crate::engine_place::ReadyPlace> {
+        crate::engine_place::prepare(&self.inner, place, cwd, check).await
+    }
+
+    /// `claude auth logout` in `place`: whom it is still signed in as.
+    pub async fn sign_out_engine_place(
+        &self,
+        place: account::EnginePlace,
+    ) -> Result<crate::engine_place::SignedInPlace> {
+        crate::engine_place::sign_out(&self.inner, place).await
+    }
+
     /// The conversations Claude Code has open inside Linux right now. Fails with `NotRunning`
     /// unless Linux is ready; never boots it.
     pub async fn open_conversations(&self) -> Result<Vec<cm_conversations::Registered>> {
@@ -540,17 +599,6 @@ impl InstanceRuntime {
         known: &[crate::KnownTranscript],
     ) -> Result<crate::TranscriptListing> {
         crate::conversation_list::list(&self.inner, known).await
-    }
-
-    /// Which conversations handed out `jobs` (task ids), from the transcripts changed at or
-    /// after `since_ms`, main and subagent ones. Fails with `NotRunning` unless Linux is ready;
-    /// never boots it and never counts as activity.
-    pub async fn find_delegations(
-        &self,
-        jobs: &[String],
-        since_ms: i64,
-    ) -> Result<crate::DelegationSearch> {
-        crate::delegations::find(&self.inner, jobs, since_ms).await
     }
 
     /// The conversation view and how moving Linux's own conversations into it went; `None`

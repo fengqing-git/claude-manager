@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::ClaudeReports;
-use super::limits::{ACCOUNT_PER_DAY, ACCOUNT_PER_HOUR};
+use super::limits::{ACCOUNT_PER_DAY, ACCOUNT_PER_HOUR, ALL_PER_DAY, ALL_PER_HOUR};
 use super::request::{MAX_DETAILS, MAX_EXPECTED, MAX_SCREENSHOTS, MAX_STEPS, MAX_SUMMARY};
 use crate::mcp::builtin_rpc::{self, Settings};
 use crate::mcp::{GuestPipe, Launcher};
@@ -118,8 +118,10 @@ data: Claude Manager masks what it recognizes, but not everything.\n\n\
 It is sent at once, without asking the user. Bug reports also carry Claude Manager's cleaned logs from \
 the user's computer, the same ones its own report form would attach for this account; the user is \
 notified and can see exactly what was sent. At most {ACCOUNT_PER_HOUR} reports an hour and \
-{ACCOUNT_PER_DAY} a day from this account, and the same summary once a day: when refused, do not retry; \
-tell the user instead. After sending, tell the user it was sent and give the report number."
+{ACCOUNT_PER_DAY} a day from this account, {ALL_PER_HOUR} an hour and {ALL_PER_DAY} a day from all the \
+user's accounts together, and the same summary once a day; each answer says how many are left. A refused \
+report does not count: when refused, do not retry before the time it gives; tell the user instead. With \
+many things to report, put related ones in one report. After sending, tell the user it was sent and give the report number."
     );
     json!([{
         "name": TOOL,
@@ -187,6 +189,10 @@ mod tests {
             "never for bugs in the user's own project",
             "Write in the user's language",
             "without asking the user",
+            "3 reports an hour and 6 a day from this account",
+            "6 an hour and 8 a day from all the user's accounts together",
+            "says how many are left",
+            "A refused report does not count",
             "do not retry",
             "give the report number",
         ] {

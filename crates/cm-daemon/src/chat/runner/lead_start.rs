@@ -1,5 +1,5 @@
 //! How a team's 監工 conversation (`config.lead`) gets going without a person at its terminal
-//! (`docs/role-teams.md`〈資料夾信任〉, owner decision of 2026-11-27):
+//! (owner decision of 2026-11-27):
 //!
 //! - Claude Code's folder trust prompt is answered "Yes, I trust this folder" by the daemon: the
 //!   team's members already run `claude -p` in the same folder, which never asks, and a lead
@@ -7,14 +7,17 @@
 //!   opens, so it is answered only once it has shown for [`SETTLE`] on a screen quiet for
 //!   [`QUIET`]: arrow keys onto Yes, then Enter once the cursor is seen there, then the prompt
 //!   must go. At most [`MAX_TRIES`] times, each logged.
+//! - Its question whether to turn on Code Mode is the person's, and nobody is there: the runner
+//!   says so at once, and whoever started it decides (`crew::lead::code_mode`).
 //! - A `claude` whose plugin did not say `hello` within `LeadLaunch::ready_within` of its
 //!   terminal opening, or whose trust prompt could not be answered, is stuck: the runner says
-//!   so in its status, and the goal waits with the reason (`lead::live`).
+//!   so in its status, and the goal waits with the reason (`crew::lead::live`).
 //!
 //! An ordinary chat's prompt is left to the person in the terminal.
 
 use std::time::Duration;
 
+use cm_chat_screen::code_mode_prompt;
 use cm_chat_screen::trust_prompt::{self, TrustPrompt};
 use tokio::time::Instant;
 
@@ -55,6 +58,8 @@ pub(crate) struct LeadStart {
     next_look: Option<Instant>,
     step: Step,
     tries: u32,
+    /// Since when it asks whether to turn on Code Mode.
+    asks_code_mode: Option<Instant>,
     pub(crate) stuck: Option<ClaudeStuck>,
     is_linked: bool,
 }
@@ -67,6 +72,7 @@ impl LeadStart {
             next_look: None,
             step: Step::Watching { since: None },
             tries: 0,
+            asks_code_mode: None,
             stuck: None,
             is_linked: false,
         }
@@ -87,12 +93,26 @@ impl LeadStart {
             self.opened_at = Some(now);
             self.next_look = Some(now + LOOK_EVERY);
             self.step = Step::Watching { since: None };
+            self.asks_code_mode = None;
         }
     }
 
     /// The plugin said `hello`: it got going.
     pub(crate) fn linked(&mut self) {
         self.is_linked = true;
+    }
+
+    /// `Err` once the screen has asked about Code Mode for a moment.
+    fn code_mode(&mut self, is_asked: bool, now: Instant) -> Result<(), ClaudeStuck> {
+        if !is_asked {
+            self.asks_code_mode = None;
+            return Ok(());
+        }
+        let since = *self.asks_code_mode.get_or_insert(now);
+        if now.saturating_duration_since(since) >= SETTLE {
+            return Err(ClaudeStuck::CodeMode);
+        }
+        Ok(())
     }
 
     /// What to type now, from what the screen shows; `Err` once it is stuck.
@@ -219,8 +239,15 @@ impl Runner {
             .screen
             .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough)
             .and_then(|tail| trust_prompt::trust_prompt(&tail));
+        let asks_code_mode = self
+            .screen
+            .read_tail(code_mode_prompt::TAIL_ROWS, code_mode_prompt::is_shown)
+            .is_some_and(|tail| code_mode_prompt::is_shown(&tail));
         let last_output = self.screen.last_output().map(Instant::from_std);
-        match start.next(prompt.as_ref(), last_output, now) {
+        let next = start
+            .code_mode(asks_code_mode, now)
+            .and_then(|()| start.next(prompt.as_ref(), last_output, now));
+        match next {
             Ok(Some(keys)) => {
                 let terminal = self.terminal.as_ref().filter(|link| !link.is_over);
                 for key in keys {
@@ -248,6 +275,20 @@ mod tests {
             options: vec!["No, exit".into(), "Yes, I trust this folder".into()],
             cursor: Some(cursor),
         }
+    }
+
+    #[test]
+    fn the_question_about_code_mode_is_left_to_the_person() {
+        let start = Instant::now();
+        let mut lead = LeadStart::new(Duration::from_secs(90));
+        lead.opened(start);
+        assert_eq!(lead.code_mode(true, start), Ok(()));
+        assert_eq!(lead.code_mode(false, start + SETTLE), Ok(()), "gone again");
+        assert_eq!(lead.code_mode(true, start + SETTLE), Ok(()));
+        assert_eq!(
+            lead.code_mode(true, start + 2 * SETTLE),
+            Err(ClaudeStuck::CodeMode)
+        );
     }
 
     #[test]

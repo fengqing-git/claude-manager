@@ -1,19 +1,20 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { releaseChatHost } from '@/features/terminal/chatHosts';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { Composer, type ComposerHandle } from './Composer';
 import type { QueuedPrompt } from './chatModel';
 import { useChatStore } from './chatStore';
-import { forgetDraft, readDraft } from './draft/draftStore';
+import { forgetChat } from './chatTabs';
+import { patchChat, showChat } from './chatTestKit';
+import { readDraft } from './draft/draftStore';
+import { openPlayedChat, type PlayedChat } from './viewer/fixtures/playedChat';
 import type { WorktreeLaunch } from './worktree/worktreeModel';
 
 const mocks = vi.hoisted(() => ({
-  fillPrompt: vi.fn(async (..._args: unknown[]) => 'filled' as const),
-  uploadImage: vi.fn(async (..._args: unknown[]): Promise<string | null> => '/cache/x.png'),
-  inputTerminal: vi.fn(),
-  readTerminalTail: vi.fn(() => '> [Image #1]'),
   stopTurn: vi.fn(),
   showChatPane: vi.fn(),
   announce: vi.fn(),
@@ -31,8 +32,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/ui/LiveRegion', () => ({ announce: mocks.announce }));
 vi.mock('@/features/terminal/terminalRegistry', async (original) => ({
   ...(await original<typeof import('@/features/terminal/terminalRegistry')>()),
-  inputTerminal: mocks.inputTerminal,
-  readTerminalTail: mocks.readTerminalTail,
+  inputTerminal: vi.fn(),
+  readTerminalTail: vi.fn(() => ''),
+  terminalSizeOf: () => null,
 }));
 vi.mock('./worktree/worktreeLaunch', async (original) => ({
   ...(await original<typeof import('./worktree/worktreeLaunch')>()),
@@ -45,12 +47,8 @@ vi.mock('./worktree/worktreeActions', async (original) => ({
   focusWorktreeName: mocks.focusWorktreeName,
   dismissLaunchError: mocks.dismissLaunchError,
 }));
-vi.mock('./bridgeSession', () => ({
-  fillPrompt: mocks.fillPrompt,
-  uploadImage: mocks.uploadImage,
-  noteHandover: vi.fn(),
+vi.mock('./chatActions', () => ({
   stopTurn: mocks.stopTurn,
-  chooseModel: vi.fn(),
   refreshUsage: vi.fn(),
   showChatPane: mocks.showChatPane,
   refreshContext: vi.fn(),
@@ -59,26 +57,29 @@ vi.mock('./bridgeSession', () => ({
 }));
 vi.mock('./modeControl', () => ({ switchMode: vi.fn(), syncMode: vi.fn() }));
 
-const TAB = 'tab';
+let TAB = '';
+let chat: PlayedChat;
 const image = () => new File(['x'], 'x.png', { type: 'image/png' });
+const PHOTO = '相片預覽';
 
-function freshChat() {
+/** A tab on a stand-in for the daemon, idle, with nothing typed. */
+async function freshChat() {
   vi.clearAllMocks();
   toastQueue.clear();
   URL.createObjectURL = vi.fn(() => 'blob:preview');
   URL.revokeObjectURL = vi.fn();
-  useChatStore.getState().begin(TAB);
-  useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
-  forgetDraft(TAB);
+  chat = await openPlayedChat();
+  TAB = chat.tabId;
 }
 
-const startTurn = () =>
-  act(() =>
-    useChatStore.getState().receive(TAB, {
-      type: 'event',
-      event: { kind: 'turn_start', turn: 't' },
-    }),
-  );
+afterEach(() => {
+  forgetChat(TAB);
+  releaseChatHost(TAB);
+  useTerminalStore.getState().closeTab(TAB);
+});
+
+const startTurn = () => act(() => chat.startTurn());
+const sends = () => chat.sent('send');
 
 const waiting = (): readonly QueuedPrompt[] => useChatStore.getState().chats[TAB]?.waiting ?? [];
 
@@ -124,7 +125,7 @@ describe('Composer', () => {
     fireEvent.change(field(), { target: { value: 'ni' } });
     fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
     fireEvent.keyDown(field(), { key: 'Enter', metaKey: true, keyCode: 229 });
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
   });
 
   it('sends on Enter and clears, and keeps a new line on Shift+Enter', async () => {
@@ -132,11 +133,12 @@ describe('Composer', () => {
     await screen.findByRole('textbox');
     fireEvent.change(field(), { target: { value: ' hello ' } });
     fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true });
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
     fireEvent.keyDown(field(), { key: 'Enter' });
-    await waitFor(() => expect(mocks.fillPrompt).toHaveBeenCalledWith(TAB, 'hello ', 'replace'));
+    await waitFor(() =>
+      expect(sends()).toEqual([{ kind: 'send', text: 'hello', images: [], when: 'queue' }]),
+    );
     await waitFor(() => expect(field()).toHaveValue(''));
-    await waitFor(() => expect(mocks.inputTerminal).toHaveBeenLastCalledWith(TAB, '\r'));
     // Whatever kept the last worktree from being made is said and done with.
     await waitFor(() => expect(mocks.dismissLaunchError).toHaveBeenCalledWith(TAB));
   });
@@ -146,21 +148,23 @@ describe('Composer', () => {
     await screen.findByRole('textbox');
     fireEvent.change(field(), { target: { value: 'hello' } });
     fireEvent.keyDown(field(), { key: 'Enter', metaKey: true });
-    await waitFor(() => expect(mocks.fillPrompt).toHaveBeenCalledWith(TAB, 'hello ', 'replace'));
+    await waitFor(() => expect(sends()).toMatchObject([{ text: 'hello', when: 'now' }]));
     expect(mocks.stopTurn).not.toHaveBeenCalled();
+    expect(chat.sent('stop')).toEqual([]);
   });
 
   it('keeps the message when sending fails', async () => {
-    mocks.uploadImage.mockResolvedValueOnce(null);
+    chat.failImages();
     renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.change(field(), { target: { value: 'keep me' } });
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img');
+    await screen.findByRole('img', { name: PHOTO });
     fireEvent.keyDown(field(), { key: 'Enter' });
-    await waitFor(() => expect(mocks.uploadImage).toHaveBeenCalled());
+    await waitFor(() => expect(chat.fake.sent('chat.addImage')).toHaveLength(1));
+    expect(sends()).toEqual([]);
     await waitFor(() => expect(field()).toHaveValue('keep me'));
-    expect(screen.getByRole('img')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: PHOTO })).toBeInTheDocument();
   });
 
   it('leaves Esc to the chat panel, which knows what else is open', async () => {
@@ -175,20 +179,18 @@ describe('Composer', () => {
     const { user } = renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    expect(await screen.findByRole('img')).toHaveAttribute('src', 'blob:preview');
+    expect(await screen.findByRole('img', { name: PHOTO })).toHaveAttribute('src', 'blob:preview');
     fireEvent.keyDown(field(), { key: 'Enter' });
-    await waitFor(() =>
-      expect(mocks.uploadImage).toHaveBeenCalledWith(TAB, expect.any(String), 'png', 'eA=='),
-    );
-    await waitFor(() => expect(mocks.inputTerminal).toHaveBeenLastCalledWith(TAB, '\r'));
-    expect(screen.queryByRole('img')).toBeNull();
+    await waitFor(() => expect(sends()).toMatchObject([{ text: '', images: ['img-1'] }]));
+    expect(chat.fake.sent('chat.addImage')).toMatchObject([{ data: 'eA==' }]);
+    expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
     // Sent images keep their previews: the conversation shows them.
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
 
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img');
+    await screen.findByRole('img', { name: PHOTO });
     await user.click(screen.getByRole('button', { name: '移除相片' }));
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
 
@@ -196,7 +198,7 @@ describe('Composer', () => {
     renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.paste(field(), { clipboardData: { files: [] } });
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
   });
 
   it.each(['/context', '/usage'])('answers %s with the usage panel', async (command) => {
@@ -205,8 +207,7 @@ describe('Composer', () => {
     fireEvent.change(field(), { target: { value: command } });
     fireEvent.keyDown(field(), { key: 'Enter' });
     expect(await screen.findByRole('dialog')).toHaveTextContent('用量');
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
-    expect(mocks.inputTerminal).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
     expect(screen.getByRole('textbox', { hidden: true })).toHaveValue('');
   });
 
@@ -214,21 +215,19 @@ describe('Composer', () => {
     renderWithProviders(<Composer tabId={TAB} />);
     const box = (await screen.findByRole('textbox')).closest('[data-field-row]') as HTMLElement;
     expect(box).not.toHaveAttribute('data-flash');
-    act(() => useChatStore.getState().setUltracode(TAB, true));
+    act(() => patchChat(TAB, { isUltracode: true }));
     expect(box).toHaveAttribute('data-flash');
   });
 
   it('offers slash commands and completes the highlighted one', async () => {
-    useChatStore.getState().receive(TAB, {
-      type: 'event',
-      event: {
-        kind: 'commands',
-        list: [
+    act(() =>
+      chat.desktop({
+        commands: [
           { name: 'compact', description: 'Compact' },
           { name: 'context', description: 'Context' },
         ],
-      },
-    });
+      }),
+    );
     renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.change(field(), { target: { value: '/con' } });
@@ -236,7 +235,7 @@ describe('Composer', () => {
     expect(screen.queryByText('/compact')).toBeNull();
     fireEvent.keyDown(field(), { key: 'Enter' });
     expect(field()).toHaveValue('/context ');
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
   });
 });
 
@@ -248,7 +247,7 @@ describe('Composer, the draft', () => {
     await screen.findByRole('textbox');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'half a thought' } });
     fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img');
+    await screen.findByRole('img', { name: PHOTO });
     first.unmount();
     // Leaving the view lets nothing go: the tab still holds the photo.
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
@@ -258,11 +257,11 @@ describe('Composer, the draft', () => {
     expect(box).toHaveValue('half a thought');
     expect(box).toHaveFocus();
     expect((box as HTMLTextAreaElement).selectionStart).toBe('half a thought'.length);
-    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:preview');
+    expect(screen.getByRole('img', { name: PHOTO })).toHaveAttribute('src', 'blob:preview');
   });
 
   it('belongs to its own tab', async () => {
-    useChatStore.getState().begin('other');
+    showChat('other');
     const first = renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'for this tab' } });
@@ -306,12 +305,7 @@ describe('Composer while Claude is busy', () => {
     expect(mocks.stopTurn).toHaveBeenCalledTimes(1);
     expect(mocks.stopTurn).toHaveBeenCalledWith(TAB);
 
-    act(() =>
-      useChatStore.getState().receive(TAB, {
-        type: 'event',
-        event: { kind: 'turn_end', turn: 't', reason: 'done', detail: '' },
-      }),
-    );
+    act(() => chat.endTurn());
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
     // Back to Send, resting until something is typed.
     expect(screen.getByRole('button', { name: '傳送' })).toBe(button);
@@ -386,12 +380,12 @@ describe('Composer while Claude is busy', () => {
   });
 
   it('counts a message handed over whose turn has not started yet as busy', async () => {
-    act(() => useChatStore.getState().setAwaitingTurn(TAB, true));
+    act(() => chat.awaitTurn());
     renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     expect(screen.getByRole('button', { name: '停止' })).toBeInTheDocument();
     await queue('right after');
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(waiting().map((entry) => entry.text)).toEqual(['right after']);
   });
 
   it('says what Stop does to the waiting messages', async () => {
@@ -414,24 +408,25 @@ describe('Composer while Claude is busy', () => {
     const region = await screen.findByRole('region', { name: '等待中的訊息' });
     expect(within(region).getByText('fix the README too')).toBeInTheDocument();
     expect(field()).toHaveValue('');
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([
+      { kind: 'send', text: 'fix the README too', images: [], when: 'queue' },
+    ]);
     expect(mocks.stopTurn).not.toHaveBeenCalled();
     expect(mocks.announce).toHaveBeenCalledWith('已排入等待，共 1 則');
     expect(field()).toHaveFocus();
   });
 
-  it('sends now on ⌘↩ or Ctrl+Enter: the draft joins the list and the turn stops', async () => {
+  it('sends now on ⌘↩ or Ctrl+Enter: the daemon stops the turn and sends the list', async () => {
     await busyComposer();
     fireEvent.change(field(), { target: { value: 'now please' } });
     fireEvent.keyDown(field(), { key: 'Enter', metaKey: true });
-    await waitFor(() => expect(mocks.stopTurn).toHaveBeenCalledWith(TAB));
+    await waitFor(() => expect(sends()).toMatchObject([{ text: 'now please', when: 'now' }]));
     expect(waiting().map((entry) => entry.text)).toEqual(['now please']);
     expect(field()).toHaveValue('');
 
     // With nothing typed it still sends what waits.
-    mocks.stopTurn.mockClear();
     fireEvent.keyDown(field(), { key: 'Enter', ctrlKey: true });
-    expect(mocks.stopTurn).toHaveBeenCalledWith(TAB);
+    await waitFor(() => expect(chat.sent('stop')).toHaveLength(1));
     expect(waiting()).toHaveLength(1);
   });
 
@@ -441,8 +436,8 @@ describe('Composer while Claude is busy', () => {
     await screen.findByRole('region', { name: '等待中的訊息' });
     fireEvent.change(field(), { target: { value: 'second' } });
     await user.click(within(list()).getByRole('button', { name: '立即送出' }));
-    await waitFor(() => expect(mocks.stopTurn).toHaveBeenCalledWith(TAB));
-    expect(waiting().map((entry) => entry.text)).toEqual(['first', 'second']);
+    await waitFor(() => expect(waiting().map((entry) => entry.text)).toEqual(['first', 'second']));
+    expect(sends().at(-1)).toMatchObject({ text: 'second', when: 'now' });
   });
 
   it('takes the whole list back on ↑, and only when the box is empty', async () => {
@@ -460,7 +455,7 @@ describe('Composer while Claude is busy', () => {
     expect(waiting()).toHaveLength(2);
     fireEvent.keyDown(field(), { key: 'ArrowUp' });
     expect(waiting()).toHaveLength(0);
-    expect(field()).toHaveValue('first\nsecond');
+    await waitFor(() => expect(field()).toHaveValue('first\nsecond'));
     expect(screen.queryByRole('region', { name: '等待中的訊息' })).toBeNull();
     expect(mocks.announce).toHaveBeenLastCalledWith('已收回到輸入框');
     expect(field()).toHaveFocus();
@@ -472,7 +467,7 @@ describe('Composer while Claude is busy', () => {
     await screen.findByRole('region', { name: '等待中的訊息' });
     fireEvent.change(field(), { target: { value: 'and more' } });
     await user.click(within(list()).getByRole('button', { name: '收回' }));
-    expect(field()).toHaveValue('fix typo\nand more');
+    await waitFor(() => expect(field()).toHaveValue('fix typo\nand more'));
     expect(field()).toHaveFocus();
     expect((field() as HTMLTextAreaElement).selectionStart).toBe('fix typo'.length);
     expect(mocks.announce).toHaveBeenLastCalledWith('已收回到輸入框');
@@ -481,13 +476,13 @@ describe('Composer while Claude is busy', () => {
   it('keeps an entry whose photos no longer fit in the box, and says why', async () => {
     const { user } = await busyComposer();
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img');
+    await screen.findByRole('img', { name: PHOTO });
     await queue('with a photo');
     await screen.findByRole('region', { name: '等待中的訊息' });
     fireEvent.paste(field(), {
       clipboardData: { files: [image(), image(), image(), image(), image()] },
     });
-    await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(5));
+    await waitFor(() => expect(screen.getAllByRole('img', { name: PHOTO })).toHaveLength(5));
     await user.click(within(list()).getByRole('button', { name: '收回' }));
     expect(waiting()).toHaveLength(1);
     expect(await screen.findByText('輸入框放不下這些相片，先移除一些再收回')).toBeInTheDocument();
@@ -496,12 +491,13 @@ describe('Composer while Claude is busy', () => {
   it('stops taking messages at twenty', async () => {
     await busyComposer();
     act(() =>
-      useChatStore.getState().updateWaiting(TAB, () =>
+      chat.setQueue(
         Array.from({ length: 20 }, (_, index) => ({
           id: `w${index}`,
+          key: `send-${index}`,
           text: `message ${index}`,
           images: [],
-          state: 'waiting' as const,
+          isFailed: false,
         })),
       ),
     );
@@ -511,15 +507,6 @@ describe('Composer while Claude is busy', () => {
     expect(await screen.findByText('等待中的訊息最多 20 則')).toBeInTheDocument();
     expect(waiting()).toHaveLength(20);
     expect(field()).toHaveValue('one more');
-  });
-
-  it('never holds a slash command', async () => {
-    await busyComposer();
-    fireEvent.change(field(), { target: { value: '/compact' } });
-    fireEvent.keyDown(field(), { key: 'Enter' });
-    await waitFor(() => expect(mocks.inputTerminal).toHaveBeenLastCalledWith(TAB, '\r'));
-    expect(waiting()).toHaveLength(0);
-    expect(screen.queryByRole('region', { name: '等待中的訊息' })).toBeNull();
   });
 });
 
@@ -547,7 +534,7 @@ describe('Composer, where the conversation may start in a worktree', () => {
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() => expect(mocks.focusWorktreeName).toHaveBeenCalledWith(TAB));
     expect(mocks.worktreeToStart).toHaveBeenCalledWith(TAB);
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
     expect(mocks.launchInWorktree).not.toHaveBeenCalled();
     expect(field()).toHaveValue('hello');
     // The next try is a send like any other.
@@ -559,7 +546,7 @@ describe('Composer, where the conversation may start in a worktree', () => {
     await typed('  fix the login timeout ');
     const photo = image();
     fireEvent.paste(field(), { clipboardData: { files: [photo] } });
-    await screen.findByRole('img');
+    await screen.findByRole('img', { name: PHOTO });
 
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() =>
@@ -568,9 +555,9 @@ describe('Composer, where the conversation may start in a worktree', () => {
         images: [photo],
       }),
     );
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
     await waitFor(() => expect(field()).toHaveValue(''));
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
     // The images went along as files: their previews here are let go.
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
@@ -631,13 +618,14 @@ describe('Composer.sendDraft', () => {
     expect(screen.getByRole('button', { name: '傳送' })).toBeDisabled();
     // Enter does nothing while it waits.
     fireEvent.keyDown(field(), { key: 'Enter' });
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
 
     await show(true);
     await act(() => sent);
     expect(mocks.waitForPrompt).toHaveBeenCalledWith(TAB);
-    expect(mocks.fillPrompt).toHaveBeenCalledWith(TAB, 'fix the login timeout ', 'replace');
-    expect(mocks.inputTerminal).toHaveBeenLastCalledWith(TAB, '\r');
+    expect(sends()).toEqual([
+      { kind: 'send', text: 'fix the login timeout', images: [], when: 'queue' },
+    ]);
     expect(field()).toHaveValue('');
     expect(field()).not.toHaveAttribute('readonly');
   });
@@ -645,8 +633,8 @@ describe('Composer.sendDraft', () => {
   it('sends the images along', async () => {
     const handle = await composer();
     await act(() => handle.sendDraft({ text: '', images: [image()] }));
-    expect(mocks.uploadImage).toHaveBeenCalledWith(TAB, expect.any(String), 'png', 'eA==');
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(sends()).toMatchObject([{ images: ['img-1'] }]);
+    expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
   });
 
   it('leaves the draft in the box, unsent and editable, when the prompt never shows', async () => {
@@ -658,19 +646,20 @@ describe('Composer.sendDraft', () => {
     });
     await show(false);
     await act(() => sent);
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(sends()).toEqual([]);
     expect(field()).toHaveValue('hello');
     expect(field()).not.toHaveAttribute('readonly');
     expect(screen.getByRole('button', { name: '傳送' })).toBeEnabled();
   });
 
   it('leaves the draft in the box when sending fails', async () => {
-    mocks.uploadImage.mockResolvedValueOnce(null);
+    chat.failImages();
     const handle = await composer();
     await act(() => handle.sendDraft({ text: 'hello', images: [image()] }));
-    expect(mocks.uploadImage).toHaveBeenCalled();
+    expect(chat.fake.sent('chat.addImage')).toHaveLength(1);
+    expect(sends()).toEqual([]);
     expect(field()).toHaveValue('hello');
-    expect(screen.getByRole('img')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: PHOTO })).toBeInTheDocument();
   });
 
   it('waits for nothing when there is nothing to send', async () => {

@@ -16,6 +16,8 @@ import { outcomeOf } from './toDesktopState';
 /** A switch waits this long for the daemon to show it; the CLI may hold it until it is idle. */
 const CONFIRM_MS = 30_000;
 const STOP_MS = 10_000;
+/** A relaunch and the one back to the mode before, which the daemon gives a minute each. */
+const RELAUNCH_MS = 150_000;
 
 type Settled =
   | { status: 'done' }
@@ -74,9 +76,24 @@ const settled = (isDone: boolean): ModeSwitchResult =>
   isDone ? { status: 'done' } : { status: 'unconfirmed' };
 const refused: ModeSwitchResult = { status: 'failed', refusal: null };
 
+/**
+ * Switches the permission mode; into or out of full access the daemon starts `claude` again,
+ * which may take a while and, failing, goes back to the mode before. Done once the switch is
+ * over and the mode is `target`; one already on its way is not interrupted.
+ */
 export async function switchMode(tabId: string, target: ChatMode): Promise<SwitchResult> {
+  if (useChatStore.getState().chats[tabId]?.switchingMode) return 'switching';
   if (!(await setMode(tabId, target))) return 'failed';
-  return (await until(tabId, (chat) => chat.mode === target)) ? 'done' : 'failed';
+  let isUnderway = false;
+  const isOver = await until(
+    tabId,
+    (chat) => {
+      if (chat.switchingMode !== null) isUnderway = true;
+      return chat.switchingMode === null && (chat.mode === target || isUnderway);
+    },
+    RELAUNCH_MS,
+  );
+  return isOver && useChatStore.getState().chats[tabId]?.mode === target ? 'done' : 'failed';
 }
 
 export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {

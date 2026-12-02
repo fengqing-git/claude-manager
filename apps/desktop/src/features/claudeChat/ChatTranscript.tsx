@@ -47,6 +47,8 @@ const NO_ITEMS: readonly ChatItem[] = [];
 
 /** How close to the end still counts as following along. */
 const FOLLOW_SLOP_PX = 48;
+/** A scroll this soon after the wheel, a key or the pointer in the view is the person's. */
+const HAND_MS = 400;
 /** Rows drawn at a time: a long session opens at once, and earlier rows come on request. */
 const ROW_WINDOW = 150;
 
@@ -162,33 +164,59 @@ export function TranscriptFrame({
   const isShown = useRef(false);
   const endMark = useRef<EndMark | null>(null);
   const viewHeight = useRef(0);
-  const scrollToEnd = useCallback((isJump = false) => {
-    const element = scroller.current;
-    const rows = log.current;
-    if (!element || !rows) return;
-    const mark = endMark.current;
-    const shift = mark?.item.isConnected ? contentTop(rows, mark.item) - mark.top : null;
-    const isResize = viewHeight.current !== element.clientHeight;
+  const viewWidth = useRef(0);
+  // How the view stood when it was last looked at, to tell the person's scroll from the layout's.
+  const contentHeight = useRef(0);
+  const lastTop = useRef(0);
+  const noteView = useCallback((element: HTMLElement) => {
     viewHeight.current = element.clientHeight;
-    const before = element.scrollTop;
-    element.scrollTop = element.scrollHeight;
-    const moved = element.scrollTop - before;
-    const last = lastItemOf(rows);
-    endMark.current = last ? { item: last, top: contentTop(rows, last) } : null;
-    if (!isShown.current) return;
-    const distance = isJump ? moved : arrivedBelow({ moved, shift, isResize });
-    glideDown(element.firstElementChild, distance, element.clientHeight);
+    viewWidth.current = element.clientWidth;
+    contentHeight.current = element.scrollHeight;
+    lastTop.current = element.scrollTop;
   }, []);
+  const scrollToEnd = useCallback(
+    (isJump = false) => {
+      const element = scroller.current;
+      const rows = log.current;
+      if (!element || !rows) return;
+      const mark = endMark.current;
+      const shift = mark?.item.isConnected ? contentTop(rows, mark.item) - mark.top : null;
+      const isResize = viewHeight.current !== element.clientHeight;
+      const before = element.scrollTop;
+      element.scrollTop = element.scrollHeight;
+      noteView(element);
+      const moved = element.scrollTop - before;
+      const last = lastItemOf(rows);
+      endMark.current = last ? { item: last, top: contentTop(rows, last) } : null;
+      if (!isShown.current) return;
+      const distance = isJump ? moved : arrivedBelow({ moved, shift, isResize });
+      glideDown(element.firstElementChild, distance, element.clientHeight);
+    },
+    [noteView],
+  );
+  const hand = useRef({ at: Number.NEGATIVE_INFINITY, isDown: false });
   useEffect(() => {
     isShown.current = true;
     const element = scroller.current;
     if (!element) return;
     // The person's own scrolling wins at once over a glide still under way.
-    const takeOver = () => stopGlide(element.firstElementChild);
-    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    const takeOver = (event: Event) => {
+      hand.current = {
+        at: performance.now(),
+        isDown: hand.current.isDown || event.type === 'pointerdown',
+      };
+      stopGlide(element.firstElementChild);
+    };
+    const letGo = () => {
+      if (hand.current.isDown) hand.current = { at: performance.now(), isDown: false };
+    };
+    const events = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const;
+    const ends = ['pointerup', 'pointercancel'] as const;
     for (const name of events) element.addEventListener(name, takeOver, { passive: true });
+    for (const name of ends) window.addEventListener(name, letGo);
     return () => {
       for (const name of events) element.removeEventListener(name, takeOver);
+      for (const name of ends) window.removeEventListener(name, letGo);
     };
   }, []);
   const holdFollowing = useCallback(() => {
@@ -281,6 +309,21 @@ export function TranscriptFrame({
   const onScroll = () => {
     const element = scroller.current;
     if (!element) return;
+    // Only the person's own scroll up stops following. A view or content of another size moves the
+    // end away, or the engine keeps a row in place as the rest wraps anew: the observer goes on to
+    // the end.
+    if (isFollowing.current && !isHeld.current) {
+      const isUp = element.scrollTop < lastTop.current - 1;
+      const isLayout =
+        element.clientHeight !== viewHeight.current ||
+        element.clientWidth !== viewWidth.current ||
+        element.scrollHeight !== contentHeight.current;
+      const { at, isDown } = hand.current;
+      const isByHand = isDown || performance.now() - at < HAND_MS;
+      const isOwn = isUp && (isByHand || !isLayout);
+      noteView(element);
+      if (!isOwn) return;
+    }
     const following =
       element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_SLOP_PX;
     const wasFollowing = isFollowing.current;
@@ -379,9 +422,9 @@ export function ChatTranscript({
   );
   const { t } = useTranslation();
   const isStepShown =
-    lastRow?.kind === 'teamTask'
+    lastRow?.kind === 'crewCard'
       ? lastRow.tool.state === 'running'
-      : (lastRow?.kind === 'tools' || lastRow?.kind === 'tasks' || lastRow?.kind === 'teamSteps') &&
+      : (lastRow?.kind === 'tools' || lastRow?.kind === 'tasks' || lastRow?.kind === 'crewSteps') &&
         lastRow.tools.some((tool) => tool.state === 'running');
 
   return (

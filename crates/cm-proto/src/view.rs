@@ -112,10 +112,10 @@ pub struct OsError {
 pub struct FolderTaskShare {
     pub instance: InstanceId,
     pub change: FolderTaskChange,
-    /// The main account that handed out the task.
+    /// The account of the goal's lead when an account leads it, else the account itself.
     pub leader: InstanceId,
-    /// The task's id, and its title: as it is now while the task is listed, else as it was
-    /// when it changed the access. Empty for an old share that kept only the task's number.
+    /// The task's id, and its title as it was when it changed the access. Empty for an old
+    /// share that kept only the task's number.
     pub job: String,
     pub label: String,
     pub at: Timestamp,
@@ -207,4 +207,7 @@ pub struct Snapshot {
     pub logins: Vec<LoginRequest>,
     #[serde(default)]
     pub browsers: Vec<crate::BrowserStatus>,
+    /// Authorizations under way, and those that just ended (`engine.authorization`).
+    #[serde(default)]
+    pub authorizations: Vec<crate::EngineAuthorization>,
 }

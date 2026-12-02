@@ -511,7 +511,6 @@ async fn sessions_get_a_config_with_what_linux_can_reach() {
             launcher.as_ref(),
             &app,
             "session-1",
-            true,
             crate::mcp::SessionTools::default(),
         )
         .await;

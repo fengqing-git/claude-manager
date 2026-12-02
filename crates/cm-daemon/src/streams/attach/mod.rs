@@ -129,6 +129,7 @@ async fn prepare(
             task_tools: None,
             lead_tools: None,
             task_env: Vec::new(),
+            engine: Default::default(),
         },
     })
 }

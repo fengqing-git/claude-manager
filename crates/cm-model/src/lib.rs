@@ -4,6 +4,8 @@
 mod backup;
 mod browser_local_service;
 mod build_place;
+mod chat_engine;
+mod claude_engine;
 mod claude_version;
 mod environment;
 mod folder;
@@ -27,6 +29,8 @@ mod validation;
 pub use backup::BackupPassword;
 pub use browser_local_service::BrowserLocalServiceTarget;
 pub use build_place::BuildPlace;
+pub use chat_engine::ChatEngine;
+pub use claude_engine::ClaudeEngineSetting;
 pub use claude_version::{ClaudeVersion, ClaudeVersionError, LATEST_CLAUDE_VERSION};
 pub use environment::{Environment, Locale, Timezone};
 pub use folder::{Folder, FolderIdentity, LINUX_RESERVED_PATHS, MAX_FOLDERS, covered_linux_path};
@@ -49,10 +53,8 @@ pub use launch_options::{
 pub use login_session::LoginSession;
 pub use name::{InstanceName, ProxyName};
 pub use preferences::{
-    Appearance, ChatEngine, ChatEngineChoice, ChatEnginePreference, ChatEngineReason,
-    DEVELOPMENT_CHAT_ENGINE, Language, LanguagePreference, Preferences, QuitBehavior,
-    RELEASE_CHAT_ENGINE, TerminalPreferences, WallpaperFit, WallpaperPreferences,
-    chat_engine_build_default,
+    Appearance, Language, LanguagePreference, Preferences, QuitBehavior, TerminalPreferences,
+    WallpaperFit, WallpaperPreferences,
 };
 pub use profile::Profile;
 pub use proxy::{Host, Proxy, ProxyCredentials, ProxyProtocol, authority};

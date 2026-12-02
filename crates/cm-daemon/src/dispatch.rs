@@ -10,21 +10,14 @@ use serde_json::Value;
 use crate::chat::handlers::{self as chat, ChatConnection};
 use crate::chat_host::handlers as chat_host;
 use crate::connection::ConnectionId;
+use crate::crew::handlers as crew;
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::handlers::{
-    auth, browser, components, folders, hardware, instances, instructions, login, mcp, preferences,
-    proxies, system, update,
+    auth, browser, components, engine, folders, hardware, instances, instructions, login, mcp,
+    preferences, proxies, system, update,
 };
-use crate::lead::handlers as lead;
 use crate::remote::handlers as remote;
-use crate::teams::checks as teams_checks;
-use crate::teams::dispatch as teams_dispatch;
-use crate::teams::handlers as teams;
-use crate::teams::integration as teams_integration;
-use crate::teams::matrix as teams_matrix;
-use crate::teams::outcomes as teams_outcomes;
-use crate::teams::profiles as teams_profiles;
 use crate::{account_archive, backup, feedback, shortcuts, ssh_access, team, wallpaper};
 
 /// Answers `request` from a client whose hello said it is `client`, at `client_version`,
@@ -161,6 +154,24 @@ async fn run(
         Call::HardwarePresets(()) => reply::<method::HardwarePresets>(hardware::presets()),
         Call::ClaudeLaunchOptions(()) => {
             reply::<method::ClaudeLaunchOptions>(Ok(crate::claude_launch::catalog()))
+        }
+        Call::EngineAuthorize(params) => {
+            reply::<method::EngineAuthorize>(engine::authorize(daemon, client, params).await)
+        }
+        Call::EngineSubmitCode(params) => {
+            reply::<method::EngineSubmitCode>(engine::submit_code(daemon, client, &params))
+        }
+        Call::EngineOpenPage(params) => {
+            reply::<method::EngineOpenPage>(engine::open_page(daemon, client, params).await)
+        }
+        Call::EngineCancel(params) => {
+            reply::<method::EngineCancel>(engine::cancel(daemon, client, &params))
+        }
+        Call::EngineRefresh(params) => {
+            reply::<method::EngineRefresh>(engine::refresh(daemon, params).await)
+        }
+        Call::EngineSignOut(params) => {
+            reply::<method::EngineSignOut>(engine::sign_out(daemon, client, params).await)
         }
         Call::BrowserOpen(params) => {
             reply::<method::BrowserOpen>(browser::open(daemon, params).await)
@@ -320,6 +331,9 @@ async fn run(
         Call::UpdateCheck(()) => reply::<method::UpdateCheck>(Ok(update::check(daemon).await)),
         Call::UpdateDownload(()) => reply::<method::UpdateDownload>(update::download(daemon)),
         Call::UpdateFileGet(()) => reply::<method::UpdateFileGet>(update::file(daemon).await),
+        Call::UpdateWithoutPatch(()) => {
+            reply::<method::UpdateWithoutPatch>(update::without_patch(daemon))
+        }
         Call::LoginDismiss(params) => reply::<method::LoginDismiss>(login::dismiss(daemon, params)),
         Call::GuardList(()) => reply::<method::GuardList>(crate::guard::list(daemon).await),
         Call::GuardRestore(params) => {
@@ -385,77 +399,6 @@ async fn run(
         Call::ConversationsLink(params) => {
             reply::<method::ConversationsLink>(crate::conversations::link(daemon, params).await)
         }
-        Call::TeamGet(params) => reply::<method::TeamGet>(team::get(daemon, params).await),
-        Call::TeamSet(params) => reply::<method::TeamSet>(team::set(daemon, params).await),
-        Call::TeamJobs(()) => reply::<method::TeamJobs>(Ok(team::jobs(daemon))),
-        Call::TeamPause(params) => reply::<method::TeamPause>(team::pause(daemon, params).await),
-        Call::TeamResume(params) => reply::<method::TeamResume>(team::resume(daemon, params).await),
-        Call::TeamCancel(params) => reply::<method::TeamCancel>(team::cancel(daemon, params).await),
-        Call::TeamReply(params) => reply::<method::TeamReply>(team::reply(daemon, params).await),
-        Call::TeamReport(params) => reply::<method::TeamReport>(team::report(daemon, params).await),
-        Call::TeamClean(params) => reply::<method::TeamClean>(team::clean(daemon, params).await),
-        Call::TeamTranscriptGet(params) => {
-            reply::<method::TeamTranscriptGet>(team::transcript(daemon, params).await)
-        }
-        Call::TeamAddImage(params) => {
-            reply::<method::TeamAddImage>(team::add_image(daemon, params).await)
-        }
-        Call::TeamSteer(params) => reply::<method::TeamSteer>(team::steer(daemon, params).await),
-        Call::TeamDelete(params) => reply::<method::TeamDelete>(team::delete(daemon, params).await),
-        Call::TeamAdopt(params) => reply::<method::TeamAdopt>(team::adopt(daemon, params).await),
-        Call::TeamNotifications(()) => {
-            reply::<method::TeamNotifications>(Ok(team::notifications(daemon).await))
-        }
-        Call::TeamNotifiedMark(params) => {
-            team::notified(daemon, params).await;
-            reply::<method::TeamNotifiedMark>(Ok(()))
-        }
-        Call::TeamCreate(params) => reply::<method::TeamCreate>(team::create(daemon, params).await),
-        Call::TeamUpdate(params) => reply::<method::TeamUpdate>(team::update(daemon, params).await),
-        Call::TeamMove(params) => reply::<method::TeamMove>(team::move_task(daemon, params).await),
-        Call::TeamAccept(params) => reply::<method::TeamAccept>(team::accept(daemon, params).await),
-        Call::TeamSendBack(params) => {
-            reply::<method::TeamSendBack>(team::send_back(daemon, params).await)
-        }
-        Call::TeamRetry(params) => reply::<method::TeamRetry>(team::retry(daemon, params).await),
-        Call::TeamReassign(params) => {
-            reply::<method::TeamReassign>(team::reassign(daemon, params).await)
-        }
-        Call::TeamAnswerQuestion(params) => {
-            reply::<method::TeamAnswerQuestion>(team::answer(daemon, params).await)
-        }
-        Call::TeamHistory(params) => {
-            reply::<method::TeamHistory>(team::history(daemon, params).await)
-        }
-        Call::TeamSetFactory(params) => {
-            reply::<method::TeamSetFactory>(team::set_factory(daemon, params).await)
-        }
-        Call::TeamWatchingSet(params) => {
-            reply::<method::TeamWatchingSet>(team::watching(daemon, params))
-        }
-        Call::TeamAcceptances(()) => {
-            reply::<method::TeamAcceptances>(Ok(team::acceptances(daemon)))
-        }
-        Call::TeamRests(()) => reply::<method::TeamRests>(Ok(team::rests(daemon).await)),
-        Call::TeamEndRest(params) => {
-            reply::<method::TeamEndRest>(team::end_rest(daemon, params).await)
-        }
-        Call::TeamQuota(()) => reply::<method::TeamQuota>(Ok(team::quota(daemon).await)),
-        Call::TeamProjects(params) => {
-            reply::<method::TeamProjects>(team::projects(daemon, params).await)
-        }
-        Call::TeamSetProject(params) => {
-            reply::<method::TeamSetProject>(team::set_project(daemon, params).await)
-        }
-        Call::TeamReviewPolicyGet(params) => {
-            reply::<method::TeamReviewPolicyGet>(team::review_policy(daemon, params).await)
-        }
-        Call::TeamSetReviewPolicy(params) => {
-            reply::<method::TeamSetReviewPolicy>(team::set_review_policy(daemon, params).await)
-        }
-        Call::TeamSetRisk(params) => {
-            reply::<method::TeamSetRisk>(team::set_risk(daemon, params).await)
-        }
         Call::TeamAgents(()) => reply::<method::TeamAgents>(team::agents(daemon).await),
         Call::TeamDetectAgents(()) => {
             reply::<method::TeamDetectAgents>(Ok(team::detect_agents(daemon).await))
@@ -476,123 +419,115 @@ async fn run(
         Call::TeamAgentOptions(params) => {
             reply::<method::TeamAgentOptions>(team::agent_options(daemon, params).await)
         }
-        Call::TeamHandoffGet(params) => {
-            reply::<method::TeamHandoffGet>(team::roles::handlers::handoff(daemon, params).await)
+        Call::CrewProjects(()) => reply::<method::CrewProjects>(crew::projects(daemon).await),
+        Call::CrewCreateProject(params) => {
+            reply::<method::CrewCreateProject>(crew::create_project(daemon, params).await)
         }
-        Call::TeamRelatedGet(params) => {
-            reply::<method::TeamRelatedGet>(team::roles::handlers::related(daemon, params).await)
+        Call::CrewUpdateProject(params) => {
+            reply::<method::CrewUpdateProject>(crew::update_project(daemon, params).await)
         }
-        Call::TeamsList(()) => reply::<method::TeamsList>(teams::list(daemon).await),
-        Call::TeamsCreate(params) => {
-            reply::<method::TeamsCreate>(teams::create(daemon, params).await)
+        Call::CrewDeleteProject(params) => {
+            reply::<method::CrewDeleteProject>(crew::delete_project(daemon, params).await)
         }
-        Call::TeamsUpdate(params) => {
-            reply::<method::TeamsUpdate>(teams::update(daemon, params).await)
+        Call::CrewAddMember(params) => {
+            reply::<method::CrewAddMember>(crew::add_member(daemon, params).await)
         }
-        Call::TeamsDelete(params) => {
-            reply::<method::TeamsDelete>(teams::delete(daemon, params).await)
+        Call::CrewUpdateMember(params) => {
+            reply::<method::CrewUpdateMember>(crew::update_member(daemon, params).await)
         }
-        Call::TeamsAddRole(params) => {
-            reply::<method::TeamsAddRole>(teams::add_role(daemon, params).await)
+        Call::CrewRemoveMember(params) => {
+            reply::<method::CrewRemoveMember>(crew::remove_member(daemon, params).await)
         }
-        Call::TeamsUpdateRole(params) => {
-            reply::<method::TeamsUpdateRole>(teams::update_role(daemon, params).await)
+        Call::CrewMoveMember(params) => {
+            reply::<method::CrewMoveMember>(crew::move_member(daemon, params).await)
         }
-        Call::TeamsRemoveRole(params) => {
-            reply::<method::TeamsRemoveRole>(teams::remove_role(daemon, params).await)
+        Call::CrewHoldMember(params) => {
+            reply::<method::CrewHoldMember>(crew::hold_member(daemon, params).await)
         }
-        Call::TeamsMoveRole(params) => {
-            reply::<method::TeamsMoveRole>(teams::move_role(daemon, params).await)
+        Call::CrewSetMemberImage(params) => {
+            reply::<method::CrewSetMemberImage>(crew::set_member_image(daemon, params).await)
         }
-        Call::TeamsSetRoleImage(params) => {
-            reply::<method::TeamsSetRoleImage>(teams::set_role_image(daemon, params).await)
+        Call::CrewMemberImage(params) => {
+            reply::<method::CrewMemberImage>(crew::member_image(daemon, params).await)
         }
-        Call::TeamsRoleImage(params) => {
-            reply::<method::TeamsRoleImage>(teams::role_image(daemon, params).await)
+        Call::CrewHandbookGet(params) => {
+            reply::<method::CrewHandbookGet>(crew::handbook(daemon, params).await)
         }
-        Call::TeamsSetMembers(params) => {
-            reply::<method::TeamsSetMembers>(teams::set_members(daemon, params).await)
+        Call::CrewGiveFolder(params) => {
+            reply::<method::CrewGiveFolder>(crew::give_folder(daemon, params).await)
         }
-        Call::TeamsMemoryGet(params) => {
-            reply::<method::TeamsMemoryGet>(teams::memory(daemon, params).await)
+        Call::CrewSetHandbook(params) => {
+            reply::<method::CrewSetHandbook>(crew::set_handbook(daemon, params).await)
         }
-        Call::TeamsSetMemory(params) => {
-            reply::<method::TeamsSetMemory>(teams::set_memory(daemon, params).await)
+        Call::CrewWorkers(()) => reply::<method::CrewWorkers>(crew::workers(daemon).await),
+        Call::CrewEndRest(params) => {
+            reply::<method::CrewEndRest>(crew::end_rest(daemon, params).await)
         }
-        Call::TeamsProjects(params) => {
-            reply::<method::TeamsProjects>(teams_checks::projects(daemon, params).await)
+        Call::CrewGoals(params) => reply::<method::CrewGoals>(crew::goals(daemon, params).await),
+        Call::CrewStartGoal(params) => {
+            reply::<method::CrewStartGoal>(crew::start_goal(daemon, params).await)
         }
-        Call::TeamsSetProject(params) => {
-            reply::<method::TeamsSetProject>(teams_checks::set_project(daemon, params).await)
+        Call::CrewOpenGoal(params) => {
+            reply::<method::CrewOpenGoal>(crew::open_goal(daemon, params).await)
         }
-        Call::TeamsReviewPolicyGet(params) => {
-            reply::<method::TeamsReviewPolicyGet>(teams_checks::review_policy(daemon, params).await)
+        Call::CrewSendGoal(params) => {
+            reply::<method::CrewSendGoal>(crew::send_goal(daemon, params).await)
         }
-        Call::TeamsSetReviewPolicy(params) => reply::<method::TeamsSetReviewPolicy>(
-            teams_checks::set_review_policy(daemon, params).await,
-        ),
-        Call::TeamsCreateTasks(params) => reply::<method::TeamsCreateTasks>(
-            team::roles::handlers::create_tasks(daemon, params).await,
-        ),
-        Call::TeamsWorkers(()) => {
-            reply::<method::TeamsWorkers>(team::roles::handlers::workers(daemon).await)
+        Call::CrewUpdateGoal(params) => {
+            reply::<method::CrewUpdateGoal>(crew::update_goal(daemon, params).await)
         }
-        Call::TeamsHoldWorker(params) => reply::<method::TeamsHoldWorker>(
-            team::roles::handlers::hold_worker(daemon, params).await,
-        ),
-        Call::TeamsActivity(params) => {
-            reply::<method::TeamsActivity>(team::roles::handlers::activity(daemon, params).await)
+        Call::CrewStopGoal(params) => {
+            reply::<method::CrewStopGoal>(crew::stop_goal(daemon, params).await)
         }
-        Call::TeamsGoals(params) => reply::<method::TeamsGoals>(lead::goals(daemon, params).await),
-        Call::TeamsStartGoal(params) => {
-            reply::<method::TeamsStartGoal>(lead::start_goal(daemon, params).await)
+        Call::CrewLandGoal(params) => {
+            reply::<method::CrewLandGoal>(crew::land_goal(daemon, params).await)
         }
-        Call::TeamsOpenGoal(params) => {
-            reply::<method::TeamsOpenGoal>(lead::open_goal(daemon, params).await)
+        Call::CrewTasks(params) => reply::<method::CrewTasks>(crew::tasks(daemon, params).await),
+        Call::CrewTaskDetailGet(params) => {
+            reply::<method::CrewTaskDetailGet>(crew::task_detail(daemon, params).await)
         }
-        Call::TeamsUpdateGoal(params) => {
-            reply::<method::TeamsUpdateGoal>(lead::update_goal(daemon, params).await)
+        Call::CrewOldWorktreesGet(params) => {
+            reply::<method::CrewOldWorktreesGet>(crew::old_worktrees(daemon, params).await)
         }
-        Call::TeamsProfiles(()) => {
-            reply::<method::TeamsProfiles>(teams_profiles::profiles(daemon).await)
+        Call::CrewCleanOldWorktrees(params) => {
+            reply::<method::CrewCleanOldWorktrees>(crew::clean_old_worktrees(daemon, params).await)
         }
-        Call::TeamsSetProfile(params) => {
-            reply::<method::TeamsSetProfile>(teams_profiles::set_profile(daemon, params).await)
+        Call::CrewTranscript(params) => {
+            reply::<method::CrewTranscript>(crew::transcript(daemon, params).await)
         }
-        Call::TeamsSetDispatchPolicy(params) => reply::<method::TeamsSetDispatchPolicy>(
-            teams_dispatch::set_dispatch_policy(daemon, params).await,
-        ),
-        Call::TeamsSetRoleKinds(params) => {
-            reply::<method::TeamsSetRoleKinds>(teams_dispatch::set_role_kinds(daemon, params).await)
+        Call::CrewAddImage(params) => {
+            reply::<method::CrewAddImage>(crew::add_image(daemon, params).await)
         }
-        Call::TeamsSuggestions(params) => {
-            reply::<method::TeamsSuggestions>(teams_dispatch::suggestions(daemon, params).await)
+        Call::CrewSend(params) => reply::<method::CrewSend>(crew::send(daemon, params).await),
+        Call::CrewAnswer(params) => reply::<method::CrewAnswer>(crew::answer(daemon, params).await),
+        Call::CrewStopTask(params) => {
+            reply::<method::CrewStopTask>(crew::stop_task(daemon, params).await)
         }
-        Call::TeamsActOnSuggestion(params) => reply::<method::TeamsActOnSuggestion>(
-            teams_dispatch::act_on_suggestion(daemon, params).await,
-        ),
-        Call::TeamsPlaceTask(params) => {
-            reply::<method::TeamsPlaceTask>(team::dispatch::place_task(daemon, params).await)
+        Call::CrewMoveTask(params) => {
+            reply::<method::CrewMoveTask>(crew::move_task(daemon, params).await)
         }
-        Call::TeamsIntegrations(params) => reply::<method::TeamsIntegrations>(
-            teams_integration::integrations(daemon, params).await,
-        ),
-        Call::TeamsLandGoal(params) => {
-            reply::<method::TeamsLandGoal>(teams_integration::land_goal(daemon, params).await)
+        Call::CrewMergeTasks(params) => {
+            reply::<method::CrewMergeTasks>(crew::merge_tasks(daemon, params).await)
         }
-        Call::TeamsRetryMerge(params) => {
-            reply::<method::TeamsRetryMerge>(teams_integration::retry_merge(daemon, params).await)
+        Call::CrewCloseTask(params) => {
+            reply::<method::CrewCloseTask>(crew::close_task(daemon, params).await)
         }
-        Call::TeamsGoalMatrices(params) => {
-            reply::<method::TeamsGoalMatrices>(teams_matrix::goal_matrices(daemon, params).await)
+        Call::CrewLineups(params) => {
+            reply::<method::CrewLineups>(crew::lineups(daemon, params).await)
         }
-        Call::TeamsSetGoalMatrix(params) => {
-            reply::<method::TeamsSetGoalMatrix>(teams_matrix::set_goal_matrix(daemon, params).await)
+        Call::CrewApplyLineup(params) => {
+            reply::<method::CrewApplyLineup>(crew::apply_lineup(daemon, params).await)
         }
-        Call::TeamsOutcomes(params) => {
-            reply::<method::TeamsOutcomes>(teams_outcomes::outcomes(daemon, params).await)
+        Call::CrewDismissLineup(params) => {
+            reply::<method::CrewDismissLineup>(crew::dismiss_lineup(daemon, params).await)
+        }
+        Call::CrewPauseAll(()) => reply::<method::CrewPauseAll>(crew::pause_all(daemon).await),
+        Call::CrewResumeAll(()) => reply::<method::CrewResumeAll>(crew::resume_all(daemon).await),
+        Call::CrewPauseStateGet(()) => {
+            reply::<method::CrewPauseStateGet>(crew::pause_state(daemon).await)
         }
         Call::HostStop(()) => reply::<method::HostStop>(mcp::host_stop(daemon)),
+        Call::HostUsageGet(()) => reply::<method::HostUsageGet>(crew::host_usage(daemon).await),
         Call::SshServerList(()) => reply::<method::SshServerList>(daemon.ssh_servers.list().await),
         Call::SshServerAdd(params) => {
             reply::<method::SshServerAdd>(daemon.ssh_servers.add(params).await)
@@ -676,9 +611,7 @@ async fn run(
         Call::RemoteActivityList(params) => {
             reply::<method::RemoteActivityList>(remote::activity(daemon, params).await)
         }
-        Call::ChatGreet(params) => {
-            reply::<method::ChatGreet>(Ok(chat::hello(daemon, connection, params)))
-        }
+        Call::ChatGreet(params) => reply::<method::ChatGreet>(Ok(chat::hello(connection, params))),
         Call::ChatList(params) => reply::<method::ChatList>(chat::list(daemon, params).await),
         Call::ChatItems(params) => {
             reply::<method::ChatItems>(chat::items(daemon, connection, params).await)

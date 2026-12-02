@@ -74,6 +74,10 @@ CODES = frozenset({
 # Progress lines share the host's 64 KiB stderr budget, so there are never many.
 PROGRESS_LINES = 400
 PROGRESS = {"lines": 0, "last": 0.0, "percent": None, "phase": None}
+# Claude Code's second place (docs/engines.md), in the home folder, and what its preparation
+# moved aside there: whole folders of conversations.
+SECOND_PLACE = ".claude-desktop"
+KEPT_ASIDE = re.compile(r".+\.kept-[0-9a-f]{8}")
 # The address Claude Code records, with the bound account.rs's reader keeps.
 CLAUDE_EMAIL_LIMIT = 254
 CLAUDE_JSON_LIMIT = 32 * 1024 * 1024
@@ -482,9 +486,12 @@ def native_transcript(path, session_id):
 
 def exclusions(root, home):
     configs = {home.lstrip("/") + "/.claude", "root/.claude"}
+    prefixes = set()
     for name, info in entries(root):
         parts = PurePosixPath(name).parts
-        if parts[-1] == ".claude" and (stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+        if parts[-2:-1] == (SECOND_PLACE,) and KEPT_ASIDE.fullmatch(parts[-1]):
+            prefixes.add(name)
+        if parts[-1] in (".claude", SECOND_PLACE) and (stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)):
             configs.add(name)
         if parts[-1] == "history.jsonl" and stat.S_ISREG(info.st_mode):
             fd = os.open(root / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -509,13 +516,20 @@ def exclusions(root, home):
                     config = "/".join(parts[:index])
                     if config in configs or native_transcript(root / name, parts[-1][:-6]):
                         configs.add(config)
-        require(len(configs) <= 4096, "config_directory_limit")
-    prefixes = set()
+        require(len(configs) <= 4096 and len(prefixes) <= 4096, "config_directory_limit")
     for config in configs:
         for name in SESSION_PATHS:
             location = config + "/" + name if config else name
             prefixes.add(location)
-            resolved = resolve_guest(root, "/" + location)
+            try:
+                resolved = resolve_guest(root, "/" + location)
+            except Refused as refused:
+                # What the second place shares is links into the first, whose own are left out;
+                # one whose target is gone names nothing.
+                if (PurePosixPath(config).name == SECOND_PLACE
+                        and str(refused) == "external_or_missing_session_alias"):
+                    continue
+                raise
             require(resolved not in {"", "."}, "unsafe_session_alias")
             require(resolved not in {"bin", "sbin", "usr", "etc", "lib", "lib64", "boot",
                                      "dev", "proc", "sys", "run", "var", "home", "Users",
@@ -727,13 +741,13 @@ def rebuild(source_part, target, part, work, home, mounts):
     return copied, excluded
 
 
-def claude_account(root, home):
-    """What Claude Code records in `<home>/.claude.json` under `oauthAccount`, as the account's own
+def claude_account(root, home, folders=()):
+    """What Claude Code records in `<home>/.claude.json` (or in `folders` under it) under `oauthAccount`, as the account's own
     reader (account.rs) reads it: the address only. No link is followed and nothing is written;
     anything unusual reads as nobody signed in."""
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        for part in PurePosixPath(home).parts[1:]:
+        for part in (*PurePosixPath(home).parts[1:], *folders):
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
             os.close(fd)
             fd = child
@@ -783,7 +797,7 @@ def identify(home):
         command(["/usr/sbin/sfdisk", "--verify", loop])
         table = partition_table(json.loads(command(["/usr/sbin/sfdisk", "--json", loop])), loop, source_stat.st_size)
         work = Path(tempfile.mkdtemp(prefix="cm-archive-identify-", dir="/run"))
-        found = {}
+        found, second = {}, {}
         for part in table["parts"]:
             if part["type"] not in ROOT_TYPES:
                 continue
@@ -796,12 +810,13 @@ def identify(home):
                      str(work)])
             mounts.append(work)
             found = claude_account(work, home)
+            second = claude_account(work, home, (SECOND_PLACE,))
             command(["/usr/bin/umount", str(work)])
             mounts.remove(work)
-            if found:
+            if found or second:
                 break
         complete = True
-        return {"schema": 1, "complete": True, "account": found}
+        return {"schema": 1, "complete": True, "account": found, "second": second}
     finally:
         cleanup_ok = unwind(mounts, overlays, loops)
         os.close(source_fd)

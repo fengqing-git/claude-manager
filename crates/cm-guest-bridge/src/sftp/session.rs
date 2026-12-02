@@ -197,13 +197,10 @@ impl Session {
                 let attrs = Attrs::read(input)?;
                 input.done()?;
                 validate_attrs(&attrs)?;
-                let location = snapshot.location(path)?;
+                let location = snapshot.new_folder(path)?;
                 location.writable()?;
                 location.check_new_folder()?;
                 location.directory.mkdir(location.name()?)?;
-                if let Some(view) = snapshot.view(&location.key) {
-                    view.created(&location);
-                }
                 Ok(ok())
             }
             16 => {
@@ -400,11 +397,12 @@ fn check(snapshot: &Snapshot, lease: &Lease, write: bool) -> io::Result<()> {
     if snapshot.generation_of(&lease.key) != Some(lease.generation) {
         return Err(roots::denied());
     }
-    // A folder unshared since the handle was opened takes its library projects with it.
+    // A folder unshared since the handle was opened takes its library projects with it, and one
+    // that has turned out to be someone else's is gone too.
     if let Some((guest_name, host_name)) = &lease.project
         && !snapshot
             .view(&lease.key)
-            .is_some_and(|view| view.routes_to_library(guest_name, host_name))
+            .is_some_and(|view| view.still_shows(guest_name, host_name))
     {
         return Err(roots::denied());
     }

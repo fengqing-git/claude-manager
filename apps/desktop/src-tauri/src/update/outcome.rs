@@ -105,6 +105,24 @@ pub(crate) fn take(records: &Path, status: &Path, current: &str) -> Option<Updat
     Some(outcome)
 }
 
+/// The record at `path`, when there is a readable one.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn read_record(path: &Path) -> Option<Record> {
+    read(path).and_then(|text| parse(&text))
+}
+
+/// Notes `attempt` as shown: the app dealt with how it ended while it still ran.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn acknowledge_attempt(records: &Path, attempt: &str) -> io::Result<()> {
+    let mut remembered: Vec<String> = read(&records.join(ACKNOWLEDGED))
+        .map(|text| text.lines().map(|line| line.trim().to_owned()).collect())
+        .unwrap_or_default();
+    remembered.retain(|seen| !seen.is_empty() && seen != attempt);
+    remembered.push(attempt.to_owned());
+    let keep = remembered.len().saturating_sub(MAX_ACKNOWLEDGED);
+    acknowledge(records, &remembered[keep..])
+}
+
 /// A record's text; the setup program writes in the system's code page, so not always UTF-8.
 fn read(path: &Path) -> Option<String> {
     let mut bytes = Vec::new();
@@ -288,6 +306,24 @@ mod tests {
             })
         );
         assert_eq!(take(&records, &status, "0.1.32"), None);
+    }
+
+    #[test]
+    fn an_attempt_the_app_dealt_with_never_shows() {
+        let folder = tempfile::tempdir().unwrap();
+        let records = folder.path().join("app-update");
+        let status = folder.path().join("update-status.txt");
+        std::fs::write(
+            &status,
+            "attempt=a7\r\nversion=0.1.56\r\nresult=failed\r\nstage=patch\r\nchanged=0\r\ndetail=\r\n",
+        )
+        .unwrap();
+        assert_eq!(read_record(&status).unwrap().stage, "patch");
+        acknowledge_attempt(&records, "a7").unwrap();
+        acknowledge_attempt(&records, "a7").unwrap();
+        assert_eq!(take(&records, &status, "0.1.55"), None);
+        let remembered = std::fs::read_to_string(records.join(ACKNOWLEDGED)).unwrap();
+        assert_eq!(remembered.lines().filter(|line| *line == "a7").count(), 1);
     }
 
     #[test]

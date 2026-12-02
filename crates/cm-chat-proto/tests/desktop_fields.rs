@@ -38,6 +38,7 @@ fn message(reference: Option<&str>) -> ItemBody {
         text_total: None,
         images: Vec::new(),
         from_queue: false,
+        is_automatic: false,
         reference: reference.map(str::to_owned),
     }
 }

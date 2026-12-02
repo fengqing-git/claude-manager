@@ -2,8 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { closeChatBridge, forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { removeWorktree } from './worktreeActions';
 import {
   answerClose,
@@ -28,6 +28,7 @@ import {
 } from './worktreeTestBridge';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => '',
 }));
@@ -459,10 +460,10 @@ describe('closing a tab whose worktree could not be looked at', () => {
 describe('a session that ends while its tab is being closed', () => {
   it('closes the tab without a question when it ends during the look', async () => {
     listen();
-    const { tabId } = await openInWorktree('fix-login', DIRTY);
+    const { tabId, bridge } = await openInWorktree('fix-login', DIRTY);
     requestCloseTab(tabId);
     terminal().updateTab(tabId, { phase: 'exited', exitCode: 0 });
-    closeChatBridge(tabId);
+    bridge.end();
     await settled();
     expect(tabIds()).toEqual([]);
     expect(ask()).toBeNull();
@@ -476,7 +477,7 @@ describe('a session that ends while its tab is being closed', () => {
     expect(result.current).not.toBeNull();
     act(() => {
       terminal().updateTab(tabId, { phase: 'exited', exitCode: 0 });
-      closeChatBridge(tabId);
+      bridge.end();
     });
     expect(result.current).toBeNull();
     expect(tabIds()).toEqual([tabId]);
@@ -533,7 +534,7 @@ describe('closing the other tabs', () => {
     const theirs = terminal().openTab(2, 'claude', '/work/app', { chat: true });
     terminal().updateTab(theirs, { phase: 'ready' });
     const bridge = playBridge(theirs);
-    bridge.hello();
+    await bridge.hello();
     await bridge.answer('repo_info', { type: 'worktree_failed' });
     await bridge.answer('list_worktrees', { type: 'worktree_failed' });
     useChatStore.getState().setWorktree(theirs, sessionWorktree('two'));

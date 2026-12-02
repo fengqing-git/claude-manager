@@ -2,7 +2,9 @@
 //! (`latest-<platform>.json`): verified with the release keys built into the app (never the
 //! account server's), for this platform, with the one file name a release of that version can
 //! have. The download address is built here from the repository and the version, never read
-//! from anywhere.
+//! from anywhere. The pointer may also list patches from a few earlier versions
+//! (`docs/release.md` 〈增量更新〉), named the same way; a list that doesn't check out is
+//! ignored, since the whole release still is there.
 
 use std::collections::BTreeMap;
 
@@ -17,6 +19,8 @@ use crate::releases::ReleaseConfig;
 
 /// Larger than any build of the app.
 pub(crate) const MAX_SIZE: u64 = 4 << 30;
+/// The most patches a pointer lists.
+pub(crate) const MAX_PATCHES: usize = 5;
 /// Longest release notes in one language, in characters.
 pub(crate) const MAX_NOTES: usize = 8000;
 /// The languages notes are written in; Japanese readers get the English ones.
@@ -40,6 +44,21 @@ pub(crate) struct LatestPayload {
     /// Plain text by language (`zh-TW`, `zh-CN`, `en`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) notes: Option<BTreeMap<String, String>>,
+    /// Patches to this version from earlier ones. Apps before 0.1.55 ignore the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) patches: Option<Vec<PatchPayload>>,
+}
+
+/// One of the pointer's `patches`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PatchPayload {
+    /// The version it applies to.
+    pub(crate) from: String,
+    pub(crate) file: String,
+    pub(crate) size: u64,
+    /// Lowercase hex.
+    pub(crate) sha256: String,
 }
 
 impl Versioned for LatestPayload {
@@ -70,16 +89,46 @@ pub(crate) struct VerifiedRelease {
     pub(crate) version: Version,
     pub(crate) notes: ReleaseNotes,
     pub(crate) published_at: Timestamp,
+    /// The zip or the setup program.
+    pub(crate) whole: ReleaseFile,
+    pub(crate) patches: Vec<VerifiedPatch>,
+}
+
+/// One file of the release, as the signed pointer describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ReleaseFile {
     pub(crate) url: Url,
     pub(crate) file: String,
     pub(crate) size: u64,
     pub(crate) sha256: [u8; 32],
 }
 
-impl VerifiedRelease {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VerifiedPatch {
+    pub(crate) from: Version,
+    pub(crate) file: ReleaseFile,
+}
+
+impl ReleaseFile {
     pub(crate) fn sha256_hex(&self) -> String {
         hex(&self.sha256)
     }
+}
+
+impl VerifiedRelease {
+    /// The patch an app of version `current` on `platform` can apply, if the release has one.
+    pub(crate) fn patch_for(&self, current: Version, platform: &str) -> Option<&VerifiedPatch> {
+        if !applies_patches(platform) {
+            return None;
+        }
+        self.patches.iter().find(|patch| patch.from == current)
+    }
+}
+
+/// Whether the app shell on `platform` applies patches; elsewhere the whole release is always
+/// downloaded. On Windows the patch is a setup program that updates the installation in place.
+pub(crate) fn applies_patches(platform: &str) -> bool {
+    matches!(platform, "macos-arm64" | "windows-x64")
 }
 
 /// What changed, by language.
@@ -137,15 +186,69 @@ pub(crate) fn verify(
     let url = releases
         .download_url(&format!("v{version}"), &document.file)
         .ok_or(ReleaseError::Invalid("address"))?;
-    Ok(VerifiedRelease {
-        version,
-        notes: ReleaseNotes::new(document.notes),
-        published_at: document.created_at,
+    let whole = ReleaseFile {
         url,
         file: document.file,
         size: document.size,
         sha256,
+    };
+    let patches = match document.patches {
+        Some(listed) => {
+            patches(listed, version, platform, &whole, releases).unwrap_or_else(|reason| {
+                tracing::warn!(%version, reason, "ignoring the release's patches");
+                Vec::new()
+            })
+        }
+        None => Vec::new(),
+    };
+    Ok(VerifiedRelease {
+        version,
+        notes: ReleaseNotes::new(document.notes),
+        published_at: document.created_at,
+        whole,
+        patches,
     })
+}
+
+/// The pointer's patches, each from a distinct older version, named as the release names it,
+/// and smaller than the whole release.
+fn patches(
+    listed: Vec<PatchPayload>,
+    version: Version,
+    platform: &str,
+    whole: &ReleaseFile,
+    releases: &ReleaseConfig,
+) -> Result<Vec<VerifiedPatch>, &'static str> {
+    if listed.len() > MAX_PATCHES {
+        return Err("too many patches");
+    }
+    let mut checked: Vec<VerifiedPatch> = Vec::with_capacity(listed.len());
+    for patch in listed {
+        let from = Version::parse(&patch.from).ok_or("a version")?;
+        if from >= version || checked.iter().any(|earlier| earlier.from == from) {
+            return Err("a version");
+        }
+        if Some(&patch.file) != patch_file_name(version, platform, from).as_ref() {
+            return Err("a file name");
+        }
+        if patch.size == 0 || patch.size > whole.size {
+            return Err("a size");
+        }
+        let sha256 = decode_sha256(&patch.sha256).ok_or("a digest")?;
+        let url = releases
+            .download_url(&format!("v{version}"), &patch.file)
+            .ok_or("an address")?;
+        checked.push(VerifiedPatch {
+            from,
+            file: ReleaseFile {
+                url,
+                file: patch.file,
+                size: patch.size,
+                sha256,
+            },
+        });
+    }
+    Ok(checked)
 }
 
 /// The one name a release of `version` has on `platform`.
@@ -153,6 +256,19 @@ pub(crate) fn file_name(version: Version, platform: &str) -> Option<String> {
     match platform {
         "macos-arm64" => Some(format!("Claude-Manager-{version}-macos-arm64.zip")),
         "windows-x64" => Some(format!("Claude-Manager-{version}-windows-x64-setup.exe")),
+        _ => None,
+    }
+}
+
+/// The one name a patch from `from` to `version` has on `platform`.
+pub(crate) fn patch_file_name(version: Version, platform: &str, from: Version) -> Option<String> {
+    match platform {
+        "macos-arm64" => Some(format!(
+            "Claude-Manager-{version}-macos-arm64-from-{from}.cmpatch"
+        )),
+        "windows-x64" => Some(format!(
+            "Claude-Manager-{version}-windows-x64-from-{from}-patch.exe"
+        )),
         _ => None,
     }
 }
@@ -177,175 +293,5 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use ed25519_dalek::SigningKey;
-
-    use super::*;
-    use crate::auth::SigningKeys;
-    use crate::auth::signed::VERSION;
-
-    const PLATFORM: &str = "macos-arm64";
-
-    fn key() -> SigningKey {
-        SigningKey::from_bytes(&[11; 32])
-    }
-
-    fn releases() -> ReleaseConfig {
-        let keys = SigningKeys::single(key().verifying_key().to_bytes()).unwrap();
-        ReleaseConfig::new("https://github.com", "owner/repo", keys).unwrap()
-    }
-
-    fn payload() -> LatestPayload {
-        LatestPayload {
-            v: VERSION,
-            typ: "latest".into(),
-            version: "0.2.0".into(),
-            platform: PLATFORM.into(),
-            file: "Claude-Manager-0.2.0-macos-arm64.zip".into(),
-            size: 1234,
-            sha256: "ab".repeat(32),
-            created_at: Timestamp::now(),
-            notes: Some(BTreeMap::from([
-                ("zh-TW".into(), "修正".into()),
-                ("en".into(), " Fixes ".into()),
-                ("fr".into(), "Corrections".into()),
-            ])),
-        }
-    }
-
-    fn sign(payload: &LatestPayload, key: &SigningKey) -> Signed {
-        let keys = SigningKeys::single(key.verifying_key().to_bytes()).unwrap();
-        Signed::sign(payload, keys.ids()[0], key)
-    }
-
-    #[test]
-    fn accepts_what_a_release_key_signed() {
-        let release = verify(&sign(&payload(), &key()), &releases(), PLATFORM).unwrap();
-        assert_eq!(release.version.to_string(), "0.2.0");
-        assert_eq!(release.sha256_hex(), "ab".repeat(32));
-        assert_eq!(
-            release.url.as_str(),
-            "https://github.com/owner/repo/releases/download/v0.2.0/Claude-Manager-0.2.0-macos-arm64.zip"
-        );
-        assert_eq!(release.notes.pick(Language::ZhTw), "修正");
-        assert_eq!(release.notes.pick(Language::ZhCn), "修正");
-        assert_eq!(release.notes.pick(Language::En), "Fixes");
-        assert_eq!(release.notes.pick(Language::Ja), "Fixes");
-    }
-
-    #[test]
-    fn another_key_never_signs_releases() {
-        let other = SigningKey::from_bytes(&[12; 32]);
-        let error = verify(&sign(&payload(), &other), &releases(), PLATFORM).unwrap_err();
-        assert!(matches!(error, ReleaseError::Signature(_)), "{error}");
-    }
-
-    #[test]
-    fn refuses_whatever_disagrees() {
-        let check = |change: &dyn Fn(&mut LatestPayload)| {
-            let mut document = payload();
-            change(&mut document);
-            verify(&sign(&document, &key()), &releases(), PLATFORM)
-        };
-        assert!(check(&|_| {}).is_ok());
-        assert!(matches!(
-            check(&|document| document.platform = "windows-x64".into()),
-            Err(ReleaseError::Platform(_))
-        ));
-        for change in [
-            &|document: &mut LatestPayload| document.version = "0.3.0".into(),
-            &|document: &mut LatestPayload| document.version = "0.2".into(),
-            &|document: &mut LatestPayload| document.typ = "release".into(),
-            &|document: &mut LatestPayload| document.typ = "components".into(),
-            &|document: &mut LatestPayload| document.v = 2,
-            &|document: &mut LatestPayload| document.sha256 = "AB".repeat(32),
-            &|document: &mut LatestPayload| document.sha256 = "ab".repeat(31),
-            &|document: &mut LatestPayload| document.file = "../x.zip".into(),
-            &|document: &mut LatestPayload| {
-                document.file = "Claude-Manager-0.2.0-windows-x64-setup.exe".into();
-            },
-            &|document: &mut LatestPayload| {
-                document.file = "Claude-Manager-0.2.0-macos-arm64.zip.exe".into()
-            },
-            &|document: &mut LatestPayload| document.size = 0,
-            &|document: &mut LatestPayload| document.size = MAX_SIZE + 1,
-        ] as [&dyn Fn(&mut LatestPayload); 12]
-        {
-            assert!(check(change).is_err());
-        }
-        let tampered = {
-            let mut pointer = sign(&payload(), &key());
-            let mut other = payload();
-            other.sha256 = "cd".repeat(32);
-            pointer.payload = sign(&other, &key()).payload;
-            pointer
-        };
-        assert!(matches!(
-            verify(&tampered, &releases(), PLATFORM),
-            Err(ReleaseError::Signature(_))
-        ));
-    }
-
-    /// A pointer as the release pipeline writes it: compact JSON with non-ASCII as is, in
-    /// unpadded base64url, signed over exactly those bytes.
-    #[test]
-    fn accepts_the_pipelines_bytes() {
-        use base64::Engine;
-        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        use ed25519_dalek::Signer;
-        let text = format!(
-            r#"{{"v":1,"typ":"latest","version":"0.2.0","platform":"macos-arm64","file":"Claude-Manager-0.2.0-macos-arm64.zip","size":1234,"sha256":"{}","createdAt":"2026-11-28T08:00:00Z","notes":{{"zh-TW":"- 更快\n- 更穩","en":"- Faster"}}}}"#,
-            "ab".repeat(32)
-        );
-        let keys = SigningKeys::single(key().verifying_key().to_bytes()).unwrap();
-        let pointer = Signed {
-            payload: URL_SAFE_NO_PAD.encode(text.as_bytes()),
-            signature: URL_SAFE_NO_PAD.encode(key().sign(text.as_bytes()).to_bytes()),
-            key_id: keys.ids()[0].to_owned(),
-        };
-        let release = verify(&pointer, &releases(), PLATFORM).unwrap();
-        assert_eq!(release.notes.pick(Language::ZhTw), "- 更快\n- 更穩");
-        assert_eq!(release.notes.pick(Language::ZhCn), "- 更快\n- 更穩");
-        assert_eq!(release.size, 1234);
-    }
-
-    #[test]
-    fn windows_releases_are_setup_programs() {
-        let mut document = payload();
-        document.platform = "windows-x64".into();
-        document.file = "Claude-Manager-0.2.0-windows-x64-setup.exe".into();
-        let release = verify(&sign(&document, &key()), &releases(), "windows-x64").unwrap();
-        assert!(
-            release
-                .url
-                .as_str()
-                .ends_with("/v0.2.0/Claude-Manager-0.2.0-windows-x64-setup.exe")
-        );
-    }
-
-    #[test]
-    fn notes_are_optional_bounded_and_fall_back() {
-        let mut document = payload();
-        document.notes = None;
-        let release = verify(&sign(&document, &key()), &releases(), PLATFORM).unwrap();
-        assert_eq!(release.notes.pick(Language::ZhTw), "");
-        document.notes = Some(BTreeMap::from([(
-            "zh-CN".into(),
-            "长".repeat(MAX_NOTES + 10),
-        )]));
-        let release = verify(&sign(&document, &key()), &releases(), PLATFORM).unwrap();
-        assert_eq!(release.notes.pick(Language::Ja).chars().count(), MAX_NOTES);
-        assert_eq!(
-            release.notes.pick(Language::ZhTw).chars().count(),
-            MAX_NOTES
-        );
-        let null_notes = serde_json::json!({
-            "v": 1, "typ": "latest", "version": "0.2.0", "platform": PLATFORM,
-            "file": "Claude-Manager-0.2.0-macos-arm64.zip", "size": 1, "sha256": "ab".repeat(32),
-            "createdAt": "2026-11-28T00:00:00Z", "notes": null
-        });
-        let keys = SigningKeys::single(key().verifying_key().to_bytes()).unwrap();
-        let pointer = Signed::sign(&null_notes, keys.ids()[0], &key());
-        assert!(verify(&pointer, &releases(), PLATFORM).is_ok());
-    }
-}
+#[path = "release_tests.rs"]
+mod tests;

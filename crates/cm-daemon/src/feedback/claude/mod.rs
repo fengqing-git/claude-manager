@@ -262,10 +262,12 @@ impl ClaudeReports {
             }
         };
         let reference = sent.delivered.reference.clone();
-        self.limiter
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .finish(reservation, Some(reference.clone()));
+        let now = Timestamp::now();
+        let left = {
+            let mut limiter = self.limiter.lock().unwrap_or_else(PoisonError::into_inner);
+            limiter.finish(reservation, Some(reference.clone()));
+            limiter.allowance(instance, now)
+        };
         let record = Record {
             format: 1,
             id: uuid::Uuid::new_v4().to_string(),
@@ -275,7 +277,7 @@ impl ClaudeReports {
             description: sent.description,
             instance,
             account: sent.account,
-            sent_at: Timestamp::now(),
+            sent_at: now,
             summary_key: key,
             items: sent.delivered.items,
             images: sent
@@ -302,8 +304,13 @@ impl ClaudeReports {
             "sent": true,
             "reference": reference,
             "attached": {"files": summary.items, "screenshots": summary.images},
+            "left": {
+                "thisAccount": {"reports": left.account.left, "oneMoreAfter": left.account.next},
+                "allAccounts": {"reports": left.all.left, "oneMoreAfter": left.all.next},
+            },
             "message": format!(
-                "Sent to the Claude Manager team as report {reference}. The user was notified and can see exactly what was sent in Claude Manager. Tell the user it was sent and give them the report number."
+                "Sent to the Claude Manager team as report {reference}. The user was notified and can see exactly what was sent in Claude Manager. Tell the user it was sent and give them the report number. {}",
+                left.message(now)
             ),
         }))
     }

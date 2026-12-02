@@ -1,6 +1,6 @@
 use cm_model::{
-    BuildPlace, ClaudeVersion, Color, Environment, HardwareProfile, Instance, InstanceId,
-    InstanceName, Locale, ProxyId, Resources, Slot, Timezone,
+    BuildPlace, ClaudeEngineSetting, ClaudeVersion, Color, Environment, HardwareProfile, Instance,
+    InstanceId, InstanceName, Locale, ProxyId, Resources, Slot, Timezone,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -12,7 +12,7 @@ use crate::error::StoreError;
 const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, locale, cpus, memory_mib, \
      disk_gib, share_sessions, sort_order, created_at, updated_at, proxy_location_override, \
      sync_host_sessions, hardware, lan_access, claude_options, task_limit, avatar, build_place, \
-     claude_version";
+     claude_version, engine";
 
 /// An account to create; the store assigns its slot and position.
 #[derive(Debug, Clone)]
@@ -108,6 +108,7 @@ impl Store {
             task_limit: None,
             build_place: BuildPlace::default(),
             claude_version: record.claude_version,
+            engine: ClaudeEngineSetting::default(),
             avatar: None,
             sort_order,
             created_at: record.created_at,
@@ -129,7 +130,7 @@ impl Store {
              locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = ?9, share_sessions = ?10, \
              sort_order = ?11, updated_at = ?12, proxy_location_override = ?13, \
              sync_host_sessions = ?14, hardware = ?15, lan_access = ?16, claude_options = ?17, \
-             task_limit = ?18, build_place = ?19, claude_version = ?20 WHERE id = ?1",
+             task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21 WHERE id = ?1",
             params![
                 instance.id.to_string(),
                 instance.name.as_str(),
@@ -151,6 +152,7 @@ impl Store {
                 task_limit(instance),
                 instance.build_place.as_str(),
                 claude_version(instance),
+                instance.engine.as_str(),
             ],
         )?;
         if changed == 0 {
@@ -236,7 +238,7 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
          share_sessions = ?10, sort_order = ?11, updated_at = ?12, \
          proxy_location_override = ?13, sync_host_sessions = ?14, hardware = ?15, \
          lan_access = ?16, claude_options = ?17, task_limit = ?18, build_place = ?19, \
-         claude_version = ?20 WHERE id = ?1",
+         claude_version = ?20, engine = ?21 WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -258,6 +260,7 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
             task_limit(instance),
             instance.build_place.as_str(),
             claude_version(instance),
+            instance.engine.as_str(),
         ],
     )?;
     if changed == 0 {
@@ -282,7 +285,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
         &format!(
             "INSERT INTO instances ({COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20, ?21, ?22, ?23)"
+             ?18, ?19, ?20, ?21, ?22, ?23, ?24)"
         ),
         params![
             instance.id.to_string(),
@@ -308,6 +311,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
             instance.avatar,
             instance.build_place.as_str(),
             claude_version(instance),
+            instance.engine.as_str(),
         ],
     )?;
     Ok(())
@@ -419,6 +423,7 @@ fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
             .filter(|limit| cm_model::is_task_limit(*limit)),
         build_place: parsed(row, "build_place", str::parse::<BuildPlace>)?,
         claude_version: decode_claude_version(row.get("claude_version")?),
+        engine: parsed(row, "engine", str::parse::<ClaudeEngineSetting>)?,
         avatar: row.get("avatar")?,
         sort_order: row.get("sort_order")?,
         created_at: timestamp(row, "created_at")?,

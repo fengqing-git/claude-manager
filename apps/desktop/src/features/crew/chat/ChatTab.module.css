@@ -1,0 +1,244 @@
+/*
+ * Three columns under the top bar, hairlines between: the goals, the conversation, the tasks (or
+ * one of them). The sides take the widths dragged on their edges (--goals-w, --panel-w); where the
+ * window has no room for both and the conversation's --middle-min, the sides give way, never the
+ * middle.
+ */
+.chat {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns:
+    minmax(220px, var(--goals-w, 260px))
+    minmax(min(var(--middle-min, 440px), 100%), 1fr)
+    minmax(var(--panel-min, 300px), var(--panel-w, 340px));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat[data-goals="drawer"] {
+  grid-template-columns:
+    minmax(min(var(--middle-min, 440px), 100%), 1fr)
+    minmax(var(--panel-min, 300px), var(--panel-w, 340px));
+}
+
+.chat[data-panel="drawer"] {
+  grid-template-columns: minmax(220px, var(--goals-w, 260px)) minmax(0, 1fr);
+}
+
+.chat[data-goals="drawer"][data-panel="drawer"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* While an edge is dragged, nothing in the page takes the pointer or selects. */
+.chat[data-resizing] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.goalsSide,
+.panelSide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Above the conversation beside it, so the edge's half over the line stays in reach. */
+.goalsSide {
+  z-index: 1;
+  border-right: 1px solid var(--crew-line);
+}
+
+.panelSide {
+  border-left: 1px solid var(--crew-line);
+}
+
+/* Each side's edge, centred on its hairline. */
+.goalsEdge.goalsEdge,
+.panelEdge.panelEdge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  margin: 0;
+}
+
+.goalsEdge.goalsEdge {
+  right: -4.5px;
+}
+
+.panelEdge.panelEdge {
+  left: -4.5px;
+}
+
+/* A side opened over the conversation holds the keyboard without a ring around all of it. */
+.goalsSide:focus,
+.panelSide:focus {
+  outline: none;
+}
+
+.middle {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Where a toggle floats over the head, the head keeps clear of it. */
+.chat[data-goals="drawer"] .middle {
+  --head-start: 52px;
+}
+
+.chat[data-panel="drawer"] .middle {
+  --head-end: 52px;
+}
+
+.goalsToggle.goalsToggle,
+.panelToggle {
+  position: absolute;
+  top: 14px;
+  z-index: 2;
+}
+
+.goalsToggle.goalsToggle {
+  left: 14px;
+}
+
+/* The tasks' way back in a narrow window, with how many wait on the person. */
+.panelToggle {
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-2);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.panelToggle[data-hovered],
+.panelToggle[aria-expanded="true"] {
+  background: var(--color-fill-hover);
+  color: var(--crew-text);
+}
+
+.panelToggle[data-pressed] {
+  background: var(--color-fill-pressed, var(--color-fill-hover));
+}
+
+.panelToggle[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--crew-rest);
+  box-shadow: 0 0 0 2px var(--color-content);
+  color: #241500;
+  font: 700 10px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  animation: var(--motion-pop-in);
+}
+
+/* What lies under a side opened over the conversation: a press there closes the side. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+/* The sheet glass, the conversation blurred away under it; what it holds tints it. */
+.chat[data-goals="drawer"] .goalsSide,
+.chat[data-panel="drawer"] .panelSide {
+  display: none;
+}
+
+.chat[data-goals="drawer"][data-side="goals"] .goalsSide,
+.chat[data-panel="drawer"][data-side="panel"] .panelSide {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--crew-sheet);
+  -webkit-backdrop-filter: var(--crew-sheet-blur);
+  backdrop-filter: var(--crew-sheet-blur);
+  box-shadow: var(--floating-edge), var(--crew-shadow-pop);
+}
+
+.chat[data-goals="drawer"][data-side="goals"] .goalsSide {
+  left: 8px;
+  width: min(300px, calc(100% - 64px));
+  animation: drawer-left var(--duration-panel) var(--ease-out) backwards;
+}
+
+.chat[data-panel="drawer"][data-side="panel"] .panelSide {
+  right: 8px;
+  width: min(380px, calc(100% - 48px));
+  animation: drawer-right var(--duration-panel) var(--ease-out) backwards;
+}
+
+/* A conversation wants more room than the list, as much as leaves the page behind in sight. */
+.chat[data-panel="drawer"][data-side="panel"][data-mode="task"] .panelSide {
+  width: min(560px, calc(100% - 48px));
+}
+
+/* Over the conversation only: the goals beside it stay whole. */
+.chat[data-panel="drawer"]:not([data-goals="drawer"])[data-side="panel"][data-mode="task"]
+.panelSide {
+  width: min(560px, calc(100% - var(--goals-w, 260px) - 16px));
+}
+
+@keyframes drawer-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-24px * var(--motion-scale, 1)));
+  }
+}
+
+@keyframes drawer-right {
+  from {
+    opacity: 0;
+    transform: translateX(calc(24px * var(--motion-scale, 1)));
+  }
+}
+
+/* In a drawer the edge is the drawer's own. */
+.chat[data-goals="drawer"] .goalsEdge.goalsEdge,
+.chat[data-panel="drawer"] .panelEdge.panelEdge {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge {
+    animation: none;
+  }
+
+  .panelToggle {
+    transition: none;
+  }
+}

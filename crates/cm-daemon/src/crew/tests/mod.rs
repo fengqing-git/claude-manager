@@ -1,0 +1,373 @@
+//! The crew with engines, git and a lead the test plays.
+// The test Linux runs git and Mac paths.
+#![cfg(unix)]
+
+mod board;
+mod cut;
+mod directory;
+mod engines;
+mod holds;
+mod lead;
+mod memory;
+mod play;
+mod runs;
+mod sweep;
+mod talk;
+mod whole;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cm_model::{
+    Environment, Folder, FolderId, FolderIdentity, InstanceId, InstanceName, Language, Locale,
+    Resources, Timezone,
+};
+use cm_proto::{
+    AddCrewMember, CrewTask, CrewTaskState, NewCrewMember, NewCrewProject, StartCrewGoal,
+    TeamMemberRef,
+};
+use cm_store::{HostAgentRecord, NewInstanceRecord, Store};
+use jiff::Timestamp;
+use serde_json::{Value, json};
+
+use self::play::{Engines, Leads, Places, Played};
+use super::{Crew, Setup};
+use crate::events::EventBus;
+use crate::store_handle::StoreHandle;
+use crate::team::integration::tests::local::LocalLinux;
+use crate::team::{Linux, Team};
+
+pub(super) struct Fixture {
+    _dir: tempfile::TempDir,
+    pub(super) root: PathBuf,
+    pub(super) repo: PathBuf,
+    pub(super) crew: Arc<Crew>,
+    pub(super) team: Arc<Team>,
+    pub(super) store: StoreHandle,
+    pub(super) events: EventBus,
+    pub(super) linux: Arc<LocalLinux>,
+    pub(super) engines: Arc<Engines>,
+    pub(super) places: Arc<Places>,
+    pub(super) leads: Arc<Leads>,
+    pub(super) account: InstanceId,
+    pub(super) other: InstanceId,
+    pub(super) project: String,
+    pub(super) goal: String,
+    /// Ends the scheduler of the crew there is now.
+    stop: tokio_util::sync::CancellationToken,
+}
+
+pub(super) fn account(store: &mut Store, name: &str) -> InstanceId {
+    let id = InstanceId::generate();
+    store
+        .create_instance(NewInstanceRecord {
+            id,
+            name: InstanceName::parse(name).unwrap(),
+            color: None,
+            proxy_id: None,
+            environment: Environment {
+                timezone: Timezone::utc(),
+                locale: Locale::parse("en_US.UTF-8").unwrap(),
+            },
+            resources: Resources::DEFAULT,
+            hardware: cm_model::HardwareProfile::default(),
+            share_sessions: false,
+            sync_host_sessions: false,
+            claude_version: None,
+            created_at: Timestamp::UNIX_EPOCH,
+        })
+        .unwrap();
+    id
+}
+
+pub(super) fn agent(store: &mut Store, id: &str, name: &str) {
+    store
+        .add_host_agent(&HostAgentRecord {
+            id: id.into(),
+            name: name.into(),
+            kind: "codex".into(),
+            cli: None,
+            program: "/usr/bin/true".into(),
+            args: Vec::new(),
+            model: None,
+            effort: None,
+            concurrency: 1,
+            version: None,
+            created_at: Timestamp::UNIX_EPOCH,
+        })
+        .unwrap();
+}
+
+pub(super) fn share(store: &mut Store, path: &std::path::Path, accounts: &[InstanceId]) {
+    let folder = Folder {
+        id: FolderId::generate(),
+        path: path.to_str().unwrap().to_owned(),
+        identity: FolderIdentity {
+            file_id: 1,
+            birth_ns: 1,
+        },
+        created_at: Timestamp::UNIX_EPOCH,
+    };
+    store.create_folder(&folder, accounts, &[]).unwrap();
+}
+
+/// What the crew needs of a daemon, in `root`.
+pub(super) fn setup(
+    root: &std::path::Path,
+    store: &StoreHandle,
+    events: &EventBus,
+    linux: &Arc<LocalLinux>,
+) -> Setup {
+    let linux = Arc::clone(linux) as Arc<dyn Linux>;
+    let team = Team::new(
+        store.clone(),
+        events.clone(),
+        root.join("instances"),
+        Arc::clone(&linux),
+        crate::team::testing::computer(root),
+        Box::new(|| Language::En),
+    );
+    Setup {
+        store: store.clone(),
+        events: events.clone(),
+        team,
+        linux,
+        data: root.to_owned(),
+        language: Box::new(|| Language::En),
+    }
+}
+
+/// A project of Lead (an account), Front (an account, live) and Codex (an agent, two seats), and
+/// one goal.
+pub(super) async fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let repo = root.join("repo");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let lead = account(&mut store, "Boss");
+    let other = account(&mut store, "Lucky");
+    agent(&mut store, "a0001", "Codex");
+    share(&mut store, &repo, &[lead, other]);
+    let store = StoreHandle::new(store);
+    let events = EventBus::new();
+    let linux = LocalLinux::new();
+    let mut fixture = Fixture {
+        _dir: dir,
+        crew: Crew::new(setup(&root, &store, &events, &linux)),
+        team: setup(&root, &store, &events, &linux).team,
+        root,
+        repo,
+        store,
+        events,
+        linux,
+        engines: Arc::default(),
+        places: Arc::default(),
+        leads: Arc::default(),
+        account: lead,
+        other,
+        project: String::new(),
+        goal: String::new(),
+        stop: tokio_util::sync::CancellationToken::new(),
+    };
+    fixture.places.use_folder(&fixture.root);
+    fixture.restart().await;
+    let project = fixture
+        .crew
+        .create_project(NewCrewProject {
+            name: Some("Editor".into()),
+            folders: vec![fixture.repo.display().to_string()],
+            lead: Some(lead),
+        })
+        .await
+        .unwrap();
+    fixture.project = project.id;
+    fixture.add("Front", TeamMemberRef::Account(other), 1).await;
+    fixture
+        .add("Codex", TeamMemberRef::Agent("a0001".into()), 2)
+        .await;
+    let goal = fixture
+        .crew
+        .start_goal(StartCrewGoal {
+            project: fixture.project.clone(),
+            text: "Ship it".into(),
+            images: Vec::new(),
+            folder: None,
+            lead: None,
+        })
+        .await
+        .unwrap();
+    fixture.goal = goal.id;
+    fixture
+}
+
+impl Fixture {
+    /// A new daemon's crew on the same store, with the same engines, places and leads.
+    pub(super) async fn restart(&mut self) {
+        let setup = setup(&self.root, &self.store, &self.events, &self.linux);
+        self.team = Arc::clone(&setup.team);
+        let crew = Crew::with_repos(setup, Arc::clone(&self.places) as Arc<dyn super::Repos>);
+        crew.load().await.unwrap();
+        self.stop.cancel();
+        self.stop = tokio_util::sync::CancellationToken::new();
+        crew.start_scheduler(self.stop.clone());
+        crew.start_transcripts(self.stop.clone());
+        crew.set_engine(Arc::clone(&self.engines) as Arc<dyn super::Engine>);
+        crew.set_lead(&(Arc::clone(&self.leads) as Arc<dyn super::LeadSteps>));
+        self.crew = crew;
+    }
+
+    pub(super) async fn add(&self, name: &str, worker: TeamMemberRef, seats: u32) -> String {
+        let project = self
+            .crew
+            .add_member(AddCrewMember {
+                project: self.project.clone(),
+                member: card(name, worker, seats),
+            })
+            .await
+            .unwrap();
+        project
+            .members
+            .iter()
+            .find(|member| member.name == name)
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    /// Calls one of the goal's lead tools.
+    pub(super) async fn lead(&self, tool: &str, arguments: Value) -> Result<Value, String> {
+        self.crew.call_lead_tool(&self.goal, tool, arguments).await
+    }
+
+    pub(super) async fn member(
+        &self,
+        task: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Value, String> {
+        self.crew.call_member_tool(task, tool, arguments).await
+    }
+
+    /// Hands one task to `member`; its id.
+    pub(super) async fn start(&self, member: &str) -> String {
+        self.start_with(member, json!({})).await
+    }
+
+    pub(super) async fn start_with(&self, member: &str, more: Value) -> String {
+        let mut item = json!({"title": "Do it", "spec": "All of it.", "member": member});
+        for (name, value) in more.as_object().unwrap() {
+            item[name] = value.clone();
+        }
+        let answer = self.lead("start", json!({"tasks": [item]})).await.unwrap();
+        let task = &answer["tasks"][0];
+        task["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{answer}"))
+            .to_owned()
+    }
+
+    /// A task of `member` whose run the test plays.
+    pub(super) async fn playing(&self, member: &str) -> (String, Played) {
+        let task = self.start(member).await;
+        let run = self.engines.next().await;
+        assert_eq!(run.spec.task, task);
+        run.started("s-1").await;
+        (task, run)
+    }
+
+    pub(super) async fn view(&self, task: &str) -> CrewTask {
+        self.crew.task_view(task).await.unwrap()
+    }
+
+    /// Waits until the task is in `state`.
+    pub(super) async fn until(&self, task: &str, state: CrewTaskState) -> CrewTask {
+        self.until_that(task, |view| view.state == state).await
+    }
+
+    pub(super) async fn until_that(
+        &self,
+        task: &str,
+        is_it: impl Fn(&CrewTask) -> bool,
+    ) -> CrewTask {
+        for _ in 0..2000 {
+            let view = self.view(task).await;
+            if is_it(&view) {
+                return view;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("it never came: {:?}", self.view(task).await);
+    }
+
+    /// Every use of the store waits until the answer is dropped.
+    pub(super) fn hold_store(&self) -> std::sync::mpsc::Sender<()> {
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let store = self.store.clone();
+        tokio::spawn(async move {
+            let _ = store
+                .call(move |_| {
+                    let _ = held.recv();
+                    Ok(())
+                })
+                .await;
+        });
+        release
+    }
+
+    /// Waits until the goal has its branch.
+    pub(super) async fn until_branch(&self) {
+        for _ in 0..2000 {
+            if self.crew.goal_view(&self.goal).unwrap().branch.is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the goal has no branch");
+    }
+
+    /// The news the goal's lead has, worded.
+    pub(super) fn news(&self) -> String {
+        self.crew
+            .news_for(&self.goal)
+            .map(|news| news.text)
+            .unwrap_or_default()
+    }
+
+    pub(super) async fn read_news(&self) -> String {
+        let Some(news) = self.crew.news_for(&self.goal) else {
+            return String::new();
+        };
+        self.crew.news_told(&self.goal, news.ids).await;
+        news.text
+    }
+}
+
+pub(super) fn card(name: &str, worker: TeamMemberRef, seats: u32) -> NewCrewMember {
+    NewCrewMember {
+        engine: None,
+        name: name.into(),
+        worker,
+        avatar: None,
+        is_lead: false,
+        model: None,
+        effort: None,
+        tier: None,
+        seats: Some(seats),
+        note: None,
+    }
+}
+
+impl Fixture {
+    /// The worker's rest ends as its reset passes, or as its hour does when none was known.
+    pub(super) fn end_rest_by_time(&self, worker: &TeamMemberRef, is_known: bool) {
+        let mut state = self.crew.state();
+        if let Some(found) = state.workers.get_mut(&worker.into()) {
+            found.kind = super::workers::Kind::Resting {
+                until: Timestamp::UNIX_EPOCH,
+                shown: is_known.then_some(Timestamp::UNIX_EPOCH),
+            };
+        }
+    }
+}

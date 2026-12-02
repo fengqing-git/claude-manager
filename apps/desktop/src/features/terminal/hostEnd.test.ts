@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatHost } from '@/ipc/types';
-import { applyChatHostEvent, chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
+import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { endChatHost } from './hostEnd';
 import { hostRecordOf, patchHostRecord, resetHostRecords } from './hostRecord';
@@ -13,13 +13,10 @@ vi.mock('@/ui/Toast', () => ({
   },
 }));
 
-const bridge = (kind: 'running' | 'exited'): ChatHost['bridge'] => ({
-  state: { kind },
-  first: 1,
-  next: 4,
-  size: null,
-  hasViewer: true,
-});
+const removals = vi.hoisted(() => new Map<string, Promise<void>>());
+vi.mock('@/features/claudeChat/viewer/daemonAsk', () => ({
+  detachedPortSettled: (tabId: string) => removals.get(tabId) ?? null,
+}));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -29,6 +26,7 @@ afterEach(() => {
   resetHostRecords();
   resetChatHosts();
   toasts.shown.length = 0;
+  removals.clear();
   vi.useRealTimers();
 });
 
@@ -45,28 +43,25 @@ describe('closing a held chat tab', () => {
     expect(client.call).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for a bridge that still removes a worktree, saying meanwhile the tab was closed', async () => {
+  it('waits for a worktree removed through it, saying meanwhile the tab was closed', async () => {
     const { client } = fakeClient();
-    const host = liveHost({ id: 'tab-2' }, { bridge: bridge('running') });
-    holdChatHost('tab-2', host, client);
+    let done: () => void = () => {};
+    removals.set(
+      'tab-2',
+      new Promise<void>((resolve) => {
+        done = resolve;
+      }),
+    );
+    holdChatHost('tab-2', liveHost({ id: 'tab-2' }), client);
     endChatHost('tab-2');
     expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.update', {
       host: 'host-tab-2',
       record: { v: 1, tab: { id: 'tab-2', order: 0, title: 'app', isClosing: true } },
       revision: 1,
     });
-    applyChatHostEvent({ event: 'chatHost.changed', data: host });
-    expect(client.call).toHaveBeenCalledTimes(1);
-    applyChatHostEvent({ event: 'chatHost.changed', data: { ...host, bridge: bridge('exited') } });
+    done();
+    await vi.advanceTimersByTimeAsync(0);
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-2' });
-  });
-
-  it('ends it anyway once the bridge has had long enough', async () => {
-    const { client } = fakeClient();
-    holdChatHost('tab-3', liveHost({ id: 'tab-3' }, { bridge: bridge('running') }), client);
-    endChatHost('tab-3');
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-3' });
   });
 
   it('does nothing for a tab without a host', () => {

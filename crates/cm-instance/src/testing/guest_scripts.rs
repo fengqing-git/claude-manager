@@ -61,6 +61,7 @@ enum Script {
     Environment,
     Hostname,
     Builds,
+    SharedGit,
     ClaudePin,
     ClaudeDownloads,
     Verify,
@@ -74,6 +75,9 @@ enum Script {
     MonitorClear,
     MonitorRenewal,
     MonitorFollow,
+    DesktopAccountWatch,
+    SignIns,
+    EnginePlace,
     PluginStatus,
     PluginInstall,
     PluginRemove,
@@ -116,7 +120,11 @@ impl Script {
             (Self::MonitorClear, "# cm-monitor: clear\n"),
             (Self::MonitorRenewal, "# cm-monitor: renewal\n"),
             (Self::MonitorFollow, "# cm-monitor: follow\n"),
+            (Self::DesktopAccountWatch, "# cm-desktop-account: watch\n"),
+            (Self::SignIns, "# cm-engines: read\n"),
+            (Self::EnginePlace, "# cm-engines: place\n"),
             (Self::Builds, "# cm-builds: install\n"),
+            (Self::SharedGit, "# cm-shared-git: install\n"),
             (Self::ClaudePin, "# cm-claude-code: pin\n"),
             (Self::ClaudeDownloads, "# cm-claude-code: downloads\n"),
             (Self::AptSources, "# cm-packages: sources\n"),
@@ -170,8 +178,11 @@ impl Script {
                 | Self::MonitorClear
                 | Self::MonitorRenewal
                 | Self::MonitorFollow
+                | Self::DesktopAccountWatch
                 | Self::OpenConversations
                 | Self::ListConversations
+                | Self::SignIns
+                | Self::EnginePlace
         )
     }
 }
@@ -319,6 +330,7 @@ pub(super) fn answer(
                 ..Reply::code(2)
             },
         },
+        Script::SharedGit => Reply::ok("{\"changed\": []}\n"),
         Script::Verify => Reply::ok(format!(
             "{} (Claude Code)\n",
             os.claude_version.as_deref().unwrap_or("2.1.999")
@@ -385,6 +397,26 @@ pub(super) fn answer(
             delay: FOLLOW_PAUSE,
             ..Reply::ok(monitor_follow(os, script))
         },
+        // One look: the real one stays and says each change.
+        Script::DesktopAccountWatch => {
+            let now = Some((os.desktop_account.clone(), os.signed_in_email.clone()));
+            let is_new = os.desktop_account_told != now;
+            os.desktop_account_told = now;
+            Reply {
+                delay: FOLLOW_PAUSE,
+                ..Reply::ok(if is_new { "C\n" } else { "K\n" })
+            }
+        }
+        Script::SignIns => Reply::ok(sign_ins(os)),
+        Script::EnginePlace => {
+            if script.contains(r#""action":"signOut""#) {
+                match script.contains(r#""place":"second""#) {
+                    true => os.second_email = None,
+                    false => os.signed_in_email = None,
+                }
+            }
+            Reply::ok(engine_place(os, script))
+        }
         Script::PluginStatus => Reply::ok(plugin_status(os)),
         Script::PluginInstall => plugin_install(os, script, input),
         Script::PluginRemove => plugin_remove(os, script),
@@ -505,9 +537,57 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
+/// What the account script and the monitoring helper add where Claude Desktop recorded an
+/// account.
+fn desktop_account(os: &GuestOs) -> serde_json::Map<String, serde_json::Value> {
+    let mut fields = serde_json::Map::new();
+    if let Some(email) = &os.desktop_account {
+        fields.insert("desktopEmail".into(), email.clone().into());
+        if os.signed_in_email.is_some() && !os.is_sign_in_copied {
+            fields.insert("cliLogin".into(), "stored".into());
+        }
+    }
+    fields
+}
+
+/// What the engines' script reads: Claude Code's own place and the second one.
+fn sign_ins(os: &GuestOs) -> String {
+    let is_own = os.signed_in_email.is_some() && !os.is_sign_in_copied;
+    let mut own = serde_json::json!({
+        "login": if is_own { "stored" } else { "none" },
+        "ended": is_own && os.has_login_ended,
+    });
+    if let Some(email) = &os.signed_in_email {
+        own["email"] = email.clone().into();
+    }
+    let mut found = serde_json::json!({"cli": own});
+    if let Some(email) = &os.second_email {
+        found["second"] = serde_json::json!({"login": "stored", "ended": false, "email": email});
+    }
+    if let Some(email) = &os.desktop_account {
+        found["desktop"] = email.clone().into();
+    }
+    format!("{found}\n")
+}
+
+/// A place made ready, and whom Claude Code says it is signed in as there.
+fn engine_place(os: &GuestOs, script: &str) -> String {
+    let is_second = script.contains(r#""place":"second""#);
+    let (env, email) = if is_second {
+        (
+            serde_json::json!({"CLAUDE_CONFIG_DIR": "/home/user/.claude-desktop"}),
+            &os.second_email,
+        )
+    } else {
+        (serde_json::json!({}), &os.signed_in_email)
+    };
+    let status = serde_json::json!({"isSignedIn": email.is_some(), "email": email});
+    format!("{}\n", serde_json::json!({"env": env, "status": status}))
+}
+
 /// The account script's answer: the address and the plan fields, as one JSON object.
 fn signed_in(os: &GuestOs) -> String {
-    let mut fields = serde_json::Map::new();
+    let mut fields = desktop_account(os);
     if let Some(email) = &os.signed_in_email {
         fields.insert("emailAddress".into(), email.clone().into());
         fields.extend(os.signed_in_plan.clone());
@@ -531,12 +611,15 @@ fn monitor_status(os: &GuestOs) -> String {
         None => serde_json::json!({"state": "signedOut"}),
     };
     let files = os.monitor_files.as_ref();
-    let status = serde_json::json!({
+    let mut status = serde_json::json!({
         "hook": file(files.map(|(hook, _)| hook)),
         "settings": file(files.map(|(_, settings)| settings)),
         "marketplace": os.monitor_plugin,
         "account": account,
     });
+    if let Some(status) = status.as_object_mut() {
+        status.extend(desktop_account(os));
+    }
     format!("{status}\n")
 }
 

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use cm_proto::TtySize;
-use cm_proto::chat::{ChatImage, PermissionModeId};
+use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
 use serde::{Deserialize, Serialize};
 
 use crate::chat::recovery::{Breakage, RecoveryPolicy};
@@ -76,6 +76,13 @@ pub(crate) struct LaunchChoice {
     pub(crate) effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) worktree: Option<WorktreeLaunch>,
+    /// Whose sign-in it works with; `None` follows the account's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) engine: Option<ClaudeEngine>,
+    /// What the conversation last ran with, which it goes on with while it chose none: it never
+    /// moves to another sign-in by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_engine: Option<ClaudeEngine>,
 }
 
 /// An image of a waiting message, kept in the host's `images/`.
@@ -129,30 +136,67 @@ pub(crate) struct RunnerConfig {
     /// How what ends under the conversation is rebuilt.
     pub(crate) recovery: RecoveryPolicy,
     pub(crate) rebuild: Option<Rebuild>,
-    /// A team's 監工 main conversation (`crate::lead`): what its `claude` gets besides the
-    /// account's own. Kept in memory only, never in `conversation.json`.
-    pub(crate) lead: Option<LeadLaunch>,
+    /// A conversation the daemon runs itself, a goal's 監工 (`crate::crew::lead`) or a task's
+    /// member (`crate::crew::engine`): what its `claude` gets besides the account's own. Kept in memory
+    /// only, never in `conversation.json`.
+    pub(crate) owned: Option<OwnedLaunch>,
 }
 
-/// What a 監工 main conversation's `claude` starts with: the lead's `team` server and its
-/// instructions (`docs/role-teams.md`〈監工主對話〉).
+/// The server a conversation the daemon runs gets in its session's MCP configuration, by its id
+/// with its token: open to this run's own session alone.
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct LeadLaunch {
-    /// `builtin:team/lead/<team>`: the team's tools, open only to this run's own session.
-    pub(crate) server: String,
-    /// What `--append-system-prompt` adds: the team, its roles, its memory and the rules.
+pub(crate) enum OwnServer {
+    /// A 監工's `builtin:crew/lead/<goal>/<token>`.
+    Lead(String),
+    /// A member's `builtin:task/<task>/<token>`.
+    Member(String),
+}
+
+impl OwnServer {
+    #[cfg(all(feature = "fake", unix))]
+    pub(crate) fn id(&self) -> &str {
+        match self {
+            Self::Lead(id) | Self::Member(id) => id,
+        }
+    }
+}
+
+impl std::fmt::Debug for OwnServer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Lead(_) => "Lead(…)",
+            Self::Member(_) => "Member(…)",
+        })
+    }
+}
+
+/// What the `claude` of a conversation the daemon runs itself starts with: its server and its
+/// instructions (`docs/crew.md`〈執行〉).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct OwnedLaunch {
+    pub(crate) server: OwnServer,
+    /// What `--append-system-prompt` adds.
     pub(crate) instructions: String,
+    /// Variables of its session, such as a git identity; empty for a 監工.
+    pub(crate) env: Vec<(String, String)>,
+    /// What becomes of a message a person sends while a turn runs.
+    pub(crate) person: cm_chat::conversation::PersonMessages,
     /// Its `claude` is stuck when its plugin has not said `hello` this long after its terminal
     /// opened (`runner::lead_start`).
     pub(crate) ready_within: std::time::Duration,
+    /// The mode its Claude Code takes when launched with full access while the account's
+    /// organization disables that (`permissions.disableBypassPermissionsMode`): `defaultMode`
+    /// of the launch's own settings. `None` leaves Claude Code's own fallback.
+    pub(crate) fallback_mode: Option<PermissionModeId>,
 }
 
-impl std::fmt::Debug for LeadLaunch {
+impl std::fmt::Debug for OwnedLaunch {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("LeadLaunch")
+            .debug_struct("OwnedLaunch")
             .field("instructions_bytes", &self.instructions.len())
             .field("ready_within", &self.ready_within)
+            .field("fallback_mode", &self.fallback_mode)
             .finish_non_exhaustive()
     }
 }
@@ -171,7 +215,7 @@ impl RunnerConfig {
             chain: Vec::new(),
             recovery: RecoveryPolicy::default(),
             rebuild: None,
-            lead: None,
+            owned: None,
         }
     }
 }

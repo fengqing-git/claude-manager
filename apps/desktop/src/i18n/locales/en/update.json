@@ -65,6 +65,10 @@
       "preparing": "Getting the update ready…",
       "elevating": "Starting the setup program…",
       "elevatingDetail": "When Windows asks whether to allow changes, choose Yes.",
+      "applying": "Preparing the new version’s files…",
+      "applyingDetail": "Only what changed was downloaded; it’s being checked and put next to the current files.",
+      "downloadingWhole": "Downloading the full update…",
+      "downloadingWholeDetail": "This update package doesn’t fit the installed version, so the full setup program is used instead. Nothing has changed yet.",
       "stopping": "Stopping accounts…",
       "stoppingDetail": "Claude Manager closes, then opens again when the update is done.",
       "noReopenDetail": "Claude Manager can’t reopen by itself this time. Open it again once the update is done."
@@ -86,6 +90,7 @@
         "webview2": "Microsoft Edge WebView2 couldn’t be installed. Check the internet connection and try again.",
         "timeout": "The setup program was still running after 30 minutes.",
         "interrupted": "The setup program ended before it finished.",
+        "patch": "This update package didn’t fit the installed version. Updating again uses the full setup program.",
         "other": "The setup program stopped before it finished."
       }
     }

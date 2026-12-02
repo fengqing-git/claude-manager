@@ -1,0 +1,176 @@
+{
+  "engine": {
+    "title": "對話引擎",
+    "aboutLabel": "關於對話引擎",
+    "about": {
+      "what": "對話與協作用哪一邊的登入。",
+      "auto": "自動：只登入一邊就用那一邊；兩邊都有就用 CLI。",
+      "desktop": "桌面版的帳號要在 Anthropic 的授權頁同意一次；桌面版換了帳號，要再授權一次。"
+    },
+    "name": {
+      "auto": "自動",
+      "cli": "CLI",
+      "desktop": "桌面版"
+    },
+    "use": "使用",
+    "now": {
+      "cli": "現在用 CLI",
+      "desktop": "現在用桌面版",
+      "nobody": "還沒有登入"
+    },
+    "inUse": "使用中",
+    "state": {
+      "ready": "已登入",
+      "authorized": "已授權",
+      "sameAsCli": "與 CLI 同帳號",
+      "needsAuthorization": "要授權一次",
+      "ended": "登入已結束",
+      "signedOut": "未登入"
+    },
+    "authorizedAs": "授權過 {email}",
+    "noEmail": "已登入的帳號",
+    "action": {
+      "authorize": "授權",
+      "authorizeNamed": "授權 {name} 的桌面版",
+      "signInDesktop": "開桌面版登入",
+      "signInCli": "登入 CLI",
+      "cancel": "取消",
+      "useCli": "改用 CLI",
+      "useDesktop": "改用桌面版",
+      "goOnCli": "改用 CLI（{email}）繼續",
+      "goOnDesktop": "改用桌面版（{email}）繼續",
+      "tryAgain": "再試一次",
+      "more": "{engine}的更多動作",
+      "revoke": "取消授權",
+      "signOutCli": "登出 CLI"
+    },
+    "revoke": {
+      "titleDesktop": "取消 {email} 的授權？",
+      "titleCli": "登出 CLI 的 {email}？",
+      "bodyDesktop": "之後要再用桌面版這一邊，得重新授權。桌面版本身的登入不受影響。",
+      "bodyCli": "之後要再用 CLI 這一邊，得重新登入。",
+      "needsRunning": "帳號執行中才能做"
+    },
+    "need": {
+      "region": "對話引擎",
+      "authorize": "授權後就能開始",
+      "changed": "桌面版換了帳號，要再授權一次",
+      "endedCli": "CLI 的登入已結束",
+      "endedDesktop": "授權已失效，要再授權一次",
+      "signInCli": "CLI 還沒登入",
+      "signInDesktop": "桌面版還沒登入",
+      "nobody": "這個帳號還沒登入 Claude",
+      "blocked": {
+        "key": {
+          "title": "這個 Linux 設了金鑰，桌面版引擎不能用",
+          "body": "拿掉 settings.json 或環境變數裡的 API 金鑰、長期權杖，再試一次。"
+        },
+        "link": {
+          "title": "這個 Linux 的 ~/.claude 是連結，桌面版引擎不能用",
+          "body": "把它換成真正的資料夾，再試一次。"
+        },
+        "taken": {
+          "title": "這個 Linux 的 ~/.claude-desktop 是別的東西，桌面版引擎不能用",
+          "body": "改掉它的名字，再試一次。"
+        }
+      },
+      "whose": {
+        "cli": "CLI 的帳號",
+        "desktop": "桌面版的帳號"
+      },
+      "ways": "登入方式",
+      "way": {
+        "desktop": {
+          "name": "桌面版登入",
+          "detail": "在 Claude 桌面版登入，再授權一次"
+        },
+        "cli": {
+          "name": "CLI 登入",
+          "detail": "在帳號的瀏覽器登入並同意"
+        }
+      },
+      "waitsForDesktop": "在桌面版登入後，這裡會接著授權。",
+      "aboutAuthorize": "會在這個帳號的瀏覽器打開 Anthropic 的授權頁，電子郵件已經填好，按同意就好。Claude Manager 看不到密碼。",
+      "aboutLabel": "授權會做什麼"
+    },
+    "auth": {
+      "titleDesktop": "授權桌面版的帳號",
+      "titleCli": "登入 CLI",
+      "steps": "授權進度",
+      "open": "打開授權頁",
+      "agree": "在瀏覽器按同意",
+      "finish": "完成授權",
+      "openCli": "打開登入頁",
+      "agreeCli": "在瀏覽器登入並同意",
+      "finishCli": "完成登入",
+      "reopen": "再開一次",
+      "code": "驗證碼",
+      "codePlaceholder": "貼上頁面顯示的驗證碼",
+      "submit": "送出",
+      "codeRefused": "驗證碼不對，請從頁面再複製一次。",
+      "codeEmpty": "先貼上驗證碼。",
+      "browserBlocked": "瀏覽器打不開。{hint}",
+      "done": "授權好了",
+      "doneCli": "登入好了",
+      "wrong": "同意的是另一個帳號",
+      "wrongBody": "剛才同意的是 {got}，桌面版登入的是 {expected}。剛才的登入已經退出。",
+      "wrongBodyUnknown": "剛才同意的不是桌面版登入的 {expected}，已經退出。",
+      "again": "再授權一次",
+      "againCli": "再登入一次",
+      "switchDesktop": "在桌面版換帳號",
+      "expired": "授權逾時了",
+      "expiredBody": "頁面開太久沒有完成。",
+      "failed": "沒能完成授權",
+      "failedCli": "沒能登入"
+    },
+    "picker": {
+      "label": "對話引擎",
+      "is": "對話引擎：{engine}",
+      "tip": "{engine} · {email}",
+      "default": "帳號預設",
+      "switching": "正在改用{engine}…",
+      "confirmCli": "改用 CLI 繼續這段對話？",
+      "confirmDesktop": "改用桌面版繼續這段對話？",
+      "confirmBody": "這一輪結束後，Claude Code 會以 {email} 重新啟動，接續同一段對話。",
+      "confirmBodyNoEmail": "這一輪結束後，Claude Code 會重新啟動，接續同一段對話。",
+      "confirm": "改用",
+      "changedCli": "已改用 CLI",
+      "changedDesktop": "已改用桌面版",
+      "busy": "還在切換，請稍候再試。",
+      "switchFailed": "無法以另一個登入啟動 Claude Code，對話以原本的登入繼續。"
+    },
+    "crew": {
+      "label": "引擎",
+      "follow": "跟隨帳號",
+      "mark": "引擎：{engine}"
+    },
+    "row": {
+      "cli": "CLI：{email}",
+      "desktop": "桌面版：{email}"
+    },
+    "dev": {
+      "cases": {
+        "both": "兩邊不同帳號，都能用",
+        "bothUnauthorized": "兩邊不同帳號，桌面版還沒授權",
+        "changed": "桌面版換了帳號",
+        "cliEnded": "CLI 登入已結束",
+        "cliOnly": "只登入 CLI",
+        "desktopEnded": "桌面版的授權已失效",
+        "desktopOnly": "只登入桌面版，還沒授權",
+        "desktopReady": "只登入桌面版，已授權",
+        "nobody": "兩邊都沒登入",
+        "same": "兩邊同一個帳號"
+      },
+      "end": "授權的結果",
+      "ends": {
+        "browserBlocked": "瀏覽器打不開",
+        "codeRefused": "驗證碼先錯一次",
+        "done": "成功",
+        "expired": "逾時",
+        "failed": "失敗",
+        "wrongAccount": "同意的是別的帳號"
+      },
+      "title": "對話引擎（Personal）"
+    }
+  }
+}

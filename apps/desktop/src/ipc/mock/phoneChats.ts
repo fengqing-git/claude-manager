@@ -3,7 +3,7 @@
 // `chat.list` gives it. `?phoneChat=working` previews one in the Work account while Claude
 // replies, `?phoneChat=terminal` one that waits in the computer's terminal, `?phoneChat=expired`
 // one whose question nobody answered in time and moved to that terminal; tests ask with the
-// `phoneChat` option. The rest of `chat.*` stays unsupported, as in `index.ts`.
+// `phoneChat` option. Its entry joins the tabs' in `chat.list`; nothing else of it is played.
 import { DaemonError } from '../errors';
 import type { MethodName } from '../methods';
 import type { ChatHost, ChatListEntry, ChatListPage, ChatRecord } from '../types';
@@ -130,10 +130,11 @@ export class MockPhoneChats {
         return null;
       },
       'chat.list': (params) => {
+        const page = call('chat.list', params) as ChatListPage;
         const entry = this.entry();
-        if (!entry) return call('chat.list', params);
-        const page: ChatListPage = { live: [entry], recent: [] };
-        return page;
+        const { instance } = (params ?? {}) as { instance?: string };
+        const isShown = entry && (instance === undefined || instance === entry.chat.instance);
+        return isShown ? { ...page, live: [...page.live, entry] } : page;
       },
       // Its `claude` runs in the account's Linux, which says so as of any other.
       'conversations.inUse': (params) => {

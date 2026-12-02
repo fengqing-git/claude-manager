@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -14,61 +14,38 @@ fn guest() -> PathBuf {
     repository().join("apps/desktop/guest/claude-gui")
 }
 
-/// `PLUGIN_FILES` in `guestFiles.ts`: each name and the file it imports.
-fn shipped_plugin_files() -> BTreeMap<String, PathBuf> {
-    let folder = repository().join("apps/desktop/src/features/claudeChat");
-    let source = std::fs::read_to_string(folder.join("guestFiles.ts")).unwrap();
-    let mut imports = HashMap::new();
-    for line in source.lines() {
-        let Some((name, path)) = line
-            .strip_prefix("import ")
-            .and_then(|rest| rest.split_once(" from '"))
-        else {
-            continue;
-        };
-        if let Some(path) = path.strip_suffix("?raw';") {
-            imports.insert(name.to_owned(), folder.join(path));
-        }
-    }
-    let (_, block) = source
-        .split_once("export const PLUGIN_FILES")
-        .expect("guestFiles.ts lists the plugin's files");
-    let (_, block) = block.split_once("= {").unwrap();
-    let (block, _) = block.split_once("};").unwrap();
-    block
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            let (key, name) = line.trim_end_matches(',').split_once(": ").unwrap();
-            let key = key.strip_prefix('\'').unwrap().strip_suffix('\'').unwrap();
-            (key.to_owned(), imports[name].clone())
+/// What the plugin's folder holds of what a session runs: its tests and its README stay here.
+fn plugin_on_disk() -> BTreeMap<String, String> {
+    let plugin = guest().join("plugin");
+    [".claude-plugin", "hooks"]
+        .into_iter()
+        .flat_map(|folder| {
+            std::fs::read_dir(plugin.join(folder))
+                .unwrap()
+                .map(move |entry| {
+                    let entry = entry.unwrap();
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let text = std::fs::read_to_string(entry.path()).unwrap();
+                    (format!("{folder}/{name}"), text)
+                })
         })
         .collect()
 }
 
+/// The daemon sends conversations the same files (`cm-daemon`'s `chat::guest`, held to this
+/// folder by its own test), so a session finds one plugin whichever way it came.
 #[test]
 fn the_embedded_plugin_is_the_one_the_app_ships() {
-    let shipped = shipped_plugin_files();
-    let embedded: BTreeMap<&str, &str> = PLUGIN_FILES.into_iter().collect();
+    let embedded: BTreeMap<String, String> = PLUGIN_FILES
+        .into_iter()
+        .map(|(path, text)| (path.to_owned(), text.to_owned()))
+        .collect();
+    let shipped = plugin_on_disk();
     assert_eq!(
-        shipped.keys().map(String::as_str).collect::<Vec<_>>(),
-        embedded.keys().copied().collect::<Vec<_>>(),
-        "PLUGIN_FILES here and in guestFiles.ts name the same files"
+        embedded.keys().collect::<Vec<_>>(),
+        shipped.keys().collect::<Vec<_>>()
     );
-    let plugin = guest().join("plugin");
-    for (name, imported) in &shipped {
-        assert_eq!(
-            std::fs::canonicalize(imported).unwrap(),
-            std::fs::canonicalize(plugin.join(name)).unwrap(),
-            "{name}"
-        );
-        assert_eq!(
-            embedded[name.as_str()],
-            std::fs::read_to_string(imported).unwrap(),
-            "{name}"
-        );
-    }
+    assert_eq!(embedded, shipped);
 }
 
 #[test]

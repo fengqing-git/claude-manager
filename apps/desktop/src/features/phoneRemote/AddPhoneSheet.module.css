@@ -186,18 +186,6 @@
   margin-top: 10px;
 }
 
-/* What the phone still waits for, read as a note rather than as the centered outcome. */
-.engine {
-  width: 100%;
-  margin-top: 10px;
-  text-align: start;
-}
-
-/* Room for the note to read as a paragraph beside the centered outcome. */
-.outcome:has(.engine) {
-  max-width: 380px;
-}
-
 /* ── How it ended ── */
 
 .outcome {

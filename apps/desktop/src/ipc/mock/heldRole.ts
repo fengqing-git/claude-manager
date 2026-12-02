@@ -8,7 +8,7 @@ import type {
   StreamEvent,
   TtySize,
 } from '../types';
-import { LineLog, TerminalLog } from './heldLog';
+import { TerminalLog } from './heldLog';
 
 /** Replayed output goes out a few pieces at a time, as it would over the wire. */
 const REPLAY_PIECES = 8;
@@ -36,15 +36,18 @@ export interface RoleClock {
 /**
  * One role of a mock chat host: its program, what it kept of the program's output, and the one
  * window watching it. The program goes on when the window leaves; only `end` stops it.
+ *
+ * In a host the daemon's engine runs (`isHandedOver`), the window is not told when `claude`
+ * ends: it stays, to be handed to the next `claude` (`handOver`), or told of the end once none
+ * follows (`finish`), as `chat_host/handover.rs` does.
  */
 export class HeldRole {
   state: ChatHostRoleState = { kind: 'starting' };
   private isStoppedByAccount = false;
   private viewer: Viewer | null = null;
-  private readonly terminalLog: TerminalLog | null;
-  private readonly lineLog: LineLog | null;
-  private readonly decoder = new TextDecoder();
-  private readonly encoder = new TextEncoder();
+  /** How the program ended, kept from the window until `finish`. */
+  private heldEnd: StreamEvent | null = null;
+  private readonly terminalLog: TerminalLog;
   private readonly program: TerminalSession;
 
   constructor(
@@ -53,9 +56,9 @@ export class HeldRole {
     open: (handlers: TerminalHandlers) => TerminalSession,
     private readonly clock: RoleClock,
     private readonly changed: () => void,
+    private readonly isHandedOver = false,
   ) {
-    this.terminalLog = role === 'terminal' ? new TerminalLog(size ?? { cols: 80, rows: 24 }) : null;
-    this.lineLog = role === 'bridge' ? new LineLog() : null;
+    this.terminalLog = new TerminalLog(size ?? { cols: 80, rows: 24 });
     this.program = open({
       onEvent: (event) => this.programEvent(event),
       onData: (data) => this.programData(data),
@@ -72,12 +75,11 @@ export class HeldRole {
   }
 
   status(): ChatHostRoleStatus {
-    const log = this.terminalLog ?? this.lineLog;
     return {
       state: structuredClone(this.state),
-      first: log?.first ?? 0,
-      next: log?.next ?? 0,
-      size: this.terminalLog?.size ?? null,
+      first: this.terminalLog.first,
+      next: this.terminalLog.next,
+      size: this.terminalLog.size,
       hasViewer: this.viewer !== null,
     };
   }
@@ -114,6 +116,34 @@ export class HeldRole {
     if (!this.isRunning()) return;
     this.programEvent({ exit: { code: 1 } });
     this.program.close();
+  }
+
+  /** Tells the window watching it something of the daemon's, such as `relaunching`. */
+  tell(event: StreamEvent): void {
+    this.toViewer({ event });
+  }
+
+  /** The next `claude` took the role: the window watches that one now, from a clean screen. */
+  handOver(): void {
+    this.heldEnd = null;
+    this.release('relaunched');
+  }
+
+  /** No `claude` follows the one that ended: the window hears how it ended, at last. */
+  finish(): void {
+    const end = this.heldEnd;
+    if (!end) return;
+    this.heldEnd = null;
+    this.toViewer({ event: end });
+    if (this.viewer) {
+      this.viewer = null;
+      this.changed();
+    }
+  }
+
+  /** Whether it ended and the window was not told yet. */
+  isEndHeld(): boolean {
+    return this.heldEnd !== null;
   }
 
   /** The window went without a word, as on a reload: the program goes on. */
@@ -168,8 +198,7 @@ export class HeldRole {
   }
 
   private programData(data: Uint8Array): void {
-    if (this.terminalLog) this.terminalLog.write(data);
-    else this.lineLog?.write(this.decoder.decode(data, { stream: true }));
+    this.terminalLog.write(data);
     this.toViewer({ data });
   }
 
@@ -193,6 +222,11 @@ export class HeldRole {
     } else if ('error' in event) {
       this.state = { kind: 'failed', error: event.error };
     }
+    if (this.isHandedOver && ('exit' in event || 'error' in event)) {
+      this.heldEnd = event;
+      this.changed();
+      return;
+    }
     this.toViewer({ event });
     if ('exit' in event || 'error' in event) {
       this.viewer = null;
@@ -210,23 +244,15 @@ export class HeldRole {
   private replay(viewer: Viewer, after: number | undefined): void {
     if (viewer.isGone) return;
     const messages: Message[] = [];
-    let next = 0;
-    if (this.terminalLog) {
-      const kept = this.terminalLog.replay(after);
-      next = this.terminalLog.next;
-      messages.push({
-        event: { replay: { from: kept.from, next, snapshot: kept.snapshot.byteLength } },
-      });
-      messages.push({ event: { resize: kept.size } });
-      if (kept.snapshot.byteLength > 0) messages.push({ data: kept.snapshot });
-      for (const item of kept.items) {
-        messages.push('data' in item ? { data: item.data } : { event: { resize: item.size } });
-      }
-    } else if (this.lineLog) {
-      const kept = this.lineLog.replay(after);
-      next = this.lineLog.next;
-      messages.push({ event: { replay: { from: kept.from, next, snapshot: 0 } } });
-      for (const line of kept.lines) messages.push({ data: this.encoder.encode(line) });
+    const kept = this.terminalLog.replay(after);
+    const next = this.terminalLog.next;
+    messages.push({
+      event: { replay: { from: kept.from, next, snapshot: kept.snapshot.byteLength } },
+    });
+    messages.push({ event: { resize: kept.size } });
+    if (kept.snapshot.byteLength > 0) messages.push({ data: kept.snapshot });
+    for (const item of kept.items) {
+      messages.push('data' in item ? { data: item.data } : { event: { resize: item.size } });
     }
     this.sendPieces(viewer, messages);
   }
@@ -240,10 +266,9 @@ export class HeldRole {
     }
     // Output that came meanwhile is replayed too, in order; then the window is live.
     for (const message of viewer.backlog.splice(0)) deliver(viewer, message);
-    const log = this.terminalLog ?? this.lineLog;
-    deliver(viewer, { event: { live: { next: log?.next ?? 0 } } });
+    deliver(viewer, { event: { live: { next: this.terminalLog.next } } });
     viewer.isLive = true;
-    if (!this.isRunning() && this.viewer === viewer) {
+    if (!this.isRunning() && this.viewer === viewer && this.heldEnd === null) {
       // Nothing more will come: the window hears how the program ended.
       deliver(viewer, { event: endOf(this.state) });
       this.viewer = null;
@@ -264,7 +289,7 @@ export class HeldRole {
       captureClipboardImage: () => this.program.captureClipboardImage(),
       resize: (cols, rows) => {
         if (!isCurrent()) return;
-        this.terminalLog?.resize({ cols, rows });
+        this.terminalLog.resize({ cols, rows });
         this.program.resize(cols, rows);
       },
       ack: () => {

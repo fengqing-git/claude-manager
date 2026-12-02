@@ -11,6 +11,8 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 
+use super::engines::Remembered;
+use super::handle::RunnerStatus;
 use super::list::{Throttle, entry};
 use super::runners::RunnerEvent;
 use super::running_tasks::TaskThrottle;
@@ -104,12 +106,29 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     let mut throttle = Throttle::default();
     let mut tasks = TaskThrottle::default();
     let mut ended_at: Option<Instant> = None;
+    let mut engine = Remembered::default();
     let mut tick = tokio::time::interval(
         service
             .upgrade()
             .map_or(super::service::TICK, |service| service.tick()),
     );
     let first = status.borrow_and_update().clone();
+    let remember = |engine: &mut Remembered, now: &RunnerStatus| {
+        if live.is_stand_in(&now.chat) {
+            return;
+        }
+        let Some(service) = service.upgrade() else {
+            return;
+        };
+        let (engines, running) = (&*service.surroundings.engines, &now.running);
+        let (instance, session) = (live.host.instance, &now.chat.session);
+        // A team's says its card's at every start.
+        if !is_teams {
+            engine.offer(engines, instance, session, running.engine);
+        }
+        engine.ran(engines, instance, session, running.last_engine);
+    };
+    remember(&mut engine, &first);
     if !live.is_stand_in(&first.chat) {
         tell(
             &teller,
@@ -133,6 +152,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 let now = status.borrow_and_update().clone();
                 let Some(strong) = service.upgrade() else { return };
                 strong.renamed(&host, &now.chat);
+                remember(&mut engine, &now);
                 if now.ended.is_some() && ended_at.is_none() {
                     ended_at = Some(Instant::now());
                 }

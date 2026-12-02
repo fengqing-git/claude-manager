@@ -92,7 +92,7 @@
         "code-mode": {
           "label": "Code Mode",
           "description": "Claude writes small scripts that chain its tool calls together, and keeps answering you while long commands run.",
-          "note": "Used by Claude sessions opened after you turn it on, in the terminal or the chat. Delegated tasks (claude -p) don’t use it.\nThe first time, Claude Code asks you to confirm in the terminal.\nConversations started in Code Mode can only be resumed while it’s on.\nNeeds a direct Anthropic sign-in, not a gateway or relay, and Claude in Chrome isn’t available in these sessions. If Code Mode can’t start, Claude Code says why at the top of the session and carries on without it."
+          "note": "Used by Claude sessions opened after you turn it on, in the terminal or the chat. Runs of claude -p don’t use it.\nThe first time, Claude Code asks you to confirm in the terminal.\nConversations started in Code Mode can only be resumed while it’s on.\nNeeds a direct Anthropic sign-in, not a gateway or relay, and Claude in Chrome isn’t available in these sessions. If Code Mode can’t start, Claude Code says why at the top of the session and carries on without it."
         },
         "fullscreen": {
           "label": "Fullscreen interface",
@@ -247,10 +247,10 @@
     },
     "taskLimit": {
       "title": "Tasks at once",
-      "description": "How many sub-sessions Claude opens on its own and delegated tasks this account runs at the same time. Conversations you open yourself aren’t limited.",
+      "description": "How many sub-sessions Claude opens on its own and collaboration tasks this account runs at the same time. Conversations you open yourself aren’t limited.",
       "label": "Limit",
       "auto": "Automatic",
-      "autoMeaning": "Automatic: no limit of its own. As a helper, it follows the leader that hands it tasks; as a leader, it uses the defaults (sub-sessions as before, delegated tasks sized by its helpers)."
+      "autoMeaning": "Automatic: no limit of its own. Collaboration tasks follow each member card’s number at once; sub-sessions as before."
     },
     "claudeVersion": {
       "title": "Claude Code",
@@ -428,12 +428,20 @@
     "reported": "The following is reported in real time to Claude Manager and the account provider:",
     "power": "When the sandbox starts up and shuts down",
     "work": "Whether Claude sessions are working, and the kind of work (such as editing files or running commands)",
+    "refusals": "When Claude’s safety safeguards refuse a request and the category they give, and when Claude switches to another model by itself (never what was asked)",
     "folders": "Project folder names",
     "usage": "Claude usage: 5-hour and 7-day quota used, request counts and estimated cost",
     "plan": "Claude subscription plan: the plan name (such as Team, Max or Pro), seat type and billing type",
     "versions": "The versions of Claude Code and Claude Manager",
     "notReported": "Conversations, prompts, code, file names and file contents are not reported.",
     "desktopApp": "Sign in to Claude Desktop with this account. Only its Code tab is reported, not Chat.",
+    "desktopOnly": {
+      "badge": "Desktop managed",
+      "title": "Only Claude Desktop’s conversations are reported",
+      "managedBy": "Claude Desktop on this account is signed in to a team seat. Claude Code is signed in to another account, which the provider does not manage.",
+      "reported": "For conversations in Claude Desktop’s Code tab only, the following is reported in real time to Claude Manager and the seat’s provider:",
+      "notReported": "Claude Code’s own sessions, the Chat tab and the sandbox starting or shutting down are not reported, nor are conversations, prompts, code, file names or file contents."
+    },
     "plugins": {
       "title": "Plugins",
       "explanation": "The account provider had these installed, and they run with full rights inside this account’s sandbox.",

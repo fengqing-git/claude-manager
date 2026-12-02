@@ -3,10 +3,8 @@
 //! `model/list`), Claude Code through its stream-json `initialize` request, which uses no
 //! model, Antigravity CLI through `agy models` and the efforts its `--help` lists. Each answer
 //! is kept for five minutes per kind and program. Codex lists models its sign-in may not
-//! take: those known to need an API key are left out under a ChatGPT sign-in, as is any model
-//! a task found refused (`run.rs`), until the sign-in changes.
+//! take: those known to need an API key are left out under a ChatGPT sign-in.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 use std::time::Duration;
@@ -17,7 +15,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::process::Launch;
-use super::{Agent, Problem, kind_name, program};
+use super::{Problem, kind_name, program};
 use crate::team::Team;
 use crate::team::converse::{Failure, Heard, converse};
 use crate::team::models;
@@ -31,8 +29,6 @@ const REQUEST: &str = "cm-models";
 /// Models Codex lists but refuses under a ChatGPT sign-in, as it said with `model_not_found`:
 /// "not supported when using Codex with a ChatGPT account".
 const CHATGPT_REFUSES: &[&str] = &["gpt-5.5"];
-/// Most refused models remembered per agent program.
-const MAX_REFUSED: usize = 64;
 /// Claude Code without the user's MCP servers and without keeping a conversation.
 pub(in crate::team) const CLAUDE_ASK: [&str; 7] = [
     "-p",
@@ -53,19 +49,45 @@ pub(in crate::team) enum SignIn {
     ApiKey,
 }
 
-/// What an agent program offered and when it said so, its sign-in then, and the models tasks
-/// found it refuses.
+/// What an agent program offered and when it said so, and its sign-in then.
 #[derive(Debug, Default)]
 pub(in crate::team) struct Offered {
     read: Option<(Instant, Vec<AgentModel>)>,
     sign_in: SignIn,
-    refused: BTreeSet<String>,
 }
 
 impl Offered {
+    /// The model it marked as its default when it last said.
+    pub(in crate::team) fn default_model(&self) -> Option<&str> {
+        let (_, models) = self.read.as_ref()?;
+        models
+            .iter()
+            .find(|model| model.is_default)
+            .map(|model| model.id.as_str())
+    }
+
+    /// `model` (its default when none) as it last listed it.
+    pub(in crate::team) fn listed(&self, model: Option<&str>) -> Option<&AgentModel> {
+        let (_, models) = self.read.as_ref()?;
+        models.iter().find(|found| match model {
+            Some(model) => found.id == model,
+            None => found.is_default,
+        })
+    }
+
+    #[cfg(test)]
+    #[cfg(unix)]
+    pub(in crate::team) fn set_read(&mut self, models: Vec<AgentModel>) {
+        self.read = Some((Instant::now(), models));
+    }
+
+    /// Whether it ever listed its models.
+    pub(in crate::team) fn is_read(&self) -> bool {
+        self.read.is_some()
+    }
+
     fn refuses(&self, model: &str) -> bool {
-        self.refused.contains(model)
-            || (self.sign_in == SignIn::ChatGpt && CHATGPT_REFUSES.contains(&model))
+        self.sign_in == SignIn::ChatGpt && CHATGPT_REFUSES.contains(&model)
     }
 
     fn usable(&self, models: &[AgentModel]) -> Vec<AgentModel> {
@@ -76,15 +98,10 @@ impl Offered {
             .collect()
     }
 
-    /// Another sign-in may take what this one refused.
     fn signed_in(&mut self, sign_in: SignIn) {
-        if sign_in == SignIn::Unknown {
-            return;
+        if sign_in != SignIn::Unknown {
+            self.sign_in = sign_in;
         }
-        if self.sign_in != SignIn::Unknown && self.sign_in != sign_in {
-            self.refused.clear();
-        }
-        self.sign_in = sign_in;
     }
 }
 
@@ -164,32 +181,6 @@ impl Team {
         Ok(usable)
     }
 
-    /// Remembers that a task found `agent` refuses `model` as it is signed in now.
-    pub(in crate::team) fn refuse_model(&self, agent: &Agent, model: &str) {
-        let key = (kind_name(agent.kind).to_owned(), agent.program.clone());
-        let mut options = self
-            .agent_options
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let refused = &mut options.entry(key).or_default().refused;
-        if refused.len() < MAX_REFUSED {
-            refused.insert(model.to_owned());
-        }
-    }
-
-    /// The model the user set for `agent`, unless it is one the agent refuses.
-    pub(in crate::team) fn default_model(&self, agent: &Agent) -> Option<String> {
-        let model = agent.model.as_deref()?;
-        let key = (kind_name(agent.kind).to_owned(), agent.program.clone());
-        let is_refused = self
-            .agent_options
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-            .is_some_and(|offered| offered.refuses(model));
-        (!is_refused).then(|| model.to_owned())
-    }
-
     async fn ask(
         &self,
         kind: HostAgentKind,
@@ -215,7 +206,6 @@ impl Team {
             args,
             env: self.computer.environment().await,
             cwd: folder.path().to_owned(),
-            verbatim: None,
         };
         let process = self
             .computer
@@ -275,29 +265,6 @@ impl Team {
     }
 }
 
-/// A model to ask for once the agent's own default was refused, from what its sign-in offers
-/// (`usable`, refused models left out): the one it marks as its default, else the first. The
-/// task's `effort` stays while that model takes it; otherwise the model's own. `None` when the
-/// sign-in offers no model.
-pub(in crate::team) fn pick_usable(
-    usable: &[AgentModel],
-    effort: Option<&str>,
-) -> Option<(String, Option<String>)> {
-    let model = usable
-        .iter()
-        .find(|model| model.is_default)
-        .or_else(|| usable.first())?;
-    let effort = if model.efforts.is_empty() {
-        None
-    } else {
-        effort
-            .filter(|effort| model.efforts.iter().any(|takes| takes == effort))
-            .map(str::to_owned)
-            .or_else(|| model.default_effort.clone())
-    };
-    Some((model.id.clone(), effort))
-}
-
 /// `Logged in using ChatGPT`, `Logged in using an API key - sk-…`, or anything else.
 fn sign_in(said: &str) -> SignIn {
     let said = said.to_lowercase();
@@ -310,7 +277,7 @@ fn sign_in(said: &str) -> SignIn {
     }
 }
 
-fn codex_opening() -> Vec<Value> {
+pub(super) fn codex_opening() -> Vec<Value> {
     vec![json!({"id": 1, "method": "initialize", "params": {
         "clientInfo": {"name": "claude-manager", "version": cm_proto::VERSION}
     }})]
@@ -393,7 +360,7 @@ fn said_failure(said: &str) -> Problem {
     }
 }
 
-/// The problem's text for the main account's Claude Code.
+/// The problem's text for the lead.
 pub(in crate::team) fn english(problem: &Problem) -> String {
     problem.text(Language::En)
 }
@@ -441,50 +408,14 @@ mod tests {
     }
 
     #[test]
-    fn after_its_default_is_refused_the_sign_ins_default_or_first_model_is_asked_for() {
-        let model =
-            |id: &str, efforts: &[&str], default: Option<&str>, is_default: bool| AgentModel {
-                id: id.into(),
-                label: id.into(),
-                description: None,
-                efforts: efforts.iter().map(|effort| (*effort).to_owned()).collect(),
-                default_effort: default.map(str::to_owned),
-                is_default,
-            };
-        let listed = [
-            model("gpt-5.4", &["low", "medium", "high"], Some("medium"), false),
-            model("gpt-5.4-mini", &["low", "medium"], Some("low"), true),
-        ];
-        assert_eq!(
-            pick_usable(&listed, Some("high")),
-            Some(("gpt-5.4-mini".into(), Some("low".into()))),
-            "its default; an effort it does not take becomes its own"
-        );
-        assert_eq!(
-            pick_usable(&listed[..1], Some("high")),
-            Some(("gpt-5.4".into(), Some("high".into()))),
-            "else the first; an effort it takes stays"
-        );
-        assert_eq!(
-            pick_usable(&listed[..1], None),
-            Some(("gpt-5.4".into(), Some("medium".into())))
-        );
-        assert_eq!(
-            pick_usable(&[model("plain", &[], None, false)], Some("high")),
-            Some(("plain".into(), None)),
-            "a model that takes no effort gets none"
-        );
-        assert_eq!(pick_usable(&[], Some("high")), None, "nothing to promise");
-    }
-
-    #[test]
-    fn refused_models_are_left_out_until_the_sign_in_changes() {
+    fn models_a_chatgpt_sign_in_refuses_are_left_out() {
         let model = |id: &str| AgentModel {
             id: id.into(),
             label: id.into(),
             description: None,
             efforts: Vec::new(),
             default_effort: None,
+            tiers: Vec::new(),
             is_default: false,
         };
         let listed = [model("gpt-6-sol"), model("gpt-5.5"), model("gpt-x")];
@@ -496,18 +427,13 @@ mod tests {
                 .collect()
         };
         let mut offered = Offered::default();
-        offered.refused.insert("gpt-x".into());
-        assert_eq!(ids(&offered), ["gpt-6-sol", "gpt-5.5"]);
+        assert_eq!(ids(&offered), ["gpt-6-sol", "gpt-5.5", "gpt-x"]);
         offered.signed_in(SignIn::ChatGpt);
-        assert_eq!(
-            ids(&offered),
-            ["gpt-6-sol"],
-            "kept once the sign-in is known"
-        );
+        assert_eq!(ids(&offered), ["gpt-6-sol", "gpt-x"]);
         offered.signed_in(SignIn::Unknown);
         assert_eq!(
             ids(&offered),
-            ["gpt-6-sol"],
+            ["gpt-6-sol", "gpt-x"],
             "an unreadable sign-in changes nothing"
         );
         offered.signed_in(SignIn::ApiKey);

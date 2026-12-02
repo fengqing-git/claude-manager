@@ -1,0 +1,203 @@
+/* 監工's calls as quiet cards: a line of words, then the tasks they are about as chips. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane, var(--cc-bg-card));
+  box-shadow: var(--crew-shadow-card, inset 0 0 0 1px var(--cc-border));
+}
+
+.card + .card {
+  margin-top: 8px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font: 560 13px / 18px var(--font-ui);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--crew-live-ink, var(--color-link));
+}
+
+.icon :global(.lucide) {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.9;
+}
+
+.card[data-tone="ok"] .icon {
+  color: var(--crew-ok-ink, var(--color-ok));
+}
+
+.card[data-tone="warn"] .icon {
+  color: var(--crew-rest-ink, var(--color-warn));
+}
+
+.title {
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px 0 4px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: var(--crew-card-2, var(--color-control));
+  color: var(--color-text);
+  font: 12.5px / 1 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform var(--duration-short) var(--ease-spring);
+}
+
+.chip:not(:has(.chipFace, .chipAlert)) {
+  padding-left: 10px;
+}
+
+.chip[data-opens][data-hovered] {
+  background: var(--crew-line-2, var(--color-control-hover));
+}
+
+.chip[data-opens][data-pressed] {
+  transform: scale(calc(1 - 0.02 * var(--motion-scale)));
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chip[data-problem] {
+  color: var(--color-text-secondary);
+}
+
+.chipAlert {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  color: var(--color-warn);
+}
+
+.chipFace.chipFace {
+  --_size: 18px;
+  border-radius: 6px;
+}
+
+.chipTitle {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--color-off-dot);
+  transition: background-color var(--duration-panel) var(--ease);
+}
+
+.chipDot[data-state="working"] {
+  background: var(--color-accent);
+  animation: var(--motion-breathe);
+}
+
+.chipDot[data-state="done"] {
+  background: var(--color-ok-dot);
+}
+
+.chipDot[data-state="you"],
+.chipDot[data-state="asking"] {
+  background: var(--color-warn-dot);
+}
+
+.chipDot[data-state="stopped"] {
+  background: var(--color-danger-dot);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  font: 12px / 1.5 var(--font-mono);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.moreFiles {
+  font-family: var(--font-ui);
+}
+
+/* Calls that only look, and small moves: one quiet line. */
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 22px;
+  color: var(--color-text-tertiary);
+  font: 12.5px / 1.5 var(--font-ui);
+}
+
+.steps :global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.stepWords {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .chipDot {
+    transition: none;
+    animation: none;
+  }
+}

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.1.54"
+version = "0.1.56"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -46,6 +46,7 @@ cm-hostctl = { path = "crates/cm-hostctl" }
 cm-ssh = { path = "crates/cm-ssh" }
 cm-chat-screen = { path = "crates/cm-chat-screen" }
 cm-chat-proto = { path = "crates/cm-chat-proto" }
+cm-patch = { path = "crates/cm-patch" }
 cm-chat = { path = "crates/cm-chat" }
 cm-remote = { path = "crates/cm-remote" }
 
@@ -94,6 +95,11 @@ age = "0.11.5"
 # Its primitives check, in tests, that the archive cipher matches an independent one.
 age-core = "0.11.0"
 aes-gcm = "0.11.1"
+# Agent quotas read Qoder's browser session: Chrome-family cookies on a Mac are AES-128-CBC with a
+# PBKDF2 key (cm-daemon `team/agent_quota/vendor/cookies`). Already in the lockfile.
+aes = "0.9.3"
+cbc = "0.2.1"
+pbkdf2 = { version = "0.13.0", default-features = false }
 # Phone remote control: the Noise handshake and the sealed push payloads (cm-remote).
 # Without `std`, which would pull in ring. The versions below are the ones snow itself uses.
 snow = { version = "0.10.0", default-features = false }
@@ -112,6 +118,7 @@ core-foundation-sys = "0.8.7"
 socket2 = "0.6.5"
 security-framework = "3.7.0"
 windows-sys = "=0.61.2"
+winapi-util = "0.1.11"
 objc2 = "0.6.5"
 objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
@@ -162,6 +169,10 @@ fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc
 liblzma = { version = "0.4.8", features = ["static"] }
 tar = "0.4.46"
 flate2 = "1.1.10"
+# App update patches (cm-patch): zstd with the old file as a reference prefix.
+zstd = { version = "0.14.0", default-features = false }
+# cm-patch: names compare as APFS compares them (the version idna already brings).
+icu_normalizer = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
 # Bug report bundles (cm-daemon feedback); the backend reads them with the same version.
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Already in the lockfile; masks secrets in logs attached to bug reports.

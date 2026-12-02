@@ -131,6 +131,133 @@ class Pointers(Folder):
                 helper.older(earlier, later)
 
 
+class Patches(Folder):
+    PREFIX = ('{"v":1,"typ":"latest","version":"0.1.50","platform":"macos-arm64",'
+              '"file":"Claude-Manager-0.1.50-macos-arm64.zip","size":1234,"sha256":"' + SHA + '",'
+              '"createdAt":"2026-11-28T01:02:03Z"')
+
+    def patch(self, source, platform="macos-arm64", text="0.1.50", size=100, digest="cd" * 32):
+        return {"from": source, "file": helper.patch_file(text, platform, source), "size": size, "sha256": digest}
+
+    def good(self):
+        return dict(self.release_document(), typ="latest",
+                    patches=[self.patch("0.1.49"), self.patch("0.1.47", size=1234), self.patch("0.1.9")])
+
+    def test_patch_names(self):
+        self.assertEqual(quiet(helper.patch_name, "0.1.55", "macos-arm64", "0.1.54"),
+                         "Claude-Manager-0.1.55-macos-arm64-from-0.1.54.cmpatch\n")
+        self.assertEqual(quiet(helper.patch_name, "0.2.0", "windows-x64", "0.1.10"),
+                         "Claude-Manager-0.2.0-windows-x64-from-0.1.10-patch.exe\n")
+        for arguments in (("0.1.55", "macos-arm64", "0.1.55"), ("0.1.55", "macos-arm64", "0.1.56"),
+                          ("0.1.55", "linux", "0.1.54"), ("0.1.55", "macos-arm64", "0.1")):
+            with self.assertRaises(helper.Failure, msg=repr(arguments)):
+                quiet(helper.patch_name, *arguments)
+
+    def test_the_app_and_the_release_scripts_agree_on_patches(self):
+        source = (ROOT / "crates/cm-daemon/src/update/release.rs").read_text(encoding="utf-8")
+        self.assertIn(f"const MAX_PATCHES: usize = {helper.MAX_PATCHES};", source)
+        self.assertIn('"Claude-Manager-{version}-macos-arm64-from-{from}.cmpatch"', source)
+        self.assertIn('"Claude-Manager-{version}-windows-x64-from-{from}-patch.exe"', source)
+        script = (ROOT / "scripts/release/patches.sh").read_text(encoding="utf-8")
+        self.assertIn(f"\npatch_source_count={helper.PATCH_SOURCES}\n", script)
+        self.assertLessEqual(helper.PATCH_SOURCES, helper.MAX_PATCHES)
+
+    def test_a_pointer_without_patches_is_the_same_bytes_as_before(self):
+        release = self.json_file("release.json", self.release_document())
+        for arguments in (("-",), ("-", "-")):
+            out = self.folder / "latest.json"
+            helper.pointer(release, *arguments, str(out))
+            self.assertEqual(out.read_bytes(), (self.PREFIX + "}").encode())
+            self.assertEqual(quiet(helper.pointer_patches, str(out), "macos-arm64"), "")
+
+    def test_a_pointer_lists_the_patches_after_the_notes(self):
+        release = self.json_file("release.json", self.release_document())
+        notes = self.json_file("notes.json", {"en": "New"})
+        lines = self.folder / "patches.txt"
+        lines.write_text(f"0.1.49 {helper.patch_file('0.1.50', 'macos-arm64', '0.1.49')} 100 {'cd' * 32}\n"
+                         f"0.1.9 {helper.patch_file('0.1.50', 'macos-arm64', '0.1.9')} 7 {'ef' * 32}\n")
+        listed = self.folder / "patches.json"
+        helper.patch_list("0.1.50", "macos-arm64", str(lines), str(listed))
+        out = self.folder / "latest.json"
+        helper.pointer(release, notes, str(listed), str(out))
+        expected = (self.PREFIX + ',"notes":{"en":"New"},"patches":['
+                    '{"from":"0.1.49","file":"Claude-Manager-0.1.50-macos-arm64-from-0.1.49.cmpatch","size":100,'
+                    '"sha256":"' + "cd" * 32 + '"},'
+                    '{"from":"0.1.9","file":"Claude-Manager-0.1.50-macos-arm64-from-0.1.9.cmpatch","size":7,'
+                    '"sha256":"' + "ef" * 32 + '"}]}')
+        self.assertEqual(out.read_bytes(), expected.encode())
+        self.assertEqual(quiet(helper.pointer_facts, str(out), "macos-arm64", notes).split(),
+                         ["0.1.50", "Claude-Manager-0.1.50-macos-arm64.zip", "1234", SHA])
+        self.assertEqual(quiet(helper.pointer_patches, str(out), "macos-arm64"), lines.read_text())
+        with self.assertRaises(helper.Failure):
+            helper.pointer(release, notes, str(listed), "extra", str(out))
+
+    def test_the_app_refuses_patches_that_are_not_exactly_right(self):
+        good = self.good()
+        quiet(helper.pointer_facts, self.json_file("good.json", good), "macos-arm64")
+        entry = good["patches"][0]
+        lists = [[], {}, "x", [self.patch(f"0.1.{n}") for n in range(40, 46)],
+                 [dict(entry, extra=1)], [{k: v for k, v in entry.items() if k != "sha256"}], ["x"],
+                 [self.patch("0.1.50")], [self.patch("0.1.51")], [self.patch("0.1.49"), self.patch("0.1.49")],
+                 [self.patch("0.1")], [self.patch("v0.1.49")], [dict(entry, **{"from": 49})],
+                 [dict(entry, file="Claude-Manager-0.1.50-macos-arm64-from-0.1.48.cmpatch")],
+                 [self.patch("0.1.49", platform="windows-x64")], [self.patch("0.1.49", text="0.1.51")],
+                 [self.patch("0.1.49", digest=SHA.upper())], [self.patch("0.1.49", digest="ab" * 31)],
+                 [self.patch("0.1.49", size=0)], [self.patch("0.1.49", size=True)],
+                 [self.patch("0.1.49", size=1235)], [self.patch("0.1.49", size="100")]]
+        for patches in lists:
+            with self.assertRaises(helper.Failure, msg=repr(patches)):
+                quiet(helper.pointer_facts, self.json_file("bad.json", dict(good, patches=patches)), "macos-arm64")
+            with self.assertRaises(helper.Failure, msg=repr(patches)):
+                quiet(helper.pointer_patches, self.json_file("bad.json", dict(good, patches=patches)), "macos-arm64")
+        with self.assertRaises(helper.Failure):
+            quiet(helper.pointer_facts, self.json_file("bad.json", dict(good, extra=1)), "macos-arm64")
+        quiet(helper.pointer_facts, self.json_file("five.json", dict(
+            good, patches=[self.patch(f"0.1.{n}") for n in range(40, 45)])), "macos-arm64")
+
+    def test_pointers_are_only_written_with_good_patches(self):
+        release = self.json_file("release.json", self.release_document())
+        big = dict(self.release_document(), size=3 << 30)
+        out = self.folder / "latest.json"
+        quiet(helper.pointer, release, "-", self.json_file("p.json", [self.patch("0.1.49", size=1234)]), str(out))
+        for document, patches in ((self.release_document(), [self.patch("0.1.49", size=1235)]),
+                                  (big, [self.patch("0.1.49", size=(2 << 30) + 1)]),
+                                  (self.release_document(), []),
+                                  (self.release_document(), [self.patch("0.1.50")])):
+            with self.assertRaises(helper.Failure, msg=repr(patches)):
+                helper.pointer(self.json_file("r.json", document), "-", self.json_file("p.json", patches), str(out))
+        lines = self.folder / "bad.txt"
+        for text in ("", "0.1.49 x 100\n", f"0.1.49 {helper.patch_file('0.1.50', 'macos-arm64', '0.1.49')} -1 {SHA}\n"):
+            lines.write_text(text)
+            with self.assertRaises(helper.Failure, msg=repr(text)):
+                helper.patch_list("0.1.50", "macos-arm64", str(lines), str(self.folder / "p.json"))
+
+    def test_patches_are_made_from_the_newest_published_versions(self):
+        candidates = ("0.1.58", "0.1.55", "0.1.59", "0.1.54", "0.1.60", "0.1.61", "0.1.58", "0.1.57")
+        self.assertEqual(quiet(helper.patch_sources, "0.1.55", "0.1.60", *candidates).split(),
+                         ["0.1.59", "0.1.58", "0.1.57"])
+        self.assertEqual(quiet(helper.patch_sources, "0.1.58", "0.1.60", *candidates).split(), ["0.1.59", "0.1.58"])
+        self.assertEqual(quiet(helper.patch_sources, "0.1.9", "0.2.0", "0.1.9", "0.1.10").split(),
+                         ["0.1.10", "0.1.9"])
+        self.assertEqual(quiet(helper.patch_sources, "0.1.55", "0.1.55", *candidates), "")
+        self.assertEqual(quiet(helper.patch_sources, "-", "0.1.60", *candidates), "")
+        self.assertEqual(quiet(helper.patch_sources, "0.1.55", "0.1.60"), "")
+        for arguments in (("0.1.55", "0.1.60", "0.1.56", "latest"), ("0.1", "0.1.60"), ("0.1.55", "x")):
+            with self.assertRaises(helper.Failure, msg=repr(arguments)):
+                quiet(helper.patch_sources, *arguments)
+
+    def test_only_app_release_tags_in_range_are_asked(self):
+        tags = ("v0.1.54", "linux-image-20261021-2638", "v0.1.56", "v0.1.9", "v0.1.10", "0.1.57", "v01.1.57",
+                "v0.1", "v0.1.57", "v0.1.60", "v0.1.55", "v0.1.56")
+        self.assertEqual(quiet(helper.patch_tags, "0.1.9", "0.1.60", *tags).split(),
+                         ["v0.1.57", "v0.1.56", "v0.1.55", "v0.1.54", "v0.1.10", "v0.1.9"])
+        self.assertEqual(quiet(helper.patch_tags, "0.1.55", "0.1.57", *tags).split(), ["v0.1.56", "v0.1.55"])
+        self.assertEqual(quiet(helper.patch_tags, "-", "0.1.60", *tags), "")
+        self.assertEqual(quiet(helper.patch_tags, "0.1.55", "0.1.60"), "")
+        with self.assertRaises(helper.Failure):
+            quiet(helper.patch_tags, "0.1.x", "0.1.60", *tags)
+
+
 @unittest.skipUnless(has_openssl3(), "needs OpenSSL 3")
 class Signatures(Folder):
     """The steps release.sh takes with OpenSSL, against a throwaway key."""

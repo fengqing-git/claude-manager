@@ -1,8 +1,8 @@
-//! A team's goals: each one a 監工 main conversation (`docs/role-teams.md`〈監工主對話〉).
+//! A team's goals: each one a 監工 main conversation (old teams, `docs/data-model.md`〈舊協作的資料表〉).
 
 use cm_model::InstanceId;
 use jiff::Timestamp;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Row, params};
 
 use crate::Store;
 use crate::convert::{millis, parsed_optional, timestamp};
@@ -54,17 +54,6 @@ impl Store {
             .query_map([], goal_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(goals)
-    }
-
-    pub fn team_goal(&self, id: &str) -> Result<Option<TeamGoalRecord>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                &format!("SELECT {COLUMNS} FROM team_goals WHERE id = ?1"),
-                [id],
-                goal_from_row,
-            )
-            .optional()?)
     }
 
     /// Adds or replaces a goal; its team must exist.

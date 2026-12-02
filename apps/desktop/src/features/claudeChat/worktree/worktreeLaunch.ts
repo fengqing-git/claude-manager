@@ -1,5 +1,6 @@
 // Starting a conversation in a worktree. Only a launch can do it (`claude --worktree`), so the
 // first message moves to a new tab that starts that way, and comes back if the launch fails.
+
 import { create } from 'zustand';
 import { closeTab } from '@/features/terminal/tabActions';
 import { readTerminalTail } from '@/features/terminal/terminalRegistry';
@@ -7,8 +8,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { Draft } from '../branch/branchActions';
 import { leaveHandover, takeHandover } from '../branch/handover';
 import { useChatStore } from '../chatStore';
-import { parseMode } from '../modeFooter';
-import type { ChatEvent } from '../protocol';
+import { engineOption } from '../engine/engineControl';
 import type { WorktreeLaunch } from './worktreeModel';
 import { type NameProblem, nameProblem } from './worktreeName';
 import { markBasePicked, useWorktreeStore } from './worktreeStore';
@@ -19,7 +19,6 @@ const PROMPT_POLL_MS = 100;
 const STARTING_MS = 60_000;
 /** xterm takes a session's last output a little after the session says it ended. */
 const EXIT_SETTLE_MS = 200;
-const FOOTER_ROWS = 6;
 const REASON_ROWS = 12;
 const REASON_LINES = 3;
 const MAX_REASON_CHARS = 300;
@@ -142,6 +141,7 @@ export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: D
     chat: true,
     after: tabId,
     mode: chat.mode,
+    ...engineOption(tabId),
     worktree: launch,
   });
   leaveHandover(opened, { text: draft.text, saved: null, waiting: draft.images, send: true });
@@ -156,13 +156,13 @@ export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: D
   return true;
 }
 
-/** Resolves to true once the CLI's prompt can be read in the tab's terminal; false if it never can. */
+/** Resolves to true once the tab's conversation can take a message; false if it never can. */
 export async function waitForPrompt(tabId: string, timeoutMs = PROMPT_WAIT_MS): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const phase = useTerminalStore.getState().tabs[tabId]?.phase;
     if (phase === undefined || phase === 'exited' || phase === 'failed') return false;
-    if (parseMode(readTerminalTail(tabId, FOOTER_ROWS)) !== null) return true;
+    if (useChatStore.getState().chats[tabId]?.phase === 'active') return true;
     if (Date.now() >= deadline) return false;
     await sleep(PROMPT_POLL_MS);
   }
@@ -200,9 +200,8 @@ export function takeLaunchChoice(
 }
 
 /** The session took something in: its first message got through, or the person sent their own. */
-export function noteLaunchEvent(tabId: string, kind: ChatEvent['kind']): void {
-  if (!launched.has(tabId)) return;
-  if (kind === 'user' || kind === 'turn_start' || kind === 'command_output') settle(tabId);
+export function noteLaunchTookMessage(tabId: string): void {
+  if (launched.has(tabId)) settle(tabId);
 }
 
 /** Why a launch failed, as the CLI put it: the last lines its terminal shows. */

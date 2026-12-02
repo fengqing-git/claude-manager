@@ -1,9 +1,11 @@
-import { CircleAlert, CircleUser, Ellipsis, Globe, LogIn, Play, Square } from 'lucide-react';
+import { Ellipsis, Globe, LogIn, Play, Square } from 'lucide-react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useDialogs } from '@/app/dialogs';
 import { dismissDesktopSeatNotice, useUiPreferences } from '@/app/uiPreferences';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
-import { TeamRolesBadge } from '@/features/accounts/teamRoles/TeamRolesBadge';
+import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
+import { cliSignInEnded } from '@/features/engines/engineModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import type { InstanceView } from '@/ipc/types';
 import type { ListMotionRowProps } from '@/lib/motion/useListMotion';
@@ -13,6 +15,7 @@ import { IconButton } from '@/ui/IconButton';
 import { ListRow, ListRowLink } from '@/ui/List';
 import { Menu } from '@/ui/Menu';
 import { StatusDot } from '@/ui/StatusDot';
+import { AccountLogin } from './AccountLogin';
 import { AccountMenuItems } from './AccountMenuItems';
 import { AccountProxyLine } from './AccountProxyLine';
 import styles from './AccountRow.module.css';
@@ -48,7 +51,9 @@ export function AccountRow({
   const actions = useAccountActions(view);
   const { triggerProps, state: menuState } = useContextMenu();
   const { instance } = view;
-  const { state, pendingRestart, signedInAs, signInEnded } = view.status;
+  const dialogs = useDialogs();
+  const { state, pendingRestart } = view.status;
+  const signInEnded = cliSignInEnded(view);
   const active = isActive(state);
   const busy = state.kind === 'stopping' || state.kind === 'deleting';
   const networkCut = networkCutBy(view.status);
@@ -84,7 +89,7 @@ export function AccountRow({
           {status.detail.length > 0 && (
             <span className={styles.detail}>{status.detail.join(' · ')}</span>
           )}
-          <TeamRolesBadge account={instance.id} className={styles.roles} />
+          <CrewSeatsBadge account={instance.id} className={styles.seats} />
         </p>
         <AccountBrowserStatus status={actions.browser.status} />
         <AccountDesktopStatus status={actions.desktop.status} />
@@ -93,15 +98,9 @@ export function AccountRow({
       <div className={styles.traffic}>
         {state.kind === 'running' && <TrafficReadout instance={instance.id} />}
       </div>
-      <p
-        className={styles.login}
-        data-signed-in={signedInAs ? true : undefined}
-        data-sign-in-ended={signInEnded ? true : undefined}
-        title={signInEnded ? t('status.signInEnded') : undefined}
-      >
-        {signInEnded ? <CircleAlert aria-hidden="true" /> : <CircleUser aria-hidden="true" />}
-        <span className={styles.email}>{signedInAs ?? t('status.notSignedIn')}</span>
-      </p>
+      <div className={styles.login}>
+        <AccountLogin status={view.status} />
+      </div>
       <div className={styles.actions}>
         <IconButton
           label={t('browser.openFor', { name: instance.name })}
@@ -168,8 +167,13 @@ export function AccountRow({
               <span className={styles.signInText}>
                 {t('status.signInEndedNotice', { name: instance.name })}
               </span>
-              <Button size="small" onPress={actions.openSignInTab}>
-                {t('status.signInOpenTerminal')}
+              <Button
+                size="small"
+                onPress={() =>
+                  dialogs.open({ kind: 'engineSignIn', instanceId: instance.id, engine: 'cli' })
+                }
+              >
+                {t('engine.action.signInCli')}
               </Button>
             </div>
           )}

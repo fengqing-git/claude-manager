@@ -51,6 +51,8 @@ tracing = { workspace = true, features = ["log"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+# Applies downloaded update patches (`update::macos_patch`).
+cm-patch.workspace = true
 nix = { workspace = true, features = ["fs", "user"] }
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace", "NSDockTile", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSParagraphStyle", "NSResponder", "NSRunningApplication", "NSStringDrawing", "NSText", "NSTextInputContext", "NSWindow", "NSWorkspace", "NSPasteboard", "NSPasteboardItem"] }

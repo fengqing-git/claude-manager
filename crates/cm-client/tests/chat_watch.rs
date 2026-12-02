@@ -154,7 +154,6 @@ async fn chat_calls_travel_as_typed_requests() {
         );
         let answer = json!({
             "protocol": 1, "minProtocol": 1, "capabilities": ["images", "terminal"],
-            "engine": {"isOn": false, "reason": "build"},
         });
         send(&mut connection, &Response::new(request.id, Ok(answer))).await;
         let request = next_request(&mut connection).await;
@@ -183,10 +182,8 @@ async fn chat_calls_travel_as_typed_requests() {
         )
         .await
         .unwrap();
-    assert!(!hello.engine.unwrap().is_on);
     assert!(
         hello
-            .hello
             .capabilities
             .contains(&cm_proto::chat::Capability::Terminal)
     );

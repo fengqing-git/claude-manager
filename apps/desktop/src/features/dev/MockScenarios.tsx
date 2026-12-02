@@ -1,121 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
-import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
 import { canSimulateRelaunch, simulateRelaunch } from '@/features/terminal/devRelaunch';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { mockScenarios } from '@/ipc/mock';
 import { MOCK_EMAIL_CODE } from '@/ipc/mock/auth/mockAuth';
-import type { MockChatSwitchState } from '@/ipc/mock/chatSwitches';
-import type { MockScenarios as Scenarios } from '@/ipc/mock/scenarios';
 import type { MockUpdateScenario } from '@/ipc/mock/updates';
 import { queryKeys } from '@/ipc/queryKeys';
 import { isWindows, shortcutLabel } from '@/lib/platform';
 import { Button } from '@/ui/Button';
 import { CopyButton } from '@/ui/CopyButton';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
-import { Switch } from '@/ui/Switch';
+import { ChatScenarios } from './ChatScenarios';
+import { EngineScenarios } from './EngineScenarios';
 import { PhoneRemoteScenarios } from './PhoneRemoteScenarios';
-
-/** A lasting mock switch: on while the mock is in the state it names. */
-interface SwitchItem {
-  label: string;
-  isOn: (state: MockChatSwitchState) => boolean;
-  set: (isOn: boolean) => void;
-}
-
-function SwitchRow({
-  item,
-  state,
-  onChanged,
-}: {
-  item: SwitchItem;
-  state: MockChatSwitchState;
-  onChanged: () => void;
-}) {
-  const labelId = useId();
-  return (
-    <SettingsRow label={item.label} labelId={labelId}>
-      <Switch
-        aria-labelledby={labelId}
-        isSelected={item.isOn(state)}
-        onChange={(isOn) => {
-          item.set(isOn);
-          onChanged();
-        }}
-      />
-    </SettingsRow>
-  );
-}
-
-/** The chat view's second batch: two words to type, one-off failures, drops and lasting switches. */
-function ChatBatchTwo({ scenarios }: { scenarios: Scenarios }) {
-  const { t } = useTranslation();
-  const [state, setState] = useState(() => scenarios.chatSwitches());
-  const words = [
-    t(isWindows() ? 'dev.windows.chatFindWord' : 'dev.chatFindWord'),
-    t('dev.chatBackgroundWord'),
-    t('dev.chatSubSessionWord'),
-  ];
-  const actions = [
-    { label: t('dev.chatFilesFail'), run: () => scenarios.failNextFileList() },
-    { label: t('dev.chatFilesPartial'), run: () => scenarios.partialNextFileList() },
-    { label: t('dev.chatFillBlocked'), run: () => scenarios.blockNextFill() },
-    { label: t('dev.chatDropShared'), run: () => scenarios.dropFiles('shared') },
-    { label: t('dev.chatDropOutside'), run: () => scenarios.dropFiles('outside') },
-    { label: t('dev.chatDropImage'), run: () => scenarios.dropFiles('image') },
-  ];
-  const switches: SwitchItem[] = [
-    {
-      label: t('dev.chatFastRefused'),
-      isOn: (now) => now.fastMode === 'refused',
-      set: (isOn) => scenarios.fastMode(isOn ? 'refused' : 'ok'),
-    },
-    {
-      label: t('dev.chatFastSilent'),
-      isOn: (now) => now.fastMode === 'silent',
-      set: (isOn) => scenarios.fastMode(isOn ? 'silent' : 'ok'),
-    },
-    {
-      label: t('dev.chatStyleLocked'),
-      isOn: (now) => now.outputStyles === 'locked',
-      set: (isOn) => scenarios.outputStyles(isOn ? 'locked' : 'ok'),
-    },
-    {
-      label: t('dev.chatStylePartial'),
-      isOn: (now) => now.outputStyles === 'partial',
-      set: (isOn) => scenarios.outputStyles(isOn ? 'partial' : 'ok'),
-    },
-    {
-      label: t('dev.chatBilledByUsage'),
-      isOn: (now) => now.isBilledByUsage,
-      set: (isOn) => scenarios.billedByUsage(isOn),
-    },
-  ];
-  return (
-    <SettingsGroup title={t('dev.chatBatch2')}>
-      {words.map((label) => (
-        <SettingsRow key={label} label={label} />
-      ))}
-      {actions.map((item) => (
-        <SettingsRow key={item.label} label={item.label}>
-          <Button size="small" onPress={item.run}>
-            {t('dev.run')}
-          </Button>
-        </SettingsRow>
-      ))}
-      {switches.map((item) => (
-        <SwitchRow
-          key={item.label}
-          item={item}
-          state={state}
-          onChanged={() => setState(scenarios.chatSwitches())}
-        />
-      ))}
-    </SettingsGroup>
-  );
-}
 
 /** Development only: pushes the mock background service into hard-to-reach states. */
 export function MockScenarios() {
@@ -159,13 +57,6 @@ export function MockScenarios() {
     { label: t('dev.updateRequired'), run: () => scenarios.appUpdate('required') },
     { label: t('dev.updateWithChats'), run: () => void scenarios.chatsInProgress() },
   ];
-  const organization = [
-    { label: t('dev.orgNone'), run: () => scenarios.organization('none') },
-    { label: t('dev.orgUserTier'), run: () => scenarios.organization('userTier') },
-    { label: t('dev.orgSeated'), run: () => scenarios.organization('seated') },
-    { label: t('dev.orgRepair'), run: () => scenarios.repairNextMarketplace() },
-    { label: t('dev.orgAnswerInTerminal'), run: () => scenarios.answerInTerminal() },
-  ];
   const worktree = [
     { label: t('dev.wtRepository'), run: () => scenarios.worktreeFolder('repository') },
     { label: t('dev.wtEmpty'), run: () => scenarios.worktreeFolder('empty') },
@@ -175,18 +66,6 @@ export function MockScenarios() {
     { label: t('dev.wtWork'), run: () => scenarios.worktreeWork(true) },
     { label: t('dev.wtClean'), run: () => scenarios.worktreeWork(false) },
     { label: t('dev.wtFailRemoval'), run: () => scenarios.failNextWorktreeRemoval() },
-  ];
-  /** Words to type in a mock chat, and what each plays. */
-  const chatScripts = [
-    t('dev.chatSlow'),
-    t('dev.chatVerySlow'),
-    t('dev.chatTools'),
-    t('dev.chatPermission'),
-    t('dev.chatPlan'),
-  ];
-  const chat = [
-    { label: t('dev.chatFailNextSubmit'), run: () => scenarios.failNextSubmit() },
-    { label: t('dev.chatForgetFolders'), run: () => forgetFolderPrefs() },
   ];
   const values = [{ label: t('dev.mockCode'), value: MOCK_EMAIL_CODE }];
   const items = [
@@ -204,6 +83,8 @@ export function MockScenarios() {
     { label: t('dev.signInBack'), run: () => scenarios.signInEnded(1, false) },
     { label: t('dev.seatSignedOut'), run: () => scenarios.seatSignedOut(1, true) },
     { label: t('dev.seatSignedIn'), run: () => scenarios.seatSignedOut(1, false) },
+    { label: t('dev.seatFromDesktop'), run: () => scenarios.seatFromDesktop(1) },
+    { label: t('dev.desktopOnlySeat'), run: () => scenarios.desktopOnlySeat(1) },
     { label: t('dev.deliverAccount'), run: () => scenarios.deliverAccount() },
     { label: t('dev.failDelivery'), run: () => scenarios.failDelivery() },
     { label: t('dev.managedProxyDown'), run: () => scenarios.managedProxyReachable(false) },
@@ -280,15 +161,6 @@ export function MockScenarios() {
           </SettingsRow>
         ))}
       </SettingsGroup>
-      <SettingsGroup title={t('dev.organization')}>
-        {organization.map((item) => (
-          <SettingsRow key={item.label} label={item.label}>
-            <Button size="small" onPress={item.run}>
-              {t('dev.run')}
-            </Button>
-          </SettingsRow>
-        ))}
-      </SettingsGroup>
       <SettingsGroup title={t('dev.worktree')}>
         {worktree.map((item) => (
           <SettingsRow key={item.label} label={item.label}>
@@ -298,19 +170,7 @@ export function MockScenarios() {
           </SettingsRow>
         ))}
       </SettingsGroup>
-      <SettingsGroup title={t('dev.chatScripts')}>
-        {chatScripts.map((label) => (
-          <SettingsRow key={label} label={label} />
-        ))}
-        {chat.map((item) => (
-          <SettingsRow key={item.label} label={item.label}>
-            <Button size="small" onPress={item.run}>
-              {t('dev.run')}
-            </Button>
-          </SettingsRow>
-        ))}
-      </SettingsGroup>
-      <ChatBatchTwo scenarios={scenarios} />
+      <ChatScenarios scenarios={scenarios} />
       <SettingsGroup title={t('dev.membership')}>
         {membership.map((item) => (
           <SettingsRow key={item.label} label={item.label}>
@@ -320,6 +180,7 @@ export function MockScenarios() {
           </SettingsRow>
         ))}
       </SettingsGroup>
+      <EngineScenarios scenarios={scenarios} />
       <PhoneRemoteScenarios scenarios={scenarios} />
       <SettingsGroup title={t('dev.updates')}>
         {updates.map((item) => (

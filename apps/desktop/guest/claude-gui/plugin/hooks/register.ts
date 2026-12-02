@@ -19,6 +19,7 @@ import {
 } from './commands.ts';
 import { detailOf } from './details.ts';
 import { notePrintedEffort } from './effort.ts';
+import { isOwnTurn, noteFolded, notePrompt, noteTurnEnd } from './held.ts';
 import { connect, watchSeat } from './hello.ts';
 import { readMcp, registerMcp, settleThenRead } from './mcp.ts';
 import { decideModelSwitch, reportModel } from './model.ts';
@@ -27,8 +28,10 @@ import {
   followCall,
   mayRecord,
   noteVerdict,
+  recordModelSwitch,
   recordNotification,
   recordPromptSubmit,
+  recordRefusal,
   recordStartUsage,
   recordTurnEnd,
   registerMonitor,
@@ -65,24 +68,43 @@ const PLAN_TOOL = 'mcp__cm__update_plan';
 const MAX_EFFORT_ARGS_CHARS = 100;
 const MAX_IN_FLIGHT_TASKS = 200;
 const MAX_REF_TEXT_CHARS = 200;
+/** As much of a prompt's row as tells it from any other. */
+const MAX_READ_TEXT_CHARS = 20_000;
 /**
  * The commands the view runs for its model menu and its MCP list, whose answer it hears from the
  * plugin itself.
  */
 const MODE_COMMANDS: ReadonlySet<string> = new Set(['fast', 'output-style', 'model', 'mcp']);
 
+/** Where a prompt came from; one the app submits as the person's is told from a plugin's own. */
+function originOf(origin: { kind: string }): string {
+  const isAsUser = origin.kind === 'plugin' && 'asUser' in origin && origin.asUser === true;
+  return isAsUser ? 'plugin_user' : origin.kind;
+}
+
+/** Origins of what the person wrote (`is_persons`, crates/cm-chat/src/conversation/events.rs). */
+const PERSON_ORIGINS: ReadonlySet<string> = new Set(['composer', 'bridge', 'plugin_user']);
+
 /** A prompt the person wrote: typed here or in the terminal, never a delivery or a tool's result. */
 function isPersonRow(e: SessionAppendInput): boolean {
   const { message, origin } = e;
-  const isPerson =
-    origin.kind === 'composer' ||
-    origin.kind === 'bridge' ||
-    (origin.kind === 'plugin' && 'asUser' in origin && origin.asUser === true);
   return (
-    isPerson &&
+    PERSON_ORIGINS.has(originOf(origin)) &&
     message.type === 'user' &&
     message.isMeta !== true &&
     !message.content.some((block) => block.type === 'tool_result')
+  );
+}
+
+/**
+ * A prompt folded into the running turn: typed while Claude worked, and read by it from its next
+ * request on. The row a prompt of a turn's own makes is the person's (`isPersonRow`).
+ */
+function isFoldedPrompt(e: SessionAppendInput): boolean {
+  return (
+    e.message.type === 'attachment' &&
+    e.message.name === 'queued_command' &&
+    e.origin.kind !== 'task-notification'
   );
 }
 
@@ -139,7 +161,7 @@ export const register: Register = (on) => {
       push({
         kind: 'user',
         text: e.text,
-        origin: e.origin.kind,
+        origin: originOf(e.origin),
         images: e.attachments?.filter((item) => item.type === 'image').length ?? 0,
       });
     }
@@ -161,6 +183,12 @@ export const register: Register = (on) => {
       void reportNotification($, texts.join('\n'));
     } else if (e.agentId === undefined && isPersonRow(e)) {
       push({ kind: 'user_ref', ref: e.uuid, text: cutText(texts[0] ?? '', MAX_REF_TEXT_CHARS) });
+    }
+    if (e.agentId === undefined && (isFoldedPrompt(e) || isPersonRow(e))) {
+      const text = texts.join('\n');
+      if (isFoldedPrompt(e)) noteFolded(text);
+      else notePrompt(text);
+      push({ kind: 'user_read', text: cutText(text, MAX_READ_TEXT_CHARS) });
     }
     return next(e);
   });
@@ -215,6 +243,12 @@ export const register: Register = (on) => {
         await reportCwd($);
       }
       if (isLinked || mayRecord()) await noteTurnStart($);
+      if (isLinked && isOwnTurn()) {
+        const started = await next(e);
+        // Ended before its first request; one that ended by itself needs no end.
+        await $.turn.abort({ turnId: e.turnId }).catch(() => {});
+        return started;
+      }
     }
     return next(e);
   });
@@ -261,10 +295,23 @@ export const register: Register = (on) => {
     }
   });
 
+  // The summary takes a while, and nothing is read meanwhile. One that fails says no end: the
+  // turn's next step does.
+  on('classic.PreCompact', (_$, e, next) => {
+    if (hasLink() && e.agent_id === undefined) push({ kind: 'compact', isOn: true });
+    return next(e);
+  });
+
+  on('classic.PostCompact', (_$, e, next) => {
+    if (hasLink() && e.agent_id === undefined) push({ kind: 'compact', isOn: false });
+    return next(e);
+  });
+
   on('classic.PreModelSwitch', async (_$, e, next) => decideModelSwitch(e, await next(e)));
 
   // Whoever switched: the view's `/model`, one typed in the terminal, fast mode, a fallback.
-  on('classic.PostModelSwitch', (_$, e, next) => {
+  on('classic.PostModelSwitch', ($, e, next) => {
+    recordModelSwitch($, e);
     if (hasLink()) reportModel(e.to_model);
     return next(e);
   });
@@ -397,6 +444,7 @@ export const register: Register = (on) => {
   });
 
   on('turn.complete', async ($, e, next) => {
+    recordRefusal($, e);
     const isLinked = hasLink();
     if (e.agentId !== undefined) {
       if (isLinked) {
@@ -408,7 +456,10 @@ export const register: Register = (on) => {
         });
       }
     } else if (isLinked || mayRecord()) {
-      if (isLinked) setRunningTurn(null);
+      if (isLinked) {
+        setRunningTurn(null);
+        noteTurnEnd(e.reason);
+      }
       const detail = isLinked && e.reason === 'error' ? await lastAssistantText($) : '';
       const reading = await readTurnEnd($);
       if (isLinked) {

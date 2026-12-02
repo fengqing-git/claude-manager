@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { i18n, LANGUAGES } from '@/i18n';
+import type { TeamQuotaReading } from '@/ipc/types';
+import { meterSentence, resetLong, resetShort, valueWords, windowLabel } from './barWords';
+import { barOf, spanOf } from './quotaBars';
+
+const t = i18n.t;
+const NOW = Date.parse('2026-11-30T10:00:00Z');
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const at = (ms: number) => new Date(NOW + ms).toISOString();
+const relative = (time: number) => `${Math.round((NOW - time) / HOUR)} 小時前`;
+
+function bar(patch: Partial<TeamQuotaReading> = {}) {
+  return barOf(
+    {
+      window: 'five_hour',
+      minutes: 300,
+      source: 'claude_code',
+      usedPercent: 62,
+      resetsAt: at(2 * HOUR + 14 * MINUTE),
+      observedAt: at(-2 * MINUTE),
+      ...patch,
+    },
+    NOW,
+  );
+}
+
+const label = (patch: Partial<TeamQuotaReading>) =>
+  windowLabel(t, { span: spanOf({ window: 'five_hour', ...patch }), name: patch.name ?? null });
+
+describe('a usage bar’s words', () => {
+  it('names a window by its length, with the model it covers first', () => {
+    expect(label({ minutes: 300 })).toBe('5 小時');
+    expect(label({ minutes: 1440 })).toBe('每日');
+    expect(label({ window: 'weekly', minutes: 10_080 })).toBe('每週');
+    expect(label({ window: 'weekly', minutes: 43_200 })).toBe('每月');
+    expect(label({ window: 'weekly', minutes: 10_080, name: 'Fable' })).toBe('Fable 每週');
+    expect(label({ minutes: 1440, name: 'Pro' })).toBe('Pro 每日');
+    expect(label({ window: 'weekly', source: 'vendor' })).toBe('點數');
+    expect(label({ minutes: 360 })).toBe('6 小時');
+    expect(label({ window: 'weekly', minutes: 4320 })).toBe('3 天');
+  });
+
+  it('gives the share, 「已滿」 at the limit, and a dash when nothing says how much', () => {
+    expect(valueWords(t, bar())).toBe('62%');
+    expect(valueWords(t, bar({ usedPercent: 100 }))).toBe('已滿');
+    expect(valueWords(t, bar({ usedPercent: undefined }))).toBe('—');
+  });
+
+  it('counts a near reset down and gives a far one its day and time', () => {
+    expect(resetShort(t, bar(), NOW, 'zh-TW')).toBe('2:14 後恢復');
+    expect(resetShort(t, bar({ resetsAt: at(2 * HOUR + 4 * MINUTE) }), NOW, 'zh-TW')).toBe(
+      '2:04 後恢復',
+    );
+    expect(resetShort(t, bar({ resetsAt: at(14 * MINUTE + 5_000) }), NOW, 'zh-TW')).toBe(
+      '14 分後恢復',
+    );
+    expect(resetShort(t, bar({ resetsAt: at(20_000) }), NOW, 'zh-TW')).toBe('即將恢復');
+    expect(resetShort(t, bar({ resetsAt: at(3 * DAY) }), NOW, 'zh-TW')).toMatch(
+      /^週. \d{2}:\d{2} 恢復$/,
+    );
+    expect(resetShort(t, bar({ resetsAt: undefined }), NOW, 'zh-TW')).toBe('');
+    expect(resetShort(t, bar({ resetsAt: at(-MINUTE) }), NOW, 'zh-TW')).toBe('已恢復');
+    expect(resetLong(t, bar(), NOW, 'zh-TW')).toBe('2 小時 14 分後恢復');
+    expect(resetLong(t, bar({ resetsAt: at(3 * HOUR) }), NOW, 'zh-TW')).toBe('3 小時後恢復');
+  });
+
+  it('says a whole bar for a screen reader: share, nearly full, reset and age', () => {
+    expect(meterSentence(t, bar(), NOW, 'zh-TW', relative)).toBe(
+      '5 小時額度已用 62%，2 小時 14 分後恢復',
+    );
+    expect(meterSentence(t, bar({ usedPercent: 93 }), NOW, 'zh-TW', relative)).toBe(
+      '5 小時額度已用 93%，快用完了，2 小時 14 分後恢復',
+    );
+    expect(
+      meterSentence(
+        t,
+        bar({ usedPercent: 100, name: 'Claude/GPT', observedAt: at(-2 * HOUR) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe('Claude/GPT 5 小時額度已用完，2 小時 14 分後恢復，這是 2 小時前的讀數');
+    expect(meterSentence(t, bar({ resetsAt: at(-MINUTE) }), NOW, 'zh-TW', relative)).toBe(
+      '5 小時額度已恢復，等下一次讀數',
+    );
+  });
+
+  it('has every word in each of the four languages', () => {
+    const keys = [
+      'crewLineup.quota.span.five_hour',
+      'crewLineup.quota.span.week',
+      'crewLineup.quota.named',
+      'crewLineup.quota.reset.hours',
+      'crewLineup.quota.resetLong.hours',
+      'crewLineup.quota.meter',
+      'crewLineup.quota.source.vendor',
+      'crewLineup.quota.vendor',
+      'crewLineup.quota.qoder',
+      'crewLineup.host.memoryMeter',
+      'crewLineup.host.waiting',
+    ];
+    for (const language of LANGUAGES) {
+      for (const key of keys) {
+        expect(i18n.exists(key, { lng: language, fallbackLng: false }), `${language} ${key}`).toBe(
+          true,
+        );
+      }
+    }
+    expect(i18n.getFixedT('en')('crewLineup.quota.named', { name: 'Fable', span: 'Weekly' })).toBe(
+      'Weekly · Fable',
+    );
+  });
+});

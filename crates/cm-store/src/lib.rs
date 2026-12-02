@@ -11,6 +11,11 @@ mod conversation_index;
 mod conversation_labels;
 mod convert;
 mod copy_checks;
+mod crew;
+mod crew_goals;
+mod crew_messages;
+mod crew_tasks;
+mod engines;
 mod error;
 mod folders;
 mod hardware;
@@ -18,6 +23,8 @@ mod host_agents;
 mod instances;
 mod managed;
 mod mcp;
+#[cfg(test)]
+mod old_teams_tests;
 mod open;
 mod port_forwards;
 mod preferences;
@@ -38,6 +45,7 @@ mod teams;
 mod teams_dispatch;
 mod teams_goals;
 mod teams_integration;
+mod teams_lineups;
 mod teams_matrix;
 mod teams_outcomes;
 mod teams_work;
@@ -53,6 +61,14 @@ pub use company::CompanyRevision;
 pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
+pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
+pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
+pub use crew_messages::{
+    CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
+};
+pub use crew_tasks::{
+    CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
+};
 pub use error::StoreError;
 pub use folders::{FolderRecord, FolderTaskShare, TaskChange, TaskShare};
 pub use host_agents::HostAgentRecord;
@@ -70,28 +86,23 @@ pub use reset::Erased;
 pub use restore::{RestoreRecords, StagedRestore};
 pub use ssh_access::SshAccessRecord;
 pub use ssh_servers::{SshAuthRecord, SshRouteRecord, SshServerRecord};
-pub use team::{MAX_TEAM_HISTORY, TeamHistoryRecord, TeamJobRecord, TeamSettingsRecord};
+pub use team::{MAX_TEAM_HISTORY, TeamJobRecord, TeamSettingsRecord};
 pub use team_checks::{TeamProjectRecord, TeamReviewPolicyRecord};
-pub use team_notifications::{NOTIFICATION_KINDS, TeamNotificationRecord};
-pub use team_orders::HISTORY_KINDS;
+pub use team_notifications::TeamNotificationRecord;
 pub use team_quota::{MAX_QUOTA_KIND_BYTES, TeamQuotaRecord};
 pub use teams::{
-    MAX_TEAM_ACTIVITY, PRESET_AVATARS, TeamCheckRecord, TeamDispatchRecord, TeamMemberRecord,
-    TeamMemoryRecord, TeamRecord, TeamRoleRecord, TeamWorkerRecord,
+    PRESET_AVATARS, TeamCheckRecord, TeamDispatchRecord, TeamMemberRecord, TeamMemoryRecord,
+    TeamRecord, TeamRoleRecord, TeamWorkerRecord,
 };
-pub use teams_dispatch::{
-    AGENT_LIMITS_KEPT, AgentLimitRecord, MAX_AGENT_LIMITS, MAX_STORED_SUGGESTIONS,
-    TeamJobDispatchRecord, TeamSuggestionRecord, TeamWorkerProfileRecord,
-};
+pub use teams_dispatch::{TeamJobDispatchRecord, TeamSuggestionRecord, TeamWorkerProfileRecord};
 pub use teams_goals::TeamGoalRecord;
 pub use teams_integration::{
     DEFAULT_CHECK_DEF, TeamCheckDefRecord, TeamIntegrationRecord, TeamJobLinksRecord,
     TeamMergeItemRecord,
 };
+pub use teams_lineups::TeamPauseRecord;
 pub use teams_matrix::{TeamGoalMatrixRecord, TeamMatrixCellRecord, TeamMatrixResultRecord};
-pub use teams_outcomes::{
-    OUTCOME_UNIT, OUTCOMES_KEPT, TeamOutcomeDelta, TeamOutcomeRecord, decay as decay_outcome,
-};
+pub use teams_outcomes::TeamOutcomeRecord;
 pub use teams_work::{TeamActivityRecord, TeamHandoffRecord};
 pub use vm_mcp::VmMcpCatalog;
 pub use workspaces::WorkspaceRecord;

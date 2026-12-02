@@ -224,12 +224,6 @@ impl FakeAccountServer {
         };
     }
 
-    /// What `/v1/updates` answers as `disabledFeatures` (backend `docs/api.md` §4.19); left out
-    /// with `None`.
-    pub fn set_disabled_features(&self, disabled: Option<serde_json::Value>) {
-        self.lock().disabled_features = disabled;
-    }
-
     /// The next download ends after `length` bytes.
     pub fn cut_next_download(&self, length: usize) {
         self.lock().sabotage = Some(releases::Sabotage::CutAfter(length));
@@ -292,6 +286,10 @@ impl FakeAccountServer {
 
     pub fn set_announcements(&self, announcements: Vec<Announcement>) {
         self.lock().announcements = announcements;
+    }
+
+    pub fn set_seat_announcements(&self, announcements: Vec<Announcement>) {
+        self.lock().seat_announcements = announcements;
     }
 
     /// What the manifest for `platform` (`macos-arm64`, `windows-x64`) lists.
@@ -465,6 +463,12 @@ impl FakeAccountServer {
     /// that has `claude` without saying why.
     pub fn set_monitoring_takes_claude(&self, takes: bool) {
         self.lock().monitoring.takes_claude = takes;
+    }
+
+    /// `false` to act as a server from before refusals by Claude's safeguards, which refuses any
+    /// report whose events have a `category` without saying why.
+    pub fn set_monitoring_takes_refusals(&self, takes: bool) {
+        self.lock().monitoring.takes_refusals = takes;
     }
 
     /// The next `count` reports with usage readings are stored but answered with an error,

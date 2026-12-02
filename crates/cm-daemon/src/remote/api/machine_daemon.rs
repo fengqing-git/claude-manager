@@ -1,15 +1,14 @@
-//! [`Machine`] over the daemon: accounts from `instance.list`, kept up to date from its events
-//! and from the engine switch, folders from `folder.list`, what new conversations start with
-//! from the chat service, and pictures from the accounts' folders.
+//! [`Machine`] over the daemon: accounts from `instance.list`, kept up to date from its events,
+//! folders from `folder.list`, what new conversations start with from the chat service, and
+//! pictures from the accounts' folders.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use async_trait::async_trait;
 use cm_chat_proto::{InstanceId, ModelChoice, PermissionModeId};
-use cm_model::{ChatEngine, ChatEngineReason};
 use cm_proto::{ApiError, Event, FolderState, InstanceState, InstanceView, StartInstance};
-use cm_remote::api::{Account, AccountOptions, AccountState, ChatStartBlock, ComputerEvent};
+use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::broadcast;
 
 use super::super::model_names::{display_name, named};
@@ -49,7 +48,7 @@ impl DaemonMachine {
         }
     }
 
-    /// Called once the daemon exists; follows its accounts, conversation lists and engine.
+    /// Called once the daemon exists; follows its accounts and conversation lists.
     pub(crate) fn bind(self: &std::sync::Arc<Self>, daemon: &std::sync::Arc<Daemon>) {
         let _ = self.daemon.set(std::sync::Arc::downgrade(daemon));
         let mut events = daemon.events.subscribe();
@@ -74,22 +73,6 @@ impl DaemonMachine {
                     Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => return,
                 }
-            }
-        });
-        let (mut preferences, mut server) = daemon.chat.surroundings.switch.changes();
-        let this = std::sync::Arc::downgrade(self);
-        let shutdown = daemon.shutdown.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    () = shutdown.cancelled() => return,
-                    changed = preferences.changed() => if changed.is_err() { return },
-                    changed = server.changed() => if changed.is_err() { return },
-                }
-                let Some(this) = this.upgrade() else {
-                    return;
-                };
-                this.engine_changed();
             }
         });
     }
@@ -168,21 +151,6 @@ impl DaemonMachine {
         }
     }
 
-    /// The engine switch moved: every account says so to the phones that follow it.
-    fn engine_changed(&self) {
-        let Ok(daemon) = self.daemon() else {
-            return;
-        };
-        let blocked = chat_start_blocked(&daemon);
-        let ids: Vec<InstanceId> = locked(&self.known)
-            .as_ref()
-            .map(|accounts| accounts.iter().map(|account| account.id).collect())
-            .unwrap_or_default();
-        for id in ids {
-            self.change(id, |account| account.chat_start_blocked = blocked);
-        }
-    }
-
     fn note_launch(&self, view: &InstanceView) {
         let id = InstanceId::from(view.instance.id.as_uuid());
         let skips = view
@@ -211,19 +179,6 @@ fn state_of(state: &InstanceState) -> AccountState {
     }
 }
 
-/// Why a phone's conversations cannot start or go on now: they run on the daemon's engine only.
-/// The accounts overview says the same of each account.
-pub(crate) fn chat_start_blocked(daemon: &Daemon) -> Option<ChatStartBlock> {
-    let (choice, _) = daemon.chat.surroundings.switch.choice();
-    match (choice.engine, choice.reason) {
-        (ChatEngine::Daemon, _) => None,
-        (ChatEngine::App, ChatEngineReason::Server) => Some(ChatStartBlock::EnginePaused),
-        (ChatEngine::App, ChatEngineReason::Preference | ChatEngineReason::Build) => {
-            Some(ChatStartBlock::EngineOff)
-        }
-    }
-}
-
 fn account_of(daemon: &Daemon, view: &InstanceView) -> Account {
     Account {
         id: InstanceId::from(view.instance.id.as_uuid()),
@@ -236,7 +191,7 @@ fn account_of(daemon: &Daemon, view: &InstanceView) -> Account {
         state: state_of(&view.status.state),
         is_startable: daemon.auth.permit(&view.instance).is_ok(),
         avatar: view.instance.avatar.clone(),
-        chat_start_blocked: chat_start_blocked(daemon),
+        chat_start_blocked: None,
     }
 }
 

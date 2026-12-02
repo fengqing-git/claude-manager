@@ -1,0 +1,86 @@
+.popover {
+  min-width: 0;
+}
+
+.dialog {
+  padding: 8px;
+  outline: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 84px);
+  gap: 2px;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 4px 9px;
+  border: none;
+  border-radius: 12px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.preset > :first-child {
+  transition: transform var(--duration-panel) var(--ease-spring);
+}
+
+.preset[data-hovered],
+.preset[data-pressed] {
+  background: color-mix(in srgb, var(--crew-text) 7%, transparent);
+}
+
+.preset[data-hovered] > :first-child {
+  transform: scale(calc(1 + 0.06 * var(--motion-scale, 1)));
+}
+
+.preset[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: var(--crew-line);
+  color: var(--crew-text-2);
+  cursor: default;
+}
+
+.round svg {
+  width: 15px;
+  height: 15px;
+}
+
+.round[data-hovered] {
+  background: var(--crew-line-2);
+}
+
+.round[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}

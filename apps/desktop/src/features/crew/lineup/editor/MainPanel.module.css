@@ -1,0 +1,364 @@
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.look {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  outline: none;
+  background: none;
+  cursor: default;
+}
+
+.look[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.pencil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: light-dark(rgb(255 255 255 / 0.72), rgb(30 30 34 / 0.66));
+  color: var(--crew-text);
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.pencil svg {
+  width: 16px;
+  height: 16px;
+}
+
+.look[data-hovered] .pencil,
+.look[data-focus-visible] .pencil {
+  opacity: 1;
+}
+
+.nameField {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nameInput {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.nameInput[data-hovered] {
+  background: var(--crew-line);
+}
+
+.nameInput[data-focused] {
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+.nameInput[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.nameProblem {
+  padding-top: 3px;
+  color: var(--crew-danger-ink);
+  font-size: 11.5px;
+  line-height: 15px;
+  animation: var(--motion-drop-in);
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 -4px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  cursor: default;
+}
+
+.close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.close[data-hovered] {
+  background: var(--crew-line);
+  color: var(--crew-text);
+}
+
+.close[data-focus-visible],
+.remove[data-focus-visible],
+.whoRow[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 12px;
+  border-radius: 13px;
+  background: var(--_group);
+}
+
+.whoRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 16px);
+  height: 42px;
+  margin: 0 -8px -4px;
+  padding: 0 6px 0 8px;
+  border: none;
+  border-radius: 10px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.whoRow[data-hovered] {
+  background: var(--crew-line);
+}
+
+.whoName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whoState {
+  flex: none;
+  color: var(--crew-text-3);
+  font-size: 12px;
+}
+
+.chevron {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--crew-text-4);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  background: var(--_group);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+}
+
+.row + .row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 12px;
+  height: 1px;
+  background: var(--crew-line);
+}
+
+.rowLabel {
+  flex: none;
+  color: var(--crew-text);
+}
+
+.select {
+  flex: 1;
+  min-width: 0;
+  margin-left: auto;
+  justify-content: end;
+  outline: none;
+}
+
+.select > button {
+  max-width: 220px;
+  padding-inline: 10px 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--crew-text-2);
+}
+
+.select > button[data-hovered] {
+  background: var(--crew-line);
+}
+
+.quiet {
+  margin: 0;
+  padding: 0 12px 10px;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  line-height: 15px;
+  animation: var(--motion-drop-in);
+}
+
+.end {
+  margin-left: auto;
+}
+
+.switch {
+  flex: 1;
+  width: 100%;
+  min-height: 40px;
+  padding-right: 4px;
+}
+
+.reading {
+  display: flex;
+  align-items: center;
+  height: 80px;
+  padding: 0 12px;
+  border-radius: 13px;
+  background: var(--_group);
+  color: var(--crew-text-4);
+  font-size: 12px;
+}
+
+.reading[data-speeds] {
+  height: 152px;
+}
+
+.noteField {
+  position: relative;
+  display: block;
+}
+
+.note {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 13px;
+  outline: none;
+  background: var(--_group);
+  color: var(--crew-text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 18px;
+  resize: none;
+  field-sizing: content;
+  max-height: 132px;
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.note::placeholder {
+  color: var(--crew-text-4);
+  opacity: 1;
+}
+
+.note[data-focused] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+.noteCount {
+  position: absolute;
+  right: 11px;
+  bottom: 6px;
+  color: var(--crew-text-4);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.noteCount[data-over] {
+  color: var(--crew-danger-ink);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-start;
+  margin: -5px 0 -4px;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-danger-ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: default;
+}
+
+.remove svg {
+  width: 14px;
+  height: 14px;
+}
+
+.remove[data-hovered] {
+  background: var(--color-tint-danger);
+}
+
+@media (prefers-contrast: more) {
+  .rows,
+  .who,
+  .note {
+    box-shadow: inset 0 0 0 1px var(--crew-line-3);
+  }
+}

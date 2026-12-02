@@ -2,6 +2,6 @@
 import type { InstanceId } from "./InstanceId";
 
 /**
- * Parameters of `team.endRest`: the account or the agent on this computer, never both.
+ * Parameters of `crew.endRest`: the account or the agent on this computer, never both.
  */
 export type EndTeamRest = { helper?: InstanceId, agent?: string, };

@@ -2,7 +2,7 @@
 // what the conversation was doing comes back with it, through the seam `installChatHosting` puts
 // in, and goes on from there.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { answerRequest } from '@/features/claudeChat/bridgeSession';
+import { answerRequest } from '@/features/claudeChat/chatActions';
 import { readDraft, setDraftText } from '@/features/claudeChat/draft/draftStore';
 import {
   cards,
@@ -58,7 +58,7 @@ describe('a chat tab across a relaunch', () => {
       expect(chat(tabId).isRunning).toBe(true);
 
       await until(() => !chat(tabId).isRunning);
-      expect(replies(tabId)).toContain('42 個測試全部通過');
+      expect(replies(tabId)).toContain('3. 補了兩個測試，全部通過。');
       expect(userTexts(tabId)).toEqual(['慢慢來']);
     },
     TIMEOUT,
@@ -68,7 +68,7 @@ describe('a chat tab across a relaunch', () => {
     'comes back with its card unanswered, and the turn goes on once it is answered',
     async () => {
       const tabId = await app.openChat();
-      await app.say(tabId, '登入失敗');
+      await app.say(tabId, '跑一下權限內的測試');
       await until(() => pending(tabId).length === 1);
       const [card] = pending(tabId);
 
@@ -80,12 +80,9 @@ describe('a chat tab across a relaunch', () => {
       answerRequest(tabId, card?.id ?? '', 'allow');
       await until(() => !chat(tabId).isRunning);
       expect(cards(tabId).map((item) => item.state)).toEqual(['allowed']);
-      expect(replies(tabId)).toContain('我先看看這個問題。');
-      expect(
-        chat(tabId).items.find((item) => item.kind === 'tool' && item.id === 'tool-test'),
-      ).toMatchObject({ state: 'done' });
+      expect(replies(tabId)).toContain('14 個全部通過');
 
-      // Answered, it stays answered through the next relaunch: the bridge's log says so.
+      // Answered, it stays answered through the next relaunch: the daemon's log says so.
       await app.relaunch();
       await back(tabId);
       expect(cards(tabId).map((item) => item.state)).toEqual(['allowed']);
@@ -97,7 +94,7 @@ describe('a chat tab across a relaunch', () => {
     'keeps a message that waits behind the turn, and sends it once the turn ends',
     async () => {
       const tabId = await app.openChat();
-      await app.say(tabId, '登入失敗');
+      await app.say(tabId, '跑一下權限內的測試');
       await until(() => pending(tabId).length === 1);
       expect(await app.say(tabId, '再跑一次測試')).toBe('queued');
       expect(chat(tabId).waiting.map((entry) => entry.text)).toEqual(['再跑一次測試']);
@@ -110,7 +107,7 @@ describe('a chat tab across a relaunch', () => {
 
       answerRequest(tabId, pending(tabId)[0]?.id ?? '', 'allow');
       await until(() => userTexts(tabId).length === 2);
-      expect(userTexts(tabId)).toEqual(['登入失敗', '再跑一次測試']);
+      expect(userTexts(tabId)).toEqual(['跑一下權限內的測試', '再跑一次測試']);
       expect(chat(tabId).waiting).toEqual([]);
     },
     TIMEOUT,
@@ -136,7 +133,7 @@ describe('a chat tab across a relaunch', () => {
     async () => {
       const tabId = await app.openChat({ mode: 'acceptEdits' });
       expect(chat(tabId).mode).toBe('acceptEdits');
-      await app.say(tabId, '登入失敗');
+      await app.say(tabId, '跑一下權限內的測試');
       await until(() => pending(tabId).length === 1);
       answerRequest(tabId, pending(tabId)[0]?.id ?? '', 'allow');
       await until(() => !chat(tabId).isRunning);

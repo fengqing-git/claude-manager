@@ -61,42 +61,49 @@ function StepExtra({ content }: { content: ReactNode }) {
   );
 }
 
+/** Steps one under the other: done ones checked, the current one at work, the rest to come. */
+export function StartupSteps({ steps, label }: { steps: readonly StartupStep[]; label: string }) {
+  const { t } = useTranslation();
+  return (
+    <ol className={styles.steps} aria-label={label}>
+      {steps.map((step) => (
+        <li
+          key={step.id}
+          className={styles.step}
+          data-status={step.status}
+          aria-label={t(ACCESSIBLE_STATUS[step.status], { step: step.label })}
+        >
+          <span className={styles.marker} aria-hidden="true">
+            {step.status === 'done' ? (
+              <Check />
+            ) : step.status === 'current' ? (
+              <Spinner size="small" />
+            ) : (
+              <span className={styles.pending} />
+            )}
+          </span>
+          <span className={styles.text} aria-hidden="true">
+            <span className={styles.label}>{step.label}</span>
+            {step.status === 'current' && step.detail && (
+              <span className={styles.detail}>{step.detail}</span>
+            )}
+          </span>
+          <StepExtra content={step.status === 'current' ? step.extra : undefined} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** An account getting ready, step by step: the layout booting and first-time setup share. */
 export function StartupPanel({ title, meta, steps, stepsLabel, children }: StartupPanelProps) {
-  const { t } = useTranslation();
   return (
     <div className={styles.panel}>
       <div className={styles.header}>
         <h2 className={styles.title}>{title}</h2>
         {meta && <p className={styles.meta}>{meta}</p>}
       </div>
-      <ol className={styles.steps} aria-label={stepsLabel}>
-        {steps.map((step) => (
-          <li
-            key={step.id}
-            className={styles.step}
-            data-status={step.status}
-            aria-label={t(ACCESSIBLE_STATUS[step.status], { step: step.label })}
-          >
-            <span className={styles.marker} aria-hidden="true">
-              {step.status === 'done' ? (
-                <Check />
-              ) : step.status === 'current' ? (
-                <Spinner size="small" />
-              ) : (
-                <span className={styles.pending} />
-              )}
-            </span>
-            <span className={styles.text} aria-hidden="true">
-              <span className={styles.label}>{step.label}</span>
-              {step.status === 'current' && step.detail && (
-                <span className={styles.detail}>{step.detail}</span>
-              )}
-            </span>
-            <StepExtra content={step.status === 'current' ? step.extra : undefined} />
-          </li>
-        ))}
-      </ol>
+      <StartupSteps steps={steps} label={stepsLabel} />
       {children}
     </div>
   );

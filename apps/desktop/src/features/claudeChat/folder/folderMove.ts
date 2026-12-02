@@ -4,6 +4,7 @@ import type { Draft } from '../branch/branchActions';
 import { leaveHandover } from '../branch/handover';
 import { isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { engineOption } from '../engine/engineControl';
 import { carryLaunchChoice } from '../worktree/worktreeLaunch';
 import { carryWorktreeStart } from '../worktree/worktreeStore';
 
@@ -36,6 +37,7 @@ export function moveToFolder(tabId: string, folder: string, draft: Draft | null)
     chat: true,
     after: tabId,
     ...(isModeChosen ? { mode: chat.mode } : {}),
+    ...engineOption(tabId),
   });
   carryWorktreeStart(tabId, opened, folder);
   carryLaunchChoice(tabId, opened);

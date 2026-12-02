@@ -54,6 +54,7 @@ fn task() -> DesktopTask {
 
 fn desktop() -> ChatDesktop {
     ChatDesktop {
+        engine: None,
         chat: chat(),
         org: DesktopOrg {
             marketplace: None,

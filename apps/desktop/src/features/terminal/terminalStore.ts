@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ChatMode } from '@/features/claudeChat/chatModel';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import { nameProblem } from '@/features/claudeChat/worktree/worktreeName';
-import type { ApiError, ChatHostEndedBy, SessionKind } from '@/ipc/types';
+import type { ApiError, ChatHostEndedBy, ClaudeEngine, SessionKind } from '@/ipc/types';
 import { baseName, isWithin } from '@/lib/paths';
 import { descendantsOf, isAncestor } from './conversationTree';
 
@@ -16,12 +16,15 @@ export type HeldEnd = ChatHostEndedBy | 'otherVersion';
 /**
  * A chat tab the background service holds, as this window finds it again: `attaching` while its
  * terminal attaches and replays what it missed, `ended` when its programs ended while the app was
- * away (or another version of the app started them), `takenOver` once another window watches it.
+ * away (or another version of the app started them), `takenOver` once another window watches it,
+ * `relaunching` while its conversation goes on in a new `claude` (full access on or off, a
+ * rebuild) and the terminal waits to show that one.
  */
 export type HeldState =
   | { kind: 'attaching' }
   | { kind: 'ended'; reason: HeldEnd }
-  | { kind: 'takenOver' };
+  | { kind: 'takenOver' }
+  | { kind: 'relaunching' };
 
 export interface TerminalTab {
   id: string;
@@ -46,6 +49,8 @@ export interface TerminalTab {
   newSession?: string;
   /** The permission mode its `claude` starts in; none leaves the CLI's own. */
   mode?: ChatMode;
+  /** The sign-in its conversation works with; none follows the account (docs/engines.md). */
+  engine?: ClaudeEngine;
   /** Its `claude` starts in a git worktree of the folder's repository. */
   worktree?: WorktreeLaunch;
   /** The conversation this one was started from, as a sub-session; the list nests it there. */
@@ -83,6 +88,7 @@ interface TerminalState {
       /** The id a new conversation starts under; one is made up when none is given. */
       newSession?: string;
       mode?: ChatMode;
+      engine?: ClaudeEngine;
       after?: string;
       worktree?: WorktreeLaunch;
       /** Nests the tab under this one, after the sub-sessions it already has. */
@@ -107,7 +113,9 @@ interface TerminalState {
   cycleTab(slot: number, offset: number): void;
   updateTab(
     id: string,
-    patch: Partial<Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held'>>,
+    patch: Partial<
+      Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held' | 'engine'>
+    >,
   ): void;
   /**
    * Puts back tabs the background service held, under their own ids and in their own order,
@@ -198,6 +206,7 @@ export const useTerminalStore = create<TerminalState>()(
           ...(options?.resume && options.fork ? { fork: true } : {}),
           ...(newSession ? { newSession } : {}),
           ...(options?.mode ? { mode: options.mode } : {}),
+          ...(options?.engine ? { engine: options.engine } : {}),
           ...(options?.worktree ? { worktree: options.worktree } : {}),
           title: baseName(cwd),
           phase: 'connecting',

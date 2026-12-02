@@ -13,8 +13,8 @@ import {
 } from './taskLimitChoices';
 
 /**
- * How much of Claude's own work the account runs at once: the sub-sessions it opens and the
- * tasks delegated to or from the account, together. An account setting, so it works whether or
+ * How much of Claude's own work the account runs at once: the sub-sessions it opens and the 協作
+ * tasks that run in it, together. An account setting, so it works whether or
  * not Linux runs; it applies at once and never stops what already runs.
  */
 export function TaskLimitGroup({

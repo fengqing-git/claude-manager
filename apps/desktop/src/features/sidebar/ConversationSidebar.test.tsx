@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUiPreferences } from '@/app/uiPreferences';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { actAsViewer, patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
@@ -127,23 +128,17 @@ describe('the conversation sidebar', () => {
   it('says so of an open tab too, until the terminal is shown', async () => {
     const tabId = useTerminalStore.getState().openTab(1, 'claude', APP, { chat: true });
     useTerminalStore.getState().updateTab(tabId, { phase: 'ready' });
-    const chats = useChatStore.getState();
-    chats.begin(tabId);
-    chats.activate(tabId, '2.1.330', null, null);
-    chats.receive(tabId, {
-      type: 'permission',
-      id: '1',
-      kind: 'question',
-      tool: 'AskUserQuestion',
-      input: {},
-      canRemember: false,
-    });
-    chats.receive(tabId, { type: 'permission_cancel', id: '1', reason: 'expired' });
+    actAsViewer();
+    // A question nobody answered in time moved to the terminal's own dialog.
+    showChat(tabId, { attention: { reason: 'question', message: '', isExpired: true } });
     const { unmount } = render();
     const tree = await list();
     const row = () => tree.querySelector(`[data-tab="${tabId}"]`) as HTMLElement;
     await waitFor(() => expect(label(row())).toContain('已轉到電腦的終端機'));
-    act(() => useChatStore.getState().showPane(tabId, 'terminal'));
+    act(() => {
+      useChatStore.getState().showPane(tabId, 'terminal');
+      patchChat(tabId, { attention: null });
+    });
     await waitFor(() => expect(label(row())).not.toContain('已轉到電腦的終端機'));
     unmount();
   });

@@ -34,7 +34,6 @@ fn reads_what_codex_printed_for_a_real_task() {
             Said::ToolUse {
                 step: r#"Bash python3 -c 'from pathlib import Path; Path(\"hello.txt\").write_text(\"hi\\n\")'"#
                     .into(),
-                host_job: None
             },
             Said::Finished {
                 text: "done".into(),
@@ -170,7 +169,6 @@ fn skips_garbage_bad_ids_and_oversized_lines() {
         [
             Said::ToolUse {
                 step: "Bash ls".into(),
-                host_job: None
             },
             Said::Finished {
                 text: String::new(),
@@ -192,34 +190,4 @@ fn commands_lose_only_a_leading_shell_wrapper() {
         "a shell inside the command stays"
     );
     assert_eq!(command_shown("/bin/zsh -lc \"a\nb\""), "a");
-}
-
-#[test]
-fn a_refused_model_is_read_from_what_codex_said() {
-    // As Codex reported it when a task asked for gpt-5.5 while signed in with ChatGPT.
-    let said = r#"{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}"#;
-    assert_eq!(
-        refusal(said),
-        Some(Refusal {
-            model: Some("gpt-5.5".into()),
-            reason: "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
-                .into(),
-        })
-    );
-    let prefixed = refusal(&format!("unexpected status 400 Bad Request: {said}")).unwrap();
-    assert_eq!(prefixed.model.as_deref(), Some("gpt-5.5"));
-    let plain = refusal("model_not_found: The model `gpt-x` does not exist; Codex's list").unwrap();
-    assert_eq!(plain.model.as_deref(), Some("gpt-x"));
-    assert_eq!(
-        refusal("model_not_found").unwrap().model,
-        None,
-        "names no model"
-    );
-    for other in [
-        r#"{"type":"error","status":400,"error":{"message":"bad","code":"invalid_value"}}"#,
-        "workspace routing discovery unauthorized (401)",
-        "",
-    ] {
-        assert_eq!(refusal(other), None, "{other}");
-    }
 }

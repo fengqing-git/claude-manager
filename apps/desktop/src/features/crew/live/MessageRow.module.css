@@ -1,0 +1,192 @@
+/*
+ * Messages to the helper sit on the right, as the person's prompts do in the chat. The person's
+ * own take the chat's bubble; the leader's Claude speaks in a quiet one, its account named above.
+ */
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 7px 13px;
+  border-radius: var(--radius-card);
+  background: var(--cc-bubble);
+  color: var(--cc-bubble-fg);
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.message[data-from="leader"] .bubble {
+  border-radius: var(--radius-tile);
+  background: var(--cc-bubble-quiet);
+  color: var(--cc-text);
+  box-shadow: inset 0 0 0 1px var(--cc-border-subtle);
+}
+
+/* 監工's words are Markdown, with its own breaks between blocks. */
+.message[data-from="leader"] .bubble {
+  white-space: normal;
+}
+
+.message[data-from="leader"] .bubble > :first-child {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* A long task shows its start and fades out until asked for whole. */
+.bubble[data-folded] {
+  max-height: calc(var(--leading-callout) * 12 + 14px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+}
+
+.more {
+  margin: -2px 2px 0 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-info);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.more:hover {
+  text-decoration: underline;
+}
+
+.more:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 80%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.image {
+  display: flex;
+  min-width: 0;
+}
+
+.image img {
+  display: block;
+  width: auto;
+  max-width: 168px;
+  height: auto;
+  max-height: 120px;
+  border-radius: var(--radius-item);
+  object-fit: cover;
+  box-shadow: 0 0 0 1px var(--cc-border-subtle);
+}
+
+/* An image whose preview could not be made: what it is, and its size when known. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-item);
+  background: var(--cc-bubble-quiet);
+  color: var(--cc-text-secondary);
+  font-size: 12px;
+}
+
+.size {
+  color: var(--cc-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.delivery {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 6px 0 0;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  animation: var(--motion-fade-in);
+}
+
+.delivery > svg {
+  flex: none;
+}
+
+.delivery[data-state="delivered"] {
+  color: var(--cc-text-muted);
+}
+
+.delivery[data-state="failed"] {
+  max-width: 80%;
+  color: var(--cc-danger);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The helper writing back to the main account sits on the left, where the helper's own words
+ * are: a quiet blue bubble, its face and "→ 主帳號" above it.
+ */
+.message[data-from="helper"] {
+  align-items: flex-start;
+}
+
+.message[data-from="helper"] .speaker {
+  margin: 0 0 0 2px;
+}
+
+.flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flow > svg {
+  flex: none;
+  color: var(--cc-text-faint);
+}
+
+.message[data-from="helper"] .bubble {
+  border-radius: var(--radius-tile);
+  background: var(--color-tint-info);
+  color: var(--cc-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+.message[data-from="helper"] .images {
+  justify-content: flex-start;
+}
+
+.message[data-from="helper"] .more {
+  margin: -2px 0 0 2px;
+}

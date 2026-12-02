@@ -18,8 +18,8 @@ impl Remote {
     /// Everything at once: pending account changes, the profile, the accounts, the
     /// announcements, the picture. Returns whether the server answered.
     pub(super) async fn sync(&self) -> bool {
-        self.announcements().await;
         if !self.is_signed_in() {
+            self.announcements().await;
             self.publish();
             return true;
         }
@@ -32,6 +32,8 @@ impl Remote {
             }
             Err(error) => !is_unasked(&error),
         };
+        // After the profile, which renewed the sign-in: some are only for whom it names.
+        self.announcements().await;
         if reached && self.is_signed_in() {
             self.register_accounts().await;
             self.fetch_avatar().await;

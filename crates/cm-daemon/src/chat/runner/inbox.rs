@@ -23,6 +23,8 @@ pub(crate) enum Message {
     Command {
         command: Box<ViewerCommand>,
         images: Vec<DeliveredImage>,
+        /// The daemon's own, for Claude Code's next step.
+        is_next_step: bool,
         reply: oneshot::Sender<CommandOutcome>,
     },
     Desktop {
@@ -91,9 +93,10 @@ impl Runner {
             Message::Command {
                 command,
                 images,
+                is_next_step,
                 reply,
             } => {
-                let outcome = self.command(*command, images).await;
+                let outcome = self.command(*command, images, is_next_step).await;
                 let _ = reply.send(outcome);
             }
             Message::Desktop { command, reply } => {
@@ -112,7 +115,9 @@ impl Runner {
                 let _ = reply.send(self.conversation.reference_of(&item).map(str::to_owned));
             }
             Message::DesktopView { reply } => {
-                let _ = reply.send(self.conversation.chat_desktop());
+                let mut view = self.conversation.chat_desktop();
+                view.engine = self.engine_view();
+                let _ = reply.send(view);
             }
             Message::HistoryBoundary { reply } => {
                 let _ = reply.send(self.conversation.history_boundary());
@@ -156,6 +161,7 @@ impl Runner {
         &mut self,
         command: ViewerCommand,
         delivered: Vec<DeliveredImage>,
+        is_next_step: bool,
     ) -> CommandOutcome {
         let host = std::sync::Arc::clone(&self.host);
         let saved = self
@@ -171,10 +177,12 @@ impl Runner {
                 images: saved,
             });
         }
-        let outcome = self
-            .feed(Input::Command(command))
-            .await
-            .unwrap_or(Err(CommandRefused::Ended));
+        let input = if is_next_step {
+            Input::NextStep(command)
+        } else {
+            Input::Command(command)
+        };
+        let outcome = self.feed(input).await.unwrap_or(Err(CommandRefused::Ended));
         if outcome.is_err() {
             self.images.discard(&host, &ids);
         }

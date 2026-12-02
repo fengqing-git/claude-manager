@@ -27,6 +27,7 @@ impl Runner {
             ..
         } = effects;
         // Before the queue's change lets go of images that are on their way to Linux.
+        self.images.going(self.conversation.images_going());
         for request in &requests {
             if let cm_chat::conversation::Request::SaveImage { image } = request {
                 self.images.sending(image);
@@ -172,6 +173,8 @@ impl Runner {
             host: self.host.id.clone(),
             is_linked: self.conversation.has_hello(),
             stuck: self.lead_start.as_ref().and_then(|start| start.stuck),
+            last_words: self.last_words.clone(),
+            is_compacting: self.conversation.is_compacting(),
             chat,
             chain: self.chain.clone(),
             epoch: self.conversation.log().epoch().to_owned(),
@@ -189,7 +192,10 @@ impl Runner {
                 model: self.picked_model.clone(),
                 effort: self.effort.clone(),
                 worktree: None,
+                engine: self.config.launch.engine,
+                last_engine: self.config.launch.last_engine,
             },
+            refused: self.refused,
             tasks: Vec::new(),
             updated_at: Timestamp::now(),
         };
@@ -241,6 +247,8 @@ impl Runner {
             model: self.picked_model.clone(),
             effort: self.effort.clone(),
             worktree: None,
+            engine: None,
+            last_engine: None,
         };
         saved.last = (last.mode.is_some() || last.model.is_some()).then_some(last);
         saved.is_unseen = self.status.borrow().is_unseen;

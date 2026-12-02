@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::engine::ClaudeEngine;
 use crate::id::ChatRef;
 use crate::limits;
 use crate::request::{RequestError, ViewerRequest};
@@ -54,6 +55,14 @@ pub enum DesktopAction {
     /// reason `menu`) with Esc, and sends again the message it turned away. Refused while a
     /// card, a question or a confirmation waits there, where Esc would deny or cancel it.
     CloseMenu,
+    /// Goes on with another sign-in: `claude` starts again in the same session once the turn
+    /// that runs is over. Without an engine it follows the account's setting again. Refused
+    /// with the start's own codes (`engine_not_authorized`, …), changing nothing.
+    SetEngine {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        engine: Option<ClaudeEngine>,
+    },
     /// Asks the session again for one part of [`super::ChatDesktop`].
     Refresh {
         what: DesktopRefresh,
@@ -149,6 +158,7 @@ fn check_action(action: &DesktopAction) -> Result<(), RequestError> {
         DesktopAction::SetUltracode { .. }
         | DesktopAction::SetFast { .. }
         | DesktopAction::Refresh { .. }
+        | DesktopAction::SetEngine { .. }
         | DesktopAction::CloseMenu => Ok(()),
         DesktopAction::SetOutputStyle { name } => check_line("name", name, MAX_STYLE_CHARS),
         DesktopAction::StopTask { task } => check_line("task", task, MAX_ID_CHARS),

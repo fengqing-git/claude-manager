@@ -2,8 +2,8 @@
 //! specific error code (for example `invalid_name`) rather than a generic decoding error.
 
 use cm_model::{
-    Appearance, ChatEnginePreference, Color, FolderId, HardwareEdit, InstanceId,
-    LanguagePreference, ProxyCredentials, ProxyId, QuitBehavior,
+    Appearance, Color, FolderId, HardwareEdit, InstanceId, LanguagePreference, ProxyCredentials,
+    ProxyId, QuitBehavior,
 };
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,9 @@ pub struct InstancePatch {
     /// Hold the account to a Claude Code release, or follow the latest again
     /// (`Instance::claude_version`); applied at the next start.
     pub claude_version: Option<ClaudeVersionChange>,
+    /// Which sign-in conversations and 協作 work with when they choose none
+    /// (`Instance::engine`); the conversations that run keep theirs until they start again.
+    pub engine: Option<cm_model::ClaudeEngineSetting>,
     pub sort_order: Option<u32>,
     /// Changes to the machine the Linux presents; applied at the next boot. Boxed: the whole
     /// patch travels inside the method registry's single request enum.
@@ -337,6 +340,7 @@ pub struct PreferencesPatch {
     pub quit_behavior: Option<QuitBehavior>,
     pub menu_bar: Option<bool>,
     pub hide_icon_in_background: Option<bool>,
+    pub desktop_icon_avatar: Option<bool>,
     pub terminal: TerminalPatch,
     pub default_resources: ResourcesPatch,
     pub share_with_mac: Option<bool>,
@@ -345,9 +349,6 @@ pub struct PreferencesPatch {
     pub copy_from_linux: Option<bool>,
     pub onboarding_done: Option<bool>,
     pub wallpaper: WallpaperPatch,
-    /// Which engine the chat tabs that start from now on run on; `auto` goes back to the
-    /// build's default, and the saved preferences leave it out again.
-    pub chat_engine: Option<ChatEnginePreference>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,22 +417,5 @@ mod tests {
                 .is_err(),
             "a request must say which way it changes access"
         );
-    }
-
-    #[test]
-    fn a_patch_may_choose_the_chat_engine_and_nothing_else_there() {
-        let untouched: PreferencesPatch = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(untouched.chat_engine, None);
-        for (wire, engine) in [
-            ("auto", ChatEnginePreference::Auto),
-            ("app", ChatEnginePreference::App),
-            ("daemon", ChatEnginePreference::Daemon),
-        ] {
-            let patch: PreferencesPatch =
-                serde_json::from_value(json!({"chatEngine": wire})).unwrap();
-            assert_eq!(patch.chat_engine, Some(engine));
-            assert_eq!(serde_json::to_value(&patch).unwrap()["chatEngine"], wire);
-        }
-        assert!(serde_json::from_value::<PreferencesPatch>(json!({"chatEngine": "both"})).is_err());
     }
 }

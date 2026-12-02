@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useMemo } from 'react';
 import { Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { answerWithOption } from '../bridgeSession';
+import { answerWithOption } from '../chatActions';
 import type { ChatItem } from '../chatModel';
 import { ChatButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatPopover, menuClass } from '../kit/ChatMenu';

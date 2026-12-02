@@ -71,6 +71,14 @@ pub struct GuestOs {
     pub commands: Vec<String>,
     /// What `~/.claude.json` says the account is signed in with.
     pub signed_in_email: Option<String>,
+    /// That address is only Claude Code's copy of Claude Desktop's: it has no sign-in of its own.
+    pub is_sign_in_copied: bool,
+    /// The account Claude Desktop's Code tab last recorded.
+    pub desktop_account: Option<String>,
+    /// The account Claude Code is signed in with in its second place.
+    pub second_email: Option<String>,
+    /// What the watcher last told of those; `None` until it looked.
+    pub desktop_account_told: Option<(Option<String>, Option<String>)>,
     /// The version `claude --version` prints (`2.1.327`); the latest the fake knows, 2.1.999,
     /// when unset. A pinned installer run sets it to the release it installs.
     pub claude_version: Option<String>,

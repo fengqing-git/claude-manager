@@ -46,6 +46,7 @@ fn snapshot(status: ChatStatus, next: u64) -> ChatOpened {
                 text_total: None,
                 images: Vec::new(),
                 from_queue: false,
+                is_automatic: false,
                 reference: None,
             },
         }],
@@ -64,8 +65,8 @@ fn a_conversation_nothing_runs_is_said_again_once_each_time_it_changes() {
     assert_eq!(standing.waiting(), Some(&chat()));
     assert!(standing.again(&chat(), None).is_none(), "as it was told");
     let off = standing
-        .again(&chat(), Some(CannotResume::EngineOff))
-        .expect("the engine went off");
+        .again(&chat(), Some(CannotResume::FolderGone))
+        .expect("the folder went");
     assert_eq!(off.epoch, "record");
     assert_eq!(off.next, 1, "no new number");
     assert_eq!(off.events.len(), 1);
@@ -74,14 +75,14 @@ fn a_conversation_nothing_runs_is_said_again_once_each_time_it_changes() {
     let ChatEventBody::StatusChanged { status: said } = &off.events[0].body else {
         panic!("{off:?}");
     };
-    assert_eq!(said.cannot_resume, Some(CannotResume::EngineOff));
+    assert_eq!(said.cannot_resume, Some(CannotResume::FolderGone));
     assert_eq!(said.cannot_send, Some(CannotSend::NotRunning));
     assert!(
         standing
-            .again(&chat(), Some(CannotResume::EngineOff))
+            .again(&chat(), Some(CannotResume::FolderGone))
             .is_none()
     );
-    let on = standing.again(&chat(), None).expect("back on");
+    let on = standing.again(&chat(), None).expect("back again");
     let ChatEventBody::StatusChanged { status: said } = &on.events[0].body else {
         panic!("{on:?}");
     };
@@ -96,7 +97,7 @@ fn only_a_conversation_nothing_runs_is_looked_at_again() {
     assert_eq!(standing.waiting(), None, "live");
     assert!(
         standing
-            .again(&chat(), Some(CannotResume::EngineOff))
+            .again(&chat(), Some(CannotResume::NoRecord))
             .is_none()
     );
     standing.opened(
@@ -147,7 +148,7 @@ fn events_opened_after_a_gap_keep_the_epoch_asked_for() {
     };
     standing.opened(&chat(), Some("e2"), &opened);
     let again = standing
-        .again(&chat(), Some(CannotResume::EnginePaused))
+        .again(&chat(), Some(CannotResume::NoRecord))
         .unwrap();
     assert_eq!((again.epoch.as_str(), again.next), ("e2", 8));
 }

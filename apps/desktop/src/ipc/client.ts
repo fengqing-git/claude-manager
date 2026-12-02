@@ -166,10 +166,18 @@ export type EnableHypervisorResult =
 
 /**
  * Windows: where installing an update stands before the app quits. `elevating` is while Windows
- * asks for administrator rights; `stopping` is once the setup program runs, and
- * `stoppingWithoutReopen` when the helper that reopens the app afterwards couldn't start.
+ * asks for administrator rights; `applying` while a patch's setup program writes and checks the
+ * new files; `downloadingWhole` while the whole update downloads because the patch didn't fit;
+ * `stopping` is once the setup program runs, and `stoppingWithoutReopen` when the helper that
+ * reopens the app afterwards couldn't start.
  */
-export type UpdateInstallStage = 'preparing' | 'elevating' | 'stopping' | 'stoppingWithoutReopen';
+export type UpdateInstallStage =
+  | 'preparing'
+  | 'elevating'
+  | 'applying'
+  | 'downloadingWhole'
+  | 'stopping'
+  | 'stoppingWithoutReopen';
 
 /** How the last update ended (Windows), told once by the app that runs afterwards. */
 export type UpdateOutcome =
@@ -232,7 +240,7 @@ export type GateService =
 /** A native menu item the interface acts on; see `app/menuActions.ts`. */
 export type MenuRequest = { action: string; slot?: number };
 
-/** A collaboration task that failed: its id, and the reminder naming it, already translated. */
+/** What needs the person in 協作: its id, and the reminder naming it, already translated. */
 export type FailedTaskNotice = { task: string; headline: string };
 
 /**
@@ -332,7 +340,7 @@ export interface HostBridge {
   setBadgeCount(count: number | null): Promise<void>;
   /**
    * Bounces the Dock icon once, for something the person should look at. While the Dock icon
-   * is hidden, a failed task becomes a system notification with the window's `headline`.
+   * is hidden, it becomes a system notification with the window's `headline`.
    */
   requestAttention(failed?: FailedTaskNotice): Promise<void>;
   /**

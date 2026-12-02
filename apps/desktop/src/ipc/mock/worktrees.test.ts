@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP as CWD, type OpenedTab, openTab, PaneWatch, TabWatch } from './chats/tabTestKit';
 import { HOME, ids } from './fixtures';
 import { createMockConnection, type MockConnection } from './index';
-import { answerTo, CWD, claudeArgs, openChat, startClaude } from './scripts/chatHarness';
 import { WORKTREE_SESSIONS } from './scripts/chatWorktreeHistory';
+import { startClaude } from './scripts/claudeTestKit';
 
 const WORKTREES = `${CWD}/.claude/worktrees`;
 const WEBSITE = `${HOME}/Developer/website`;
@@ -69,7 +70,57 @@ const removed = (ok: boolean, reason: string, isBranchDeleted = false) => ({
   isBranchDeleted,
 });
 
-type Chat = Awaited<ReturnType<typeof openChat>>;
+interface Chat extends OpenedTab {
+  /** Asks the tab's bridge without waiting: its first line of answer once it came, else null. */
+  send(question: object): () => unknown;
+  /** Ends the tab's own `claude`, as closing its host does. */
+  closeClaude(): Promise<void>;
+  watch: TabWatch;
+  pane: PaneWatch;
+}
+
+/**
+ * Opens a chat tab in `cwd` whose own `claude` starts in the folder, or in the worktree
+ * `worktree` names (one that is there already, or a new one), as the daemon starts it.
+ */
+async function openChat(
+  instance: string = ids.work,
+  options: { cwd?: string; worktree?: string; isNew?: boolean } = {},
+): Promise<Chat> {
+  const { cwd = CWD, worktree, isNew = false } = options;
+  const tab = await openTab(connection, {
+    instance,
+    folder: cwd,
+    ...(worktree ? { worktreeStart: { name: worktree, isExisting: !isNew } } : {}),
+  });
+  const watch = new TabWatch(connection, tab.chat);
+  const pane = new PaneWatch(connection, tab.host);
+  await vi.advanceTimersByTimeAsync(1000);
+  return {
+    ...tab,
+    watch,
+    pane,
+    send: (question) => {
+      let line: unknown = null;
+      void connection.client
+        .call('chat.ask', { chat: tab.chat, question: question as never })
+        .then(({ replies }) => {
+          line = replies[0] ?? null;
+        });
+      return () => line;
+    },
+    closeClaude: async () => {
+      await connection.client.call('chatHost.end', { host: tab.host });
+    },
+  };
+}
+
+/** What the tab's bridge answered to `question` within `milliseconds`. */
+async function answerTo(chat: Chat, question: object, milliseconds = 1000) {
+  const answer = chat.send(question);
+  await vi.advanceTimersByTimeAsync(milliseconds);
+  return answer() as { worktrees?: unknown[] } | null;
+}
 
 const repoOf = (chat: Chat) => answerTo(chat, { type: 'repo_info' });
 const rowsOf = async (chat: Chat) =>
@@ -93,9 +144,10 @@ const remove = (chat: Chat, name: string, options: object = {}, milliseconds = 1
 
 let connection: MockConnection;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   connection = createMockConnection({ live: false, latency: 0 });
+  await vi.advanceTimersByTimeAsync(0);
 });
 
 afterEach(() => {
@@ -105,34 +157,34 @@ afterEach(() => {
 
 describe('the mock’s repository', () => {
   it('is every shared folder: on a branch, with a default branch, the worktrees folder ignored', async () => {
-    expect(await repoOf(await openChat(connection))).toEqual(READY);
-    const website = await openChat(connection, ids.work, { cwd: WEBSITE });
+    expect(await repoOf(await openChat())).toEqual(READY);
+    const website = await openChat(ids.work, { cwd: WEBSITE });
     expect(await repoOf(website)).toEqual({ ...READY, root: WEBSITE });
   });
 
   it('is the shared folder a subfolder belongs to', async () => {
-    const chat = await openChat(connection, ids.work, { cwd: `${CWD}/packages/web` });
+    const chat = await openChat(ids.work, { cwd: `${CWD}/packages/web` });
     expect(await repoOf(chat)).toEqual(READY);
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
   });
 
   it('starts with three worktrees in 「app」, and none anywhere else', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     expect(await answerTo(chat, { type: 'list_worktrees', detail: true })).toEqual(
       list(FIX_LOGIN, BENCH_CACHE, CM_WORK),
     );
-    const website = await openChat(connection, ids.work, { cwd: WEBSITE });
+    const website = await openChat(ids.work, { cwd: WEBSITE });
     expect(await answerTo(website, { type: 'list_worktrees', detail: true })).toEqual(list());
   });
 
   it('last saw work in them two minutes, a day and three days ago', async () => {
-    const rows = await rowsOf(await openChat(connection));
+    const rows = await rowsOf(await openChat());
     const minutesAgo = rows.map((row) => Math.round((Date.now() - row.lastActiveAt) / MINUTE));
     expect(minutesAgo).toEqual([2, 24 * 60, 3 * 24 * 60]);
   });
 
   it('leaves the counts out of a list that was not asked for them', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     const quick = { changes: null, ahead: null };
     const expected = list(
       { ...FIX_LOGIN, ...quick },
@@ -145,7 +197,7 @@ describe('the mock’s repository', () => {
   });
 
   it('says which worktree a directory is in, and what work that holds', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     const inside = `${WORKTREES}/fix-login/src`;
     const fixLogin = {
       path: `${WORKTREES}/fix-login`,
@@ -175,7 +227,7 @@ describe('the mock’s repository', () => {
   });
 
   it('leaves out its own checkout when the tab’s folder is a worktree', async () => {
-    const chat = await openChat(connection, ids.work, { cwd: `${WORKTREES}/fix-login` });
+    const chat = await openChat(ids.work, { cwd: `${WORKTREES}/fix-login` });
     expect(await repoOf(chat)).toEqual(READY);
     expect(await namesOf(chat)).toEqual(['bench-cache', 'cm-work-12']);
     const own = `${WORKTREES}/fix-login/src`;
@@ -192,28 +244,31 @@ describe('the mock’s repository', () => {
     expect(await remove(chat, 'fix-login', { force: true })).toEqual(removed(false, 'refused'));
   });
 
-  it('cannot run a command whose path is no path, and says nothing without an id to answer', async () => {
-    const chat = await openChat(connection);
+  it('cannot run a command whose path is no path', async () => {
+    const chat = await openChat();
     for (const path of [undefined, 7, 'relative/dir', `${CWD}/../app`, `${CWD}//src`, `${CWD}/`]) {
       expect(await answerTo(chat, { type: 'worktree_status', path })).toEqual({
         type: 'worktree_failed',
       });
     }
-    chat.send({ type: 'repo_info' });
-    chat.send({ type: 'repo_info', requestId: 'Not An Id' });
-    expect(await chat.take(1000)).toEqual([]);
   });
 
   it('runs two commands at a time in each lane and refuses a third, as the bridge does', async () => {
-    const chat = await openChat(connection);
-    chat.send({ type: 'repo_info', requestId: 'a-1' });
-    chat.send({ type: 'list_worktrees', requestId: 'a-2' });
-    chat.send({ type: 'worktree_status', requestId: 'a-3', path: CWD });
+    const chat = await openChat();
+    const repo = chat.send({ type: 'repo_info' });
+    const rows = chat.send({ type: 'list_worktrees' });
+    const third = chat.send({ type: 'worktree_status', path: CWD });
     // Counting what a worktree holds runs beside them.
-    chat.send({ type: 'worktree_status', requestId: 'a-4', path: CWD, detail: true });
-    expect(await chat.take()).toEqual([{ type: 'worktree_failed', requestId: 'a-3' }]);
-    const answers = (await chat.take(1000)) as { requestId: string }[];
-    expect(answers.map((answer) => answer.requestId).sort()).toEqual(['a-1', 'a-2', 'a-4']);
+    const counted = chat.send({ type: 'worktree_status', path: CWD, detail: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(third()).toEqual({ type: 'worktree_failed' });
+    expect([repo(), rows(), counted()]).toEqual([null, null, null]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([repo(), rows(), counted()]).toEqual([
+      expect.objectContaining({ type: 'repo_info' }),
+      expect.objectContaining({ type: 'worktree_list' }),
+      expect.objectContaining({ type: 'worktree_status' }),
+    ]);
 
     expect(await answerTo(chat, { type: 'worktree_status', path: CWD })).toMatchObject({
       type: 'worktree_status',
@@ -222,8 +277,8 @@ describe('the mock’s repository', () => {
 
   it('adds the worktrees folder to the ignore list of one repository', async () => {
     connection.scenarios.worktreeFolder('notIgnored');
-    const chat = await openChat(connection);
-    const website = await openChat(connection, ids.work, { cwd: WEBSITE });
+    const chat = await openChat();
+    const website = await openChat(ids.work, { cwd: WEBSITE });
     expect(await repoOf(chat)).toEqual({ ...READY, isIgnored: false });
 
     expect(await answerTo(chat, { type: 'worktree_ignore' })).toEqual({
@@ -237,13 +292,13 @@ describe('the mock’s repository', () => {
 
 describe('removing a worktree in the mock', () => {
   it('removes a clean one, and keeps a branch that is not the worktree’s own', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     expect(await remove(chat, 'cm-work-12')).toEqual(removed(true, '', false));
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache']);
   });
 
   it('refuses one that holds changes or commits, until it is forced', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     expect(await remove(chat, 'fix-login')).toEqual(removed(false, 'dirty'));
     expect(await remove(chat, 'bench-cache')).toEqual(removed(false, 'dirty'));
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
@@ -255,35 +310,36 @@ describe('removing a worktree in the mock', () => {
   });
 
   it('finds one that git does not list already gone, and deletes nothing', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     expect(await remove(chat, 'never-made')).toEqual(removed(true, 'gone'));
     expect(await remove(chat, 'fix-login/src')).toEqual(removed(true, 'gone'));
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
   });
 
   it('refuses a path that is no managed worktree of this repository', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     for (const path of [CWD, WORKTREES, `${WEBSITE}/.claude/worktrees/fix-login`, 'fix-login', 7]) {
       expect(await answerTo(chat, { type: 'worktree_remove', path, force: true })).toEqual(
         removed(false, 'refused'),
       );
     }
-    const website = await openChat(connection, ids.work, { cwd: WEBSITE });
+    const website = await openChat(ids.work, { cwd: WEBSITE });
     expect(await remove(website, 'fix-login', { force: true })).toEqual(removed(false, 'refused'));
   });
 
   it('leaves one a claude runs in, and removes it once that claude is gone', async () => {
-    const chat = await openChat(connection);
-    const other = await openChat(connection, ids.work, { claude: ['--worktree', 'cm-work-12'] });
+    const chat = await openChat();
+    const other = startClaude(connection, ['--worktree', 'cm-work-12']);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(await rowsOf(chat)).toContainEqual({ ...CM_WORK, isBusy: true });
     expect(await remove(chat, 'cm-work-12')).toEqual(removed(false, 'busy'));
 
-    other.claude?.close();
+    other.close();
     expect(await remove(chat, 'cm-work-12')).toEqual(removed(true, ''));
   });
 
   it('leaves one a shell is open in', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     const shell = connection.client.attachTerminal(
       {
         instance: ids.work,
@@ -302,35 +358,37 @@ describe('removing a worktree in the mock', () => {
   });
 
   it('waits for the tab’s own claude to be gone when asked to', async () => {
-    const chat = await openChat(connection, ids.work, { claude: ['--worktree', 'cm-work-12'] });
-    chat.send({
+    const chat = await openChat(ids.work, { worktree: 'cm-work-12' });
+    const answer = chat.send({
       type: 'worktree_remove',
-      requestId: 'r-1',
       path: CM_WORK.path,
       force: false,
       wait: true,
     });
-    expect(await chat.take(600)).toEqual([]);
-    chat.claude?.close();
-    expect(await chat.take(400)).toEqual([{ ...removed(true, ''), requestId: 'r-1' }]);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(answer()).toBeNull();
+    await chat.closeClaude();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(answer()).toEqual(removed(true, ''));
   });
 
   it('gives up waiting after ten seconds, and removes nothing', async () => {
-    const chat = await openChat(connection, ids.work, { claude: ['--worktree', 'cm-work-12'] });
-    chat.send({
+    const chat = await openChat(ids.work, { worktree: 'cm-work-12' });
+    const answer = chat.send({
       type: 'worktree_remove',
-      requestId: 'r-1',
       path: CM_WORK.path,
       force: true,
       wait: true,
     });
-    expect(await chat.take(10_800)).toEqual([]);
-    expect(await chat.take(200)).toEqual([{ ...removed(false, 'busy'), requestId: 'r-1' }]);
+    await vi.advanceTimersByTimeAsync(10_800);
+    expect(answer()).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(answer()).toEqual(removed(false, 'busy'));
     expect(await namesOf(chat)).toContain('cm-work-12');
   });
 
   it('counts only the programs inside the worktree when it does not wait', async () => {
-    const chat = await openChat(connection, ids.work, { claude: [] });
+    const chat = await openChat();
     expect(await remove(chat, 'cm-work-12')).toEqual(removed(true, ''));
   });
 });
@@ -341,19 +399,23 @@ describe('releasing a kept worktree in the mock', () => {
     answerTo(chat, { type: 'worktree_release', path, wait: true });
 
   it('waits for the tab’s own claude to be gone, and leaves the worktree as it is', async () => {
-    const chat = await openChat(connection, ids.work, { claude: ['--worktree', 'cm-work-12'] });
-    chat.send({ type: 'worktree_release', requestId: 'r-1', path: CM_WORK.path, wait: true });
-    expect(await chat.take(600)).toEqual([]);
-    chat.claude?.close();
-    expect(await chat.take(400)).toEqual([{ ...released(true), requestId: 'r-1' }]);
+    const chat = await openChat(ids.work, { worktree: 'cm-work-12' });
+    const answer = chat.send({ type: 'worktree_release', path: CM_WORK.path, wait: true });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(answer()).toBeNull();
+    await chat.closeClaude();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(answer()).toEqual(released(true));
     expect(await rowsOf(chat)).toContainEqual(CM_WORK);
   });
 
   it('refuses a path that is no managed worktree, and has nothing to do for one git does not list', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     for (const path of [CWD, WORKTREES, `${WEBSITE}/.claude/worktrees/fix-login`, 'fix-login', 7]) {
       expect(await release(chat, path), String(path)).toEqual(released(false));
     }
+    // A tab releases its worktree once its own `claude` is gone.
+    await chat.closeClaude();
     expect(await release(chat, `${WORKTREES}/never-made`)).toEqual(released(true));
     expect(await release(chat, FIX_LOGIN.path)).toEqual(released(true));
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
@@ -362,7 +424,7 @@ describe('releasing a kept worktree in the mock', () => {
 
 describe('the mock’s worktree switches', () => {
   it('empties every repository of worktrees', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     connection.scenarios.worktreeFolder('empty');
     expect(await repoOf(chat)).toEqual(READY);
     expect(await answerTo(chat, { type: 'list_worktrees', detail: true })).toEqual(list());
@@ -370,13 +432,13 @@ describe('the mock’s worktree switches', () => {
 
   it('shows the worktrees folder as not ignored yet', async () => {
     connection.scenarios.worktreeFolder('notIgnored');
-    const chat = await openChat(connection);
+    const chat = await openChat();
     expect(await repoOf(chat)).toEqual({ ...READY, isIgnored: false });
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
   });
 
   it('makes every folder a plain folder, to tabs that are open too', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     connection.scenarios.worktreeFolder('notRepository');
     expect(await repoOf(chat)).toEqual(NOT_REPOSITORY);
     expect(await answerTo(chat, { type: 'list_worktrees', detail: true })).toEqual(list());
@@ -394,15 +456,15 @@ describe('the mock’s worktree switches', () => {
 
   it('refuses to start a worktree in a plain folder, in the CLI’s words', async () => {
     connection.scenarios.worktreeFolder('notRepository');
-    const chat = await openChat(connection, ids.work, { claude: ['--worktree', 'fix-login'] });
-    expect(chat.claude?.screen()).toBe('Can only use --worktree in a git repository\r\n');
-    expect(chat.claude?.exitCode()).toBe(1);
-    expect(chat.started.map((message) => (message as { type: string }).type)).toEqual(['ready']);
+    const chat = await openChat(ids.work, { worktree: 'fix-login' });
+    expect(chat.pane.text()).toBe('Can only use --worktree in a git repository\r\n');
+    expect(chat.pane.heard).toContainEqual({ exit: { code: 1 } });
+    expect(chat.watch.ended).toBe('failed');
   });
 
   it('puts the three worktrees back, and forgets what was ignored', async () => {
     connection.scenarios.worktreeFolder('notIgnored');
-    const chat = await openChat(connection);
+    const chat = await openChat();
     await answerTo(chat, { type: 'worktree_ignore' });
     await remove(chat, 'cm-work-12');
     expect(await namesOf(chat)).toEqual(['fix-login', 'bench-cache']);
@@ -417,7 +479,7 @@ describe('the mock’s worktree switches', () => {
   });
 
   it('fails the next removal as busy, and only that one', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     connection.scenarios.failNextWorktreeRemoval();
     // A removal that has nothing to remove does not use the failure up.
     expect(await remove(chat, 'never-made')).toEqual(removed(true, 'gone'));
@@ -426,41 +488,44 @@ describe('the mock’s worktree switches', () => {
   });
 
   it('fails a removal that waits soon after the wait began', async () => {
-    const chat = await openChat(connection);
+    const chat = await openChat();
     connection.scenarios.failNextWorktreeRemoval();
-    chat.send({ type: 'worktree_remove', requestId: 'r-1', path: CM_WORK.path, wait: true });
-    expect(await chat.take(800)).toEqual([]);
-    expect(await chat.take(100)).toEqual([{ ...removed(false, 'busy'), requestId: 'r-1' }]);
+    await chat.closeClaude();
+    const answer = chat.send({ type: 'worktree_remove', path: CM_WORK.path, wait: true });
+    await vi.advanceTimersByTimeAsync(800);
+    expect(answer()).toBeNull();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(answer()).toEqual(removed(false, 'busy'));
   });
 
   it('fails the next claude that starts in a worktree, before its plugin says hello', async () => {
     connection.scenarios.failNextWorktree();
-    const plain = await openChat(connection, ids.work, { claude: [] });
-    expect(plain.claude?.exitCode()).toBeNull();
-    expect(plain.started).toHaveLength(3);
+    const plain = await openChat();
+    expect(plain.watch.ended).toBeNull();
+    expect(plain.watch.cli).toBeTruthy();
 
-    const failed = await openChat(connection, ids.work, { claude: ['--worktree', 'try-this'] });
-    expect(failed.claude?.screen()).toMatch(/^Error creating worktree: .+\r\n$/);
-    expect(failed.claude?.exitCode()).toBe(1);
-    expect(failed.started.map((message) => (message as { type: string }).type)).toEqual(['ready']);
-    expect(await failed.take(60_000)).toEqual([]);
+    const failed = await openChat(ids.work, { worktree: 'try-this', isNew: true });
+    expect(failed.pane.text()).toMatch(/^Error creating worktree: .+\r\n$/);
+    expect(failed.pane.heard).toContainEqual({ exit: { code: 1 } });
+    expect(failed.watch.ended).toBe('failed');
+    expect(failed.watch.cli).toBeUndefined();
     expect(await namesOf(plain)).not.toContain('try-this');
 
-    const next = await openChat(connection, ids.work, { claude: ['--worktree', 'try-this'] });
-    expect(next.claude?.exitCode()).toBeNull();
-    expect(next.started).toHaveLength(3);
+    const next = await openChat(ids.work, { worktree: 'try-this', isNew: true });
+    expect(next.watch.ended).toBeNull();
+    expect(next.watch.shown()).toContain('worktree');
     expect(await namesOf(plain)).toContain('try-this');
   });
 
   it('refuses a name the CLI would not take, and makes nothing', async () => {
-    const chat = await openChat(connection, ids.work, { claude: ['--worktree', '../outside'] });
-    expect(chat.claude?.screen()).toBe('Error creating worktree: invalid worktree name\r\n');
-    expect(chat.claude?.exitCode()).toBe(1);
-    const other = await openChat(connection);
+    const chat = await openChat(ids.work, { worktree: '../outside', isNew: true });
+    expect(chat.pane.text()).toBe('Error creating worktree: invalid worktree name\r\n');
+    expect(chat.watch.ended).toBe('failed');
+    const other = await openChat();
     expect(await namesOf(other)).toEqual(['fix-login', 'bench-cache', 'cm-work-12']);
 
-    const nested = await openChat(connection, ids.work, { claude: ['--worktree', 'team/fix'] });
-    expect(nested.claude?.exitCode()).toBeNull();
+    const nested = await openChat(ids.work, { worktree: 'team/fix', isNew: true });
+    expect(nested.watch.ended).toBeNull();
     expect(await rowsOf(other)).toContainEqual(
       expect.objectContaining({
         path: `${WORKTREES}/team/fix`,
@@ -470,11 +535,12 @@ describe('the mock’s worktree switches', () => {
     );
   });
 
-  it('lets a failed claude that was started late change nothing', async () => {
-    const chat = await openChat(connection);
+  it('lets a failed claude in a terminal tab change nothing', async () => {
+    const chat = await openChat();
     connection.scenarios.failNextWorktree();
-    const claude = startClaude(connection, claudeArgs(chat.rendezvous, ['--worktree', 'late']));
-    expect(await chat.take(1000)).toEqual([]);
+    const claude = startClaude(connection, ['--worktree', 'late']);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(claude.exitCode()).toBe(1);
+    expect(await namesOf(chat)).not.toContain('late');
   });
 });

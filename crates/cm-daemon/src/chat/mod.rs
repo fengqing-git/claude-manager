@@ -17,7 +17,7 @@ pub(crate) mod current;
 mod desktop;
 mod earlier_texts;
 mod effects;
-pub(crate) mod engine_switch;
+pub(crate) mod engines;
 mod feed;
 mod follow;
 mod guest;
@@ -62,11 +62,15 @@ mod worktree_paths;
 mod worktree_start;
 
 pub(crate) use archive::{Archive, DaemonArchive};
+#[cfg(all(test, feature = "fake", unix))]
+pub(crate) use archive::{Location, RecentPage, RecordPlace};
+#[cfg(all(test, feature = "fake", unix))]
+pub(crate) use owners::Sharing;
 pub(crate) use queue::ChatPush as ViewerPush;
 pub(crate) use record_lookup::has_record_here;
 pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};
 pub(crate) use take_up::{ModeFor, PhoneTakeUp, TakenUp};
-pub(crate) use team_chats::TeamStart;
+pub(crate) use team_chats::{OwnedStart, TeamStart};
 pub(crate) use viewers::Viewer;
 
 use cm_proto::ApiError;
@@ -77,30 +81,13 @@ pub(crate) fn unsupported() -> ApiError {
         .with_param("reason", "unsupported")
 }
 
-/// `chat.start` while new conversations run on the app's engine: `engineOff` when the person
-/// (or the build's default) chose it, `enginePaused` when the server turned the daemon's off.
-pub(crate) fn engine_refusal(reason: cm_model::ChatEngineReason) -> ApiError {
-    let why = match reason {
-        cm_model::ChatEngineReason::Server => "enginePaused",
-        cm_model::ChatEngineReason::Preference | cm_model::ChatEngineReason::Build => "engineOff",
-    };
-    ApiError::invalid_request("new conversations run on the app's own engine")
-        .with_param("reason", why)
-}
-
-/// Tells clients what changed, looks the service over now and then, and follows the server's
-/// word on the engine, for as long as the daemon runs.
+/// Tells clients what changed, and looks the service over now and then, for as long as the
+/// daemon runs.
 pub(crate) fn follow(
     service: &std::sync::Arc<ChatService>,
     events: crate::events::EventBus,
-    features: tokio::sync::watch::Receiver<engine_switch::FeatureWord>,
     shutdown: tokio_util::sync::CancellationToken,
 ) {
-    engine_switch::follow(
-        std::sync::Arc::clone(&service.surroundings.switch),
-        features,
-        shutdown.clone(),
-    );
     let task_events = events.clone();
     let mut changes = service.subscribe();
     let stop = shutdown.clone();

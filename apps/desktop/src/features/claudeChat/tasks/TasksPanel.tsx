@@ -1,18 +1,13 @@
 import { Layers, Maximize2, Minimize2, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTeamJobs } from '@/ipc/queries';
 import { useChatStore } from '../chatStore';
 import { useIsNarrow } from '../history/useIsNarrow';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ICON_SM } from '../kit/icons';
 import { SidePanel } from '../kit/SidePanel';
-import { useCardReveal } from '../team/leaderCard';
-import { type PanelRow, panelRows } from '../team/panelRows';
-import { TeamTaskRow } from '../team/TeamTaskRow';
-import { useTeamCards } from '../team/teamCardsScope';
-import type { TeamRef } from '../team/teamRefs';
 import { useNow } from '../useNow';
+import { panelTasks } from './panelTasks';
 import { Caret, TaskCard } from './TaskCard';
 import styles from './TasksPanel.module.css';
 import type { BackgroundTask } from './taskModel';
@@ -24,17 +19,16 @@ import {
   updateTasksPanel,
   useTasksPanelStore,
 } from './tasksPanelStore';
+import { useTasksPanelEdge } from './useTasksPanelEdge';
 
 const NO_TASKS: readonly BackgroundTask[] = [];
-const NO_REFS: readonly TeamRef[] = [];
-const PANEL_WIDTH = 380;
 /** Below this the chat has no room beside the panel, so the panel lies over it. */
 const SIDE_BY_SIDE_MIN_PX = 900;
 const ROWS_AT_A_TIME = 10;
 
 /** Each list with the tasks a subagent started right under it. */
-function nested(list: readonly PanelRow[]): Nested<PanelRow>[] {
-  return nestTasks(list, (entry) => (entry.kind === 'task' ? entry.task : null));
+function nested(list: readonly BackgroundTask[]): Nested<BackgroundTask>[] {
+  return nestTasks(list, (task) => task);
 }
 
 /** Everything this session has running on the side, and what became of what ran. */
@@ -42,11 +36,6 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
   const { t } = useTranslation();
   const panel = useTasksPanelStore((state) => state.tabs[tabId] ?? NO_TASKS_PANEL);
   const all = useChatStore((state) => state.chats[tabId]?.tasks ?? NO_TASKS);
-  // Tasks handed to a team are listed only on the 協作 page.
-  const teamCards = useTeamCards();
-  const handedOut = useChatStore((state) => state.chats[tabId]?.teamJobs ?? NO_REFS);
-  const refs = teamCards ? handedOut : NO_REFS;
-  const { data: jobs } = useTeamJobs();
   const [runningLimit, setRunningLimit] = useState(ROWS_AT_A_TIME);
   const [finishedLimit, setFinishedLimit] = useState(ROWS_AT_A_TIME);
   const slot = useRef<HTMLDivElement>(null);
@@ -54,15 +43,13 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
   const finishedList = useId();
   const isNarrow = useIsNarrow(slot, SIDE_BY_SIDE_MIN_PX);
   const { isOpen, isWide, isFinishedOpen, expanded, focus } = panel;
+  const panelId = useId();
+  const resize = useTasksPanelEdge(slot, panelId, isOpen && !isNarrow && !isWide);
 
-  const { running, paused, finished } = useMemo(() => {
-    const rows = panelRows(all, refs, jobs);
-    return {
-      running: nested(rows.running),
-      paused: nested(rows.paused),
-      finished: nested(rows.finished),
-    };
-  }, [all, refs, jobs]);
+  const { running, finished } = useMemo(() => {
+    const tasks = panelTasks(all);
+    return { running: nested(tasks.running), finished: nested(tasks.finished) };
+  }, [all]);
   const now = useNow(isOpen && running.length > 0);
 
   useEffect(() => {
@@ -74,42 +61,21 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
     onClosed();
   };
 
-  // Lying over the conversation, the panel steps aside so the card can be seen.
-  const showInChat = (job: string) => {
-    if (isWide || isNarrow) close();
-    useCardReveal.getState().reveal(job);
-  };
-
-  const row = ({ row: entry, depth, parent }: Nested<PanelRow>) =>
-    entry.kind === 'task' ? (
-      <TaskCard
-        key={entry.id}
-        tabId={tabId}
-        task={entry.task}
-        now={now}
-        isExpanded={expanded.includes(entry.id)}
-        focusSerial={focus?.id === entry.id ? focus.serial : null}
-        onToggle={() => toggleTaskDetails(tabId, entry.id)}
-        depth={depth}
-        parent={parent}
-      />
-    ) : (
-      <TeamTaskRow
-        key={entry.id}
-        tabId={tabId}
-        row={entry}
-        now={now}
-        isExpanded={expanded.includes(entry.id)}
-        focusSerial={focus?.id === entry.id ? focus.serial : null}
-        onToggle={() => toggleTaskDetails(tabId, entry.id)}
-        onShowInChat={showInChat}
-      />
-    );
-  const finishedJobs = finished.flatMap(({ row: entry }) =>
-    entry.kind === 'team' ? [entry.job.id] : [],
+  const row = ({ row: task, depth, parent }: Nested<BackgroundTask>) => (
+    <TaskCard
+      key={task.id}
+      tabId={tabId}
+      task={task}
+      now={now}
+      isExpanded={expanded.includes(task.id)}
+      focusSerial={focus?.id === task.id ? focus.serial : null}
+      onToggle={() => toggleTaskDetails(tabId, task.id)}
+      depth={depth}
+      parent={parent}
+    />
   );
   // A task asked for from the conversation is always among those drawn.
-  const reach = (list: readonly Nested<PanelRow>[], limit: number) =>
+  const reach = (list: readonly Nested<BackgroundTask>[], limit: number) =>
     Math.max(limit, list.findIndex(({ row: entry }) => entry.id === focus?.id) + 1);
   const shownRunning = running.slice(0, reach(running, runningLimit));
   const shownFinished = finished.slice(0, reach(finished, finishedLimit));
@@ -117,7 +83,10 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
   return (
     <SidePanel
       slotRef={slot}
-      width={PANEL_WIDTH}
+      id={panelId}
+      width={resize.width}
+      edge={resize.edge}
+      isResizing={resize.isResizing}
       isOpen={isOpen}
       isNarrow={isNarrow}
       isWide={isWide}
@@ -141,7 +110,7 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
           isMuted
           isDisabled={finished.length === 0}
           icon={<Trash2 {...ICON_SM} />}
-          onPress={() => clearFinishedTasks(tabId, finishedJobs)}
+          onPress={() => clearFinishedTasks(tabId)}
         />
         <ChatIconButton
           label={isWide ? t('chat.tasks.shrink') : t('chat.tasks.expand')}
@@ -161,7 +130,7 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
       </header>
       <div className={styles.scroller} data-task-list>
         <div className={styles.content}>
-          {running.length === 0 && paused.length === 0 && finished.length === 0 && (
+          {running.length === 0 && finished.length === 0 && (
             <div className={styles.empty}>
               <Layers size={20} strokeWidth={1.5} aria-hidden="true" />
               <p className={styles.emptyTitle}>{t('chat.tasks.empty')}</p>
@@ -186,17 +155,6 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
                   {t('chat.tasks.showMore')}
                 </button>
               )}
-            </section>
-          )}
-          {paused.length > 0 && (
-            <section className={styles.section}>
-              <h4 className={styles.sectionHeading}>
-                <span className={styles.sectionLabel}>
-                  {t('chat.tasks.paused')}
-                  <span className={styles.count}>{paused.length}</span>
-                </span>
-              </h4>
-              <ul className={styles.list}>{paused.map(row)}</ul>
             </section>
           )}
           {finished.length > 0 && (

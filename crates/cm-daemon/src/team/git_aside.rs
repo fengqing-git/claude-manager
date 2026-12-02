@@ -9,7 +9,7 @@ use super::Git;
 
 /// Why files set aside are not back in their worktree.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::team) enum NotBack {
+pub(crate) enum NotBack {
     /// Some could not go back (their names were taken, the worktree was gone): the folder that
     /// held them is now `kept`, which nothing ever deletes.
     Kept,
@@ -21,12 +21,7 @@ pub(in crate::team) enum NotBack {
 impl Git<'_> {
     /// Moves what `worktree` holds, but its `.git`, into `aside` (a new folder beside it); both
     /// as Linux sees them. Whether anything moved; what would not move stays where it was.
-    pub(in crate::team) async fn set_aside(
-        &self,
-        repository: &Path,
-        worktree: &str,
-        aside: &str,
-    ) -> bool {
+    pub(crate) async fn set_aside(&self, repository: &Path, worktree: &str, aside: &str) -> bool {
         let argv = ["sh", "-c", SET_ASIDE, "sh", worktree, aside];
         self.exec(repository, &argv)
             .await
@@ -35,7 +30,7 @@ impl Git<'_> {
 
     /// What `worktree` holds besides its `.git`, at most 20 names: after its files were set
     /// aside, what would not move or was written since.
-    pub(in crate::team) async fn left_in(
+    pub(crate) async fn left_in(
         &self,
         repository: &Path,
         worktree: &str,
@@ -55,7 +50,7 @@ impl Git<'_> {
 
     /// Returns what [`Git::set_aside`] moved into `aside`. Never over a name the worktree has
     /// again: what cannot go back stays, and its folder becomes `kept`.
-    pub(in crate::team) async fn put_back(
+    pub(crate) async fn put_back(
         &self,
         repository: &Path,
         aside: &str,
@@ -72,26 +67,36 @@ impl Git<'_> {
     }
 
     /// Deletes `aside` in a process of its own that outlives this command.
-    pub(in crate::team) async fn clear_away(&self, repository: &Path, aside: &str) {
+    pub(crate) async fn clear_away(&self, repository: &Path, aside: &str) {
         let argv = ["sh", "-c", CLEAR_AWAY, "sh", aside];
         if self.exec(repository, &argv).await.is_err() {
             tracing::warn!("a removed worktree's files were left to delete later");
         }
     }
 
-    /// The worktrees git lists for `repository`, as Linux sees them.
-    pub(in crate::team) async fn worktree_paths(
+    /// Whether every file git has in `worktree` (as Linux sees it) is missing there, and there
+    /// are some.
+    pub(crate) async fn is_emptied(
         &self,
         repository: &Path,
-    ) -> Result<Vec<String>, String> {
+        worktree: &str,
+    ) -> Result<bool, String> {
+        let argv = ["sh", "-c", EMPTIED, "sh", worktree];
         let ran = self
-            .run(repository, &["worktree", "list", "--porcelain"])
-            .await?;
-        if ran.code != Some(0) {
-            return Err(super::failed("git worktree list", &ran));
+            .exec_within(repository, &argv, super::super::worktrees::WORKTREE_LIMIT)
+            .await
+            .map_err(super::Unran::into_text)?;
+        match ran.code {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(super::failed("looking in the worktree", &ran)),
         }
-        Ok(ran
-            .stdout
+    }
+
+    /// The worktrees git lists for `repository`, as Linux sees them.
+    pub(crate) async fn worktree_paths(&self, repository: &Path) -> Result<Vec<String>, String> {
+        let listing = self.worktree_listing(repository).await?;
+        Ok(listing
             .lines()
             .filter_map(|line| line.strip_prefix("worktree "))
             .map(|path| path.trim_end_matches('/').to_owned())
@@ -115,6 +120,14 @@ done
 rmdir -- "$aside"
 exit 1"#;
 
+/// `$1` is the worktree.
+const EMPTIED: &str = r#"# cm-aside emptied
+cd -- "$1" || exit 2
+all=$(git --no-optional-locks ls-files | wc -l) || exit 2
+gone=$(git --no-optional-locks ls-files --deleted | wc -l) || exit 2
+[ "$all" -gt 0 ] && [ "$gone" -ge "$all" ] && exit 0
+exit 1"#;
+
 /// `$1` is the worktree: the names in it but `.git`, at most 20.
 const LEFT_IN: &str = r#"# cm-aside left
 wt=$1 n=0
@@ -128,11 +141,12 @@ done
 exit 0"#;
 
 /// `$1` is the folder set aside, `$2` the worktree, `$3` the name the folder takes when not
-/// all of it goes back. Exits 0 when everything is back (or nothing was set aside), 1 when the
+/// all of it goes back. A worktree moved whole goes back whole. Exits 0 when everything is back (or nothing was set aside), 1 when the
 /// folder was kept, 2 when it could not even be kept.
 const PUT_BACK: &str = r#"# cm-aside back
 aside=$1 wt=$2 kept=$3
 [ -d "$aside" ] && [ ! -L "$aside" ] || exit 0
+if [ -f "$aside/.git" ] && [ ! -e "$wt" ] && [ ! -L "$wt" ]; then mv -- "$aside" "$wt" && exit 0; fi
 stayed=0
 for f in "$aside"/* "$aside"/.[!.]* "$aside"/..?*; do
   [ -e "$f" ] || [ -L "$f" ] || continue
@@ -144,10 +158,15 @@ done
 mv -- "$aside" "$kept" && exit 1
 exit 2"#;
 
-/// `$1` is the folder set aside. `setsid` (Linux) keeps the deleting going once the command's
-/// session ends; checked on a real Linux.
+/// `$1` is the folder set aside. It takes another name first: a worktree made again at its place
+/// meanwhile is not given what is left of it. `setsid` (Linux) keeps the deleting going once the
+/// command's session ends; checked on a real Linux.
 const CLEAR_AWAY: &str = r#"# cm-aside clear
-aside=$1
+aside=$1 name=${1##*/}
+case "$name" in .cm-task-aside.*)
+  gone="${aside%/*}/.cm-task-gone.${name#.cm-task-aside.}"
+  [ ! -e "$gone" ] && [ ! -L "$gone" ] && mv -- "$aside" "$gone" && aside=$gone ;;
+esac
 if command -v setsid >/dev/null 2>&1; then
   setsid -f rm -rf -- "$aside" </dev/null >/dev/null 2>&1
 else

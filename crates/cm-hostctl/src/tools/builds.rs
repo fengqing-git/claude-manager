@@ -10,11 +10,7 @@ use crate::build_slots::{SLOTS, Slot, SlotError, duration_text};
 use crate::context::Context;
 use crate::shell::Priority;
 
-/// How long a background build waits for its turn.
-pub(super) const JOB_WAIT: Duration = Duration::from_secs(10 * 60);
-pub(super) const RUN_ADVICE: &str = "Try again later, or start it with job_start, which waits up \
-    to 10 minutes for its turn.";
-pub(super) const JOB_ADVICE: &str = "Try again later.";
+const NOT_STARTED: &str = "This command was not started; try again later.";
 
 const SYNTAX: Syntax = if cfg!(windows) {
     Syntax::PowerShell
@@ -35,12 +31,10 @@ pub(super) fn keeps_running(script: &str) -> bool {
     heavy_command::keeps_running(script, SYNTAX)
 }
 
-/// A build slot for a low-priority command, waiting up to `wait`; none for other commands or
-/// when the daemon shares no slots. Dropping the future (a cancelled call) stops the wait.
+/// A build slot for a low-priority command, waiting its turn; none for other commands or when
+/// the daemon shares no slots. Dropping the future (a cancelled call) stops the wait.
 pub(super) async fn slot_for(
     priority: Priority,
-    wait: Duration,
-    advice: &str,
     context: &Context,
 ) -> Result<Option<Slot>, ToolError> {
     let Some(slots) = context
@@ -50,17 +44,24 @@ pub(super) async fn slot_for(
     else {
         return Ok(None);
     };
-    match slots.take(wait).await {
+    match slots.take().await {
         Ok(slot) => Ok(Some(slot)),
-        Err(error @ SlotError::Busy { .. }) => Err(ToolError::Busy(format!("{error} {advice}"))),
+        Err(error @ SlotError::Busy { .. }) => {
+            Err(ToolError::Busy(format!("{error} {NOT_STARTED}")))
+        }
         Err(error) => Err(error.into()),
     }
 }
 
-/// For `run`'s headline: " · waited 42 s for a build slot first", or nothing.
+/// For `run`'s headline: how long it waited for its turn, if it did.
 pub(super) fn run_note(slot: Option<&Slot>) -> String {
     slot.and_then(Slot::waited)
-        .map(|waited| format!(" · waited {} for a build slot first", shown(waited)))
+        .map(|waited| {
+            format!(
+                " · waited {} for a build slot first, not counted in its time limit",
+                shown(waited)
+            )
+        })
         .unwrap_or_default()
 }
 
@@ -101,6 +102,7 @@ mod tests {
     mod calls {
         use std::os::unix::fs::PermissionsExt;
         use std::path::Path;
+        use std::time::Duration;
 
         use serde_json::{Value, json};
 
@@ -127,6 +129,11 @@ mod tests {
             .with_build_slots(Some(BuildSlots::new(project.join("slots"), "A".to_owned())))
         }
 
+        fn waiting(project: &Path, wait: Duration) -> Context {
+            let slots = BuildSlots::new(project.join("slots"), "A".to_owned()).waiting(wait);
+            context(project, None).with_build_slots(Some(slots))
+        }
+
         /// Two other accounts' builds, holding both slots until dropped.
         async fn other_builds(
             project: &Path,
@@ -134,7 +141,7 @@ mod tests {
             let mut held = Vec::new();
             for account in ["B", "C"] {
                 let slots = BuildSlots::new(project.join("slots"), account.to_owned());
-                held.push(slots.take(std::time::Duration::ZERO).await.unwrap());
+                held.push(slots.take().await.unwrap());
             }
             let second = held.pop().unwrap();
             (held.pop().unwrap(), second)
@@ -149,22 +156,20 @@ mod tests {
         #[tokio::test]
         async fn a_build_waits_its_turn_and_says_who_holds_the_slots_when_none_frees() {
             let project = project();
+            let impatient = waiting(project.path(), Duration::from_millis(300));
             let context = context(project.path(), None);
             let (first, _second) = other_builds(project.path()).await;
 
             let (is_error, light) = call("run", json!({ "command": "echo light" }), &context).await;
             assert!(!is_error && light.starts_with("exit code 0"), "{light}");
 
-            let (is_error, refused) = call(
-                "run",
-                json!({ "command": "./vitest run", "timeout_ms": 300 }),
-                &context,
-            )
-            .await;
+            let (is_error, refused) =
+                call("run", json!({ "command": "./vitest run" }), &impatient).await;
             assert!(is_error, "{refused}");
-            for part in ["account B", "account C", "job_start"] {
+            for part in ["account B", "account C", "was not started"] {
                 assert!(refused.contains(part), "{refused}");
             }
+            impatient.finish();
 
             let release = tokio::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -180,6 +185,51 @@ mod tests {
             assert!(report.contains(" s for a build slot first"), "{report}");
             assert!(report.contains("built"), "{report}");
             release.await.unwrap();
+            context.finish();
+        }
+
+        #[tokio::test]
+        async fn the_wait_for_a_slot_is_not_counted_in_the_time_limit() {
+            let project = project();
+            let context = context(project.path(), None);
+            let (first, _second) = other_builds(project.path()).await;
+            let release = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(3400)).await;
+                drop(first);
+            });
+            let (is_error, report) = call(
+                "run",
+                json!({ "command": "./vitest run", "timeout_ms": 3000 }),
+                &context,
+            )
+            .await;
+            assert!(!is_error, "{report}");
+            assert!(report.starts_with("exit code 0"), "{report}");
+            for part in ["waited 3 s", "not counted in its time limit", "built"] {
+                assert!(report.contains(part), "{report}");
+            }
+            release.await.unwrap();
+            context.finish();
+        }
+
+        #[tokio::test]
+        async fn a_cancelled_call_stops_waiting_and_never_runs() {
+            let project = project();
+            let marker = project.path().join("ran");
+            let context = std::sync::Arc::new(context(project.path(), None));
+            let held = other_builds(project.path()).await;
+            let command = format!("./vitest run && touch '{}'", marker.display());
+            let waiting = tokio::spawn({
+                let context = std::sync::Arc::clone(&context);
+                async move { call("run", json!({ "command": command }), &context).await }
+            });
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            waiting.abort();
+            assert!(waiting.await.unwrap_err().is_cancelled());
+            drop(held);
+            let free = other_builds(project.path()).await;
+            assert!(!marker.exists());
+            drop(free);
             context.finish();
         }
 

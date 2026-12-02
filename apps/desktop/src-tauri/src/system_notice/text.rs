@@ -9,29 +9,29 @@ use super::SystemNote;
 
 /// This Mac's open files: one notification at a time, the latest in place of an earlier one.
 pub(super) const OPEN_FILES_ID: &str = "open-files-low";
-/// A failed collaboration task: one notification per task, followed by its id.
+/// Something of 協作 that needs the person: one notification each, followed by its id.
 #[cfg(any(target_os = "macos", test))]
-pub(super) const TASK_FAILED_PREFIX: &str = "task-failed-";
+pub(super) const NEEDS_YOU_PREFIX: &str = "needs-you-";
 /// Program names the notification lists.
 const NAMED: usize = 3;
 /// Longer names are cut; the kernel keeps 32 bytes anyway.
 const NAME_CHARS: usize = 40;
-/// The window's headline for a failed task, which names it, cut to fit a banner.
+/// The window's headline, which names what needs the person, cut to fit a banner.
 #[cfg(any(target_os = "macos", test))]
 const HEADLINE_CHARS: usize = 120;
 
-/// A collaboration task failed while the app had no Dock icon to bounce. `headline` is the
-/// window's own reminder, already in the interface language; clicking opens 「協作」.
+/// Something of 協作 needs the person while the app has no Dock icon to bounce. `headline` is
+/// the window's own reminder, already in the interface language; clicking opens 「協作」.
 #[cfg(any(target_os = "macos", test))]
-pub(super) fn task_failed(task: &str, headline: &str, language: Language) -> SystemNote {
+pub(super) fn needs_you(about: &str, headline: &str, language: Language) -> SystemNote {
     let body = match language {
-        Language::ZhTw => "按一下前往「協作」查看原因。",
-        Language::ZhCn => "点按前往“协作”查看原因。",
-        Language::Ja => "クリックすると「コラボレーション」で原因を確認できます。",
-        Language::En => "Click to see why in Collaboration.",
+        Language::ZhTw => "按一下前往「協作」。",
+        Language::ZhCn => "点按前往“协作”。",
+        Language::Ja => "クリックすると「コラボレーション」を開きます。",
+        Language::En => "Click to open Collaboration.",
     };
     SystemNote {
-        id: format!("{TASK_FAILED_PREFIX}{task}"),
+        id: format!("{NEEDS_YOU_PREFIX}{about}"),
         title: headline
             .chars()
             .filter(|char| !char.is_control())
@@ -65,38 +65,38 @@ pub(super) fn open_files_low(params: &BTreeMap<String, String>, language: Langua
             "這台 Mac 開啟的檔案快到上限了",
             [
                 usage.map(|(percent, open, limit)| format!("已用 {percent}%（{open}／{limit}）。")),
-                list(&programs, "、", "、")
-                    .map(|names| format!("開最多檔案的是 {names}。")),
+                list(&programs, "、", "、").map(|names| format!("開最多檔案的是 {names}。")),
                 Some(match resume {
                     Some(resume) => format!(
-                        "Claude Manager 暫時不在這台 Mac 啟動新的派工 agent，降到 {resume}% 以下會自動繼續。"
+                        "Claude Manager 暫時不在這台 Mac 啟動新的 agent，降到 {resume}% 以下會自動繼續。"
                     ),
-                    None => "Claude Manager 暫時不在這台 Mac 啟動新的派工 agent，降下來後會自動繼續。"
+                    None => "Claude Manager 暫時不在這台 Mac 啟動新的 agent，降下來後會自動繼續。"
                         .to_owned(),
                 }),
-                Some("建議先停掉幾個派工任務。".to_owned()),
+                Some("建議先停掉幾個任務。".to_owned()),
             ],
         ),
         Language::ZhCn => (
             "这台 Mac 打开的文件快到上限了",
             [
                 usage.map(|(percent, open, limit)| format!("已用 {percent}%（{open}/{limit}）。")),
-                list(&programs, "、", "、")
-                    .map(|names| format!("打开文件最多的是 {names}。")),
+                list(&programs, "、", "、").map(|names| format!("打开文件最多的是 {names}。")),
                 Some(match resume {
                     Some(resume) => format!(
-                        "Claude Manager 暂时不在这台 Mac 上启动新的派工 agent，降到 {resume}% 以下会自动继续。"
+                        "Claude Manager 暂时不在这台 Mac 上启动新的 agent，降到 {resume}% 以下会自动继续。"
                     ),
-                    None => "Claude Manager 暂时不在这台 Mac 上启动新的派工 agent，降下来后会自动继续。"
+                    None => "Claude Manager 暂时不在这台 Mac 上启动新的 agent，降下来后会自动继续。"
                         .to_owned(),
                 }),
-                Some("建议先停掉几个派工任务。".to_owned()),
+                Some("建议先停掉几个任务。".to_owned()),
             ],
         ),
         Language::Ja => (
             "この Mac で開いているファイルが上限に近づいています",
             [
-                usage.map(|(percent, open, limit)| format!("{percent}% を使用中（{open}／{limit}）。")),
+                usage.map(|(percent, open, limit)| {
+                    format!("{percent}% を使用中（{open}／{limit}）。")
+                }),
                 list(&programs, "、", "、")
                     .map(|names| format!("ファイルを多く開いているのは {names} です。")),
                 Some(match resume {
@@ -112,7 +112,9 @@ pub(super) fn open_files_low(params: &BTreeMap<String, String>, language: Langua
         Language::En => (
             "This Mac is close to its limit of open files",
             [
-                usage.map(|(percent, open, limit)| format!("{percent}% in use ({open} of {limit}).")),
+                usage.map(|(percent, open, limit)| {
+                    format!("{percent}% in use ({open} of {limit}).")
+                }),
                 list(&programs, ", ", " and ")
                     .map(|names| format!("Programs with the most open: {names}.")),
                 Some(match resume {
@@ -191,15 +193,15 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_task_keeps_a_notification_of_its_own_with_the_window_headline() {
-        let note = task_failed("t7k2", "「部署\n腳本」失敗了", Language::ZhTw);
-        assert_eq!(note.id, "task-failed-t7k2");
-        assert_eq!(note.title, "「部署腳本」失敗了");
-        assert_eq!(note.body, "按一下前往「協作」查看原因。");
+    fn what_needs_the_person_keeps_a_notification_of_its_own_with_the_window_headline() {
+        let note = needs_you("t7k2", "「部署\n腳本」在等你", Language::ZhTw);
+        assert_eq!(note.id, "needs-you-t7k2");
+        assert_eq!(note.title, "「部署腳本」在等你");
+        assert_eq!(note.body, "按一下前往「協作」。");
         let long = "x".repeat(500);
-        let note = task_failed("t7k2", &long, Language::En);
+        let note = needs_you("t7k2", &long, Language::En);
         assert_eq!(note.title.chars().count(), HEADLINE_CHARS);
-        assert_eq!(note.body, "Click to see why in Collaboration.");
+        assert_eq!(note.body, "Click to open Collaboration.");
     }
 
     #[test]
@@ -209,16 +211,16 @@ mod tests {
         assert_eq!(
             note.body,
             "已用 87%（106,903／122,880）。開最多檔案的是 codex、node、Google Chrome。\
-             Claude Manager 暫時不在這台 Mac 啟動新的派工 agent，降到 80% 以下會自動繼續。\
-             建議先停掉幾個派工任務。"
+             Claude Manager 暫時不在這台 Mac 啟動新的 agent，降到 80% 以下會自動繼續。\
+             建議先停掉幾個任務。"
         );
         let note = open_files_low(&full(), Language::ZhCn);
         assert_eq!(note.title, "这台 Mac 打开的文件快到上限了");
         assert_eq!(
             note.body,
             "已用 87%（106,903/122,880）。打开文件最多的是 codex、node、Google Chrome。\
-             Claude Manager 暂时不在这台 Mac 上启动新的派工 agent，降到 80% 以下会自动继续。\
-             建议先停掉几个派工任务。"
+             Claude Manager 暂时不在这台 Mac 上启动新的 agent，降到 80% 以下会自动继续。\
+             建议先停掉几个任务。"
         );
         let note = open_files_low(&full(), Language::Ja);
         assert_eq!(

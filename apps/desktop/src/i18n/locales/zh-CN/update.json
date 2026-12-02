@@ -65,6 +65,10 @@
       "preparing": "正在准备更新…",
       "elevating": "正在启动安装程序…",
       "elevatingDetail": "Windows 询问是否允许更改时，请选择“是”。",
+      "applying": "正在准备新版本的文件…",
+      "applyingDetail": "只下载了变动的部分，正在核对后放到原来的文件旁边。",
+      "downloadingWhole": "正在下载完整的更新…",
+      "downloadingWholeDetail": "这次的更新包不适用于当前安装的版本，改用完整的安装程序，原来的版本没有变动。",
       "stopping": "正在停止账号…",
       "stoppingDetail": "Claude Manager 会先关闭，更新完成后自动重新打开。",
       "noReopenDetail": "这次 Claude Manager 无法自动重新打开，更新完成后请自己再打开它。"
@@ -86,6 +90,7 @@
         "webview2": "无法安装 Microsoft Edge WebView2，请检查网络连接后再试一次。",
         "timeout": "安装程序超过 30 分钟还没有结束。",
         "interrupted": "安装程序没有完成就结束了。",
+        "patch": "这次的更新包不适用于当前安装的版本，再更新一次会改用完整的安装程序。",
         "other": "安装程序没有完成。"
       }
     }

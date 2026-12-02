@@ -1,11 +1,10 @@
-// Where a chat tab's conversation starts (`stage2.md`, 遷移與回退): decided once, as it starts, by
-// `chat.hello`'s engine switch. A host none of whose programs started yet may start it on the
-// daemon's engine; a host that already runs one engine's programs goes on with them, so a tab
-// never changes engine on the way. Anything the daemon will not start starts as in stage 1,
-// but a conversation the daemon's runner already runs is joined there, on either switch
-// (`viewer/daemonJoin.ts`): one conversation never gets a second `claude`.
+// Where a chat tab's conversation starts (`stage2.md`): on the daemon's engine, in the tab's own
+// host. A host that runs its conversation already goes on with it, and a conversation the
+// daemon's runner runs in another host is joined there (`viewer/daemonJoin.ts`): one conversation
+// never gets a second `claude`. What the daemon will not start leaves the tab saying why, to be
+// tried again.
 import { chatHostOf, isRoleRunning, releaseChatHost } from '@/features/terminal/chatHosts';
-import { prepareChatHost } from '@/features/terminal/hostStart';
+import { hostErrorOf, prepareChatHost } from '@/features/terminal/hostStart';
 import {
   connectTerminal,
   reconnectTerminal,
@@ -13,27 +12,24 @@ import {
   type TerminalProgram,
 } from '@/features/terminal/terminalRegistry';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
-import { chatCalls } from '@/ipc/chat';
-import type { ChatHost } from '@/ipc/types';
-import { closeChatBridge, startChatBridge } from './bridgeSession';
-import { reopenChat } from './reopenChat';
+import { apiError } from '@/ipc/errors';
+import type { ApiError, ChatHost } from '@/ipc/types';
 import { joinRunningHost, runningHostOf } from './viewer/daemonJoin';
-import { leaveDaemonEngine } from './viewer/daemonLeave';
+import { forgetDaemonChat } from './viewer/daemonLeave';
 import { type DaemonLaunch, startDaemonTab, watchDaemonHost } from './viewer/daemonStart';
-import { isDaemonTab, readEngineSwitch } from './viewer/engineSwitch';
+import { isDaemonTab } from './viewer/daemonTabs';
 import type { WorktreeLaunch } from './worktree/worktreeModel';
 
 /** What a chat tab takes up, read as it starts: filled in later, they must not start it over. */
 export interface ChatTabLaunch {
   resume?: string;
   fork?: boolean;
-  newSession?: string;
   worktree?: WorktreeLaunch;
 }
 
 type StartedTab = Pick<TerminalTab, 'id' | 'kind' | 'cwd' | 'mode'>;
 
-/** No program of either engine ever started in it: its engine is still to choose. */
+/** No program ever started in it: the daemon's runner may take it. */
 function isFresh(host: ChatHost): boolean {
   return (
     host.state.kind === 'live' &&
@@ -49,10 +45,14 @@ function isDaemonHost(
   return host?.engine === 'daemon' && host.chat !== null && host.state.kind === 'live';
 }
 
+function fail(tabId: string, error: ApiError): void {
+  if (!useTerminalStore.getState().tabs[tabId]) return;
+  useTerminalStore.getState().updateTab(tabId, { phase: 'failed', error });
+}
+
 /**
- * Starts it on the daemon's engine when the switch says so and the daemon takes it. A
- * conversation a `claude` already runs never falls back to the app's engine: the tab joins the
- * daemon's runner, or says that another tab runs it.
+ * The tab's conversation in `host`: watched there when the daemon runs it already, else started.
+ * True once the tab shows it (or another tab here does); false when the tab says why it can't.
  */
 async function onDaemon(
   tabId: string,
@@ -64,15 +64,19 @@ async function onDaemon(
     await watchDaemonHost(tabId, target.client, host);
     return true;
   }
-  if (!host || !isFresh(host)) return false;
-  const engine = await readEngineSwitch(chatCalls(target.client));
-  if (!engine.isOn) return false;
-  const started = await startDaemonTab(tabId, target.client, host, launch, engine);
-  if (typeof started === 'boolean') return started;
-  if (!(await joinIfRunning(tabId, target, launch))) {
-    useTerminalStore.getState().updateTab(tabId, { phase: 'failed', error: started.inUse });
+  if (!host) {
+    fail(tabId, hostErrorOf(tabId) ?? apiError('internal', 'the chat could not be kept'));
+    return false;
   }
-  return true;
+  const started = await startDaemonTab(tabId, target.client, host, launch);
+  if (started === true) return true;
+  if ('inUse' in started) {
+    if (await joinIfRunning(tabId, target, launch)) return true;
+    fail(tabId, started.inUse);
+    return false;
+  }
+  fail(tabId, started.error);
+  return false;
 }
 
 /**
@@ -103,10 +107,8 @@ async function joinIfRunning(
 const starting = new Map<string, Promise<void>>();
 
 /**
- * Starts a chat tab: its host first, so the background service holds both programs; then its
- * conversation on the engine the switch picks. On the app's engine the bridge comes first, and
- * `claude` with its plugin, or plain if there is none; a tab put back whose bridge still runs
- * takes that bridge's word for `claude`'s arguments.
+ * Starts a chat tab: its host first, so the background service holds its programs; then its
+ * conversation on the daemon's engine, and the terminal pane once `claude` runs there.
  */
 export function startTab(tab: StartedTab, target: SessionTarget, launch: ChatTabLaunch) {
   const running = starting.get(tab.id);
@@ -118,34 +120,19 @@ export function startTab(tab: StartedTab, target: SessionTarget, launch: ChatTab
 
 async function start(tab: StartedTab, target: SessionTarget, launch: ChatTabLaunch) {
   const isJoined = await joinIfRunning(tab.id, target, launch);
-  const host = isJoined ? null : await prepareChatHost(tab.id, target);
-  if (isJoined || (await onDaemon(tab.id, target, host, launch))) {
-    // A tab the daemon would not start for a reason of its own says so, and starts nothing.
-    if (isDaemonTab(tab.id)) connectTerminal(tab.id, target, { kind: tab.kind, cwd: tab.cwd });
-    return;
+  const isShown =
+    isJoined || (await onDaemon(tab.id, target, await prepareChatHost(tab.id, target), launch));
+  if (isShown && isDaemonTab(tab.id)) {
+    connectTerminal(tab.id, target, { kind: tab.kind, cwd: tab.cwd });
   }
-  leaveDaemonEngine(tab.id);
-  const args = await startChatBridge(
-    tab.id,
-    target,
-    tab.cwd,
-    launch.resume,
-    tab.mode,
-    launch.worktree,
-    launch.fork,
-    launch.newSession,
-  );
-  connectTerminal(tab.id, target, { kind: tab.kind, cwd: tab.cwd, args });
 }
 
-type ReopenedTab = Pick<
-  TerminalTab,
-  'id' | 'kind' | 'cwd' | 'resume' | 'fork' | 'mode' | 'worktree' | 'newSession'
->;
+type ReopenedTab = Pick<TerminalTab, 'id' | 'kind' | 'cwd' | 'resume' | 'fork' | 'worktree'>;
 
 /**
- * An ended or failed chat tab starts again in its host, taking its conversation up where it was:
- * on the engine the switch picks now (`stage2.md`: a restart decides again).
+ * An ended or failed chat tab starts again in its host, taking its conversation up where it was
+ * (`--resume` of the session the tab holds): one from before this version, which the app's own
+ * engine ran, goes on here the same way.
  */
 export async function restartTab(
   tab: ReopenedTab,
@@ -154,44 +141,26 @@ export async function restartTab(
 ): Promise<void> {
   const launch = { resume: tab.resume, fork: tab.fork, worktree: tab.worktree };
   const isJoined = await joinIfRunning(tab.id, target, launch);
-  const host = isJoined ? null : await prepareChatHost(tab.id, target);
-  if (isJoined || (await onDaemon(tab.id, target, host, launch))) {
-    if (isDaemonTab(tab.id)) reconnectTerminal(tab.id, target, program);
-    return;
-  }
-  leaveDaemonEngine(tab.id);
-  const args = await reopenChat(tab, target);
-  reconnectTerminal(tab.id, target, { ...program, args });
-}
-
-/**
- * The daemon's engine failed this tab: its conversation ends there and starts again on the app's
- * own engine, in a host of its own, taking the session up (`--resume`).
- */
-export async function reopenOnAppEngine(tabId: string, target: SessionTarget): Promise<void> {
-  const tab = useTerminalStore.getState().tabs[tabId];
-  if (!tab) return;
-  const session = useTerminalStore.getState().tabs[tabId]?.resume;
-  const held = releaseChatHost(tabId);
-  leaveDaemonEngine(tabId);
-  // Whatever bridge the tab still had is no use to the conversation that starts now.
-  closeChatBridge(tabId);
-  if (held) {
-    await held.client.call('chatHost.end', { host: held.host.id }).catch(() => {});
-  }
-  await prepareChatHost(tabId, target);
-  const now = useTerminalStore.getState().tabs[tabId];
-  if (!now) return;
-  const args = await reopenChat({ ...now, ...(session ? { resume: session } : {}) }, target);
-  reconnectTerminal(tabId, target, {
-    kind: now.kind === 'shell' ? 'shell' : 'claude',
-    cwd: now.cwd,
-    args,
-  });
+  const isShown =
+    isJoined || (await onDaemon(tab.id, target, await prepareChatHost(tab.id, target), launch));
+  if (isShown && isDaemonTab(tab.id)) reconnectTerminal(tab.id, target, program);
 }
 
 /** Whether the tab's own `claude` still runs in its host for the daemon's engine. */
 export function isDaemonRunning(tabId: string): boolean {
   const host = chatHostOf(tabId);
   return isDaemonHost(host) && isRoleRunning(host.terminal);
+}
+
+/**
+ * The daemon could not keep running the tab's conversation, which went on in its terminal: that
+ * ends, and the conversation starts again in a host of its own, taking the session up.
+ */
+export async function reopenAfterFailure(tabId: string, target: SessionTarget): Promise<void> {
+  const held = releaseChatHost(tabId);
+  forgetDaemonChat(tabId);
+  if (held) await held.client.call('chatHost.end', { host: held.host.id }).catch(() => {});
+  const tab = useTerminalStore.getState().tabs[tabId];
+  if (!tab) return;
+  await restartTab(tab, target, { kind: tab.kind === 'shell' ? 'shell' : 'claude', cwd: tab.cwd });
 }

@@ -72,12 +72,12 @@ describe('the account’s tasks at once', () => {
     const limit = await limitButton();
     expect(limit).toHaveTextContent('自動');
     expect(limit).toHaveAccessibleDescription(
-      '自動：不另設上限。被派工時跟著主帳號；自己派工時照預設（子對話照舊，派工依協作對象而定）。',
+      '自動：不另設上限。協作任務依成員卡的同時數，子對話照舊。',
     );
     expect(screen.getByRole('heading', { name: '同時進行的任務' })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Claude 自己開的子對話與派工任務，這個帳號同時最多幾個；你手動開的對話不受限制。',
+        'Claude 自己開的子對話與協作任務，這個帳號同時最多幾個；你手動開的對話不受限制。',
       ),
     ).toBeInTheDocument();
     expect(limit).toBeEnabled();

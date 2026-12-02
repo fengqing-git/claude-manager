@@ -1,0 +1,318 @@
+//! Which of an account's two sign-ins its conversations and 協作 work with, and authorizing
+//! Claude Code for the account Claude Desktop is signed in with (`docs/engines.md`). No message
+//! here carries a token; the link's query does not go into logs.
+
+use cm_chat_proto::ClaudeEngine;
+use cm_model::{ClaudeEngineSetting, InstanceId, LoginRequestId};
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::error::ApiError;
+
+/// Longest code pasted from the page, in characters.
+pub const MAX_ENGINE_CODE_CHARS: usize = 512;
+
+/// Whether `id` names an authorization: 32 lower-case hex digits.
+pub fn is_authorization_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// An account's sign-ins as last read; part of `InstanceStatus`, and kept while Linux is stopped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeEngines {
+    /// Claude Code's own.
+    pub cli: ClaudeEngineState,
+    /// Claude Desktop's, and whether Claude Code is authorized for it.
+    pub desktop: ClaudeEngineState,
+    /// What 自動 comes to; absent when nobody is signed in to either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub auto: Option<ClaudeEngine>,
+    /// Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing
+    /// to authorize.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_one_sign_in: bool,
+    /// Whom the second place holds a sign-in as, whether or not that counts for anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub second_email: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeEngineState {
+    pub state: ClaudeEngineStanding,
+    /// Whose sign-in it is; for `desktop`, whom Claude Desktop is signed in as. Absent when
+    /// nobody is, or Claude Code works with a key or a token that names nobody.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub email: Option<String>,
+    /// `desktop`, `needs_authorization`: whom Claude Code is authorized for instead, as when
+    /// Claude Desktop signed in to another account since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub authorized_as: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ClaudeEngineStanding {
+    /// Claude Code can work with it.
+    Ready,
+    /// `desktop`: Claude Desktop is signed in, and Claude Code has no sign-in for that account.
+    NeedsAuthorization,
+    /// Claude Code's sign-in for it ended: it needs a new one.
+    Ended,
+    SignedOut,
+}
+
+impl ClaudeEngines {
+    pub fn of(&self, engine: ClaudeEngine) -> &ClaudeEngineState {
+        match engine {
+            ClaudeEngine::Cli => &self.cli,
+            ClaudeEngine::Desktop => &self.desktop,
+        }
+    }
+
+    /// The engine a conversation starts with: its own choice, the account's setting, or what
+    /// 自動 comes to (Claude Code's own when nobody is signed in).
+    pub fn resolve(
+        &self,
+        choice: Option<ClaudeEngine>,
+        setting: ClaudeEngineSetting,
+    ) -> ClaudeEngine {
+        choice.unwrap_or(match setting {
+            ClaudeEngineSetting::Cli => ClaudeEngine::Cli,
+            ClaudeEngineSetting::Desktop => ClaudeEngine::Desktop,
+            ClaudeEngineSetting::Auto => self.auto.unwrap_or(ClaudeEngine::Cli),
+        })
+    }
+
+    /// What a conversation that chose none and last ran with `last` goes on with: that, or the
+    /// other where it is the same account and works.
+    pub fn goes_on_with(&self, last: ClaudeEngine) -> ClaudeEngine {
+        let other = match last {
+            ClaudeEngine::Cli => ClaudeEngine::Desktop,
+            ClaudeEngine::Desktop => ClaudeEngine::Cli,
+        };
+        let email = |engine| {
+            let email: Option<&String> = self.of(engine).email.as_ref();
+            email.map(|email| email.trim().to_lowercase())
+        };
+        let is_ready = |engine| self.of(engine).state == ClaudeEngineStanding::Ready;
+        let is_same_account = email(last).is_some() && email(last) == email(other);
+        if !is_ready(last) && is_ready(other) && is_same_account {
+            other
+        } else {
+            last
+        }
+    }
+}
+
+/// `engine.authorize`: a person asks to sign Claude Code in to the account of `engine`, in the
+/// account's browser; never anything else's idea. One at a time per account: it takes the place
+/// of one under way. Linux starts when it has to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthorizeEngine {
+    pub instance: String,
+    /// `desktop`: the account Claude Desktop is signed in with, and no other. `cli`: Claude
+    /// Code's own sign-in, whoever signs in.
+    pub engine: ClaudeEngine,
+    /// The organization's single sign-on (`claude auth login --sso`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_sso: bool,
+}
+
+/// Names one authorization.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EngineAuthorizationTarget {
+    pub id: String,
+}
+
+/// `engine.signOut`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignOutEngine {
+    pub instance: String,
+    pub engine: ClaudeEngine,
+}
+
+/// The code the page shows, for Claude Code. Never kept or logged.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitEngineCode {
+    pub id: String,
+    /// At most [`MAX_ENGINE_CODE_CHARS`] characters of one line.
+    pub code: String,
+}
+
+impl std::fmt::Debug for SubmitEngineCode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SubmitEngineCode")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One authorization, whole: the `engine.authorization` event, the snapshot's list, and what the
+/// methods answer. One that ended stays for a few minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EngineAuthorization {
+    pub id: String,
+    pub instance: InstanceId,
+    pub engine: ClaudeEngine,
+    /// Whom it is for, when that is known beforehand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_sso: bool,
+    pub state: EngineAuthorizationState,
+    pub started_at: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum EngineAuthorizationState {
+    /// Linux starts, or Claude Code does.
+    Starting,
+    /// The page was handed to the account's browser (`browser.status` says how that goes), and
+    /// Claude Code waits for the code it shows.
+    Waiting {
+        /// The `login.requested` it is.
+        request: LoginRequestId,
+        /// The code before was not right.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_code_refused: bool,
+    },
+    /// Claude Code checks the code.
+    Checking,
+    Done {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        email: Option<String>,
+    },
+    /// Another account was signed in to than Claude Desktop's: that sign-in was taken out again.
+    WrongAccount {
+        expected: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        got: Option<String>,
+    },
+    Failed {
+        error: ApiError,
+    },
+    Cancelled,
+    /// Nobody finished it in time.
+    Expired,
+}
+
+impl EngineAuthorizationState {
+    pub fn is_over(&self) -> bool {
+        !matches!(self, Self::Starting | Self::Waiting { .. } | Self::Checking)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn state(state: ClaudeEngineStanding, email: Option<&str>) -> ClaudeEngineState {
+        ClaudeEngineState {
+            state,
+            email: email.map(str::to_owned),
+            authorized_as: None,
+        }
+    }
+
+    #[test]
+    fn a_choice_comes_before_the_accounts_setting_and_auto_last() {
+        let engines = ClaudeEngines {
+            cli: state(ClaudeEngineStanding::SignedOut, None),
+            desktop: state(ClaudeEngineStanding::Ready, Some("a@example.com")),
+            auto: Some(ClaudeEngine::Desktop),
+            is_one_sign_in: false,
+            second_email: None,
+        };
+        let resolve = |choice, setting| engines.resolve(choice, setting);
+        assert_eq!(
+            resolve(Some(ClaudeEngine::Cli), ClaudeEngineSetting::Desktop),
+            ClaudeEngine::Cli
+        );
+        assert_eq!(resolve(None, ClaudeEngineSetting::Cli), ClaudeEngine::Cli);
+        assert_eq!(
+            resolve(None, ClaudeEngineSetting::Auto),
+            ClaudeEngine::Desktop
+        );
+        let nobody = ClaudeEngines {
+            auto: None,
+            ..engines
+        };
+        assert_eq!(
+            nobody.resolve(None, ClaudeEngineSetting::Auto),
+            ClaudeEngine::Cli
+        );
+    }
+
+    #[test]
+    fn authorizations_have_the_documented_shapes() {
+        let request = LoginRequestId::generate();
+        assert_eq!(
+            serde_json::to_value(EngineAuthorizationState::Waiting {
+                request,
+                is_code_refused: false,
+            })
+            .unwrap(),
+            json!({"kind": "waiting", "request": request})
+        );
+        assert_eq!(
+            serde_json::to_value(EngineAuthorizationState::WrongAccount {
+                expected: "a@example.com".into(),
+                got: None,
+            })
+            .unwrap(),
+            json!({"kind": "wrong_account", "expected": "a@example.com"})
+        );
+        assert!(EngineAuthorizationState::Expired.is_over());
+        assert!(!EngineAuthorizationState::Checking.is_over());
+        assert!(is_authorization_id(&"0a".repeat(16)));
+        assert!(!is_authorization_id(&"0A".repeat(16)));
+        assert!(!is_authorization_id("0a"));
+    }
+
+    #[test]
+    fn the_code_stays_out_of_debug_output() {
+        let code = SubmitEngineCode {
+            id: "0a".repeat(16),
+            code: "secret-code".into(),
+        };
+        assert!(!format!("{code:?}").contains("secret"));
+    }
+}

@@ -1,0 +1,40 @@
+/* Scrolled into view with room around it. */
+.steps {
+  scroll-margin: 14px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agree {
+  display: grid;
+  gap: 8px;
+  padding: 3px;
+}
+
+.code {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field {
+  flex: 1;
+}
+
+.blocked {
+  color: var(--color-warn);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-wrap: pretty;
+}
+
+/* In line with the steps' labels. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 22px;
+}

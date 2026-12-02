@@ -102,7 +102,7 @@ impl Index {
         let len = metadata.len();
         let start = len.saturating_sub(MAX_WINDOW);
         let mut index = Self {
-            file: Identity::of(&metadata),
+            file: Identity::of_file(file, &metadata),
             start,
             end: start,
             provisional: None,
@@ -144,7 +144,7 @@ impl Index {
     pub(crate) fn refresh(&mut self, file: &mut File) -> io::Result<bool> {
         let metadata = file.metadata()?;
         let len = metadata.len();
-        if Identity::of(&metadata) != self.file || len < self.len {
+        if Identity::of_file(file, &metadata) != self.file || len < self.len {
             *self = Self::build(file)?;
             return Ok(true);
         }

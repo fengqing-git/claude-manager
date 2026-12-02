@@ -1,11 +1,11 @@
 import { Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ToolChild } from '../chatModel';
+import { isCrewCall } from '../crew/isCrewCall';
 import { DiffChip } from '../DiffView';
 import { formatElapsed } from '../format';
 import { ICON_XS } from '../kit/icons';
 import type { DiffStats } from '../lineDiff';
-import { teamToolOf } from '../team/teamTools';
 import { isRefused } from '../toolActivity';
 import { useNow } from '../useNow';
 import styles from './CallMeta.module.css';
@@ -17,7 +17,7 @@ const MIN_SHOWN_MS = 1000;
 /** How long a call has run, live while it runs; null when that is not known. */
 export function useElapsed(item: ToolChild): number | null {
   const isRunning = item.state === 'running' && item.startedAt !== undefined;
-  const now = useNow(isRunning && teamToolOf(item.tool) === null);
+  const now = useNow(isRunning && !isCrewCall(item.tool));
   if (item.startedAt === undefined) return null;
   if (isRunning) return Math.max(0, now - item.startedAt);
   return item.endedAt === undefined ? null : Math.max(0, item.endedAt - item.startedAt);
@@ -45,10 +45,10 @@ export function CallMeta({
   const isRefusal = isRefused(item);
   const isInterrupted = item.detail?.kind === 'bash' && item.detail.isInterrupted;
   const changed = shownStats(item, stats);
-  // A team call's own time says nothing (a wait lasts as long as it may); its task card keeps time.
+  // A crew call's own time says nothing: its tasks' rows keep time.
   const isTimed =
     elapsed !== null &&
-    teamToolOf(item.tool) === null &&
+    !isCrewCall(item.tool) &&
     (item.state === 'running' || (elapsed >= MIN_SHOWN_MS && !isRefusal));
   return (
     <>

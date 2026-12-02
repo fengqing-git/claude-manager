@@ -38,6 +38,12 @@ pub(crate) enum Purpose {
     Relaunch,
     /// A menu closed with Esc: the message it turned away goes again after this.
     MenuClose,
+    /// A message for the next step the box would not take goes again after this.
+    NextStep,
+    /// The next rung of the ladder for an unread message, or a stop asked for again.
+    Reach,
+    /// What a turn's end left unread is looked after next.
+    Settle,
 }
 
 #[derive(Debug, Default)]

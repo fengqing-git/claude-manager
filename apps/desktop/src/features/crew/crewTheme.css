@@ -1,0 +1,142 @@
+/*
+ * The 協作 page's own tokens, built on the Glass tokens (ui/tokens.css): its canvas (the window's
+ * own content surface, for gaps that have to match it), panes and cards, three strengths of line,
+ * four of text, the live/rest/ok states, the soft drops cards sit on and the gap a ring leaves
+ * around a face. Over a wallpaper the canvas is the window's own tint and the panes are its card
+ * tint, as every page's are.
+ */
+:root {
+  /* Surfaces, lowest to highest. */
+  --crew-canvas: light-dark(#f6f6f8, #222225);
+  --crew-pane: light-dark(#ffffff, #2b2b2f);
+  --crew-card: light-dark(#ffffff, #2b2b2f);
+  --crew-card-2: light-dark(#f2f2f5, #35353a);
+  --crew-well: light-dark(#ececf0, #19191b);
+
+  /* Lines: a hairline, a divider, an outline. */
+  --crew-line: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.07));
+  --crew-line-2: light-dark(rgba(0, 0, 0, 0.11), rgba(255, 255, 255, 0.12));
+  --crew-line-3: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.22));
+
+  /* Text: each strength stays AA on a pane and on a card. */
+  --crew-text: var(--color-text);
+  --crew-text-2: light-dark(#38383d, #cfcfd4);
+  --crew-text-3: light-dark(#5c5c63, #a8a8b0);
+  --crew-text-4: light-dark(#6b6b72, #94949c);
+
+  /* States: working (live), resting and the person's move, done, and words in danger. */
+  --crew-live: var(--color-accent);
+  --crew-live-tint: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  --crew-live-ink: light-dark(#0060c9, #62adff);
+  --crew-rest: var(--color-warn-dot);
+  --crew-rest-ink: light-dark(#9a4600, #ffbf61);
+  --crew-rest-tint: color-mix(in srgb, var(--color-warn-dot) 14%, transparent);
+  --crew-ok: var(--color-ok-dot);
+  --crew-ok-ink: light-dark(#1a7532, #6ade89);
+  --crew-ok-tint: color-mix(in srgb, var(--color-ok-dot) 13%, transparent);
+  --crew-danger-ink: var(--color-danger);
+  /* 監工's move: between working and waiting. */
+  --crew-lead: color-mix(in srgb, var(--color-accent) 45%, var(--color-off-dot));
+  --crew-accent-fill: light-dark(#0a6fe0, #0b6ee0);
+
+  /* Drops: a card on a pane, a lifted box, a popover or sheet. */
+  --crew-shadow-card:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.075)),
+    0 1px 2px light-dark(rgba(17, 24, 39, 0.06), rgba(0, 0, 0, 0.4));
+  --crew-shadow-lift:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.1)),
+    0 12px 28px -12px light-dark(rgba(17, 24, 39, 0.28), rgba(0, 0, 0, 0.7));
+  --crew-shadow-pop:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14)),
+    0 24px 58px -16px light-dark(rgba(17, 24, 39, 0.38), rgba(0, 0, 0, 0.8)),
+    0 5px 14px light-dark(rgba(17, 24, 39, 0.08), rgba(0, 0, 0, 0.45));
+
+  /*
+   * What lies over the page is the app's glass, as its own sheets and menus are: a sheet, and a
+   * side opened over the conversation, is the sheet material; a popover, a menu and a carried chip
+   * are the floating glass. Both blur what is under them away; reduced transparency makes them
+   * solid (ui/tokens.css). Never the page's own panes, which a wallpaper turns see-through.
+   */
+  --crew-sheet: var(--color-sheet);
+  --crew-sheet-blur: var(--blur-sheet);
+  --crew-overlay: var(--color-floating);
+  --crew-overlay-blur: var(--blur-floating);
+
+  /*
+   * Inside that glass ([data-crew-glass] below) the page's solid panes, cards and wells become
+   * tints of it: a group lighter than the glass, a well a shade under whatever holds it. The
+   * quieter text steps up as it does over a wallpaper, since what shows through varies.
+   */
+  --crew-glass-group: var(--color-sheet-group);
+  --crew-glass-raised: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.1));
+  --crew-glass-well: light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.2));
+  --crew-glass-text-3: light-dark(#47474d, #c2c2ca);
+  --crew-glass-text-4: light-dark(#4f4f56, #b0b0b8);
+  /* Colored words a step deeper in light mode, so they keep AA on their tints over any glass. */
+  --crew-glass-live-ink: light-dark(#0052ad, #62adff);
+  --crew-glass-rest-ink: light-dark(#873d00, #ffbf61);
+  --crew-glass-ok-ink: light-dark(#15632a, #6ade89);
+
+  /* The gap a ring leaves around a face: the card the face sits on. */
+  --crew-ring-gap: var(--crew-card);
+
+  /* The soft glow around a state's dot. */
+  --crew-live-halo: color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+:root[data-wallpaper] {
+  --crew-canvas: transparent;
+  /* Over a picture the quieter text strengths darken (lighten in dark) to stay at 4.5:1. */
+  --crew-text-3: light-dark(#47474d, #c2c2ca);
+  --crew-text-4: light-dark(#4f4f56, #b0b0b8);
+  --crew-pane: var(--color-surface-pane);
+  --crew-card: var(--color-surface-glass);
+  --crew-card-2: var(--crew-glass-raised);
+  --crew-well: light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.26));
+  --crew-ring-gap: transparent;
+}
+
+/* A sheet, a side over the conversation, a popover or a menu: what it holds is a tint of it. */
+[data-crew-glass] {
+  --crew-canvas: transparent;
+  --crew-pane: var(--crew-glass-group);
+  --crew-card: var(--crew-glass-group);
+  --crew-card-2: var(--crew-glass-raised);
+  --crew-well: var(--crew-glass-well);
+  --crew-ring-gap: transparent;
+  --crew-text-3: var(--crew-glass-text-3);
+  --crew-text-4: var(--crew-glass-text-4);
+  --crew-live-ink: var(--crew-glass-live-ink);
+  --crew-rest-ink: var(--crew-glass-rest-ink);
+  --crew-ok-ink: var(--crew-glass-ok-ink);
+  --crew-danger-ink: var(--color-danger);
+}
+
+/* The app's colored words step up inside glass too; over a wallpaper they already have. */
+:root:not([data-wallpaper]) [data-crew-glass] {
+  --color-warn: light-dark(#8a3e00, #ffb340);
+  --color-danger: light-dark(#a91f15, #ff918a);
+  --color-ok: light-dark(#15632a, #5cdb7a);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --crew-line: var(--color-separator);
+    --crew-line-2: var(--color-border);
+    --crew-line-3: var(--color-border-strong);
+    --crew-text-3: var(--color-text-secondary);
+    --crew-text-4: var(--color-text-tertiary);
+    --crew-glass-text-3: var(--color-text-secondary);
+    --crew-glass-text-4: var(--color-text-tertiary);
+  }
+}
+
+/* Where no blur can be drawn behind it, glass is the thick floating glass, which reads unblurred. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --crew-sheet: var(--color-floating-thick);
+    --crew-sheet-blur: none;
+    --crew-overlay: var(--color-floating-thick);
+    --crew-overlay-blur: none;
+  }
+}

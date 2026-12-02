@@ -1,0 +1,512 @@
+//! 協作 (`docs/crew.md`): projects with member cards, goals (one 監工 conversation each) and
+//! tasks, each one member's conversation. 監工 names the member of every task; nothing here ever
+//! gives a task to another.
+//!
+//! Everything the daemon holds of it is in one [`State`] behind one lock, never held across an
+//! await; the store keeps it ([`Crew::keep`]). Engines run the conversations (`engine`), the
+//! lead step runs 監工's (`lead_port`), git runs in an account's Linux (`git`).
+
+mod actions;
+mod board;
+pub(crate) mod convert;
+mod directory;
+pub(crate) mod engine;
+mod folder;
+mod git;
+mod goals;
+mod grants;
+pub(crate) mod handlers;
+mod ids;
+mod landing;
+pub(crate) mod lead;
+pub(crate) mod lead_port;
+mod limits;
+mod lineup;
+mod messages;
+mod news;
+mod pause;
+mod persist;
+mod port;
+mod prompt;
+mod run;
+mod schedule;
+mod stops;
+#[cfg(test)]
+mod tests;
+mod tools;
+mod transcript;
+mod workers;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::time::Duration;
+
+use cm_model::{InstanceId, Language};
+use cm_proto::{ApiError, ClaudeEngine, CrewClosedHow, Event, Removed, TeamMemberRef};
+use jiff::Timestamp;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use self::board::Task;
+use self::directory::Project;
+use self::engine::Engine;
+use self::git::Repos;
+use self::goals::Goal;
+use self::lead_port::LeadSteps;
+use self::workers::{SignIn, Worker};
+use crate::daemon::Daemon;
+use crate::events::EventBus;
+use crate::store_handle::StoreHandle;
+use crate::team::{Linux, Team};
+
+pub(crate) use self::grants::LeadAdmission;
+pub(crate) use self::tools::{
+    LEAD_ALLOW_RULE, LEAD_SERVER_NAME, LEAD_SERVER_PREFIX, TASK_ALLOW_RULE, TASK_SERVER_NAME,
+    TASK_SERVER_PREFIX, serve_lead, serve_task,
+};
+
+/// How long stopping waits for running tasks to end and be kept.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
+
+/// As the daemon starts: the old teams are converted once. When that, or reading the crew,
+/// fails, nothing runs, nothing is deleted, and every call says so.
+pub(crate) async fn take_over(daemon: &Arc<Daemon>) {
+    let crew = &daemon.crew;
+    let converted = convert::run(&daemon.store, daemon.paths.data_dir(), daemon.language()).await;
+    if let Err(error) = &converted {
+        tracing::error!(code = %error.code, "could not convert the old teams; it is tried again at the next start");
+        crew.say_trouble("the old teams could not be taken over");
+    }
+    if let Err(error) = crew.load().await {
+        tracing::error!(code = %error.code, "could not read the crew");
+        crew.say_trouble("its projects and goals could not be read");
+    }
+    let is_converted = converted.is_ok();
+    let sessions = daemon.store.call(move |store| {
+        let mut sessions = store.crew_sessions()?;
+        // Not the crew's tasks yet: their conversations stay out of the lists as before.
+        if !is_converted {
+            let jobs = store.list_team_jobs()?;
+            let of_teams = jobs
+                .into_iter()
+                .filter(|job| job.team.is_some() && !job.is_legacy);
+            sessions.extend(of_teams.filter_map(|job| job.session_id));
+        }
+        Ok(sessions)
+    });
+    match sessions.await {
+        Ok(sessions) => {
+            for session in sessions {
+                daemon.chat.hidden.add_member(&session);
+            }
+        }
+        Err(error) => {
+            tracing::warn!(code = %error.code, "could not read which conversations are tasks'");
+        }
+    }
+}
+
+/// Starts the goals' conversations and the crew's work, before clients can ask for lists: first
+/// what an earlier daemon left of conversations is cleared, then tasks go on in theirs.
+pub(crate) async fn start(daemon: &Arc<Daemon>) {
+    if daemon.crew.check().is_err() {
+        lead::hide(daemon).await;
+        return;
+    }
+    let core = Arc::clone(&daemon.crew) as Arc<dyn lead_port::CrewForLead>;
+    let leads = lead::spawn(daemon, core).await;
+    let steps = Arc::clone(&leads) as Arc<dyn LeadSteps>;
+    let _ = daemon.crew_leads.set(leads);
+    daemon.crew.set_lead(&steps);
+    let engines = engine::Engines::new(daemon);
+    Engine::refresh(&engines).await;
+    daemon.crew.set_engine(Arc::new(engines));
+    daemon.crew.start(&daemon.shutdown);
+}
+
+/// Everything the crew holds.
+#[derive(Default)]
+struct State {
+    projects: Vec<Project>,
+    goals: HashMap<String, Goal>,
+    /// Tasks that are not closed.
+    tasks: BTreeMap<String, Task>,
+    /// Closed tasks that open ones depend on, and how they were closed.
+    closed: HashMap<String, CrewClosedHow>,
+    /// Workers at a limit, or that cannot work.
+    workers: HashMap<SignIn, Worker>,
+    /// What the second sign-ins' own conversations said of their usage.
+    second_windows: HashMap<cm_model::InstanceId, Vec<cm_proto::TeamQuotaReading>>,
+    /// How the accounts' engines stand.
+    linux: Option<Arc<dyn Linux>>,
+    /// Accounts' and agents' names as they are now.
+    names: HashMap<TeamMemberRef, String>,
+    paused: Option<Timestamp>,
+    next_run: u64,
+}
+
+impl State {
+    fn project(&self, id: &str) -> Option<&Project> {
+        self.projects.iter().find(|project| project.view.id == id)
+    }
+
+    /// The card a task was given to, while it is there.
+    fn card(&self, task: &Task) -> Option<&cm_proto::CrewMember> {
+        self.project(&task.project)?.member(task.member.as_deref()?)
+    }
+
+    fn worker_name(&self, worker: &TeamMemberRef) -> Option<String> {
+        self.names.get(worker).cloned()
+    }
+}
+
+/// What the crew needs of the daemon.
+pub(crate) struct Setup {
+    pub(crate) store: StoreHandle,
+    pub(crate) events: EventBus,
+    /// The old implementation's leaf code: worktree turns, agent checks, usage readings.
+    pub(crate) team: Arc<Team>,
+    pub(crate) linux: Arc<dyn Linux>,
+    /// The daemon's data folder.
+    pub(crate) data: PathBuf,
+    pub(crate) language: Box<dyn Fn() -> Language + Send + Sync>,
+}
+
+pub(crate) struct Crew {
+    me: Weak<Crew>,
+    store: StoreHandle,
+    events: EventBus,
+    team: Arc<Team>,
+    linux: Arc<dyn Linux>,
+    repos: Arc<dyn Repos>,
+    /// `<data>/teams`: members' pictures, tasks' transcripts.
+    pictures: PathBuf,
+    language: Box<dyn Fn() -> Language + Send + Sync>,
+    engine: OnceLock<Arc<dyn Engine>>,
+    /// Held by the daemon: it holds the crew.
+    lead: OnceLock<Weak<dyn LeadSteps>>,
+    state: Mutex<State>,
+    /// Held while projects and members change, so that changes never overwrite each other.
+    writing: tokio::sync::Mutex<()>,
+    /// Tasks and goals are written one at a time, each as it is then.
+    saving: tokio::sync::Mutex<()>,
+    /// One scheduling pass at a time.
+    passing: tokio::sync::Mutex<()>,
+    memory: schedule::Memory,
+    /// The state holds all the store keeps.
+    is_loaded: std::sync::atomic::AtomicBool,
+    wake: tokio::sync::Notify,
+    workers_wake: tokio::sync::Notify,
+    told: persist::Told,
+    news: news::Desk,
+    grants: grants::Grants,
+    images: crate::team::live::images::Held,
+    transcripts: transcript::Transcripts,
+    limits: limits::Limits,
+    runs: TaskTracker,
+    closing: CancellationToken,
+    /// Why nothing of it runs: what is kept could not be read.
+    trouble: OnceLock<&'static str>,
+    stops: stops::Stops,
+    sweeps: actions::Sweeps,
+}
+
+impl std::fmt::Debug for Crew {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Crew").finish_non_exhaustive()
+    }
+}
+
+impl Crew {
+    pub(crate) fn new(setup: Setup) -> Arc<Self> {
+        let repos = Arc::new(git::LinuxRepos::new(
+            setup.store.clone(),
+            Arc::clone(&setup.linux),
+            Arc::clone(&setup.team),
+        ));
+        Self::with_repos(setup, repos)
+    }
+
+    fn with_repos(setup: Setup, repos: Arc<dyn Repos>) -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            store: setup.store,
+            events: setup.events,
+            team: setup.team,
+            linux: Arc::clone(&setup.linux),
+            repos,
+            pictures: setup.data.join("teams"),
+            language: setup.language,
+            engine: OnceLock::new(),
+            lead: OnceLock::new(),
+            state: Mutex::new(State {
+                linux: Some(Arc::clone(&setup.linux)),
+                ..State::default()
+            }),
+            writing: tokio::sync::Mutex::new(()),
+            saving: tokio::sync::Mutex::new(()),
+            passing: tokio::sync::Mutex::new(()),
+            memory: schedule::Memory::default(),
+            is_loaded: std::sync::atomic::AtomicBool::new(false),
+            wake: tokio::sync::Notify::new(),
+            workers_wake: tokio::sync::Notify::new(),
+            told: persist::Told::default(),
+            news: news::Desk::default(),
+            grants: grants::Grants::default(),
+            images: crate::team::live::images::Held::default(),
+            transcripts: transcript::Transcripts::default(),
+            limits: limits::Limits::default(),
+            runs: TaskTracker::new(),
+            closing: CancellationToken::new(),
+            trouble: OnceLock::new(),
+            stops: stops::Stops::default(),
+            sweeps: actions::Sweeps::default(),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        // Every change leaves the state consistent, even if a holder panicked.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn arc(&self) -> Option<Arc<Self>> {
+        self.me.upgrade()
+    }
+
+    /// What runs members' conversations, for every kind of worker; nothing starts before it is
+    /// set.
+    pub(crate) fn set_engine(&self, engine: Arc<dyn Engine>) {
+        let _ = self.engine.set(engine);
+        self.kick();
+    }
+
+    fn engine(&self) -> Option<Arc<dyn Engine>> {
+        self.engine.get().cloned()
+    }
+
+    /// What runs 監工's conversations; without it news waits and goals wait for a lead.
+    pub(crate) fn set_lead(&self, lead: &Arc<dyn LeadSteps>) {
+        let _ = self.lead.set(Arc::downgrade(lead));
+        self.wake_leads();
+    }
+
+    fn lead(&self) -> Option<Arc<dyn LeadSteps>> {
+        self.lead.get().and_then(Weak::upgrade)
+    }
+
+    /// Looks at the waiting tasks again.
+    pub(crate) fn kick(&self) {
+        self.wake.notify_one();
+    }
+
+    fn is_closing(&self) -> bool {
+        self.closing.is_cancelled()
+    }
+
+    /// What a new project's lead card is called.
+    fn lead_name(&self) -> &'static str {
+        convert::preset_name("lead", (self.language)())
+    }
+
+    /// Reads what the store keeps, once, as the daemon starts.
+    pub(crate) async fn load(&self) -> Result<(), ApiError> {
+        self.reload_projects().await?;
+        self.reload_names().await?;
+        let read = self
+            .store
+            .call(|store| {
+                Ok((
+                    store.crew_goals()?,
+                    store.crew_closed_counts()?,
+                    store.open_crew_tasks()?,
+                    store.crew_messages()?,
+                    store.crew_worker_states()?,
+                    store.crew_pause()?,
+                ))
+            })
+            .await?;
+        let (goals, closed, tasks, messages, workers, paused) = read;
+        {
+            let mut state = self.state();
+            state.goals = goals
+                .into_iter()
+                .map(|record| (record.id.clone(), Goal::from_record(record)))
+                .collect();
+            for (goal, count) in closed {
+                if let Some(goal) = state.goals.get_mut(&goal) {
+                    goal.closed = count;
+                }
+            }
+            state.tasks = tasks
+                .into_iter()
+                .filter_map(Task::from_record)
+                .map(|task| (task.id.clone(), task))
+                .collect();
+            for message in messages {
+                if let Some(task) = state.tasks.get_mut(&message.task) {
+                    task.live.unread.push(messages::unread(message));
+                }
+            }
+            state.workers = workers::recall(workers);
+            state.paused = paused;
+            for goal in state.goals.values_mut() {
+                // Nothing runs it yet; the lead step takes it up again.
+                goal.state = cm_proto::CrewGoalState::Idle;
+                goal.landing_ended();
+            }
+        }
+        self.recall_engines().await?;
+        self.is_loaded
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.recall_closed().await?;
+        self.load_news().await?;
+        self.resume_after_restart().await;
+        // Their leads were told when it happened.
+        self.knows_stuck(None);
+        Ok(())
+    }
+
+    /// What the open tasks' conversations last ran with.
+    async fn recall_engines(&self) -> Result<(), ApiError> {
+        let open: Vec<(String, InstanceId, String)> = self
+            .state()
+            .tasks
+            .values()
+            .filter_map(|task| match (&task.worker, &task.session) {
+                (TeamMemberRef::Account(account), Some(session)) => {
+                    Some((task.id.clone(), *account, session.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        let found = self
+            .store
+            .call(move |store| {
+                open.into_iter()
+                    .map(|(id, account, session)| {
+                        let last = store.last_conversation_engine(account, &session)?;
+                        Ok((id, account, last))
+                    })
+                    .collect::<Result<Vec<_>, cm_store::StoreError>>()
+            })
+            .await?;
+        let mut state = self.state();
+        for (id, account, last) in found {
+            let last = last.as_deref().and_then(ClaudeEngine::from_word);
+            if let (Some(task), Some(last)) = (state.tasks.get_mut(&id), last) {
+                task.live.last = Some(workers::SignIn {
+                    worker: TeamMemberRef::Account(account),
+                    is_second: last == ClaudeEngine::Desktop,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts the crew's loops until the daemon stops.
+    pub(crate) fn start(self: &Arc<Self>, shutdown: &CancellationToken) {
+        self.follow_names(shutdown.child_token());
+        self.start_scheduler(shutdown.child_token());
+        self.start_telling(shutdown.child_token());
+        self.start_worker_checks(shutdown.child_token());
+        self.start_transcripts(shutdown.child_token());
+        self.start_sweeping(shutdown.child_token());
+        self.kick();
+    }
+
+    /// From now on nothing of the crew runs, and its calls say why.
+    fn say_trouble(&self, what: &'static str) {
+        let _ = self.trouble.set(what);
+    }
+
+    /// Refuses when what the store keeps of the crew could not be read.
+    pub(crate) fn check(&self) -> Result<(), ApiError> {
+        match self.trouble.get() {
+            None => Ok(()),
+            Some(what) => Err(ApiError::internal(format!(
+                "協作 cannot run: {what}. Nothing was changed or deleted; Claude Manager tries again when it starts next"
+            ))
+            .with_param("reason", "crew_unreadable")),
+        }
+    }
+
+    /// Whether `task` is one of the crew's that may run.
+    pub(crate) fn has_task(&self, task: &str) -> bool {
+        self.state().tasks.contains_key(task)
+    }
+
+    /// Everything was erased from the store: what is held of it goes too, and its files.
+    pub(crate) async fn erased(&self) {
+        let (running, goals, projects) = {
+            let state = self.state();
+            (
+                state.tasks.keys().cloned().collect::<Vec<_>>(),
+                state.goals.keys().cloned().collect::<Vec<_>>(),
+                state
+                    .projects
+                    .iter()
+                    .map(|project| project.view.id.clone())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        self.grants.revoke_all();
+        for task in &running {
+            self.tell_to_end(task);
+        }
+        for goal in &goals {
+            if let Some(lead) = self.lead() {
+                lead.end(goal).await;
+            }
+            self.stops.forget(goal);
+        }
+        for project in &projects {
+            self.remove_pictures(project).await;
+        }
+        {
+            let mut state = self.state();
+            state.projects.clear();
+            state.tasks.clear();
+            state.goals.clear();
+            state.workers.clear();
+            state.closed.clear();
+            state.paused = None;
+        }
+        self.transcripts.forget_all();
+        for id in projects {
+            self.remove_transcripts(&id).await;
+            self.events
+                .publish(Event::CrewProjectRemoved(Removed { id }));
+        }
+        self.tell_workers();
+    }
+
+    /// Ends every run; their tasks go on when the next daemon starts.
+    pub(crate) async fn shutdown(&self) {
+        self.closing.cancel();
+        let running: Vec<String> = {
+            let state = self.state();
+            state
+                .tasks
+                .values()
+                .filter(|task| task.live.run.is_some())
+                .map(|task| task.id.clone())
+                .collect()
+        };
+        for task in &running {
+            self.tell_to_end(task);
+        }
+        self.runs.close();
+        if tokio::time::timeout(SHUTDOWN_GRACE, self.runs.wait())
+            .await
+            .is_err()
+        {
+            tracing::warn!("some runs of the crew did not end in time");
+        }
+    }
+
+    fn task_folder(&self, project: &str) -> Option<PathBuf> {
+        cm_proto::is_crew_project_id(project)
+            .then(|| Path::new(&self.pictures).join(project).join("tasks"))
+    }
+}

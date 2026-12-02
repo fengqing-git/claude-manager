@@ -53,6 +53,12 @@
     background-color var(--duration-panel) var(--ease);
 }
 
+/* Dragged by its edge, the width follows the pointer at once. */
+.slot[data-resizing],
+.slot[data-resizing] .panel {
+  transition: none;
+}
+
 /* Over the conversation rather than beside it, it covers what it lies on. */
 .slot[data-wide] .panel,
 .slot[data-narrow] .panel {
@@ -105,4 +111,14 @@
   background: var(--color-sheet);
   -webkit-backdrop-filter: var(--blur-sheet);
   backdrop-filter: var(--blur-sheet);
+}
+
+/* The edge, centred on the panel's left line. */
+.edge.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4.5px;
+  z-index: 2;
+  margin: 0;
 }

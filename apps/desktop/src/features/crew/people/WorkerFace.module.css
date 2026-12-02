@@ -1,0 +1,34 @@
+.face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: var(--_face);
+  height: var(--_face);
+}
+
+.face .part[data-size] {
+  --_size: var(--_face);
+}
+
+.dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: max(7px, calc(var(--_face) * 0.32));
+  height: max(7px, calc(var(--_face) * 0.32));
+  border-radius: 999px;
+  background: var(--crew-ok);
+  box-shadow: 0 0 0 1.5px light-dark(#ffffff, #2a2a2e);
+}
+
+.dot[data-dot="working"] {
+  background: var(--crew-live);
+}
+
+.dot[data-dot="resting"] {
+  background: var(--crew-rest);
+}
+
+.dot[data-dot="unavailable"] {
+  background: var(--color-danger-dot);
+}

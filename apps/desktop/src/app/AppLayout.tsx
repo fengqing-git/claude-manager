@@ -3,8 +3,8 @@ import { type CSSProperties, useState } from 'react';
 import { useFollowProxyRegion } from '@/features/accounts/useFollowProxyRegion';
 import { useAccountTasksFeed } from '@/features/claudeChat/subSession/useAccountTasksFeed';
 import { ConversationSyncNotice } from '@/features/conversations/ConversationSyncNotice';
+import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
-import { useTeamAttention } from '@/features/team/attention/useTeamAttention';
 import { useOrphanTabs } from '@/features/terminal/useOrphanTabs';
 import { WallpaperLayer } from '@/features/wallpaper/WallpaperLayer';
 import { detectHost, isWindows } from '@/lib/platform';
@@ -34,7 +34,7 @@ export function AppLayout() {
   useClaudeReportToasts();
   useOnboardingRedirect();
   useOrphanTabs();
-  useTeamAttention();
+  useCrewAttention();
   useFollowProxyRegion();
   useAccountTasksFeed();
   const { sidebarCollapsed, sidebarWidth } = useUiPreferences();

@@ -42,6 +42,7 @@ fn pins_messages_and_their_text_totals() {
             text_total: Some(70_000),
             images: vec![image()],
             from_queue: true,
+            is_automatic: false,
             reference: None,
         }),
         item_json(json!({

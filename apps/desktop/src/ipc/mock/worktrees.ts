@@ -1,5 +1,5 @@
 // The git side of the mock. Every shared folder is a repository; this keeps the worktrees under
-// each, the programs running in them, and which chat bridge a starting `claude` belongs to.
+// each and the programs running in them, `claude` among them.
 import { isWithin } from '@/lib/paths';
 import type { ClaudeLaunch, MockBaseRef } from './claudeLaunch';
 import { HOME } from './fixtures';
@@ -65,14 +65,6 @@ export interface MockLaunch extends MockProcess {
   isRunning(): boolean;
 }
 
-/** A chat bridge's place in the mock: the file its plugin meets it at, and its `claude`. */
-export interface MockBridgeLink {
-  readonly rendezvous: string;
-  /** The `claude` started with this rendezvous; null until one was. */
-  launch(): MockLaunch | null;
-  close(): void;
-}
-
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const MANAGED = '/.claude/worktrees/';
@@ -136,11 +128,6 @@ export class MockWorktrees {
   /** The worktree each session saved while the mock ran lives in, by the session's id. */
   private readonly homes = new Map<string, MockWorktree>();
   private readonly processes = new Set<MockProcess>();
-  private readonly bridges = new Map<
-    string,
-    { launch: MockLaunch | null; onLaunch: (launch: MockLaunch) => void }
-  >();
-  private bridgeCount = 0;
   private isStartFailDue = false;
   private isRemovalFailDue = false;
 
@@ -289,7 +276,7 @@ export class MockWorktrees {
     Object.assign(row, { changes: 1, insertions: 18, deletions: 0 });
   }
 
-  // ── Programs and bridges ──
+  // ── Programs ──
 
   /** A program starts in `cwd`. */
   run(cwd: string): MockProcess {
@@ -298,20 +285,7 @@ export class MockWorktrees {
     return program;
   }
 
-  /** A chat bridge starts; `onLaunch` hears of the `claude` that is started for it. */
-  openBridge(onLaunch: (launch: MockLaunch) => void): MockBridgeLink {
-    this.bridgeCount += 1;
-    const rendezvous = `/mock/rendezvous-${this.bridgeCount}.json`;
-    const bridge = { launch: null as MockLaunch | null, onLaunch };
-    this.bridges.set(rendezvous, bridge);
-    return {
-      rendezvous,
-      launch: () => bridge.launch,
-      close: () => void this.bridges.delete(rendezvous),
-    };
-  }
-
-  /** A tab starts `claude` in `folder`. Its bridge hears of it at once, before any hello. */
+  /** A tab's `claude` starts in `folder`, in the worktree it asks for or resumes in. */
   launch(folder: string, asked: ClaudeLaunch): MockLaunch {
     const failure = asked.worktree ? this.refusal(asked.worktree.name) : null;
     const worktree =
@@ -332,11 +306,6 @@ export class MockWorktrees {
       end: () => void this.processes.delete(launch),
     };
     if (failure === null) this.processes.add(launch);
-    const bridge = asked.rendezvous === null ? undefined : this.bridges.get(asked.rendezvous);
-    if (bridge) {
-      bridge.launch = launch;
-      bridge.onLaunch(launch);
-    }
     return launch;
   }
 

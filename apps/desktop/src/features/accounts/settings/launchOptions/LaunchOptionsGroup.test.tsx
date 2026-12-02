@@ -152,7 +152,7 @@ describe('an account’s Claude launch options', () => {
     for (const part of [
       '實驗性',
       '執行較久的指令時也能繼續回覆你',
-      '派工任務（claude\u00a0-p）不會使用',
+      '以 claude\u00a0-p 執行的不會使用',
       '只能在 Code Mode 開啟時接續',
       '並改用一般模式繼續',
       CODE_MODE_VARIABLE,

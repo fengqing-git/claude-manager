@@ -360,7 +360,7 @@ fn the_host_hears_which_claude_code_asked() -> TestResult {
     let mut client = bridge_in(
         home.path(),
         home.path(),
-        &["connect", "builtin:team"],
+        &["connect", "builtin:ssh"],
         Some(session),
     )?;
     let open = hub.output.json()?;
@@ -371,7 +371,7 @@ fn the_host_hears_which_claude_code_asked() -> TestResult {
     wait(&mut client)?;
 
     for odd in [None, Some("not-a-session; rm -rf /")] {
-        let mut client = bridge_in(home.path(), home.path(), &["connect", "builtin:team"], odd)?;
+        let mut client = bridge_in(home.path(), home.path(), &["connect", "builtin:ssh"], odd)?;
         let open = hub.output.json()?;
         assert_eq!(open["caller"]["pid"], std::process::id());
         assert!(open["caller"].get("session").is_none(), "{open}");

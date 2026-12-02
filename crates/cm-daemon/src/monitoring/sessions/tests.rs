@@ -11,6 +11,7 @@ fn line(event: HookEvent, kind: Option<HookKind>, at_ms: i64) -> HookLine {
         project: Some("my-app".into()),
         kind,
         at_ms,
+        account: SessionAccount::Own,
     }
 }
 
@@ -22,6 +23,7 @@ fn other(event: HookEvent, session: &str, project: &str, at_ms: i64) -> HookLine
         project: Some(project.into()),
         kind: None,
         at_ms,
+        account: SessionAccount::Own,
     }
 }
 
@@ -724,4 +726,192 @@ fn the_sessions_the_hook_wrote_about_are_remembered_up_to_a_limit() {
         "the least recent went"
     );
     assert!(!counts_from_cm(&mut tracker, "kept"));
+}
+
+fn refused(session: &str, category: Option<&str>, at_ms: i64) -> RefusalLine {
+    RefusalLine {
+        session: session.into(),
+        project: Some("my-app".into()),
+        signal: RefusalSignal::Refused {
+            category: category.map(str::to_owned),
+        },
+        at_ms,
+        account: SessionAccount::Own,
+    }
+}
+
+fn suspected(session: &str, at_ms: i64) -> RefusalLine {
+    RefusalLine {
+        signal: RefusalSignal::Suspected,
+        ..refused(session, None, at_ms)
+    }
+}
+
+fn categories(reports: &[Report]) -> Vec<(EventType, Option<&str>)> {
+    reports
+        .iter()
+        .map(|report| (report.kind, report.category.as_deref()))
+        .collect()
+}
+
+#[test]
+fn every_refusal_is_reported_without_changing_the_sessions_state() {
+    use EventType::*;
+    let mut tracker = Tracker::new(GRACE);
+    let mut reports = feed(
+        &mut tracker,
+        &[
+            line(HookEvent::SessionStart, None, 1),
+            line(HookEvent::UserPromptSubmit, None, 2),
+        ],
+    );
+    let now = Instant::now();
+    for refusal in [
+        suspected("s-1", 3),
+        refused("s-1", Some("cyber"), 4),
+        refused("s-1", Some("cyber"), 4),
+        refused("s-1", None, 5),
+    ] {
+        reports.extend(tracker.refusal(&refusal, Timestamp::now(), now));
+    }
+    // The refused turn ends as any turn does.
+    reports.extend(feed(&mut tracker, &[line(HookEvent::Stop, None, 6)]));
+    assert_eq!(
+        categories(&reports),
+        [
+            (SessionStarted, None),
+            (SessionWorking, None),
+            (SessionRefusalSuspected, None),
+            (SessionRefused, Some("cyber")),
+            (SessionRefused, Some("cyber")),
+            (SessionRefused, None),
+            (SessionIdle, None),
+        ],
+        "each one, never collapsed, and the state goes on from where it was"
+    );
+    assert!(reports.iter().all(|report| {
+        report.session.as_deref() == Some("s-1") && report.project.as_deref() == Some("my-app")
+    }));
+    // A refusal timed before the newest line still happened; it moves nothing back.
+    let late = tracker.refusal(&refused("s-1", Some("bio"), 2), Timestamp::now(), now);
+    assert_eq!(categories(&late), [(SessionRefused, Some("bio"))]);
+    let after = feed(&mut tracker, &[line(HookEvent::Stop, None, 7)]);
+    assert!(after.is_empty(), "still idle: {:?}", types(&after));
+}
+
+#[test]
+fn a_refusal_counts_in_a_session_the_hook_writes_about_and_starts_one_not_heard_of() {
+    use EventType::*;
+    let mut tracker = Tracker::new(GRACE);
+    feed(
+        &mut tracker,
+        &[
+            line(HookEvent::SessionStart, None, 1),
+            from_cm(line(HookEvent::SessionStart, None, 1)),
+        ],
+    );
+    // `cm`'s lifecycle lines about this session are left out; what only `cm` sees is not.
+    let hooked = tracker.refusal(
+        &refused("s-1", Some("cyber"), 2),
+        Timestamp::now(),
+        Instant::now(),
+    );
+    assert_eq!(categories(&hooked), [(SessionRefused, Some("cyber"))]);
+
+    let at = Timestamp::from_millisecond(WALL).unwrap();
+    let unknown = tracker.refusal(&suspected("s-2", WALL), at, Instant::now());
+    assert_eq!(
+        types(&unknown),
+        [
+            (SessionStarted, Some("s-2")),
+            (SessionRefusalSuspected, Some("s-2"))
+        ]
+    );
+    assert!(unknown.iter().all(|report| report.at == Some(at)));
+    let reports = feed(
+        &mut tracker,
+        &[other(
+            HookEvent::UserPromptSubmit,
+            "s-2",
+            "my-app",
+            WALL + 1,
+        )],
+    );
+    assert_eq!(
+        kinds(&reports),
+        [(SessionWorking, Some(Activity::Thinking), None)]
+    );
+}
+
+#[test]
+fn a_late_refusal_of_an_ended_session_counts_for_nothing_and_a_later_one_resumes_it() {
+    use EventType::*;
+    let mut tracker = Tracker::new(GRACE);
+    feed(
+        &mut tracker,
+        &[
+            line(HookEvent::SessionStart, None, WALL),
+            line(HookEvent::SessionEnd, None, WALL + 1_000),
+        ],
+    );
+    let now = Instant::now();
+    let late = tracker.refusal(
+        &refused("s-1", Some("cyber"), WALL + 2_000),
+        Timestamp::now(),
+        now,
+    );
+    assert!(late.is_empty(), "{:?}", types(&late));
+    let resumed = tracker.refusal(&suspected("s-1", WALL + 60_000), Timestamp::now(), now);
+    assert_eq!(
+        types(&resumed),
+        [
+            (SessionStarted, Some("s-1")),
+            (SessionRefusalSuspected, Some("s-1"))
+        ]
+    );
+}
+
+#[test]
+fn a_refusal_resumes_reporting_keeps_its_session_heard_and_makes_room() {
+    let mut tracker = Tracker::new(GRACE);
+    let start = Instant::now();
+    feed_at(
+        &mut tracker,
+        &[line(HookEvent::SessionStart, None, 1)],
+        start,
+    );
+    assert!(tracker.interrupted(None).is_some());
+    let later = start + SILENT_SESSION - Duration::from_secs(1);
+    let reports = tracker.refusal(&refused("s-1", None, 2), Timestamp::now(), later);
+    assert_eq!(
+        categories(&reports),
+        [
+            (EventType::ReportingResumed, None),
+            (EventType::SessionRefused, None)
+        ]
+    );
+    let quiet = tracker.tick(start + SILENT_SESSION, WALL, false);
+    assert!(quiet.is_empty(), "heard from lately: {:?}", types(&quiet));
+
+    for index in 1..MAX_SESSIONS {
+        let id = format!("s-{}", index + 1);
+        feed_at(
+            &mut tracker,
+            &[other(HookEvent::SessionStart, &id, "a", 1)],
+            later,
+        );
+    }
+    let reports = tracker.refusal(
+        &suspected("new", 3),
+        Timestamp::now(),
+        later + Duration::from_secs(1),
+    );
+    assert_eq!(
+        types(&reports)[1..],
+        [
+            (EventType::SessionStarted, Some("new")),
+            (EventType::SessionRefusalSuspected, Some("new")),
+        ]
+    );
+    assert_eq!(reports[0].kind, EventType::SessionEnded, "room for it");
 }

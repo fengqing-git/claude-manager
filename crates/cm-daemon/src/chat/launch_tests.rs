@@ -1,5 +1,4 @@
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -20,39 +19,19 @@ struct Case {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Init {
-    token: String,
-    session: String,
-    claim: String,
-    claimed_sha256: String,
-    unclaimed_sha256: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Fixture {
     cases: Vec<Case>,
-    init: Init,
-    program_sha256: String,
 }
 
-/// Written by `apps/desktop/src/test/chatLaunchFixtures.test.ts` from the app's own code.
+/// What the app's own engine started `claude` with, before 0.1.56 took it out.
 fn fixture() -> Fixture {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/chat/fixtures/launch.json");
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-fn sha256(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 #[test]
-fn starts_claude_with_the_arguments_the_app_does() {
+fn starts_claude_with_the_arguments_the_app_did() {
     let fixture = fixture();
     assert!(fixture.cases.len() >= 10);
     for case in fixture.cases {
@@ -64,7 +43,7 @@ fn starts_claude_with_the_arguments_the_app_does() {
             claimed: case.ready.claimed,
         };
         assert_eq!(
-            claude_args(&ready, &case.start, &case.choice),
+            claude_args(&ready, &case.start, &case.choice, None),
             case.args,
             "{:?} {:?}",
             case.start,
@@ -74,21 +53,22 @@ fn starts_claude_with_the_arguments_the_app_does() {
 }
 
 #[test]
-fn greets_the_bridge_as_the_app_does() {
-    let Init {
-        token,
-        session,
-        claim,
-        claimed_sha256,
-        unclaimed_sha256,
-    } = fixture().init;
-    let line = |claim: Option<&str>| {
-        init_line(SecretString::from(token.clone()), session.clone(), claim).unwrap()
+fn greets_the_bridge_with_its_token_its_session_and_the_plugin() {
+    let line = |claim: Option<&str>| -> serde_json::Value {
+        let line = init_line(SecretString::from("ab".repeat(32)), "cd".repeat(16), claim).unwrap();
+        assert!(
+            line.ends_with('\n') && line.matches('\n').count() == 1,
+            "one line"
+        );
+        serde_json::from_str(&line).unwrap()
     };
-    assert_eq!(sha256(&line(Some(&claim))), claimed_sha256);
-    assert_eq!(sha256(&line(None)), unclaimed_sha256);
-    let program = cm_chat::wire::encode_source(super::super::guest::bridge_source()).unwrap();
-    assert_eq!(sha256(&program), fixture().program_sha256);
+    let claimed = line(Some("0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"));
+    assert_eq!(claimed["type"], "init");
+    assert_eq!(claimed["token"], "ab".repeat(32));
+    assert_eq!(claimed["session"], "cd".repeat(16));
+    assert_eq!(claimed["claim"], "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b");
+    assert!(!claimed["files"].as_object().unwrap().is_empty());
+    assert!(line(None).get("claim").is_none());
 }
 
 #[test]

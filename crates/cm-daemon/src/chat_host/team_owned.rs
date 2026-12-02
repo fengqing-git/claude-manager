@@ -1,6 +1,6 @@
-//! Hosts that run a team's 監工 main conversation (`crate::lead`): the daemon makes and ends
-//! them itself, and no account's `chatHost.list` or `chatHost.changed` shows them
-//! (`docs/role-teams.md`〈不出現在帳號頁〉).
+//! Hosts that run a conversation of the crew's own, a goal's 監工 (`crate::crew::lead`) or a
+//! task's member (`crate::crew::engine`): the daemon makes and ends them itself, and no account's
+//! `chatHost.list` or `chatHost.changed` shows them (`docs/crew.md`〈執行〉).
 
 use cm_proto::ChatRecord;
 
@@ -10,6 +10,11 @@ const TEAM: &str = "team";
 /// The record of a host made for goal `goal` of team `team`.
 pub(crate) fn record(team: &str, goal: &str) -> ChatRecord {
     ChatRecord(serde_json::json!({ MADE_FOR: TEAM, "team": team, "goal": goal }))
+}
+
+/// The record of a host made for task `task` of goal `goal`, in project `project`.
+pub(crate) fn member_record(project: &str, goal: &str, task: &str) -> ChatRecord {
+    ChatRecord(serde_json::json!({ MADE_FOR: TEAM, "team": project, "goal": goal, "task": task }))
 }
 
 /// Whether a host with `record` runs a team's conversation.
@@ -24,6 +29,7 @@ mod tests {
     #[test]
     fn only_a_teams_record_is_taken_for_one() {
         assert!(is_teams(&record("gab123", "oab123")));
+        assert!(is_teams(&member_record("gab123", "oab123", "tab123")));
         assert!(!is_teams(&ChatRecord(
             serde_json::json!({"madeFor": "phone"})
         )));

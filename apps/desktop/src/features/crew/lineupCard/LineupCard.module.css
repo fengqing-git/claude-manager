@@ -1,0 +1,353 @@
+/* 監工's proposal in the conversation; decided, one quiet line. */
+.box {
+  min-width: 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 14px 16px 12px;
+  border-radius: 16px;
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-card);
+  container: lineup-card / inline-size;
+}
+
+.card[data-arrived] {
+  animation: var(--motion-row-in);
+}
+
+/* The copy above the box sits on the box's own glass. */
+.card[data-pinned] {
+  padding: 4px 2px 2px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.intro {
+  margin: 0 0 4px;
+  border-radius: 4px;
+  outline: none;
+  color: var(--crew-text);
+  font-size: 14px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.intro:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--crew-line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 0;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.nameText {
+  overflow: hidden;
+  color: var(--crew-text);
+  font-size: 13.5px;
+  font-weight: 620;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+  font-size: 10.5px;
+  font-weight: 620;
+  line-height: 16px;
+}
+
+.reason {
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.was {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--crew-text-4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.was > :first-child {
+  opacity: 0.55;
+}
+
+.was svg {
+  width: 12px;
+  height: 12px;
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 148px;
+  height: 28px;
+  padding: 0 11px 0 6px;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: color-mix(in srgb, var(--crew-text) 6%, transparent);
+  color: var(--crew-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.who[data-still] {
+  background: transparent;
+}
+
+.who[data-hovered],
+.who[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--crew-text) 10%, transparent);
+}
+
+.who[data-focus-visible],
+.remove[data-focus-visible],
+.add[data-focus-visible],
+.newer:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.whoName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seats {
+  color: var(--crew-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.remove,
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-4);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.remove {
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+}
+
+.remove svg {
+  width: 13px;
+  height: 13px;
+}
+
+.add {
+  width: 28px;
+  height: 28px;
+  margin-left: 1px;
+}
+
+.add svg {
+  width: 16px;
+  height: 16px;
+}
+
+.remove[data-hovered],
+.add[data-hovered],
+.add[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--crew-text) 7%, transparent);
+  color: var(--crew-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--crew-line);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* Narrow, who and how many go under the name. */
+@container lineup-card (width < 520px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: calc(100% - 42px);
+  }
+
+  .controls {
+    flex: 1;
+    justify-content: flex-start;
+    padding-left: 42px;
+  }
+
+  .remove {
+    margin-left: auto;
+  }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  outline: none;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+}
+
+.line:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+
+.lineIcon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--crew-text-4);
+}
+
+.line[data-state="applied"] .lineIcon {
+  color: var(--crew-ok-ink);
+}
+
+.lineText {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-2);
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faces {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.lineBy,
+.lineTime {
+  flex: none;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lineTime {
+  margin-left: auto;
+}
+
+/* Replaced by a newer one: it steps back; the way to the new one stays clear. */
+.line[data-state="superseded"] > :not(.newer) {
+  opacity: 0.55;
+}
+
+.newer {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink);
+  font: 600 12px / 17px var(--font-ui);
+  cursor: default;
+}
+
+.newer svg {
+  width: 13px;
+  height: 13px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.newer:hover svg {
+  transform: translateX(calc(2px * var(--motion-scale, 1)));
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow:
+      var(--crew-shadow-card),
+      inset 0 0 0 1px var(--crew-line-3);
+  }
+}

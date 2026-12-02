@@ -17,9 +17,9 @@ use tokio::sync::watch;
 
 use super::handle::RoleOpener;
 pub(crate) use super::handle::{
-    Answers, AskRefused, DeliveredImage, EndedChat, LaunchChoice, LaunchStart, LeadLaunch, Opened,
-    Question, RunnerConfig, RunnerEvent, RunnerGone, RunnerHandle, RunnerStart, RunnerStatus,
-    WorktreeLaunch,
+    Answers, AskRefused, DeliveredImage, EndedChat, LaunchChoice, LaunchStart, Opened, OwnServer,
+    OwnedLaunch, Question, RunnerConfig, RunnerEvent, RunnerGone, RunnerHandle, RunnerStart,
+    RunnerStatus, WorktreeLaunch,
 };
 use crate::chat_host::Host;
 
@@ -30,6 +30,13 @@ pub(crate) trait Runner: Send + Sync {
     async fn open(&self, request: OpenChat) -> Result<Opened, RunnerGone>;
     /// `chat.command`; `images` are the bytes of the images the command names, in order.
     async fn command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone>;
+    /// A `send` of the daemon's own that goes in also while a turn runs, for Claude Code's next
+    /// step.
+    async fn next_step(
         &self,
         command: ViewerCommand,
         images: Vec<DeliveredImage>,
@@ -120,6 +127,14 @@ impl Runner for RunnerHandle {
         images: Vec<DeliveredImage>,
     ) -> Result<CommandOutcome, RunnerGone> {
         RunnerHandle::command(self, command, images).await
+    }
+
+    async fn next_step(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        RunnerHandle::next_step(self, command, images).await
     }
 
     async fn desktop_command(

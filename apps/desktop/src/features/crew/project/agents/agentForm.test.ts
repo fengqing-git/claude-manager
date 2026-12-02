@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { i18n } from '@/i18n';
+import { effortLabel } from '../../model/effortLabel';
+import { kindLabel, monogram } from '../../people/agentKind';
+import { agentProblems, defaultName, EMPTY_DRAFT, toAgentUpdate, toNewAgent } from './agentForm';
+
+const t = i18n.getFixedT('zh-TW');
+
+describe('the agent form', () => {
+  it('asks for a name, a full program path, and closed quotes', () => {
+    expect(agentProblems(EMPTY_DRAFT)).toEqual({
+      name: 'nameRequired',
+      program: 'programAbsolute',
+    });
+    expect(
+      agentProblems({
+        ...EMPTY_DRAFT,
+        kind: 'custom',
+        name: 'x',
+        program: 'C:\\tools\\a.exe',
+        args: '"open',
+      }),
+    ).toEqual({ args: 'argsQuote' });
+    expect(agentProblems({ ...EMPTY_DRAFT, name: 'x', program: 'codex' })).toEqual({
+      program: 'programAbsolute',
+    });
+  });
+
+  it('keeps arguments for custom commands only, and sends its old concurrency back as it was', () => {
+    const draft = {
+      ...EMPTY_DRAFT,
+      kind: 'custom' as const,
+      name: ' Aider ',
+      program: '/usr/bin/aider',
+      args: '--yes "--model x"',
+      effort: 'high',
+    };
+    expect(toNewAgent(draft)).toEqual({
+      name: 'Aider',
+      kind: 'custom',
+      cli: null,
+      program: '/usr/bin/aider',
+      args: ['--yes', '--model x'],
+      model: null,
+      effort: null,
+      concurrency: 1,
+    });
+    expect(toNewAgent({ ...draft, kind: 'codex' }).args).toEqual([]);
+    const agent = { id: 'a1cx', name: 'Aider', kind: 'custom' as const, program: '/a', args: [] };
+    expect(toAgentUpdate({ ...agent, concurrency: 12 }, draft)).toMatchObject({
+      agent: 'a1cx',
+      concurrency: 12,
+    });
+  });
+
+  it('sends the ids the agent listed, and leaves both to agents it can’t ask', () => {
+    const codex = { ...EMPTY_DRAFT, kind: 'codex' as const, name: 'C', program: '/bin/codex' };
+    expect(toNewAgent({ ...codex, model: 'gpt-5.5', effort: 'ultra' })).toMatchObject({
+      model: 'gpt-5.5',
+      effort: 'ultra',
+    });
+    expect(toNewAgent({ ...codex, model: '', effort: '' })).toMatchObject({
+      model: null,
+      effort: null,
+    });
+    expect(
+      toNewAgent({ ...codex, kind: 'claude_code', model: 'opus', effort: 'max' }),
+    ).toMatchObject({ model: 'opus', effort: 'max' });
+    expect(toNewAgent({ ...codex, kind: 'gemini', model: 'x', effort: 'high' })).toMatchObject({
+      model: null,
+      effort: null,
+    });
+    expect(effortLabel('xhigh', t)).toBe('極高');
+    expect(effortLabel('turbo', t)).toBe('turbo');
+  });
+
+  it('suggests a name that is not taken yet', () => {
+    expect(defaultName({ kind: 'claude_code' }, [], t)).toBe('Claude Code（本機）');
+    expect(defaultName({ kind: 'codex' }, ['Codex', 'Codex 2'], t)).toBe('Codex 3');
+  });
+});
+
+describe('an agent CLI from the catalog', () => {
+  const opencode = { kind: 'cli' as const, cli: { id: 'opencode', name: 'OpenCode' } };
+
+  it('goes by its product’s own name in every language', () => {
+    expect(kindLabel(opencode, t)).toBe('OpenCode');
+    expect(kindLabel(opencode, i18n.getFixedT('ja'))).toBe('OpenCode');
+    expect(kindLabel({ kind: 'cli' }, i18n.getFixedT('en'))).toBe('Agent CLI');
+    expect(defaultName(opencode, ['OpenCode'], t)).toBe('OpenCode 2');
+  });
+
+  it('is registered with its catalog id and never a model, effort or arguments', () => {
+    const draft = {
+      ...EMPTY_DRAFT,
+      kind: 'cli' as const,
+      cli: 'opencode',
+      name: 'OpenCode',
+      program: '/opt/homebrew/bin/opencode',
+      args: '--yolo',
+      model: 'x',
+      effort: 'high',
+    };
+    expect(toNewAgent(draft)).toEqual({
+      name: 'OpenCode',
+      kind: 'cli',
+      cli: 'opencode',
+      program: '/opt/homebrew/bin/opencode',
+      args: [],
+      model: null,
+      effort: null,
+      concurrency: 1,
+    });
+    expect(toNewAgent({ ...draft, kind: 'codex' }).cli).toBeNull();
+  });
+
+  it('shows the first letter or digit of its name on its tile', () => {
+    expect(monogram('OpenCode')).toBe('O');
+    expect(monogram('  qwen code')).toBe('Q');
+    expect(monogram('(1) agent')).toBe('1');
+    expect(monogram('通義')).toBe('通');
+    expect(monogram('')).toBe('·');
+  });
+});

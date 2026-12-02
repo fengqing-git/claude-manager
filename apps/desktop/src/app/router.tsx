@@ -8,13 +8,9 @@ import {
   type SearchSchemaInput,
 } from '@tanstack/react-router';
 import { OverviewPage } from '@/features/accounts/OverviewPage';
+import { type CrewSearch, type CrewSearchInput, parseCrewSearch } from '@/features/crew/crewSearch';
 import { parseStep } from '@/features/onboarding/stepIds';
 import { isSettingsSection, type SettingsSection } from '@/features/settings/sections';
-import {
-  parseTeamsSearch,
-  type TeamsSearch,
-  type TeamsSearchInput,
-} from '@/features/teams/teamsSearch';
 import { AppLayout } from './AppLayout';
 import { MainWindowLayout } from './MainWindowLayout';
 import { RootLayout } from './RootLayout';
@@ -41,7 +37,7 @@ const pages = {
     () => import('@/features/sshServers/terminal/SshTerminalPage'),
     'SshTerminalPage',
   ),
-  team: lazyRouteComponent(() => import('@/features/teams/TeamsPage'), 'TeamsPage'),
+  team: lazyRouteComponent(() => import('@/features/crew/CrewPage'), 'CrewPage'),
   settings: lazyRouteComponent(() => import('@/features/settings/SettingsPage'), 'SettingsPage'),
   styles: lazyRouteComponent(() => import('@/features/dev/StyleGalleryPage'), 'StyleGalleryPage'),
 };
@@ -132,9 +128,9 @@ const sshTerminalRoute = createRoute({
 const teamRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/team',
-  // The team, its view and what is picked in it (features/teams/teamsSearch.ts).
-  validateSearch: (search: TeamsSearchInput & SearchSchemaInput): TeamsSearch =>
-    parseTeamsSearch(search as Record<string, unknown>),
+  // The project, its mode and what is picked in it (features/crew/crewSearch.ts).
+  validateSearch: (search: CrewSearchInput & SearchSchemaInput): CrewSearch =>
+    parseCrewSearch(search),
   component: pages.team,
 });
 

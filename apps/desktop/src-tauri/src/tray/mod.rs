@@ -1,4 +1,4 @@
-//! The menu bar extra: every account with its state, collaboration's unseen results while the
+//! The menu bar extra: every account with its state, the tasks that need the person while the
 //! Dock icon is hidden, phone remote control, Open, Stop All, and Quit. Shown while the "menu
 //! bar" preference is on; it lives on even when the window is hidden.
 
@@ -75,8 +75,8 @@ pub(crate) fn sync<R: Runtime>(
     create(app, menu, icon(app, has_dot)?, &tooltip(model, language)).map(|_tray| ())
 }
 
-/// The platform's drawing; a phone asking to pair, a new one signed in, or unseen results while
-/// the Dock icon is hidden add a dot.
+/// The platform's drawing; a phone asking to pair, a new one signed in, or tasks that need the
+/// person while the Dock icon is hidden add a dot.
 fn icon<R: Runtime>(app: &AppHandle<R>, has_dot: bool) -> tauri::Result<Image<'static>> {
     let icon = Image::from_bytes(drawing(app))?;
     Ok(if has_dot {

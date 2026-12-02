@@ -17,6 +17,8 @@ export interface WaitWords {
 const STAGE_WORDS = {
   preparing: 'appUpdate.stage.preparing',
   elevating: 'appUpdate.stage.elevatingDetail',
+  applying: 'appUpdate.stage.applying',
+  downloadingWhole: 'appUpdate.stage.downloadingWhole',
   stopping: 'appUpdate.stage.stoppingDetail',
   stoppingWithoutReopen: 'appUpdate.stage.noReopenDetail',
 } as const satisfies Record<UpdateInstallStage, string>;

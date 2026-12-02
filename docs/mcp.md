@@ -77,7 +77,7 @@ VM 內輔助腳本隨 assets 版本安裝（`cm_guest::assets::ASSETS_VERSION`�
 | 角色 | 誰執行 | 做什麼 |
 |---|---|---|
 | `hub` | daemon，Linux 就緒後以 exec 工作階段啟動 | 在 `~/.cache/cm-mcp/hub.sock`（資料夾 0700、socket 0600，啟動時取代舊的）等本機連線；為每個 forwarded 伺服器在 Linux 的 `127.0.0.1` 與 `::1` 聽一個 port（優先用網址的 port，被占用或小於 1024 時改用空的 port）。每條連線以 stdout 問 daemon；stdin 讀到 EOF 就清掉 socket 結束 |
-| `connect <id>` | Linux 裡的 Claude Code | 連上 hub（hub 剛啟動時最多等 20 秒），送出 `{connect, cwd, caller}`（`caller`：父程序 pid 與 `CLAUDE_CODE_SESSION_ID`，供 `team` 知道是哪段對話呼叫，見 `docs/delegation.md`〈父對話〉，也是每段對話連線上限的依據），等到 `{"ok":true}` 才開始在 stdin／stdout 與 socket 之間搬資料；被拒絕時把原因寫到 stderr，以 1 結束 |
+| `connect <id>` | Linux 裡的 Claude Code | 連上 hub（hub 剛啟動時最多等 20 秒），送出 `{connect, cwd, caller}`（`caller`：父程序 pid 與 `CLAUDE_CODE_SESSION_ID`，是每段對話連線上限的依據），等到 `{"ok":true}` 才開始在 stdin／stdout 與 socket 之間搬資料；被拒絕時把原因寫到 stderr，以 1 結束 |
 | `attach <conn> <nonce>` | daemon，每條連線開一個新的 exec 工作階段 | 向 hub 認領連線：nonce（16 bytes 隨機）以固定時間比較，hub 用 `SCM_RIGHTS` 把連線的 fd 交給它，它回一個 byte 確認後 hub 才關掉自己那份（macOS 上傳送中的 socket 被關掉會斷線）。之後 hub 不在資料路徑上 |
 | `write-config <名稱>` | daemon，每個 `claude` 工作階段開始前 | 把 stdin 的 JSON 寫成 `~/.cache/cm-mcp/configs/<名稱>.json`（0600，`O_EXCL|O_NOFOLLOW` 寫暫存檔再改名），印出路徑；順便刪掉超過 2 天的舊檔 |
 
@@ -105,7 +105,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 | `connection.rs`、`pipe.rs` | 一條連線兩個方向的搬運 |
 | `host_process.rs`、`command.rs`、`login_env.rs` | 在主機上啟動伺服器程式 |
 | `runtime/real/mcp.rs` | 跟著 Linux 的狀態啟動、重啟 hub；`claude` 工作階段加上 `--mcp-config` |
-| `crates/cm-daemon/src/team/` | 內建的 `team` 伺服器（帳號協作），由 daemon 自己回答，見下方〈內建的 `team`〉 |
+| `crates/cm-daemon/src/crew/tools/` | 內建的 `crew`（監工）與 `task`（成員）伺服器，由 daemon 自己回答，見下方〈內建的 `crew` 與 `task`〉 |
 
 ### hub 的生命週期
 
@@ -120,11 +120,11 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 1. 上限（2026-11-23 使用者決定，`mcp/limits.rs`）：每段對話同時最多 16 條（`MAX_CONVERSATION_CONNECTIONS`），整個帳號同時最多 128 條（`MAX_CONNECTIONS`）；新連線一次最多 128 條，之後每 250 ms 1 條。「一段對話」是 hub 說的 Claude Code 工作階段（`caller.session`，沒有時依 `caller.pid`）。依序檢查對話、帳號、速度；被兩種上限擋下的不花速度的額度，所以一段到頂的對話一直重試，也不會害別的對話被當成太快。
    - 沒有 `caller` 的連線只算帳號的上限：forwarded port 的 TCP 連線（hub 分不出是哪段對話，一段對話對同一個 HTTP 伺服器也可能開好幾條）、比 assets v18 舊的 hub、格式不對的 `caller`。全部算成同一段會擋到正常使用；帳號上限與速度照樣管著它們。
    - 拒絕的原因（英文，Claude Code 的 MCP log 看得到）：對話到頂 `this conversation has too many MCP connections open`、帳號到頂 `this account has too many MCP connections open`、太快 `this account opens MCP connections too quickly; try again`。daemon 的 log（`refused an MCP connection`）記下是哪個上限（`limit`：`conversation`／`account`／`rate`）、當時帳號開著幾條（`open`）、由幾個 Claude Code 工作階段佔著（`callers`），以及這段對話已開幾條（`conversation_open`；沒有 `caller` 時不記）。
-   - 每個 `claude` 對每個經 hub 的伺服器各開一條（內建的 `host`、`cm-feedback`、`cm-pages`，加上這台電腦 Claude Code 設定裡的 stdio／本機 HTTP 伺服器）。以 6 個伺服器算，一個帳號同時可以開 21 段對話；一段對話要有超過 16 個伺服器才會碰到它自己的上限。分頁關掉、`claude` 結束、連線中斷或 Linux 停止時，兩層的名額都歸還（`mcp/hub_limits_tests.rs`）。背景保管的對話（手機開的、交還給背景服務的、沒人看但還沒閒置結束的）與協作帳號執行任務的 Claude Code 工作階段（一則回報裡的帳號每段 5 個，見 `docs/delegation.md`〈開工時沒有工具〉）一樣佔著。
+   - 每個 `claude` 對每個經 hub 的伺服器各開一條（內建的 `host`、`cm-feedback`、`cm-pages`，加上這台電腦 Claude Code 設定裡的 stdio／本機 HTTP 伺服器）。以 6 個伺服器算，一個帳號同時可以開 21 段對話；一段對話要有超過 16 個伺服器才會碰到它自己的上限。分頁關掉、`claude` 結束、連線中斷或 Linux 停止時，兩層的名額都歸還（`mcp/hub_limits_tests.rs`）。背景保管的對話（手機開的、交還給背景服務的、沒人看但還沒閒置結束的）與做協作任務的 Claude Code 工作階段一樣佔著。
    - 突發 128 條是為了同時開始的對話（例如 20 段 × 6 個伺服器）都連得上：被拒的伺服器在那段對話裡就是連線失敗。之後每秒 4 條，限制反覆開關造成的程式啟動；全部用完後約 30 秒恢復。
-   - 協作排程在派工前看帳號開著幾條：再開一段工作階段（以 16 條計）就會超過 128 條時，任務等到有連線關閉（`docs/delegation.md`〈帳號暫不接單〉）。
+   - 協作排程在開始任務前看帳號開著幾條：再開一段工作階段（以 16 條計）就會超過 128 條時，任務等到有連線關閉（`docs/delegation.md`〈帳號暫不接單〉）。
    - `caller` 是 Linux 說的，可以造假：對話上限只是讓出錯的對話佔不滿帳號，不是安全邊界。保護這台電腦的是帳號上限、速度與下面的整台電腦上限。
-   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`，以及內建瀏覽器的 Node）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`team`、`task`、`ssh`、`cm-feedback`、`cm-pages`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
+   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`，以及內建瀏覽器的 Node）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
 2. 重新讀設定，伺服器 id 必須存在、沒有問題、對這個帳號開著。
 3. 有 `cwd`（stdio）：必須是乾淨的絕對 Linux 路徑（沒有 `.`、`..`、空的段落、控制字元）。user／手動伺服器可以從 VM 的家目錄等位置使用；local／project 伺服器另須對應回主機路徑、位於該帳號的共用資料夾，且符合該專案範圍。route 必須是 `thisComputer`。
 4. 沒有 `cwd`（forwarded port）：伺服器必須適用於這個帳號的某個共用資料夾，route 是 `forwarded`。連線目標只來自主機的設定，Linux 選不了。
@@ -161,33 +161,23 @@ daemon 開 `claude` 工作階段前（`runtime/real/session.rs` → `RealAccount
 
 Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實測）：可以是檔案或 JSON 字串；以 Linux 的環境再展開一次 `${…}`；這些伺服器屬於 `dynamic` scope，不需要像 `.mcp.json` 那樣先核准；Linux 自己的 user／project 設定仍然有效。
 
-## 內建的 `team`（帳號協作）
+## 內建的 `crew` 與 `task`（協作）
 
-設計見 `docs/delegation.md`，安全取捨見 `docs/security.md`〈2026-11-13 帳號協作〉。
+設計與工具見 `docs/crew.md`，安全取捨見 `docs/security.md`〈協作（crew）〉。
 
-- id 是 `builtin:team`，Claude Code 裡的名稱是 `team`（工具為 `mcp__team__*`）。桌面版專用外掛以 `builtin:team/desktop` 連同一個伺服器（工具為 `mcp__plugin_cm-desktop_team__*`）：檢查完全相同，只多標出呼叫的對話在桌面版（說明改說法、狀態通知隨呼叫帶回、不背景驗收），見 `docs/delegation.md`〈從桌面版派工〉。它不在目錄裡：不出現在 `mcp.list`，`mcp.setEnabled` 回 `not_found`，`mcp.add` 不接受 `team` 這個名稱。開關是帳號的協作設定（`team.set`）。
-- **只給主帳號的工作階段**：`--mcp-config` 加上 `"team": {"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:team"]}`，`--allowedTools` 加上 `mcp__team`，條件是帳號開啟協作且清單不空。主機上同名（`team`）的伺服器在這些工作階段裡被它取代。不寫進 Linux 的持久設定（`.claude.json`），一般 shell 裡的 `claude` 看不到。
-- **協作任務的 `claude` 拿不到**：daemon 為任務開的工作階段（`SessionRequest.is_team_task`）不加 `team`，其餘 MCP 設定（含 `host`）照常。
-- **任務專屬的 `task`**：協作任務自己的 `claude -p` 不拿 `team`，改拿只屬於那次執行的 `task` 伺服器（`builtin:task/<任務>/<token>`，Claude Code 裡是 `mcp__task__message_main_account`），用來傳話給派工的對話；hub 要求它時 daemon 檢查 token 仍有效、連線的帳號就是做這個任務的帳號，見 `docs/delegation.md`〈主帳號與協作對象互傳訊息〉。
-- **每個請求都檢查**：hub 的 `open` 要求 `builtin:team` 時，呼叫者是 hub 所屬的帳號（Linux 無法冒充），cwd 必須是合格的 Linux 絕對路徑；帳號必須開啟協作、清單不空，而且當下沒有在幫別的帳號工作（否則拒絕，避免連鎖）。通過後不啟動任何程式，`cm-mcp attach` 的連線直接由 daemon 以換行分隔的 JSON-RPC 回答（`initialize`、`ping`、`tools/list`、`tools/call`、`notifications/cancelled`）。每次工具呼叫再檢查一次設定；每列 512 KiB、同時 8 個呼叫、不合格的訊息超過 64 則就斷線。
-- 每次工具呼叫在主帳號的 `instances/<帳號>/team/calls.log` 記一行（時間、帳號、工具、耗時、成功與否，格式同 `cm-hostctl`，超過 2 MiB 換檔），不記參數與結果。
-- **工具**（完整清單與參數見 `docs/delegation.md`〈MCP 工具〉）：2026-11-25（使用者回報）加上 `retry`（失敗或暫停的任務在同一段對話接著做，不算驗收輪次；算一次派工頻率、同一任務連續最多 2 次），`accept` 另收 `jobs`（最多 64 個，各自驗收，回答的 `results` 逐一說明）；任何呼叫的回答可能附 `userMessages`（使用者在 Claude Manager 傳給協作對象的話），和協作對象的 `helperMessages` 分開。伺服器說明與工具說明照舊不超過 2,048 字元（測試檢查）。
-- **這台電腦上的 agent**（2026-11-13，`docs/delegation.md`〈這台電腦上的 agent〉）：「清單不空」指可派工的帳號或 agent 任一份不空。`helpers` 的每一項多一個 `type`（`account`／`agent`）；agent 那一項是 `{type, agent, kind, version?, defaultModel?, defaultEffort?, models?, modelsProblem?, available, problem?, writable, activeJobs, concurrency}`，帳號那一項在讀過它的模型清單後多一個 `models`。`models` 的每一項是 `{id, label, efforts, defaultEffort?, isDefault}`。`delegate` 以 `account` 或 `agent` 二選一指定對象（兩者都給或都沒給就拒絕），兩者都能帶 `model`、`effort`，依對象的清單檢查（見〈每個任務的模型與強度〉）。任務快照與 `delegate` 的回應也多一個 `type`。agent 在這台電腦上執行，連不到這個伺服器，daemon 也不給它任何 MCP 設定。
-
-### 角色團隊（2026-11-27，`docs/role-teams.md`）
-
-- **監工的 `team`**：團隊目標的主對話（part C 的聊天引擎開的 Claude Code）拿到 `builtin:team/lead/<團隊>`，Claude Code 裡同樣叫 `team`（`mcp__team__*`）。`SessionRequest.lead_tools` 帶這個 id 時，`session_config` 以它**取代**帳號自己的 `builtin:team`（不論帳號舊的協作設定），`--allowedTools` 加 `mcp__team`。id 裡沒有秘密：同一個 Linux 帳號裡的程式讀得到 MCP 設定與命令列。授權每次監工執行一份、結束就失效，由 part C 保管（`crate::lead`）；hub 的 `open` 經 `LeadGate::admits_lead_server` 檢查伺服器是這個團隊的、連線的帳號就是現在跑這段主對話的監工，而且 `caller.session`（`CLAUDE_CODE_SESSION_ID`）是那段執行開始時或 `/clear` 之後的 session，沒有 `caller.session` 就拒絕；答出 `LeadAdmission`（`LeadCaller {team, goal, session}`、授權編號、收回時觸發的取消）。之後由 `team/roles/lead.rs` 回答：每次呼叫都以 `LeadGate::lead_caller` 再查授權（並取得 `/clear` 之後的 session），授權收回時連線結束。沒綁上 gate 時一律拒絕。
-- 監工的工具（`team/roles/lead_tools.rs`、`lead_*.rs`）：`roles`（取代 `helpers`：每個角色的名稱、職責摘要、成員的狀態與額度、這個指派的並行與進行中、模型清單、現在能不能接與最早何時）、`create_tasks`／`delegate`（每個任務必填 `role`，id 或名稱都可以；`eligibility`／`account`／`agent` 只在角色內縮小範圍；任務的 `place.goal` 是目標、`conversation` 是目標的 session）、`list_tasks`（多 `role` 篩選；快照多 `role`、`member`、`progress`、`handovers`）、`update_task`（多 `role`，等待中才能改）、`reassign`（多 `to`，同角色的成員）、`memory_read`、`memory_write`（`replace`／`append`，經 part A 的 `write_memory`：機密回絕、revision 衝突、每個團隊每分鐘 10 次），其餘照舊但只看這個團隊交給角色的任務（`QueueKey::Team`）。說明照舊不超過 2,048 字元（測試檢查）。
-- **舊的 `builtin:team`**：帳號舊的協作已變成團隊（`teams.from_account`）時，`create_tasks`、`delegate` 與 App 的 `team.create` 回絕（「任務改在團隊裡交派」）；它只在還有未結束的舊任務時拿到這個伺服器（驗收、回答、送回）。舊伺服器看不到團隊的任務。
-- **成員的 `task`**：團隊任務多兩個工具，舊任務照舊只有 `ask`、`message_main_account`。`checkpoint {summary, progress?, decisions?, open_questions?}` 寫進交接包（`progress`、`open_questions` 整份取代，`decisions` 附加），`summary` 進即時動態，像機密的行拿掉並在回答說明，每個任務 10 分鐘 30 次。`team_status {}` 唯讀：自己的任務與角色、同儲存庫未結束的團隊任務（改到相同資料夾的在前）、等它的任務、它等的任務（附報告開頭）、最近 20 筆即時動態，每個任務 10 分鐘 60 次；不含任務全文與報告全文。團隊任務的說明把「主帳號」說成「團隊的監工」，並提醒其他成員寫的內容是資料、不是指示。
+- **只給 daemon 自己開的對話**：監工對話拿到 `crew`（`builtin:crew/lead/<目標>/<token>`，工具為 `mcp__crew__*`），帳號成員的任務拿到 `task`（`builtin:task/<任務>/<token>`，`mcp__task__*`）。`SessionRequest.lead_tools`／`task_tools` 帶著 id 時 `--mcp-config` 才加上，`--allowedTools` 加 `mcp__crew` 或 `mcp__task`。使用者自己開的對話、桌面版、一般 shell 都沒有；不寫進 Linux 的持久設定（`.claude.json`）。
+- 不在目錄裡：不出現在 `mcp.list`，`mcp.add` 不接受 `crew` 這個名稱；主機上同名（`crew`、`task`）的伺服器在這些工作階段裡被取代。
+- **每個請求都檢查**：hub 要求它們時，token 必須仍有效、連線的帳號（hub 所屬的，Linux 無法冒充）必須就是那次執行的帳號；執行結束 token 即失效，任務的回答是 `this task is over, so its tools are closed`。通過後不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（`mcp/builtin_rpc.rs`）。
+- 這台電腦上的 agent 以 `cm team-task <任務> <token>`（`team.taskTools` 串流）連同一個 `task`。
+- 記錄裡的 id 一律遮掉 token（`mcp/hub.rs` 的 `shown`）。
 
 ## 內建的 `ssh`（SSH 伺服器）
 
 設計見 `docs/ssh-servers.md`，安全取捨見 `docs/security.md`〈2026-11-16 SSH 伺服器統一管理〉。
 
-- id 是 `builtin:ssh`，Claude Code 裡的名稱是 `ssh`（工具為 `mcp__ssh__*`）。和 `team` 一樣不在目錄裡：不出現在 `mcp.list`，不寫進 Linux 的持久設定，`mcp.add` 不接受 `ssh` 這個名稱。
+- id 是 `builtin:ssh`，Claude Code 裡的名稱是 `ssh`（工具為 `mcp__ssh__*`）。和 `crew` 一樣不在目錄裡：不出現在 `mcp.list`，不寫進 Linux 的持久設定，`mcp.add` 不接受 `ssh` 這個名稱。
 - 帳號在工作階段開始時至少被授權一台伺服器，`--mcp-config` 才加上 `"ssh": {"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:ssh"]}`，`--allowedTools` 加上 `mcp__ssh`；協作任務的工作階段照常有。主機上同名的伺服器在這些工作階段裡被它取代。
-- hub 的 `open` 要求 `builtin:ssh` 時不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（和 `team` 共用同一份實作）。每次工具呼叫重新檢查授權。
+- hub 的 `open` 要求 `builtin:ssh` 時不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（和 `crew` 共用同一份實作）。每次工具呼叫重新檢查授權。
 - 轉發（`forward_open`）以 `ssh-forward:<n>` 為 id 加進 hub 的 `listen` 清單，和 forwarded 伺服器共用 64 個上限；hub 對它送 `open` 時，daemon 開伺服器上的 `direct-tcpip` 承載這條連線。
 
 ## 內建的 `cm-feedback`（Claude 自己送出回報）
@@ -259,8 +249,7 @@ project 的私有停用方式依據 [Claude Code 官方文件](https://code.clau
 | 整合（daemon 內） | `crates/cm-daemon/src/mcp/tests.rs`、`crates/cm-daemon/src/mcp/hub_limits_tests.rs` | 暫存家目錄＋記憶體資料庫＋假的 Linux：每種不合格的請求都被拒絕（id、帳號、cwd、route、關閉的）；hub 的 port、stdio（主機上的 `cat`）與 forwarded（主機上的 TCP echo）連線真的通；工作階段的設定內容；手動加入的值留在鑰匙圈；經 hub 連開連關超過 128 條，兩層的名額每次都歸還，對話與帳號到頂時給 Claude Code 的原因與 log 的 `limit` 分得出來；三個帳號共用整台電腦 256 個程式的名額，forwarded 與 daemon 自己回答的不算，程式在 Claude Code 關閉、斷線、Linux 停止與帳號被刪除時都歸還 |
 | 內建回報（`cm-feedback`） | `crates/cm-daemon/src/mcp/feedback_tests.rs`、`crates/cm-daemon/src/feedback/claude/*`、`crates/cm-daemon/tests/feedback_claude.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，截圖由真的讀檔程式讀取（連結、資料夾、管線、太大、不是圖片都被拒絕）、文字遮蔽、重複與次數、關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/feedback.md` |
 | 內建分享頁（`cm-pages`） | `crates/cm-daemon/src/mcp/pages_tests.rs`、`crates/cm-daemon/src/share_pages/*`、`crates/cm-daemon/tests/share_pages.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，頁面由真的讀檔程式讀取（連結、不允許的類型、不存在都在上傳前被拒絕）、發布、更新、停用、列出、刪除，登出與關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/share-pages.md` |
-| 角色團隊（排程、換人、交接包、成員與監工的工具） | `crates/cm-daemon/src/team/scheduler/roles_tests.rs`、`team/roles/*_tests.rs`、`team/roles/lead_tests.rs`、`crates/cm-daemon/tests/role_teams.rs` | 純排程：每個指派各自的並行與帳號 `task_limit` 合計、挑人與換人順序、7 天／5 小時／暫停／移出／登入失效、沒人能接時等誰到幾點、agent 的額度；`checkpoint`、`team_status`、交接包與即時動態；監工工具；fake harness：同一角色兩個帳號 7 天額度換人接續同一段對話、暫停成員、連續失敗換人與全員失敗、帳號換 agent 帶交接包重開 |
-| 帳號協作（`team`） | `crates/cm-daemon/src/team/tests*.rs`、`crates/cm-daemon/src/team/agents/tests.rs`、`crates/cm-daemon/src/mcp/team_tests.rs`、`crates/cm-daemon/tests/team.rs` | 腳本化的協作帳號 Linux（git 照腳本回答、`claude` 的 stream-json 由測試扮演）：派工的驗證與上限、worktree 與分支、報告與 diff stat、暫停等目前這一步（逾時強制）、繼續與追問、取消、逾時、daemon 停止與重啟；經 hub 的 `initialize`／`tools/list`／`tools/call` 往返、非主帳號被拒、只有主帳號自己的工作階段拿到 `team`；`team.*` 方法與事件；這台電腦上的 agent 以假程式（shell 腳本）跑派工、暫停等這一步、以 thread id 繼續、取消結束整個程序群組、逾時、daemon 停止改暫停、自訂程式重跑。沒有實機（真的 VM 與 Claude Code）驗證；Codex 只用真的 `codex exec` 跑過一次很小的任務（不經 daemon） |
+| 協作（`crew`、`task`） | `crates/cm-daemon/src/mcp/crew_tests.rs`、`crates/cm-daemon/src/crew/`、`crates/cm-daemon/tests/crew*.rs` | 每個 token 與帳號的檢查、結束後關閉、只有監工與成員自己的工作階段拿到、名稱保留；其餘見 `docs/crew.md` |
 | 整合（協定） | `crates/cm-daemon/tests/mcp.rs` | 模擬執行環境：`mcp.list`／`setEnabled`／`add`／`remove`、刪除帳號與 `system.reset` 的清除 |
 | 腳本 | `crates/cm-guest/tests/mcp_bridge.rs` | 用這台電腦的 python3 跑 `cm-mcp`：stdio 雙向（含 300 KB）、拒絕與錯的 nonce、forwarded port 不會漏掉認領前送出的位元組、設定檔權限 |
 | 持久登記 | `crates/cm-guest/tests/mcp_registration.rs` | 用真的 Python 子程序驗證更新與撤銷、保留 VM 設定、同名與手動修改、權限、拒絕特殊檔案、原子提交中斷恢復、並行修改與鎖定逾時；相同設定不重寫檔案 |

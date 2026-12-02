@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use cm_conversations::{Rules, is_protected, transcript_cwd};
+use cm_conversations::{Judge, Rules, Verdict, is_protected, transcript_cwd};
 use cm_instance::ConversationLayout;
 use cm_model::InstanceId;
 
@@ -144,6 +144,7 @@ pub(crate) fn count(layout: &ConversationLayout) -> io::Result<u32> {
 fn library_names(library: &Path, rules: &Rules) -> io::Result<HashSet<String>> {
     let mut shown = HashSet::new();
     let mut judged = 0;
+    let judge = Judge::new(rules);
     let library = Directory::open(library)?;
     for host_name in library.names(MAX_FOLDERS)? {
         let Some((name, folder)) = rules.shown_name(&host_name) else {
@@ -157,7 +158,8 @@ fn library_names(library: &Path, rules: &Rules) -> io::Result<HashSet<String>> {
         if judged > MAX_JUDGED {
             return Err(io::Error::other("too many project folders to count"));
         }
-        if belongs(&project, rules, folder) {
+        // An account's own folder that stays instead of it counts by the same name.
+        if verdict(&project, &judge, folder).is_some_and(|verdict| verdict.is_shown(|| false)) {
             shown.insert(name);
         }
     }
@@ -165,27 +167,22 @@ fn library_names(library: &Path, rules: &Rules) -> io::Result<HashSet<String>> {
 }
 
 /// Whether every sampled conversation of the library folder started inside shared folder
-/// `folder`; one without any belongs. An unreadable folder does not.
-pub(super) fn belongs(project: &Directory, rules: &Rules, folder: usize) -> bool {
-    let Some(records) = records(project) else {
-        return false;
-    };
+/// `folder`; one without any belongs. `None` for one that cannot be read, which does not.
+pub(super) fn verdict(project: &Directory, judge: &Judge<'_>, folder: usize) -> Option<Verdict> {
+    let records = records(project)?;
+    let mut cwds = Vec::new();
     let mut sampled = 0;
     for name in records.iter().take(ATTEMPTS) {
         let Some(record) = project.file(name) else {
             continue;
         };
-        if let Some(cwd) = transcript_cwd(record, RECORD_BYTES_READ)
-            && !rules.belongs(folder, &cwd)
-        {
-            return false;
-        }
+        cwds.extend(transcript_cwd(record, RECORD_BYTES_READ));
         sampled += 1;
         if sampled == RECORDS_CHECKED {
             break;
         }
     }
-    true
+    Some(judge.verdict(folder, cwds.iter().map(String::as_str)))
 }
 
 /// The names of the folder's conversation records, sorted, among its first [`MAX_LISTED`]

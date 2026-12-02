@@ -2,12 +2,15 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { send } from './bridgeSession';
 import { ChatImages } from './ChatImages';
+import { send } from './chatRoute';
 import { receiveHistory } from './history/historyStore';
 import { imageUrl } from './kit/imageBlobs';
 
-vi.mock('./bridgeSession', () => ({ send: vi.fn() }));
+vi.mock('./chatRoute', async (original) => ({
+  ...(await original<typeof import('./chatRoute')>()),
+  send: vi.fn(),
+}));
 
 const TAB = 'tab';
 let nextUrl = 0;

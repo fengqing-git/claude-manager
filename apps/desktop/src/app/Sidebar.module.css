@@ -174,3 +174,23 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* All 協作 work paused: a quiet amber mark, before the count when there is one. */
+.paused {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+  animation: var(--motion-pop-in);
+}
+
+.paused svg:global(.lucide) {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+  stroke-width: 2.5;
+}

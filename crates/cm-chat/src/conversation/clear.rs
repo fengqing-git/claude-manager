@@ -66,6 +66,8 @@ impl Conversation {
             open_block: None,
             tasks,
             queue: std::mem::take(&mut self.queue),
+            person: self.person,
+            reach: std::mem::take(&mut self.reach),
             delivery: std::mem::take(&mut self.delivery),
             controls: std::mem::replace(&mut self.controls, Controls::new(self.launched_mode)),
             turn,

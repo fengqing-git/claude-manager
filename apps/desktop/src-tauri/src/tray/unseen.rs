@@ -1,17 +1,17 @@
-//! Collaboration's results not seen yet, which the Dock badge counts. While the app is out of
-//! the Dock (`dock`), the menu bar extra carries them instead: a dot on its icon and a row
-//! that opens 「協作」.
+//! How many tasks need the person in 協作, which the Dock badge counts. While the app is out of
+//! the Dock (`dock`), the menu bar extra carries them instead: a dot on its icon and a row that
+//! opens 「協作」.
 
 use cm_model::Language;
 
-/// The row's words, as the sidebar says them (`common.json` `teamUnseen`).
+/// The row's words, as the sidebar says them (`crew.json` `sidebar.needsYou`).
 pub(super) fn text(count: u32, language: Language) -> String {
     match (language, count) {
-        (Language::En, 1) => "Collaboration: 1 new result".to_owned(),
-        (Language::En, count) => format!("Collaboration: {count} new results"),
-        (Language::ZhTw, count) => format!("協作：{count} 個新結果"),
-        (Language::ZhCn, count) => format!("协作：{count} 个新结果"),
-        (Language::Ja, count) => format!("コラボレーション：新しい結果 {count} 件"),
+        (Language::En, 1) => "Collaboration: 1 task needs you".to_owned(),
+        (Language::En, count) => format!("Collaboration: {count} tasks need you"),
+        (Language::ZhTw, count) => format!("協作：{count} 個任務等你"),
+        (Language::ZhCn, count) => format!("协作：{count} 个任务等你"),
+        (Language::Ja, count) => format!("コラボレーション：あなた待ち {count} 件"),
     }
 }
 
@@ -34,10 +34,10 @@ mod tests {
 
     #[test]
     fn says_the_count_in_each_language() {
-        assert_eq!(text(1, Language::En), "Collaboration: 1 new result");
-        assert_eq!(text(4, Language::En), "Collaboration: 4 new results");
-        assert_eq!(text(2, Language::ZhTw), "協作：2 個新結果");
-        assert_eq!(text(2, Language::ZhCn), "协作：2 个新结果");
-        assert_eq!(text(2, Language::Ja), "コラボレーション：新しい結果 2 件");
+        assert_eq!(text(1, Language::En), "Collaboration: 1 task needs you");
+        assert_eq!(text(4, Language::En), "Collaboration: 4 tasks need you");
+        assert_eq!(text(2, Language::ZhTw), "協作：2 個任務等你");
+        assert_eq!(text(2, Language::ZhCn), "协作：2 个任务等你");
+        assert_eq!(text(2, Language::Ja), "コラボレーション：あなた待ち 2 件");
     }
 }

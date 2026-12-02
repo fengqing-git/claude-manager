@@ -74,16 +74,11 @@ pub(crate) async fn delete(
     };
 
     let mut open = open_elsewhere(daemon, id, &session).await;
-    // A background review of its tasks writes to it in Linux too.
-    let is_reviewed = daemon.team.reviewing(&session).is_some();
-    open.linux = holds(&account, &session).await? || is_reviewed;
+    open.linux = holds(&account, &session).await?;
     if let Some(refused) = refusal(&open, params.stop) {
         return Err(refused);
     }
     if open.linux {
-        if is_reviewed && !daemon.team.end_review(&session).await {
-            return Err(in_use("linux"));
-        }
         let stopped = account.stop_conversation(&session).await?;
         tracing::info!(instance = %id, stopped = stopped.stopped, left = stopped.left, "ended a conversation before deleting it");
         if stopped.left > 0 || holds(&account, &session).await? {

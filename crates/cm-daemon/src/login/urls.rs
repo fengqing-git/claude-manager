@@ -23,6 +23,26 @@ pub(crate) fn is_sign_in_page(url: &Url) -> bool {
         && matches!(url.host(), Some(Host::Domain(host)) if is_sign_in_site(host))
 }
 
+/// The page `claude auth login` asks for (`…/oauth/authorize`), naming `email` as the account it
+/// is for when one is given, and no other.
+pub(crate) fn is_authorization(url: &Url, email: Option<&str>) -> bool {
+    let is_page = is_sign_in_page(url)
+        && url.path().ends_with("/oauth/authorize")
+        && url
+            .path_segments()
+            .is_some_and(|segments| segments.count() <= 3);
+    let mut hints = url
+        .query_pairs()
+        .filter(|(name, _)| name == "login_hint")
+        .map(|(_, value)| value.into_owned());
+    let hint = hints.next();
+    is_page
+        && hints.next().is_none()
+        && email.is_none_or(|email| {
+            hint.is_some_and(|hint| hint.to_lowercase() == email.trim().to_lowercase())
+        })
+}
+
 fn is_sign_in_site(host: &str) -> bool {
     SIGN_IN_SITES.iter().any(|site| {
         host == *site
@@ -138,6 +158,32 @@ mod tests {
         }
         let long = format!("https://claude.ai/?{}", "a".repeat(MAX_PAGE_LEN));
         assert!(!page(&long));
+    }
+
+    #[test]
+    fn a_sign_in_for_an_account_opens_its_authorization_page_alone() {
+        let is =
+            |text: &str, email: Option<&str>| is_authorization(&Url::parse(text).unwrap(), email);
+        let page = "https://claude.com/cai/oauth/authorize?code=true&state=s\
+            &login_hint=desk%2Bx%40example.com";
+        assert!(is(page, Some("Desk+x@example.com")));
+        assert!(is(page, None));
+        assert!(!is(page, Some("other@example.com")));
+        assert!(is("https://claude.ai/oauth/authorize?state=s", None));
+        assert!(!is(
+            "https://claude.ai/oauth/authorize?state=s",
+            Some("desk@example.com")
+        ));
+        assert!(!is(
+            "https://claude.ai/oauth/authorize?login_hint=a%40b.c&login_hint=d%40e.f",
+            Some("a@b.c")
+        ));
+        assert!(!is(
+            "https://claude.ai/settings?login_hint=a%40b.c",
+            Some("a@b.c")
+        ));
+        assert!(!is("https://example.com/oauth/authorize", None));
+        assert!(!is("https://claude.ai/a/b/c/oauth/authorize", None));
     }
 
     #[test]

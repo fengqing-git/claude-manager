@@ -1,8 +1,7 @@
-// What guest/claude-gui/worktrees.py answers to the app, from the mock's git: the folder's
-// repository, its worktrees, the state of one, and what became of a removal or a release.
+// What guest/claude-gui/worktrees.py answers through `chat.ask`, from the mock's git: the
+// folder's repository, its worktrees, the state of one, and what became of a removal or a release.
 import { isWithin } from '@/lib/paths';
-import type { MockBridgeLink, MockWorktree, MockWorktrees } from '../worktrees';
-import type { ProgramContext } from './program';
+import type { MockWorktree, MockWorktrees } from '../worktrees';
 
 const COMMANDS: readonly string[] = [
   'repo_info',
@@ -68,11 +67,18 @@ function statusOf(row: MockWorktree, isDetailed: boolean) {
   return { path, name, branch, isManaged: true, ...counts };
 }
 
+/** The folder a conversation's bridge answers for, and its clock. */
+export interface AnswerPlace {
+  cwd: string;
+  schedule(milliseconds: number, task: () => void): void;
+}
+
 export function createWorktreeAnswers(
-  context: ProgramContext,
+  context: AnswerPlace,
   worktrees: MockWorktrees,
   send: (message: unknown) => void,
-  link: MockBridgeLink,
+  /** Whether the conversation's own `claude` still runs. */
+  isClaudeRunning: () => boolean,
 ) {
   const folder = context.cwd;
   const running = { quick: 0, detail: 0, change: 0 };
@@ -98,7 +104,6 @@ export function createWorktreeAnswers(
   };
 
   const find = (path: string) => worktrees.list(folder).find((row) => row.path === path);
-  const isClaudeRunning = () => link.launch()?.isRunning() === true;
 
   /** The managed worktree at `path` a command may change, or why there is none. */
   const managedAt = (path: unknown): MockWorktree | 'refused' | 'gone' => {

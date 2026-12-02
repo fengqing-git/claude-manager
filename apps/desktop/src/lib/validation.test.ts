@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   credentialsProblem,
   instanceNameProblem,
-  isUuid,
   isValidLocale,
   isValidPort,
   isValidTimezone,
@@ -53,14 +52,6 @@ describe('validation mirrors cm-model', () => {
     ]) {
       expect(normalizeHost(input), input).toBeNull();
     }
-  });
-
-  it('knows a session id from anything else an address could carry', () => {
-    expect(isUuid('0192f7a0-0005-7000-8000-000000000001')).toBe(true);
-    expect(isUuid('0192F7A0-0005-7000-8000-000000000001')).toBe(true);
-    expect(isUuid('../../etc')).toBe(false);
-    expect(isUuid('0192f7a0-0005-7000-8000-000000000001 ')).toBe(false);
-    expect(isUuid(42)).toBe(false);
   });
 
   it('checks ports, credentials, locales, and time zones', () => {

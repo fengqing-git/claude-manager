@@ -31,7 +31,7 @@ const START_DESCRIPTION =
   'hand-over notes and large findings; the result names it when there is one. ' +
   'Use it to split off a substantial, self-contained piece of work that deserves its own ' +
   'conversation. It is not the Agent tool (a subagent works inside this conversation and only ' +
-  'returns a result) and not team (other accounts). Set person_asked to true only when the ' +
+  'returns a result). Set person_asked to true only when the ' +
   "person's latest message explicitly asked to start a separate session or split the work off. " +
   'Even then Claude Manager starts at most one at once for that message, and none at once in a ' +
   'sub-session; otherwise the person is asked first and the call waits for their answer.';

@@ -2,14 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { CardAsk, ItemBody, QueuedMessage } from '@/gen/proto';
-import {
-  answerQuestion,
-  answerRequest,
-  answerWithOption,
-  forgetChat,
-  stopTurn,
-} from '../bridgeSession';
+import { answerQuestion, answerRequest, answerWithOption, stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { sendDraft } from '../composerSend';
 import { readDraft, setDraftText } from '../draft/draftStore';
 import { switchMode } from '../modeControl';
@@ -17,8 +12,7 @@ import { switchModel } from '../modelSwitch';
 import { approvePlan } from '../plan/planFollowUp';
 import { discard, sendNow, takeBack } from '../queue/waitingQueue';
 import { startDaemonTab } from './daemonStart';
-import { FakeChatClient, freshHost, HELLO_ON, settle } from './daemonTestKit';
-import { engineSwitchOf } from './engineSwitch';
+import { FakeChatClient, freshHost, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
@@ -53,8 +47,7 @@ beforeEach(async () => {
       return next;
     });
   tabId = useTerminalStore.getState().openTab(4, 'claude', '/work', { chat: true });
-  const engine = engineSwitchOf(HELLO_ON as never);
-  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {}, engine);
+  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
   log = new DaemonLog();
   fake.watch.watching('main:tab').push('opened', log.opened());
 });
@@ -215,7 +208,7 @@ describe('cards', () => {
     // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
     log.add('request-plan', card({ kind: 'planReview', plan: '1. Do it', then: ['auto'] }));
     push();
-    expect(await approvePlan(tabId, 'request-plan', 'auto')).toBe('done');
+    approvePlan(tabId, 'request-plan', 'auto');
     await settle();
     expect(actions()[0]).toEqual({
       kind: 'answer',
@@ -288,5 +281,51 @@ describe('switches', () => {
       { kind: 'setMode', mode: 'acceptEdits', confirmDangerous: false },
       { kind: 'setModel', model: 'sonnet' },
     ]);
+  });
+
+  it('waits for full access through the relaunch, and takes no other switch meanwhile', async () => {
+    const mode = switchMode(tabId, 'bypass');
+    await settle();
+    log.setControls({ switching: { mode: 'bypass' } });
+    push();
+    await settle();
+    expect(chat()?.switchingMode).toBe('bypass');
+    expect(await switchMode(tabId, 'default')).toBe('switching');
+    log.setControls({ mode: 'bypass', switching: undefined });
+    push();
+    expect(await mode).toBe('done');
+    expect(chat()).toMatchObject({ mode: 'bypass', switchingMode: null });
+    expect(actions()).toEqual([{ kind: 'setMode', mode: 'bypass', confirmDangerous: true }]);
+  });
+
+  it('says a relaunch failed once the daemon went back to the mode before', async () => {
+    const mode = switchMode(tabId, 'bypass');
+    await settle();
+    log.setControls({ switching: { mode: 'bypass' } });
+    push();
+    await settle();
+    log.add('n1', {
+      kind: 'notice',
+      code: 'mode_switch_failed',
+      params: { detail: 'bypass' },
+    });
+    log.setControls({ switching: { mode: 'default' } });
+    push();
+    await settle();
+    log.setControls({ mode: 'default', switching: undefined });
+    push();
+    expect(await mode).toBe('failed');
+    expect(chat()?.items.at(-1)).toMatchObject({
+      kind: 'notice',
+      code: 'mode_switch_failed',
+      detail: 'bypass',
+    });
+  });
+
+  it('says the other sign-in would not start, in a row of its own', async () => {
+    log.add('n2', { kind: 'notice', code: 'engine_switch_failed', params: {} });
+    push();
+    await settle();
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'engine_switch_failed' });
   });
 });

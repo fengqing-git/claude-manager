@@ -184,7 +184,8 @@ pub(crate) struct AccountRenamed {
     pub(crate) account: ServerAccount,
 }
 
-/// `GET /v1/updates`.
+/// `GET /v1/updates`. Its `disabledFeatures` (backend `docs/api.md` §4.19) is passed over: the
+/// one feature it could turn off was the daemon's chat engine, which is now the only one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UpdatesAnswer {
@@ -194,10 +195,6 @@ pub(crate) struct UpdatesAnswer {
     pub(crate) minimum_version: Option<String>,
     #[serde(default)]
     pub(crate) required: bool,
-    /// Features the server turned off for every app, by name (backend `docs/api.md` §4.19);
-    /// absent while none is. Read by the chat engine's switch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) disabled_features: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,4 +210,21 @@ pub(crate) struct LatestRelease {
     pub(crate) size: u64,
     /// The signed release document as the release script made it.
     pub(crate) release: Signed,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_updates_answer_that_still_turns_features_off_reads_as_any_other() {
+        let answer: UpdatesAnswer = serde_json::from_value(serde_json::json!({
+            "latest": null,
+            "minimumVersion": "0.1.50",
+            "required": false,
+            "disabledFeatures": {"chatEngine": {"reason": "maintenance"}},
+        }))
+        .unwrap();
+        assert_eq!(answer.minimum_version.as_deref(), Some("0.1.50"));
+    }
 }

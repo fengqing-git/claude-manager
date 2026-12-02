@@ -3,9 +3,9 @@ import type { TeamInput } from "./TeamInput";
 import type { TeamJobEvent } from "./TeamJobEvent";
 
 /**
- * The `team.jobEvents` event: what a running task added to its transcript, at most a few
+ * The `crew.taskEvents` event: what a running task added to its transcript, at most a few
  * times a second. When `events` does not start right after the last `seq` the client has
- * (it fell behind, or the batch was too large to send), `team.transcript` with `after`
+ * (it fell behind, or the batch was too large to send), `crew.transcript` with `after`
  * fills the gap.
  */
 export type TeamJobEvents = { job: string, events: Array<TeamJobEvent>, 

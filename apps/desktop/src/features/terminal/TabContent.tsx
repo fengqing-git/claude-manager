@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { isSettingUp } from '@/features/accounts/accountStatus';
 import { isCopyRestrictedError } from '@/features/accounts/copyRestriction';
 import { ChatView } from '@/features/claudeChat/ChatView';
-import { reopenOnAppEngine } from '@/features/claudeChat/chatStart';
+import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
 import { useChatFallbackNotice } from '@/features/claudeChat/useChatFallbackNotice';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
-import { useUltracodeFollow } from '@/features/claudeChat/useUltracodeFollow';
+import { EnginePanel } from '@/features/engines/EnginePanel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { actionsFor } from '@/features/errors/errorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
@@ -23,6 +23,7 @@ import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 import { reopenChatTab } from './chatTabReopen';
 import { useHostRecovery } from './hostRecovery';
+import { useEngineRefusal } from './hostRefusal';
 import { isBrowsingConversations } from './listFocus';
 import styles from './TabContent.module.css';
 import { TabStatusBar } from './TabStatusBar';
@@ -30,7 +31,7 @@ import { TerminalView } from './TerminalView';
 import { closeTab, openTerminalTab } from './tabActions';
 import { useTerminalCover } from './terminalCover';
 import { fitTerminal, focusTerminal, reconnectTerminal } from './terminalRegistry';
-import type { TerminalTab } from './terminalStore';
+import { type TerminalTab, useTerminalStore } from './terminalStore';
 import { useCopyFromLinux } from './useCopyFromLinux';
 
 /** What covers a tab until its session opens: the boot, Claude Code's install, or a spinner. */
@@ -57,6 +58,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const pane = useChatStore((state) => state.chats[tab.id]?.pane);
   const chatPhase = useChatStore((state) => state.chats[tab.id]?.phase);
   const recovery = useHostRecovery(tab.id);
+  const refusal = useEngineRefusal(tab);
   const showsChat = pane === 'chat' && tab.phase === 'ready';
   const isChatComing = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
   // Reopened, the tab finds the worktree its first session made: it only opens it again.
@@ -73,7 +75,6 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         : t('terminal.connecting');
   const area = useRef<HTMLDivElement>(null);
   useChatFallbackNotice(tab.id);
-  useUltracodeFollow(tab.id);
   useMarkSeen(tab.id, area);
   useTerminalCover(tab.id, showsChat);
   useEffect(() => {
@@ -101,6 +102,21 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     void reopenChatTab(tab, target, program);
   };
 
+  if (refusal) {
+    return (
+      <EnginePanel
+        view={view}
+        choice={tab.engine}
+        error={refusal}
+        onReady={reopen}
+        onUse={(engine) => {
+          useTerminalStore.getState().updateTab(tab.id, { engine });
+          reopen();
+        }}
+      />
+    );
+  }
+
   if (tab.phase === 'failed' && tab.error) {
     return (
       <div className={styles.failure}>
@@ -127,7 +143,9 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   }
 
   const waiting = waitingFor(tab, view.status);
-  const isOverlaid = waiting !== null || isChatComing;
+  // The conversation goes on in a new `claude`: the old one's screen is covered until it shows.
+  const isRelaunching = tab.held?.kind === 'relaunching' && !showsChat && !isChatComing && !waiting;
+  const isOverlaid = waiting !== null || isChatComing || isRelaunching;
   return (
     <div ref={area} className={styles.content}>
       {/* Hidden, not removed: the terminal keeps its size and screen, one click away. */}
@@ -141,7 +159,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       {tab.chat && !showsChat && tab.phase !== 'exited' && (
         <TerminalChatBar
           tabId={tab.id}
-          onReopenOld={() => void reopenOnAppEngine(tab.id, targetOf())}
+          onReopen={() => void reopenAfterFailure(tab.id, targetOf())}
         />
       )}
       {showsChat && <ChatView tabId={tab.id} folder={tab.title} />}
@@ -150,6 +168,14 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           <div className={styles.connecting}>
             <Spinner />
             <span>{connecting}</span>
+          </div>
+        </div>
+      )}
+      {isRelaunching && (
+        <div className={styles.overlay}>
+          <div className={styles.connecting} role="status">
+            <Spinner />
+            <span>{t('terminal.held.relaunching')}</span>
           </div>
         </div>
       )}

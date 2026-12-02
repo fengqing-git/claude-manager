@@ -1,0 +1,390 @@
+{
+  "crewLineup": {
+    "join": ", ",
+    "leads": "Leads",
+    "members": "Members",
+    "add": "Add member",
+    "empty": "The lead suggests members for the project",
+    "undo": "Undo",
+    "removed": "Removed “{name}”",
+    "stillWorking": "“{name}” is still working; stop its tasks first",
+    "needsLead": "Keep at least one lead",
+    "place": {
+      "mac": "This Mac",
+      "windows": {
+        "mac": "This computer"
+      }
+    },
+    "about": {
+      "label": "Reading the cards",
+      "ready": "Free",
+      "working": "Working; each lit part is a task",
+      "resting": "At its usage limit, resting",
+      "unavailable": "Not available now",
+      "held": "Paused",
+      "seats": "The number on the right: now / at most at once.",
+      "order": "Drag a card to move it."
+    },
+    "line": {
+      "more": "+{count}",
+      "waiting": "{count, plural, other {# waiting}}",
+      "stillRunning": "{count, plural, other {finishing #}}"
+    },
+    "card": {
+      "label": "{name}, done by {worker}",
+      "leadLabel": "{name}, lead, done by {worker}",
+      "seats": "{running} of {seats}",
+      "more": "Actions for “{name}”",
+      "hold": "Pause",
+      "resume": "Resume",
+      "lead": "Make a lead",
+      "unlead": "No longer a lead",
+      "remove": "Remove",
+      "moved": "{name}, card {position} of {total}",
+      "hint": "Press Option with an arrow key to move it",
+      "windows": {
+        "hint": "Press Alt with an arrow key to move it"
+      }
+    },
+    "seats": {
+      "of": "Tasks at once for “{name}”",
+      "leadOf": "Goals at once for “{name}”",
+      "less": "One fewer",
+      "more": "One more"
+    },
+    "preset": {
+      "frontend": {
+        "name": "Frontend",
+        "tip": "Screens and interaction"
+      },
+      "backend": {
+        "name": "Backend",
+        "tip": "Services, data and APIs"
+      },
+      "design": {
+        "name": "UI design",
+        "tip": "Layout, visuals and motion"
+      },
+      "test": {
+        "name": "Testing",
+        "tip": "Writes and runs tests"
+      },
+      "research": {
+        "name": "Research",
+        "tip": "Looks things up, compares options"
+      },
+      "review": {
+        "name": "Review",
+        "tip": "Reads changes, finds problems"
+      },
+      "debug": {
+        "name": "Debugging",
+        "tip": "Reproduces bugs, finds causes"
+      },
+      "docs": {
+        "name": "Docs",
+        "tip": "Guides and release notes"
+      },
+      "operations": {
+        "name": "Operations",
+        "tip": "Builds, releases, monitoring"
+      },
+      "product": {
+        "name": "Product",
+        "tip": "Requirements and priorities"
+      },
+      "architecture": {
+        "name": "Architecture",
+        "tip": "Modules, data and trade-offs"
+      },
+      "custom": {
+        "name": "Custom",
+        "tip": "Name it yourself"
+      }
+    },
+    "name": {
+      "empty": "Give it a name",
+      "long": "At most {max} characters",
+      "taken": "“{name}” is taken; try another name"
+    },
+    "editor": {
+      "label": "Settings for “{name}”",
+      "name": "Name",
+      "look": "Change its picture",
+      "who": "Who does it",
+      "whoIs": "Who does it: {name}",
+      "back": "Back",
+      "accounts": "Accounts",
+      "newAgent": "Add agent",
+      "model": "Model",
+      "effort": "Effort",
+      "tier": "Speed",
+      "default": "Default",
+      "reading": "Reading its models…",
+      "note": "Note for the lead",
+      "notePlaceholder": "What it is good at, what not to give it",
+      "seats": "At once",
+      "lead": "Leads goals",
+      "hold": "Paused",
+      "tryNow": "Try now",
+      "openAccount": "Open account"
+    },
+    "speed": {
+      "follow": "Follow Codex",
+      "standard": "Standard",
+      "is": "Speed: {tier}",
+      "usesMore": "Uses your plan up faster",
+      "fellBack": "This model has no {tier}, so it follows Codex"
+    },
+    "look": {
+      "icons": "Icons",
+      "colors": "Colors",
+      "text": "1–2 letters",
+      "picture": "Picture…",
+      "otherPicture": "Other picture…",
+      "icon": {
+        "lead": "Flag",
+        "research": "Magnifier",
+        "product": "Clipboard",
+        "architecture": "Layers",
+        "design": "Pen",
+        "code": "Code",
+        "review": "Eye",
+        "test": "Flask",
+        "debug": "Bug",
+        "acceptance": "Check mark",
+        "operations": "Server",
+        "docs": "Document",
+        "security": "Shield",
+        "performance": "Gauge",
+        "data": "Chart",
+        "translate": "Languages",
+        "writing": "Book",
+        "marketing": "Megaphone"
+      },
+      "color": {
+        "slate": "Graphite",
+        "red": "Red",
+        "orange": "Orange",
+        "amber": "Amber",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "indigo": "Indigo",
+        "violet": "Violet",
+        "pink": "Pink"
+      },
+      "problem": {
+        "empty": "This file is empty. Choose another picture.",
+        "tooLarge": "The picture is over 10 MB. Choose a smaller one.",
+        "unsupported": "This isn’t a supported picture. Use PNG, JPEG, WebP or GIF.",
+        "unreadable": "This file couldn’t be read. Try again.",
+        "undecodable": "This picture can’t be opened; it may be damaged. Try another.",
+        "refused": "The background service didn’t accept this picture."
+      }
+    },
+    "host": {
+      "unreadable": "Can’t read it right now",
+      "memory": "Memory",
+      "available": "{size} free",
+      "cpu": "Processor",
+      "agents": "Running",
+      "waiting": "Waiting for memory",
+      "about": "Usage: {place}",
+      "total": "{total} in all; {reserve} is kept for the system and you.",
+      "why": "When memory is short, new tasks wait and start by themselves once it frees up.",
+      "memoryMeter": "Memory: {available} available of {total}; {reserve} kept for the system and you",
+      "cpuMeter": "Processor use {percent}%",
+      "cpuUnknown": "Processor use can’t be read"
+    },
+    "quota": {
+      "nearlyFull": "nearly used up",
+      "read": "Read {time}",
+      "about": "Where this comes from",
+      "none": "No usage reading yet",
+      "vendor": "Asked the vendor with {name}’s own sign-in; Claude Manager keeps no copy of it.",
+      "qoder": "Qoder keeps its sign-in in your browser, so reading its usage may make macOS ask in a keychain window. If you refuse, there is no reading.",
+      "span": {
+        "five_hour": "5-hour",
+        "day": "Daily",
+        "week": "Weekly",
+        "month": "Monthly",
+        "credits": "Credits",
+        "hours": "{count}-hour",
+        "days": "{count}-day",
+        "minutes": "{count}-minute"
+      },
+      "named": "{span} · {name}",
+      "percent": "{percent}%",
+      "full": "Full",
+      "unknown": "—",
+      "reset": {
+        "passed": "Reset",
+        "soon": "Resets soon",
+        "minutes": "Resets in {minutes}m",
+        "hours": "Resets in {hours}:{minutes}",
+        "at": "Resets {time}"
+      },
+      "resetLong": {
+        "passed": "Reset; waiting for the next reading",
+        "soon": "Resets within a minute",
+        "minutes": "Resets in {minutes, plural, one {# minute} other {# minutes}}",
+        "hours": "Resets in {hours} hr {minutes} min",
+        "hoursOnly": "Resets in {hours, plural, one {# hour} other {# hours}}",
+        "at": "Resets {time}"
+      },
+      "meter": "{label} usage: {percent}% used",
+      "meterFull": "{label} usage: limit reached",
+      "meterOpen": "{label} usage: not used up",
+      "meterReset": "{label} usage: reset; waiting for the next reading",
+      "stale": "read {time}",
+      "source": {
+        "claude_code": "Claude Code’s report",
+        "codex_records": "Codex records",
+        "agent_command": "agent command",
+        "vendor": "vendor lookup"
+      },
+      "staleNote": "A reading is more than an hour old; real usage may be higher."
+    },
+    "project": {
+      "name": "Name",
+      "folders": "Folders",
+      "foldersAbout": "Goals start in the first folder. One not shared yet is shared with the lead’s account first.",
+      "foldersRefused": "The folders weren’t changed",
+      "addFolder": "Add folder…",
+      "folderRemoved": "Removed “{name}”",
+      "main": "Main",
+      "makeMain": "Make “{name}” the main folder",
+      "removeFolder": "Remove “{name}”",
+      "capacities": "Shared limits",
+      "capacitiesAbout": "Something only so many tasks can use at once, such as “build 3”; the rest wait.",
+      "addCapacity": "Add limit",
+      "capacity": "limit",
+      "capacityName": "Limit name",
+      "capacityPlaceholder": "For example: build",
+      "capacityTaken": "Already there",
+      "capacityLimit": "“{name}” at once",
+      "removeCapacity": "Remove “{name}”",
+      "ask": "Ask before merging",
+      "askAbout": "The lead waits for your OK before merging a goal into the work branch. Nothing is ever pushed.",
+      "handbook": "Handbook",
+      "handbookAbout": "The lead reads it each time it takes over. Ways of working only — no passwords or keys.",
+      "handbookPlaceholder": "What to read first, how to build, what not to touch…",
+      "handbookUnread": "Couldn’t read the handbook",
+      "handbookRefused": "The handbook wasn’t saved",
+      "handbookChanged": "The lead just changed the handbook",
+      "handbookByLead": "The lead changed this handbook",
+      "handbookBack": "Back to my version",
+      "takeTheirs": "Use theirs",
+      "keepMine": "Keep mine",
+      "saved": "Saved",
+      "secretLine": "Line {line} looks like a password or key, so it isn’t saved",
+      "showLine": "Show",
+      "title": "Project settings",
+      "agents": "Agents on this computer",
+      "editAgent": "Edit “{name}”",
+      "delete": "Delete project…",
+      "deleteAsk": "Delete “{name}”?",
+      "deleteBody": "Its members, limits and handbook are deleted for good. Branches, conversations and the worktrees of tasks not closed stay; those of closed tasks are cleaned up.",
+      "deleteBusy": "{count, plural, one {# task is still running; stop it first.} other {# tasks are still running; stop them first.}}",
+      "deleteConfirm": "Delete",
+      "deleteRefused": "It wasn’t deleted",
+      "deleted": "Deleted “{name}”"
+    },
+    "newProject": {
+      "title": "New project",
+      "folder": "Choose folder…",
+      "otherFolder": "Folder: {name}. Choose another",
+      "lead": "Who leads",
+      "create": "Create"
+    },
+    "lineup": {
+      "title": "Suggested lineup",
+      "apply": "Apply",
+      "dismiss": "Not now",
+      "show": "Show",
+      "change": "Change",
+      "was": "Was done by {name}",
+      "who": "{name}, done by {worker}",
+      "whoMenu": "Who does {name}",
+      "gone": "No longer on this computer",
+      "remove": "Leave out “{name}”",
+      "applied": "Lineup applied",
+      "dismissed": "This lineup wasn’t applied",
+      "superseded": "Suggested lineup, replaced",
+      "appliedLine": "{count, plural, one {Applied # member} other {Applied # members}}",
+      "byLead": "by the lead, after your reply",
+      "newer": "See the new one"
+    },
+    "agent": {
+      "addTitle": "Add agent",
+      "editTitle": "Edit “{name}”",
+      "detected": "Found on this computer",
+      "detecting": "Looking…",
+      "noneDetected": "No agent CLI was found on PATH. Register one by hand below.",
+      "cliHint": "Runs in its own unattended mode with its own model; its latest line of output shows as the current step.",
+      "addDetected": "Add",
+      "added": "Added",
+      "manual": "Register by hand",
+      "kind": "Kind",
+      "name": "Name",
+      "program": "Program path",
+      "programHint": "The program’s full path",
+      "args": "Fixed arguments",
+      "argsHint": "The task always arrives on standard input",
+      "model": "Model",
+      "nameRequired": "Give it a name.",
+      "programAbsolute": "Use the program’s full path.",
+      "argsQuote": "A quote is not closed.",
+      "save": "Save",
+      "addButton": "Add",
+      "effort": "Reasoning effort",
+      "effortDefault": "Default",
+      "effortDefaultHint": "Uses the agent’s own default",
+      "effortValue": "Passed to the agent as {value}",
+      "refused": "The background service didn’t accept these settings",
+      "modelLoading": "Asking the agent for its models…",
+      "modelFromAgent": "The list comes from the agent itself",
+      "defaultNamed": "Default ({label})",
+      "refreshModels": "Ask the agent for its models again",
+      "optionsProblem": "Couldn’t read this agent’s models: {problem}",
+      "optionsFailed": "the background service didn’t answer",
+      "effortNone": "This model has no reasoning effort",
+      "effortReset": "This model doesn’t take “{effort}”, so it went back to the default",
+      "hint": "Agents run as you on this computer, can read and change any file you can, and don’t ask before acting.",
+      "check": "Check again",
+      "checkOk": "“{name}” is ready",
+      "checkProblem": "“{name}” still can’t run",
+      "remove": "Remove “{name}”",
+      "removeTitle": "Remove “{name}”?",
+      "removeBody": "Members that use it can’t work until someone else does their work. Tasks and branches stay.",
+      "removeConfirm": "Remove",
+      "removeRefused": "Not removed"
+    },
+    "agentKind": {
+      "codex": "Codex",
+      "claude_code": "Claude Code",
+      "gemini": "Gemini CLI",
+      "antigravity": "Antigravity CLI",
+      "custom": "Custom command",
+      "cli": "Agent CLI"
+    },
+    "agentName": {
+      "codex": "Codex",
+      "claude_code": "Claude Code (local)",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "custom": "Custom agent",
+      "cli": "Agent CLI"
+    },
+    "effort": {
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Extra high",
+      "max": "Max",
+      "ultra": "Ultra"
+    }
+  }
+}

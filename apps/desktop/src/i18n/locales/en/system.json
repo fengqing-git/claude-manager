@@ -25,7 +25,6 @@
     "messageWithTabs": "You can still use them from a terminal. Open conversations and shells in this window will close.",
     "messageWithChats": "You can still use them from a terminal, and conversations keep going.",
     "messageWithChatsAndTabs": "You can still use them from a terminal, and conversations keep going. Other tabs in this window will close.",
-    "waitingMessages": "{count, plural, one {# message is} other {# messages are}} waiting to be sent.",
     "keepRunning": "Keep running",
     "stopAll": "Stop all and quit",
     "dontAskAgain": "Don’t ask again",
@@ -114,100 +113,6 @@
     "desktopHelperLeft": {
       "title": "Couldn’t close Claude Desktop from here",
       "hint": "It may still be running from before an update. Quit Claude from its icon in the Dock, then try again."
-    },
-    "team": {
-      "handedOutInTeam": {
-        "title": "Collaboration now happens in teams",
-        "hint": "This account’s collaboration became a team. Hand out new work from the team on the Collaboration page."
-      },
-      "noFolder": {
-        "title": "The team has no project folder",
-        "hint": "Add one in team settings › Projects & folders so the lead can start."
-      },
-      "notTeamFolder": {
-        "title": "This folder isn’t one of the team’s",
-        "hint": "Choose one of the team’s project folders, or add this one to the team first."
-      },
-      "leadRole": {
-        "title": "The lead role can’t be changed this way",
-        "hint": "The lead role always comes first and can’t be removed."
-      },
-      "agentLead": {
-        "title": "Only accounts can lead",
-        "hint": "An agent on this computer can’t be the lead. Add an account instead."
-      },
-      "duplicateMember": {
-        "title": "This member is already in the role",
-        "hint": "A member can be in a role only once."
-      },
-      "tooManyMembers": {
-        "title": "This role has too many members",
-        "hint": "Remove some members before adding new ones."
-      },
-      "roleInUse": {
-        "title": "This role still has unfinished tasks",
-        "hint": "Wait for them to end, or hand them to another role, then remove it."
-      },
-      "tooManyTeams": {
-        "title": "You’ve reached the most teams",
-        "hint": "Delete a team you no longer use, then make a new one."
-      },
-      "tooManyRoles": {
-        "title": "This team has the most roles it can",
-        "hint": "Remove a role you no longer use, then add one."
-      },
-      "customRoleNeedsText": {
-        "title": "A custom role needs a name and a duty",
-        "hint": "Give the role a name and describe its duty, then save."
-      },
-      "taskRunning": {
-        "title": "The task is running",
-        "hint": "Pause or cancel it first, then hand it to another member."
-      },
-      "taskNotMovable": {
-        "title": "This task can’t change hands now",
-        "hint": "Only a task that’s queued, paused or failed can go to another member."
-      },
-      "eligibilityAndTo": {
-        "title": "Choose one way to hand it on",
-        "hint": "Name one member, or change who may take it, but not both."
-      },
-      "notATeamTask": {
-        "title": "This isn’t a team’s task",
-        "hint": "Only a team’s task can go to a member you name."
-      },
-      "notInRole": {
-        "title": "This member isn’t in the task’s role",
-        "hint": "Pick a member of the task’s role, or add this one to the role first."
-      },
-      "teamDeleted": {
-        "title": "The task’s team was deleted",
-        "hint": "Once a team is deleted, its tasks can’t go to anyone else."
-      },
-      "roleRemoved": {
-        "title": "The task’s role was removed",
-        "hint": "The role is no longer in the team, so the task can’t change hands. Cancel it and ask the lead to hand it out again."
-      },
-      "memberHeld": {
-        "title": "This member is paused",
-        "hint": "Resume the member first, then hand it the task."
-      },
-      "memberSignedOut": {
-        "title": "This member’s sign-in ended",
-        "hint": "Sign in to Claude Code again in its terminal, then hand it the task."
-      },
-      "memberLimited": {
-        "title": "This member reached a usage limit",
-        "hint": "Pick another member, or wait for its usage to reset."
-      },
-      "assignmentFull": {
-        "title": "This member has no free place in the role",
-        "hint": "Wait for one of its tasks in this role to finish, or pick another member."
-      },
-      "memberFull": {
-        "title": "This member is doing as much as it can at once",
-        "hint": "Wait for some of its work to finish, or pick another member."
-      }
     }
   },
   "hypervisor": {

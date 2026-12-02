@@ -54,7 +54,7 @@ export class FakeWatch implements ChatWatch {
 export class FakeChatClient {
   readonly calls: { method: string; params: unknown }[] = [];
   readonly watches: FakeWatch[] = [];
-  private answers = new Map<string, Answer>();
+  private answers = new Map<string, Answer>([['chat.hello', () => HELLO]]);
   private state: ConnectionStateLike = 'connected';
   private listeners = new Set<(state: ConnectionStateLike) => void>();
 
@@ -109,11 +109,11 @@ export class FakeChatClient {
   }
 }
 
-export const HELLO_ON = {
+/** What the daemon says to `chat.hello` unless a test says otherwise. */
+export const HELLO = {
   protocol: 1,
   minProtocol: 1,
   capabilities: ['terminal', 'desktopControls', 'images', 'queue', 'itemText'],
-  engine: { isOn: true, reason: 'build' },
 };
 
 /** A host none of whose programs started yet, as `chatHost.create` gives it. */

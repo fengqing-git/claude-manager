@@ -113,9 +113,15 @@ pub(super) fn handle(shared: &Shared, call: &Call) -> Result<Reply, Failure> {
 
         (&Method::GET, ["v1", "announcements"]) => {
             let now = state.now();
+            let seats = if caller(state, call).is_ok() {
+                state.seat_announcements.as_slice()
+            } else {
+                &[]
+            };
             let current: Vec<_> = state
                 .announcements
                 .iter()
+                .chain(seats)
                 .filter(|item| {
                     item.starts_at.is_none_or(|starts| starts <= now)
                         && item.ends_at.is_none_or(|ends| ends > now)

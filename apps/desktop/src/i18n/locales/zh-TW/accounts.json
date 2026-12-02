@@ -92,7 +92,7 @@
         "code-mode": {
           "label": "Code Mode",
           "description": "Claude 會寫小段程式把多個工具呼叫串在一起，執行較久的指令時也能繼續回覆你。",
-          "note": "開啟後新開的 Claude 工作階段才會使用，終端機與對話都一樣；派工任務（claude -p）不會使用。\n第一次使用時，Claude Code 會在終端機請你確認。\n在 Code Mode 開始的對話，只能在 Code Mode 開啟時接續。\n需要直接登入 Anthropic（不經閘道或中繼），這些工作階段也不能使用 Claude in Chrome。無法啟用時，Claude Code 會在工作階段開頭說明原因，並改用一般模式繼續。"
+          "note": "開啟後新開的 Claude 工作階段才會使用，終端機與對話都一樣；以 claude -p 執行的不會使用。\n第一次使用時，Claude Code 會在終端機請你確認。\n在 Code Mode 開始的對話，只能在 Code Mode 開啟時接續。\n需要直接登入 Anthropic（不經閘道或中繼），這些工作階段也不能使用 Claude in Chrome。無法啟用時，Claude Code 會在工作階段開頭說明原因，並改用一般模式繼續。"
         },
         "fullscreen": {
           "label": "全螢幕介面",
@@ -247,10 +247,10 @@
     },
     "taskLimit": {
       "title": "同時進行的任務",
-      "description": "Claude 自己開的子對話與派工任務，這個帳號同時最多幾個；你手動開的對話不受限制。",
+      "description": "Claude 自己開的子對話與協作任務，這個帳號同時最多幾個；你手動開的對話不受限制。",
       "label": "上限",
       "auto": "自動",
-      "autoMeaning": "自動：不另設上限。被派工時跟著主帳號；自己派工時照預設（子對話照舊，派工依協作對象而定）。"
+      "autoMeaning": "自動：不另設上限。協作任務依成員卡的同時數，子對話照舊。"
     },
     "claudeVersion": {
       "title": "Claude Code",
@@ -428,12 +428,20 @@
     "reported": "以下內容會即時回報給 Claude Manager 與帳號提供方：",
     "power": "沙箱開機與關機",
     "work": "Claude 會話是否在工作，以及工作類型（例如修改檔案、執行指令）",
+    "refusals": "Claude 安全防護拒絕請求的時間與類別，以及 Claude 自動換用其他模型的時間（不含請求的內容）",
     "folders": "專案資料夾名稱",
     "usage": "Claude 用量：5 小時與 7 天額度用了多少、請求數與估算金額",
     "plan": "Claude 訂閱方案：方案名稱（例如 Team、Max、Pro）、席位類型與計費方式",
     "versions": "Claude Code 與 Claude Manager 的版本",
     "notReported": "不會回報對話、提示詞、程式碼、檔案名稱或檔案內容。",
     "desktopApp": "桌面版請用這個帳號登入；只回報 Code 分頁，不含 Chat 分頁。",
+    "desktopOnly": {
+      "badge": "桌面版納管",
+      "title": "只回報桌面版的對話",
+      "managedBy": "這個帳號的桌面版登入了團隊席位；Claude Code 登入的是別的帳號，不歸提供方管理。",
+      "reported": "只有桌面版 Code 分頁的對話，以下內容會即時回報給 Claude Manager 與席位的提供方：",
+      "notReported": "不會回報 Claude Code 自己的會話、Chat 分頁、沙箱開關機，也不會回報對話、提示詞、程式碼、檔案名稱或檔案內容。"
+    },
     "plugins": {
       "title": "外掛",
       "explanation": "這些外掛由帳號提供方安排安裝，在這個帳號的沙箱裡擁有完整權限。",

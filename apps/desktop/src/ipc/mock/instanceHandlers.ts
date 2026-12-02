@@ -177,6 +177,7 @@ export function instanceHandlers(
         syncHostSessions: params.syncHostSessions ?? true,
         lanAccess: false,
         buildPlace: 'host',
+        engine: 'auto',
         // As the daemon gives every new account: the fullscreen interface for `claudeN`.
         claudeOptions: ['fullscreen'],
         ...(claudeVersion ? { claudeVersion } : {}),
@@ -259,6 +260,7 @@ export function instanceHandlers(
       syncHostSessions: patch.syncHostSessions ?? instance.syncHostSessions,
       lanAccess: patch.lanAccess ?? instance.lanAccess,
       buildPlace: patch.buildPlace ?? instance.buildPlace,
+      engine: patch.engine ?? instance.engine,
       claudeOptions:
         patch.claudeOptions != null
           ? chosenOptions(runtime, patch.claudeOptions, instance.claudeOptions)

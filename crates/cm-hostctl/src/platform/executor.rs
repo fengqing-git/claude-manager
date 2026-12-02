@@ -68,6 +68,9 @@ mod tests {
         fn permissions(&mut self) -> Permissions {
             Permissions::default()
         }
+        fn ensure_screen(&mut self) -> Result<(), PlatformError> {
+            Ok(())
+        }
         fn displays(&mut self) -> Result<Vec<Display>, PlatformError> {
             Ok(Vec::new())
         }

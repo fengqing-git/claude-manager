@@ -25,7 +25,6 @@
     "messageWithTabs": "退出后仍可在终端中使用；此窗口中打开的对话和 Shell 将会关闭。",
     "messageWithChats": "退出后仍可在终端中使用，对话也会继续。",
     "messageWithChatsAndTabs": "退出后仍可在终端中使用，对话也会继续；此窗口中的其他标签页将会关闭。",
-    "waitingMessages": "有 {count, plural, one {# 条消息} other {# 条消息}}等待发送。",
     "keepRunning": "继续运行",
     "stopAll": "全部停止并退出",
     "dontAskAgain": "不再询问",
@@ -114,100 +113,6 @@
     "desktopHelperLeft": {
       "title": "无法从这里关掉桌面版",
       "hint": "它可能是更新前打开的旧版本。请在 Dock 上的 Claude 图标点右键选择“退出”，再试一次。"
-    },
-    "team": {
-      "handedOutInTeam": {
-        "title": "协作改在团队里进行",
-        "hint": "这个账号的协作已经变成团队，新的工作请到“协作”页的团队派出。"
-      },
-      "noFolder": {
-        "title": "团队还没有项目文件夹",
-        "hint": "先在团队设置 › 项目与文件夹加入一个，监工才能开始。"
-      },
-      "notTeamFolder": {
-        "title": "这个文件夹不在团队里",
-        "hint": "请选团队设置里的项目文件夹，或先把它加进团队。"
-      },
-      "leadRole": {
-        "title": "监工角色不能这样改",
-        "hint": "监工角色固定排在第一个，也不能删除。"
-      },
-      "agentLead": {
-        "title": "监工只能是账号",
-        "hint": "本机 Agent 不能担任监工，请加入账号。"
-      },
-      "duplicateMember": {
-        "title": "这位成员已经在这个角色里",
-        "hint": "同一位成员在一个角色里只能出现一次。"
-      },
-      "tooManyMembers": {
-        "title": "这个角色的成员太多",
-        "hint": "先移出一些成员，再加入新的。"
-      },
-      "roleInUse": {
-        "title": "这个角色还有没结束的任务",
-        "hint": "等任务结束，或把它们交给其他角色后再删除。"
-      },
-      "tooManyTeams": {
-        "title": "团队数量已达上限",
-        "hint": "先删除不用的团队，再建立新的。"
-      },
-      "tooManyRoles": {
-        "title": "这个团队的角色已达上限",
-        "hint": "先删除不用的角色，再新增。"
-      },
-      "customRoleNeedsText": {
-        "title": "自定义角色需要名称和职责",
-        "hint": "为这个角色写上名称与职责说明后再保存。"
-      },
-      "taskRunning": {
-        "title": "任务正在进行",
-        "hint": "先暂停或取消这个任务，再交给其他成员。"
-      },
-      "taskNotMovable": {
-        "title": "这个任务现在不能换人",
-        "hint": "只有排队中、已暂停或失败的任务能交给其他成员。"
-      },
-      "eligibilityAndTo": {
-        "title": "一次只能用一种方式换人",
-        "hint": "指定一位成员，或改能接手的成员范围，不能两个都改。"
-      },
-      "notATeamTask": {
-        "title": "这不是团队的任务",
-        "hint": "只有团队的任务能指定交给某位成员。"
-      },
-      "notInRole": {
-        "title": "这位成员不在这个角色里",
-        "hint": "请选这个任务所属角色的成员，或先把他加进这个角色。"
-      },
-      "teamDeleted": {
-        "title": "这个任务的团队已删除",
-        "hint": "团队删除后，它的任务不能再交给别人。"
-      },
-      "roleRemoved": {
-        "title": "这个任务的角色已移除",
-        "hint": "角色已从团队移除，这个任务不能再换人；可以取消它，再请监工重新派工。"
-      },
-      "memberHeld": {
-        "title": "这位成员已暂停",
-        "hint": "先恢复这位成员，再把任务交给他。"
-      },
-      "memberSignedOut": {
-        "title": "这位成员的登录已失效",
-        "hint": "在他的终端里重新登录 Claude Code 后再交给他。"
-      },
-      "memberLimited": {
-        "title": "这位成员的额度用完了",
-        "hint": "选其他成员，或等他的额度恢复。"
-      },
-      "assignmentFull": {
-        "title": "这位成员在这个角色的名额已满",
-        "hint": "等他手上这个角色的任务完成，或选其他成员。"
-      },
-      "memberFull": {
-        "title": "这位成员同时做的工作已达上限",
-        "hint": "等他手上的工作完成，或选其他成员。"
-      }
     }
   },
   "hypervisor": {

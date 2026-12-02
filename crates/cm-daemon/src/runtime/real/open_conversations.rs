@@ -67,17 +67,6 @@ impl RealAccount {
             .map_err(|error| mapping::instance_error(error, &self.command))
     }
 
-    pub(crate) async fn find_delegations(
-        &self,
-        jobs: &[String],
-        since_ms: i64,
-    ) -> Result<cm_instance::DelegationSearch, ApiError> {
-        self.runtime
-            .find_delegations(jobs, since_ms)
-            .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
-    }
-
     /// `None` when Linux does not run.
     pub(crate) async fn conversation_status(&self) -> Option<cm_instance::ConversationStatus> {
         self.runtime.conversation_status().await

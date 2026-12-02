@@ -8,7 +8,16 @@
 // and Stop) are told from the plugin's own events instead: a call's PreToolUse, PostToolUse and
 // PostToolUseFailure from `tool.call`, Stop and StopFailure from `turn.complete`, and a
 // PermissionRequest from the engine's ask on a call whose classic events never came.
-import type { EngineInterface, On, Timer, TurnCompleteReason } from 'claude-code';
+//
+// What only this plugin sees has lines no hook writes: a turn the API's safeguards ended, from
+// `turn.complete`, and Claude Code's own switch of the model, from `classic.PostModelSwitch`.
+import type {
+  EngineInterface,
+  On,
+  Timer,
+  TurnCompleteInput,
+  TurnCompleteReason,
+} from 'claude-code';
 import { type TurnReading, usageNow } from './commands.ts';
 import {
   type LifecycleEvent,
@@ -16,6 +25,10 @@ import {
   lifecycleLine,
   MARKER,
   readMarker,
+  refusedLine,
+  type SessionDesktop,
+  sessionDesktop,
+  switchedLine,
   usageLine,
   write,
   written,
@@ -33,6 +46,15 @@ interface ClassicFields {
   notification_type?: unknown;
 }
 
+/** Makes a line of the fields read and the time, in the user's home, for whose session it is; null
+ * for none. */
+type Liner = (
+  where: LifecycleFields,
+  home: string,
+  at: number,
+  desktop: SessionDesktop,
+) => string | null;
+
 /** A call in flight beneath this plugin. */
 interface Call {
   tool: unknown;
@@ -47,6 +69,8 @@ interface Call {
 let mode: 'unknown' | 'on' | 'off' = 'unknown';
 /** The user's home folder while the mode is `on`, from the user database. */
 let home: string | null = null;
+/** Once told: a session stays whose it is for as long as its process runs. */
+let desktop: SessionDesktop;
 let looking: Promise<void> | null = null;
 let recheck: Timer | null = null;
 /** Told after each look the minute's timer makes (renewal.tsx). */
@@ -63,6 +87,11 @@ async function look($: EngineInterface) {
   }
   home = found;
   mode = found === null ? 'off' : 'on';
+}
+
+async function whose($: EngineInterface): Promise<SessionDesktop> {
+  if (desktop === undefined) desktop = await sessionDesktop($);
+  return desktop;
 }
 
 function looked($: EngineInterface): Promise<void> {
@@ -152,11 +181,11 @@ async function withTool(where: Promise<LifecycleFields>, tool: unknown) {
   return { ...(await where), tool };
 }
 
-/** Asks for the event's line, stamped now; its fields are read now and may come later. */
-function record(
+/** Asks for a line, stamped now; its fields are read now and may come later. */
+function recordLine(
   $: EngineInterface,
-  event: LifecycleEvent,
   fields: () => LifecycleFields | Promise<LifecycleFields>,
+  liner: Liner,
 ) {
   if (mode === 'off') return;
   const at = attempt(() => $.clock.now());
@@ -164,9 +193,18 @@ function record(
   const line = (async () => {
     const [where, time] = await Promise.all([found, at]);
     await looked($);
-    return mode === 'on' && home !== null ? lifecycleLine(event, where, home, time) : null;
+    if (mode !== 'on' || home === null) return null;
+    return liner(where, home, time, await whose($));
   })();
   write($, line);
+}
+
+function record(
+  $: EngineInterface,
+  event: LifecycleEvent,
+  fields: () => LifecycleFields | Promise<LifecycleFields>,
+) {
+  recordLine($, fields, (...line) => lifecycleLine(event, ...line));
 }
 
 function recordUsage(
@@ -181,7 +219,7 @@ function recordUsage(
   const line = (async () => {
     const [id, time] = await Promise.all([session, at]);
     await looked($);
-    return mode === 'on' ? usageLine(id, time, limits, requests, costUsd) : null;
+    return mode === 'on' ? usageLine(id, time, limits, requests, costUsd, await whose($)) : null;
   })();
   write($, line);
 }
@@ -304,6 +342,32 @@ export function recordTurnEnd(
     }
     const limits = reading.usage?.rateLimits;
     recordUsage($, Array.isArray(limits) ? limits : [], 1, reading.spent);
+  });
+}
+
+/**
+ * A turn the API's safeguards ended with no fallback model left, the main loop's or a subagent's:
+ * its category alone is taken, never the explanation. A main turn's Stop is recordTurnEnd's.
+ */
+export function recordRefusal($: EngineInterface, e: TurnCompleteInput) {
+  quietly(() => {
+    if (mode === 'off' || e.reason !== 'refusal') return;
+    const { category } = e.refusal;
+    recordLine(
+      $,
+      () => place($),
+      (...line) => refusedLine(...line, category),
+    );
+  });
+}
+
+/**
+ * Claude Code switched the session's model by itself (`auto`), as it does to retry a refused
+ * request on a fallback model; a switch anyone asked for, or a resumed session's, has no line.
+ */
+export function recordModelSwitch($: EngineInterface, e: ClassicFields & { source?: unknown }) {
+  quietly(() => {
+    if (e.source === 'auto') recordLine($, () => classicPlace(e), switchedLine);
   });
 }
 

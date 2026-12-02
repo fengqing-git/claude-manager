@@ -61,10 +61,41 @@
   }
 }
 
+/*
+ * The line look: along a column's hairline, the whole edge lights up in the accent, faintly on
+ * hover, fully while dragged or focused.
+ */
+.resizer[data-look="line"] .grip {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  height: auto;
+  border-radius: 1px;
+  background: var(--color-accent);
+  transform: translateX(-50%);
+}
+
+.resizer[data-look="line"]:hover .grip {
+  opacity: 0.45;
+}
+
+.resizer[data-look="line"][data-dragging] .grip,
+.resizer[data-look="line"]:focus-visible .grip {
+  height: auto;
+  opacity: 1;
+}
+
+.resizer[data-look="line"]:focus-visible .grip {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
 /* While dragging, the whole window shows the resize cursor and nothing else reacts. */
 .shield {
   position: fixed;
   inset: 0;
   z-index: var(--z-popover);
   cursor: col-resize;
+  -webkit-user-select: none;
+  user-select: none;
 }

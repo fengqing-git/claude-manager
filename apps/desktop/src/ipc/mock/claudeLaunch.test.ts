@@ -6,7 +6,6 @@ const settings = (value: object) => ['--settings', JSON.stringify(value)];
 describe('what the mock reads from a starting claude’s arguments', () => {
   it('finds nothing in a plain start', () => {
     expect(readClaudeLaunch([])).toEqual({
-      rendezvous: null,
       worktree: null,
       resume: null,
       sessionId: null,
@@ -16,18 +15,17 @@ describe('what the mock reads from a starting claude’s arguments', () => {
     });
   });
 
-  it('reads the bridge and the base from the settings, and the worktree’s name', () => {
+  it('reads the base from the settings, and the worktree’s name', () => {
     const args = [
       '--plugin-dir',
       '/mock/plugin',
-      ...settings({ worktree: { baseRef: 'head' }, env: { CM_RENDEZVOUS: '/mock/r.json' } }),
+      ...settings({ worktree: { baseRef: 'head' } }),
       '--permission-mode',
       'default',
       '--worktree',
       'fix-login',
     ];
     expect(readClaudeLaunch(args)).toEqual({
-      rendezvous: '/mock/r.json',
       worktree: { name: 'fix-login' },
       resume: null,
       sessionId: null,
@@ -64,10 +62,9 @@ describe('what the mock reads from a starting claude’s arguments', () => {
   });
 
   it('ignores settings that are not an object, and a base it does not know', () => {
-    expect(readClaudeLaunch(['--settings', 'not json'])).toMatchObject({ rendezvous: null });
-    expect(readClaudeLaunch(settings([1, 2]))).toMatchObject({ rendezvous: null, baseRef: null });
+    expect(readClaudeLaunch(['--settings', 'not json'])).toMatchObject({ baseRef: null });
+    expect(readClaudeLaunch(settings([1, 2]))).toMatchObject({ baseRef: null });
     expect(readClaudeLaunch(settings({ worktree: { baseRef: 'main' }, env: 3 }))).toMatchObject({
-      rendezvous: null,
       baseRef: null,
     });
   });

@@ -16,13 +16,18 @@
 //! only on `invalid_request`: when a request with them is refused, the next one goes without
 //! them, and if the server takes that one, none go again until the next sign-in. The versions
 //! it didn't take stay due. One of the two is tried at a time, so a refusal says which.
+//!
+//! So do the refusals' categories (`session.refused`), the newest, on `invalid_request`: the next
+//! request is the same with the category left out of them, and if the server takes that one, none
+//! go until the next sign-in. Such a server knows no refusals either and drops those events alone,
+//! so nothing waits behind them.
 
 use std::time::Duration;
 
 use cm_proto::{ApiError, ErrorCode};
 use tokio::time::Instant;
 
-use super::event::Answer;
+use super::event::{Answer, Batch};
 
 /// The longest wait between tries while the server refuses the requests.
 const MAX_REFUSED_WAIT: Duration = Duration::from_secs(15 * 60);
@@ -37,6 +42,28 @@ pub(crate) struct Sending {
     is_warned: bool,
     usage: Field,
     claude: Field,
+    category: Field,
+}
+
+/// How much of each kind a request carried.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Carried {
+    pub(crate) events: usize,
+    pub(crate) readings: usize,
+    pub(crate) versions: usize,
+    /// Of the events, those that have a category unless it is left out.
+    pub(crate) refusals: usize,
+}
+
+impl Carried {
+    pub(crate) fn of(batch: &Batch) -> Self {
+        Self {
+            events: batch.ids.len(),
+            readings: batch.usage.len(),
+            versions: batch.claude.len(),
+            refusals: batch.refusals,
+        }
+    }
 }
 
 /// Whether the server takes a field some servers are older than.
@@ -75,23 +102,31 @@ impl Sending {
         self.claude == Field::Sent && self.usage != Field::Trying
     }
 
+    /// Whether the refusals in the next request say their category.
+    pub(crate) fn sends_category(&self) -> bool {
+        self.category == Field::Sent && self.usage != Field::Trying && self.claude != Field::Trying
+    }
+
     pub(crate) fn begin(&mut self) {
         self.is_sending = true;
     }
 
-    /// The answer to the request under way, which carried `count` events, `readings` usage
-    /// readings and `versions` Claude Code versions; whether what it carried can go. A
+    /// The answer to the request under way, which carried `carried`; whether that can go. A
     /// refusal waits `first_wait` before the next try, then twice as long each time.
     pub(crate) fn answered(
         &mut self,
         result: &Result<Answer, ApiError>,
-        count: usize,
-        readings: usize,
-        versions: usize,
+        carried: Carried,
         now: Instant,
         first_wait: Duration,
     ) -> bool {
         self.is_sending = false;
+        let Carried {
+            events: count,
+            readings,
+            versions,
+            refusals,
+        } = carried;
         match result {
             Ok(answer) => {
                 let usage = answer.usage.as_ref();
@@ -105,6 +140,12 @@ impl Sending {
                     versions,
                     "sent monitoring events"
                 );
+                if self.category == Field::Trying && refusals > 0 {
+                    self.category = Field::Refused;
+                    tracing::warn!(
+                        "the account server takes no refusals by Claude's safeguards (it is older than them); sending the reports without their categories until the next sign-in"
+                    );
+                }
                 if self.claude == Field::Trying {
                     self.claude = Field::Refused;
                     tracing::warn!(
@@ -129,6 +170,16 @@ impl Sending {
                     .refused
                     .map_or(first_wait, |(_, wait)| (wait * 2).min(MAX_REFUSED_WAIT));
                 self.refused = Some((now + wait, wait));
+                if refusals > 0 && self.sends_category() && error.code == ErrorCode::InvalidRequest
+                {
+                    self.category = Field::Trying;
+                    tracing::debug!(code = %error.code, count, refusals, "the server refused a monitoring report with refusals' categories; trying without them");
+                    return false;
+                }
+                // Refused without the categories too: they alone weren't the problem.
+                if self.category == Field::Trying {
+                    self.category = Field::Sent;
+                }
                 if versions > 0
                     && self.claude == Field::Sent
                     && error.code == ErrorCode::InvalidRequest
@@ -162,13 +213,14 @@ impl Sending {
         }
     }
 
-    /// A new sign-in starts over, sending readings and versions again.
+    /// A new sign-in starts over, sending readings, versions and categories again.
     pub(crate) fn reset(&mut self) {
         self.last_sent = None;
         self.refused = None;
         self.is_warned = false;
         self.usage = Field::Sent;
         self.claude = Field::Sent;
+        self.category = Field::Sent;
     }
 }
 
@@ -198,6 +250,15 @@ mod tests {
         })
     }
 
+    fn carried(events: usize, readings: usize, versions: usize) -> Carried {
+        Carried {
+            events,
+            readings,
+            versions,
+            refusals: 0,
+        }
+    }
+
     #[test]
     fn a_refused_request_keeps_its_events_and_backs_off() {
         let mut sending = Sending::default();
@@ -208,11 +269,14 @@ mod tests {
             !sending.is_due(start, true, true, HEARTBEAT),
             "one at a time"
         );
-        assert!(!sending.answered(&refused(), 3, 0, 0, start, WAIT), "kept");
+        assert!(
+            !sending.answered(&refused(), carried(3, 0, 0), start, WAIT),
+            "kept"
+        );
         assert!(!sending.is_due(start + WAIT / 2, true, true, HEARTBEAT));
         assert!(sending.is_due(start + WAIT, true, true, HEARTBEAT));
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&refused(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(
             !sending.is_due(start + WAIT * 2, true, true, HEARTBEAT),
             "twice as long"
@@ -221,13 +285,13 @@ mod tests {
         let mut at = start + WAIT * 3;
         for _ in 0..20 {
             sending.begin();
-            sending.answered(&refused(), 3, 0, 0, at, WAIT);
+            sending.answered(&refused(), carried(3, 0, 0), at, WAIT);
             at += MAX_REFUSED_WAIT;
             assert!(sending.is_due(at, true, true, HEARTBEAT), "capped");
         }
         sending.begin();
         assert!(
-            sending.answered(&delivered(), 3, 0, 0, at, WAIT),
+            sending.answered(&delivered(), carried(3, 0, 0), at, WAIT),
             "delivered"
         );
         assert!(sending.is_due(at, true, true, HEARTBEAT), "no more waiting");
@@ -239,7 +303,7 @@ mod tests {
         let start = Instant::now();
         sending.begin();
         let failed = Err(ApiError::new(ErrorCode::RateLimited, "slow down"));
-        assert!(!sending.answered(&failed, 3, 0, 0, start, WAIT));
+        assert!(!sending.answered(&failed, carried(3, 0, 0), start, WAIT));
         assert!(sending.is_due(start, true, true, HEARTBEAT));
     }
 
@@ -249,7 +313,10 @@ mod tests {
         let start = Instant::now();
         assert!(sending.sends_usage());
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 5, 0, start, WAIT), "kept");
+        assert!(
+            !sending.answered(&refused(), carried(3, 5, 0), start, WAIT),
+            "kept"
+        );
         assert!(!sending.sends_usage(), "the next one goes without them");
         assert!(
             !sending.is_due(start, true, true, HEARTBEAT),
@@ -257,7 +324,7 @@ mod tests {
         );
         assert!(sending.is_due(start + WAIT, true, true, HEARTBEAT));
         sending.begin();
-        assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(!sending.sends_usage(), "the server takes none");
         assert!(
             sending.is_due(start + WAIT, true, true, HEARTBEAT),
@@ -265,7 +332,7 @@ mod tests {
         );
         for _ in 0..3 {
             sending.begin();
-            assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT, WAIT));
+            assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT, WAIT));
             assert!(!sending.sends_usage(), "until the next sign-in");
         }
         sending.reset();
@@ -277,10 +344,10 @@ mod tests {
         let mut sending = Sending::default();
         let start = Instant::now();
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 5, 0, start, WAIT));
+        assert!(!sending.answered(&refused(), carried(3, 5, 0), start, WAIT));
         assert!(!sending.sends_usage());
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&refused(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(sending.sends_usage(), "they weren't the problem");
         assert!(
             !sending.is_due(start + WAIT * 2, true, true, HEARTBEAT),
@@ -291,19 +358,19 @@ mod tests {
         // A failure that isn't a refusal says nothing about them.
         let mut sending = Sending::default();
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 5, 0, start, WAIT));
+        assert!(!sending.answered(&refused(), carried(3, 5, 0), start, WAIT));
         sending.begin();
         let failed = Err(ApiError::new(ErrorCode::ServerUnreachable, "down"));
-        assert!(!sending.answered(&failed, 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&failed, carried(3, 0, 0), start + WAIT, WAIT));
         assert!(!sending.sends_usage(), "still finding out");
         sending.begin();
-        assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(!sending.sends_usage());
 
         // A refusal of a request without readings leaves them on.
         let mut sending = Sending::default();
         sending.begin();
-        assert!(!sending.answered(&refused(), 3, 0, 0, start, WAIT));
+        assert!(!sending.answered(&refused(), carried(3, 0, 0), start, WAIT));
         assert!(sending.sends_usage());
     }
 
@@ -321,7 +388,7 @@ mod tests {
         assert!(sending.sends_claude());
         sending.begin();
         assert!(
-            !sending.answered(&claude_refused(), 3, 0, 2, start, WAIT),
+            !sending.answered(&claude_refused(), carried(3, 0, 2), start, WAIT),
             "the events stay queued and the versions stay due"
         );
         assert!(!sending.sends_claude(), "the retry goes without them");
@@ -329,13 +396,13 @@ mod tests {
         assert!(!sending.is_due(start, true, true, HEARTBEAT));
         assert!(sending.is_due(start + WAIT, true, true, HEARTBEAT));
         sending.begin();
-        assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(!sending.sends_claude(), "the server takes none");
         assert!(sending.sends_usage(), "readings still go");
         assert!(sending.is_due(start + WAIT, true, true, HEARTBEAT));
         for _ in 0..3 {
             sending.begin();
-            assert!(sending.answered(&delivered(), 3, 1, 0, start + WAIT, WAIT));
+            assert!(sending.answered(&delivered(), carried(3, 1, 0), start + WAIT, WAIT));
             assert!(!sending.sends_claude(), "until the next sign-in");
         }
         sending.reset();
@@ -347,11 +414,11 @@ mod tests {
         let mut sending = Sending::default();
         let start = Instant::now();
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 0, 0, start, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 0, 0), start, WAIT));
         assert!(sending.sends_claude(), "no retry without them");
         assert!(sending.sends_usage());
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(sending.sends_claude());
         assert!(
             !sending.is_due(start + WAIT * 2, true, true, HEARTBEAT),
@@ -366,7 +433,7 @@ mod tests {
         ] {
             let mut sending = Sending::default();
             sending.begin();
-            assert!(!sending.answered(&Err(failed), 3, 0, 2, start, WAIT));
+            assert!(!sending.answered(&Err(failed), carried(3, 0, 2), start, WAIT));
             assert!(sending.sends_claude());
         }
     }
@@ -376,10 +443,10 @@ mod tests {
         let mut sending = Sending::default();
         let start = Instant::now();
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 0, 2, start, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 0, 2), start, WAIT));
         assert!(!sending.sends_claude());
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(sending.sends_claude(), "they weren't the problem");
         assert!(!sending.is_due(start + WAIT * 2, true, true, HEARTBEAT));
         assert!(sending.is_due(start + WAIT * 3, true, true, HEARTBEAT));
@@ -391,29 +458,29 @@ mod tests {
         let mut sending = Sending::default();
         let start = Instant::now();
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 5, 2, start, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 5, 2), start, WAIT));
         assert!(!sending.sends_claude(), "the newer field first");
         assert!(!sending.sends_usage(), "and alone");
         sending.begin();
-        assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(!sending.sends_claude());
         assert!(sending.sends_usage(), "readings weren't tried yet");
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 5, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 5, 0), start + WAIT, WAIT));
         assert!(!sending.sends_usage());
         assert!(!sending.sends_claude(), "versions stay off");
         sending.begin();
-        assert!(sending.answered(&delivered(), 3, 0, 0, start + WAIT * 2, WAIT));
+        assert!(sending.answered(&delivered(), carried(3, 0, 0), start + WAIT * 2, WAIT));
         assert!(!sending.sends_usage() && !sending.sends_claude());
 
         // While readings are being tried, versions wait.
         let mut sending = Sending::default();
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 5, 0, start, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 5, 0), start, WAIT));
         assert!(!sending.sends_usage());
         assert!(!sending.sends_claude());
         sending.begin();
-        assert!(!sending.answered(&claude_refused(), 3, 0, 0, start + WAIT, WAIT));
+        assert!(!sending.answered(&claude_refused(), carried(3, 0, 0), start + WAIT, WAIT));
         assert!(sending.sends_usage() && sending.sends_claude());
     }
 
@@ -423,9 +490,105 @@ mod tests {
         let start = Instant::now();
         for at in 0..3 {
             sending.begin();
-            assert!(sending.answered(&delivered(), 3, 1, 2, start + WAIT * at, WAIT));
+            assert!(sending.answered(&delivered(), carried(3, 1, 2), start + WAIT * at, WAIT));
             assert!(sending.sends_claude() && sending.sends_usage());
             assert!(sending.is_due(start + WAIT * at, true, true, HEARTBEAT));
+        }
+    }
+
+    /// With one refusal among the events.
+    fn with_refusal(readings: usize, versions: usize) -> Carried {
+        Carried {
+            refusals: 1,
+            ..carried(3, readings, versions)
+        }
+    }
+
+    #[test]
+    fn a_server_that_refuses_categories_gets_the_same_report_without_them() {
+        let mut sending = Sending::default();
+        let start = Instant::now();
+        assert!(sending.sends_category());
+        sending.begin();
+        assert!(!sending.answered(&refused(), with_refusal(5, 2), start, WAIT));
+        assert!(!sending.sends_category(), "the newest field first");
+        assert!(
+            sending.sends_usage() && sending.sends_claude(),
+            "and nothing else is left out"
+        );
+        assert!(sending.is_due(start + WAIT, true, true, HEARTBEAT));
+        sending.begin();
+        assert!(
+            sending.answered(&delivered(), with_refusal(5, 2), start + WAIT, WAIT),
+            "the refusal goes, dropped by itself"
+        );
+        assert!(
+            sending.is_due(start + WAIT, true, true, HEARTBEAT),
+            "no waiting"
+        );
+        sending.begin();
+        assert!(sending.answered(&delivered(), with_refusal(0, 0), start + WAIT, WAIT));
+        assert!(!sending.sends_category(), "until the next sign-in");
+        assert!(sending.sends_usage() && sending.sends_claude());
+        sending.reset();
+        assert!(sending.sends_category(), "a new sign-in tries again");
+    }
+
+    #[test]
+    fn categories_go_along_again_when_they_were_not_the_problem() {
+        // Refused without them too.
+        let mut sending = Sending::default();
+        let start = Instant::now();
+        sending.begin();
+        assert!(!sending.answered(&refused(), with_refusal(0, 0), start, WAIT));
+        assert!(!sending.sends_category());
+        sending.begin();
+        assert!(!sending.answered(&refused(), with_refusal(0, 0), start + WAIT, WAIT));
+        assert!(sending.sends_category());
+        assert!(!sending.is_due(start + WAIT * 2, true, true, HEARTBEAT));
+        assert!(sending.is_due(start + WAIT * 3, true, true, HEARTBEAT));
+
+        // A request without refusals says nothing about them, taken or not.
+        let mut sending = Sending::default();
+        sending.begin();
+        assert!(!sending.answered(&refused(), carried(3, 0, 0), start, WAIT));
+        assert!(sending.sends_category());
+        sending.begin();
+        assert!(!sending.answered(&refused(), with_refusal(0, 0), start, WAIT));
+        sending.begin();
+        assert!(sending.answered(&delivered(), carried(1, 0, 0), start, WAIT));
+        assert!(!sending.sends_category(), "still finding out");
+        sending.begin();
+        assert!(sending.answered(&delivered(), with_refusal(0, 0), start, WAIT));
+        assert!(!sending.sends_category());
+
+        // Only the server's word on the request's shape leaves them out.
+        for failed in [
+            ApiError::new(ErrorCode::NotFound, "gone"),
+            ApiError::new(ErrorCode::ServerUnreachable, "down"),
+        ] {
+            let mut sending = Sending::default();
+            sending.begin();
+            assert!(!sending.answered(&Err(failed), with_refusal(0, 0), start, WAIT));
+            assert!(sending.sends_category());
+        }
+    }
+
+    #[test]
+    fn a_server_from_before_every_field_is_told_by_itself() {
+        let mut sending = Sending::default();
+        let start = Instant::now();
+        let mut tries = 0;
+        while [sending.claude, sending.usage, sending.category] != [Field::Refused; 3] {
+            tries += 1;
+            assert!(tries < 12, "never found out");
+            let versions = if sending.sends_claude() { 2 } else { 0 };
+            let readings = if sending.sends_usage() { 5 } else { 0 };
+            let is_taken = versions == 0 && readings == 0 && !sending.sends_category();
+            let answer = if is_taken { delivered() } else { refused() };
+            sending.begin();
+            let is_gone = sending.answered(&answer, with_refusal(readings, versions), start, WAIT);
+            assert_eq!(is_gone, is_taken);
         }
     }
 
@@ -436,7 +599,7 @@ mod tests {
         assert!(!sending.is_due(start, false, false, HEARTBEAT));
         assert!(sending.is_due(start, false, true, HEARTBEAT));
         sending.begin();
-        sending.answered(&delivered(), 0, 0, 0, start, WAIT);
+        sending.answered(&delivered(), carried(0, 0, 0), start, WAIT);
         assert!(!sending.is_due(start + HEARTBEAT / 2, false, true, HEARTBEAT));
         assert!(sending.is_due(start + HEARTBEAT, false, true, HEARTBEAT));
     }

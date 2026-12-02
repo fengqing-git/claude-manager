@@ -12,7 +12,7 @@
 
 **監控記號**：被監控的席位有一個歸 root 的檔案 `/etc/claude-manager/monitored`（內容 `{"v":1}`，0644，上層資料夾都歸 root、不可被其他人寫入），由監控 helper 在安裝監控時寫入、移除監控時刪除。`cm` 在工作階段開始時檢查一次，之後每 60 秒再檢查；記號不在或不安全時，`cm` 回到原本的行為（沒連上聊天畫面就完全不動作）。
 
-**外掛目錄**：被監控的席位，監控 helper 也負責放好 `/usr/local/share/cm/marketplace`，內容、權限、雜湊檔與橋接程式寫的完全相同（`docs/organizations.md`）：外掛檔案在建置時嵌進 `cm-instance`，測試保證與 App 出貨的清單（`guestFiles.ts` 的 `PLUGIN_FILES`）及 `bridge.py` 的 `MARKETPLACE_MANIFEST` 一致。兩邊寫入前都先取得 `/usr/local/share/cm/.lock` 的 `flock`，不會互刪暫存資料夾。
+**外掛目錄**：被監控的席位，監控 helper 也負責放好 `/usr/local/share/cm/marketplace`，內容、權限、雜湊檔與橋接程式寫的完全相同（`docs/organizations.md`）：外掛檔案在建置時嵌進 `cm-instance`，測試保證與外掛資料夾（daemon 送給對話的同一份）及 `bridge.py` 的 `MARKETPLACE_MANIFEST` 一致。兩邊寫入前都先取得 `/usr/local/share/cm/.lock` 的 `flock`，不會互刪暫存資料夾。
 
 - 什麼時候寫：安裝監控時（hook 或設定不對時的重新安裝也一併寫），以及每次檢查（`docs/monitoring.md` 的〈檢查與還原〉）發現目錄不是這個版本的 `cm` 時。後者是為了只用終端機的使用者：他們不開 App 的 Claude 分頁，橋接程式不會替他們更新目錄，例如 0.1.38 的 `cm` 0.1.20 新增的到期提醒列，靠這一步才會出現。
 - 每次開機最多寫一次；寫完仍不對就留到下次開機，不會反覆重寫。不算改動，不回報中斷。
@@ -37,16 +37,18 @@
 - 用量（新）：每個主回合結束時一行，工作階段開始時（讀得到的話）一行快照：
 
 ```json
-{"v":1,"src":"cm","event":"Usage","session":"<id>","at":<ms>,"limits":[{"kind":"<kind>","percentUsed":42,"resetsAt":"2026-11-15T10:00:00Z"}],"requests":1,"costUsd":0.37}
+{"v":2,"src":"cm","event":"Usage","session":"<id>","at":<ms>,"limits":[{"kind":"<kind>","percentUsed":42,"resetsAt":"2026-11-15T10:00:00Z"}],"requests":1,"costUsd":0.37,"desktop":null}
 ```
 
   - `limits` 原樣取自 `$.session.usage().rateLimits` 的 `kind`、`percentUsed`、`resetsAt`（最多 8 筆）；不合規則的單筆只丟掉那一筆（`cm` 寫入前與背景服務讀取時都這樣做），同一個 `kind` 只留第一筆；`requests` 是這一行代表的已完成主回合數（回合結束 1，快照 0）；`costUsd` 是這個回合的估算金額（回合結束時的累計減去開始時的累計，讀不到就是 `null`）。
+  - `desktop` 和 `hook.py` 的相同（`docs/monitoring.md`〈桌面版〉）：桌面版工作階段登入的 email，其他是 `null`，由同樣的兩個環境變數判斷；讀不到環境變數時寫 `v: 1`、沒有這個欄位。
   - 實際欄位名稱與 `hook.py` 的行格式對齊（以 `hook.py` 為準）。
 - 只寫這些數字與狀態，不寫提示、回覆、工具輸入輸出、路徑或檔案內容。寫入失敗一律忽略，不影響工作階段。
 
 ## 背景服務
 
-- 解析 `"src":"cm"` 的行。工作狀態以 `hook.py` 為準：同一個工作階段只要出現過 `hook.py` 的行，就忽略 `cm` 對它寫的工作狀態行；只有完全沒有 `hook.py` 行的工作階段（組織的託管設定關掉了我們的 hook）才用 `cm` 的。`cm` 排在其他外掛下層時，上層外掛可能讓它收不到部分事件，`hook.py` 不受影響。用量行只來自 `cm`。
+- 解析 `"src":"cm"` 的行。工作狀態以 `hook.py` 為準：同一個工作階段只要出現過 `hook.py` 的行，就忽略 `cm` 對它寫的工作狀態行；只有完全沒有 `hook.py` 行的工作階段（組織的託管設定關掉了我們的 hook）才用 `cm` 的。`cm` 排在其他外掛下層時，上層外掛可能讓它收不到部分事件，`hook.py` 不受影響。用量行只來自 `cm`；安全防護的拒絕行也是，hook 寫過的工作階段照樣算（`docs/monitoring.md`〈安全防護的拒絕〉）。
+- 用量算工作階段的席位（`monitoring/owners.rs`）：在登入另一個帳號的桌面版裡量到的，那個帳號在清單上就以它的 email 回報，不在就不回報；都不算這個帳號自己的額度讀數（協作與手機總覽用的）。
 - 同一個工作階段可能載入兩份 `cm`（`--plugin-dir` 與託管外掛目錄各一份）。外掛以整個行程共用的環境變數 `CM_MONITOR_WRITER` 決定只有先設定的那一份寫紀錄，避免用量重複計算。
 - 每個 `Usage` 行變成一筆用量紀錄，和事件一起存進待送佇列、一起送出（`POST /v1/monitoring/events`，body 多一個欄位）：
 

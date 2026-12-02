@@ -7,11 +7,11 @@ import type { InstanceId } from "./InstanceId";
  */
 export type FolderTaskShare = { instance: InstanceId, change: FolderTaskChange, 
 /**
- * The main account that handed out the task.
+ * The account of the goal's lead when an account leads it, else the account itself.
  */
 leader: InstanceId, 
 /**
- * The task's id, and its title: as it is now while the task is listed, else as it was
- * when it changed the access. Empty for an old share that kept only the task's number.
+ * The task's id, and its title as it was when it changed the access. Empty for an old
+ * share that kept only the task's number.
  */
 job: string, label: string, at: string, };

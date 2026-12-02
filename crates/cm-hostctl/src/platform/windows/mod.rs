@@ -63,6 +63,10 @@ impl Desktop for WindowsDesktop {
         Permissions::default()
     }
 
+    fn ensure_screen(&mut self) -> Result<(), PlatformError> {
+        access::ensure_input_desktop()
+    }
+
     fn displays(&mut self) -> Result<Vec<Display>, PlatformError> {
         displays::displays()
     }

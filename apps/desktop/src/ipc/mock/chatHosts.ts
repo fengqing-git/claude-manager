@@ -2,39 +2,23 @@ import type { HeldTerminalSession, TerminalHandlers, TerminalSession } from '../
 import { apiError } from '../errors';
 import type { MethodName } from '../methods';
 import type {
+  ApiError,
   AttachChatHost,
   AttachParams,
   ChatHost,
   ChatHostDetachReason,
-  ChatHostEndedBy,
   ChatHostRecovery,
-  ChatHostRole,
   ChatHostSlot,
-  ChatHostState,
-  ChatRecord,
   ChatRecoveryCause,
+  ChatRef,
+  TtySize,
 } from '../types';
-import { checkRecord, imageType, MAX_CHAT_HOSTS, MockImages } from './chatHostLimits';
-import { sharedFolderFor } from './folderHandlers';
+import { chatHostHandlers } from './chatHostHandlers';
+import { hostState, hostView, type MockHost } from './chatHostModel';
 import { HeldRole } from './heldRole';
 import type { MockRuntime } from './runtime';
 
 type AnyHandler = (params: unknown) => unknown;
-
-interface MockHost {
-  id: string;
-  instance: string;
-  cwd: string;
-  record: ChatRecord;
-  revision: number;
-  appVersion: string;
-  roles: Partial<Record<ChatHostRole, HeldRole>>;
-  /** Why it ended, when its programs do not say: the service restarted, or it sat idle. */
-  endedBy: ChatHostEndedBy | null;
-  images: MockImages;
-  /** The daemon rebuilding its conversation, or stopped after too many. */
-  recovery: ChatHostRecovery | null;
-}
 
 /** How long a rebuild takes in the preview, until the new `claude` says hello. */
 const REBUILD_MS = 8_000;
@@ -44,12 +28,21 @@ const MAX_REBUILDS = 3;
 /** Opens a mock program's session, as `terminal.attach` without a host does. */
 export type OpenSession = (params: AttachParams, handlers: TerminalHandlers) => TerminalSession;
 
+/** The `claude` the daemon starts in a host's terminal role. */
+export type OpenProgram = (handlers: TerminalHandlers) => TerminalSession;
+
+/** How the daemon's conversation in a host came to its end: its programs ended, or all went. */
+export type DaemonHostEnd = 'exited' | 'gone';
+
 /**
- * The mock's chat hosts (`chatHost.*`): each Claude chat tab's two programs, held across the
- * window coming and going, with what they wrote kept for the next window to replay.
+ * The mock's chat hosts (`chatHost.*`): each Claude chat tab's terminal, held across the window
+ * coming and going, with what it wrote kept for the next window to replay. A host the daemon's
+ * engine took (`adopt`) runs its `claude`, and starts it again on a switch into or out of full
+ * access (`beginRelaunch`, `relaunchWith`, `endRelaunch`).
  */
 export class MockChatHosts {
   private readonly hosts = new Map<string, MockHost>();
+  private readonly endListeners = new Set<(host: string, end: DaemonHostEnd) => void>();
 
   constructor(
     private readonly runtime: MockRuntime,
@@ -58,103 +51,16 @@ export class MockChatHosts {
   ) {}
 
   handlers(): Partial<Record<MethodName, AnyHandler>> {
-    const handlers: {
-      [M in
-        | 'chatHost.list'
-        | 'chatHost.create'
-        | 'chatHost.update'
-        | 'chatHost.end'
-        | 'chatHost.putImage'
-        | 'chatHost.image'
-        | 'chatHost.dropImage']: AnyHandler;
-    } = {
-      'chatHost.list': (params) => {
-        const { instance } = params as { instance?: string };
-        const id = instance === undefined ? null : this.runtime.findInstance(instance).instance.id;
-        return [...this.hosts.values()]
-          .filter((host) => id === null || host.instance === id)
-          .map((host) => this.view(host));
-      },
-      'chatHost.create': (params) => {
-        const { instance, cwd, record } = params as {
-          instance: string;
-          cwd: string;
-          record: unknown;
-        };
-        const entry = this.runtime.findInstance(instance);
-        if (!sharedFolderFor(this.runtime, entry.instance.id, cwd)) {
-          return this.runtime.fail('folder_not_shared', `${cwd} is not shared with the account`, {
-            path: cwd,
-            account: `claude${entry.instance.slot}`,
-          });
-        }
-        if (this.hosts.size >= MAX_CHAT_HOSTS) {
-          return this.runtime.fail('busy', 'as many chats are held as can be');
-        }
-        const host: MockHost = {
-          id: crypto.randomUUID(),
-          instance: entry.instance.id,
-          cwd,
-          record: this.checked(record),
-          revision: 1,
-          appVersion: this.appVersion(),
-          roles: {},
-          endedBy: null,
-          images: new MockImages(),
-          recovery: null,
-        };
-        this.hosts.set(host.id, host);
-        this.changed(host);
-        return this.view(host);
-      },
-      'chatHost.update': (params) => {
-        const {
-          host: id,
-          record,
-          revision,
-        } = params as {
-          host: string;
-          record: unknown;
-          revision: number;
-        };
-        const host = this.find(id);
-        if (host.revision !== revision) {
-          return this.runtime.fail('conflict', 'the record changed meanwhile', {
-            revision: String(host.revision),
-          });
-        }
-        host.record = this.checked(record);
-        host.revision += 1;
-        this.changed(host);
-        return this.view(host);
-      },
-      'chatHost.end': (params) => {
-        const host = this.find((params as { host: string }).host);
+    return chatHostHandlers(this.runtime, {
+      hosts: this.hosts,
+      appVersion: this.appVersion,
+      find: (id) => this.find(id),
+      changed: (host) => this.changed(host),
+      end: (host) => {
         for (const role of Object.values(host.roles)) role?.end();
-        this.hosts.delete(host.id);
-        this.runtime.emit({ event: 'chatHost.removed', data: { id: host.id } });
-        return null;
+        this.daemonOver(host, 'exited');
       },
-      'chatHost.putImage': (params) => {
-        const { host, data } = params as { host: string; data: string };
-        const mediaType = imageType(data);
-        if (!mediaType) return this.runtime.fail('invalid_request', 'not a picture');
-        const total = [...this.hosts.values()].reduce((sum, other) => sum + other.images.bytes, 0);
-        const added = this.find(host).images.put(data, mediaType, total);
-        return added ?? this.runtime.fail('invalid_request', 'too many pictures');
-      },
-      'chatHost.image': (params) => {
-        const { host, image } = params as { host: string; image: string };
-        const kept = this.find(host).images.get(image);
-        return kept ?? this.runtime.fail('not_found', `image ${image} was not found`);
-      },
-      'chatHost.dropImage': (params) => {
-        const { host, image } = params as { host: string; image: string };
-        this.find(host).images.drop(image);
-        return null;
-      },
-    };
-    return handlers;
+    });
   }
 
   /** `terminal.attach` with `host`: a new program in that role, the caller watching it. */
@@ -164,7 +70,13 @@ export class MockChatHosts {
     handlers: TerminalHandlers,
   ): HeldTerminalSession {
     const host = this.hosts.get(slot.id);
-    if (!host || this.state(host).kind === 'ended') return this.refused(handlers, slot.id);
+    if (!host || hostState(host).kind === 'ended') {
+      return this.refused(handlers, apiError('not_found', `chat host ${slot.id} is not there`));
+    }
+    // The daemon starts the programs of a host its engine runs, and nothing runs a bridge here.
+    if (host.engine === 'daemon' || slot.role !== 'terminal') {
+      return this.refused(handlers, apiError('invalid_request', 'the daemon runs this host'));
+    }
     // A new program in a role ends the one it had.
     host.roles[slot.role]?.end();
     const role = new HeldRole(
@@ -182,10 +94,88 @@ export class MockChatHosts {
   attach(params: AttachChatHost, handlers: TerminalHandlers): HeldTerminalSession {
     const host = this.hosts.get(params.host);
     const role = host?.roles[params.role];
-    if (!host || !role || this.state(host).kind === 'ended') {
-      return this.refused(handlers, params.host);
+    if (!host || !role || hostState(host).kind === 'ended') {
+      return this.refused(handlers, apiError('not_found', `chat host ${params.host} is not there`));
     }
     return role.attach(handlers, params.after);
+  }
+
+  // ── The daemon's engine ──
+
+  /** Why `chat.start` may not run a conversation in the host; null when it may. */
+  refusalToAdopt(id: string): ApiError | null {
+    const host = this.hosts.get(id);
+    if (!host || hostState(host).kind === 'ended') {
+      return apiError('not_found', `chat host ${id} was not found`, { reference: id });
+    }
+    const hasStarted = host.engine === 'daemon' || Object.keys(host.roles).length > 0;
+    return hasStarted ? apiError('invalid_request', 'the chat host runs a session already') : null;
+  }
+
+  /** `chat.start` with `host`: the daemon's engine runs `chat` there. */
+  adopt(id: string, chat: ChatRef): void {
+    const host = this.find(id);
+    host.engine = 'daemon';
+    host.chat = chat;
+    this.changed(host);
+  }
+
+  /** The daemon starts the conversation's `claude` in the host's terminal role. */
+  startClaude(id: string, open: OpenProgram, size: TtySize | null): void {
+    const host = this.hosts.get(id);
+    if (host?.engine !== 'daemon' || host.isDaemonOver) return;
+    host.roles.terminal = this.daemonRole(host, open, size);
+    this.changed(host);
+  }
+
+  /** The conversation in the host goes by `chat` now, as once a fork is named. */
+  rename(id: string, chat: ChatRef): void {
+    const host = this.hosts.get(id);
+    if (!host) return;
+    host.chat = chat;
+    this.changed(host);
+  }
+
+  /** Whether the host's `claude` runs. */
+  isClaudeRunning(id: string): boolean {
+    return this.hosts.get(id)?.roles.terminal?.isRunning() === true;
+  }
+
+  /** `claude` is to be started again: the window watching hears so, and the old one ends. */
+  beginRelaunch(id: string): void {
+    const host = this.hosts.get(id);
+    if (!host) return;
+    host.isRelaunching = true;
+    const role = host.roles.terminal;
+    role?.tell({ relaunching: {} });
+    role?.end();
+    this.changed(host);
+  }
+
+  /** The next `claude` takes the terminal role, and the window watching is handed to it. */
+  relaunchWith(id: string, open: OpenProgram): void {
+    const host = this.hosts.get(id);
+    if (!host?.isRelaunching) return;
+    const old = host.roles.terminal;
+    host.roles.terminal = this.daemonRole(host, open, old?.status().size ?? null);
+    old?.handOver();
+    this.changed(host);
+  }
+
+  /** The new `claude` said hello, or none came: the host goes by its programs again. */
+  endRelaunch(id: string): void {
+    const host = this.hosts.get(id);
+    if (!host?.isRelaunching) return;
+    host.isRelaunching = false;
+    this.changed(host);
+    const role = host.roles.terminal;
+    if (role) this.roleChanged(host, role);
+  }
+
+  /** Hears when the daemon's conversation in a host is over. */
+  onDaemonEnd(listener: (host: string, end: DaemonHostEnd) => void): () => void {
+    this.endListeners.add(listener);
+    return () => void this.endListeners.delete(listener);
   }
 
   // ── Controls for development and tests ──
@@ -204,14 +194,14 @@ export class MockChatHosts {
     }
   }
 
-  /** Another window takes every watched chat over: its terminal and its bridge alike. */
+  /** Another window takes every watched chat over. */
   takeOver(): number {
-    return this.release('taken_over', ['terminal', 'bridge']);
+    return this.release('taken_over');
   }
 
   /** Every watching terminal fell behind and is let go, to attach again from where it was. */
   lag(): number {
-    return this.release('lagged', ['terminal']);
+    return this.release('lagged');
   }
 
   /**
@@ -222,30 +212,34 @@ export class MockChatHosts {
     for (const host of [...this.hosts.values()]) {
       if (instance !== null && host.instance !== instance) continue;
       for (const role of Object.values(host.roles)) role?.end();
+      this.daemonOver(host, 'exited');
       this.hosts.delete(host.id);
       this.runtime.emit({ event: 'chatHost.removed', data: { id: host.id } });
     }
   }
 
-  /** The background service restarted: every program is gone, the records stay. */
+  /** The background service restarted: every program and conversation is gone, the records stay. */
   daemonRestarted(): void {
     for (const host of this.hosts.values()) {
       for (const role of Object.values(host.roles)) role?.kill();
       host.roles = {};
       host.endedBy = 'daemon_restarted';
+      host.isRelaunching = false;
+      this.daemonOver(host, 'gone');
     }
   }
 
   /** Ends every live host's programs while nobody watches, for `reason`. */
   endAll(reason: 'idle' | 'exited'): void {
     for (const host of this.hosts.values()) {
-      if (this.state(host).kind === 'ended') continue;
+      if (hostState(host).kind === 'ended') continue;
       for (const role of Object.values(host.roles)) {
         role?.drop();
         role?.end();
       }
       if (reason === 'idle') host.endedBy = 'idle';
       this.changed(host);
+      this.daemonOver(host, 'exited');
     }
   }
 
@@ -255,7 +249,7 @@ export class MockChatHosts {
    */
   rebuild(cause: ChatRecoveryCause = 'claudeEnded'): void {
     for (const host of this.hosts.values()) {
-      if (this.state(host).kind === 'ended') continue;
+      if (hostState(host).kind === 'ended') continue;
       const attempt = Math.min((host.recovery?.attempt ?? 0) + 1, MAX_REBUILDS);
       const recovery: ChatHostRecovery = {
         state: 'rebuilding',
@@ -279,7 +273,7 @@ export class MockChatHosts {
    */
   stopRebuilding(cause: ChatRecoveryCause = 'claudeEnded'): void {
     for (const host of this.hosts.values()) {
-      if (this.state(host).kind === 'ended') continue;
+      if (hostState(host).kind === 'ended') continue;
       host.recovery = {
         state: 'stopped',
         cause,
@@ -287,9 +281,7 @@ export class MockChatHosts {
         at: this.runtime.timestamp(),
       };
       this.changed(host);
-      // `claude` first, as the daemon stops what is left under the engine's end.
       host.roles.terminal?.stop();
-      host.roles.bridge?.stop();
     }
   }
 
@@ -303,18 +295,47 @@ export class MockChatHosts {
 
   /** The hosts as `chatHost.list` has them. */
   list(): ChatHost[] {
-    return [...this.hosts.values()].map((host) => this.view(host));
+    return [...this.hosts.values()].map(hostView);
   }
 
-  /** Lets the window watching `roles` go; counts the hosts whose terminal it let go. */
-  private release(reason: ChatHostDetachReason, roles: readonly ChatHostRole[]): number {
+  /** Lets the windows watching the terminals go; counts the ones it let go. */
+  private release(reason: ChatHostDetachReason): number {
     let count = 0;
     for (const host of this.hosts.values()) {
-      for (const role of roles) {
-        if (host.roles[role]?.release(reason) && role === 'terminal') count += 1;
-      }
+      if (host.roles.terminal?.release(reason)) count += 1;
     }
     return count;
+  }
+
+  private daemonRole(host: MockHost, open: OpenProgram, size: TtySize | null): HeldRole {
+    // The role says it changed while it is being made, before it is the host's.
+    let made: HeldRole | null = null;
+    made = new HeldRole(
+      'terminal',
+      size,
+      open,
+      this.clock(),
+      () => {
+        this.changed(host);
+        if (made) this.roleChanged(host, made);
+      },
+      true,
+    );
+    return made;
+  }
+
+  /** The daemon's `claude` ended with no other to follow: the window hears it, the end is told. */
+  private roleChanged(host: MockHost, role: HeldRole): void {
+    const isCurrent = host.roles.terminal === role;
+    if (!isCurrent || host.isRelaunching || role.isRunning()) return;
+    role.finish();
+    this.daemonOver(host, 'exited');
+  }
+
+  private daemonOver(host: MockHost, end: DaemonHostEnd): void {
+    if (host.engine !== 'daemon' || host.isDaemonOver) return;
+    host.isDaemonOver = true;
+    for (const listener of [...this.endListeners]) listener(host.id, end);
   }
 
   private clock() {
@@ -326,12 +347,10 @@ export class MockChatHosts {
     };
   }
 
-  private refused(handlers: TerminalHandlers, id: string): HeldTerminalSession {
+  private refused(handlers: TerminalHandlers, error: ApiError): HeldTerminalSession {
     let isClosed = false;
     this.runtime.schedule(0, () => {
-      if (!isClosed) {
-        handlers.onEvent({ error: apiError('not_found', `chat host ${id} is not there`) });
-      }
+      if (!isClosed) handlers.onEvent({ error });
     });
     const leave = () => {
       isClosed = true;
@@ -354,39 +373,8 @@ export class MockChatHosts {
     );
   }
 
-  private checked(record: unknown): ChatRecord {
-    const problem = checkRecord(record);
-    if (problem) this.runtime.fail('invalid_request', problem);
-    return structuredClone(record as ChatRecord);
-  }
-
-  private state(host: MockHost): ChatHostState {
-    if (host.endedBy) return { kind: 'ended', endedBy: host.endedBy };
-    const roles = Object.values(host.roles).filter((role) => role !== undefined);
-    if (roles.length === 0 || roles.some((role) => role.isRunning())) return { kind: 'live' };
-    const endedBy = roles.some((role) => role.wentWithAccount()) ? 'instance_stopping' : 'exited';
-    return { kind: 'ended', endedBy };
-  }
-
-  private view(host: MockHost): ChatHost {
-    return structuredClone({
-      id: host.id,
-      instance: host.instance,
-      cwd: host.cwd,
-      record: host.record,
-      revision: host.revision,
-      appVersion: host.appVersion,
-      state: this.state(host),
-      terminal: host.roles.terminal?.status() ?? null,
-      bridge: host.roles.bridge?.status() ?? null,
-      engine: 'app',
-      chat: null,
-      ...(host.recovery ? { recovery: host.recovery } : {}),
-    });
-  }
-
   private changed(host: MockHost): void {
     if (this.hosts.get(host.id) !== host) return;
-    this.runtime.emit({ event: 'chatHost.changed', data: this.view(host) });
+    this.runtime.emit({ event: 'chatHost.changed', data: hostView(host) });
   }
 }

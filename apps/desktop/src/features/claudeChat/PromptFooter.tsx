@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { BuildPlacePicker } from './BuildPlacePicker';
 import type { Draft } from './branch/branchActions';
+import { EnginePicker } from './engine/EnginePicker';
 import { FolderChip } from './folder/FolderChip';
 import { isShown } from './kit/isShown';
 import { ModelPicker } from './ModelPicker';
@@ -9,7 +10,15 @@ import styles from './PromptFooter.module.css';
 import { UsageMeter } from './UsageMeter';
 import { WorktreeControl } from './worktree/WorktreeControl';
 
-export type FooterPanel = 'build' | 'folder' | 'mode' | 'model' | 'usage' | 'worktree' | null;
+export type FooterPanel =
+  | 'build'
+  | 'engine'
+  | 'folder'
+  | 'mode'
+  | 'model'
+  | 'usage'
+  | 'worktree'
+  | null;
 
 const SHORTCUTS: Readonly<Record<string, FooterPanel>> = { KeyM: 'mode', KeyI: 'model' };
 
@@ -55,8 +64,9 @@ export function PromptFooter({
         <BuildPlacePicker tabId={tabId} {...panelProps('build')} />
       </div>
       <div className={styles.right}>
+        <EnginePicker tabId={tabId} {...panelProps('engine')} />
         <ModelPicker tabId={tabId} {...panelProps('model')} />
-        <ModePicker tabId={tabId} readDraft={readDraft} {...panelProps('mode')} />
+        <ModePicker tabId={tabId} {...panelProps('mode')} />
         <UsageMeter tabId={tabId} {...panelProps('usage')} />
       </div>
     </div>

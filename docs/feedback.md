@@ -76,7 +76,7 @@
 | `screenshots` | 最多 6 個 Linux 路徑（絕對，或相對於工作階段的資料夾；不展開 `~`）；副檔名 `.png`、`.jpg`、`.jpeg`、`.webp`、`.gif` |
 | `include_logs` | 預設 Bug 為 `true`、建議為 `false` |
 
-工具說明要 Claude 只用在 Claude Manager 本身（App、帳號的 Linux、內建工具、代理、登入、更新）的問題或建議，不用在使用者專案的 Bug；使用者要求回報、或遇到明確的 Claude Manager 故障時使用；用使用者的語言寫，附上具體的重現步驟、錯誤文字、版本與試過的方法；送出後告訴使用者。回應是 `{sent, reference, attached: {files, screenshots}, message}`；拒絕時 `isError`，`error` 說明原因與何時可以再送。
+工具說明要 Claude 只用在 Claude Manager 本身（App、帳號的 Linux、內建工具、代理、登入、更新）的問題或建議，不用在使用者專案的 Bug；使用者要求回報、或遇到明確的 Claude Manager 故障時使用；用使用者的語言寫，附上具體的重現步驟、錯誤文字、版本與試過的方法；送出後告訴使用者。回應是 `{sent, reference, attached: {files, screenshots}, left: {thisAccount, allAccounts}, message}`，`left` 各有 `reports`（現在還能送幾份，取每小時與每天較少的一個）與 `oneMoreAfter`（何時多一份，`null` 表示沒有用掉任何一份），`message` 也寫出來；拒絕時 `isError`，`error` 說明原因與何時可以再送。
 
 ### 送出的內容
 
@@ -95,7 +95,7 @@
 | 所有帳號合計 | 每小時 6 份、每 24 小時 8 份（伺服器每人每天 10 份，留給使用者自己） |
 | 同樣的摘要 | 24 小時內一次（忽略大小寫與空白，跨帳號；只存它的 SHA-256） |
 
-已送出的次數取自下面的紀錄，所以重新啟動後照樣有效。伺服器的 `rate_limited` 也轉成「何時可以再送」的訊息。
+被上限或重複擋下的嘗試不算次數（不論送幾次），訊息也這樣說；只有開始送出後失敗的（包括伺服器拒絕）算進那個帳號的每小時次數，避免一直重試。工具說明寫出每個帳號與所有帳號合計的上限。已送出的次數取自下面的紀錄，所以重新啟動後照樣有效。伺服器的 `rate_limited` 也轉成「何時可以再送」的訊息。
 
 ### 通知與紀錄
 
@@ -111,7 +111,7 @@
 | `cargo test -p cm-model --lib redact` | 每一種遮蔽、保留的東西（錯誤碼、UUID、區網位址、自己的 email）、換行與長行 |
 | `cargo test -p cm-daemon --features fake --lib feedback` | 收集（只收已知記錄、不跟隨連結、7 天）、當機報告的辨識、傾印大小、截取與解碼（UTF-16）、截圖重新編碼、打包 |
 | `cargo test -p cm-daemon --lib open_files` | `system-files.json` 的內容：保留 3 小時、最滿的一次與前 5 名、沒有路徑 |
-| `cargo test -p cm-daemon --features fake --test work_orders_open_files` | 讀數升到 90 % 後的草稿有 `system-files.json`，內容是高峰、前 5 名與暫停狀態 |
+| `cargo test -p cm-daemon --features fake --test open_files` | 讀數升到 90 % 後的草稿有 `system-files.json`，內容是高峰、前 5 名與暫停狀態 |
 | `cargo test -p cm-daemon --features fake --test feedback` | 對假伺服器的整個流程（帳號經郵箱監控的席位成為公司管理，公司再設定它的 SOCKS5 代理）：在記錄、App 記錄、Linux 主控台與當機報告裡埋入公司代理的位址與帳密、權杖、分享連結、別人的 email、公開 IP、卡號，伺服器收到的 zip 解開後一個都不能出現；傾印要同意；第二段失敗後再送從中斷處接著傳；功能建議可以不附任何檔案；未登入不能送；捨棄刪除草稿 |
 | `vitest run src/features/feedback`（apps/desktop） | 分組與預設勾選、送出的參數、傾印要同意、失敗後重試、捨棄前詢問、貼上截圖 |
 | `cargo test -p cm-daemon --features fake --lib feedback` | Claude 的回報：欄位檢查、組成的標題與說明（遮蔽、各語言標題）、次數與重複、紀錄的保存與連結、截圖讀取（真的讀檔程式在這台電腦上跑：連結、資料夾、管線、不存在、太大、不是圖片）、經 hub 的 `initialize`／`tools/list`／`tools/call`、關閉後拒絕、工作階段設定與 `--allowedTools` |

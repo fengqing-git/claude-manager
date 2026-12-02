@@ -7,6 +7,7 @@ button.row {
   align-self: flex-start;
   align-items: center;
   gap: 5px;
+  min-width: 0;
   min-height: 24px;
   max-width: 100%;
   padding: 0 6px;
@@ -43,25 +44,41 @@ button.row {
 
 .text {
   display: inline-flex;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 9999 auto;
+  min-width: min(150px, 60%);
   white-space: nowrap;
 }
 
+/* The title gives way first, then the words and the exit code; nothing widens the conversation. */
 .words {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: pre;
 }
 
 .title {
+  flex: 0 9999 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.exit,
+.exit {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .time {
   flex: none;
+}
+
+.exit,
+.time {
   color: var(--cc-text-faint);
   font-variant-numeric: tabular-nums;
 }

@@ -9,7 +9,7 @@ use cm_chat_proto::{ItemBody, notice};
 use super::items::Entry;
 use super::text::BlockKind;
 use super::{Attention, Conversation, new_item};
-use crate::translate::{block_item_id, notice_of, user_body};
+use crate::translate::{block_item_id, notice_of};
 use crate::wire::BridgeEvent;
 
 /// Notices that say a hand-over reached no turn.
@@ -40,6 +40,12 @@ fn prompt_key(text: &str) -> String {
     cm_chat_proto::limits::cut_chars(&joined, MAX_REF_KEY_CHARS).to_owned()
 }
 
+/// Whether a prompt is the person's, typed here or in the terminal, as the plugin names where it
+/// came from (`isPersonRow`): not a scheduled wake-up, a delivery or another session's message.
+fn is_persons(origin: &str) -> bool {
+    matches!(origin, "composer" | "bridge" | "plugin_user")
+}
+
 impl Conversation {
     pub(super) fn add_notice(&mut self, code: &str, detail: &str) {
         let key = if code == notice::EVENTS_LOST {
@@ -64,23 +70,16 @@ impl Conversation {
         self.add_item(Entry::new(new_item(id, body)));
     }
 
-    fn on_user(&mut self, text: &str, images: u32) {
+    fn on_user(&mut self, text: &str, origin: &str, images: u32) {
         let count = (images as usize).min(self.delivery.sent_images.len());
-        let images = self.delivery.sent_images.drain(..count).collect();
+        let images: Vec<_> = self.delivery.sent_images.drain(..count).collect();
+        self.desktop_mut().suggestion = None;
+        if self.holds_row(text, &images) {
+            return;
+        }
         let from_queue = self.turn.is_queued_handover;
         self.turn.is_queued_handover = false;
-        self.desktop_mut().suggestion = None;
-        let body = user_body(text, images, from_queue);
-        let id = self.next_item_id("user");
-        let mut entry = Entry::new(new_item(id, body));
-        if let ItemBody::User {
-            text_total: Some(_),
-            ..
-        } = &entry.item.body
-        {
-            entry.full = Some(text.to_owned());
-        }
-        self.add_item(entry);
+        self.add_user(text, images, from_queue, !is_persons(origin));
     }
 
     /// Gives the oldest message still waiting for its id in the session file the one it now
@@ -165,7 +164,11 @@ impl Conversation {
 
     pub(super) fn on_event(&mut self, event: &BridgeEvent) {
         match event {
-            BridgeEvent::User { text, images, .. } => self.on_user(text, *images),
+            BridgeEvent::User {
+                text,
+                origin,
+                images,
+            } => self.on_user(text, origin, *images),
             BridgeEvent::TurnStart { session, .. } => self.on_turn_start(session.as_deref()),
             BridgeEvent::Text { text, .. } | BridgeEvent::Thinking { text, .. } => {
                 let kind = if matches!(event, BridgeEvent::Text { .. }) {
@@ -174,6 +177,7 @@ impl Conversation {
                     BlockKind::Thinking
                 };
                 if let Some(id) = block_item_id(event) {
+                    self.reach_output();
                     self.stream(kind, id, text);
                 }
             }
@@ -183,6 +187,7 @@ impl Conversation {
                 self.desktop_mut().stream_chars = 0;
             }
             BridgeEvent::Step { model, effort } => {
+                self.reach_step();
                 self.controls.model = Some(model.clone());
                 self.controls.effort = effort.clone();
             }
@@ -196,14 +201,25 @@ impl Conversation {
                 request_id, level, ..
             } => self.on_effort(request_id.as_deref(), *level),
             BridgeEvent::Models { options } => self.controls.model_options = options.clone(),
-            BridgeEvent::ToolStart { .. } => self.on_tool_start(event),
+            BridgeEvent::ToolStart { agent, .. } => {
+                if agent.is_none() {
+                    self.reach_output();
+                }
+                self.on_tool_start(event);
+            }
             BridgeEvent::ToolEnd { .. } => self.on_tool_end(event),
-            BridgeEvent::UserRef { reference, text } => self.attach_reference(reference, text),
+            BridgeEvent::UserRef { reference, text } => {
+                self.reach_referred(text);
+                self.attach_reference(reference, text);
+            }
+            BridgeEvent::UserRead { text } => self.reach_read(text),
+            BridgeEvent::Compact { is_on } => self.reach_compact(*is_on),
             BridgeEvent::CommandOutput { name, args, text } => {
                 self.on_command_output(name, args, text);
             }
             BridgeEvent::TurnEnd { .. } => {
-                self.end_turn(event);
+                let is_stopped = self.end_turn(event);
+                self.reach_turn_ended(is_stopped);
                 // Whatever way a turn ends, what waits goes next.
                 self.pump();
             }
@@ -277,6 +293,7 @@ mod tests {
             is_resumed: true,
             is_fork: false,
             request_prefix: String::new(),
+            person: Default::default(),
         };
         Conversation::new(Timestamp::UNIX_EPOCH, config).0
     }

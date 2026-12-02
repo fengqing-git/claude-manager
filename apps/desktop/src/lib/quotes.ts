@@ -32,3 +32,14 @@ export function nestQuotes(text: string, wrapper = '「'): string {
 export function tightenPunctuation(text: string): string {
   return text.replace(SPACE_BEFORE, '$1').replace(SPACE_AFTER, '$1').replace(/ {2,}/g, ' ').trim();
 }
+
+const LATIN_START = /^[\p{Script=Latin}\d]/u;
+const LATIN_END = /[\p{Script=Latin}\d]$/u;
+
+/**
+ * A name going into a sentence that puts no space around it, as Chinese and Japanese don't around
+ * their own words: 「等前端有空」, 「等 Codex 有空」. `tightenPunctuation` takes out what is too much.
+ */
+export function spacedName(name: string): string {
+  return `${LATIN_START.test(name) ? ' ' : ''}${name}${LATIN_END.test(name) ? ' ' : ''}`;
+}

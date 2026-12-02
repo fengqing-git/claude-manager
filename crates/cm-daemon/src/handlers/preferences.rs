@@ -104,6 +104,7 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         quit_behavior,
         menu_bar,
         hide_icon_in_background,
+        desktop_icon_avatar,
         terminal,
         default_resources,
         share_with_mac,
@@ -112,7 +113,6 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         copy_from_linux,
         onboarding_done,
         wallpaper,
-        chat_engine,
     } = patch;
     set(&mut preferences.language, language);
     set(&mut preferences.appearance, appearance);
@@ -130,6 +130,7 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
     } else if hide_icon_in_background == Some(true) {
         preferences.menu_bar = true;
     }
+    set(&mut preferences.desktop_icon_avatar, desktop_icon_avatar);
     set(&mut preferences.terminal.font_size, terminal.font_size);
     set(&mut preferences.terminal.theme, terminal.theme);
     set(
@@ -148,7 +149,6 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
     set(&mut preferences.wallpaper.dim, wallpaper.dim);
     set(&mut preferences.wallpaper.blur, wallpaper.blur);
     set(&mut preferences.wallpaper.fit, wallpaper.fit);
-    set(&mut preferences.chat_engine, chat_engine); // chat:
 }
 
 pub(crate) fn apply_resources(resources: &mut cm_model::Resources, patch: ResourcesPatch) {
@@ -224,33 +224,14 @@ mod tests {
         assert!(!preferences.hide_icon_in_background);
     }
 
-    // chat:
     #[test]
-    fn a_patch_chooses_the_chat_engine_and_auto_leaves_the_saved_form() {
+    fn a_patch_takes_the_avatar_off_claude_desktops_icons_and_puts_it_back() {
         let mut preferences = Preferences::default();
-        apply(
-            &mut preferences,
-            serde_json::from_value(json!({"chatEngine": "daemon"})).unwrap(),
-        );
-        assert_eq!(
-            serde_json::to_value(&preferences).unwrap()["chatEngine"],
-            "daemon"
-        );
-        apply(&mut preferences, PreferencesPatch::default());
-        assert_eq!(
-            preferences.chat_engine,
-            cm_model::ChatEnginePreference::Daemon,
-            "left alone"
-        );
-        apply(
-            &mut preferences,
-            serde_json::from_value(json!({"chatEngine": "auto"})).unwrap(),
-        );
-        assert!(
-            serde_json::to_value(&preferences)
-                .unwrap()
-                .get("chatEngine")
-                .is_none()
-        );
+        patched(&mut preferences, json!({"desktopIconAvatar": false}));
+        assert!(!preferences.desktop_icon_avatar);
+        patched(&mut preferences, json!({"menuBar": true}));
+        assert!(!preferences.desktop_icon_avatar, "left alone");
+        patched(&mut preferences, json!({"desktopIconAvatar": true}));
+        assert!(preferences.desktop_icon_avatar);
     }
 }

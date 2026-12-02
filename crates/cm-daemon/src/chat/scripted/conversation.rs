@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use cm_chat::conversation::{Fact, Input};
+use cm_chat::conversation::{Fact, Input, Observation};
 use cm_proto::chat::{ChatAppRequest, ChatRef};
 use serde_json::{Value, json};
 
@@ -37,13 +37,20 @@ impl ScriptedConversation {
             "parent": config.parent,
             "isSubSession": config.is_sub_session,
             "size": config.size.map(|size| [size.cols, size.rows]),
-            "leadInstructions": config.lead.as_ref().map(|lead| lead.instructions.clone()),
+            "env": config.owned.as_ref().map(|owned| owned.env.clone()),
+            "leadInstructions": config.owned.as_ref().map(|owned| owned.instructions.clone()),
         })
     }
 
-    /// The lead `team` server a 監工 conversation was started with.
+    /// The lead's server a 監工 conversation was started with.
     pub fn lead_server(&self) -> Option<String> {
-        self.0.config.lead.as_ref().map(|lead| lead.server.clone())
+        self.own_server()
+    }
+
+    /// The server of its own a conversation the daemon runs was started with.
+    pub fn own_server(&self) -> Option<String> {
+        let owned = self.0.config.owned.as_ref()?;
+        Some(owned.server.id().to_owned())
     }
 
     /// What the engine typed into the terminal, in order: the messages that went in.
@@ -55,6 +62,22 @@ impl ScriptedConversation {
             .filter(|request| request.starts_with("Type("))
             .map(str::to_owned)
             .collect()
+    }
+
+    /// The images the engine had saved in Linux, by id, in order.
+    pub fn saved_images(&self) -> Vec<String> {
+        lock(&self.0.engine)
+            .asked
+            .iter()
+            .filter_map(|asked| asked["request"].as_str()?.strip_prefix("SaveImage"))
+            .filter_map(|asked| asked.split('"').nth(1).map(str::to_owned))
+            .collect()
+    }
+
+    /// Its terminal shows `count` `[Image #N]` markers.
+    pub fn image_markers(&self, count: u32) {
+        self.0
+            .input(Input::Screen(Observation::ImageMarkers(count)));
     }
 
     /// The conversation it runs now.
@@ -77,6 +100,13 @@ impl ScriptedConversation {
         self.0.input(Input::Fact(Fact::AccountStopping));
         self.0
             .input(Input::Fact(Fact::ProgramExited { is_failure: false }));
+        self.0.input(Input::Fact(Fact::BridgeExited));
+    }
+
+    /// Its `claude` ends by itself.
+    pub fn ended(&self) {
+        self.0
+            .input(Input::Fact(Fact::ProgramExited { is_failure: true }));
         self.0.input(Input::Fact(Fact::BridgeExited));
     }
 
@@ -118,9 +148,30 @@ impl ScriptedConversation {
     /// Its `claude` could not get going, as a 監工's runner says once its trust prompt cannot
     /// be answered or its start took too long.
     pub fn claude_stuck(&self) {
+        self.stuck(crate::chat::handle::ClaudeStuck::NotReady);
+    }
+
+    /// Its `claude` asks whether to trust its folder, and cannot be answered.
+    pub fn stuck_on_trust(&self) {
+        self.stuck(crate::chat::handle::ClaudeStuck::TrustPrompt);
+    }
+
+    /// Its `claude` asks whether to turn on Code Mode.
+    pub fn asks_code_mode(&self) {
+        self.stuck(crate::chat::handle::ClaudeStuck::CodeMode);
+    }
+
+    fn stuck(&self, stuck: crate::chat::handle::ClaudeStuck) {
         let mut engine = lock(&self.0.engine);
-        engine.stuck = Some(crate::chat::handle::ClaudeStuck::NotReady);
+        engine.stuck = Some(stuck);
         self.0.refresh(&engine);
+    }
+
+    /// Its `claude` ends before its plugin said `hello`, its terminal showing `words`.
+    pub fn claude_refused(&self, words: &str) {
+        lock(&self.0.engine).last_words = Some(words.to_owned());
+        self.0
+            .input(Input::Fact(Fact::ProgramExited { is_failure: true }));
     }
 
     pub fn desktop_changed(&self) {

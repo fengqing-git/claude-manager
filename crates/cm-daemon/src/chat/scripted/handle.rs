@@ -21,6 +21,25 @@ use crate::chat::runners::{
     Answers, AskRefused, DeliveredImage, Opened, Question, Runner, RunnerGone, RunnerStatus,
 };
 
+impl Scripted {
+    fn take_command(
+        &self,
+        input: Input,
+        images: &[DeliveredImage],
+    ) -> Result<CommandOutcome, RunnerGone> {
+        if self.closed.is_cancelled() {
+            return Err(RunnerGone);
+        }
+        if !images.is_empty() {
+            let sizes: Vec<usize> = images.iter().map(|image| image.bytes.len()).collect();
+            lock(&self.engine)
+                .asked
+                .push(json!({ "type": "delivered", "bytes": sizes }));
+        }
+        Ok(self.input(input).unwrap_or(Err(CommandRefused::NotReady)))
+    }
+}
+
 #[async_trait]
 impl Runner for Scripted {
     fn status(&self) -> watch::Receiver<RunnerStatus> {
@@ -43,18 +62,15 @@ impl Runner for Scripted {
         command: ViewerCommand,
         images: Vec<DeliveredImage>,
     ) -> Result<CommandOutcome, RunnerGone> {
-        if self.closed.is_cancelled() {
-            return Err(RunnerGone);
-        }
-        if !images.is_empty() {
-            let sizes: Vec<usize> = images.iter().map(|image| image.bytes.len()).collect();
-            lock(&self.engine)
-                .asked
-                .push(json!({ "type": "delivered", "bytes": sizes }));
-        }
-        Ok(self
-            .input(Input::Command(command))
-            .unwrap_or(Err(CommandRefused::NotReady)))
+        self.take_command(Input::Command(command), &images)
+    }
+
+    async fn next_step(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        self.take_command(Input::NextStep(command), &images)
     }
 
     async fn desktop_command(

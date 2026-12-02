@@ -16,10 +16,12 @@ mod company_proxy;
 mod components;
 mod connection;
 mod conversations;
+mod crew;
 mod daemon;
 mod delivery;
 mod dispatch;
 mod doctor;
+mod engines;
 mod errors;
 mod events;
 #[cfg(all(feature = "fake", unix))]
@@ -33,7 +35,6 @@ mod hardware_network;
 mod hidden_proxy;
 mod image_decode;
 mod instance;
-mod lead;
 mod logging;
 mod login;
 mod mcp;
@@ -203,6 +204,7 @@ pub async fn serve(
     };
     let initial_preferences = store.load_preferences()?;
     let instances = store.list_instances()?;
+    let unverified = store.unverified_engines()?;
     let copy_checks = store.copy_checks()?;
     let copy_restrictions = store.copy_restrictions().unwrap_or_else(|error| {
         tracing::warn!(error = %Chain(&error), "the kept list of seats that may not be copied is damaged; nothing is restricted until the next list");
@@ -258,6 +260,8 @@ pub async fn serve(
         children.clone(),
         paths.run_dir(),
     ));
+    let engine_places = Arc::<engines::Places>::default();
+    let unverified = engines::Unverified::new(store.clone(), unverified);
     let services = Services {
         paths: paths.clone(),
         home: home.clone(),
@@ -267,6 +271,8 @@ pub async fn serve(
         secrets: Arc::clone(&secrets),
         components: Arc::clone(&components),
         logins: Arc::clone(&logins),
+        engine_places: Arc::clone(&engine_places),
+        unverified: Arc::clone(&unverified),
         idle_unit: timing.idle_unit,
         protected_paths: protected_paths.clone(),
         mcp: Arc::clone(&mcp),
@@ -289,8 +295,10 @@ pub async fn serve(
         lifecycle: tokio::sync::RwLock::default(),
         stopped_on_its_own,
     });
+    let mut seen = engines::seen::load(&store).await;
     for instance in instances {
-        registry.spawn(instance);
+        let engines = seen.remove(&instance.id);
+        registry.spawn_seen(instance, engines);
     }
     let guard = guard::start(&paths, &home, events.clone()).await;
     let rules = folder_rules(home, &protected_paths);
@@ -309,6 +317,8 @@ pub async fn serve(
         shortcuts: Shortcuts::new(shortcut_options, paths_profile),
         components,
         logins,
+        engine_places,
+        unverified,
         endpoints,
         auth,
         updates,
@@ -326,17 +336,18 @@ pub async fn serve(
     }
     #[cfg(target_os = "macos")]
     daemon.browsers.retry_encryption_cleanup();
-    daemon.team.set_rest_unit(timing.team_rest_unit);
-    daemon.teams.load().await;
+    crew::take_over(&daemon).await;
     daemon.team.load_quota().await;
     remote::accounts::follow(&daemon);
-    lead::prepare(&daemon).await;
-    daemon.team.recover().await;
-    daemon.team.start_scheduler();
-    daemon.team.follow_sign_ins();
     daemon.team.start_quota_probes();
-    lead::follow(&daemon).await;
-    team::review_in_background(&daemon);
+    // Simulated accounts are for development and tests: there agents' usage is only read from
+    // the agents' own programs, never from the user's files (Codex's records, sign-ins).
+    if runtime_kind == RuntimeKind::Fake {
+        daemon.team.read_agent_commands_only();
+    }
+    daemon.team.start_agent_quota();
+    // Last: what an earlier daemon left of conversations is cleared before tasks go on in them.
+    crew::start(&daemon).await;
     shortcuts::repair_at_startup(&daemon).await;
     ssh_access::repair_at_startup(&daemon).await;
     ssh_access::follow(&daemon);
@@ -347,6 +358,7 @@ pub async fn serve(
     port_forward::follow(&daemon);
     guard::follow(&daemon);
     auth::follow(&daemon);
+    engines::seen::follow(&daemon);
     monitoring::follow(&daemon);
     update::follow(&daemon);
     delivery::follow(&daemon);
@@ -389,13 +401,15 @@ async fn stop(
     let stopped_for_update = daemon.is_outdated() && daemon.is_busy();
     daemon.events.publish(Event::DaemonStopping);
     // Before the accounts stop: their programs ending with them must not move a goal.
-    daemon.leads.stop_all().await;
+    if let Some(leads) = daemon.crew_leads.get() {
+        leads.stop_all().await;
+    }
+    daemon.crew.shutdown().await;
     if let Err(error) = daemon.browsers.shutdown().await {
         tracing::error!(code = %error.code, "could not close account browsers");
     }
     daemon.ports.shutdown().await;
-    // Running tasks pause while their Linux still runs, so they can be resumed later.
-    daemon.team.shutdown().await;
+    daemon.team.shutdown();
     daemon.ssh_servers.shutdown();
     daemon.instances.shutdown_all(timing.stop_timeout).await;
     daemon.monitoring.settle().await;

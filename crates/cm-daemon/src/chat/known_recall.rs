@@ -29,7 +29,9 @@ impl ChatService {
     pub(crate) async fn recall_desktop_modes(&self) {
         let mut kept = Vec::new();
         for host in self.surroundings.hosts.every().await {
-            if is_from_phone(&host.lock().record) {
+            let record = &host.lock().record;
+            // A 監工's conversation (full access, owner decision of 2026-11-30) is no tab's.
+            if is_from_phone(record) || crate::chat_host::team_owned::is_teams(record) {
                 continue;
             }
             kept.push(KeptTab {

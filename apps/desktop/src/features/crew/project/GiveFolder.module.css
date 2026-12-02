@@ -1,0 +1,27 @@
+/* What an account would get, and the press that gives it. */
+.give {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 520px;
+  padding: 12px 14px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-well);
+  text-align: start;
+}
+
+.about {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.about :global(.lucide) {
+  flex: none;
+  margin-top: 2px;
+}

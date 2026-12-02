@@ -1,6 +1,6 @@
 //! `desktop.open` gives Claude Desktop Claude Manager's built-in features, decided from what
 //! the account has at that moment (docs/claude-desktop.md〈內建功能〉), with the simulated
-//! runtime: the plugin with `team`, `ssh` and the pre-approving hook, the launcher's
+//! runtime: the plugin with `ssh` and the pre-approving hook, the launcher's
 //! `--plugin-dir`, and the Chat tab's servers. The helper that writes them into Linux is tested
 //! in cm-instance (`desktop/features_tests.rs`).
 #![cfg(all(feature = "fake", unix))]
@@ -12,10 +12,10 @@ use std::collections::BTreeMap;
 
 use cm_client::{DesktopEvent, DesktopTunnel, open_desktop_app};
 use cm_proto::{
-    ErrorCode, NewMcpServer, NewMcpTransport, NewSshServer, SetMcpEnabled, SetTeam, SshAuthInput,
-    SshRoute, SshSecret, method,
+    ErrorCode, NewMcpServer, NewMcpTransport, NewSshServer, SetMcpEnabled, SshAuthInput, SshRoute,
+    SshSecret, method,
 };
-use common::{TestDaemon, WAIT, create_instance, ready_instance};
+use common::{TestDaemon, WAIT, ready_instance};
 use serde_json::Value;
 
 async fn until_ready(tunnel: &mut DesktopTunnel) {
@@ -86,11 +86,8 @@ fn allow_matcher(launch: &Value) -> String {
 #[tokio::test]
 async fn desktop_open_writes_the_plugin_of_the_moment_and_passes_it_on() {
     let daemon = TestDaemon::start().await;
-    // These tests hand out new work the old way, which the app no longer can.
-    cm_daemon::testing::allow_old_collaboration(daemon.paths.data_dir()).unwrap();
     let client = daemon.client().await;
     let work = ready_instance(&client, "Work").await.instance.id;
-    let helper = create_instance(&client, "Helper", None).await.instance.id;
     client
         .call::<method::McpAdd>(NewMcpServer {
             name: "notes".into(),
@@ -127,7 +124,7 @@ async fn desktop_open_writes_the_plugin_of_the_moment_and_passes_it_on() {
         !launched.contains(&"--shell-prefix"),
         "the simulated Linux has no build guard"
     );
-    assert_eq!(plugin_file(&first, ".mcp.json"), None, "no team, no ssh");
+    assert_eq!(plugin_file(&first, ".mcp.json"), None, "no ssh");
     let manifest = plugin_file(&first, ".claude-plugin/plugin.json").unwrap();
     assert_eq!(manifest["name"], "cm-desktop");
     let matcher = allow_matcher(&first);
@@ -143,16 +140,7 @@ async fn desktop_open_writes_the_plugin_of_the_moment_and_passes_it_on() {
     );
     assert!(chat.contains_key("cm-cm-pages"));
 
-    // Collaboration, an SSH server, and `cm-feedback` turned off: the next opening follows.
-    client
-        .call::<method::TeamSet>(SetTeam {
-            instance: "Work".into(),
-            enabled: true,
-            helpers: vec![helper],
-            agents: Vec::new(),
-        })
-        .await
-        .unwrap();
+    // An SSH server, and `cm-feedback` turned off: the next opening follows.
     client
         .call::<method::SshServerAdd>(NewSshServer {
             name: "prod".into(),
@@ -179,29 +167,21 @@ async fn desktop_open_writes_the_plugin_of_the_moment_and_passes_it_on() {
         .unwrap();
     let second = open_once(&daemon, work).await;
     let servers = plugin_file(&second, ".mcp.json").unwrap();
-    assert_eq!(
-        servers["mcpServers"]["team"]["args"],
-        serde_json::json!(["connect", "builtin:team/desktop"]),
-        "the same team server, saying the conversation is in Claude Desktop"
-    );
     let hooks = plugin_file(&second, "hooks/hooks.json").unwrap();
-    let guide = hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-        .as_str()
-        .unwrap();
+    let starts = hooks["hooks"]["SessionStart"].as_array().unwrap();
     assert!(
-        guide.contains("mcp__plugin_cm-desktop_team__"),
-        "a session learns the tools' names there: {guide}"
+        starts[0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("hooks/account.py"),
+        "which account Claude Desktop is signed in with: {hooks}"
     );
     assert_eq!(
         servers["mcpServers"]["ssh"]["args"],
         serde_json::json!(["connect", "builtin:ssh"])
     );
     let matcher = allow_matcher(&second);
-    for tool in [
-        "mcp__plugin_cm-desktop_team",
-        "mcp__plugin_cm-desktop_ssh",
-        "mcp__cm-pages",
-    ] {
+    for tool in ["mcp__plugin_cm-desktop_ssh", "mcp__cm-pages"] {
         assert!(matcher.contains(tool), "{tool}: {matcher}");
     }
     assert!(!matcher.contains("mcp__cm-feedback"), "{matcher}");
@@ -213,24 +193,4 @@ async fn desktop_open_writes_the_plugin_of_the_moment_and_passes_it_on() {
     );
     let second_folder = argv(&second)[folder_at + 1].to_owned();
     assert_ne!(second_folder, folder, "another plugin, another folder");
-
-    // Collaboration off again: no `team` in the next one.
-    client
-        .call::<method::TeamSet>(SetTeam {
-            instance: "Work".into(),
-            enabled: false,
-            helpers: vec![helper],
-            agents: Vec::new(),
-        })
-        .await
-        .unwrap();
-    let third = open_once(&daemon, work).await;
-    let servers = plugin_file(&third, ".mcp.json").unwrap();
-    assert!(servers["mcpServers"]["team"].is_null());
-    assert!(!allow_matcher(&third).contains("team"));
-    let hooks = plugin_file(&third, "hooks/hooks.json").unwrap();
-    assert!(
-        hooks["hooks"].get("SessionStart").is_none(),
-        "no collaboration guide without team: {hooks}"
-    );
 }

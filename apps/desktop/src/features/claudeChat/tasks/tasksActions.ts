@@ -1,8 +1,7 @@
 import type { TFunction } from 'i18next';
 import { showToast } from '@/ui/Toast';
-import { showChatPane } from '../bridgeSession';
+import { showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
-import { clearRefs } from '../team/teamRefs';
 import { clearFinished, revealTasks } from './taskModel';
 import { openTasksInTerminal, type StopResult, stopTask } from './taskStop';
 import { closeTasksPanel, updateTasksPanel, useTasksPanelStore } from './tasksPanelStore';
@@ -46,15 +45,9 @@ export function showTasks(tabId: string, ids: readonly string[]): void {
   }));
 }
 
-/** `finishedJobs`: the tab's tasks for other accounts that ended, as the daemon's list says. */
-export function clearFinishedTasks(tabId: string, finishedJobs: readonly string[] = []): void {
+/** 「清除已完成」. */
+export function clearFinishedTasks(tabId: string): void {
   changeTasks(tabId, clearFinished);
-  useChatStore.setState((state) => {
-    const chat = state.chats[tabId];
-    if (!chat || finishedJobs.length === 0) return state;
-    const teamJobs = clearRefs(chat.teamJobs, finishedJobs);
-    return { chats: { ...state.chats, [tabId]: { ...chat, teamJobs } } };
-  });
   updateTasksPanel(tabId, (panel) => ({ ...panel, expanded: [], focus: null }));
 }
 

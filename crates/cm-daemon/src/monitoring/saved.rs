@@ -39,6 +39,10 @@ pub(crate) const MAX_AGE: SignedDuration = SignedDuration::from_hours(7 * 24);
 pub(crate) struct Saved {
     #[serde(default)]
     pub(crate) accounts: BTreeMap<InstanceId, Seat>,
+    /// Accounts that are no seat's but whose Claude Desktop is signed in to one, of which only
+    /// its conversations are reported (`run/desktops.rs`); never also in `accounts`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) desktops: BTreeMap<InstanceId, DesktopSeat>,
     #[serde(default)]
     pub(crate) outbox: VecDeque<WireEvent>,
     /// The usage readings not yet sent, oldest first, apart from the events: when there are
@@ -73,6 +77,19 @@ pub(crate) struct Seat {
     pub(crate) has_hook: bool,
     /// The files last installed there, so those of an earlier Claude Manager count as out of
     /// date rather than changed.
+    #[serde(default)]
+    pub(crate) installed: Option<MonitorHooksVersion>,
+}
+
+/// The seat an account's Claude Desktop is signed in to, where the account itself is none's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DesktopSeat {
+    /// The listed address, normalized.
+    pub(crate) email: String,
+    /// As for a [`Seat`].
+    #[serde(default)]
+    pub(crate) has_hook: bool,
     #[serde(default)]
     pub(crate) installed: Option<MonitorHooksVersion>,
 }
@@ -143,6 +160,26 @@ impl Saved {
     /// Whether anything waits to be sent: events, and readings when `with_usage`.
     pub(crate) fn is_waiting(&self, with_usage: bool) -> bool {
         !self.outbox.is_empty() || (with_usage && !self.usage.is_empty())
+    }
+
+    /// What is known of the hook in a reported account's Linux: whether it was ever installed,
+    /// and which version of it.
+    pub(crate) fn hook(
+        &mut self,
+        id: InstanceId,
+    ) -> Option<(&mut bool, &mut Option<MonitorHooksVersion>)> {
+        match self.accounts.get_mut(&id) {
+            Some(seat) => Some((&mut seat.has_hook, &mut seat.installed)),
+            None => self
+                .desktops
+                .get_mut(&id)
+                .map(|seat| (&mut seat.has_hook, &mut seat.installed)),
+        }
+    }
+
+    /// The account is reported, if only its Claude Desktop's conversations.
+    pub(crate) fn is_reported(&self, id: InstanceId) -> bool {
+        self.accounts.contains_key(&id) || self.desktops.contains_key(&id)
     }
 
     /// The seat addresses tracked now, each once.
@@ -730,6 +767,43 @@ mod tests {
             Saved::default(),
             "the list it kept is left for the database"
         );
+    }
+
+    #[test]
+    fn claude_desktops_seats_are_kept_apart_from_the_accounts_own() {
+        let (seat, desktop) = (InstanceId::generate(), InstanceId::generate());
+        let mut saved = tracking(&[]);
+        saved.desktops.insert(
+            desktop,
+            DesktopSeat {
+                email: "seat@example.com".into(),
+                has_hook: false,
+                installed: None,
+            },
+        );
+        assert!(
+            saved.present().is_empty(),
+            "present only with a session open"
+        );
+        assert!(saved.is_reported(desktop) && !saved.is_reported(seat));
+        assert!(saved.hook(seat).is_none());
+        let (has_hook, installed) = saved.hook(desktop).unwrap();
+        *has_hook = true;
+        *installed = Some(MonitorHooksVersion::current());
+
+        let value = serde_json::to_value(&saved).unwrap();
+        assert_eq!(
+            value["accounts"],
+            serde_json::json!({}),
+            "an earlier version takes none of them for a seat"
+        );
+        let restarted: Saved = serde_json::from_value(value).unwrap();
+        assert_eq!(restarted, saved);
+        assert!(restarted.desktops[&desktop].has_hook);
+        let quiet = serde_json::to_value(Saved::default()).unwrap();
+        assert!(quiet.get("desktops").is_none());
+        let older: Saved = serde_json::from_str(r#"{"accounts":{},"outbox":[]}"#).unwrap();
+        assert!(older.desktops.is_empty());
     }
 
     #[test]

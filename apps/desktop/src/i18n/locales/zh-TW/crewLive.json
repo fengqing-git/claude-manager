@@ -1,0 +1,75 @@
+{
+  "crewLive": {
+    "failed": "無法讀取工作過程。",
+    "waiting": "{helper} 開始工作後，過程會即時出現在這裡。",
+    "empty": "這個任務沒有留下工作過程。",
+    "trimmed": "更早的過程已刪除，以免佔用太多空間",
+    "capped": "更早的過程沒有載入",
+    "failedTurn": "這一輪以錯誤結束",
+    "run": {
+      "first": "開始工作",
+      "again": "第 {number} 次執行"
+    },
+    "message": {
+      "you": "你",
+      "image": "圖片",
+      "imageSize": "{width} × {height}",
+      "images": "{count, plural, other {# 張圖片}}",
+      "more": "顯示全部",
+      "less": "收合"
+    },
+    "delivery": {
+      "pending": "傳送中…",
+      "queued": "等待送達",
+      "sent": "已送出",
+      "delivered": "已送達",
+      "failed": "未送達",
+      "failedBecause": "未送達：{reason}",
+      "held": "{helper} 讀到之前就完成了任務，會隨你下次回覆一起送出"
+    },
+    "output": {
+      "label": "程式輸出",
+      "hidden": "{count, plural, other {前面還有 # 行沒有顯示}}"
+    },
+    "subagent": {
+      "title": "子代理：{title}",
+      "untitled": "子代理",
+      "steps": "{count, plural, =0 {還沒有步驟} other {# 個步驟}}",
+      "prompt": "交辦內容",
+      "result": "結果",
+      "starting": "子代理正在開始…",
+      "nothing": "子代理沒有留下步驟。"
+    },
+    "files": {
+      "live": {
+        "add": "正在建立 {name}",
+        "delete": "正在刪除 {name}",
+        "update": "正在編輯 {name}"
+      },
+      "done": {
+        "add": "建立了 {name}",
+        "delete": "刪除了 {name}",
+        "update": "編輯了 {name}"
+      },
+      "liveMany": "{count, plural, other {正在變更 # 個檔案}}",
+      "doneMany": "{count, plural, other {變更了 # 個檔案}}",
+      "kind": {
+        "add": "新增",
+        "delete": "刪除",
+        "update": "修改"
+      }
+    },
+    "announce": {
+      "finished": "{helper} 完成了這一輪工作",
+      "failed": "{helper} 這一輪以錯誤結束",
+      "said": "{helper} 傳來新的訊息",
+      "step": "{helper}：{step}",
+      "output": "{helper} 有新的輸出",
+      "toLead": "{helper} 傳話給監工"
+    },
+    "working": "工作中",
+    "plan": {
+      "summary": "計畫 {done}/{total}"
+    }
+  }
+}

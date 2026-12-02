@@ -1,41 +1,48 @@
 // For tests: chat tabs at work or waiting for an answer, as the chat view knows them.
+import type { ChatState } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import type { BridgeMessage, ChatEvent } from '@/features/claudeChat/protocol';
+import { addItems, patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { resetUpdateBanner } from './UpdateBanner';
 import { resetUpdateWait } from './updateWaitStore';
 
-const event = (value: ChatEvent): BridgeMessage => ({ type: 'event', event: value });
+/** Something the daemon tells a tab's viewer. */
+type Told = (tabId: string) => void;
 
-export const START = event({ kind: 'turn_start', turn: 't' });
-export const END = event({ kind: 'turn_end', turn: 't', reason: 'answer', detail: '' });
+/** A turn starts. */
+export const START: Told = (tabId) => patchChat(tabId, { isRunning: true, turnStartedAt: 1 });
+/** The turn ends. */
+export const END: Told = (tabId) => patchChat(tabId, { isRunning: false, turnStartedAt: null });
 
-export function asking(id: string): BridgeMessage {
-  return {
-    type: 'permission',
-    id,
-    kind: 'permission',
-    tool: 'Bash',
-    input: {},
-    canRemember: false,
-  };
+/** Claude asks for permission, and waits for the answer. */
+export function asking(id: string): Told {
+  return (tabId) =>
+    addItems(tabId, {
+      kind: 'request',
+      id: `request-${id}`,
+      request: 'permission',
+      tool: 'Bash',
+      input: {},
+      canRemember: false,
+      state: 'pending',
+      summary: '',
+      suggestions: [],
+    });
 }
 
-/** A ready chat tab of the account in `slot`, named by its first message, then `messages`. */
-export function openChat(slot: number, title: string, ...messages: BridgeMessage[]): string {
+/** A ready chat tab of the account in `slot`, named by its first message, then `told`. */
+export function openChat(slot: number, title: string, ...told: Told[]): string {
   const terminal = useTerminalStore.getState();
   const tabId = terminal.openTab(slot, 'claude', '/Users/me/Developer/app', { chat: true });
   terminal.updateTab(tabId, { phase: 'ready' });
-  const chats = useChatStore.getState();
-  chats.begin(tabId);
-  chats.activate(tabId, '2.1.325', null, null);
-  chats.receive(tabId, event({ kind: 'user', text: title, origin: 'composer', images: 0 }));
-  for (const message of messages) chats.receive(tabId, message);
+  showChat(tabId, { title } satisfies Partial<ChatState>);
+  addItems(tabId, { kind: 'user', id: 'user-1', text: title, images: [] });
+  tell(tabId, ...told);
   return tabId;
 }
 
-export function tell(tabId: string, ...messages: BridgeMessage[]): void {
-  for (const message of messages) useChatStore.getState().receive(tabId, message);
+export function tell(tabId: string, ...told: Told[]): void {
+  for (const each of told) each(tabId);
 }
 
 /** Every tab and chat gone, nothing waiting: as a new launch of the app. */

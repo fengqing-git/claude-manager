@@ -33,6 +33,25 @@ afterEach(() => {
 });
 
 describe('account browser sign-in requests', () => {
+  it('leaves an engine’s sign-in to its own panel', async () => {
+    const { connection, unmount } = await renderListener();
+    try {
+      connection.scenarios.engines(2, 'desktopOnly');
+      await connection.client.call('engine.authorize', {
+        instance: ids.personal,
+        engine: 'desktop',
+      });
+      await waitFor(async () =>
+        expect(
+          (await connection.client.call('browser.status', { instance: ids.personal })).state,
+        ).toBe('running'),
+      );
+      expect(toastQueue.visibleToasts).toHaveLength(0);
+    } finally {
+      unmount();
+    }
+  });
+
   it('explains the native block and explicitly retries the same account’s URL', async () => {
     const { connection, user, unmount } = await renderListener();
     const call = vi.spyOn(connection.client, 'call');

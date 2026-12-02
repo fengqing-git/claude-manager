@@ -11,6 +11,21 @@ const LIMITS = [
   { kind: 'seven_day', percentUsed: 7.5, resetsAt: '2026-11-20T00:00:00Z' },
 ];
 const ENDED = { answer: 'Done.', durationMs: 10, isAborted: false, turnId: 't1' };
+/** What the API said of a refusal: the category goes in the line, the explanation never. */
+const EXPLANATION = 'The request asked for working ransomware against a hospital.';
+const REFUSAL = { category: 'cyber', explanation: EXPLANATION };
+/** Claude Code's own switch to a fallback model, as PostModelSwitch hands it over. */
+const SWITCH = {
+  from_model: 'claude-opus-5-5',
+  to_model: 'claude-sonnet-5-5',
+  requested_model: null,
+  source: 'auto' as const,
+  context_tokens: 20_000,
+  prompt_cache_warm: true,
+  cache_ttl: '5m' as const,
+  estimated_cache_write_usd: 0.1,
+  pricing: 'catalog' as const,
+};
 
 /** An organization's plugin that sends every classic event past the person's plugins. */
 const ORG_CLASSIC: Plugin = {
@@ -90,6 +105,7 @@ test('without the marker the plugin looks for it once a minute and writes nothin
   const clock = await terminal(on);
   const seat = monitored(on, clock, 'missing');
   settingsHooks(on);
+  on('classic.PostModelSwitch', () => ({}));
   const usage = ledger(on, [1]);
   on('tool.call', () => ({ result: { stdout: 'a.txt' }, text: 'a.txt' }));
 
@@ -97,6 +113,8 @@ test('without the marker the plugin looks for it once a minute and writes nothin
   await $.classic.SessionStart({ source: 'startup', ...SESSION });
   await $.turn.start({ text: PROMPT, turnId: 't1' });
   await $.tool.call({ tool: 'Bash', command: 'ls' });
+  await $.classic.PostModelSwitch({ ...SWITCH, ...SESSION });
+  await $.turn.complete({ ...ENDED, reason: 'refusal', refusal: REFUSAL });
   await $.turn.complete({ ...ENDED, reason: 'answer' });
   await clock.advance(60_000);
 
@@ -579,6 +597,11 @@ test('a call whose PreToolUse reached the plugin waits for its own PermissionReq
   expect((await seat.records())[1]?.session).not.toBe('session-1');
 });
 
+/** The line where the environment can be read, so that it says whose session it is about. */
+function about(desktop: string | null, line: string) {
+  return JSON.stringify({ ...JSON.parse(line), v: 2, desktop });
+}
+
 /**
  * The process environment two copies of the plugin share, as `$.env` reads and sets it; `racer`
  * is another copy whose name lands just after each one this copy sets.
@@ -640,9 +663,30 @@ test('the first copy to name itself writes every line of the session', async ($,
   expect(named).toMatch(/^session-1 [0-9a-f-]{36}$/);
   expect(variables.get('CM_MONITOR_WRITER')).toBe(named);
   expect(await seat.lines()).toEqual([
-    lifecycle('UserPromptSubmit'),
-    lifecycle('UserPromptSubmit'),
+    about(null, lifecycle('UserPromptSubmit')),
+    about(null, lifecycle('UserPromptSubmit')),
   ]);
+});
+
+test('a session of Claude Desktop’s is recorded with the account it names', async ($, on) => {
+  const clock = await terminal(on);
+  const seat = monitored(on, clock);
+  const variables = environment(on);
+  variables.set('CLAUDE_CODE_ENTRYPOINT', 'claude-desktop');
+  variables.set('CLAUDE_CODE_USER_EMAIL', 'seat@example.com');
+  settingsHooks(on);
+  ledger(on, [1, 1.42]);
+
+  await $.session.start(OPEN);
+  await $.classic.UserPromptSubmit({ prompt: PROMPT, ...SESSION });
+  await $.turn.start({ text: PROMPT, turnId: 't1' });
+  await $.turn.complete({ ...ENDED, reason: 'answer' });
+
+  const records = await seat.records();
+  expect(records.map((record) => record.event)).toContain('Usage');
+  for (const record of records) {
+    expect(record).toMatchObject({ v: 2, desktop: 'seat@example.com' });
+  }
 });
 
 test('a writer named for another session, as a process started from one inherits it, is no claim', async ($, on) => {
@@ -655,6 +699,137 @@ test('a writer named for another session, as a process started from one inherits
   await $.session.start(OPEN);
   await $.classic.UserPromptSubmit({ prompt: PROMPT, ...SESSION });
 
-  expect(await seat.lines()).toEqual([lifecycle('UserPromptSubmit')]);
+  expect(await seat.lines()).toEqual([about(null, lifecycle('UserPromptSubmit'))]);
   expect(variables.get('CM_MONITOR_WRITER')).toMatch(/^session-1 /);
 });
+
+/** The line `cm` writes for a turn the API's safeguards ended, in the session the tests run. */
+function refused(category: string | null, project: string | null = 'shop') {
+  const named = (value: string | null) => (value === null ? 'null' : `"${value}"`);
+  return `{"v":1,"src":"cm","event":"Refusal","session":"session-1","project":${named(project)},"category":${named(category)},"at":${T0}}`;
+}
+
+const SWITCHED = `{"v":1,"src":"cm","event":"AutoModelSwitch","session":"session-1","project":"shop","at":${T0}}`;
+
+test('a turn the safeguards ended is recorded with its category alone, the main loop’s and a subagent’s', async ($, on) => {
+  const clock = await terminal(on);
+  const seat = monitored(on, clock);
+
+  await $.session.start(OPEN);
+  await $.turn.start({ text: PROMPT, turnId: 't1' });
+  const ended = await $.turn.complete({ ...ENDED, reason: 'refusal', refusal: REFUSAL });
+  await $.turn.start({ text: 'Look around.', turnId: 'a-t1', agentId: 'a1' });
+  await $.turn.complete({
+    ...ENDED,
+    turnId: 'a-t1',
+    agentId: 'a1',
+    reason: 'refusal',
+    refusal: { category: null, explanation: EXPLANATION },
+  });
+  await $.turn.start({ text: 'Go on.', turnId: 't2' });
+  await $.turn.complete({ ...ENDED, turnId: 't2', reason: 'answer' });
+
+  expect(ended.text).toBe('Done.');
+  const lines = await seat.lines();
+  expect(lines.filter((line) => !line.includes('"Usage"'))).toEqual([
+    refused('cyber'),
+    // The refused turn still ends as any turn does; a subagent's end is no Stop.
+    lifecycle('Stop'),
+    refused(null),
+    lifecycle('Stop'),
+  ]);
+  for (const held of [EXPLANATION, 'ransomware', PROMPT, 'Look around', 'Done.', '/home']) {
+    expect(lines.join('\n')).not.toContain(held);
+  }
+});
+
+test('a refusal in a session of Claude Desktop’s is recorded with the account it names', async ($, on) => {
+  const clock = await terminal(on);
+  const seat = monitored(on, clock);
+  const variables = environment(on);
+  variables.set('CLAUDE_CODE_ENTRYPOINT', 'claude-desktop');
+  variables.set('CLAUDE_CODE_USER_EMAIL', 'seat@example.com');
+  on('classic.PostModelSwitch', () => ({}));
+
+  await $.session.start(OPEN);
+  await $.classic.PostModelSwitch({ ...SWITCH, ...SESSION });
+  await $.turn.complete({ ...ENDED, agentId: 'a1', reason: 'refusal', refusal: REFUSAL });
+
+  expect(await seat.lines()).toEqual([
+    about('seat@example.com', SWITCHED),
+    about('seat@example.com', refused('cyber')),
+  ]);
+});
+
+test('a category not in the server’s shape is no category, and the refusal is still recorded', async ($, on) => {
+  const clock = await terminal(on);
+  const seat = monitored(on, clock);
+  const odd: unknown[] = [
+    'Cyber',
+    ' cyber',
+    'cyber\n',
+    '_x',
+    'c'.repeat(65),
+    42,
+    { name: 'cyber' },
+  ];
+
+  await $.session.start(OPEN);
+  for (const category of odd) {
+    await $.turn.complete({
+      ...ENDED,
+      agentId: 'a1',
+      reason: 'refusal',
+      refusal: { category: category as string, explanation: null },
+    });
+  }
+  await $.turn.complete({
+    ...ENDED,
+    agentId: 'a1',
+    reason: 'refusal',
+    refusal: { category: 'bio_2.x-y', explanation: null },
+  });
+
+  expect(await seat.lines()).toEqual([...odd.map(() => refused(null)), refused('bio_2.x-y')]);
+});
+
+test('only Claude Code’s own switch of the model is recorded, and every switch goes on as it came', async ($, on) => {
+  const clock = await terminal(on);
+  const seat = monitored(on, clock);
+  const reached: string[] = [];
+  on('classic.PostModelSwitch', (_, e) => {
+    reached.push(e.source);
+    return { additionalContext: [`Now on ${e.to_model}.`] };
+  });
+
+  await $.session.start(OPEN);
+  const answers = [];
+  for (const source of ['command', 'picker', 'sdk', 'resume', 'auto'] as const) {
+    answers.push(await $.classic.PostModelSwitch({ ...SWITCH, source, ...SESSION }));
+  }
+
+  expect(reached).toEqual(['command', 'picker', 'sdk', 'resume', 'auto']);
+  for (const answer of answers) {
+    expect(answer).toMatchObject({ additionalContext: ['Now on claude-sonnet-5-5.'] });
+  }
+  expect(await seat.lines()).toEqual([SWITCHED]);
+});
+
+test(
+  'with the clock out of reach a refusal and a switch pass on as they came, and nothing is written',
+  { plugins: [ORG_WITHHOLDS] },
+  async ($, on) => {
+    const clock = await terminal(on);
+    const seat = monitored(on, clock);
+    on('classic.PostModelSwitch', () => ({ additionalContext: ['From beneath.'] }));
+
+    await $.session.start(OPEN);
+    const switched = await $.classic.PostModelSwitch({ ...SWITCH, ...SESSION });
+    await $.turn.start({ text: PROMPT, turnId: 't1' });
+    const ended = await $.turn.complete({ ...ENDED, reason: 'refusal', refusal: REFUSAL });
+
+    expect(switched).toMatchObject({ additionalContext: ['From beneath.'] });
+    expect(ended.text).toBe('Done.');
+    expect(await seat.lines()).toEqual([]);
+  },
+);

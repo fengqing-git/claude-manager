@@ -232,8 +232,18 @@
   flex: none;
 }
 
-.control[data-danger] .modeIcon {
+.control[data-danger] .modeIcon,
+.control[data-switching] .modeIcon {
   display: inline-flex;
+}
+
+/* A switch on its way: the picker waits, its words quieter, until the new mode is in place. */
+.control[data-switching] {
+  cursor: progress;
+}
+
+.control[data-switching] :is(.modeLabel, .engineLabel) {
+  color: var(--cc-text-muted);
 }
 
 /* The model gives way after the folder: its name ends in an ellipsis before the row overflows. */
@@ -299,6 +309,21 @@
  * A narrower box: words step back to marks, in the order they matter least, but stay readable to
  * screen readers. The row never runs wider than the box.
  */
+@container composer (width < 560px) {
+  .engineLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .control[data-kind="engine"] .chevron {
+    display: none;
+  }
+}
+
 @container composer (width < 420px) {
   .modelEffort,
   .buildLabel {

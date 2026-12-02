@@ -19,6 +19,23 @@ export function InstallProgress({ update }: { update: AppUpdate }) {
           isIndeterminate
         />
       );
+    case 'applying':
+      return (
+        <ProgressBar
+          label={t('appUpdate.stage.applying')}
+          detail={t('appUpdate.stage.applyingDetail')}
+          isIndeterminate
+        />
+      );
+    case 'downloadingWhole':
+      return (
+        <ProgressBar
+          label={t('appUpdate.stage.downloadingWhole')}
+          detail={t('appUpdate.stage.downloadingWholeDetail')}
+          value={update.percent ?? 0}
+          isIndeterminate={update.percent === null}
+        />
+      );
     case 'stopping':
       return (
         <ProgressBar

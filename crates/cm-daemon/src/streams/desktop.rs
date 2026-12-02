@@ -77,12 +77,6 @@ impl DesktopSessions {
         Some((claim, receiver))
     }
 
-    /// Whether `instance`'s Claude Desktop is open or opening: its Code tab may write any of
-    /// its conversations at any moment.
-    pub(crate) fn is_open(&self, instance: InstanceId) -> bool {
-        lock(&self.open).contains_key(&instance)
-    }
-
     /// Hands a sign-in's `claude://` link to the open desktop stream of `instance` alone: a
     /// few a minute, no repeats. False when it has none, is behind, or does not let it through.
     pub(crate) fn hand_link(&self, instance: InstanceId, link: String) -> bool {
@@ -185,8 +179,6 @@ async fn admit(daemon: &Daemon, reference: &str) -> Result<Admitted, ApiError> {
         )
         .with_param("account", instance.slot.command())
     })?;
-    // A background review of a conversation in Claude Desktop gives way before it opens.
-    daemon.team.desktop_opening(instance.id);
     if handle.status().state != InstanceState::Running {
         // Starting it needs the sign-in; say so before the stream is accepted.
         daemon.auth.permit(&instance)?;

@@ -149,6 +149,12 @@ describe('the reminder to sign the terminal in to the company seat', () => {
   it('stays away on the seat, on other accounts, without Claude Desktop, and once closed', () => {
     const running = at('running');
     expect(desktopNeedsSeatSignIn(company({ monitored: true }), running, false)).toBe(false);
+    // Signed in to the seat in Claude Desktop alone.
+    const fromDesktop = { signedInAs: 'me@example.com', signedInFromDesktop: true };
+    expect(
+      desktopNeedsSeatSignIn(company({ ...fromDesktop, monitored: true }), running, false),
+    ).toBe(false);
+    expect(desktopNeedsSeatSignIn(company(fromDesktop), running, false)).toBe(true);
     expect(desktopNeedsSeatSignIn({ ...company(), managed: false }, running, false)).toBe(false);
     expect(desktopNeedsSeatSignIn(company(), null, false)).toBe(false);
     expect(desktopNeedsSeatSignIn(company(), at('closed'), false)).toBe(false);

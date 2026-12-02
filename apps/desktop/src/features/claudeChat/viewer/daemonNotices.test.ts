@@ -4,8 +4,8 @@ import { applyViewerInput, type ViewerInput } from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
 import { addLocalNotice, createDaemonChat, type DaemonChatState } from './daemonState';
 import { DaemonLog, iso, START_MS } from './fixtures/daemonLog';
+import { WORDS } from './fixtures/desktopFrame';
 import { assistantBody, userBody } from './fixtures/messages';
-import { WORDS } from './fixtures/parity';
 
 const PAGE = 'record-newest';
 

@@ -54,3 +54,26 @@ describe('a card that moved to the terminal', () => {
     expect(attention({ reason: 'plan', message: '' })).toEqual({ reason: 'plan', message: '' });
   });
 });
+
+describe('the engine a conversation works with', () => {
+  const read = (engine: unknown) => toDesktopFields({ engine }).engine;
+
+  it('is what its claude was started with, and what it chose', () => {
+    expect(read({ choice: 'desktop', engine: 'cli', isSwitching: true })).toEqual({
+      choice: 'desktop',
+      inUse: 'cli',
+      isSwitching: true,
+    });
+    expect(read({ engine: 'desktop' })).toEqual({
+      choice: null,
+      inUse: 'desktop',
+      isSwitching: false,
+    });
+  });
+
+  it('is nothing before its claude runs, or for one this app does not know', () => {
+    expect(read(undefined)).toBeNull();
+    expect(read({ choice: 'cli' })).toBeNull();
+    expect(read({ engine: 'somethingNewer' })).toBeNull();
+  });
+});

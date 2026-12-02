@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use bytes::Bytes;
-use cm_proto::{ChatHostEndedBy, ChatHostRole, ExitStatus};
+use cm_proto::{ChatHostEndedBy, ChatHostRole, ErrorCode, ExitStatus};
 use tokio::sync::watch;
 
 mod pace;
@@ -31,12 +31,14 @@ pub(crate) enum TapRole {
     Exited {
         status: Option<ExitStatus>,
     },
-    Failed,
+    Failed {
+        code: ErrorCode,
+    },
 }
 
 impl TapRole {
     pub(crate) fn is_over(self) -> bool {
-        matches!(self, Self::Exited { .. } | Self::Failed)
+        matches!(self, Self::Exited { .. } | Self::Failed { .. })
     }
 }
 

@@ -27,12 +27,16 @@ pub(crate) enum RuntimeUpdate {
     Failed(ApiError),
     Setup(SetupState),
     Health(ProxyHealth),
-    /// Which Claude account Linux is signed in with, if any, and whether that sign-in has
-    /// ended: Claude Code there still names the account but must be signed in again.
+    /// Which Claude account Linux is signed in with, if any, whether that is Claude Desktop's
+    /// sign-in, and whether the sign-in has ended: Claude Code there still names the account but
+    /// must be signed in again.
     SignedIn {
         email: Option<String>,
+        is_from_desktop: bool,
         has_ended: bool,
     },
+    /// The account's two sign-ins of Claude Code.
+    Engines(cm_proto::ClaudeEngines),
     /// The account has no usable proxy any more (why), so nothing leaves its network.
     ProxyLost(ApiError),
     /// It has one again.

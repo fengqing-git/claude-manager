@@ -442,21 +442,21 @@ mod tests {
 
         let folder = tempfile::tempdir().unwrap();
         let slots = BuildSlots::new(folder.path().to_owned(), "A".to_owned());
-        let _other = slots.take(Duration::ZERO).await.unwrap();
+        let _other = slots.take().await.unwrap();
         let jobs = jobs();
         jobs.start(StartRequest {
             priority: Priority::Low,
-            slot: Some(slots.take(Duration::ZERO).await.unwrap()),
+            slot: Some(slots.take().await.unwrap()),
             ..start("sleep 30")
         })
         .await
         .unwrap();
         assert!(matches!(
-            slots.take(Duration::ZERO).await,
+            slots.clone().waiting(Duration::ZERO).take().await,
             Err(SlotError::Busy { .. })
         ));
         jobs.signal("j1", JobSignal::Kill).unwrap();
-        assert!(slots.take(Duration::from_secs(5)).await.is_ok());
+        assert!(slots.waiting(Duration::from_secs(5)).take().await.is_ok());
     }
 
     #[tokio::test]

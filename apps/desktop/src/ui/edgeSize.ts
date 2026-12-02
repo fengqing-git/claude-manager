@@ -9,6 +9,12 @@ export interface EdgeSize {
   collapsed: boolean;
 }
 
+/**
+ * Which side of its edge the column lies on: `start`, a column on the left whose edge is its
+ * right side (dragging right widens it); `end`, a column on the right (dragging left widens it).
+ */
+export type EdgeSide = 'start' | 'end';
+
 /** How narrow and wide a column can be dragged, and the width a double-click returns to. */
 export interface WidthLimits {
   min: number;
@@ -41,9 +47,9 @@ export function sizeForDrag(
 }
 
 /**
- * What a key on the focused edge does: ← and → resize (⇧ for bigger steps) and ← at the narrow
- * end hides the column, Home and End go to the extremes, Return hides it. A column that can't
- * hide answers only the resizing keys.
+ * What a key on the focused edge does: ← and → move the edge (⇧ for bigger steps), and moving it
+ * past the narrow end hides the column; Home and End go to the extremes; Return hides it, or for
+ * a column that can't hide, returns it to its default width.
  */
 export function sizeForKey(
   key: string,
@@ -51,21 +57,24 @@ export function sizeForKey(
   size: EdgeSize,
   limits: WidthLimits,
   canHide = true,
+  side: EdgeSide = 'start',
 ): EdgeSize | null {
   if (size.collapsed) return null;
   const step = shiftKey ? BIG_STEP : STEP;
+  const narrower = side === 'start' ? 'ArrowLeft' : 'ArrowRight';
+  const wider = side === 'start' ? 'ArrowRight' : 'ArrowLeft';
   switch (key) {
-    case 'ArrowLeft':
+    case narrower:
       if (canHide && size.width <= limits.min) return { ...size, collapsed: true };
       return { width: clamp(size.width - step, limits), collapsed: false };
-    case 'ArrowRight':
+    case wider:
       return { width: clamp(size.width + step, limits), collapsed: false };
     case 'Home':
       return { width: limits.min, collapsed: false };
     case 'End':
       return { width: limits.max, collapsed: false };
     case 'Enter':
-      return canHide ? { ...size, collapsed: true } : null;
+      return canHide ? { ...size, collapsed: true } : { width: limits.default, collapsed: false };
     default:
       return null;
   }

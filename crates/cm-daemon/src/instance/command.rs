@@ -67,8 +67,12 @@ pub(crate) enum Command {
     ActivityEnded(Activity),
     /// The runtime did something on its own.
     Runtime(RuntimeUpdate),
-    /// Whether the account's seat is reported to its provider, for the status clients see.
-    SetMonitored(bool),
+    /// Whether the account's seat is reported to its provider, or only a seat's conversations in
+    /// Claude Desktop, for the status clients see.
+    SetMonitored {
+        is_monitored: bool,
+        is_desktop_monitored: bool,
+    },
     /// The receiver plugins of the seat's provider in Linux, for the status clients see.
     SetReceiverPlugins(Vec<cm_proto::ReceiverPluginStatus>),
     /// The seat's mailbox is due for renewal, for the status clients see.

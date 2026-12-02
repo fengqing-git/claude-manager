@@ -1,9 +1,12 @@
 //! The lines the hook and the chat plugin `cm` write, and what the follower prints. The event
 //! file belongs to the user, so everything in it is checked again here: unknown fields, values
 //! or sizes make a line count as unreadable rather than being passed on. A rate limit that
-//! breaks a rule costs only that limit, not the turn its line reports.
+//! breaks a rule costs only that limit, not the turn its line reports, and a refusal's category
+//! that breaks the server's rule only the category.
 
 use serde::Deserialize;
+
+use crate::account;
 
 const MAX_LINE: usize = 2048;
 const MAX_SESSION: usize = 64;
@@ -17,6 +20,8 @@ const MAX_PERCENT: f64 = 10_000.0;
 const MAX_REQUESTS: u32 = 100;
 const MAX_COST_USD: f64 = 100_000.0;
 const MAX_TIMESTAMP: usize = 40;
+/// A refusal's category as the server takes it: `^[a-z0-9][a-z0-9_.-]{0,63}$`.
+const MAX_CATEGORY: usize = 64;
 
 /// Where the follower is in the event file: the file's inode and the end of the last line.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -54,6 +59,8 @@ pub enum MonitorLine {
     Hook(HookLine),
     /// Rate limits, requests and cost, from `cm` only.
     Usage(UsageLine),
+    /// The API's safeguards stopped Claude, or may have; from `cm` only.
+    Refusal(RefusalLine),
 }
 
 impl MonitorLine {
@@ -61,13 +68,14 @@ impl MonitorLine {
         match self {
             Self::Hook(line) => &line.session,
             Self::Usage(line) => &line.session,
+            Self::Refusal(line) => &line.session,
         }
     }
 
     pub fn source(&self) -> LineSource {
         match self {
             Self::Hook(line) => line.source,
-            Self::Usage(_) => LineSource::Cm,
+            Self::Usage(_) | Self::Refusal(_) => LineSource::Cm,
         }
     }
 
@@ -75,8 +83,28 @@ impl MonitorLine {
         match self {
             Self::Hook(line) => line.at_ms,
             Self::Usage(line) => line.at_ms,
+            Self::Refusal(line) => line.at_ms,
         }
     }
+
+    pub fn account(&self) -> &SessionAccount {
+        match self {
+            Self::Hook(line) => &line.account,
+            Self::Usage(line) => &line.account,
+            Self::Refusal(line) => &line.account,
+        }
+    }
+}
+
+/// Whose session a line is about, as far as it says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionAccount {
+    /// An earlier version's line, which does not say.
+    Unsaid,
+    /// The account's own: not a session of Claude Desktop's, or of one that names no account.
+    Own,
+    /// A Code tab session of a Claude Desktop signed in with this address.
+    Desktop(String),
 }
 
 /// Who wrote a line: the hook the managed settings run, or the chat plugin (`"src":"cm"`).
@@ -130,6 +158,7 @@ pub struct HookLine {
     pub kind: Option<HookKind>,
     /// When the hook ran, in milliseconds since 1970 by Linux's clock.
     pub at_ms: i64,
+    pub account: SessionAccount,
 }
 
 /// What `cm` read from `$.session.usage()`: one per finished main turn, and a snapshot when
@@ -139,6 +168,7 @@ pub struct UsageLine {
     pub session: String,
     /// When `cm` wrote it, in milliseconds since 1970 by Linux's clock.
     pub at_ms: i64,
+    pub account: SessionAccount,
     /// At most [`MAX_LIMITS`], each `kind` once; those that broke a rule are left out.
     pub limits: Vec<UsageLimit>,
     /// Finished main turns the line stands for: 1 at a turn's end, 0 for a snapshot.
@@ -159,11 +189,35 @@ pub struct UsageLimit {
     pub resets_at: Option<String>,
 }
 
+/// What `cm` saw of the API's safeguards in a session: never what was asked, nor what the API
+/// said of it beyond the category.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusalLine {
+    pub session: String,
+    /// As in [`HookLine::project`].
+    pub project: Option<String>,
+    pub signal: RefusalSignal,
+    /// When `cm` saw it, in milliseconds since 1970 by Linux's clock.
+    pub at_ms: i64,
+    pub account: SessionAccount,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusalSignal {
+    /// A turn (the main loop's or a subagent's) ended on a refusal with no fallback model
+    /// left. `category` as the API gave it, when it has the server's shape; `None` otherwise.
+    Refused { category: Option<String> },
+    /// Claude Code switched the session's model by itself, as it does to retry a refused
+    /// request on a fallback model (other automatic switches look the same).
+    Suspected,
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Written {
     Hook(WrittenHook),
     Usage(WrittenUsage),
+    Refusal(WrittenRefusal),
 }
 
 #[derive(Deserialize)]
@@ -187,6 +241,7 @@ struct WrittenHook {
     project: Option<String>,
     kind: Option<HookKind>,
     at: i64,
+    desktop: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -202,6 +257,36 @@ struct WrittenUsage {
     limits: Vec<WrittenEntry>,
     requests: u32,
     cost_usd: Option<f64>,
+    desktop: Option<String>,
+}
+
+#[derive(Deserialize)]
+enum RefusalEvent {
+    Refusal,
+    AutoModelSwitch,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenRefusal {
+    v: u32,
+    #[expect(dead_code, reason = "only `cm` writes these")]
+    src: Cm,
+    event: RefusalEvent,
+    session: String,
+    project: Option<String>,
+    /// `Some` when the line has the field, even as `null`: a `Refusal` always has it, an
+    /// `AutoModelSwitch` never.
+    #[serde(default, deserialize_with = "given")]
+    category: Option<Option<String>>,
+    at: i64,
+    desktop: Option<String>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 /// A `limits` entry, which may not be a limit.
@@ -228,12 +313,26 @@ pub(crate) fn parse_line(text: &str) -> Option<MonitorLine> {
     match serde_json::from_str(text).ok()? {
         Written::Hook(written) => hook_line(written).map(MonitorLine::Hook),
         Written::Usage(written) => usage_line(written).map(MonitorLine::Usage),
+        Written::Refusal(written) => refusal_line(written).map(MonitorLine::Refusal),
+    }
+}
+
+/// Whose session a line of version `v` is about; `None` for a version or an address neither the
+/// hook nor `cm` would have written.
+fn session_account(v: u32, desktop: Option<&str>) -> Option<SessionAccount> {
+    match (v, desktop) {
+        (1, None) => Some(SessionAccount::Unsaid),
+        (2, None) => Some(SessionAccount::Own),
+        (2, Some(address)) => account::email(address).map(SessionAccount::Desktop),
+        _ => None,
     }
 }
 
 fn hook_line(written: WrittenHook) -> Option<HookLine> {
-    let is_valid = written.v == 1 && written.at > 0 && is_session(&written.session);
+    let account = session_account(written.v, written.desktop.as_deref())?;
+    let is_valid = written.at > 0 && is_session(&written.session);
     is_valid.then_some(HookLine {
+        account,
         source: match written.src {
             Some(Cm::Cm) => LineSource::Cm,
             None => LineSource::Hook,
@@ -250,8 +349,8 @@ fn hook_line(written: WrittenHook) -> Option<HookLine> {
 }
 
 fn usage_line(written: WrittenUsage) -> Option<UsageLine> {
-    let is_valid = written.v == 1
-        && written.at > 0
+    let account = session_account(written.v, written.desktop.as_deref())?;
+    let is_valid = written.at > 0
         && is_session(&written.session)
         && written.requests <= MAX_REQUESTS
         && written
@@ -285,9 +384,31 @@ fn usage_line(written: WrittenUsage) -> Option<UsageLine> {
     Some(UsageLine {
         session: written.session,
         at_ms: written.at,
+        account,
         limits,
         requests: written.requests,
         cost_usd: written.cost_usd,
+    })
+}
+
+fn refusal_line(written: WrittenRefusal) -> Option<RefusalLine> {
+    let account = session_account(written.v, written.desktop.as_deref())?;
+    let is_valid = written.at > 0 && is_session(&written.session);
+    let signal = match (written.event, written.category) {
+        (RefusalEvent::Refusal, Some(category)) => RefusalSignal::Refused {
+            category: category.filter(|text| is_category(text)),
+        },
+        (RefusalEvent::AutoModelSwitch, None) => RefusalSignal::Suspected,
+        _ => return None,
+    };
+    is_valid.then_some(RefusalLine {
+        session: written.session,
+        project: written
+            .project
+            .filter(|project| project.len() <= MAX_PROJECT),
+        signal,
+        at_ms: written.at,
+        account,
     })
 }
 
@@ -330,6 +451,18 @@ fn is_token(text: &str, limit: usize) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:".contains(&byte))
+}
+
+/// Exactly the server's shape, nothing trimmed or lowered.
+fn is_category(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() <= MAX_CATEGORY
+        && bytes
+            .first()
+            .is_some_and(|first| first.is_ascii_lowercase() || first.is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(byte))
 }
 
 fn is_amount(value: f64, limit: f64) -> bool {

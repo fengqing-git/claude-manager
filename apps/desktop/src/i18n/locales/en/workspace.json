@@ -165,7 +165,8 @@
       "accountStopped": "Interrupted: the account stopped",
       "idle": "Interrupted: idle for too long",
       "serviceRestarted": "Interrupted: the background service restarted",
-      "otherVersion": "Interrupted: the app changed versions"
+      "otherVersion": "Interrupted: the app changed versions",
+      "relaunching": "Switching… Claude Code is starting again"
     },
     "copiedFromLinux": "Copied to the clipboard",
     "windows": {
@@ -239,13 +240,13 @@
     "permissionExpired": "No answer came in time, so this moved to the computer’s terminal. Answer it in this conversation’s terminal.",
     "answerExpired": "This moved to the computer’s terminal and your answer was not sent. Answer it in this conversation’s terminal.",
     "turnStopped": "Stopped this turn.",
+    "turnStoppedForYou": "Answering you first, then going on",
     "turnError": "This turn ended with an error",
     "submitFailed": "The message was not sent",
     "submitBlocked": {
       "draft": "Message not sent: the terminal’s input box still holds unsent text. Send or clear it in the terminal, then send again.",
       "dialog": "Message not sent: the terminal is waiting for your answer (such as a permission prompt or a menu). Answer it in the terminal, then send again.",
-      "menu": "Message not sent: a Claude Code menu is open in the terminal, and this view can’t show it. Close it and the message goes again by itself.",
-      "menuApp": "Message not sent: a Claude Code menu is open in the terminal, and this view can’t show it. Close it, then send again."
+      "menu": "Message not sent: a Claude Code menu is open in the terminal, and this view can’t show it. Close it and the message goes again by itself."
     },
     "eventsLost": "Some content did not reach this view. See the terminal for all of it.",
     "host": {
@@ -396,7 +397,10 @@
       "bypassBody": "Claude can change files and run any command without asking, including in shared folders this account can write to. Claude Code in this tab restarts on the same conversation to turn it on. Only this tab is affected, and switching back restarts it again.",
       "bypassConfirm": "Give full access",
       "failed": "Could not switch modes. Check the screen in the terminal.",
-      "busy": "This turn is still running. Switch full access once it ends."
+      "busy": "This turn is still running. Switch full access once it ends.",
+      "switching": "Switching to {mode}…",
+      "stillSwitching": "Still switching modes. Try again in a moment.",
+      "switchFailed": "Claude Code could not start in {mode}, so the conversation went on in the mode it had."
     },
     "model": {
       "label": "Model",
@@ -578,10 +582,9 @@
       "shrink": "Shrink",
       "running": "Running",
       "finished": "Finished",
-      "paused": "Paused",
       "showMore": "Show more",
       "empty": "No background tasks",
-      "emptyLead": "Subagents, commands running in the background and tasks handed to other accounts will show up here.",
+      "emptyLead": "Subagents and commands running in the background will show up here.",
       "failed": "Failed",
       "stopped": "Stopped",
       "working": "Running",
@@ -590,7 +593,6 @@
       "kindMonitor": "Monitor",
       "kindWorkflow": "Workflow",
       "kindOther": "Background task",
-      "kindTeam": "Task for another account",
       "untitled": "Untitled task",
       "inBackground": "In the background",
       "startedBy": "Started by “{title}”",
@@ -605,7 +607,6 @@
       "lineMany": "{count} background tasks",
       "lineManyRunning": "{count} background tasks, {running} running",
       "lineOpen": "View in background tasks",
-      "showInChat": "Show in conversation",
       "run": "Model: {model}",
       "runWithEffort": "Model: {model}, effort: {effort}",
       "stopTask": "Stop “{title}”",
@@ -615,7 +616,8 @@
       "stopInTerminal": "Go to the terminal",
       "endedDone": "{kind} “{title}” finished",
       "endedFailed": "{kind} “{title}” failed",
-      "endedStopped": "{kind} “{title}” stopped"
+      "endedStopped": "{kind} “{title}” stopped",
+      "resize": "Resize background tasks panel"
     },
     "branch": {
       "rewind": "Rewind to here",
@@ -910,10 +912,10 @@
       "waitingInChat": "Claude is waiting for your answer in the chat",
       "backToChat": "Back to chat",
       "answerInTerminal": "Answer in terminal",
-      "failed": "The new conversation engine stopped. This tab uses the terminal instead.",
-      "reopenOld": "Reopen the classic way",
-      "branchUnavailable": "The new conversation engine can’t go back to this message yet",
-      "skipUnavailable": "The new conversation engine can’t skip questions yet"
+      "failed": "Claude Manager couldn’t keep running this conversation, so this tab uses the terminal instead.",
+      "branchUnavailable": "This conversation can’t go back to this message yet",
+      "skipUnavailable": "This conversation can’t skip questions yet",
+      "reopen": "Reopen the conversation"
     },
     "recovery": {
       "rebuilding": {
@@ -936,7 +938,6 @@
     },
     "menu": {
       "close": "Close the terminal’s menu",
-      "closed": "Closed the terminal’s menu.",
       "resending": "Closed the terminal’s menu. Your message is going again.",
       "answerThere": "The terminal is asking you something, and Esc would decline or cancel it. Answer it in the terminal.",
       "gone": "The menu is already closed. Send your message again.",

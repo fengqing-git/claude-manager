@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { patchChat, showChat } from '../chatTestKit';
 import type { PendingImage } from '../composerFiles';
 import { trackTakeBack, WaitingList } from './WaitingList';
 
@@ -33,8 +34,7 @@ const entry = (id: string, text: string, change: Partial<QueuedPrompt> = {}): Qu
   ...change,
 });
 
-const setWaiting = (waiting: readonly QueuedPrompt[]) =>
-  act(() => useChatStore.getState().updateWaiting(TAB, () => waiting));
+const setWaiting = (waiting: readonly QueuedPrompt[]) => act(() => patchChat(TAB, { waiting }));
 
 async function list(waiting: readonly QueuedPrompt[]) {
   setWaiting(waiting);
@@ -53,8 +53,7 @@ async function list(waiting: readonly QueuedPrompt[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useChatStore.getState().begin(TAB);
-  useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+  showChat(TAB);
 });
 
 describe('WaitingList', () => {
@@ -132,11 +131,10 @@ describe('WaitingList', () => {
   it('announces messages that went, and not those taken back', async () => {
     await list([entry('a', 'first'), entry('b', 'second'), entry('c', 'third')]);
     act(() => {
-      trackTakeBack(TAB, () =>
-        useChatStore
-          .getState()
-          .updateWaiting(TAB, (waiting) => waiting.filter((item) => item.id !== 'c')),
-      );
+      trackTakeBack(TAB, () => {
+        const waiting = useChatStore.getState().chats[TAB]?.waiting ?? [];
+        patchChat(TAB, { waiting: waiting.filter((item) => item.id !== 'c') });
+      });
     });
     expect(mocks.announce).not.toHaveBeenCalled();
     setWaiting([]);
@@ -148,7 +146,7 @@ describe('WaitingList', () => {
     await list([entry('a', 'first'), entry('b', 'second')]);
     let moved = 0;
     act(() => {
-      ({ moved } = trackTakeBack(TAB, () => useChatStore.getState().updateWaiting(TAB, () => [])));
+      ({ moved } = trackTakeBack(TAB, () => patchChat(TAB, { waiting: [] })));
     });
     expect(moved).toBe(2);
   });

@@ -110,7 +110,7 @@ pub(crate) fn refresh_menu_bar_extra<R: Runtime>(app: &AppHandle<R>) {
     refresh(app, Update::Tray);
 }
 
-/// Collaboration's results not seen yet, which the menu bar extra shows while the Dock icon is
+/// How many tasks need the person in 協作, which the menu bar extra shows while the Dock icon is
 /// hidden.
 pub(crate) fn set_unseen<R: Runtime>(app: &AppHandle<R>, count: u32) {
     let Some(state) = app.try_state::<NativeState>() else {

@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ToolChild } from '../chatModel';
 import { DiffView } from '../DiffView';
-import { TeamResult, teamResultOf } from '../team/TeamResult';
-import { useTeamCards } from '../team/teamCardsScope';
 import { isRefused, paramRows } from '../toolActivity';
 import { BashOutput } from './BashOutput';
 import type { FileDiff } from './diffModel';
@@ -151,16 +149,6 @@ export function ToolBody({
 }) {
   const isRefusal = isRefused(item);
   const isBash = item.tool === 'Bash';
-  // On the 協作 page a work-order call reads as the task list it answered with, not its JSON.
-  const teamCards = useTeamCards();
-  const team = isRefusal || !teamCards ? null : teamResultOf(item);
-  if (team) {
-    return (
-      <div className={styles.body}>
-        <TeamResult>{team}</TeamResult>
-      </div>
-    );
-  }
   let rest: ReactNode = null;
   if (diff) rest = <DiffView diff={diff} layout="row" labelledBy={labelledBy} />;
   else if (item.state !== 'error') rest = <Result item={item} labelledBy={labelledBy} />;

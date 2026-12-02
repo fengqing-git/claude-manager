@@ -98,14 +98,11 @@ pub(super) fn updates(state: &State, call: &Call, origin: &str) -> Result<Reply,
     let required = minimum
         .as_deref()
         .is_some_and(|minimum| crate::update::version::is_below(version, minimum));
-    let mut answer = json!({
+    let answer = json!({
         "latest": latest,
         "minimumVersion": minimum,
         "required": required,
     });
-    if let Some(disabled) = &state.disabled_features {
-        answer["disabledFeatures"] = disabled.clone();
-    }
     Reply::json(&answer)
 }
 

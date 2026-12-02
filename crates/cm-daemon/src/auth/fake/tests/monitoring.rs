@@ -164,6 +164,17 @@ async fn drops_an_event_that_breaks_a_rule_alone() {
         with(base("vm.stopped"), json!({"project": ".."})),
         with(base("vm.failed"), json!({"device": null})),
         with(base("reporting.resumed"), json!({"occurredAt": in_taipei})),
+        with(
+            session("session.refused"),
+            json!({"category": "cyber", "project": "my-app"}),
+        ),
+        with(session("session.refused"), json!({"category": null})),
+        with(session("session.refused"), json!({"category": "a.b_c-9"})),
+        session("session.refused"),
+        with(
+            session("session.refusal_suspected"),
+            json!({"project": "my-app"}),
+        ),
     ];
     let mut no_device = base("claude.signed_out");
     no_device.as_object_mut().unwrap().remove("device");
@@ -178,6 +189,22 @@ async fn drops_an_event_that_breaks_a_rule_alone() {
         with(session("session.working"), json!({"activity": "sleeping"})),
         with(session("session.waiting"), json!({"reason": "bored"})),
         with(base("session.ended"), json!({"session": "has space"})),
+        base("session.refused"),
+        base("session.refusal_suspected"),
+        with(session("session.refused"), json!({"category": "Cyber"})),
+        with(session("session.refused"), json!({"category": " cyber"})),
+        with(session("session.refused"), json!({"category": "_cyber"})),
+        with(session("session.refused"), json!({"category": ""})),
+        with(
+            session("session.refused"),
+            json!({"category": "c".repeat(65)}),
+        ),
+        with(session("session.refused"), json!({"activity": "editing"})),
+        with(
+            session("session.refusal_suspected"),
+            json!({"category": "cyber"}),
+        ),
+        with(session("session.idle"), json!({"category": "cyber"})),
         with(base("session.ended"), json!({"session": "s".repeat(65)})),
         with(base("vm.started"), json!({"occurredAt": "yesterday"})),
         with(base("vm.started"), json!({"occurredAt": old})),
@@ -216,6 +243,8 @@ async fn refuses_a_request_that_is_not_the_expected_shape() {
         json!({"present": [], "events": [with(good(), json!({"prompt": "never"}))]}),
         json!({"present": [], "events": [with(good(), json!({"id": 7}))]}),
         json!({"present": [], "events": [with(good(), json!({"session": 7}))]}),
+        json!({"present": [], "events": [with(good(), json!({"explanation": "never"}))]}),
+        json!({"present": [], "events": [with(good(), json!({"category": 7}))]}),
         json!({"present": "everyone", "events": []}),
         json!({"present": [], "events": vec![good(); 201]}),
         json!({"present": vec![SEAT; 201], "events": []}),

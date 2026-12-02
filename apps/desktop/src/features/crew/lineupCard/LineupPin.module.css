@@ -1,0 +1,64 @@
+/* One lifted line above the box, which can open to the card. */
+.pin {
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 6px 6px 6px 11px;
+  border-radius: 15px;
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-lift);
+  container: lineup-pin / inline-size;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.faces {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.more {
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.intro {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Open, the card scrolls past half the window. */
+.card {
+  max-height: min(52vh, 520px);
+  margin-top: 6px;
+  padding: 0 6px 4px 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@container lineup-pin (width < 400px) {
+  .intro {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .pin {
+    box-shadow:
+      var(--crew-shadow-lift),
+      inset 0 0 0 1px var(--crew-line-3);
+  }
+}

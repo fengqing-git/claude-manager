@@ -1,15 +1,22 @@
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { send } from '../bridgeSession';
 import { INITIAL_CHAT } from '../chatModel';
+import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { TaskLine } from './TaskLine';
 import { TasksPanel } from './TasksPanel';
 import type { BackgroundTask } from './taskModel';
 import { useTasksPanelStore } from './tasksPanelStore';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', async (original) => ({
+  ...(await original<typeof import('../chatRoute')>()),
+  send: vi.fn(),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 vi.mock('./taskStop', async (original) => ({
   ...(await original<typeof import('./taskStop')>()),
   stopTask: vi.fn(async () => ({ status: 'done' })),

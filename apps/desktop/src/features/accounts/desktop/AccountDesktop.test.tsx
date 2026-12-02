@@ -73,20 +73,22 @@ describe('Claude Desktop from the overview', () => {
     }
   });
 
-  it('reminds a company account off its seat to sign the terminal in, until closed for it', async () => {
+  it('reminds a company account off its seat to sign in, until closed for it', async () => {
     setUiPreferences({ desktopListTipDismissed: true, desktopSeatNoticeDismissed: {} });
     const { connection, send } = shellWith();
     connection.scenarios.seatSignedOut(1, true);
     const { user, unmount } = renderWithProviders(<OverviewPage />, { connection });
     try {
       const work = await rowOf('Work');
-      const text = 'Work 是公司管理的帳號，但它終端機裡的 Claude Code 沒有登入公司帳號。';
+      const text = 'Work 是公司管理的帳號，但它的 Claude Code 沒有登入公司帳號。';
       expect(within(work).queryByText(text, { exact: false })).toBeNull();
 
       await send({ instance: ids.work, phase: 'opening' });
       const notice = within(work).getByText(text, { exact: false }).closest('[role="status"]');
       if (!(notice instanceof HTMLElement)) throw new Error('Missing the reminder');
-      expect(notice).toHaveTextContent('請打開終端機，用 /login 登入同一個公司帳號。');
+      expect(notice).toHaveTextContent(
+        '請打開終端機，用 /login 登入公司帳號；終端機沒有登入任何帳號時，在桌面版登入公司帳號、開一個 Code 對話也可以。',
+      );
       expect(within(notice).getByRole('button', { name: '打開終端機' })).toBeVisible();
 
       // An account that was never the company's hears nothing.
@@ -94,7 +96,15 @@ describe('Claude Desktop from the overview', () => {
       await send({ instance: ids.research, phase: 'running' });
       expect(within(research).queryByText(text, { exact: false })).toBeNull();
 
-      await user.click(within(notice).getByRole('button', { name: '關閉' }));
+      // Claude Desktop itself is on the seat.
+      await act(async () => connection.scenarios.seatFromDesktop(1));
+      await waitFor(() => expect(within(work).queryByText(text, { exact: false })).toBeNull());
+      await act(async () => connection.scenarios.seatSignedOut(1, true));
+      const again = await within(work).findByText(text, { exact: false });
+      const reminder = again.closest('[role="status"]');
+      if (!(reminder instanceof HTMLElement)) throw new Error('Missing the reminder');
+
+      await user.click(within(reminder).getByRole('button', { name: '關閉' }));
       expect(within(work).queryByText(text, { exact: false })).toBeNull();
       expect(getUiPreferences().desktopSeatNoticeDismissed).toEqual({ [ids.work]: true });
     } finally {

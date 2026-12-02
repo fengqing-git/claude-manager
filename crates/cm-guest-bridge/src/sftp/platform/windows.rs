@@ -1,6 +1,7 @@
 #![allow(unsafe_code)]
+use cm_conversations::Stamp;
 use std::ffi::{OsStr, OsString};
-use std::fs::{File, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::os::windows::{
     ffi::OsStrExt,
@@ -39,6 +40,27 @@ fn identity_of(info: &BY_HANDLE_FILE_INFORMATION) -> (u64, u64) {
 }
 pub(in crate::sftp) fn identity(file: &File) -> io::Result<(u64, u64)> {
     Ok(identity_of(&information(file)?))
+}
+fn is_plain_file(metadata: &Metadata) -> bool {
+    metadata.file_attributes() & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0
+}
+fn stamp_of(metadata: &Metadata, identity: (u64, u64)) -> Stamp {
+    // Windows times count from 1601 in units of 100 ns.
+    let nanoseconds = |time: u64| i128::from(time) * 100;
+    Stamp {
+        identity,
+        length: metadata.file_size(),
+        modified: nanoseconds(metadata.last_write_time()),
+        changed: nanoseconds(metadata.creation_time()),
+    }
+}
+/// A listing notes no identity: the time a file was made stands for it.
+fn listed_stamp(metadata: &Metadata) -> Stamp {
+    stamp_of(metadata, (0, 0))
+}
+/// As [`Directory::files`] gives it.
+pub(in crate::sftp) fn open_stamp(file: &File) -> io::Result<Stamp> {
+    Ok(listed_stamp(&file.metadata()?))
 }
 pub(in crate::sftp) fn verify_regular(file: &File) -> io::Result<()> {
     let info = information(file)?;
@@ -202,6 +224,53 @@ impl Directory {
             }
         }
         Ok(names)
+    }
+    /// What tells that this folder changed.
+    pub fn stamp(&self) -> io::Result<Stamp> {
+        Ok(stamp_of(&self.file.metadata()?, identity(&self.file)?))
+    }
+    /// What tells that `name` changed, when it is a plain file.
+    pub fn file_stamp(&self, name: &OsStr) -> io::Result<Option<Stamp>> {
+        match self.metadata(name) {
+            Ok(metadata) if is_plain_file(&metadata) => Ok(Some(listed_stamp(&metadata))),
+            Ok(_) => Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+    /// The plain files whose names `is_wanted`, as the folder itself notes them; `None` with
+    /// more than `limit`.
+    pub fn files(
+        &self,
+        limit: usize,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> io::Result<Option<Vec<(String, Stamp)>>> {
+        let mut files = Vec::new();
+        for (index, entry) in std::fs::read_dir(&self.path)?.enumerate() {
+            let entry = entry?;
+            if index >= 100_000 {
+                return Ok(None);
+            }
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !is_wanted(&name) || component(OsStr::new(&name)).is_err() {
+                continue;
+            }
+            let metadata = match entry.metadata() {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            if !is_plain_file(&metadata) {
+                continue;
+            }
+            if files.len() >= limit {
+                return Ok(None);
+            }
+            files.push((name, listed_stamp(&metadata)));
+        }
+        Ok(Some(files))
     }
     pub fn mkdir(&self, name: &OsStr) -> io::Result<()> {
         component(name)?;

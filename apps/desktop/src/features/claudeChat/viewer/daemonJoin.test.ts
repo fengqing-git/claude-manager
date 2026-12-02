@@ -4,19 +4,17 @@ import { resetHostRecords } from '@/features/terminal/hostRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { DaemonError } from '@/ipc/errors';
 import type { ChatHost } from '@/ipc/types';
-import { forgetChat } from '../bridgeSession';
 import { restartTab, startTab } from '../chatStart';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { runningHostOf, runsConversation } from './daemonJoin';
-import { FakeChatClient, freshHost, HELLO_ON, settle } from './daemonTestKit';
-import { engineOf } from './engineSwitch';
+import { isDaemonTab } from './daemonTabs';
+import { FakeChatClient, freshHost, settle } from './daemonTestKit';
 import { chatRef, INSTANCE, SESSION } from './fixtures/daemonLog';
 
 const mocks = vi.hoisted(() => ({
   host: null as ChatHost | null,
   prepareChatHost: vi.fn(),
-  startChatBridge: vi.fn(async () => ['--plugin-dir', '/p']),
-  reopenChat: vi.fn(async () => ['--resume', 's']),
   connectTerminal: vi.fn(),
   reconnectTerminal: vi.fn(),
 }));
@@ -32,11 +30,6 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
   inputTerminal: vi.fn(),
   disposeTerminal: vi.fn(),
 }));
-vi.mock('../bridgeSession', async (original) => ({
-  ...(await original<typeof import('../bridgeSession')>()),
-  startChatBridge: mocks.startChatBridge,
-}));
-vi.mock('../reopenChat', () => ({ reopenChat: mocks.reopenChat }));
 
 const running: ChatHost['terminal'] = {
   state: { kind: 'running' },
@@ -111,8 +104,6 @@ describe('opening a conversation the daemon already runs', () => {
     fake.sent('chatHost.update') as { host: string; record: Record<string, unknown> }[];
   const expectNoSecondClaude = () => {
     expect(fake.sent('chat.start')).toEqual([]);
-    expect(mocks.startChatBridge).not.toHaveBeenCalled();
-    expect(mocks.reopenChat).not.toHaveBeenCalled();
   };
 
   beforeEach(() => {
@@ -145,40 +136,34 @@ describe('opening a conversation the daemon already runs', () => {
     useTerminalStore.getState().closeAll();
   });
 
-  for (const isOn of [true, false]) {
-    it(`watches the runner’s conversation in its host, the switch ${isOn ? 'on' : 'off'}`, async () => {
-      fake.answer('chat.hello', () => ({ ...HELLO_ON, engine: { isOn, reason: 'preference' } }));
-      await startTab(tab(), target(), { resume: SESSION });
-      expectNoSecondClaude();
-      expect(mocks.prepareChatHost).not.toHaveBeenCalled();
-      expect(fake.watches).toHaveLength(1);
-      expect(fake.watch.params.chat).toEqual(chatRef());
-      expect(engineOf(tabId)).toBe('daemon');
-      expect(chatHostOf(tabId)?.id).toBe('phone-host');
-      expect(mocks.connectTerminal).toHaveBeenCalledWith(tabId, expect.anything(), {
-        kind: 'claude',
-        cwd: '/work',
-      });
-      // The tab's record goes into the host, saying the phone started it.
-      await settle();
-      const [written] = updates();
-      expect(written?.host).toBe('phone-host');
-      expect(written?.record).toMatchObject({ v: 1, tab: { id: tabId, resume: SESSION } });
-      expect(written?.record.origin).toBe('phone');
+  it('watches the runner’s conversation in its host', async () => {
+    await startTab(tab(), target(), { resume: SESSION });
+    expectNoSecondClaude();
+    expect(mocks.prepareChatHost).not.toHaveBeenCalled();
+    expect(fake.watches).toHaveLength(1);
+    expect(fake.watch.params.chat).toEqual(chatRef());
+    expect(isDaemonTab(tabId)).toBe(true);
+    expect(chatHostOf(tabId)?.id).toBe('phone-host');
+    expect(mocks.connectTerminal).toHaveBeenCalledWith(tabId, expect.anything(), {
+      kind: 'claude',
+      cwd: '/work',
     });
-  }
+    // The tab's record goes into the host, saying the phone started it.
+    await settle();
+    const [written] = updates();
+    expect(written?.host).toBe('phone-host');
+    expect(written?.record).toMatchObject({ v: 1, tab: { id: tabId, resume: SESSION } });
+    expect(written?.record.origin).toBe('phone');
+  });
 
   it('starts a fork of it as a conversation of its own', async () => {
-    fake
-      .answer('chat.hello', () => HELLO_ON)
-      .answer('chat.start', () => ({ chat: chatRef('44444444-2222-4333-8444-555555555555') }));
+    fake.answer('chat.start', () => ({ chat: chatRef('44444444-2222-4333-8444-555555555555') }));
     await startTab(tab(), target(), { resume: SESSION, fork: true });
     expect(fake.sent('chat.start')).toHaveLength(1);
     expect(chatHostOf(tabId)?.id).toBe('h-new');
   });
 
   it('shows the tab of this window that runs it rather than a second one', async () => {
-    fake.answer('chat.hello', () => HELLO_ON);
     await startTab(tab(), target(), { resume: SESSION });
     const first = tabId;
     tabId = useTerminalStore.getState().openTab(7, 'claude', '/work', {
@@ -193,11 +178,10 @@ describe('opening a conversation the daemon already runs', () => {
     releaseChatHost(first);
   });
 
-  it('never falls back to the app’s engine when a `claude` runs it already', async () => {
+  it('joins the `claude` that runs it already when the daemon says so at the start', async () => {
     // The daemon's list did not have it yet; its `chat.start` says it runs it.
     let lists = 0;
     fake
-      .answer('chat.hello', () => HELLO_ON)
       .answer('chatHost.list', () => (lists++ === 0 ? [] : [phoneHost()]))
       .answer('chat.start', () => {
         throw new DaemonError({
@@ -207,15 +191,13 @@ describe('opening a conversation the daemon already runs', () => {
         });
       });
     await startTab(tab(), target(), { resume: SESSION });
-    expect(mocks.startChatBridge).not.toHaveBeenCalled();
     expect(chatHostOf(tabId)?.id).toBe('phone-host');
     expect(fake.sent('chatHost.end')).toEqual([{ host: 'h-new' }]);
-    expect(engineOf(tabId)).toBe('daemon');
+    expect(isDaemonTab(tabId)).toBe(true);
   });
 
-  it('says so when a tab on the app’s engine runs it, and starts nothing', async () => {
+  it('says so when another `claude` runs it, and starts nothing', async () => {
     fake
-      .answer('chat.hello', () => HELLO_ON)
       .answer('chatHost.list', () => [])
       .answer('chat.start', () => {
         throw new DaemonError({
@@ -225,7 +207,6 @@ describe('opening a conversation the daemon already runs', () => {
         });
       });
     await startTab(tab(), target(), { resume: SESSION });
-    expect(mocks.startChatBridge).not.toHaveBeenCalled();
     expect(mocks.connectTerminal).not.toHaveBeenCalled();
     expect(tab()).toMatchObject({ phase: 'failed', error: { code: 'conversation_in_use' } });
     // Trying again once the daemon runs it joins it.
@@ -234,7 +215,6 @@ describe('opening a conversation the daemon already runs', () => {
     useTerminalStore.getState().updateTab(tabId, { phase: 'connecting', error: null });
     await restartTab(tab(), target(), { kind: 'claude', cwd: '/work' });
     expect(fake.sent('chat.start')).toHaveLength(1);
-    expect(mocks.reopenChat).not.toHaveBeenCalled();
     expect(fake.sent('chatHost.end')).toEqual([{ host: 'h-new' }]);
     expect(chatHostOf(tabId)?.id).toBe('phone-host');
     expect(mocks.reconnectTerminal).toHaveBeenCalledTimes(1);

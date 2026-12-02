@@ -223,6 +223,18 @@
     "title": "“{account}”的登录已过期",
     "hint": "请重新登录。"
   },
+  "engine_not_authorized": {
+    "title": "“{account}”的桌面版账号还没授权给 Claude Code",
+    "hint": "按一次授权，在浏览器同意后就能用桌面版的账号运行。"
+  },
+  "engine_signed_out": {
+    "title": "“{account}”没有登录这个引擎",
+    "hint": "请先登录，或换成另一个引擎。"
+  },
+  "engine_sign_in_ended": {
+    "title": "“{account}”的登录已失效",
+    "hint": "请重新登录或授权，或换成另一个引擎。"
+  },
   "login_callback_failed": {
     "title": "无法完成“{account}”的登录",
     "hint": "请重试。如果一直失败，请改用验证码登录。"

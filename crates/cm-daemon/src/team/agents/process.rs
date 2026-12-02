@@ -34,19 +34,12 @@ const CHUNK: usize = 16 * 1024;
 
 /// What to start, already checked.
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct Launch {
-    pub(super) program: PathBuf,
-    pub(super) args: Vec<String>,
+pub(crate) struct Launch {
+    pub(crate) program: PathBuf,
+    pub(crate) args: Vec<String>,
     /// The whole environment; values may be secrets.
-    pub(super) env: Vec<(String, String)>,
-    pub(super) cwd: PathBuf,
-    /// On Windows, the rest of the command line exactly as written, after `args`: Command
-    /// Prompt reads its own line, which the usual argument quoting would garble.
-    #[cfg_attr(
-        not(windows),
-        allow(dead_code, reason = "only Windows has command lines")
-    )]
-    pub(super) verbatim: Option<String>,
+    pub(crate) env: Vec<(String, String)>,
+    pub(crate) cwd: PathBuf,
 }
 
 impl std::fmt::Debug for Launch {
@@ -60,7 +53,7 @@ impl std::fmt::Debug for Launch {
 }
 
 /// Starts `launch` with its input, output and errors piped.
-pub(super) fn spawn(launch: &Launch, children: &ChildRegistry) -> io::Result<Process> {
+pub(crate) fn spawn(launch: &Launch, children: &ChildRegistry) -> io::Result<Process> {
     let mut command = command(launch)?;
     command
         .env_clear()
@@ -110,7 +103,6 @@ pub(super) fn spawn(launch: &Launch, children: &ChildRegistry) -> io::Result<Pro
     Ok(Process {
         input,
         output,
-        ending: None,
         terminate: terminate.clone(),
         // Dropping the process ends the program.
         _keep: Box::new(terminate.drop_guard()),
@@ -289,7 +281,7 @@ fn exit_status(status: std::process::ExitStatus) -> ExitStatus {
 
 /// The program with its arguments; a Windows batch file through Command Prompt, with the
 /// arguments quoted so nothing in them is expanded or run.
-pub(super) fn command(launch: &Launch) -> io::Result<tokio::process::Command> {
+pub(crate) fn command(launch: &Launch) -> io::Result<tokio::process::Command> {
     #[cfg(windows)]
     if launch.program.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
@@ -310,9 +302,5 @@ pub(super) fn command(launch: &Launch) -> io::Result<tokio::process::Command> {
     }
     let mut command = tokio::process::Command::new(&launch.program);
     command.args(&launch.args);
-    #[cfg(windows)]
-    if let Some(line) = &launch.verbatim {
-        command.raw_arg(line);
-    }
     Ok(command)
 }

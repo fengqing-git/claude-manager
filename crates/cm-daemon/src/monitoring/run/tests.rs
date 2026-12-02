@@ -1,6 +1,8 @@
-use cm_instance::{HookEvent, HookLine, LineSource};
+use cm_instance::{HookEvent, HookLine, LineSource, RefusalLine, RefusalSignal, SessionAccount};
+use jiff::SignedDuration;
 
 use super::*;
+use crate::monitoring::event::WireEvent;
 
 const GRACE: Duration = Duration::from_secs(60);
 
@@ -19,6 +21,7 @@ fn started(session: &str, at: Timestamp) -> HookLine {
         project: Some("my-app".into()),
         kind: None,
         at_ms: at.as_millisecond(),
+        account: SessionAccount::Own,
     }
 }
 
@@ -115,4 +118,57 @@ fn linux_failing_ends_its_sessions_as_of_the_failure_then_reports_it() {
 
     let (_, again) = linux_reports(state, &failed, false, &mut tracker);
     assert!(again.is_empty(), "reported once");
+}
+
+#[test]
+fn refusals_in_one_millisecond_are_each_queued_in_order_and_saved_with_their_category() {
+    use EventType::*;
+    let account = InstanceId::generate();
+    let mut saved = Saved::default();
+    let mut tracker = Tracker::new(GRACE);
+    let at = Timestamp::now() - SignedDuration::from_secs(1);
+    let line = |signal| RefusalLine {
+        session: "s-1".into(),
+        project: Some("my-app".into()),
+        signal,
+        at_ms: at.as_millisecond(),
+        account: SessionAccount::Own,
+    };
+    queue(
+        &mut saved,
+        account,
+        tracker.line(&started("s-1", at), at, Instant::now()),
+    );
+    for signal in [
+        RefusalSignal::Suspected,
+        RefusalSignal::Refused {
+            category: Some("cyber".into()),
+        },
+        RefusalSignal::Refused { category: None },
+    ] {
+        let reports = tracker.refusal(&line(signal), at, Instant::now());
+        queue(&mut saved, account, reports);
+    }
+    assert_eq!(
+        kinds(&saved),
+        [
+            SessionStarted,
+            SessionRefusalSuspected,
+            SessionRefused,
+            SessionRefused
+        ]
+    );
+    let first = at.as_millisecond();
+    assert_eq!(times(&saved), [first, first + 1, first + 2, first + 3]);
+    let text = serde_json::to_vec(&saved).unwrap();
+    let restarted: Saved = serde_json::from_slice(&text).unwrap();
+    let categories: Vec<Option<Option<String>>> = restarted
+        .outbox
+        .iter()
+        .map(|event| event.category.clone())
+        .collect();
+    assert_eq!(
+        categories,
+        [None, None, Some(Some("cyber".into())), Some(None)]
+    );
 }

@@ -4,11 +4,11 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, OwnedHandle};
 use std::path::Path;
 
-use windows_sys::Win32::Foundation::{ERROR_CANCELLED, HWND};
-use windows_sys::Win32::System::Threading::GetProcessId;
+use windows_sys::Win32::Foundation::{ERROR_CANCELLED, HWND, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows_sys::Win32::System::Threading::{GetProcessId, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{
     SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
@@ -17,12 +17,36 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use crate::windows::security::{owned, wide};
 
 /// How asking for administrator rights ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum ElevatedStart {
-    /// The program runs with administrator rights, as this process.
-    Started { process_id: u32 },
+    /// The program runs with administrator rights.
+    Started(ElevatedProcess),
     /// The person declined the prompt; nothing started.
     Declined,
+}
+
+/// A program started with administrator rights, through the handle Windows gave for it, so its
+/// id can't be reused while this lives.
+#[derive(Debug)]
+pub struct ElevatedProcess {
+    process: OwnedHandle,
+    id: u32,
+}
+
+impl ElevatedProcess {
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// Whether the program has ended.
+    pub fn has_ended(&self) -> io::Result<bool> {
+        // SAFETY: the handle is open for as long as self lives; a zero timeout only polls.
+        match unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
 }
 
 /// Starts `program` with `parameters` as administrator once the person accepts the prompt.
@@ -61,9 +85,9 @@ pub fn start_elevated(
     }
     let process = owned(info.hProcess)?;
     // SAFETY: process is an open process handle owned above.
-    let process_id = unsafe { GetProcessId(process.as_raw_handle()) };
-    if process_id == 0 {
+    let id = unsafe { GetProcessId(process.as_raw_handle()) };
+    if id == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(ElevatedStart::Started { process_id })
+    Ok(ElevatedStart::Started(ElevatedProcess { process, id }))
 }

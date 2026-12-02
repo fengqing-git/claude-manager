@@ -1,14 +1,11 @@
 // The one door to a tab's conversation for what is not the conversation itself: sub-sessions,
-// worktrees, rewinding and forking, history, mentions, titles, tasks. Each goes to the engine the
-// tab runs on (`stage2.md`, 前端): the app's own bridge, or the daemon's `chat.ask` and
-// `chat.desktopCommand`. The modules that call these need not know which one it is.
-import type { Answers, Asked, Question } from './bridgeAnswers';
-import { askBridge, detachBridge, requestAnswer, send as sendToBridge } from './bridgeSession';
-import type { BridgeCommand } from './protocol';
+// worktrees, rewinding and forking, history, mentions, titles, tasks. Each goes through the
+// daemon's `chat.ask` and `chat.desktopCommand` (`stage2.md`, 前端); the questions keep the
+// bridge's own shapes, which the daemon passes on.
+import type { BridgeCommand, BridgeMessage } from './protocol';
 import { requestIdOf } from './requestIds';
 import { askFor, askOnTab, daemonPort, detachDaemonPort, isAskable } from './viewer/daemonAsk';
 import { desktopCommand, stop } from './viewer/daemonCommands';
-import { isDaemonTab } from './viewer/engineSwitch';
 import {
   askWorktree,
   type BridgePort,
@@ -16,12 +13,18 @@ import {
   type WorktreeQuestion,
 } from './worktree/worktreeRequests';
 
-/** Hands the tab's bridge a command; what answers it reaches whoever waits for it. */
+/** What answers each question the view asks with an id of its own. */
+export interface Answers {
+  list_files: Extract<BridgeMessage, { type: 'files' | 'files_failed' }>;
+  notes_folder: Extract<BridgeMessage, { type: 'notes_folder' | 'notes_failed' }>;
+}
+
+export type Asked = keyof Answers;
+type WithoutId<T> = T extends unknown ? Omit<T, 'requestId'> : never;
+export type Question<T extends Asked> = WithoutId<Extract<BridgeCommand, { type: T }>>;
+
+/** Hands the conversation a question whose answer reaches whoever waits for it, or a stop. */
 export function send(tabId: string, command: BridgeCommand): void {
-  if (!isDaemonTab(tabId)) {
-    sendToBridge(tabId, command);
-    return;
-  }
   if (command.type === 'abort') stop(tabId);
   else if (isAskable(command)) askOnTab(tabId, command);
 }
@@ -41,14 +44,14 @@ function isWorktreeQuestion(question: { type: string }): question is WorktreeQue
 
 let nextQuestion = 1;
 
-const ANSWER_TYPES: Partial<Record<Asked, readonly string[]>> = {
+const ANSWER_TYPES: Readonly<Record<Asked, readonly string[]>> = {
   list_files: ['files', 'files_failed'],
   notes_folder: ['notes_folder', 'notes_failed'],
 };
 
 /**
- * Asks the tab's bridge one question and resolves to its answer: about the repository, or one
- * the view itself asks (files, the notes folder). Null when it has no bridge or no answer came.
+ * Asks the tab's conversation one question and resolves to its answer: about the repository, or
+ * one the view itself asks (files, the notes folder). Null when no answer came.
  */
 export function ask<Q extends WorktreeQuestion>(
   tabId: string,
@@ -66,12 +69,10 @@ export function ask(
   timeoutMs?: number,
 ): Promise<unknown> {
   if (isWorktreeQuestion(question)) {
-    if (!isDaemonTab(tabId)) return askBridge(tabId, question, timeoutMs);
     const port = daemonPort(tabId);
     return port ? askWorktree(port, question, timeoutMs) : Promise.resolve(null);
   }
   const asked = question as Question<Asked> & { type: Asked };
-  if (!isDaemonTab(tabId)) return requestAnswer(tabId, asked, timeoutMs ?? 0);
   const types = ANSWER_TYPES[asked.type];
   if (!types) return Promise.resolve(null);
   const requestId = requestIdOf('q', nextQuestion++);
@@ -83,7 +84,7 @@ export function ask(
  * through it once the tab is gone. Whoever takes it closes it.
  */
 export function detach(tabId: string): BridgePort | null {
-  return isDaemonTab(tabId) ? detachDaemonPort(tabId) : detachBridge(tabId);
+  return detachDaemonPort(tabId);
 }
 
 /** Answers what Claude asked the app itself (`app_request`, a sub-session's start). */
@@ -94,16 +95,6 @@ export function answerAppRequest(
   answers: Record<string, unknown>,
   message?: string,
 ): void {
-  if (!isDaemonTab(tabId)) {
-    sendToBridge(tabId, {
-      type: 'answer',
-      id: request,
-      decision,
-      answers,
-      ...(message ? { message } : {}),
-    });
-    return;
-  }
   void desktopCommand(tabId, 'app', {
     kind: 'answerAppRequest',
     request,

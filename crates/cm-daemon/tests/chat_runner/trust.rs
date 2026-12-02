@@ -145,3 +145,29 @@ async fn a_lead_stuck_on_a_screen_it_cannot_get_past_says_so() {
     );
     run.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lead_whose_claude_would_not_start_says_what_its_terminal_showed() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let (probe, _) = started(&run, &host.id, Some(Duration::from_secs(90))).await;
+    let refusal = "is newer than the maximum version (2.1.300) allowed by your organization.";
+    run.screen(
+        1,
+        "a-refusal",
+        &format!("\x1b[H\x1b[2JClaude Code 2.1.332 {refusal}\r\n"),
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    std::fs::write(run.ctl_file("claude-1.exit"), "1").unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while probe.status().ended.is_none() {
+        assert!(tokio::time::Instant::now() < deadline, "it ends");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let words = probe.status().last_words.unwrap_or_default();
+    assert!(
+        words.contains("newer than the maximum version"),
+        "{words:?}"
+    );
+    run.stop().await;
+}

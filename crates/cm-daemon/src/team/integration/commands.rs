@@ -1,4 +1,4 @@
-//! The only git the merge queue runs (`docs/team-dispatch.md`〈固定參數的 git 指令〉): fixed
+//! The only git the merge queue runs (`docs/delegation.md`〈固定參數的 git 指令〉): fixed
 //! arguments through argv, never a shell; every value in them is a commit read back and
 //! checked, a branch name the daemon made or checked, a path the daemon made, or a message
 //! the daemon wrote. Repository hooks never run (`core.hooksPath=/dev/null`).
@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use cm_proto::{MAX_CONFLICT_FILE_CHARS, MAX_CONFLICT_FILES};
 
-use super::super::git::{CHECKOUT_WORKERS, Git, Ran, Unran, failed};
+use super::super::git::{Git, Ran, Unran, failed};
 use super::super::stream;
 use super::super::worktrees::WORKTREE_LIMIT;
 
@@ -24,7 +24,7 @@ const MAX_BRANCH_BYTES: usize = 255;
 
 /// What `git merge-tree` found.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Merged {
+pub(crate) enum Merged {
     /// The merged tree.
     Clean(String),
     /// The files git could not merge.
@@ -33,11 +33,11 @@ pub(super) enum Merged {
 
 /// Files named by git, as many as are kept, and how many there were.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Listed {
+pub(crate) struct Listed {
     /// At most [`MAX_CONFLICT_FILES`], one line each.
-    pub(super) files: Vec<String>,
+    pub(crate) files: Vec<String>,
     /// All of them, kept or not.
-    pub(super) total: usize,
+    pub(crate) total: usize,
 }
 
 impl Listed {
@@ -65,17 +65,22 @@ impl Listed {
 }
 
 /// Git in one account's Linux, on one repository (a path on this computer).
-pub(super) struct Repo<'a> {
-    pub(super) git: Git<'a>,
-    pub(super) path: &'a Path,
+pub(crate) struct Repo<'a> {
+    pub(crate) git: Git<'a>,
+    pub(crate) path: &'a Path,
 }
 
 impl Repo<'_> {
-    async fn run(&self, cwd: &Path, args: &[&str], limit: Duration) -> Result<Ran, String> {
+    pub(crate) async fn run(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        limit: Duration,
+    ) -> Result<Ran, String> {
         self.run_env(cwd, args, Vec::new(), limit).await
     }
 
-    async fn run_env(
+    pub(crate) async fn run_env(
         &self,
         cwd: &Path,
         args: &[&str],
@@ -90,7 +95,7 @@ impl Repo<'_> {
     }
 
     /// The commit `reference` names; `None` when it names none.
-    pub(super) async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
+    pub(crate) async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
         let spec = format!("{reference}^{{commit}}");
         let ran = self
             .run(
@@ -115,13 +120,13 @@ impl Repo<'_> {
     }
 
     /// The commit at the tip of branch `branch`.
-    pub(super) async fn branch_commit(&self, branch: &str) -> Result<Option<String>, String> {
+    pub(crate) async fn branch_commit(&self, branch: &str) -> Result<Option<String>, String> {
         self.commit_of(&format!("refs/heads/{branch}")).await
     }
 
     /// The branch the repository folder is on; `None` when it is on none (or one whose name
     /// Claude Manager does not take).
-    pub(super) async fn current_branch(&self) -> Result<Option<String>, String> {
+    pub(crate) async fn current_branch(&self) -> Result<Option<String>, String> {
         let ran = self
             .run(
                 self.path,
@@ -137,7 +142,7 @@ impl Repo<'_> {
     }
 
     /// Makes branch `branch` at `commit`, only when it does not exist yet; false when it did.
-    pub(super) async fn create_branch(&self, branch: &str, commit: &str) -> Result<bool, String> {
+    pub(crate) async fn create_branch(&self, branch: &str, commit: &str) -> Result<bool, String> {
         let reference = format!("refs/heads/{branch}");
         let zero = "0".repeat(commit.len());
         let ran = self
@@ -163,34 +168,8 @@ impl Repo<'_> {
         }
     }
 
-    /// Moves branch `branch` from `old` to `new`, only while it is still at `old`; false when
-    /// it was not (someone moved it meanwhile).
-    pub(super) async fn move_branch(
-        &self,
-        branch: &str,
-        new: &str,
-        old: &str,
-        reflog: &str,
-    ) -> Result<bool, String> {
-        let reference = format!("refs/heads/{branch}");
-        let ran = self
-            .run(
-                self.path,
-                &["update-ref", "-m", reflog, &reference, new, old],
-                LIMIT,
-            )
-            .await?;
-        if ran.code == Some(0) {
-            return Ok(true);
-        }
-        match self.branch_commit(branch).await? {
-            Some(now) if now != old => Ok(false),
-            _ => Err(failed("git update-ref", &ran)),
-        }
-    }
-
     /// Whether `ancestor` is in the history of `commit`.
-    pub(super) async fn is_ancestor(&self, ancestor: &str, commit: &str) -> Result<bool, String> {
+    pub(crate) async fn is_ancestor(&self, ancestor: &str, commit: &str) -> Result<bool, String> {
         let ran = self
             .run(
                 self.path,
@@ -206,7 +185,7 @@ impl Repo<'_> {
     }
 
     /// Merges `commit` into `head` without a working folder.
-    pub(super) async fn merge_tree(&self, head: &str, commit: &str) -> Result<Merged, String> {
+    pub(crate) async fn merge_tree(&self, head: &str, commit: &str) -> Result<Merged, String> {
         let ran = self
             .run(
                 self.path,
@@ -223,43 +202,6 @@ impl Repo<'_> {
             )
             .await?;
         merge_tree_answer(&ran).ok_or_else(|| failed("git merge-tree", &ran))
-    }
-
-    /// A merge commit of `tree` with parents `head` and `commit`.
-    pub(super) async fn commit_tree(
-        &self,
-        tree: &str,
-        head: &str,
-        commit: &str,
-        subject: &str,
-        body: &str,
-    ) -> Result<String, String> {
-        let env = self.identity(self.path).await;
-        let ran = self
-            .run_env(
-                self.path,
-                &[
-                    "commit-tree",
-                    tree,
-                    "-p",
-                    head,
-                    "-p",
-                    commit,
-                    "-m",
-                    subject,
-                    "-m",
-                    body,
-                ],
-                env,
-                LIMIT,
-            )
-            .await?;
-        let made = ran.stdout.trim();
-        if ran.code == Some(0) && is_commit(made) {
-            Ok(made.to_owned())
-        } else {
-            Err(failed("git commit-tree", &ran))
-        }
     }
 
     /// Who commits, when git in Linux does not know: the variables git reads before any
@@ -279,94 +221,8 @@ impl Repo<'_> {
         .collect()
     }
 
-    /// Makes the checks worktree at `guest` (as Linux sees it), detached at `commit`.
-    pub(super) async fn add_worktree(&self, guest: &str, commit: &str) -> Result<(), String> {
-        let workers = format!("checkout.workers={CHECKOUT_WORKERS}");
-        let ran = self
-            .run(
-                self.path,
-                &[
-                    "-c", &workers, "worktree", "add", "--detach", "--quiet", guest, commit,
-                ],
-                WORKTREE_LIMIT,
-            )
-            .await?;
-        if ran.code == Some(0) {
-            Ok(())
-        } else {
-            Err(failed("git worktree add", &ran))
-        }
-    }
-
-    /// Puts the checks worktree at `commit`: tracked files a check changed go back, untracked
-    /// build output stays to speed up the next run.
-    pub(super) async fn checkout(&self, worktree: &Path, commit: &str) -> Result<(), String> {
-        let ran = self
-            .run(
-                worktree,
-                &["checkout", "--detach", "--force", "--quiet", commit],
-                WORKTREE_LIMIT,
-            )
-            .await?;
-        if ran.code == Some(0) {
-            Ok(())
-        } else {
-            Err(failed("git checkout", &ran))
-        }
-    }
-
-    /// Whether any of `files` at `commit` still has a conflict marker at the start of a line.
-    pub(super) async fn has_markers(&self, commit: &str, files: &[String]) -> Result<bool, String> {
-        if files.is_empty() {
-            return Ok(false);
-        }
-        let mut args = vec![
-            "--literal-pathspecs",
-            "grep",
-            "-n",
-            "-I",
-            "-E",
-            "-e",
-            "^<<<<<<< ",
-            "-e",
-            "^>>>>>>> ",
-            commit,
-            "--",
-        ];
-        args.extend(files.iter().map(String::as_str));
-        let ran = self.run(self.path, &args, LIMIT).await?;
-        match ran.code {
-            Some(0) => Ok(true),
-            Some(1) => Ok(false),
-            _ => Err(failed("git grep", &ran)),
-        }
-    }
-
-    /// The tracked files the folder has changes in, staged or not. Without the index lock, so
-    /// the person's own git is never in the way.
-    pub(super) async fn dirty_files(&self) -> Result<Listed, String> {
-        let ran = self
-            .run(
-                self.path,
-                &[
-                    "--no-optional-locks",
-                    "status",
-                    "--porcelain=v1",
-                    "--untracked-files=no",
-                ],
-                LIMIT,
-            )
-            .await?;
-        if ran.code != Some(0) {
-            return Err(failed("git status", &ran));
-        }
-        Ok(Listed::of(
-            ran.stdout.lines().filter_map(|line| line.get(3..)),
-        ))
-    }
-
     /// Moves the folder's branch forward to `commit`.
-    pub(super) async fn merge_fast_forward(&self, commit: &str) -> Result<(), String> {
+    pub(crate) async fn merge_fast_forward(&self, commit: &str) -> Result<(), String> {
         let ran = self
             .run(
                 self.path,
@@ -382,7 +238,7 @@ impl Repo<'_> {
     }
 
     /// Merges `commit` into the folder's branch with a merge commit saying `message`.
-    pub(super) async fn merge_commit(&self, commit: &str, message: &str) -> Result<(), String> {
+    pub(crate) async fn merge_commit(&self, commit: &str, message: &str) -> Result<(), String> {
         let env = self.identity(self.path).await;
         let ran = self
             .run_env(
@@ -409,13 +265,13 @@ impl Repo<'_> {
 }
 
 /// A full commit id as git prints it.
-pub(super) fn is_commit(text: &str) -> bool {
+pub(crate) fn is_commit(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// A branch name Claude Manager takes from git and hands back to it: what
 /// `git check-ref-format --branch` accepts, without spaces or anything git reads as more.
-pub(super) fn is_branch_name(name: &str) -> bool {
+pub(crate) fn is_branch_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_BRANCH_BYTES
         && !name.starts_with(['-', '/', '.'])

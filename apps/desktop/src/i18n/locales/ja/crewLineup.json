@@ -1,0 +1,390 @@
+{
+  "crewLineup": {
+    "join": "、",
+    "leads": "監督",
+    "members": "メンバー",
+    "add": "メンバーを追加",
+    "empty": "監督がプロジェクトに合わせてメンバーを提案します",
+    "undo": "元に戻す",
+    "removed": "「{name}」を外しました",
+    "stillWorking": "「{name}」は作業中です。先にタスクを止めてください",
+    "needsLead": "監督は少なくとも一人必要です",
+    "place": {
+      "mac": "この Mac",
+      "windows": {
+        "mac": "このコンピュータ"
+      }
+    },
+    "about": {
+      "label": "カードの見方",
+      "ready": "空きあり",
+      "working": "作業中。光っている数だけ進行中",
+      "resting": "上限に達して休憩中",
+      "unavailable": "今は使えません",
+      "held": "一時停止中",
+      "seats": "右の数字は「進行中／同時に最大いくつ」です。",
+      "order": "カードはドラッグで並べ替えられます。"
+    },
+    "line": {
+      "more": "+{count}",
+      "waiting": "{count, plural, other {# 件待機}}",
+      "stillRunning": "{count, plural, other {残り # 件}}"
+    },
+    "card": {
+      "label": "{name}、担当 {worker}",
+      "leadLabel": "{name}、監督、担当 {worker}",
+      "seats": "{running}／{seats}",
+      "more": "「{name}」の操作",
+      "hold": "一時停止",
+      "resume": "再開",
+      "lead": "監督にする",
+      "unlead": "監督から外す",
+      "remove": "外す",
+      "moved": "{name}、{total} 枚中 {position} 枚目",
+      "hint": "Option キーと矢印キーで移動",
+      "windows": {
+        "hint": "Alt キーと矢印キーで移動"
+      }
+    },
+    "seats": {
+      "of": "「{name}」が同時に進める数",
+      "leadOf": "「{name}」が同時に進める目標の数",
+      "less": "一つ減らす",
+      "more": "一つ増やす"
+    },
+    "preset": {
+      "frontend": {
+        "name": "フロントエンド",
+        "tip": "画面と操作"
+      },
+      "backend": {
+        "name": "バックエンド",
+        "tip": "サービス、データ、API"
+      },
+      "design": {
+        "name": "UI デザイン",
+        "tip": "レイアウト、見た目、動き"
+      },
+      "test": {
+        "name": "テスト",
+        "tip": "テストの作成と実行"
+      },
+      "research": {
+        "name": "調査",
+        "tip": "調べて案を比べる"
+      },
+      "review": {
+        "name": "レビュー",
+        "tip": "変更を読み問題を見つける"
+      },
+      "debug": {
+        "name": "デバッグ",
+        "tip": "再現して原因を探す"
+      },
+      "docs": {
+        "name": "ドキュメント",
+        "tip": "説明と更新履歴"
+      },
+      "operations": {
+        "name": "運用",
+        "tip": "ビルド、リリース、監視"
+      },
+      "product": {
+        "name": "プロダクト",
+        "tip": "要件と優先順位"
+      },
+      "architecture": {
+        "name": "アーキテクチャ",
+        "tip": "モジュール、データ、判断"
+      },
+      "custom": {
+        "name": "カスタム",
+        "tip": "自分で名付ける"
+      }
+    },
+    "name": {
+      "empty": "名前を付けてください",
+      "long": "名前は {max} 文字までです",
+      "taken": "「{name}」はもうあります。別の名前にしましょう"
+    },
+    "editor": {
+      "label": "「{name}」の設定",
+      "name": "名前",
+      "look": "アイコンを変える",
+      "who": "担当",
+      "whoIs": "担当：{name}",
+      "back": "戻る",
+      "accounts": "アカウント",
+      "newAgent": "agent を追加",
+      "model": "モデル",
+      "effort": "推論レベル",
+      "tier": "速度",
+      "default": "デフォルト",
+      "reading": "モデルを読み込み中…",
+      "note": "監督へのメモ",
+      "notePlaceholder": "得意なこと、任せないこと",
+      "seats": "同時に",
+      "lead": "監督を担当",
+      "hold": "一時停止",
+      "tryNow": "今すぐ試す",
+      "openAccount": "アカウントを開く"
+    },
+    "speed": {
+      "follow": "Codex に従う",
+      "standard": "標準",
+      "is": "速度：{tier}",
+      "usesMore": "使用量の消費が速くなります",
+      "fellBack": "このモデルに {tier} はないため、Codex に従います"
+    },
+    "look": {
+      "icons": "アイコン",
+      "colors": "色",
+      "text": "1–2 文字",
+      "picture": "画像…",
+      "otherPicture": "別の画像…",
+      "icon": {
+        "lead": "旗",
+        "research": "虫めがね",
+        "product": "クリップボード",
+        "architecture": "レイヤー",
+        "design": "ペン",
+        "code": "コード",
+        "review": "目",
+        "test": "フラスコ",
+        "debug": "虫",
+        "acceptance": "チェック",
+        "operations": "サーバー",
+        "docs": "書類",
+        "security": "盾",
+        "performance": "メーター",
+        "data": "グラフ",
+        "translate": "翻訳",
+        "writing": "本",
+        "marketing": "メガホン"
+      },
+      "color": {
+        "slate": "グラファイト",
+        "red": "赤",
+        "orange": "オレンジ",
+        "amber": "アンバー",
+        "green": "緑",
+        "teal": "ティール",
+        "blue": "青",
+        "indigo": "インディゴ",
+        "violet": "バイオレット",
+        "pink": "ピンク"
+      },
+      "problem": {
+        "empty": "このファイルは空です。別の画像を選んでください。",
+        "tooLarge": "画像が 10 MB を超えています。もっと小さいものを選んでください。",
+        "unsupported": "対応していない画像です。PNG、JPEG、WebP、GIF を使ってください。",
+        "unreadable": "このファイルを読み込めませんでした。もう一度お試しください。",
+        "undecodable": "この画像は開けません。壊れている可能性があります。別の画像をお試しください。",
+        "refused": "バックグラウンドサービスがこの画像を受け付けませんでした。"
+      }
+    },
+    "host": {
+      "unreadable": "一時的に読み取れません",
+      "memory": "メモリ",
+      "available": "空き {size}",
+      "cpu": "プロセッサ",
+      "agents": "実行中",
+      "waiting": "メモリ待ち",
+      "about": "使用状況：{place}",
+      "total": "合計 {total}。うち {reserve} はシステムとあなたのために確保します。",
+      "why": "メモリが足りないと新しいタスクは待機し、空けば自動で始まります。",
+      "memoryMeter": "メモリ使用可能 {available}、合計 {total}、うち {reserve} はシステムとあなた用に確保",
+      "cpuMeter": "プロセッサ使用率 {percent}%",
+      "cpuUnknown": "プロセッサ使用率を読み取れません"
+    },
+    "quota": {
+      "nearlyFull": "残りわずか",
+      "read": "{time}に読み取り",
+      "about": "使用量の取得元",
+      "none": "使用量の読み取りはまだありません",
+      "vendor": "{name} 自身のサインインで提供元に問い合わせています。Claude Manager はそのサインインを別に保存しません。",
+      "qoder": "Qoder のサインインはブラウザに保存されています。使用量を読み取るとき、macOS がキーチェーンのウインドウで許可を求めることがあります。拒否すると読み取りは表示されません。",
+      "span": {
+        "five_hour": "5 時間",
+        "day": "1 日",
+        "week": "週間",
+        "month": "月間",
+        "credits": "クレジット",
+        "hours": "{count} 時間",
+        "days": "{count} 日",
+        "minutes": "{count} 分"
+      },
+      "named": "{name} {span}",
+      "percent": "{percent}%",
+      "full": "上限",
+      "unknown": "—",
+      "reset": {
+        "passed": "リセット済み",
+        "soon": "まもなくリセット",
+        "minutes": "{minutes} 分後にリセット",
+        "hours": "{hours}:{minutes} 後にリセット",
+        "at": "{time} にリセット"
+      },
+      "resetLong": {
+        "passed": "リセット済み、次の読み取り待ち",
+        "soon": "1 分以内にリセット",
+        "minutes": "{minutes} 分後にリセット",
+        "hours": "{hours} 時間 {minutes} 分後にリセット",
+        "hoursOnly": "{hours} 時間後にリセット",
+        "at": "{time} にリセット"
+      },
+      "meter": "{label}の使用量 {percent}%",
+      "meterFull": "{label}の上限に到達",
+      "meterOpen": "{label}はまだ上限に達していない",
+      "meterReset": "{label}はリセット済み、次の読み取り待ち",
+      "stale": "{time}の読み取り",
+      "source": {
+        "claude_code": "Claude Code の報告",
+        "codex_records": "Codex の記録",
+        "agent_command": "agent のコマンド",
+        "vendor": "提供元への問い合わせ"
+      },
+      "staleNote": "1 時間以上更新されていない読み取りがあります。実際の使用量はもっと多いかもしれません。"
+    },
+    "project": {
+      "name": "名前",
+      "folders": "フォルダ",
+      "foldersAbout": "目標は最初のフォルダで始まります。未共有のフォルダは先に監督のアカウントと共有します。",
+      "foldersRefused": "フォルダを変更できませんでした",
+      "addFolder": "フォルダを追加…",
+      "folderRemoved": "「{name}」を外しました",
+      "main": "メイン",
+      "makeMain": "「{name}」をメインにする",
+      "removeFolder": "「{name}」を外す",
+      "capacities": "同時実行の枠",
+      "capacitiesAbout": "同時に使えるタスク数が限られるもの（例：「ビルド 3」）。超えたタスクは待機します。",
+      "addCapacity": "枠を追加",
+      "capacity": "枠",
+      "capacityName": "枠の名前",
+      "capacityPlaceholder": "例：ビルド",
+      "capacityTaken": "すでにあります",
+      "capacityLimit": "「{name}」の同時数",
+      "removeCapacity": "「{name}」を削除",
+      "ask": "マージ前に確認する",
+      "askAbout": "監督が目標を作業ブランチにマージする前に、あなたの承認を待ちます。プッシュは一切しません。",
+      "handbook": "ハンドブック",
+      "handbookAbout": "監督が引き継ぐたびに読みます。やり方や慣習を書き、パスワードや鍵は書かないでください。",
+      "handbookPlaceholder": "先に読むもの、ビルド方法、触らないもの…",
+      "handbookUnread": "ハンドブックを読み込めませんでした",
+      "handbookRefused": "ハンドブックを保存できませんでした",
+      "handbookChanged": "監督がハンドブックを変更しました",
+      "handbookByLead": "監督がこのハンドブックを変更しました",
+      "handbookBack": "自分の版に戻す",
+      "takeTheirs": "監督の版を使う",
+      "keepMine": "自分の版を使う",
+      "saved": "保存済み",
+      "secretLine": "{line} 行目がパスワードか鍵のように見えるため、保存していません",
+      "showLine": "移動",
+      "title": "プロジェクト設定",
+      "agents": "ローカルの agent",
+      "editAgent": "「{name}」を編集",
+      "delete": "プロジェクトを削除…",
+      "deleteAsk": "「{name}」を削除しますか？",
+      "deleteBody": "メンバー、枠、ハンドブックは削除され、元に戻せません。ブランチ、会話、終えていないタスクの worktree は残り、終えたタスクのものは片付けます。",
+      "deleteBusy": "{count, plural, other {# 件のタスクが進行中です。先に止めてください。}}",
+      "deleteConfirm": "削除",
+      "deleteRefused": "削除できませんでした",
+      "deleted": "「{name}」を削除しました"
+    },
+    "newProject": {
+      "title": "新しいプロジェクト",
+      "folder": "フォルダを選択…",
+      "otherFolder": "フォルダ：{name}。別のものを選択",
+      "lead": "監督",
+      "create": "作成"
+    },
+    "lineup": {
+      "title": "編成の提案",
+      "apply": "適用",
+      "dismiss": "今はしない",
+      "show": "表示",
+      "change": "変更",
+      "was": "これまでの担当：{name}",
+      "who": "{name}の担当：{worker}",
+      "whoMenu": "{name}の担当",
+      "gone": "このコンピュータにはもうありません",
+      "remove": "「{name}」を外す",
+      "applied": "編成を適用しました",
+      "dismissed": "この編成は適用しませんでした",
+      "superseded": "編成の提案（新しい提案あり）",
+      "appliedLine": "{count, plural, other {# 人を適用しました}}",
+      "byLead": "あなたの返信を受けて監督が適用",
+      "newer": "新しい提案を見る"
+    },
+    "agent": {
+      "addTitle": "agent を追加",
+      "editTitle": "「{name}」を編集",
+      "detected": "このコンピュータで見つかりました",
+      "detecting": "検索中…",
+      "noneDetected": "PATH 上に agent CLI が見つかりませんでした。下で手動で登録してください。",
+      "cliHint": "それぞれの無人実行モードと自身のモデルで動きます。出力の最新行が現在のステップとして表示されます。",
+      "addDetected": "追加",
+      "added": "追加済み",
+      "manual": "手動で登録",
+      "kind": "種類",
+      "name": "名前",
+      "program": "プログラムのパス",
+      "programHint": "プログラムのフルパス",
+      "args": "固定の引数",
+      "argsHint": "タスクは常に標準入力で渡されます",
+      "model": "モデル",
+      "nameRequired": "名前を入力してください。",
+      "programAbsolute": "プログラムのフルパスを入力してください。",
+      "argsQuote": "閉じられていない引用符があります。",
+      "save": "保存",
+      "addButton": "追加",
+      "effort": "推論レベル",
+      "effortDefault": "デフォルト",
+      "effortDefaultHint": "agent 自身のデフォルトを使用",
+      "effortValue": "agent に {value} として渡されます",
+      "refused": "バックグラウンドサービスがこの設定を受け付けませんでした",
+      "modelLoading": "agent にモデルを問い合わせ中…",
+      "modelFromAgent": "一覧は agent 自身から取得しています",
+      "defaultNamed": "デフォルト（{label}）",
+      "refreshModels": "agent にモデルをもう一度問い合わせる",
+      "optionsProblem": "この agent のモデルを読み込めませんでした：{problem}",
+      "optionsFailed": "バックグラウンドサービスが応答しませんでした",
+      "effortNone": "このモデルには推論レベルがありません",
+      "effortReset": "このモデルは「{effort}」に対応していないため、デフォルトに戻しました",
+      "hint": "agent はこのコンピュータ上でユーザ本人として実行され、ユーザが扱えるファイルはすべて読み書きでき、操作の前に確認しません。",
+      "check": "もう一度確認",
+      "checkOk": "「{name}」は使用できます",
+      "checkProblem": "「{name}」はまだ使用できません",
+      "remove": "「{name}」を取り除く",
+      "removeTitle": "「{name}」を取り除きますか？",
+      "removeBody": "これを使うメンバーは、担当を替えるまで作業できません。タスクとブランチは残ります。",
+      "removeConfirm": "取り除く",
+      "removeRefused": "取り除けませんでした"
+    },
+    "agentKind": {
+      "codex": "Codex",
+      "claude_code": "Claude Code",
+      "gemini": "Gemini CLI",
+      "antigravity": "Antigravity CLI",
+      "custom": "カスタムコマンド",
+      "cli": "agent CLI"
+    },
+    "agentName": {
+      "codex": "Codex",
+      "claude_code": "Claude Code（ローカル）",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "custom": "カスタム agent",
+      "cli": "agent CLI"
+    },
+    "effort": {
+      "minimal": "最小",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "xhigh": "非常に高い",
+      "max": "最大",
+      "ultra": "ウルトラ"
+    }
+  }
+}

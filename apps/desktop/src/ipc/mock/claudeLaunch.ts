@@ -3,8 +3,6 @@
 export type MockBaseRef = 'fresh' | 'head';
 
 export interface ClaudeLaunch {
-  /** The chat bridge whose plugin this `claude` loads: `env.CM_RENDEZVOUS` of its `--settings`. */
-  rendezvous: string | null;
   /** `--worktree`, with the name when one was given. */
   worktree: { name: string | null } | null;
   /** The session `--resume` names. */
@@ -43,10 +41,8 @@ export function readClaudeLaunch(args: readonly string[]): ClaudeLaunch {
   };
 
   const settings = parseSettings(valueAfter('--settings'));
-  const rendezvous = record(settings.env).CM_RENDEZVOUS;
   const { baseRef } = record(settings.worktree);
   return {
-    rendezvous: typeof rendezvous === 'string' ? rendezvous : null,
     worktree: indexOf('--worktree', '-w') < 0 ? null : { name: valueAfter('--worktree', '-w') },
     resume: valueAfter('--resume', '-r'),
     sessionId: valueAfter('--session-id'),

@@ -1,5 +1,5 @@
-//! The one check that keeps secrets out of what teams keep and pass on (team memory, role
-//! duties, handoff packs, checkpoints, the activity feed): a line that looks like a private key,
+//! The one check that keeps secrets out of what the crew keeps and passes on (the handbook,
+//! cards' notes, specs, what is committed): a line that looks like a private key,
 //! a well-known token (a JWT too), a password written down (`password=`, `clientSecret:`,
 //! `DB_PASS=`, `--password …`, `curl -u user:…`), an `Authorization` header with its value, or
 //! a URL with a password in it. It errs on the side of refusing; a refused line can always be
@@ -102,25 +102,7 @@ pub(crate) fn secret_line(text: &str) -> Option<usize> {
     text.lines().position(is_secret_line).map(|index| index + 1)
 }
 
-/// `text` without the lines that look like secrets, and how many went.
-#[allow(
-    dead_code,
-    reason = "read by the scheduler and 監工, parts B and C of docs/role-teams.md"
-)]
-pub(crate) fn without_secrets(text: &str) -> (String, usize) {
-    let mut removed = 0;
-    let kept: Vec<&str> = text
-        .split('\n')
-        .filter(|line| {
-            let is_secret = is_secret_line(line);
-            removed += usize::from(is_secret);
-            !is_secret
-        })
-        .collect();
-    (kept.join("\n"), removed)
-}
-
-pub(crate) fn is_secret_line(line: &str) -> bool {
+fn is_secret_line(line: &str) -> bool {
     is_private_key(line)
         || words(line).any(is_token)
         || dotted_words(line).any(is_dotted_token)
@@ -629,10 +611,9 @@ mod tests {
     }
 
     #[test]
-    fn names_the_first_secret_line_and_drops_them_all() {
+    fn names_the_first_secret_line() {
         let text = "Use pnpm.\npassword=hunter22\nok\nghp_0123456789abcdefghijABCDEFGHIJ";
         assert_eq!(secret_line(text), Some(2));
         assert_eq!(secret_line("nothing here\n"), None);
-        assert_eq!(without_secrets(text), ("Use pnpm.\nok".to_owned(), 2));
     }
 }

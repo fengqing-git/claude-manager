@@ -317,15 +317,6 @@
   }
 }
 
-.reply {
-  margin: 3px 0 0;
-  color: var(--cc-text-muted);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
 .footer {
   display: flex;
   align-items: center;

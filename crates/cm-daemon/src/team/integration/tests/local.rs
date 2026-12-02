@@ -1,6 +1,5 @@
-//! A Linux for the merge queue's tests: every program runs on this computer, so git works on
-//! real repositories in temporary folders. Each argv is recorded; one hook may run just before
-//! the first compare and swap of a merge, to move the branch behind the queue's back.
+//! A Linux for git's tests: every program runs on this computer, so git works on real
+//! repositories in temporary folders. Each argv is recorded.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -15,34 +14,25 @@ use tokio_util::sync::CancellationToken;
 use crate::runtime::SessionOutput;
 use crate::team::linux::{FolderShare, Linux, LinuxCapacity, Process};
 
-type Hook = Box<dyn FnOnce() + Send>;
-
 #[derive(Default)]
-pub(in crate::team::integration) struct LocalLinux {
-    pub(super) argvs: Mutex<Vec<Vec<String>>>,
-    /// Runs once, before the first `update-ref` that moves a goal's branch for a merge.
-    pub(super) before_merge_moves: Mutex<Option<Hook>>,
+pub(crate) struct LocalLinux {
+    argvs: Mutex<Vec<Vec<String>>>,
+    /// The accounts' engines, where a test says how they stand.
+    pub(crate) engines: Mutex<
+        std::collections::HashMap<
+            InstanceId,
+            (cm_model::ClaudeEngineSetting, cm_proto::ClaudeEngines),
+        >,
+    >,
 }
 
 impl LocalLinux {
-    pub(super) fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self::default())
     }
 
-    pub(super) fn argvs(&self) -> Vec<Vec<String>> {
+    pub(crate) fn argvs(&self) -> Vec<Vec<String>> {
         self.argvs.lock().unwrap().clone()
-    }
-
-    fn hook_for(&self, argv: &[String]) -> Option<Hook> {
-        let is_merge_move = argv.iter().any(|arg| arg == "update-ref")
-            && argv
-                .iter()
-                .any(|arg| arg.starts_with("Claude Manager: merge"));
-        if is_merge_move {
-            self.before_merge_moves.lock().unwrap().take()
-        } else {
-            None
-        }
     }
 }
 
@@ -64,11 +54,7 @@ impl Linux for LocalLinux {
             return Box::pin(async { Err("only programs with arguments run here".to_owned()) });
         };
         self.argvs.lock().unwrap().push(argv.clone());
-        let hook = self.hook_for(&argv);
         Box::pin(async move {
-            if let Some(hook) = hook {
-                hook();
-            }
             let mut command = tokio::process::Command::new(&argv[0]);
             command
                 .args(&argv[1..])
@@ -102,7 +88,6 @@ impl Linux for LocalLinux {
             Ok(Process {
                 input,
                 output,
-                ending: None,
                 terminate: CancellationToken::new(),
                 _keep: Box::new(keep),
             })
@@ -117,6 +102,20 @@ impl Linux for LocalLinux {
         false
     }
 
+    fn engine(
+        &self,
+        account: InstanceId,
+        choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Option<crate::engines::standing::Standing> {
+        let engines = self.engines.lock().unwrap();
+        let (setting, engines) = engines.get(&account)?;
+        let mut status = cm_proto::InstanceStatus::stopped(jiff::Timestamp::UNIX_EPOCH);
+        status.engines = Some(Box::new(engines.clone()));
+        Some(crate::engines::standing::standing(
+            &status, *setting, choice,
+        ))
+    }
+
     fn mcp_connections(&self, _account: InstanceId) -> usize {
         0
     }
@@ -127,28 +126,8 @@ impl Linux for LocalLinux {
         Some(jiff::Timestamp::UNIX_EPOCH)
     }
 
-    fn open_conversations(
-        &self,
-        _account: InstanceId,
-    ) -> BoxFuture<'static, Vec<cm_conversations::Registered>> {
-        Box::pin(async { Vec::new() })
-    }
-
     fn read_usage(&self, _account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>> {
         Box::pin(async { Err("no usage here".to_owned()) })
-    }
-
-    fn find_delegations(
-        &self,
-        _account: InstanceId,
-        _jobs: Vec<String>,
-        _since_ms: i64,
-    ) -> BoxFuture<'static, Result<Vec<cm_instance::FoundDelegation>, String>> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn shareable(&self, _folder: cm_store::FolderRecord) -> BoxFuture<'static, Result<(), String>> {
-        Box::pin(async { Ok(()) })
     }
 
     fn share_folder(&self, _share: FolderShare) -> BoxFuture<'static, Result<(), String>> {
@@ -157,9 +136,5 @@ impl Linux for LocalLinux {
 
     fn read_capacity(&self, _account: InstanceId) -> BoxFuture<'static, Option<LinuxCapacity>> {
         Box::pin(async { None })
-    }
-
-    fn capacity(&self, _account: InstanceId) -> Option<LinuxCapacity> {
-        None
     }
 }

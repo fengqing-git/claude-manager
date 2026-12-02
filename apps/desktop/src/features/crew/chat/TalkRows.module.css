@@ -1,0 +1,146 @@
+/* 監工's head: a 32px tile, its name and a quiet line, the answer under the name. */
+.head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  height: 20px;
+  padding-left: 44px;
+  color: var(--crew-text);
+  font: 600 13px / 20px var(--font-ui);
+}
+
+.head[data-arrived] {
+  animation: var(--motion-row-in);
+}
+
+/* The tile hangs beside what 監工 says, which stands indented under the name. */
+.tile.tile.tile {
+  --_size: 32px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 10px;
+}
+
+.tile :global(.lucide) {
+  width: 17px;
+  height: 17px;
+}
+
+.name {
+  flex: none;
+}
+
+.meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The person's words: a bubble on the right, its tail at the bottom right, when under it. */
+.owner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  min-width: 0;
+}
+
+.owner[data-settled] {
+  animation: queued-settle var(--duration-short) var(--ease-out);
+}
+
+@keyframes queued-settle {
+  from {
+    opacity: 0.6;
+  }
+}
+
+.bubble {
+  max-width: 74%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 5px;
+  background: light-dark(#e9e9ee, var(--crew-card-2));
+  color: var(--crew-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ownerMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+}
+
+/* What can be done with the words, and 「已讀」 a moment, in the same place beside the time. */
+.beside {
+  display: grid;
+  justify-items: end;
+  align-items: center;
+}
+
+.beside > * {
+  grid-area: 1 / 1;
+}
+
+.read {
+  color: var(--crew-live-ink);
+  font-size: 11px;
+  opacity: 0;
+  animation: read-said 2.6s var(--ease-out);
+}
+
+.owner:hover .read {
+  visibility: hidden;
+}
+
+@keyframes read-said {
+  10%,
+  70% {
+    opacity: 1;
+  }
+}
+
+.time {
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Copy shows on hover or focus only: nothing moves when it comes or goes. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+.owner:hover .actions,
+.actions:focus-within,
+.actions[data-working] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owner[data-settled] {
+    animation: none;
+  }
+
+  .actions {
+    transition: none;
+  }
+}

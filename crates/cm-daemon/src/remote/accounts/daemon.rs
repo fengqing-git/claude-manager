@@ -84,7 +84,6 @@ impl DaemonAccounts {
         let proxies = daemon.store.call(|store| store.list_proxies()).await?;
         let language = language_of(language);
         let now = Timestamp::now();
-        let chat_start_blocked = crate::remote::api::machine::daemon::chat_start_blocked(daemon);
         let asking_to_sign_in: Vec<cm_model::InstanceId> = daemon
             .logins
             .pending()
@@ -109,7 +108,6 @@ impl DaemonAccounts {
                     windows: &windows,
                     work: daemon.chat_hosts.work_of(view.instance.id),
                     start_blocked: daemon.auth.permit(&view.instance).err(),
-                    chat_start_blocked,
                     is_asking_to_sign_in: asking_to_sign_in.contains(&view.instance.id),
                     language,
                 })
@@ -209,9 +207,8 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let weak = Arc::downgrade(daemon);
     let shutdown = daemon.shutdown.clone();
     let mut events = daemon.events.subscribe();
+    let mut usage = daemon.team.accounts_usage();
     let mut hosts = daemon.chat_hosts.signals();
-    // Whether a phone's conversations can start shows on every account.
-    let (mut preferences, mut server) = daemon.chat.surroundings.switch.changes();
     tokio::spawn(async move {
         let mut alerts = match weak.upgrade() {
             Some(daemon) => match daemon.store.call(|store| store.quota_alerts()).await {
@@ -233,11 +230,11 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
             });
             tokio::select! {
                 () = shutdown.cancelled() => return,
+                Ok(()) = usage.changed() => {
+                    accounts.look_at_usage(&weak, &mut alerts).await;
+                    accounts.stir();
+                }
                 event = events.recv() => match event {
-                    Ok(Event::TeamQuota(_)) => {
-                        accounts.look_at_usage(&weak, &mut alerts).await;
-                        accounts.stir();
-                    }
                     Ok(Event::InstanceRemoved(removed)) => {
                         alerts.forget(removed.id);
                         accounts.stir();
@@ -279,14 +276,6 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                     accounts.look_at_usage(&weak, &mut alerts).await;
                     accounts.stir();
                 }
-                changed = preferences.changed() => match changed {
-                    Ok(()) => accounts.stir(),
-                    Err(_) => return,
-                },
-                changed = server.changed() => match changed {
-                    Ok(()) => accounts.stir(),
-                    Err(_) => return,
-                },
             }
         }
     });

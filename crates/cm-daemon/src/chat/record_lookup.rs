@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cm_conversations::HEAD_SCAN;
 use cm_conversations::history::ListSource;
+use cm_conversations::{HEAD_SCAN, Judge};
 use cm_proto::chat::InstanceId;
 use cm_proto::{ApiError, InstanceState};
 
@@ -167,6 +167,7 @@ fn place_of(list: &ListSource, session: &str) -> Option<RecordPlace> {
         .find(|folder| has_record(folder, session))?;
     let file = cm_platform::open_without_links(&folder.join(format!("{session}.jsonl"))).ok()?;
     let cwd = cm_conversations::transcript_cwd(file, HEAD_SCAN)?;
+    let cwd = Judge::new(&list.rules).listed(folder, cwd);
     let place = list.rules.place(&cwd);
     Some(RecordPlace {
         cwd: place.cwd,

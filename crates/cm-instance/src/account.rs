@@ -1,7 +1,8 @@
 //! Which Claude account Linux is signed in with, as Claude Code records it in
 //! `~/.claude.json` (`oauthAccount`): the address, and the plan the CLI writes beside it; and,
 //! in the same round trip, the installed CLI's version as `claude --version` prints it, and
-//! whether the stored sign-in has ended.
+//! whether the stored sign-in has ended. Where Claude Desktop recorded the account it is signed
+//! in with, that one counts when Claude Code has no sign-in of its own (`identity`).
 //!
 //! The file also holds per-project settings and can be large, so only these few values are
 //! extracted inside Linux (Python ships with the cloud image, since cloud-init needs it).
@@ -13,12 +14,20 @@
 //! `~/.claude.json` still names the account. Only that yes or no leaves Linux: never a token,
 //! nor how long one is.
 
+mod engines;
+mod identity;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_guest::RunOpts;
+use serde::Deserialize;
 use serde_json::Value;
 
+pub(crate) use self::engines::read as read_sign_ins;
+pub use self::engines::{EnginePlace, EngineStanding, Engines, PlaceSignIn, SignIns};
+pub use self::identity::CliLogin;
+pub(crate) use self::identity::effective;
 use crate::error::Result;
 use crate::runtime::Inner;
 
@@ -28,15 +37,21 @@ use crate::runtime::Inner;
 /// signed in. Both files are read from `$CLAUDE_CONFIG_DIR` when that is an absolute path, as
 /// Claude Code does. Any problem (no file, not JSON, no account) prints `{}` or nothing; an
 /// unreadable credentials file says nothing of the sign-in. Values are bounded so the answer
-/// always fits in [`MAX_OUTPUT`].
-const SCRIPT: &str = r#"case "${CLAUDE_CONFIG_DIR:-}" in
+/// always fits in [`MAX_OUTPUT`]. Where Claude Desktop recorded an account, the answer also has
+/// `desktopEmail`, and `cliLogin` for what Claude Code itself signs in with, if anything, told as
+/// the monitoring helper tells them (`identity.py`, which has no `'` either).
+const SCRIPT: &str = concat!(
+    r#"case "${CLAUDE_CONFIG_DIR:-}" in
 /*) file="$CLAUDE_CONFIG_DIR/.claude.json"; credentials="$CLAUDE_CONFIG_DIR/.credentials.json" ;;
 *) file="$HOME/.claude.json"; credentials="$HOME/.claude/.credentials.json" ;;
 esac
-[ -f "$file" ] || exit 0
+desktop="$HOME/.local/state/claude-manager/desktop-account.json"
+[ -f "$file" ] || [ -f "$desktop" ] || exit 0
 version=$(timeout 3 "$HOME/.local/bin/claude" --version 2>/dev/null | head -n 1)
 exec python3 -I -c '
-import json, sys
+"#,
+    include_str!("account/identity.py"),
+    r#"import sys
 LIMITS = {"emailAddress": 254, "planDisplayName": 64, "seatTier": 64, "billingType": 64,
           "organizationType": 64, "organizationRateLimitTier": 64, "userRateLimitTier": 64}
 def has_ended(path):
@@ -53,20 +68,33 @@ def has_ended(path):
         return True
     access = login.get("accessToken")
     return login.get("refreshToken") == "" and not (isinstance(access, str) and access != "")
+arguments = sys.argv[4:] + ["", ""]
+desktop = desktop_email(arguments[0]) if arguments[0] else None
 try:
-    with open(sys.argv[1], encoding="utf-8") as source:
-        account = json.load(source).get("oauthAccount") or {}
+    try:
+        with open(sys.argv[1], encoding="utf-8") as source:
+            account = json.load(source).get("oauthAccount") or {}
+    except FileNotFoundError:
+        if desktop is None:
+            raise
+        account = {}
     values = {key: account.get(key) for key in LIMITS}
     found = {key: value for key, value in values.items() if isinstance(value, str) and len(value) <= LIMITS[key]}
-    if "emailAddress" in found and 0 < len(sys.argv[2]) <= 64:
+    if desktop is not None:
+        found["desktopEmail"] = desktop
+        login = cli_login(sys.argv[3], arguments[1])
+        if login is not None:
+            found["cliLogin"] = login
+    if ("emailAddress" in found or desktop is not None) and 0 < len(sys.argv[2]) <= 64:
         found["claudeVersion"] = sys.argv[2]
     if "emailAddress" in found and has_ended(sys.argv[3]):
         found["loginEnded"] = True
 except Exception:
     found = {}
 sys.stdout.buffer.write(json.dumps(found, ensure_ascii=False).encode("utf-8", "replace") + b"\n")
-' "$file" "$version" "$credentials"
-"#;
+' "$file" "$version" "$credentials" "$desktop" "$HOME/.local/bin/claude"
+"#
+);
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_OUTPUT: usize = 4 * 1024;
 /// RFC 5321 limits a path to 256 octets, the address itself to 254.
@@ -79,17 +107,23 @@ const MAX_RATE_TIER: usize = 32;
 /// The longest version the account server keeps.
 const MAX_VERSION: usize = 48;
 
-/// Who Claude Code in Linux is signed in as, the plan it recorded for that account, and
-/// which Claude Code is installed.
+/// Who the account's use of Claude counts as (Claude Code's own sign-in, or else Claude
+/// Desktop's), the plan Claude Code recorded for that account, and which Claude Code is installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedInAccount {
     pub email: String,
+    /// It is Claude Desktop's sign-in: Claude Code itself has none.
+    pub is_from_desktop: bool,
+    /// The account Claude Desktop recorded, beside a sign-in of Claude Code's own.
+    pub desktop: Option<String>,
+    /// Empty where Claude Code recorded another account's.
     pub plan: ClaudePlan,
     /// The version `claude --version` printed, its first word only (`2.1.327`), when it
     /// answered in time with something short and printable; not otherwise checked.
     pub claude_version: Option<String>,
     /// Claude Code still names the account, but its stored sign-in has ended (Anthropic
-    /// would not renew it): nothing works there until someone signs in again.
+    /// would not renew it): nothing works there until someone signs in again. Never for Claude
+    /// Desktop's.
     pub has_login_ended: bool,
 }
 
@@ -138,23 +172,45 @@ pub(crate) async fn signed_in(inner: &Arc<Inner>) -> Result<Option<SignedInAccou
 pub(crate) fn parse(output: &str) -> Option<SignedInAccount> {
     let fields: serde_json::Map<String, Value> = serde_json::from_str(output.trim()).ok()?;
     let text = |key: &str| fields.get(key).and_then(Value::as_str);
+    let cli = text("emailAddress").and_then(email);
+    let login = fields
+        .get("cliLogin")
+        .and_then(|login| CliLogin::deserialize(login).ok())
+        .unwrap_or_default();
+    let desktop = text("desktopEmail").and_then(email);
+    let is_named = |address: &str| {
+        cli.as_deref()
+            .is_some_and(|cli| cli.to_lowercase() == address.to_lowercase())
+    };
+    let identity = effective(cli.clone(), login, desktop.clone())?;
     Some(SignedInAccount {
-        email: email(text("emailAddress")?)?,
-        plan: ClaudePlan {
-            name: plan_text(text("planDisplayName"), MAX_PLAN_NAME).or_else(|| {
-                plan_name(
-                    text("organizationType"),
-                    [text("organizationRateLimitTier"), text("userRateLimitTier")],
-                )
-            }),
-            seat_tier: plan_text(text("seatTier"), MAX_SEAT_TIER),
-            billing_type: plan_text(text("billingType"), MAX_BILLING_TYPE),
-            rate_tier: plan_text(text("userRateLimitTier"), MAX_RATE_TIER)
-                .or_else(|| plan_text(text("organizationRateLimitTier"), MAX_RATE_TIER)),
+        desktop: desktop.filter(|_| !identity.is_from_desktop),
+        plan: if is_named(&identity.email) {
+            plan(text)
+        } else {
+            ClaudePlan::default()
         },
         claude_version: text("claudeVersion").and_then(version_word),
-        has_login_ended: fields.get("loginEnded") == Some(&Value::Bool(true)),
+        has_login_ended: !identity.is_from_desktop
+            && fields.get("loginEnded") == Some(&Value::Bool(true)),
+        is_from_desktop: identity.is_from_desktop,
+        email: identity.email,
     })
+}
+
+fn plan<'a>(text: impl Fn(&str) -> Option<&'a str>) -> ClaudePlan {
+    ClaudePlan {
+        name: plan_text(text("planDisplayName"), MAX_PLAN_NAME).or_else(|| {
+            plan_name(
+                text("organizationType"),
+                [text("organizationRateLimitTier"), text("userRateLimitTier")],
+            )
+        }),
+        seat_tier: plan_text(text("seatTier"), MAX_SEAT_TIER),
+        billing_type: plan_text(text("billingType"), MAX_BILLING_TYPE),
+        rate_tier: plan_text(text("userRateLimitTier"), MAX_RATE_TIER)
+            .or_else(|| plan_text(text("organizationRateLimitTier"), MAX_RATE_TIER)),
+    }
 }
 
 /// The plan's name from the kind of organization Claude Code records (`claude_pro`, …) when it
@@ -188,7 +244,7 @@ fn version_word(line: &str) -> Option<String> {
 }
 
 /// The address, if it looks like one.
-fn email(text: &str) -> Option<String> {
+pub(crate) fn email(text: &str) -> Option<String> {
     let text = text.trim();
     let (local, domain) = text.split_once('@')?;
     let is_plausible = text.len() <= MAX_EMAIL_LEN

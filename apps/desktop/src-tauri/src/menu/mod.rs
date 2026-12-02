@@ -164,7 +164,7 @@ pub(crate) fn handle(app: &AppHandle<Wry>, id: &str) {
     }
 }
 
-/// Brings the window up on 「協作」, as clicking a failed task's notification does.
+/// Brings the window up on 「協作」, as clicking what needs the person's notification does.
 #[cfg(target_os = "macos")]
 pub(crate) fn open_team<R: Runtime>(app: &AppHandle<R>) {
     forward(app, actions::OPEN_TEAM, None);

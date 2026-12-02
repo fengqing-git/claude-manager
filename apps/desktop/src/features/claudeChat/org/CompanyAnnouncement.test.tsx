@@ -2,9 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatView } from '../ChatView';
-import { INITIAL_CHAT } from '../chatModel';
-import { useChatStore } from '../chatStore';
-import type { BridgeMessage, ChatEvent } from '../protocol';
+import { addItems, patchChat, setRunning, showChat } from '../chatTestKit';
 import { HoldFollowingContext } from '../transcript/holdFollowing';
 import { CompanyAnnouncement } from './CompanyAnnouncement';
 
@@ -12,13 +10,13 @@ const TAB = 'tab';
 const RULES = '公司 AI 使用規範：\n1. 不得把客戶資料貼給 AI。\n2. AI 產出的程式碼要經人工審查。';
 const FROM_ORGANIZATION = '來自組織的公告';
 
-const event = (value: ChatEvent): BridgeMessage => ({ type: 'event', event: value });
-const receive = (...messages: BridgeMessage[]) =>
-  act(() => {
-    for (const message of messages) useChatStore.getState().receive(TAB, message);
-  });
+/** What the session's settings announce, as the daemon's desktop frame says it. */
 const announce = (texts: string[], isFromOrganization = true) =>
-  receive(event({ kind: 'company_announcements', texts, isFromOrganization }));
+  act(() =>
+    patchChat(TAB, {
+      companyAnnouncements: texts.length > 0 ? { texts, isFromOrganization } : null,
+    }),
+  );
 
 /** Makes every announcement's body measure as `content` tall in a box `shown` tall. */
 function measure(content: number, shown: number) {
@@ -27,7 +25,7 @@ function measure(content: number, shown: number) {
 }
 
 beforeEach(() => {
-  useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat' } } });
+  showChat(TAB);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -138,10 +136,10 @@ describe('the announcement in the chat view', () => {
   it('opens the conversation once, above its first message, and outside what Claude was told', async () => {
     const chat = await view();
     announce([RULES]);
-    receive(
-      event({ kind: 'user', text: '修正登入逾時', origin: 'composer', images: 0 }),
-      event({ kind: 'turn_start', turn: 't1' }),
-    );
+    act(() => {
+      addItems(TAB, { kind: 'user', id: 'user-1', text: '修正登入逾時', images: [] });
+      setRunning(TAB, true);
+    });
     expect(within(chat).queryByRole('heading', { name: '今天要做什麼？' })).toBeNull();
     const cards = within(chat).getAllByRole('region', { name: FROM_ORGANIZATION });
     expect(cards).toHaveLength(1);

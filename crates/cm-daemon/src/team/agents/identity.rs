@@ -1,7 +1,7 @@
 //! Whether git on this computer knows who commits: `user.email` in the user's own global
 //! settings (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config` and what they include). The files
 //! are read, never run: the daemon runs no git on this computer (`docs/git-guard.md`). The
-//! repository's own setting is asked of git in the main account's Linux.
+//! repository's own setting is asked of git in the account's Linux.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ const MAX_FILES: usize = 16;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 
 /// Blocking. `xdg_config_home` comes from the login environment.
-pub(super) fn has_global_email(home: &Path, xdg_config_home: Option<&str>) -> bool {
+pub(in crate::team) fn has_global_email(home: &Path, xdg_config_home: Option<&str>) -> bool {
     let xdg = xdg_config_home
         .filter(|value| !value.is_empty())
         .map_or_else(|| home.join(".config"), PathBuf::from);

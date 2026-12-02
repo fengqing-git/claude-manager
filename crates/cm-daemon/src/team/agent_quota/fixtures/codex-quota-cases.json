@@ -1,0 +1,466 @@
+{
+ "source": "agent-speed spec/fixtures/quota-cases.json, key codex (version 1)",
+ "cases": [
+  {
+   "name": "weekOnly",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:11:22.318Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794337882318,
+    "windows": [
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 23.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "bothWindows",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:11:22.318Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 6.0,
+         "window_minutes": 300,
+         "resets_at": 1794354000
+        },
+        "secondary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794337882318,
+    "windows": [
+     {
+      "kind": "fiveHour",
+      "name": null,
+      "minutes": 300,
+      "usedPercent": 6.0,
+      "resetsAtMs": 1794354000000
+     },
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 23.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "zeroWindowSkipped",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-03T11:32:36.462Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 0.0,
+         "window_minutes": 0,
+         "resets_at": 1
+        },
+        "secondary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1793705556462,
+    "windows": [
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 23.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "premiumIgnored",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:12:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "premium",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": null
+  },
+  {
+   "name": "nullWindowsReplaceNothing",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:00:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    },
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:30:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": null,
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794337200000,
+    "windows": [
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 23.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "legacyResetsIn",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2025-09-01T10:00:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 2.0,
+         "window_minutes": 299,
+         "resets_in_seconds": 15212
+        },
+        "secondary": {
+         "used_percent": 30.5,
+         "window_minutes": 10079,
+         "resets_in_seconds": 400000
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1756720800000,
+    "windows": [
+     {
+      "kind": "fiveHour",
+      "name": null,
+      "minutes": 300,
+      "usedPercent": 2.0,
+      "resetsAtMs": 1756736012000
+     },
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 30.5,
+      "resetsAtMs": 1757120800000
+     }
+    ]
+   }
+  },
+  {
+   "name": "newestWins",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:30:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 25.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    },
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:00:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 24.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794339000000,
+    "windows": [
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 25.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "copiedIgnored",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:00:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 23.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    },
+    {
+     "copied": true,
+     "line": {
+      "timestamp": "2026-11-10T19:40:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 99.0,
+         "window_minutes": 10080,
+         "resets_at": 1794897479
+        },
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794337200000,
+    "windows": [
+     {
+      "kind": "sevenDay",
+      "name": null,
+      "minutes": 10080,
+      "usedPercent": 23.0,
+      "resetsAtMs": 1794897479000
+     }
+    ]
+   }
+  },
+  {
+   "name": "otherLength",
+   "lines": [
+    {
+     "line": {
+      "timestamp": "2026-11-10T19:00:00Z",
+      "type": "event_msg",
+      "payload": {
+       "type": "token_count",
+       "info": {},
+       "rate_limits": {
+        "limit_id": "codex",
+        "limit_name": null,
+        "credits": {
+         "has_credits": false
+        },
+        "plan_type": "promax",
+        "primary": {
+         "used_percent": 50.0,
+         "window_minutes": 1440,
+         "resets_at": 1794400000
+        },
+        "secondary": null
+       }
+      }
+     }
+    }
+   ],
+   "expected": {
+    "source": "codex",
+    "observedMs": 1794337200000,
+    "windows": [
+     {
+      "kind": "other",
+      "name": null,
+      "minutes": 1440,
+      "usedPercent": 50.0,
+      "resetsAtMs": 1794400000000
+     }
+    ]
+   }
+  }
+ ]
+}

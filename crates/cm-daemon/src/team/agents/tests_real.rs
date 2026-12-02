@@ -86,7 +86,6 @@ async fn real_catalog_runs() {
             args,
             env,
             cwd: folder.clone(),
-            verbatim: None,
         };
         let started = Instant::now();
         let mut process = computer.spawn(&launch).unwrap();

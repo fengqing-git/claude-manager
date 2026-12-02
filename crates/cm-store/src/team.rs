@@ -107,23 +107,9 @@ pub struct TeamJobRecord {
     pub asked_effort: Option<String>,
 }
 
-/// One entry of a task's history, as JSON (`cm_proto::TeamHistoryEntry`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeamHistoryRecord {
-    pub id: i64,
-    pub job: String,
-    /// `created`, `attempt`, `review` or `reassigned`.
-    pub kind: String,
-    pub body: String,
-    pub created_at: Timestamp,
-}
-
 /// Most history entries kept per task; the oldest go first. Far more than real tasks reach:
 /// only a runaway loop gets here.
 pub const MAX_TEAM_HISTORY: usize = 1000;
-
-/// States a task cannot leave on its own.
-const FINISHED: &str = "('done', 'failed', 'cancelled')";
 
 const JOB_COLUMNS: &str = "id, leader_id, helper_id, agent_id, helper_name, title, state, \
     branch, worktree, base, session_id, model, effort, summary, note, changed_files, \
@@ -166,46 +152,6 @@ impl Store {
             agents,
             factory_running,
         })
-    }
-
-    /// Replaces an account's setting. Every account and agent named must exist; one listing
-    /// itself is refused by the schema.
-    pub fn set_team_settings(&mut self, settings: &TeamSettingsRecord) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        for id in std::iter::once(&settings.instance).chain(&settings.helpers) {
-            require_account(&tx, *id)?;
-        }
-        for agent in &settings.agents {
-            require_agent(&tx, agent)?;
-        }
-        let instance = settings.instance.to_string();
-        tx.execute(
-            "INSERT INTO team_settings (instance_id, enabled) VALUES (?1, ?2) \
-             ON CONFLICT(instance_id) DO UPDATE SET enabled = excluded.enabled",
-            params![instance, settings.enabled],
-        )?;
-        tx.execute(
-            "DELETE FROM team_helpers WHERE instance_id = ?1",
-            [&instance],
-        )?;
-        for (position, helper) in settings.helpers.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO team_helpers (instance_id, helper_id, position) VALUES (?1, ?2, ?3)",
-                params![instance, helper.to_string(), position as i64],
-            )?;
-        }
-        tx.execute(
-            "DELETE FROM team_agents WHERE instance_id = ?1",
-            [&instance],
-        )?;
-        for (position, agent) in settings.agents.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO team_agents (instance_id, agent_id, position) VALUES (?1, ?2, ?3)",
-                params![instance, agent, position as i64],
-            )?;
-        }
-        tx.commit()?;
-        Ok(())
     }
 
     /// Every task, newest first.
@@ -303,112 +249,6 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-
-    /// Deletes one task, and what waits for its conversation; whether it was there.
-    pub fn delete_team_job(&mut self, id: &str) -> Result<bool, StoreError> {
-        let tx = self.conn.transaction()?;
-        let is_deleted = delete_job_rows(&tx, id)?;
-        tx.commit()?;
-        Ok(is_deleted)
-    }
-
-    /// Deletes `leader`'s finished tasks of its own (old tasks and tasks from before teams)
-    /// beyond the `keep` most recently updated, and returns their ids. A team's tasks are the
-    /// team's ([`Self::prune_team_tasks`]).
-    pub fn prune_team_jobs(
-        &mut self,
-        leader: InstanceId,
-        keep: usize,
-    ) -> Result<Vec<String>, StoreError> {
-        let tx = self.conn.transaction()?;
-        let removed: Vec<String> = {
-            let mut statement = tx.prepare(&format!(
-                "SELECT id FROM team_jobs WHERE leader_id = ?1 AND state IN {FINISHED} \
-                 AND (team_id IS NULL OR is_legacy = 1) \
-                 ORDER BY updated_at DESC, id LIMIT -1 OFFSET ?2"
-            ))?;
-            statement
-                .query_map(
-                    params![leader.to_string(), i64::try_from(keep).unwrap_or(i64::MAX)],
-                    |row| row.get(0),
-                )?
-                .collect::<Result<_, _>>()?
-        };
-        for id in &removed {
-            delete_job_rows(&tx, id)?;
-        }
-        tx.commit()?;
-        Ok(removed)
-    }
-
-    /// Deletes `team`'s finished tasks handed to its roles beyond the `keep` most recently
-    /// updated, and returns their ids. Its old tasks (`is_legacy`) are their main account's.
-    /// A task whose merge into its goal's integration branch has not happened stays, and so does
-    /// every task of a goal whose branch the person has not landed yet (unless the goal is
-    /// archived): their work is what the branch and its final checks are made of.
-    pub fn prune_team_tasks(&mut self, team: &str, keep: usize) -> Result<Vec<String>, StoreError> {
-        let tx = self.conn.transaction()?;
-        let removed: Vec<String> = {
-            let mut statement = tx.prepare(&format!(
-                "SELECT j.id FROM team_jobs j WHERE j.team_id = ?1 AND j.is_legacy = 0 \
-                 AND j.state IN {FINISHED} \
-                 AND NOT EXISTS (SELECT 1 FROM team_merge_queue q \
-                   WHERE q.job_id = j.id AND q.state != 'merged') \
-                 AND NOT EXISTS (SELECT 1 FROM team_integrations i \
-                   JOIN team_goals g ON g.id = i.goal_id \
-                   WHERE i.goal_id = j.goal_id AND i.repository = j.folder \
-                   AND i.state != 'landed' AND g.is_archived = 0) \
-                 ORDER BY j.updated_at DESC, j.id LIMIT -1 OFFSET ?2"
-            ))?;
-            statement
-                .query_map(
-                    params![team, i64::try_from(keep).unwrap_or(i64::MAX)],
-                    |row| row.get(0),
-                )?
-                .collect::<Result<_, _>>()?
-        };
-        for id in &removed {
-            delete_job_rows(&tx, id)?;
-        }
-        tx.commit()?;
-        Ok(removed)
-    }
-}
-
-impl Store {
-    /// The models the account's Claude Code offered when last asked (JSON), and when.
-    pub fn account_models(
-        &self,
-        instance: InstanceId,
-    ) -> Result<Option<(String, Timestamp)>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT models, read_at FROM team_account_models WHERE instance_id = ?1",
-                [instance.to_string()],
-                |row| Ok((row.get(0)?, timestamp(row, "read_at")?)),
-            )
-            .optional()?)
-    }
-
-    /// Replaces them; the account must exist.
-    pub fn set_account_models(
-        &mut self,
-        instance: InstanceId,
-        models: &str,
-        read_at: Timestamp,
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        require_account(&tx, instance)?;
-        tx.execute(
-            "INSERT INTO team_account_models (instance_id, models, read_at) VALUES (?1, ?2, ?3) \
-             ON CONFLICT(instance_id) DO UPDATE SET models = excluded.models, \
-             read_at = excluded.read_at",
-            params![instance.to_string(), models, millis(read_at)],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
 }
 
 pub(crate) fn require_account(tx: &Transaction<'_>, id: InstanceId) -> Result<(), StoreError> {
@@ -437,6 +277,7 @@ pub(crate) fn delete_job_rows(tx: &Transaction<'_>, id: &str) -> Result<bool, St
     tx.execute("DELETE FROM team_job_dispatch WHERE job_id = ?1", [id])?;
     tx.execute("DELETE FROM team_job_links WHERE job_id = ?1", [id])?;
     tx.execute("DELETE FROM team_merge_queue WHERE job_id = ?1", [id])?;
+    tx.execute("DELETE FROM team_pause_held WHERE job_id = ?1", [id])?;
     // A merge item whose integration task goes waits for another (or `teams.retryMerge`).
     tx.execute(
         "UPDATE team_merge_queue SET integration_job = NULL WHERE integration_job = ?1",

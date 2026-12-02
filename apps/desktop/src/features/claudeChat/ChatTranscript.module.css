@@ -12,8 +12,9 @@
   min-width: 0;
   padding: 0 16px;
   /* Always room for the bar: WebKit's stable gutter is wider than a custom bar, so the column
-     would jump sideways the moment the conversation fills the view. */
-  overflow-y: scroll;
+     would jump sideways the moment the conversation fills the view. Never sideways: what is wider
+     than the column (code, a table) scrolls by itself. */
+  overflow: hidden scroll;
 }
 
 .scroller::-webkit-scrollbar {

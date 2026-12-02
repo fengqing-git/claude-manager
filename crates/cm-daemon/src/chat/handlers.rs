@@ -14,7 +14,7 @@ use cm_proto::chat::{
     ItemTextQuery, MIN_CHAT_PROTOCOL, MarkChatSeen, RequestError, StartChat, ViewerRequest,
 };
 use cm_proto::chat_desktop::{AskChat, ChatAskAnswer, ChatDesktopQuery};
-use cm_proto::{ApiError, ChatEngineSwitch, ChatHelloAnswer, ClientKind};
+use cm_proto::{ApiError, ClientKind};
 use serde_json::Value;
 
 use super::viewers::{Viewer, next_number};
@@ -106,11 +106,7 @@ pub(crate) fn check_shape(method: &str, params: &Value) -> Result<(), ApiError> 
     checked.map_err(|error| ApiError::invalid_request(format!("invalid parameters: {error}")))
 }
 
-pub(crate) fn hello(
-    daemon: &Daemon,
-    connection: &ChatConnection,
-    hello: ChatHello,
-) -> ChatHelloAnswer {
+pub(crate) fn hello(connection: &ChatConnection, hello: ChatHello) -> ChatHelloReply {
     let offered = offered(connection.client);
     let granted: Vec<Capability> = match hello.compatibility() {
         Compatibility::Compatible { .. } => hello
@@ -125,15 +121,11 @@ pub(crate) fn hello(
         .granted
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = Some(granted.clone());
-    let (choice, _) = daemon.chat.surroundings.switch.choice();
-    ChatHelloAnswer {
-        hello: ChatHelloReply {
-            protocol: CHAT_PROTOCOL,
-            min_protocol: MIN_CHAT_PROTOCOL,
-            capabilities: granted,
-            viewer: None,
-        },
-        engine: Some(ChatEngineSwitch::from(choice)),
+    ChatHelloReply {
+        protocol: CHAT_PROTOCOL,
+        min_protocol: MIN_CHAT_PROTOCOL,
+        capabilities: granted,
+        viewer: None,
     }
 }
 

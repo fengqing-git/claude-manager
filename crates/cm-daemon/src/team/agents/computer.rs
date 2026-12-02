@@ -15,21 +15,52 @@ use crate::team::linux::Process;
 
 /// The most kept of what a check prints.
 const MAX_CHECK_OUTPUT: usize = 16 * 1024;
+/// How long a run's output may keep arriving after the program itself ended.
+const DRAIN: Duration = Duration::from_secs(1);
 
 pub(crate) struct Computer {
     environment: Arc<LoginEnvironment>,
     children: ChildRegistry,
     home: PathBuf,
     /// Claude Manager's own `cm`: an agent's MCP configuration runs `cm team-task` to reach
-    /// its main account. `None` when it cannot be found.
+    /// its lead. `None` when it cannot be found.
     cm: Option<PathBuf>,
 }
 
 /// What a short check printed.
-pub(super) struct Ran {
-    pub(super) code: Option<i32>,
-    pub(super) stdout: String,
-    pub(super) stderr: String,
+pub(crate) struct Ran {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// A short run of a program for what it prints, such as an agent's usage report: no input,
+/// its own folder and environment, bounded in time and in output. What it prints on stderr
+/// is never read.
+pub(in crate::team) struct Run<'a> {
+    pub(in crate::team) program: &'a Path,
+    pub(in crate::team) args: &'a [&'a str],
+    /// The whole environment; values may be secrets.
+    pub(in crate::team) env: Vec<(String, String)>,
+    pub(in crate::team) cwd: &'a Path,
+    pub(in crate::team) limit: Duration,
+    /// Most of stdout read; more ends the program and fails the run.
+    pub(in crate::team) max_stdout: usize,
+}
+
+/// What a [`Run`] printed on stdout; how it ended says nothing more: readers go by what it
+/// printed.
+pub(in crate::team) struct Printed {
+    pub(in crate::team) stdout: Vec<u8>,
+}
+
+/// Why a [`Run`] gave nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::team) enum RunFailure {
+    Start,
+    TimedOut,
+    /// It printed more than `max_stdout`.
+    TooLong,
 }
 
 impl Computer {
@@ -47,17 +78,17 @@ impl Computer {
         })
     }
 
-    pub(super) fn cm(&self) -> Option<&Path> {
+    pub(crate) fn cm(&self) -> Option<&Path> {
         self.cm.as_deref()
     }
 
-    pub(super) fn home(&self) -> &Path {
+    pub(crate) fn home(&self) -> &Path {
         &self.home
     }
 
     /// The environment an agent starts with: the user's login environment, with what a
     /// program on Windows expects and the daemon's own environment lacks.
-    pub(super) async fn environment(&self) -> Vec<(String, String)> {
+    pub(crate) async fn environment(&self) -> Vec<(String, String)> {
         let login = self.environment.get().await;
         let mut variables: Vec<(String, String)> = login
             .iter()
@@ -69,25 +100,13 @@ impl Computer {
         variables
     }
 
-    pub(super) fn spawn(&self, launch: &Launch) -> std::io::Result<Process> {
+    pub(crate) fn spawn(&self, launch: &Launch) -> std::io::Result<Process> {
         process::spawn(launch, &self.children)
-    }
-
-    /// Starts `command` in this computer's shell at `cwd`, with the environment agents get:
-    /// `sh -lc` on a Mac, Command Prompt on Windows. It is the user's own project setting, and
-    /// reaches the shell exactly as written.
-    pub(in crate::team) async fn shell(
-        &self,
-        cwd: PathBuf,
-        command: &str,
-    ) -> std::io::Result<Process> {
-        let launch = shell_launch(command, self.environment().await, cwd)?;
-        self.spawn(&launch)
     }
 
     /// Runs `program` with `args` and no input, in the home folder, for at most `limit`;
     /// what it prints is cut to 16 KiB per stream. Everything it started ends with it.
-    pub(super) async fn check(
+    pub(crate) async fn check(
         &self,
         program: &Path,
         args: &[&str],
@@ -98,7 +117,6 @@ impl Computer {
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
             env: self.environment().await,
             cwd: self.home.clone(),
-            verbatim: None,
         };
         let mut command = process::command(&launch).map_err(|error| error.to_string())?;
         command
@@ -132,6 +150,85 @@ impl Computer {
             stdout,
             stderr,
         })
+    }
+}
+
+impl Computer {
+    /// Runs `run` to its end, or until its time or output runs out; everything it started ends
+    /// with it either way.
+    pub(in crate::team) async fn run(&self, run: Run<'_>) -> Result<Printed, RunFailure> {
+        let launch = Launch {
+            program: run.program.to_owned(),
+            args: run.args.iter().map(|arg| (*arg).to_owned()).collect(),
+            env: run.env,
+            cwd: run.cwd.to_owned(),
+        };
+        let mut command = process::command(&launch).map_err(|_| RunFailure::Start)?;
+        command
+            .env_clear()
+            .envs(launch.env.iter().map(|(name, value)| (name, value)))
+            .current_dir(&launch.cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(unix)]
+        command.process_group(0);
+        let mut child = cm_platform::spawn_child(&mut command).map_err(|_| RunFailure::Start)?;
+        let pid = child.id();
+        let Some(stdout) = child.stdout.take() else {
+            end_group(pid);
+            return Err(RunFailure::Start);
+        };
+        let max = run.max_stdout;
+        let running = async {
+            let mut kept = Vec::new();
+            {
+                let reading = read_at_most(stdout, max, &mut kept);
+                tokio::pin!(reading);
+                tokio::select! {
+                    fits = &mut reading => if fits {
+                        let _ = child.wait().await;
+                        Ok(())
+                    } else {
+                        // A program that printed too much is not waited for.
+                        Err(RunFailure::TooLong)
+                    },
+                    _ = child.wait() => {
+                        // Something it started may hold its output open: what arrives a
+                        // moment longer is kept, and the rest ends with the group.
+                        match tokio::time::timeout(DRAIN, &mut reading).await {
+                            Ok(false) => Err(RunFailure::TooLong),
+                            Ok(true) | Err(_) => Ok(()),
+                        }
+                    }
+                }
+            }?;
+            Ok(Printed { stdout: kept })
+        };
+        let finished = tokio::time::timeout(run.limit, running).await;
+        end_group(pid);
+        finished.map_err(|_| RunFailure::TimedOut)?
+    }
+}
+
+/// Reads `stream` to its end into `kept`; false once that would be more than `max` bytes.
+async fn read_at_most(
+    mut stream: impl tokio::io::AsyncRead + Unpin,
+    max: usize,
+    kept: &mut Vec<u8>,
+) -> bool {
+    let mut buffer = [0; 8192];
+    loop {
+        match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => return true,
+            Ok(count) => {
+                if kept.len().saturating_add(count) > max {
+                    return false;
+                }
+                kept.extend_from_slice(&buffer[..count]);
+            }
+        }
     }
 }
 
@@ -213,44 +310,6 @@ impl Computer {
     }
 }
 
-/// How a check command starts. Command Prompt reads its own command line: `/s /c "…"` drops
-/// the outer quotes and runs the rest as typed, so the command goes in verbatim rather than
-/// through the usual argument quoting, which would turn its `"` into `\"`.
-fn shell_launch(
-    command: &str,
-    env: Vec<(String, String)>,
-    cwd: PathBuf,
-) -> std::io::Result<Launch> {
-    #[cfg(windows)]
-    let (program, args, verbatim) = (
-        cm_platform::command_prompt()?,
-        vec!["/d".to_owned(), "/s".to_owned(), "/c".to_owned()],
-        Some(prompt_line(command)),
-    );
-    #[cfg(not(windows))]
-    let (program, args, verbatim) = (
-        PathBuf::from("/bin/sh"),
-        vec!["-lc".to_owned(), command.to_owned()],
-        None,
-    );
-    Ok(Launch {
-        program,
-        args,
-        env,
-        cwd,
-        verbatim,
-    })
-}
-
-/// What Command Prompt gets after `/d /s /c`.
-#[cfg_attr(
-    not(windows),
-    allow(dead_code, reason = "Command Prompt is Windows only")
-)]
-fn prompt_line(command: &str) -> String {
-    format!("\"{command}\"")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,55 +333,5 @@ mod tests {
         assert_eq!(get("ComSpec"), Some(r"C:\Windows\System32\cmd.exe"));
         assert_eq!(get("HOMEDRIVE"), Some("C:"));
         assert_eq!(get("HOMEPATH"), Some(r"\Users\me"));
-    }
-
-    const AWKWARD: &str = r#"echo "a b" & echo x|findstr x & echo %PATH% > "out file.txt""#;
-
-    #[test]
-    fn command_prompt_gets_the_command_as_typed() {
-        assert_eq!(prompt_line(AWKWARD), format!("\"{AWKWARD}\""));
-        let launch = shell_launch(AWKWARD, Vec::new(), PathBuf::from("/repo")).unwrap();
-        if cfg!(windows) {
-            assert_eq!(launch.args, ["/d", "/s", "/c"]);
-            assert_eq!(
-                launch.verbatim.as_deref(),
-                Some(prompt_line(AWKWARD).as_str())
-            );
-        } else {
-            assert_eq!(launch.args, ["-lc", AWKWARD], "sh gets it as one argument");
-            assert_eq!(launch.verbatim, None);
-        }
-    }
-
-    /// Runs on Windows only: quotes, `&`, `|` and `%VAR%` reach Command Prompt untouched.
-    #[cfg(windows)]
-    #[test]
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "a test runs Command Prompt directly"
-    )]
-    fn command_prompt_runs_quotes_pipes_and_variables() {
-        let folder = tempfile::tempdir().unwrap();
-        let command = r#"echo "a b"& echo %CM_CHECK_PROBE%| findstr probe> "out file.txt""#;
-        let launch = shell_launch(
-            command,
-            vec![("CM_CHECK_PROBE".to_owned(), "probe-ok".to_owned())],
-            folder.path().to_owned(),
-        )
-        .unwrap();
-        let mut runner = std::process::Command::new(&launch.program);
-        std::os::windows::process::CommandExt::raw_arg(
-            runner.args(&launch.args),
-            launch.verbatim.as_deref().unwrap(),
-        );
-        let output = runner
-            .current_dir(folder.path())
-            .env("CM_CHECK_PROBE", "probe-ok")
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "\"a b\"");
-        let written = std::fs::read_to_string(folder.path().join("out file.txt")).unwrap();
-        assert_eq!(written.trim(), "probe-ok");
     }
 }

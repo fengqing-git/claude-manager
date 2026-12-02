@@ -114,11 +114,9 @@ daemon 回覆其中一種：
 | `notice` | `{code, instance?, params}`，`code` 見下方 |
 | `auth.changed` | `AuthStatus`：登入或登出、連不連得上伺服器、個人資料或公告變了，見 `docs/membership.md` |
 | `update.changed` | `UpdateStatus`：檢查中、有新版本、下載進度（每秒最多 4 則）、已就緒、失敗，或最低版本變了，見 `docs/release.md` |
-| `team.changed` | `TeamSettings`：帳號「可以派工給哪些帳號」的設定變了，見「帳號協作」 |
 | `conversations.labels` | `ConversationLabels`：帳號對話的自訂標題或置頂變了，帶整份清單 |
 | `conversations.indexChanged` | `{instance}`：帳號的對話列表變了（有對話出現、消失、改標題、換資料夾或不再是背景執行，專案被排序，子對話被連結或對話被刪除），用戶端重新讀 `conversations.index`。只有時間或「開著」變了時，同一帳號 20 秒最多一則，見 `docs/conversation-sync.md`〈對話列表〉 |
-| `team.job` | `TeamJob`：任務的狀態或最新一步變了（最新一步每個任務每秒最多 1 則），見「帳號協作」 |
-| `team.agents` | `HostAgent[]`：這台電腦上登記的 agent（整份清單）在新增、修改、移除、檢查或 `system.reset` 之後，見「帳號協作」 |
+| `team.agents` | `HostAgent[]`：這台電腦上登記的 agent（整份清單）在新增、修改、移除、檢查或 `system.reset` 之後，見「這台電腦上的 agent」 |
 | `sshServer.changed` | `SshServer[]`：SSH 伺服器新增、修改、移除、授權變更或 `system.reset` 之後的整份清單，見 `docs/ssh-servers.md` |
 | `delivery.changed` | `DeliveryUpdate`：`{id, fileName, state, percent?, instance?, accountName?, error?}`，公司交付的帳號副本的進度，見 `docs/membership.md`「公司交付的帳號」。`state` 為 `downloading`（`percent` 0–100，每秒最多 4 則）、`importing`、`imported`（`instance`、`accountName`）、`failed`（`error` 是 `ApiError`，之後的檢查會再試）。不屬於任何帳號 |
 | `account.archive.progress` | `AccountArchiveProgress`：`{operation, stage, stages, done, total}`，帶 `operation` 的帳號副本匯出、檢查或匯入走到哪裡，見「帳號副本」。每個作業每秒最多 4 則，換階段時立刻一則。不屬於任何帳號 |
@@ -135,7 +133,7 @@ daemon 回覆其中一種：
 
 `notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
 
-- 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`team.changed`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.job` 也照常收到（一個任務牽涉兩個帳號），`team.agents` 同樣照常收到（不屬於任何帳號）。
+- 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
 #### 帳號的網路流量
 
@@ -208,7 +206,7 @@ daemon 回覆其中一種：
 | `folder.check` | `{path, instance}` | `FolderCheck` | `{folder?, isShared, suggestion?}`；建議值為 git 根目錄或路徑本身 |
 | `folder.workspace` | `{instance}` | `FolderView` | 帳號自己的「這臺電腦」資料夾：第一次呼叫時建立並只共用給這個帳號，之後一律回同一個；見下方「帳號自己的資料夾」 |
 | `prefs.get` | 無 | `Preferences` | |
-| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`phoneRemote` 只由 `remote.setEnabled` 改）。`chatEngine`（`auto`、`app`、`daemon`）決定之後開始的對話分頁走哪一種引擎，改回 `auto` 時存檔與回傳的偏好都不帶這一欄，見下方「daemon 執行的對話」 |
+| `prefs.update` | `PreferencesPatch` | `Preferences` | 只改有給的欄位；不能改 `shortcuts`、`wallpaper.version` 與 `phoneRemote`（桌布的 `dim`、`blur`、`fit` 可以；`phoneRemote` 只由 `remote.setEnabled` 改）。0.1.56 起沒有 `chatEngine`（以前選對話分頁走哪一種引擎）：資料庫裡留著的那一列讀時略過、下一次存偏好時刪掉，見下方「daemon 執行的對話」 |
 | `wallpaper.beginUpload` | `{size}` | `{upload}` | 開始傳一張桌布的圖檔：`size` 是檔案的位元組數（1 到 50 MiB），見下方「桌布」 |
 | `wallpaper.uploadChunk` | `{upload, offset, data}` | `null` | 依序傳一段圖檔：`data` 是最多 4 MiB 的 base64，`offset` 是它在檔案裡的起點 |
 | `wallpaper.set` | `{upload}` | `Preferences` | App 的桌布：傳完的圖檔重新編碼成不含中繼資料的 JPEG；回傳的偏好帶著新的 `wallpaper.version`，見下方「桌布」 |
@@ -228,6 +226,12 @@ daemon 回覆其中一種：
 | `components.install` | `{id}` | `ComponentInfo` | 開始安裝後立刻回應（回應的狀態已是進行中），進度以 `component.changed` 送出 |
 | `components.cancel` | `{id}` | `ComponentInfo` | 停止進行中的安裝；下載到一半的檔案保留，下次安裝會接續 |
 | `components.remove` | `{id}` | `ComponentInfo` | 安裝中，或有帳號正在等待、複製映像時回 `busy` |
+| `engine.authorize` | `{instance, engine, isSso?}` | `EngineAuthorization` | 把 Claude Code 登入到引擎的帳號（`docs/engines.md`〈授權〉）；只有 App 的視窗，需要時啟動 Linux，進度在 `engine.authorization` |
+| `engine.submitCode` | `{id, code}` | `EngineAuthorization` | 頁面的驗證碼，交給 Claude Code |
+| `engine.openPage` | `{id}` | `BrowserStatus` | 在帳號瀏覽器再開一次授權頁 |
+| `engine.cancel` | `{id}` | `null` | 放棄；已結束的不變 |
+| `engine.refresh` | `{instance}` | `ClaudeEngines` | 現在重新讀兩個登入；沒在執行回 `instance_not_running` |
+| `engine.signOut` | `{instance, engine}` | `ClaudeEngines` | `claude auth logout`；不動桌面版 |
 | `login.dismiss` | `{requestId}` | `null` | 放棄這個登入要求；已結束的要求再放棄一次不算錯誤 |
 | `guard.list` | 無 | `GuardItem[]` | Git 防護從共用儲存庫拿掉的東西，最新的在前，最多 200 個，見「Git 防護」 |
 | `guard.restore` | `{id}` | `GuardItem` | 放回一個項目；被動過的檔案在那之後又改變時回 `guard_file_changed`，什麼都不改 |
@@ -253,7 +257,8 @@ daemon 回覆其中一種：
 | `update.status` | 無 | `UpdateStatus` | App 更新的狀態，見 `docs/release.md` |
 | `update.check` | 無 | `UpdateStatus` | 立刻向帳號伺服器檢查；失敗時 `state` 為 `failed`（背景的定期檢查失敗只寫 log） |
 | `update.download` | 無 | `UpdateStatus` | 開始下載最新版本（中斷後從斷點續傳），進度以 `update.changed` 送出；沒有新版本回 `not_found`，已在下載或已就緒時直接回目前狀態 |
-| `update.file` | 無 | `UpdateFile` | `{version, platform, path, sha256}`：已驗證的下載檔，回答前重算一次雜湊；只給桌面殼安裝用，webview 叫不到；沒有就緒的更新回 `not_found`，檔案變了回 `update_invalid` |
+| `update.file` | 無 | `UpdateFile` | `{version, platform, path, sha256, patchFrom?}`：已驗證的下載檔，回答前重算一次雜湊；`patchFrom` 表示它是從這個版本起的差異補丁（`docs/release.md`〈增量更新〉）；只給桌面殼安裝用，webview 叫不到；沒有就緒的更新回 `not_found`，檔案變了回 `update_invalid` |
+| `update.withoutPatch` | 無 | `UpdateStatus` | 殼套用補丁失敗時呼叫：捨棄補丁、改下載完整版（同 `update.download`，進度以 `update.changed` 送出）；沒有就緒的補丁回 `not_found`；只給桌面殼，webview 叫不到 |
 | `ssh.list` | 無 | `SshAccess[]` | 每個帳號一筆（順序同 `instance.list`）：這台電腦的 `ssh` 能不能連進它的 Linux，見「本機 SSH 連線」 |
 | `ssh.enable` | `{instance}` | `SshAccess` | 把帳號寫進使用者的 SSH 設定，並讓它的金鑰進入 Linux；已開啟時再呼叫一次是修復。被拒絕時什麼都不改 |
 | `ssh.disable` | `{instance}` | `SshAccess` | 結束該帳號的 SSH 連線，移除它在這台電腦上的設定與金鑰，再移除 Linux 裡的授權；沒開啟時不算錯誤 |
@@ -277,29 +282,13 @@ daemon 回覆其中一種：
 | `conversations.index` | `{instance}` | `ConversationIndex` | 帳號的整份對話列表 `{instance, source, projects, conversations, isArranged, isPartial, readAt}`，見 `docs/conversation-sync.md`〈對話列表〉。對話同步開著時在這台電腦讀（帳號停止時也一樣），`source` 一律 `live`；關著時問執行中的 Linux（`live`），停止或問不到時給上次 Linux 給的列表（`saved`，`readAt` 是那時），從沒問過時 `unknown`、清單是空的。`projects` 是專案資料夾（worktree 併入所屬的 repository），依使用者的順序；`conversations` 新的在前，最多 5000 筆，超過、10 秒內讀不完或有資料夾讀不了時 `isPartial`；只在背景跑過（`claude -p`、Agent SDK）的對話照樣列出並標 `isHeadless`，由 App 決定是否顯示。自訂標題與置頂仍由 `conversations.labels` 提供 |
 | `conversations.arrangeProjects` | `{instance, projects}` | 無 | 整份取代使用者排的專案順序（`IndexedProject.path`），空清單改回依最近活動排列。超過 500 個（`projects: tooMany`）、路徑超過 4096 bytes（`tooLong`）、空字串或含控制字元（`invalid`）、重複（`duplicate`）時回 `invalid_request`。有變動時送 `conversations.indexChanged` |
 | `conversations.link` | `{instance, session, parent?, title?}` | 無 | 記下子對話 `session` 是從 `parent` 開出來的、開出來時的標題（規則同 `conversations.rename`）；省略 `parent` 時忘掉。id 不是 UUID（`session`／`parent: invalid`）或連到自己（`parent: same`）時回 `invalid_request`。每個帳號最多 5000 筆，超過時丟掉最舊的。有變動時送 `conversations.indexChanged`；`conversations.delete` 刪掉對話時一併忘掉它的連結（兩個方向） |
-| `team.get` | `{instance}` | `TeamSettings` | `{instance, enabled, helpers, agents}`：帳號能不能派工，可派工的帳號與這台電腦上的 agent（`HostAgent.id`），都依使用者排列的順序。沒設定過時是關閉、空清單，見「帳號協作」 |
-| `team.set` | `SetTeam` | `TeamSettings` | `{instance, enabled, helpers, agents}`，`helpers` 是帳號 UUID、`agents` 是 agent id（省略時為空），兩份都整份取代。含自己、不存在或重複的帳號（參數 `helper`），或不存在、重複的 agent（參數 `agent`）時回 `invalid_request`，什麼都不改；成功後送 `team.changed`。開啟且任一份清單不空，主帳號就拿到 `team` 工具 |
-| `team.jobs` | 無 | `TeamJob[]` | 這台電腦所有還沒清掉的任務，新的在前 |
-| `team.pause` | `{job}` | `TeamJob` | 在目前這一步結束時暫停（最多等 60 秒）。只有 `working` 能暫停，其他狀態回 `invalid_request`；不認得的任務回 `not_found`。回應時狀態是 `pausing`，之後以 `team.job` 通知 |
-| `team.resume` | `{job}` | `TeamJob` | 繼續暫停的任務，送「繼續剛才的任務」（或上次沒送到的訊息）。只有 `paused` 能繼續；受同時進行的上限限制。協作帳號已不在主帳號的清單、主帳號關閉了協作，或儲存庫不再和兩者共用、協作帳號不能寫時回 `invalid_request` |
-| `team.reply` | `ReplyToTeamJob` | `TeamJob` | `{job, message}`：使用者從 App 追問，協作帳號在同一段對話與分支繼續。規則和主帳號的 `reply` 工具相同：`done`、`paused`、有對話的 `failed` 才行；協作帳號仍在清單、資料夾仍共用且可寫、同時進行的上限；上次沒送到的訊息一起送出。訊息空白或超過 32 KiB 回 `invalid_request` |
-| `team.report` | `{job}` | `TeamJobReport` | `{job, report, diffStat, commits, uncommitted, files: [{path, added?, removed?}]}`：完整報告（Markdown，還沒有時是空字串）與分支相對起點 commit 的變更。協作帳號的 Linux 在執行時重新讀分支（`git diff --numstat`，最多 500 個檔案）並留存；它沒在執行、而且沒有留存的檔案清單時，改在主帳號的 Linux（看得到同一個儲存庫）讀；兩者都沒執行時回傳上次留存的內容，不為此開機。`commits` 由舊到新；二進位檔沒有 `added`／`removed` |
-| `team.clean` | `CleanTeamJob` | `TeamJob` | `{job, deleteBranch, force}`：移除 worktree，`deleteBranch` 時也刪除分支，之後 `cleaned` 為 `true`，`resume`／`reply` 不再接受。任務在 `starting`／`working`／`pausing` 時、worktree 有未 commit 的變更（不帶 `force`）時、分支還沒合併進主帳號目前的分支（不帶 `force`）時回 `invalid_request`，而且什麼都不刪。git 在主帳號的 Linux 執行，它沒在執行時改用協作帳號的，兩者都沒執行時拒絕，不開機。只移除 Claude Manager 建立的 `<儲存庫>/.claude/worktrees/cm-…`，紀錄的路徑不符就拒絕 |
-| `team.transcript` | `TeamTranscriptQuery` | `TeamTranscript` | `{job, after?, before?, limit?}` → `{job, events, next, first, hasEarlier, hasLater, input}`：任務的即時過程（`docs/delegation.md`〈即時過程〉）。沒給 `after`／`before` 時是最新的 `limit` 筆（預設 400、最多 1,000），`after` 是 `seq` 比它大的最舊幾筆，`before` 是比它小的最新幾筆；都由舊到新，一頁最多約 6 MiB（`hasLater` 時再以最後一筆的 `seq` 接著要）。`next` 是下一筆的 `seq`，`first` 是還留著的最舊一筆（比它舊的已因上限丟掉）。`input`：`{isLive, canContinue}`，協作對象能不能在工作中讀訊息、沒在執行時訊息能不能讓它繼續。不認得的任務回 `not_found` |
-| `team.addImage` | `{job, data}` | `{id, image}` | `data` 是圖片的 base64（PNG、JPEG、GIF、WebP，最多 8 MiB）：PNG／JPEG 解碼後去掉中繼資料重新編碼（長邊最多 2000 px，PNG 太大時改 JPEG，好讓 base64 在 5 MB 內），附 320×200 的 PNG 縮圖 `data:` URL；GIF／WebP 原樣保留、沒有縮圖。暫存 30 分鐘給下一次 `team.steer`，每個任務最多 10 張（多的丟最舊的）。不是圖片或太大回 `invalid_request` |
-| `team.steer` | `SteerTeamJob` | `TeamSteered` | `{job, message, images?, when?}` → `{id, state, job}`：使用者隨時傳給協作對象的訊息（`docs/delegation.md`〈工作中傳訊息〉）。`message` 規則同 `team.reply`，有圖片時可以空白；`images` 是 `team.addImage` 的 id（最多 5 張，每張只用一次）。`when`：`now`（預設；能在工作中讀訊息的立刻寫進它的輸入，不能的等這次執行結束）、`after_run`（這次執行結束後當下一次執行送出）、`interrupt`（先在這一步結束時暫停，再帶著訊息繼續）。沒在執行時等於 `team.reply`／`team.resume` 帶這則訊息。訊息一被接受就記進即時過程，之後以 `delivery` 事件說明送到哪裡。已取消、已清理或沒有對話可繼續的任務，以及等待中的訊息已有 8 則時回 `invalid_request` |
-| `team.adopt` | `AdoptTeamJob` | `TeamJob` | `{job, instance, conversation}`：任務的父對話（派工那段主帳號對話的 Claude Code 工作階段 id，英數字、`-`、`_`，最多 128 字元）。第一次為準，之後再給別的直接回傳原樣；帳號不是任務的主帳號或任務不存在回 `not_found`，id 不合格回 `invalid_request`。之後送 `team.job` 與 `team.notifications` |
-| `team.notifications` | 無 | `TeamNotification[]` | 等待送進父對話的通知，由舊到新：`{id, job, leader, conversation?, kind, helper, title, text, createdAt, state?, branch?}`，`kind`：`finished`、`failed`、`paused`、`cancelled`、`message`、`user_message`（使用者傳給協作對象的話，2026-11-25）；`text` 最多 4,000 字元（報告開頭、失敗或暫停的原因、協作對象的話、使用者的話）；`state` 是任務現在的狀態、`branch` 是任務的分支（有的話），都在讀取時填上、不存進資料庫。見 `docs/delegation.md`〈主帳號與協作對象互傳訊息〉 |
-| `team.notified` | `{ids}` | 無 | App 已送進對話或使用者略過的通知；之後送 `team.notifications` |
-| `team.delete` | `DeleteTeamJobs` | `TeamDeleted` | `{jobs, cancel?, clean?, force?}` → `{deleted, refused: [{job, reason, message}]}`：刪除任務的紀錄、完整報告、即時過程、等待中的訊息與圖片，每個任務各自成敗（`reason`：`not_found`、`running`、`stopping`、`needs_force`、`clean_failed`）。執行中的任務只有帶 `cancel` 才先取消並等它結束（最多 25 秒）；取消後還沒停下時是 `stopping`。worktree 與分支預設保留；`clean` 時照 `team.clean`（帶 `deleteBranch`）的規則先清理，有未 commit 的變更或分支未合併時不帶 `force` 是 `needs_force`（`loss`：`uncommitted`／`unmerged`），任務保留。一次最多 500 個；每刪一個送 `team.jobRemoved` |
-| `team.cancel` | `{job}` | `TeamJob` | 結束任務，之後不能再繼續；`claude` 程序（agent 則是它的整個程序群組／job）會被結束。已結束的任務回 `invalid_request`。執行中的任務回應時狀態還沒變，但帶 `cancelling: true`（取消中），結束後以 `team.job` 通知；沒在執行的立刻 `cancelled`，並通知它的對話。歷程記一筆 `cancelled {by, at}`（`by` 是 `user` 或 `main_account` 的說話者） |
 | `team.agents` | 無 | `HostAgent[]` | 這台電腦上登記的 agent，依登記順序；每個都重新檢查一次（程式在不在、`--version`、Codex 與 Claude Code 是否登入；自訂 agent 只看程式在不在），各自最多 10 秒、同時進行 |
 | `team.detectAgents` | 無 | `DetectedHostAgent[]` | `{kind, cli?, program, version?}`：在使用者登入 shell 的 `PATH`（Windows：daemon 的 `PATH`／`PATHEXT`）找到的 `codex`、`claude`、`gemini`、`agy`（Antigravity CLI），再依目錄順序列出找到的 agent CLI（`kind: cli`，`cli: {id, name}`；名稱和其他工具重複的要在輸出看到辨識字樣，見 `docs/delegation.md`〈agent CLI 目錄〉），附 `--version` 的第一行，各程式同時檢查。指向 Claude Manager 自己的 `cm`（`claudeN` 連結）的不列。不登記任何東西 |
 | `team.agentCatalog` | 無 | `AgentCli[]` | `{id, name}`：daemon 能以無人值守模式執行的 agent CLI，依名稱排序；給手動登記的類型選單 |
 | `team.addAgent` | `NewHostAgent` | `HostAgent` | `{name, kind, cli?, program, args?, model?, effort?, concurrency?}`（`concurrency` 預設 1；`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的，否則回 `invalid_request`；`cli` agent 不接受 `args`、`model`、`effort`）。`program` 不是存在、可執行的一般檔案的絕對路徑，名稱空白、超過 60 字元或已被使用（ASCII 不分大小寫），非 `custom` 帶了 `args`，`custom` 帶了 `model`，`model` 不在 `team.agentOptions` 列出的模型裡，`effort` 不是那個模型（沒給 `model` 時是預設模型）接受的強度，清單讀不到卻帶了 `model` 或 `effort`，Gemini CLI 帶了 `model` 或 `effort`，`custom` 帶了 `effort`，`concurrency` 是 0 時回 `invalid_request`。`concurrency` 沒有上限。登記前檢查一次（同 `team.agents`），成功後送 `team.agents` |
 | `team.updateAgent` | `UpdateHostAgent` | `HostAgent` | `{agent, name, program, args, model?, effort?, concurrency}`：除了 id 與 `kind` 全部取代，規則同 `team.addAgent`；不認得的 agent 回 `not_found`。正在進行的任務用開始時的設定，下一次執行才用新的 |
-| `team.removeAgent` | `{agent}` | 無 | 它有任務在 `starting`／`working`／`pausing` 時回 `invalid_request`。移除後每個主帳號的清單都拿掉它（各送一則 `team.changed`），再送 `team.agents`；它做過的任務保留，但不能再繼續或追問。不認得的 agent 回 `not_found` |
-| `team.checkAgent` | `{agent}` | `HostAgent` | 只重新檢查這一個（同 `team.agents`），送 `team.agents`；檢查沒有問題時，它因用量上限或開始就失敗的暫停派工一併結束（同 `team.endRest`，送 `team.rests`） |
+| `team.removeAgent` | `{agent}` | 無 | 它有任務在跑時回 `invalid_request`。移除後送 `team.agents`，它的成員卡跟著消失；它做過的任務保留。不認得的 agent 回 `not_found` |
+| `team.checkAgent` | `{agent}` | `HostAgent` | 只重新檢查這一個（同 `team.agents`），送 `team.agents`；檢查沒有問題時，它因用量上限的休息一併結束（同 `crew.endRest`） |
 | `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, program, refresh}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind 與程式的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
 | `chatHost.list` | `{instance?}` | `ChatHost[]` | daemon 保管的對話分頁，每個角色的狀態、`first`／`next`、尺寸與有沒有觀看者；App 啟動與重新連上後先叫。沒給 `instance` 時是所有帳號的，見下方「保管中的對話分頁」 |
 | `chatHost.create` | `{instance, cwd, record}` | `ChatHost` | 開對話分頁時建立 host；之後兩個角色以帶 `host` 的 `terminal.attach` 開啟。`cwd` 不在共用給帳號的資料夾內時錯誤同 `terminal.attach`；已有 32 個時回 `busy` |
@@ -319,13 +308,13 @@ daemon 回覆其中一種：
 | `remote.activity` | `{phone, limit?}` | `RemoteActivity[]` | 這支手機最近的操作，新的在前，最多 50 筆 |
 | `remote.noticeDismiss` | `{device}` | `null` | 收起一則提醒，手機照舊。只收 `gui` |
 | `remote.phoneSignOut` | `{device}` | `{isSignedOut}` | 請伺服器讓提醒裡的手機登出（配對在這裡的先移除）；沒成功時提醒留著，可以再試。只收 `gui` |
-| `chat.hello` | `ChatHello` `{protocol, capabilities}` | `ChatHelloAnswer` | 聊天合約的版本與這個用戶端能用的能力，加上 `engine {isOn, reason?}`：現在開始的分頁走 daemon 的引擎還是 App 自己的。其他 `chat.*` 都依它給的能力檢查，見下方「daemon 執行的對話」 |
+| `chat.hello` | `ChatHello` `{protocol, capabilities}` | `ChatHelloReply` | 聊天合約的版本與這個用戶端能用的能力（0.1.56 起不再帶開關的 `engine`：每個分頁都走 daemon 的引擎）。其他 `chat.*` 都依它給的能力檢查，見下方「daemon 執行的對話」 |
 | `chat.list` | `ChatListQuery` `{instance?, cursor?, limit?}` | `ChatListPage` `{live, recent, cursor?}` | 所有開著的對話（不分頁），加上一頁最近的對話（預設 50、最多 200） |
 | `chat.items` | `ChatItemsQuery` `{chat, cursor, limit?}` | `ChatItemsPage` `{items, earlier?}` | 快照或上一頁 `earlier` 之前的項目：先記憶體，再 Claude Code 的紀錄 |
 | `chat.itemText` | `ItemTextQuery` `{chat, item, offset}` | `ItemTextPage` `{text, next?}` | 項目裡放不下的全文，每頁 256 KiB；daemon 為了省記憶體放掉的全文改從 Claude Code 的紀錄讀，內容與分頁和放掉前相同。紀錄裡沒有逐字相同的那段時回 `not_found`（`what: text`、`reason: notInRecord`），沒有這個項目時是 `what: item`（見下方「daemon 執行的對話」） |
 | `chat.image` | `ChatImageQuery` `{chat, image, offset}` | `ChatImageChunk` `{mediaType, data, next?}` | 項目裡圖片的原圖，每塊 512 KiB（base64） |
 | `chat.addImage` | `AddChatImage` `{instance, data, upload?, offset?, total?}` | `ChatImageAdded` `{id, image, next?}` | 給之後 `send`／`chat.start` 用的圖片，id 10 分鐘內、用一次；有 `imageParts` 能力時可分段（見下方） |
-| `chat.start` | `StartChat` | `ChatStarted` `{chat, host?}` | 開新對話或接續舊的；桌面的分頁帶 `host`、`resume?`、`size?`、`parent?`，這時第一則訊息可以空 |
+| `chat.start` | `StartChat` | `ChatStarted` `{chat, host?}` | 開新對話或接續舊的；桌面的分頁帶 `host`、`resume?`、`size?`、`parent?`、`worktreeStart?`，這時第一則訊息可以空；`bypass` 要 `confirmDangerous: true` |
 | `chat.command` | `ChatCommand` `{chat, key, action, viewer?}` | `ChatCommandResult` | `send`、`stop`、`answer`、`setMode`、`setModel`、`setEffort`、`unqueue`；同一個 `key` 一小時內重送拿到第一次的結果 |
 | `chat.seen` | `{chat}` | `null` | 使用者看過了：所有檢視者的 `isUnseen` 一起消失 |
 | `chat.desktop` | `{chat}` | `ChatDesktop` | 只有桌面顯示的狀態：組織、用量、context、MCP、計畫、斜線指令、建議、快速模式與輸出風格、Ultracode、背景任務。只收 `gui` 用戶端 |
@@ -523,6 +512,19 @@ daemon 回覆其中一種：
 - `linux`（只在 `linux: true` 時）：Linux 自己的說法，讀 `/proc/stat` 與 `/proc/meminfo`。每個帳號最多每 `LINUX_USAGE_PERIOD_SECS`（10）秒問一次，中間重複上一次的答案，同時問的用戶端共用同一次；5 秒沒回答就給上一次的答案（第一次是 `null`）。`cpuBusy` 是兩次回答之間處理器忙碌的比例（第一次為 `null`）；`memoryUsed` 是 `MemTotal - MemAvailable`；`memoryCached` 是 `Active(file) + Inactive(file)`。
 - 帳號停止、被刪除，或 3 分鐘沒人問時，daemon 忘掉它的上一次讀數。
 
+### 這台電腦的用量
+
+`host.usage`（無參數）回答 `HostUsage`：這台電腦此刻留給 agent 的執行與帳號 Linux 的空間，協作陣容「這台電腦」那一格。App 只在畫面上看得到時每 2 秒問一次；沒人問就沒有花費。
+
+```json
+{"memoryTotal":17179869184,"memoryAvailable":6442450944,"memoryReserve":1717986918,
+ "cpuPercent":23.5,"agentsRunning":2,"tasksWaitingForMemory":1,"observedAt":"2026-11-30T08:00:00Z"}
+```
+
+- `memoryTotal`／`memoryAvailable`：位元組，和排程讀的一樣（`docs/delegation.md`〈這台電腦的記憶體〉）；`memoryAvailable` 是不必壓縮或換出就能給的記憶體。`memoryReserve` 是排程留給電腦與使用者的量（總量的十分之一，1–3 GiB）：會吃進這塊的執行不開始。讀不到記憶體時回 `internal`。
+- `cpuPercent`：所有處理器從上一次 `host.usage` 到現在忙碌的比例，0–100，取到小數一位（macOS `host_statistics(HOST_CPU_LOAD_INFO)`，Windows `GetSystemTimes`）。沒有上一次、或上一次超過 15 秒前時，這次讀兩次、相隔 250 毫秒。讀不到時省略。
+- `agentsRunning`：這台電腦上 agent 正在進行的執行數。`tasksWaitingForMemory`：因這台電腦記憶體不夠而等待（`waiting.reason: host_memory_low`）的任務數。
+
 ### 移除所有資料
 
 `system.reset {confirm}` 把設定恢復成剛安裝的樣子。`confirm` 必須剛好是 `remove all data`（`RESET_CONFIRMATION`，與介面語言無關；用戶端先請使用者輸入自己語言的確認文字），否則回 `confirmation_mismatch`（`expected`），什麼都不改。
@@ -670,9 +672,11 @@ daemon 回覆其中一種：
   - 換步驟立刻送出；只有進度改變時，同一個帳號每秒最多一則 `instance.status`。
   - 模擬執行環境也一樣：第一次啟動後依 `pending`、`system`、`packages`、`claudeCode`（附模擬的下載進度）、`done` 送出，每步約 25 個模擬開機步驟（開發時約 2.5 秒）；`claude` 工作階段等到 `done` 才開始，等待時同樣收到 `{"progress":{"phase":"firstTimeSetup"}}`；shell 不等。安裝完成後的啟動直接是 `done`。
 - `InstanceStatus.proxyHealth`：`unknown`、`healthy`、`degraded`、`down`、`authFailed`，只有啟動中與執行中才有；變化時另送 `proxy.health`。
-- `InstanceStatus.signedInAs`：Linux 裡 Claude Code 登入的 email（讀 `~/.claude.json` 的 `oauthAccount`）。開機完成、`claude` 工作階段結束時更新（被監控的帳號，Linux 的檢查讀到登出或別人時也會再讀，`docs/monitoring.md`）；只在記憶體裡，停止後保留上次的值。
+- `InstanceStatus.signedInAs`：Linux 登入 Claude 的 email：Claude Code 的（讀 `~/.claude.json` 的 `oauthAccount`），Claude Code 沒有自己的登入、而桌面版記錄過帳號時是桌面版的（規則見 `docs/monitoring.md`〈桌面版〉）。開機完成、`claude` 工作階段結束、桌面版開著時它的帳號變了時更新（被監控的帳號，Linux 的檢查讀到登出或別人時也會再讀，`docs/monitoring.md`）；只在記憶體裡，停止後保留上次的值。
+- `InstanceStatus.signedInFromDesktop`（只在 true 時出現；TypeScript 是 `signedInFromDesktop?: boolean`）：`signedInAs` 是桌面版的登入，終端機的 Claude Code 沒有登入。介面在 email 前換成桌面版的圖示。判斷 Claude Code 能不能用的地方要看 `InstanceStatus::is_claude_code_signed_in()`，不是只看 `signedInAs`。
 - `InstanceStatus.signInEnded`（只在 true 時出現）：`signedInAs` 仍是那個 email，但它的登入已失效（`~/.claude/.credentials.json` 的權杖被 Claude Code 清空或標上 `loginEnded`），要重新登入才能用。和 `signedInAs` 一起讀，另外在協作任務或聊天分頁的一輪以未登入的錯誤結束時再讀；協作排程不派工給它（`docs/delegation.md`〈帳號暫不接單〉）。
 - `InstanceStatus.monitored`：`true` 表示這個 email 是團隊納管的席位，帳號的使用狀態會回報給席位的提供者，介面據此顯示提示（`docs/monitoring.md`）。只在 `true` 時出現（TypeScript 是 `monitored?: boolean`）。由 daemon 的監控決定：Linux 停止後仍保留；清單不再列出、Claude 登出或換成不在清單上的帳號、登出 Claude Manager 時消失。變化時送 `instance.status`。
+- `InstanceStatus.desktopMonitored`（只在 true 時出現；TypeScript 是 `desktopMonitored?: boolean`）：Claude Code 登入的不是團隊納管的席位、桌面版登入的是，只回報桌面版的對話；帳號本身不算公司的，`monitored` 不會同時出現（`docs/monitoring.md`〈桌面版〉）。變化時送 `instance.status`。
 - `InstanceStatus.receiverPlugins`：席位提供者要求安裝在帳號 Linux 裡的外掛（`docs/receiver-plugins.md`），依安裝順序，每個是 `{name, state, detail?}`。`state`：`installing`、`installed`、`failed`、`removing`；`detail` 說明上次安裝或移除為什麼失敗（腳本的結束碼與最後的輸出）。沒有外掛時不出現（TypeScript 是 `receiverPlugins?: ReceiverPluginStatus[]`）。介面列在 `monitored` 的提示裡（`docs/monitoring.md`〈App 的提示〉）。
 - `InstanceStatus.copyRestricted`：帳號的 Linux 登入（或上次看到登入）公司管理、這位使用者不能複製的 Claude 帳號，`account.archive.create` 會以 `account_copy_restricted` 拒絕（`docs/monitoring.md`〈帳號副本〉）。`copyBlocked`：帳號是從檔案匯入的這種副本，不能在這裡啟動，啟動一律回 `account_copy_restricted`。都只在 `true` 時出現（TypeScript 是 `copyRestricted?: boolean`、`copyBlocked?: boolean`），由 daemon 的監控決定，變化時送 `instance.status`。
 - `InstanceStatus.renewal`：席位的郵箱快到期或已到期，公司要求續期（`docs/monitoring.md`〈到期提醒〉）：`{email, expiresAt, expired, daysLeft, intervalMinutes, title?, body?}`。`email` 是正規化的席位、`daysLeft` 由伺服器算、`intervalMinutes` 是關掉後隔多久再提醒；`title`／`body` 是公司對目前狀態的說法，`{email}`、`{date}`、`{days}` 由介面填入，沒有時介面用自己的。只在要提醒時出現（TypeScript 是 `renewal?: MailboxRenewal`），Linux 停止後仍保留，伺服器不再列出、監控停止或登出 Claude Manager 時消失。變化時送 `instance.status`。
@@ -792,7 +796,7 @@ daemon 回覆其中一種：
 
 #### 同時進行的任務
 
-`Instance.taskLimit`（沒有這個鍵＝自動，沒有自己的上限；被派工時跟著主帳號）：Claude 自己開的子對話與派工任務（這個帳號派出的與接下的）合計，同時最多幾個；使用者自己開的對話不算。規則見 `docs/delegation.md`〈上限〉。
+`Instance.taskLimit`（沒有這個鍵＝自動，沒有自己的上限）：Claude 自己開的子對話與進行中的協作任務合計，同時最多幾個；使用者自己開的對話不算。規則見 `docs/delegation.md`〈同時進行的任務〉。
 
 - `instance.update` 的 `patch.taskLimit`：`{"kind":"auto"}` 回到自動，`{"kind":"set","value":N}` 設為 N（1–1024，其他回 `invalid_request`，什麼都不改）；省略時不變。立刻生效、不改 `pendingRestart`；正在進行的工作不受影響。
 - `terminal.attach` 的 `subSession: true`：App 替 Claude 自己開的子對話的 `claude` 工作階段加上，那個工作階段開著時計入這個帳號的數量（派工時由 daemon 檢查）。其他用戶端不帶。
@@ -955,36 +959,11 @@ VM 原生清單在 VM 執行時約每 20 秒同步，管理頁可見時每 5 秒
 
 VM user／local 開關與移除會更新來源 VM 的原生設定；project 只改該帳號私有 `.claude.json` 的 `projects[path].disabledMcpServers`，移除時另外在管理清單隱藏，不修改共用 `.mcp.json` 或核准專案伺服器。變更在 Claude Code 下次讀取設定時生效，不能把回應成功當成既有連線已中斷。
 
-### 帳號協作
+### 協作
 
-主帳號經內建 MCP 伺服器 `team`（`docs/mcp.md`）把子任務交給使用者列入清單的協作帳號，設計見 `docs/delegation.md`。這裡的方法給 App 顯示設定頁與任務卡。
+`crew.*` 是協作；這台電腦上的 agent 由 `team.*` 登記與檢查（方法在上表）。設計見 `docs/crew.md` 與 `docs/delegation.md`。舊協作的 `team.*`、`teams.*` 方法與事件已移除（2026-12-02）。
 
-協作對象除了帳號，還有使用者登記的、這台電腦上的 agent（Codex CLI、Claude Code、Gemini CLI 或自訂程式），見 `docs/delegation.md`〈這台電腦上的 agent〉。
-
-角色團隊（`teams.*`、`team.handoff`、`team.related` 與 `teams.*` 事件，`TeamJob.place` 等新欄位）正在改寫協作，方法與事件的總表在 `docs/role-teams.md`〈協定〉；已實作的團隊設定見下方〈角色團隊〉，其餘實作完成後再併進本節。
-
-`TeamJob`：
-
-```json
-{"id":"t7k2a","leader":"0192…","helper":"0193…","helperName":"Lucky","title":"修好登入測試","state":"working",
- "branch":"cm/lucky/t7k2a","worktree":"/Users/me/repo/.claude/worktrees/cm-lucky-t7k2a",
- "model":"claude-opus-4-1","effort":"high","step":"Edit .../src/login.ts",
- "createdAt":"2026-11-13T10:00:00Z","updatedAt":"2026-11-13T10:03:12Z"}
-```
-
-- `id`：`t` 加 4 個小寫英數字。`worktree` 是這台電腦上的路徑。
-- `helper`：做這個任務的帳號；agent 做的任務省略 `helper`，改有 `agent`（`HostAgent.id`）。`helperName`：任務開始時帳號或 agent 的名稱，agent 移除後仍可顯示。
-- `state`：`starting`（啟動協作帳號、建立分支）、`working`、`pausing`、`paused`、`done`、`failed`、`cancelled`。
-- `model`：主帳號指定的模型，Claude Code 開始後改成它回報的模型；`effort` 是主帳號指定的強度。
-- `step`：最新一步，一行。`summary`：報告的前 2,000 字元。`note`：起點 commit、失敗或暫停的原因、暫停時被打斷的那一步與被停掉的背景工作，依使用者選的介面語言（`zh-TW`／`zh-CN`／`ja`／`en`）寫成。常見的失敗會說明原因與做法：協作帳號沒登入 Claude、用量達上限（有重置時間時附上）、資料夾沒共用或唯讀、Linux 開不了機、逾時、分支已存在（改用 `-2` 等）；認不出的原因附上第一行原文。沒登入、資料夾沒共用或唯讀的說明請使用者處理後按「再試一次」（`team.retry`），不必重新派工。`noteKind`：`note` 的種類，讓 App 對應到修正動作（例如到該帳號登入、共用資料夾）：`starting`、`branch_taken`、`invalid_folder`、`helper_did_not_start`、`branch_failed`、`folder_not_shared`、`folder_read_only`、`claude_did_not_start`、`branch_unread`、`paused_before_start`、`timed_out`、`stopped_while_running`、`stopped_before_start`、`no_conversation`、`paused`、`signed_out`、`usage_limit`、`reported_error`、`helper_stopped`、`no_report`、`agent_did_not_start`、`agent_signed_out`、`agent_usage_limit`、`agent_model_refused`、`agent_reported_error`、`agent_no_report`、`agent_no_conversation`、`git_guard_moved`、`yielded`、`requeued`、`retrying`、`interrupted`、`gave_up`、`unresponsive`、`error_after_report`、`limit_wait`、`disk_full`（協作帳號的 Linux 磁碟滿了）、`agent_disk_full`（這台電腦的磁碟滿了，本機 agent）、`worktree_queued`（還是 `starting`，在排隊建 worktree）、`files_set_aside`（清理沒做完，worktree 的檔案暫放在說明裡寫的資料夾）；沒有 `note` 時省略。`worktreeQueue`：只在 `worktree_queued` 時出現，`{reason, ahead}`：`reason` 是 `repository`（同一個儲存庫正在建另一個）或 `capacity`（整台電腦同時建的數量到了上限），`ahead` 是在它之前要建的 worktree 數（`docs/delegation.md`〈建立 worktree〉）。磁碟滿了不會自動重試。`cancelling`：執行中被取消、正在停（取消中），停了就是 `cancelled`。等待中的任務為什麼還沒開始看 `waiting`。
-- `session`：協作帳號的 Claude Code 工作階段 id，開始後才有，可用來在協作帳號接手（`claude --resume`）。agent 的任務是 Codex 的 thread id、Claude Code 或 Gemini CLI 的工作階段 id；自訂 agent 沒有。App 用 `HostAgent.kind`、`program` 與它組出「在終端機接手」的指令（`docs/delegation.md`〈接手指令〉）。`cleaned`：worktree 已用 `team.clean` 移除（`false` 時省略）。
-- `runStartedAt`／`runEndedAt`：最近一次執行（派工、繼續、追問各算一次，含開機與準備分支）的開始與結束時間；新的一次開始時 `runEndedAt` 清空。經過時間用這兩個算，不要用 `createdAt`／`updatedAt`（清理等操作也會更新 `updatedAt`）。`changedFiles`：完成時分支相對起點變更的檔案數。這些欄位沒有值時省略。
-- 同一個帳號正在幫別的帳號工作時，它自己的 `team` 工具一律拒絕，避免連鎖派工。
-- daemon 停止時，進行中的任務改為 `paused`（有對話時，自訂 agent 一律算有）或 `failed`；下一個 daemon 啟動時，上次沒來得及改的也照此處理。
-- 事件 `team.jobEvents`（`{job, events, next, input}`）：執行中的任務新增到即時過程的事件，約每 250 毫秒一批；一批超過 32 KiB 時 `events` 為空、只更新 `next`，App 以 `team.transcript` 的 `after` 補齊（App 手上最新一筆的 `seq` 加 1 比 `next` 小就是有缺）。`TeamJobEvent` 是 `{seq, at, item}`，`item.kind`：`started`、`message`（`from`：`leader`／`user`）、`delivery`（`queued`、`sent`、`delivered`、`failed`）、`text`（同一段串流訊息的片段 `group` 相同）、`thinking`、`tool`、`toolResult`、`todos`、`output`（`stdout`／`stderr` 的文字行）、`notice`、`finished`，見 `crates/cm-proto/src/team_live.rs`。
-- 事件 `team.notifications`（`TeamNotification[]`）：等待送進父對話的通知，每次有增減就送整份。`TeamJob.conversation`：任務的父對話（`team.adopt`）；`TeamJob.fromDesktop`：父對話在桌面版（2026-11-25，〈從桌面版派工〉）。即時過程的 `message` 多了 `from: helper`（協作對象用 `message_main_account` 傳給主帳號的話）。
-- 串流方法 `team.taskTools {job, token}`：這台電腦上的 agent 以 `cm team-task <任務> <token>` 連到它的 `task` MCP 工具，接受後雙向只有 DATA frame（MCP 的換行分隔 JSON-RPC）；token 不是那次執行的或任務沒在執行時回 `invalid_request`。
-- 事件 `team.jobRemoved`（`{id}`）：任務被 `team.delete` 刪除。主帳號的 `team` 工具之後也找不到它；`wait` 等待中被刪除的任務列在 `notFound`。
+#### 這台電腦上的 agent（`docs/delegation.md`〈這台電腦上的 agent〉）
 
 `HostAgent`：
 
@@ -994,135 +973,44 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 ```
 
 - `kind`：`codex`、`claude_code`、`gemini`、`antigravity`、`custom`。`program` 是絕對路徑；`args` 只有 `custom` 有。
-- `model`：傳給 agent 的 `-m`／`--model`；沒有時用 agent 自己的預設。主帳號的 `delegate` 不能替 agent 指定模型。
+- `model`：傳給 agent 的 `-m`／`--model`；沒有時用 agent 自己的預設。
 - `model`／`effort` 只能是 agent 自己列出的（`team.agentOptions`），不能隨意輸入。
 - `effort`：推理強度，每次執行都傳給 agent（Claude Code 的 `--effort`、Codex 的 `model_reasoning_effort`）；沒有時用 agent 自己的預設。
-- `concurrency`：同時進行的任務，至少 1，沒有上限；主帳號的上限隨之放大（`docs/delegation.md`〈上限〉）。
+- `concurrency`：至少 1。協作不看它，只看成員卡的席位（`docs/crew.md`〈席位〉）。
 - `version`：上次檢查時 `--version` 的第一行（自訂 agent 不執行，沒有）。
-- `problem`：現在不能用的原因，依介面語言寫成：找不到程式、不是可執行檔、`--version` 失敗（附原因）、沒登入；可以用時省略。前兩種會讓派工被拒，後兩種只是提醒（任務照樣開始，失敗時說明會講原因）。
+- `problem`：現在不能用的原因，依介面語言寫成：找不到程式、不是可執行檔、`--version` 失敗（附原因）、沒登入；可以用時省略。後兩種只是提醒（任務照樣開始，失敗時說明會講原因）。
 
-#### 工單（2026-11-17）
+- 串流方法 `team.taskTools {job, token}`：這台電腦上的 agent 以 `cm team-task <任務> <token>` 連到它的 `task` MCP 工具，接受後雙向只有 DATA frame（MCP 的換行分隔 JSON-RPC）；token 不是那次執行的、或執行已結束就拒絕。
 
-協作任務就是工單（`crates/cm-proto/src/team_orders.rs`；設計見 `docs/delegation.md`〈工單〉）。任務排在主帳號的佇列裡，由 daemon 的排程器在符合資格的協作對象有空位時開始。
+#### 額度的讀數（`docs/delegation.md`〈額度〉）
 
-- `TeamJob` 新欄位：`number`（每個主帳號依序，顯示成 `T-0001`）、`priority`（`urgent`／`high`／`normal`／`low`，預設 `normal`）、`rank`（同優先順序內的佇列順序，小的先；送回修改與讓位給緊急任務的排最前）、`eligibility`（`{accounts, agents, kinds}`，都空＝主帳號清單裡的任何人；`kinds` 是 `account`、`codex`、`claude_code`、`gemini`、`antigravity`、`custom`、`cli`）、`dependsOn`（要先驗收的任務 id）、`waiting`（等待中的任務為什麼還沒開始：`{reason, jobs?, until?, rest?}`，`reason` 是 `dependencies`、`factory_paused`、`workers_busy`、`no_eligible_worker`、`worker_unavailable`、`rate_limited`、`worker_resting`、`dependency_dropped`、`open_files_limit`；`open_files_limit` 是只有這台電腦上的 agent 能接、而整台 Mac 開啟的檔案快到上限，agent 暫停啟動新的執行，降下來後自己開始（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）；`dependency_dropped` 是依賴的任務已取消、失敗或沒驗收就被刪除，`jobs` 是那些任務的 id：它不會自己開始，主帳號的對話立刻收到一次通知，要驗收或重試那個任務、改掉 `dependsOn`，或取消這個任務；只有驗收過的依賴才算數（驗收過的任務被刪除或清掉時，會從依賴它的任務的 `dependsOn` 移除）；`worker_resting` 帶 `until`（最早回來的那個協作對象何時可以再接）與 `rest`（`quota` 額度用完、`start_failures` 一開始就失敗；`sign_in_ended` 登入失效、`memory_low` Linux 的可用記憶體不夠再開一段工作階段、`connections_full` MCP 連線滿了，這三種沒有 `until`）；緊急任務的 `workers_busy` 在有任務正為它暫停時，`jobs` 是那個任務的 id，否則是空的（能做它的都在做緊急任務））、`folder`（儲存庫，這台電腦的路徑）、`base`（開始前是要從哪裡開始，開始後是起點 commit）、`round`（被送回修改的次數）、`reviewing`（背景驗收正在看它）、`risk`（只在 `high` 時出現：高風險，待驗收時立刻叫醒主帳號；`team.create` 的任務也可帶 `risk`）。歷程多了 `check` 項目（`TeamCheck`：專案的驗收指令，`{command, outcome, exitCode?, output, streak, action, startedAt, endedAt}`，`outcome` 是 `passed`、`failed`、`timed_out`、`did_not_run`，`action` 是 `review`、`sent_back`、`needs_you`），說話者多了 `check`（自動驗收送回）。還沒開始過的任務 `helper`／`agent` 省略，`helperName`、`branch`、`worktree` 是空字串。
-- `state` 新增 `queued`（待完成）、`review`（待驗收：每次執行正常結束、有報告，都到這裡）、`changes_requested`（需修改：等原本的協作對象，接續同一段對話）。`done` 改成「已驗收」（已完成）；之前的任務維持 `done`。
-- `TeamSettings.factoryRunning`：工廠開關（開工／暫停），預設開。`team.set` 不改它。
+- `TeamQuotaReading`：`window`（`five_hour`／`weekly`）、`minutes`（視窗長度，300、1440、10080、43200…；額度池沒有長度時省略）、`name`（視窗只算某個模型或家族時的名稱，如 `Fable`、`Opus`、`Pro`、`Flash`）、`source`（`TeamQuotaSource`）、`isStale`（只有 agent：一週或更長、已達上限、讀到超過 1 小時、之後那個來源再讀都失敗的視窗為 `true`，照樣顯示、保留 `observedAt`，但不再擋）等。一天以內的視窗是 `five_hour`，更長的（週、月、額度池）是 `weekly`。
+- `TeamQuotaSource`：`claude_code`（Claude Code 自己的回報：執行中的 `rate_limit_event` 或 `/usage`）、`codex_records`（Codex 在這台電腦的工作階段紀錄）、`agent_command`（agent 自己的指令或協定：`codex app-server`、`agy -p /usage`）、`vendor`（用 agent 存在這台電腦的登入問它的廠商）。
+- `CrewWorker.windows`：沒名稱的依長度在前，有名稱的在後。
 
-| 方法 | 參數 | 結果 |
-|---|---|---|
-| `team.create` | `{instance, folder, tasks: TeamNewTask[]}`；每項 `{title, task, criteria?, priority?, eligibility?, dependsOn?, base?, model?, effort?, timeoutMinutes?}`，最多 100 項（`timeoutMinutes` 收下但不採用：任務沒有時間上限，久沒有輸出時由看門狗停下並請它確認進度，見 `docs/delegation.md`〈執行迴圈的看門狗〉）；`dependsOn` 可寫 id、`T-0012` 或同一次呼叫的 `#2` | `TeamJob[]`（`queued`） |
-| `team.update` | `{job, title?, task?, criteria?, priority?, eligibility?, dependsOn?, risk?, folder?}`；文字只在第一次開始前能改；資格與 `folder`（另一個和主帳號共用的資料夾裡的儲存庫）在第一次開始前，或還沒建 worktree 時（等待中，或在建 worktree 前就失敗、暫停，例如 `invalid_folder`、`folder_not_shared`）能改，改了之後任務離開原本的協作對象，`team.retry` 時在新資料夾從頭開始；已經有 worktree 的回 `invalid_request`（會丟掉那裡的工作，請改派或另開新任務）。`risk` 在結束前都能改 | `TeamJob` |
-| `team.move` | `{job, priority?, before?}`：等待中的任務排到 `before` 前面，或該優先順序的最後；給了 `priority` 就移到那一級 | `TeamJob` |
-| `team.accept` | `{job, note?}`：`review`、`paused`、`failed`、`changes_requested` → `done` | `TeamJob` |
-| `team.sendBack` | `{job, feedback}`：`review`、`done`、`paused`、`failed` → `changes_requested`，回到同一個協作對象與對話 | `TeamJob` |
-| `team.retry` | `{job}`：`failed`、`paused` → `queued`，排在同優先順序的最前面，由同一個協作對象接續同一段對話（再試一次）。訊息以 `[Trying again after the last run stopped]` 開頭，附上次停下的原因（英文說明），再請它從停下的地方接著做；沒有對話可接續時重新開始（分支從上次做到的地方開始）。不算審查：`round` 不變、不加審查紀錄，這次執行的 `attempt` 原因是 `retry`、`by` 是 `user`（daemon 自動重試的沒有 `by`），自動重試的次數歸零。協作對象剛失敗而在休息時也立刻開始。協作對象已不在主帳號的清單、儲存庫仍沒共用或不能寫、worktree 已清除時回 `invalid_request`；其他狀態也是 | `TeamJob` |
-| `team.reassign` | `{job, eligibility?}`：等待中的任務離開它原本的協作對象（對話不跟著走） | `TeamJob` |
-| `team.history` | `{job}` | `TeamJobHistory {job, number, task, criteria?, entries}`；`entries` 依時間排列，`kind` 是 `created`、`attempt`（每次執行：協作對象、原因 `task`／`continue`／`reply`／`fix`／`retry`、`retry` 是誰要的（`by: user`；自動重試時沒有）、回應第幾輪審查、對話 id、分支、起點與結束時的 commit、報告、變更、時間、token、說明 `note`（英文）與它的種類 `noteKind`（同 `TeamJob.noteKind`；daemon 當掉時中斷的那次是 `interrupted`，App 依種類判斷，不比對文字））、`review`（第幾輪、誰、`accepted`／`sent_back`、內容、看的是哪個 commit）、`reassigned`、`retry`（要求重試的當下就記：`{by?, at}`，使用者按的是 `by: user`，自動重試的沒有 `by`；接著的執行是另一筆 `attempt`）、`cancelled`（`{by, at}`）。`attempt` 的結束時間與工作秒數到執行結束為止，不含之後的驗收指令（`check` 有自己的時間）；協作對象回報用量時附 `tokens`。daemon 當掉時正在跑的那次執行，在下次啟動時補記一筆 `attempt`（暫停或失敗，`noteKind: interrupted`），任務再接著做 |
-| `team.setFactory` | `{instance, running}` | `TeamSettings`；之後送 `team.changed` |
-| `team.watching` | `{viewer, conversations}`：這個視窗正顯示的主帳號對話（聊天或終端機），每分鐘重送，2 分鐘沒重送就失效；daemon 不會在背景接續這些對話 | `null` |
-| `team.acceptances` | 無 | `TeamAcceptance[]`：每段對話一筆背景驗收 `{leader, conversation, state, jobs, startedAt?, endedAt?, reason?, note?, workedSeconds?, tokens?}`，`state` 是 `running`、`done`、`failed`、`held`；`reason` 是 `main_account_stopped`、`loop_guard`、`factory_paused`、`conversation_open`、`failed_retry`、`conversation_in_desktop`（父對話在桌面版而桌面版開著，`docs/delegation.md`〈從桌面版派工〉） |
-| `team.rests` | 無 | `TeamWorkerRest[]`：現在不接新任務的協作對象 `{helper?, agent?, name, until?, reason, window?}`，`helper`（帳號）與 `agent`（這台電腦上的 agent 的 id）其一；`reason` 是 `quota`（用量上限，`until` 是它說的重置時間，看不出來時 30 分鐘；帳號另有 `window`：`five_hour`／`weekly`）、`start_failures`（開始後就失敗，休息 1、2、4…最多 30 分鐘），或帳號的 `sign_in_ended`（Claude Code 登入失效）、`memory_low`（Linux 的可用記憶體不夠再開一段工作階段）、`connections_full`（MCP 連線滿了），後三種沒有 `until`；依 `until` 由近到遠，沒有 `until` 的排最後。主帳號以名字指定交給它的任務在開始失敗後的休息中仍會開始，這台電腦上的 agent 因用量上限休息時也會（還沒恢復就很快以上限結束、再休息到重置），其他原因時不會 |
-| `team.endRest` | `{helper?, agent?}`（帳號或 agent 其一） | `TeamWorkerRest[]`（結束後的 `team.rests`） | 使用者按「現在試試」：結束它因 `quota` 或 `start_failures` 的休息，下一輪排程就可能派給它；帳號的上限讀數（用完與快用完）改為「尚未讀到」並存檔，送 `team.quota`。還在上限的話，下一次執行以上限結束時照常再休息。`sign_in_ended`、`memory_low`、`connections_full` 不受影響。沒有休息時什麼都不變；找不到帳號或 agent 時 `not_found`，兩個都給或都沒給時 `invalid_request` |
-| `team.quota` | 無 | `TeamAccountQuota[]`：每個被列為協作對象的帳號 `{helper, name, windows, state, window?, until?}`，依名稱排序。`windows` 是 `TeamQuotaReading[]`（`{window: five_hour\|weekly, usedPercent?, resetsAt?, isLimited?, observedAt}`，5 小時在前，沒讀過的視窗不列）；`state` 是 `available`、`nearly_full`（5 小時 ≥ 90% 或每週 ≥ 95%，不接新工單）或 `limited`；`window` 是決定狀態的視窗，`until` 是用完時恢復、快用完時重置的時間（`docs/delegation.md`〈額度與自動調度〉） |
-| `team.projects` | `{instance}` | `TeamProject[]`：主帳號有設定的專案 `{instance, folder, checkCommand?, checkTimeoutMinutes}`；`folder` 是儲存庫（這台電腦的路徑） |
-| `team.setProject` | `{instance, folder, checkCommand?, checkTimeoutMinutes?}`：驗收指令（空字串移除）與時間上限（1–120 分鐘，預設 10）；`folder` 必須在對主帳號共用的資料夾裡，存成它所在的 git 儲存庫。只有 App 與 `cm` 能設，`team` 工具不能 | `TeamProject` |
-| `team.reviewPolicy` | `{instance}` | `TeamReviewPolicy {instance, checkRounds, digestMinutes, digestTasks}`（預設 3、30、5） |
-| `team.setReviewPolicy` | `{instance, checkRounds?, digestMinutes?, digestTasks?}`：自動送回次數 1–10；例行待驗收合併等待 0–1440 分鐘；或等著的任務數 1–100 | `TeamReviewPolicy` |
-| `team.setRisk` | `{job, risk}`：`normal`／`high`；高風險的任務待驗收時立刻叫醒主帳號 | `TeamJob` |
+#### 協作（crew，`docs/crew.md`）
 
-- 事件 `team.acceptance`（`TeamAcceptance`）：背景驗收的狀態每次改變都送，包括停下的原因解除時。
-- 事件 `team.rests`（`TeamWorkerRest[]`）：有協作對象開始休息或提早結束休息（一次回報成功），或帳號開始、結束暫不接單（登入失效、MCP 連線滿了）時送整份；時間到了自然結束的不另外送，介面以 `until` 自己隱藏。
-- 事件 `team.quota`（`TeamAccountQuota[]`）：有帳號的額度讀數更新時送整份。
-- `TeamWaiting` 在 `worker_resting`、`rest: quota` 時另有 `window`；`TeamReassigned` 另有 `cause?`（`weekly_limit`：Claude Manager 自己交接，`by` 是 `leader`）與 `to?`（接手的協作對象），`contextLost` 為 false 表示對話一起帶過去（同一個 worktree 與分支一律保留）。
-- 主帳號的 `team` 工具接受任務 id，也接受 `T-0012`。
-- 排程：優先順序高的先；同一級裡正在執行較少的主帳號先（不讓一個帳號的長佇列餓死別人），再依 `rank`。沒開始過的任務給符合資格、最空的協作對象；開始過的（送回修改、讓位、daemon 重啟）只等原本的協作對象，接續同一段對話。上限沿用〈上限〉（主帳號、協作帳號的數字、agent 的 `concurrency`、每分鐘開始的次數）。`urgent` 在所有符合資格的對象都滿時，讓一個較低優先順序、正在 `working` 的任務在這一步結束時暫停（優先順序最低、最晚開始的），它回到同級佇列的最前面，之後自動接續；一個緊急任務同時只讓一個任務讓位，緊急任務之間不互相讓位。開始後 90 秒內就失敗的協作對象休息 1、2、4…最多 30 分鐘。事件觸發，另外每 30 秒跑一次。
-- 派工超過上限不再拒絕：`delegate`、`resume`、`reply` 在沒有空位時讓任務排隊（`queued`）。每個主帳號最多 2,000 個未結束的任務（取代原本「保留的任務」上限）。
-- daemon 重啟後，上次執行中被停下的任務回到佇列（說明「會自動接著做」），工廠開著就自動接續。
+型別在 `cm-proto` 的 `crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`。
 
-#### 角色團隊（2026-11-27）
+| 方法 | 說明 |
+|---|---|
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪 |
+| `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給監工 `move` |
+| `crew.handbook`、`setHandbook` | 專案手冊 |
+| `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試 |
+| `crew.goals`、`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`stopGoal`、`landGoal` | 目標。`sendGoal` 是使用者對監工說的話（同一個 `key` 只送一次），沒人在跑就立刻接手；`delay` 說回應在等什麼。`stopGoal` 打斷監工並停下它等待、進行、詢問中的任務（監工不會因此被叫醒，下次說話時才知道） |
+| `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；`after` 是上一頁的 `next` |
+| `crew.taskDetail` | 規格、報告、歷史；`files` 由 git 算，帳號的 Linux 都沒在跑時是空的（不為了看檔案開機） |
+| `crew.oldWorktrees`、`cleanOldWorktrees` | 舊版轉來、已收掉的任務還留著的 worktree，與上次為什麼沒清掉。`cleanOldWorktrees` 是使用者同意清理（每個專案一次，之後在背景清），也讓沒清掉的再試一次；只在 App，手機連線沒有 |
+| `crew.transcript`、`addImage` | 本機 agent 的逐字稿（`job` 是任務 id）；訊息的圖片 |
+| `crew.send`、`answer`、`stopTask`、`moveTask`、`mergeTasks`、`closeTask` | 對任務做的事。`send` 的回條 `when` 一定照實：`next_step`／`interrupts`（已交給執行中的對話）、`turn_end`（這一輪結束、還不能算完成之前）、`resumes`（現在接著做）、`with_start`（有空位時一起給）。`mergeTasks` 一次最多 50 個，逐一處理；已收掉的任務回錯誤；收下了也可能有 `reason`：留下了什麼（例如像機密的檔案），或途中來了訊息、任務接著做 |
+| `crew.lineups`、`applyLineup`、`dismissLineup` | 陣容提案：待決定的與 7 天內決定的 |
+| `crew.pauseAll`、`resumeAll`、`pauseState` | `held`：做到一半而停著（或正要停）的；`waiting`：只因為暫停而沒開始的 |
 
-團隊本身的設定、角色、成員、記憶與角色圖片（`crates/cm-proto/src/teams.rs`、`teams_checks.rs`；設計見 `docs/role-teams.md`，資料見 `docs/data-model.md`〈角色團隊〉）。每個改變團隊的方法都回整個 `Team`，並送事件 `teams.changed`（同一個 `Team`）；什麼都沒改的拒絕不送。
-
-`Team`：
-
-```json
-{"id":"g7k2ab","name":"Claude Manager","folders":["/Users/me/Developer/app"],
- "rules":{"fiveHourSwitches":false,"failuresSwitch":true,"failuresBeforeSwitch":3},
- "factoryRunning":true,
- "roles":[{"id":"lead","preset":"lead","avatar":{"kind":"icon","icon":"lead","color":"amber"},"rules":{},
-           "members":[{"worker":{"account":"0192…"},"name":"Work","concurrency":2,"running":1}]},
-          {"id":"rq3x9z","name":"資安審查","duty":"…","avatar":{"kind":"text","text":"資","color":"red"},
-           "model":"opus","rules":{"fiveHourSwitches":true},"members":[]}],
- "createdAt":"2026-11-27T10:00:00Z","updatedAt":"2026-11-27T10:05:00Z"}
-```
-
-- `name` 省略：舊設定轉來、還沒改名的團隊，App 顯示成「<`fromAccount`> 的團隊」。`fromAccount` 的帳號被刪除前，daemon 先用介面語言把名字填上。
-- `roles` 依使用者的順序，`lead`（監工）一定在第一個。預設角色的 `name`／`duty` 省略是預設的（`teamsPresets.json`）；自訂角色一定有。`rules` 的欄位省略是照團隊。
-- `members` 依換人順序，一個成員在一個角色最多一次；`concurrency` 是這個指派自己的並行數（1–1024），`running` 是這個指派現在進行中的任務（監工是主對話），帳號的 `taskLimit` 是它全部指派加總的上限。`model`、`effort`（選填，舊 daemon 不送）是這個指派自己的模型與強度：省略照角色的 `model`／`effort`，再照成員自己的（`docs/role-teams.md`〈成員的模型與強度〉）。帳號被刪除、agent 被移除時從所有角色拿掉，送 `teams.changed`；成員改名也送。
-
-| 方法 | 參數 | 結果 |
-|---|---|---|
-| `teams.list` | 無 | `Team[]`，依建立順序 |
-| `teams.create` | `{name, folders?, withPresets?}`：名稱 1–64 字元（去頭尾空白、不含控制字元，`reason`：`empty`／`too_long`／`control`）；`folders` 最多 16 個，每個都要是這台電腦上、某個共用資料夾裡的資料夾（`field: folders`），存成解析過的路徑、去掉重複；`withPresets` 預設 true（12 個預設角色），false 只有監工。最多 64 個團隊（`reason: too_many_teams`） | `Team` |
-| `teams.update` | `{team, name?, folders?, rules?, factoryRunning?}`：給什麼換什麼，檢查同上；`rules.failuresBeforeSwitch` 1–10 | `Team` |
-| `teams.delete` | `{team, cancel?}`：有任務在跑（`starting`／`working`／`pausing`）或主對話在跑而沒給 `cancel` 回 `busy`（`tasks`、`goals`）；給了就先結束。團隊的任務（連同報告、即時過程、交接包）、目標、記憶、即時動態、驗收指令與角色圖片一併刪除；worktree、分支與對話留著 | `null`；之後送 `teams.removed {id}` |
-| `teams.addRole` | `{team, name, duty, avatar, model?, effort?, rules?, before?}`：名稱 1–32 字元；職責 1 位元組–4 KiB，可換行，像機密的行回 `reason: secret`、`line`；`avatar` 是圖示或 1–2 字的文字（`image` 回 `reason: image_unchanged_only`，圖片用 `teams.setRoleImage`）；`model`／`effort` 是不含空白的可見 ASCII，最長 128；`before` 是要排在哪個角色前面（省略排最後，`lead` 回 `reason: lead_role`）。最多 32 個角色 | `Team`（新角色的 id 是 `r`＋5 碼） |
-| `teams.updateRole` | `{team, role, name?, duty?, avatar, model?, effort?, rules?}`：整份取代（id、preset、成員不變）；預設角色 `name`／`duty` 省略回到預設的，自訂角色省略回 `reason: custom_role_needs_text`；`avatar` 只能是原本的同一張圖片，換成圖示或文字時圖片檔刪除 | `Team` |
-| `teams.removeRole` | `{team, role}`：監工回 `reason: lead_role`；有未結束任務的角色回 `reason: role_in_use`（`tasks`） | `Team` |
-| `teams.moveRole` | `{team, role, before?}`：監工不能移，也不能排到監工前面（`reason: lead_role`） | `Team` |
-| `teams.setRoleImage` | `{team, role, image, crop?}`：同 `instance.setAvatar`：PNG、JPEG、WebP、GIF（第一格），10 MB 以內，重繪成 512 px 的 PNG、去掉中繼資料；不是圖片或太大回 `avatar_invalid`；每分鐘最多 20 張（全部團隊合計，超過回 `busy`、`reason: rate_limited`） | `Team`（角色的 `avatar` 是 `{"kind":"image","version":…}`） |
-| `teams.roleImage` | `{team, role}` | `TeamRoleImage {version, dataUrl}`；頭像不是圖片時 `null` |
-| `teams.setMembers` | `{team, role, members: [{worker, concurrency, model?, effort?}]}`：整份取代，順序就是換人順序（`model`／`effort` 省略或空字串就是照角色，所以 App 存回整份時要把每個成員原本的帶回來）；同一個成員出現兩次回 `reason: duplicate_member`；監工只能是帳號（`reason: agent_lead`）；不存在的帳號或 agent 回 `not_found`；最多 32 位。這個指派原本沒有的模型或強度要是成員提供的，否則 `invalid_request`，`field`（`model`／`effort`）、`worker`、`reason`：`unknown_model`（帳號：不在 `CLAUDE_MODELS`，也不在它的 Claude Code 上次列的清單；agent：不在 `team.agentOptions`；名字不能傳給 CLI 也是）、`unknown_effort`（帳號：不在 `CLAUDE_EFFORTS`；agent：那個模型不收）、`no_choices`（Gemini CLI、自訂程式、目錄 CLI 沒有可設的）、`choices_unknown`（讀不到 agent 的清單）；原本就有的照留、不再檢查，清單後來變了也能重排 | `Team` |
-| `teams.memory` | `{team}` | `TeamMemory {team, text, revision, updatedAt?, updatedBy?}`；沒寫過是空白、第 0 版 |
-| `teams.setMemory` | `{team, text, revision}`：`revision` 不是目前的版本回 `conflict`（`revision`）；超過 32 KiB 回 `reason: too_large`；像機密的行（私鑰、`sk-`／`ghp_`／`AKIA` 等 token、`password=` 一類、網址裡的密碼、`Bearer` token）回 `invalid_request`，`reason: secret`、`line`（從 1 起） | `TeamMemory`（`updatedBy: user`）；之後送 `teams.memory` |
-| `teams.projects` | `{team}` | `TeamsProject[] {team, folder, checkCommand?, checkTimeoutMinutes, checks?}`，依資料夾排序；`checks` 是驗收清單（`docs/team-dispatch.md`〈任務驗收從允許清單挑〉），`checkCommand` 就是其中 id `default` 的指令 |
-| `teams.setProject` | `{team, folder, checkCommand?, checkTimeoutMinutes?}`：同 `team.setProject`（空字串移除指令，最長 4096 位元組；時間 1–120 分鐘，預設 10）；`folder` 要在團隊的某個資料夾裡，存成它所在的 git 儲存庫。只有 App 與 `cm` 能設 | `TeamsProject` |
-| `teams.reviewPolicy` | `{team}` | `TeamsReviewPolicy {team, checkRounds, digestMinutes, digestTasks}`（預設 3、30、5） |
-| `teams.setReviewPolicy` | `{team, checkRounds?, digestMinutes?, digestTasks?}`：同 `team.setReviewPolicy` 的範圍（1–10、0–1440、1–100，超出回 `field`） | `TeamsReviewPolicy` |
-
-- id 都先檢查格式（`is_team_id`、`is_role_id`；不符回 `invalid_request`，`field: team`／`role`），找不到回 `not_found`。
-- 舊的 `team.projects`／`team.setProject`／`team.reviewPolicy`／`team.setReviewPolicy` 照舊給遷移時還沒做完的舊任務用（擁有者 2026-11-27：驗收指令與喚醒政策改到團隊，遷移時帶過去）。
-- 角色團隊不進設定備份（擁有者 2026-11-27），`system.reset` 清空。
-
-#### 協作自動調度（`docs/team-dispatch.md`）
-
-`Team.dispatch`（`TeamDispatchPolicy`，舊 daemon 不送）、`TeamRole.kinds`／`hasOwnKinds`、`TeamNewTask.work` 與 `TeamJobPlace.work`／`placement`、`TeamWorkerView.quota`；`TeamRisk` 多 `low`／`medium`，`TeamWaitReason` 多 `role_empty`／`needs_owner`／`team_full`，`TeamHandoverCause` 多 `rerouted`，`TeamActivityWhat` 多 `suggested`／`rerouted`。
-
-| 方法 | 參數 | 結果 |
-|---|---|---|
-| `teams.profiles` | 無 | `TeamWorkerProfile[]`：這台電腦每個帳號（先）與 agent（後）的引擎、`class`、有效的 `strengths`／`cost`、`runsOn`、`platforms`、擁有者的 `custom`；`teams.profiles` 事件帶整份 |
-| `teams.setProfile` | `{worker, strengths?, cost?}`：整份取代擁有者的設定，沒給的回到預設，兩個都沒給就刪掉設定；同一個種類兩次回 `reason: repeated`；成員不存在回 `not_found` | `TeamWorkerProfile`；送 `teams.profiles` |
-| `teams.setDispatchPolicy` | `{team, cost?, allowBorrowing?, crossReview?, leadDoesSmall?, leadMaxMinutes?, maxRunning?}`：只改給了的；`leadMaxMinutes` 1–60、`maxRunning` 0（不限）–1024，超出回 `reason: out_of_range`、`limit` | `Team`；送 `teams.changed` |
-| `teams.setRoleKinds` | `{team, role, kinds?}`：給了整份取代（空陣列＝不負責任何種類），沒給回到預設；監工回 `reason: lead_role`，重複回 `reason: repeated`，角色不存在回 `not_found` | `Team`；送 `teams.changed` |
-| `teams.suggestions` | `{team}` | `TeamSuggestion[]`：開著的與 7 天內決定的，舊到新 |
-| `teams.actOnSuggestion` | `{suggestion, apply}`：不是 `s`＋5 碼回 `invalid_request`；不存在 `not_found`；已決定 `conflict` | `TeamSuggestion`；送 `teams.suggestion`。`apply: true` 先做卡片的動作，成功才記 `applied`，之後重新遞補這個團隊 |
-| `teams.placeTask` | `{job, role?, worker?, pin}`：`pin` 沒給 `worker` 回 `reason: pin_without_worker`；其餘見 `docs/team-dispatch.md` | `TeamJob`（`placement.step: owner`）|
-
-#### 協作自動調度第 2 階段（`docs/team-dispatch.md`〈第 2 階段〉）
-
-`TeamJobPlace` 攤平 `TeamJobFlow`：`merge`（`TeamMergeItem`）、`review`（`TeamReviewLink`）、`reviews`（`TeamReviewTarget`）、`escalation`（`TeamEscalation`）、`integrates`（`TeamIntegrates`），沒有就不送；`TeamWork` 多 `noConflictWith`、`milestone`；`TeamsProject.checks`／`SetTeamsProject.checks`（`TeamCheckDef[]`）；`TeamCheck.id`。列舉：`TeamWaitReason` 多 `area_locked`，`TeamHandoverCause` 多 `escalated`，`TeamNoteKind` 多 `escalated`／`merge_conflict`，`TeamHistoryEntry` 多 `cross_review`／`escalated`／`merge`，`TeamSpeaker` 多 `reviewer`，`TeamNotificationKind` 多 `integration`，`TeamActivityWhat` 多 `crossReviewed`／`escalated`／`merged`／`mergeStopped`／`finalChecked`／`landed`。
-
-| 方法 | 參數 | 結果 |
-|---|---|---|
-| `teams.integrations` | `{team}`：不是團隊 id 回 `invalid_request`（`field: team`），不存在 `not_found` | `TeamIntegration[]`：團隊每個目標在每個儲存庫的整合分支，舊到新，各帶依佇列順序的 `items`；`teams.integration` 事件帶一條整份 |
-| `teams.landGoal` | `{goal, repository}`：只有擁有者（監工工具沒有）；`goal` 不是目標 id 回 `field: goal`；回絕的 `reason`：`busy`、`no_work_branch`、`branch_changed`（`branch`）、`dirty`（`files`）、`nothing_to_land`、`conflict`（`files`）、`no_git_account`、`git_failed`；不存在 `not_found` | `TeamIntegration`（`state: landed`、`landed`）；從不 push |
-| `teams.retryMerge` | `{job}`：任務的項目必須是 `conflict`／`check_failed`／`failed`，否則 `reason: not_retryable`；不存在 `not_found` | `TeamJob`；開著的整合任務先取消，項目回 `queued` |
-| `teams.setProject`（既有） | 多 `checks`：整份取代；和 `checkCommand`／`checkTimeoutMinutes` 一起給回 `reason: both`；不合格回 `field: checks`、`index`、`reason`（`bad_id`、`repeated`、`too_long`、`bad_name`、`out_of_range`、`no_when`）。`checkCommand` 照舊，等於改 id `default` 那一項 | `TeamsProject`（含 `checks`） |
-
-- 合約階段：`teams.integrations` 已讀資料庫；`teams.landGoal`、`teams.retryMerge` 與 `teams.setProject` 的 `checks` 回 `invalid_request`（`reason: not_implemented`），由 A2、B2 實作。`teams.projects` 已帶 `checks`。
-
-#### 協作自動調度第 3 階段（`docs/team-dispatch.md`〈第 3 階段〉）
-
-`TeamDispatchPolicy`／`SetTeamDispatchPolicy` 多 `dailyRunHours`（1–1,000）、`goalMaxTasks`（1–2,000），沒有＝不限，`teams.setDispatchPolicy` 給 0 是取消、超出回 `field`、`reason: out_of_range`、`limit`；`TeamWaitReason` 多 `budget_reached`（`until` 是這台電腦的下一個午夜）。`TeamWork.platform` 從第 3 階段起是硬條件，`TeamPlacementFactor` 的 `platform`、`record` 開始出現。
-
-| 方法 | 參數 | 結果 |
-|---|---|---|
-| `teams.goalMatrices` | `{team}`：不是團隊 id 回 `field: team`，不存在 `not_found` | `TeamGoalMatrix[] {team, goal, cells, setBy?, results?, updatedAt?}`：有驗收矩陣的目標，舊到新；`cells` 是 `{platform, check}`（驗收 id，最多 16 格），`results` 是最後一次總驗收每格的 `TeamMatrixResult {platform, check, outcome, exitCode?, output, commit, startedAt, endedAt}`（格子在前，專案自己的總驗收在後；`commit` 不是整合分支的 `head` 的是舊的）；`teams.goalMatrix` 事件帶一個目標整份，沒有格子＝拿掉了 |
-| `teams.setGoalMatrix` | `{goal, cells}`：只有擁有者（監工用自己的 `set_matrix` 工具）；整份取代，空的拿掉；`goal` 不是目標 id 回 `field: goal`，不存在 `not_found`；不合格回 `field: cells`、`index`、`reason`（`too_many`、`bad_id`、`unknown_check`、`repeated`、`platform_mismatch`、`platform_unavailable`） | `TeamGoalMatrix`；格子改了就清掉結果並送 `teams.goalMatrix` |
-| `teams.outcomes` | `{team?}`：給了只列那個團隊（所有角色）的成員，不存在 `not_found` | `TeamOutcomeStat[] {worker, class, kind, tasks, firstPassPercent, roundsTenths, averageMinutes?, capability?, isStrong?, isCapable?, updatedAt}`：每位成員、模型 class、種類的成績（半衰期 30 天），成員依 `teams.profiles` 的順序；`tasks` 是原始次數，到 3 次才有 `capability`。沒有事件 |
-
-- 合約階段：`teams.goalMatrices`、`teams.outcomes` 已讀資料庫，`teams.setDispatchPolicy` 的預算已能存；`teams.setGoalMatrix` 回 `invalid_request`（`reason: not_implemented`），由 B3 實作。
+- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided` 等；`field` 是哪個欄位。
+- 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
+- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`。
+- MCP：成員的執行連 `builtin:task/<任務>/<token>`；本機 agent 經 `team.taskTools`。監工連 `builtin:crew/lead/<目標>/<token>`，伺服器名 `crew`，帳號與 token 都要相符（不看 session：`/clear` 會換），執行結束就失效。兩種 token 都不寫進 log。
 
 ### 本機 SSH 連線
 
@@ -1223,7 +1111,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 }
 ```
 
-- `engine`：這個分頁的對話由誰執行，分頁開始時決定、之後不換：`app`（第 1 階段，邏輯在 App）或 `daemon`（`chat.start` 帶了這個 `host` 之後，見下方「daemon 執行的對話」）；`chat` 是 daemon 在裡面執行的那段對話（`/clear` 之後是接班的那段，分岔命名前是它的代用名），`app` 時是 `null`。兩欄都存在 host 的 `record.json`（`app` 時不寫），daemon 重新啟動後照樣讀回，已結束的 host 也照原路放回；舊的資料沒有這兩欄，讀成 `app` 與 `null`。
+- `engine`：這個分頁的對話由誰執行：`daemon`（`chat.start` 帶了這個 `host` 之後，見下方「daemon 執行的對話」）或 `app`（0.1.56 起只表示還沒有執行者接手的 host，或舊版以 App 自己的引擎開的 host）；`chat` 是 daemon 在裡面執行的那段對話（`/clear` 之後是接班的那段，分岔命名前是它的代用名），`app` 時是 `null`。兩欄都存在 host 的 `record.json`（`app` 時不寫），daemon 重新啟動後照樣讀回，已結束的 host 也照原路放回；舊的資料沒有這兩欄，讀成 `app` 與 `null`。
 - `recovery`（可省略，舊版 daemon 沒有，只在 `daemon` 的 host 出現）：daemon 執行的對話底下的執行者或程式意外結束時，daemon 自己重建它（`docs/daemon-chat/stage2.md`〈執行者當掉後的重建〉）。`{state, cause, attempt, at}`：`state` 是 `rebuilding`（重建中，新的 `claude` 說 `hello` 後這欄就拿掉）或 `stopped`（短時間內連續壞太多次，對話停在已結束，host 在程式結束後跟著結束，等［繼續］）；`cause` 是最後一次壞掉的原因：`runnerFailed`（daemon 執行對話的工作本身出錯）、`bridgeEnded`、`claudeEnded`、`startFailed`（重建時程式開不起來）；`attempt` 是連續第幾次重建；不認得的值讀成 `unknown`。不存進 `record.json`，daemon 重新啟動後沒有這欄。
 - `ChatHost` 是程序的容器，不是對話：裡面的 Claude Code 工作階段 id 會因 `/clear`、續接而換。`id` 由 daemon 產生，分頁自己的 id 放在 `record`。`appVersion` 是建立它的 App 在握手時報的版本；和現在的 App 不同時，App 不接回、改走續接。
 - 兩個角色（`role`）：`terminal`（`claude` 的 PTY）與 `bridge`（橋接的管線）。還沒開過，或 daemon 重新啟動之後，該角色是 `null`。
@@ -1316,24 +1204,24 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 
 ### daemon 執行的對話
 
-第 2 階段起，對話分頁的聊天狀態與邏輯可以由 daemon 執行，App 的視窗只是「檢視者」（設計見 `docs/daemon-chat/stage2.md`，合約見 `docs/daemon-chat/protocol.md`）。型別是 `cm-chat-proto` 的聊天合約（桌面與之後的手機共用），由 `cm-proto` 的 `chat` 模組整份轉出；`chat_desktop` 模組是只給桌面的部分。開關關著（`engine.isOn: false`）時 `chat.start` 回 `invalid_request`，`reason` 是 `engineOff`（偏好或建置預設選了舊方式）或 `enginePaused`（伺服器暫停了新方式），和其他的 `unsupported` 分得開（2026-11-22 前是 `unsupported`），App 照第 1 階段開分頁；手機收到的是 `unsupported{what: engineOff|enginePaused}`（`docs/daemon-chat/remote.md`〈帳號的頭像與能不能開對話〉）。App 的模擬環境可以切換三種狀態（關著、伺服器暫停、開著；開發用頁面或網址參數 `?chatEngine=`），`prefs.update {chatEngine}` 照同樣的順序影響它的 `chat.hello`；它的 `chat.start` 引擎關著時回 `engineOff`／`enginePaused`，開著時照樣 `unsupported`（模擬環境沒有 daemon 的聊天服務），其餘 `chat.*` 照樣 `unsupported`。
+第 2 階段起，對話分頁的聊天狀態與邏輯由 daemon 執行，App 的視窗只是「檢視者」（設計見 `docs/daemon-chat/stage2.md`，合約見 `docs/daemon-chat/protocol.md`）；0.1.56（2026-11-30）起只剩這一種，App 自己的引擎與它的開關都刪了（`stage2.md`〈遷移與回退〉）。型別是 `cm-chat-proto` 的聊天合約（桌面與之後的手機共用），由 `cm-proto` 的 `chat` 模組整份轉出；`chat_desktop` 模組是只給桌面的部分。以下到「其餘 `chat.*` 照樣 `unsupported`」是 0.1.56 以前的做法：開關關著（`engine.isOn: false`）時 `chat.start` 回 `invalid_request`，`reason` 是 `engineOff`（偏好或建置預設選了舊方式）或 `enginePaused`（伺服器暫停了新方式），和其他的 `unsupported` 分得開（2026-11-22 前是 `unsupported`），App 照第 1 階段開分頁；手機收到的是 `unsupported{what: engineOff|enginePaused}`（`docs/daemon-chat/remote.md`〈帳號的頭像與能不能開對話〉）。App 的模擬環境可以切換三種狀態（關著、伺服器暫停、開著；開發用頁面或網址參數 `?chatEngine=`），`prefs.update {chatEngine}` 照同樣的順序影響它的 `chat.hello`；它的 `chat.start` 引擎關著時回 `engineOff`／`enginePaused`，開著時照樣 `unsupported`（模擬環境沒有 daemon 的聊天服務），其餘 `chat.*` 照樣 `unsupported`。
 
 - **版本**：聊天合約有自己的版本（`CHAT_PROTOCOL`，現在 1），和握手的版本分開；`chat.hello` 交換版本與能力（`capabilities`），範圍沒交集時請使用者更新。daemon 送出的資料寬鬆解讀（不認得的種類變 `unknown`，不認得的欄位略過，一則事件解不開仍保留它的 `seq`）；檢視者送的請求嚴格解讀（任何一層有不認得的欄位、種類或值都回 `invalid_request`，`reason: unsupported` 表示這個 daemon 不收）。新能力只在 daemon 列出對應的 capability 時才送。
-- **開關**：`chat.hello` 的回答多了 `engine {isOn, reason?}`，前端開新分頁時看它：`isOn` 就 `chatHost.create` 後 `chat.start {host}`，否則照第 1 階段。`chat.start` 回 `unsupported`、`engineOff`、`enginePaused` 或內部錯誤時，那段改走舊方式。daemon 依序決定（`cm_model::ChatEnginePreference::choose`）：偏好 `chatEngine` 為 `app` → 舊方式（`reason: preference`）；伺服器在更新檢查（`GET /v1/updates`）的 `disabledFeatures` 列了 `chatEngine` → 舊方式（`server`，只能關、不能開，選了 `daemon` 的人也一樣；檢查失敗時沿用上一次的狀態，存在磁碟）；偏好 `daemon` → 新方式（`preference`）；`auto`（預設，存檔時省略）→ 建置預設（`build`）：開發版（`dev` profile）新方式、正式版舊方式（`RELEASE_CHAT_ENGINE`，待決定 1 採推薦的 A）。只影響之後開始的分頁。偏好以 `prefs.update {chatEngine}` 改；改回 `auto` 時資料庫裡那一列一併刪掉。
-- **兩種方式並存**：兩種分頁都以 `chatHost.create`／`update`／`end`／`list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格。只有舊方式用帶 `host` 的 `terminal.attach` 開兩個角色與 `chatHost.attach {role: bridge}`；新方式的 host 由 daemon 開 bridge，拒絕這兩種接上。`ChatHost.engine` 記著分頁走哪一種，重新載入、重開 App 都照原路接回；中途不換，daemon 重新啟動後的［繼續］再決定一次。
+- **開關**（0.1.56 拿掉）：以前 `chat.hello` 的回答帶 `engine {isOn, reason?}`，由偏好 `chatEngine`、伺服器更新檢查的 `disabledFeatures.chatEngine` 與建置預設決定新分頁走哪一種引擎，`chat.start` 被拒時那段改走舊方式。0.1.56 起這些都沒有了：`chat.hello` 只交換版本與能力，`chat.start` 一律帶分頁的 host；daemon 拒絕時分頁停在「無法開啟這個分頁」並可重試，不換引擎。偏好 `chatEngine` 留在資料庫的那一列讀時略過、下一次存偏好時刪掉；`disabledFeatures` 不再讀，`<資料>/server-features.json` 不再讀寫。
+- **兩種方式並存**（0.1.56 以前）：兩種分頁都以 `chatHost.create`／`update`／`end`／`list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格。只有舊方式用帶 `host` 的 `terminal.attach` 開兩個角色與 `chatHost.attach {role: bridge}`；新方式的 host 由 daemon 開 bridge，拒絕這兩種接上。0.1.56 起 App 只用前者；daemon 仍收後兩種（保管層的測試靠它們），但 App 不再呼叫。以前開的分頁（`ChatHost.engine` 是 `app`）放回時已結束，［繼續］以 `chat.start {resume}` 在 daemon 的引擎上接續同一段，v1 `record` 的草稿與等著送出的訊息放回輸入框。
 - **檢視者**：桌面每條 `chat.watch` 是一位檢視者，以視窗與位置（`tab` 或列表的 `preview`）命名（App 的視窗只給位置，`viewer.window` 由殼填那個視窗的 label，見 `docs/desktop.md`「對話的檢視者」）；daemon 給它的 id（`ChatWatching.viewer`）同一個視窗位置每次相同。桌面所有請求共用一條連線，所以 `chat.command` 帶 `viewer`（需要 `terminal` 能力，手機送不進來），卡片的 `answered` 因此帶 `viewer {id, name?}`：和自己的 id 相同就是自己答的，否則是另一個視窗，或帶 `name` 的手機（例如「由 Zoe 的 iPhone 允許」）。手機的 id 在它的 `chat.hello` 回答（`viewer`）裡。
 - **指令**：`key` 是 1–64 個 `[A-Za-z0-9_-]`，每個使用者動作一個；同一段對話記住最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次（`chat.start` 以帳號為範圍）。卡片以第一個回答為準，之後的得到 `alreadyAnswered` 與目前的卡片，不算錯誤。`answer {card, answer: {kind: terminal}}` 是明確交給終端機：卡片變 `inTerminal`，CLI 在自己的對話框問。卡片等太久、外掛的 hook 時限前自己轉到終端機時變 `inTerminal {isExpired: true}`，之後的回答是錯誤 `busy`（`reason: expired`），不是 `alreadyAnswered`：沒有人收下它（`docs/daemon-chat/remote.md`〈等太久轉到終端機〉）。`unqueue {entry, isBackToBox: true}` 回 `withdrawn {text, images}`：整則訊息與圖片（圖片 id 重新有效，可以直接再送）。有 `skipQuestions` 能力（桌面）時，問題卡可以整張略過：`answer {card, answer: {kind: question, answers: [], isSkipped: true}}`，bridge 收到 `deny`。記住的結果合計最多 2 MiB（`KEPT_KEY_BYTES`）：超過時最舊的 `withdrawn` 先放掉訊息，重送那個 key 改回 `done`；`alreadyAnswered` 只記卡片 id，重送時給卡片現在的樣子。key 本身只因時間或數量放掉，所以同一個動作絕不做兩次。
 - **開始**：`chat.start` 的 `host`、`resume {session, isFork}`、`size {cols, rows}`、`parent` 只收有 `terminal` 能力的用戶端；帶 `host` 時第一則訊息可以空（分頁先開、等使用者打字），`size` 超過 400×200 時改成上限。回答的 `host` 是對話所在的 host。帶 `parent` 的是子對話，算進帳號的工作數上限。
   - **分岔**（`isFork: true`）在外掛說 `hello`（沒帶 session 時是第一輪的 `turn_start`）之前沒有自己的 id：`chat.start` 立刻回一個 daemon 產生的代用名（隨機 UUID，絕不是原對話的 id），之後的指令與 `chat.watch` 都用它。代用名不進 `chat.list`。命名後看著代用名的串流送 `followed {chat}` 與新 id 的快照，`chat.list` 出現新 id；之後送給代用名的指令回 `invalid_request`（`reason: otherChat`），所以 App 不可把代用名當成之後要續接的 id。
   - **［繼續］**：`resume` 一段 session 時，daemon 找同帳號已結束的 host 裡最新一份記著它的 `conversation.json`（daemon 重新啟動或程式結束後留下的），接著用它的 id 鏈、啟動選擇、佇列（圖片一起搬到新的 host）與「完成未看」；這次 `chat.start` 帶的模式、模型、強度、尺寸與 `parent` 優先。佇列只交給一個新分頁：舊 host 的 `conversation.json` 之後不再有佇列。
 - **列表**：`chat.list` 與 `chat.listChanged` 的對話項目可以帶 `previous`：同一個 `claude` 以 `/clear` 接替的那些 session，舊的在前，最多最新的 16 個（`MAX_LIST_PREVIOUS`），沒有時省略。它和 `parent`（子對話是從哪段開出來的）不同，子對話永遠沒有 `previous`；檢視者要知道「舊對話被哪一段接替」時讀它，不要從 `parent` 推斷。不認得這個欄位的舊檢視者照常讀其餘的。
-- **同一段對話只列一次**（2026-11-22）：多個帳號共用一個資料夾時，對話庫裡同一份紀錄每個帳號都看得到。`chat.list` 一頁裡同一個 session 只出現一次，`ChatRef.instance` 依序取：正在跑它的帳號（daemon 的執行者；或 App 自己的引擎的分頁，以 bridge 說的 session 為準）→ 這台電腦上最近跑過它的 host 的帳號 → 來源紀錄（`conversation-origins.jsonl`）說開始它的帳號 → 看得到它、Linux 正在執行的帳號 → 看得到它的帳號中最早建立的那個。live 的只在 `live`、不再出現在 `recent`。不帶 `instance` 時共用的資料夾只讀一次；帶 `instance` 時照舊列這個帳號看得到的，但不列正在別的帳號跑的。
-- **以別的帳號問同一段對話**：沒有 `terminal` 的檢視者（手機）以 `ChatRef{另一個帳號, session}` 開啟、讀取、送指令或 `chat.seen` 時，daemon 找這台電腦上正在跑同一個 session 的那段：`chat.open` 給它的快照（快照的 `chat` 是正確的帳號），指令照常執行（附圖照請求的帳號找）；App 自己的引擎在跑時快照帶 `cannotSend: inUse`、`chat` 是那個分頁的帳號，指令回 `busy`（`inUse`）。桌面的 `chat.watch` 不改向。所以舊手機帶著舊的帳號也不會拿到「可以送」的歷史快照。之後的事件照送，手機的每一批 `chat.events` 的 `chat` 是它 `chat.open` 時給的那個（2026-11-22 起；之前送到一半就停）。
+- **同一段對話只列一次**（2026-11-22）：多個帳號共用一個資料夾時，對話庫裡同一份紀錄每個帳號都看得到。`chat.list` 一頁裡同一個 session 只出現一次，`ChatRef.instance` 依序取：正在跑它的帳號（daemon 的執行者；0.1.56 以前還有 App 自己的引擎的分頁，以 bridge 說的 session 為準）→ 這台電腦上最近跑過它的 host 的帳號 → 來源紀錄（`conversation-origins.jsonl`）說開始它的帳號 → 看得到它、Linux 正在執行的帳號 → 看得到它的帳號中最早建立的那個。live 的只在 `live`、不再出現在 `recent`。不帶 `instance` 時共用的資料夾只讀一次；帶 `instance` 時照舊列這個帳號看得到的，但不列正在別的帳號跑的。
+- **以別的帳號問同一段對話**：沒有 `terminal` 的檢視者（手機）以 `ChatRef{另一個帳號, session}` 開啟、讀取、送指令或 `chat.seen` 時，daemon 找這台電腦上正在跑同一個 session 的那段：`chat.open` 給它的快照（快照的 `chat` 是正確的帳號），指令照常執行（附圖照請求的帳號找）；App 自己的引擎在跑時（0.1.56 以前）快照帶 `cannotSend: inUse`、`chat` 是那個分頁的帳號，指令回 `busy`（`inUse`）。桌面的 `chat.watch` 不改向。所以舊手機帶著舊的帳號也不會拿到「可以送」的歷史快照。之後的事件照送，手機的每一批 `chat.events` 的 `chat` 是它 `chat.open` 時給的那個（2026-11-22 起；之前送到一半就停）。
 - **不能送的原因**（`ChatStatus.cannotSend`）：`inTerminal`、`queueFull`、`inUse`，以及 2026-11-22 新增的 `notRunning`：沒有任何地方在跑、只有紀錄，要先接續才能送。沒開著的對話的快照一律帶 `inUse` 或 `notRunning`；給手機的狀態（快照與 `statusChanged`）在 `isLive: false` 又沒有原因時補上 `notRunning`。舊版檢視者讀成 `unknown`，一樣不能送。
-- **接不下去的原因**（`ChatStatus.cannotResume`，2026-11-22，可省略）：只在給手機的 `notRunning` 狀態上：`noRecord`（這台電腦讀不到紀錄，也沒有保管它）、`folderGone`（原本的資料夾不見或不再共用給它的帳號）、`engineOff`、`enginePaused`；省略表示手機可以用 `chat.resume` 接下去。桌面從來收不到這欄（桌面的［繼續］自己判斷），舊版檢視者略過它。手機開著這段時原因一變（引擎開關、伺服器暫停、資料夾或帳號變了，另外每 30 秒看一次），daemon 補送一則只差在 `cannotResume` 的 `statusChanged`：它不佔新的編號（`seq` 是手機已有的最後一個，剛拿到快照時是 0；`next`、`epoch` 不變），狀態是整份，照常套用即可；這種對話帶 `after` 重開時一律給快照（2026-11-22，`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。
+- **接不下去的原因**（`ChatStatus.cannotResume`，2026-11-22，可省略）：只在給手機的 `notRunning` 狀態上：`noRecord`（這台電腦讀不到紀錄，也沒有保管它）、`folderGone`（原本的資料夾不見或不再共用給它的帳號），以及 0.1.56 以前的 `engineOff`、`enginePaused`（值留在型別裡給舊手機，電腦不再送）；省略表示手機可以用 `chat.resume` 接下去。桌面從來收不到這欄（桌面的［繼續］自己判斷），舊版檢視者略過它。手機開著這段時原因一變（資料夾或帳號變了，另外每 30 秒看一次；0.1.56 以前還有引擎開關與伺服器暫停），daemon 補送一則只差在 `cannotResume` 的 `statusChanged`：它不佔新的編號（`seq` 是手機已有的最後一個，剛拿到快照時是 0；`next`、`epoch` 不變），狀態是整份，照常套用即可；這種對話帶 `after` 重開時一律給快照（2026-11-22，`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。
 - **手機開的對話**：手機（沒有 `terminal` 的檢視者）的 `chat.start` 不帶 `host`：daemon 在共用給那個帳號的資料夾裡自己開一個 host（`record` 是 `{"madeFor": "phone"}`，不是 App 會還原成分頁的那種），只開新對話、不收 `resume`。手機接續已結束的對話走自己的遠端方法 `chat.resume`（沒有 IPC），一樣開這種 host、以 `--resume` 接續，所以下面說的列表、接成分頁、交還與移除都一樣（`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。App 的列表照常列出它，可以預覽或接成分頁（接手時寫自己的 `record`，加 `"origin": "phone"`）；分頁關閉時它的 `claude` 還在跑，App 把 `record` 改回 `{"madeFor": "phone"}` 交還給 daemon，對話照常繼續。還是 daemon 自己的 host 時，對話結束且 10 分鐘沒人看、daemon 放掉它之後，host 一起移除；daemon 重新啟動留下的則照 host 的保留期限，留給［繼續］。
 - **一段對話一個 `claude`**（`docs/daemon-chat/stage2.md`〈一段對話一個程序〉）：`chat.start {resume}` 在執行者或 App 引擎的 `claude` 正跑同一段時（不論在哪個帳號：共用資料夾的同一個 session 只算一段）回 `conversation_in_use`（`place: daemon`／`app`）；App 引擎的 `terminal.attach`（有沒有 `host` 都一樣）以 `--resume <id>`（不是分岔）或 `--session-id <id>` 接上執行者正在跑的對話時回 `conversation_in_use`（`place: daemon`），什麼都不啟動。檢視者遇到 `place: daemon` 時改以 `chat.watch` 接上那個 host 的對話。
-- **舊方式的對話**：App 自己的引擎（第 1 階段）開著的分頁，daemon 只讀得到紀錄：`chat.open` 給紀錄的快照（`isLive: false`），那個分頁的 bridge 說的 session 正是這段時另帶 `cannotSend: inUse`；`chat.command` 回 `busy`（`reason: inUse`）。它們只出現在 `chat.list` 的 `recent`。不論以哪個帳號問都算（session 是這台電腦的一段對話）。daemon 在外掛的 `hello` 之後才知道分頁跑哪段 session（之後每一輪的 `turn_start` 若帶 session 也更新；`/clear`、分岔、接續都會換）；`hello` 之前（`claude` 啟動中，或外掛始終沒連上 bridge），對話快照另問那個帳號的 Linux 有哪些 Claude Code 開著（最多等 1.5 秒），問不到就當作 `inUse`。Claude Manager 自己在背景審查的對話也是 `inUse`。
+- **舊方式的對話**（0.1.56 以前；daemon 的判斷仍在，但 App 不再開這種分頁）：App 自己的引擎（第 1 階段）開著的分頁，daemon 只讀得到紀錄：`chat.open` 給紀錄的快照（`isLive: false`），那個分頁的 bridge 說的 session 正是這段時另帶 `cannotSend: inUse`；`chat.command` 回 `busy`（`reason: inUse`）。它們只出現在 `chat.list` 的 `recent`。不論以哪個帳號問都算（session 是這台電腦的一段對話）。daemon 在外掛的 `hello` 之後才知道分頁跑哪段 session（之後每一輪的 `turn_start` 若帶 session 也更新；`/clear`、分岔、接續都會換）；`hello` 之前（`claude` 啟動中，或外掛始終沒連上 bridge），對話快照另問那個帳號的 Linux 有哪些 Claude Code 開著（最多等 1.5 秒），問不到就當作 `inUse`。Claude Manager 自己在背景審查的對話也是 `inUse`。
 - **分段上傳圖片**（`imageParts` 能力，給手機）：每段 `data` 解碼後最多 192 KiB（`MAX_IMAGE_PART_BYTES`），每段都帶 `offset`（之前已送的位元組數）與 `total`（整張圖的位元組數，最多 8 MiB），第一段之後的帶第一段回答的 `id` 當 `upload`。回答有 `next` 時還沒收完（`image` 只有大小，`mediaType` 是 `unknown`），從 `next` 送下一段；最後一段到了才檢查格式，這時的 `id` 才能用在 `send`。
 - **桌面專用**：`ChatDesktop` 整份推送（變了才送、每秒最多 4 次、最多 1 MiB），背景任務每個最多留最新 50 個步驟、結果前 64 KiB（`resultTotal` 是全長）、步驟輸出前 4 KiB，停止中的任務帶 `isStopping`，步驟結束後帶 `endedAt`；daemon 記的所有任務合計最多 8 MiB（`KEPT_TASK_BYTES`，超過時的取捨見 `docs/daemon-chat/protocol.md`〈大小限制〉）。另有 `cli`（CLI 版本，倒回與分岔用）、`outcomes`（`chat.desktopCommand` 中要等 CLI 回答的那些最後怎樣了，最新 16 筆，失敗時帶 CLI 的理由）、`cards`（等待中的權限卡收到的原始輸入與 `canRemember`，合計最多 256 KiB，超過的那張只能照卡片的 `detail` 畫）與 `isClearing`（`/clear` 之後、接班的對話還沒取得 session id）。背景指令完整的輸出用 `chat.ask` 的 `read_task_output`。`appRequest` 是 Claude 問 App 本身的（子對話清單、傳訊息給子對話、要開子對話），不是卡片：由 App 的子對話規則決定後以 `chat.desktopCommand` 的 `answerAppRequest {request, decision, answers, message?}` 回答（`answers` 最多 64 KiB）；CLI 收回時同一個 `id` 再送一次並帶 `isWithdrawn`。這些都不是對話內容，手機永遠收不到也送不了。
 - **側邊欄的任務**（`chat.runningTasks`、`chat.tasks`，只給 App）：每段對話只列還在跑的任務，最新的 50 個（`RUNNING_TASKS`）。`DesktopRunningTask` 是面板任務的精簡版：`id`（同 `DesktopTask.id`，App 以它在背景任務面板定位）、`kind`、`title`（最多 200 字）、`detail`（子代理的類型，最多 100 字）、`isBackground`、`startedAt`、`cliId`、`parent`（開它的子代理的 `cliId`）、`model`、`effort`，以及子代理最新的一步 `latestStep`（`DesktopTaskStep`，沒有輸出，輸入只留前 12 個純量欄位、每個字串最多 512 位元組）。只有任務在跑的變化：步驟、模型與任務的開始結束才讓它改變；`chat.listChanged` 不因此多送（列表項目的 `updatedAt` 不動）。App 讀 `chat.runningTasks` 期間收到的 `chat.tasks` 優先於讀到的結果。App 自己引擎的分頁，任務取自那個分頁的聊天，daemon 不知道。
@@ -1437,7 +1325,7 @@ DATA 框架                    輸入
 再次接上保管中的工作階段（例如重新載入頁面、重新開啟 App 之後）：先重播 daemon 留著的輸出，再接著即時輸出。參數 `{host, role, after?}`，不接受其他欄位：
 
 - `after`：用戶端已經有多少輸出，`terminal` 是位元組數、`bridge` 是最後一行的行號；重播從它之後開始。沒給，或比留著的最早位置（`first`）還早時，從 `first` 開始，並在 `replay.from` 標明。
-- 從不開機；不認得、已結束或帳號已刪的 host 回 `not_found`，角色還沒開過時也是。只接受 `gui` 用戶端（避免意外，不是安全邊界）。host 還在、但這個角色的程式已經結束時，重播之後緊接著那個 `exit`（或 `error`）。
+- 從不開機；不認得、已結束或帳號已刪的 host 回 `not_found`，角色還沒開過時也是。只接受 `gui` 用戶端（避免意外，不是安全邊界）。host 還在、但這個角色的程式已經結束時，重播之後緊接著那個 `exit`（或 `error`）；daemon 執行的對話的 `terminal` 例外，見下方「換 `claude`」。
 - 每個角色同時只有一位觀看者：新的 `chatHost.attach`（或同一角色帶 `host` 的 `terminal.attach`）接手，舊的收到 `{"detached":{"reason":"taken_over"}}`。
 
 成功時回 `{"id":1,"result":{}}`。daemon → 用戶端：
@@ -1451,15 +1339,17 @@ DATA 框架
 {"live":{"next":52388}}                            重播結束：從位置 next 起是即時輸出
 DATA / STDERR 框架                                  即時輸出
 {"detached":{"reason":"taken_over"}}               daemon 放開這位觀看者（之後關閉連線），程式繼續
+{"relaunching":{}}                                 只有 daemon 執行的對話：換一個新的 claude，之後是 detached（relaunched）或 exit
 ```
 
 - `replay.from`：重播的第一筆輸出的位置；`replay.next`：開始重播時輸出到了哪裡。重播期間新寫出的輸出也照順序重播，所以 `live.next` 可以比 `replay.next` 大；`live` 之後的輸出從 `live.next` 接著算。
 - `replay.snapshot`：終端機的輸出超過保留上限、最舊的部分已截掉時，重播最前面這麼多位元組是 daemon 畫出的畫面快照（捲動區、畫面、游標與輸入模式），重現 `from` 那時的終端機；之後才是 `from` 起留著的輸出。快照的位元組不算位置。沒截過（終端機依同樣的位元組與尺寸順序重建，和原本一致）與 `bridge` 時是 `0`。
 - `resize`（daemon → 用戶端）：只在 `terminal` 角色。緊接在 `replay` 之後的那一則是 `from` 時的尺寸（有快照時也是快照的尺寸），之後每一則是紀錄裡的一次尺寸變更：用戶端先把它前面的輸出寫完，再換尺寸。重播完依自己的視窗大小送 `resize`，CLI 收到 SIGWINCH 自己重畫。
 - `bridge` 的輸出是整行（以換行結尾），行號從 1 起連續；stderr 不留紀錄、不重播。橋接每接受一個回答就送一行 `{"type":"answered","id","decision","label"?}`（`decision`：`allow`、`allow_session`、`deny`、`terminal`；`label` 是卡片上那個回答的文字，最多 2,000 字，App 有給才帶），在下層判斷之前、只送一次；所以重播時答過的卡片仍是已回答，不會又變成等待中（`guest/claude-gui/plugin/README.md`「What sits beneath still judges」）。
-- `detached` 的 `reason`：`taken_over`（另一位觀看者接手）、`lagged`（這位觀看者落後太多，以 `after` 重新接上就能補齊）。之後 daemon 關閉連線，程式照常執行。
+- `detached` 的 `reason`：`taken_over`（另一位觀看者接手）、`lagged`（這位觀看者落後太多，以 `after` 重新接上就能補齊）、`relaunched`（見下一點）。之後 daemon 關閉連線，程式照常執行。
+- **換 `claude`**（2026-11-30）：daemon 執行的對話（`engine: daemon`）在同一個 host 換一個新的 `claude` 時（切進或切出完整訪問權限、執行者當掉後的重建），`terminal` 的觀看者不會收到舊 `claude` 的 `exit`：daemon 先送 `{"relaunching":{}}`（換的時候才接上的觀看者也會收到），新的 `claude` 佔到角色時送 `{"detached":{"reason":"relaunched"}}` 並關閉；用戶端不帶 `after` 重新接上，從乾淨的畫面看新的 `claude`。沒有新的接上、對話就此結束（host 結束）時，才送最後那個 `claude` 的 `exit`（或 `error`）。帳號停止、閒置結束、`chatHost.end` 照舊直接送 `exit`。只有 App 引擎的 host 照舊在程式結束時送 `exit`。
 - 其他訊息同 `terminal.attach`（`notice`、`clipboard`、`imagePasted`、`exit`、`error`），但沒有 `progress` 與 `ready`：前端收到 `ready` 會重送橋接程式。
-- 用戶端 → daemon 同 `terminal.attach`：輸入、`resize`、`eof`、`signal`、`pasteImage`；`close` 結束程式；`detach` 或直接斷線只是離開，程式繼續。
+- 用戶端 → daemon 同 `terminal.attach`：輸入、`resize`、`eof`、`signal`、`pasteImage`；`close` 結束程式（daemon 執行的對話：視為使用者自己結束，不重建，橋接留到 host 結束）；`detach` 或直接斷線只是離開，程式繼續。
 - 背壓：daemon 一直讀兩個程式的輸出，不等觀看者。`terminal` 的觀看者跟不上（佇列 1 MiB 滿了）時暫停讀 PTY，最多 5 秒，之後送 `lagged`；`bridge` 從不暫停，觀看者落後超過 4 MiB 時送 `lagged`。
 
 ### `chat.watch`

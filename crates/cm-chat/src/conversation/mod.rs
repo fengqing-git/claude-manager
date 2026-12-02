@@ -32,6 +32,7 @@ mod modes;
 mod plan;
 mod print;
 mod queue;
+mod reach;
 mod relaunch;
 mod restore;
 mod screen;
@@ -57,8 +58,8 @@ pub use desktop_command::{DesktopOutcome, DesktopSwitch, SwitchResult};
 pub use effects::{CommandOutcome, CommandRefused, Effects, Request, TimerId};
 pub use history::HistoryBoundary;
 pub use input::{
-    Checked, Config, DialogOption, Fact, Input, Observation, SessionWorktree, TerminalDialog,
-    UltracodeOutcome, ViewerCommand, ViewerDesktopCommand,
+    Checked, Config, DialogOption, Fact, Input, Observation, PersonMessages, SessionWorktree,
+    TerminalDialog, UltracodeOutcome, ViewerCommand, ViewerDesktopCommand,
 };
 pub use interest::{Interest, ScreenFact};
 pub use log::{Log, Page};
@@ -76,6 +77,7 @@ use keys::Keys;
 use model_read::ModelRead;
 use plan::PlanFollow;
 use queue::Queue;
+use reach::Reach;
 use relaunch::Relaunching;
 use tasks::Tasks;
 use text::OpenBlock;
@@ -144,6 +146,8 @@ pub struct Conversation {
     open_block: Option<OpenBlock>,
     tasks: Tasks,
     queue: Queue,
+    person: PersonMessages,
+    reach: Reach,
     delivery: Delivery,
     controls: Controls,
     turn: Turn,
@@ -204,6 +208,8 @@ impl Conversation {
             open_block: None,
             tasks: Tasks::default(),
             queue: Queue::default(),
+            person: config.person,
+            reach: Reach::default(),
             delivery: Delivery::default(),
             controls: Controls::new(config.mode),
             turn: Turn::default(),
@@ -250,8 +256,10 @@ impl Conversation {
                 self.on_bridge(line, message);
                 None
             }
-            Input::Command(command) => Some(self.on_command(command)),
+            Input::Command(command) => Some(self.on_command(command, false)),
+            Input::NextStep(command) => Some(self.on_command(command, true)),
             Input::Desktop(command) => Some(self.on_desktop_command(command)),
+            Input::Restart => Some(self.restart()),
             Input::Screen(observation) => {
                 self.on_screen(observation);
                 None
@@ -265,6 +273,11 @@ impl Conversation {
                 None
             }
         };
+        // Whatever held the next step may be over, also where no line of the bridge says so.
+        if self.takes_next_step() {
+            self.pump();
+        }
+        self.climb();
         self.refresh();
         let mut effects = self.take_effects();
         effects.reply = reply;

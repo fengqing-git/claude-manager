@@ -170,6 +170,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
    - 套用共用資料夾與掛載（失敗只發警告）。
    - 推送時鐘：`sudo -n sh -s` 執行 `date -u -s @<秒>.<奈秒>`（失敗只發警告）。
    - 套用時區與語系（見〈時區與語系〉；失敗只發警告）。首次開機要產生語系，約多 1 秒。
+   - 只在 Windows：讓 Linux 的 git 對 `/mnt/cm-host/` 底下的儲存庫只比對檔案大小與修改時間（`shared_git`，見 `docs/vm.md`〈Windows：共用資料夾裡的 git〉；失敗只發警告）。首次佈建的 `Packages` 裝好 git 後再做一次。
    - 固定的 Claude Code 版本：取這次開機的設定、寫好或移除 `/etc/cm/claude-version`（見〈Claude Code 的版本〉）。
    - `test -f /var/lib/cm/provisioned` 決定 `Provisioning::Done` 或 `Pending`；固定了版本時再讀 `claude --version`，不是那個版本（或讀不到、上面那個檔沒寫好）也是 `Pending`。
 9. 進入 `Ready`；`Pending` 時自動開始佈建。
@@ -579,7 +580,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 | 種類 | 位置 | 內容 |
 |---|---|---|
-| 單元測試 | `src/*` 底部 | 資料夾規則（Claude Manager 自己的資料夾、Linux 自己的路徑）、資料夾身分與被換成 symlink／同名資料夾、5 秒沒回應的資料夾、只由設定算出的移除、唯讀的分享與 bind、重疊判斷、share key、紀錄檔、OSC、出口 IP 解析與內建根憑證、登入 email 解析、時鐘偵測、閒置判斷、cloud-init 狀態（含失敗模組）、時區與語系的檢查與 script、下載量計算（只算 VM 的連線）、速率與停滯判斷、重試間隔、安裝輸出的分行與上限、進度的發布與清除、對話查詢 helper（訊框的解析與上限、回覆依編號對應、放棄的呼叫端、逾時與出錯時丟掉，暫停時間；以及用 Mac 的 python3 實際執行 helper：開著的檢查與列表和一次性指令逐位元組相同、失敗也相同、截斷相同、慢的列表不擋開著的檢查、stdin 結束或看不懂請求就退出、用一次性指令的 python3、命令列不含 `claude`） |
+| 單元測試 | `src/*` 底部 | 資料夾規則（Claude Manager 自己的資料夾、Linux 自己的路徑）、資料夾身分與被換成 symlink／同名資料夾、5 秒沒回應的資料夾、只由設定算出的移除、唯讀的分享與 bind、重疊判斷、share key、紀錄檔、OSC、出口 IP 解析與內建根憑證、登入 email 解析、時鐘偵測、閒置判斷、cloud-init 狀態（含失敗模組）、時區與語系的檢查與 script、Windows 共用資料夾的 git 設定（安裝與保留原有設定；以真的 git 數 `git status` 重讀幾個檔案）、下載量計算（只算 VM 的連線）、速率與停滯判斷、重試間隔、安裝輸出的分行與上限、進度的發布與清除、對話查詢 helper（訊框的解析與上限、回覆依編號對應、放棄的呼叫端、逾時與出錯時丟掉，暫停時間；以及用 Mac 的 python3 實際執行 helper：開著的檢查與列表和一次性指令逐位元組相同、失敗也相同、截斷相同、慢的列表不擋開著的檢查、stdin 結束或看不懂請求就退出、用一次性指令的 python3、命令列不含 `claude`） |
 | 出口 IP | `tests/exit_ip.rs` | 經 `MockSocks` 與它自己回答的 HTTP 查詢服務：名稱交給代理、trace 沒有位址或失敗時改問 ipify、前兩個都失敗時第三個回答、三個都失敗是 `ServiceUnavailable`（不是代理錯誤）、帳密被拒／拒絕連線／代理不在時各自的錯誤、錯誤訊息不含密碼 |
 | 內附套件 | `src/packages/`（單元測試） | 兩份鎖定清單都合格、拒絕夾帶 shell 字元或路徑的清單、檔案被換掉或少了就拒絕、簽章清單必須剛好是鎖定的檔案；apt 來源改寫以主機的 `sh`／`awk`／`sed` 實際執行（deb822 與舊格式、只有 `deb-src` 的段落、保留權限、第二次不變）；離線 script 以替身指令實際執行（先驗證再安裝、`--no-download` 等參數、apt 的檔名與 `%3a`、略過較新的套件、失敗時不留暫存檔）；apt 進度行的解析 |
 | 實機套件 | `tests/real_packages.rs`（`#[ignore]`） | 真的 arm64 VM，代理拒絕所有目的地：git 與 ncurses-term 只能從內附檔案安裝；檢查版本、手動／自動標記、`Types: deb`、history.log 的 `--no-download`、沒有暫存檔、代理沒看到 Debian |

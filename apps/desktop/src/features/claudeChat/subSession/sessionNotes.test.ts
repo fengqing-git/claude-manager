@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { requestAnswer, send } from '../bridgeSession';
 import { INITIAL_CHAT } from '../chatModel';
+import { ask, send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { forgetGroup, groupOf, joinGroup, noteMember, notesFor } from './sessionNotes';
 import { useSubSessionStore } from './subSessionStore';
 
-vi.mock('../bridgeSession', () => ({ requestAnswer: vi.fn(), send: vi.fn() }));
+// Not the original's other exports: importing it would bring this module in first, unmocked.
+vi.mock('../chatRoute', () => ({ send: vi.fn(), ask: vi.fn(async () => null) }));
 
 const PATH = '/home/luke/.local/share/claude-manager/session-notes/root-session';
 
@@ -56,15 +57,15 @@ describe('the group a conversation is in', () => {
 });
 
 describe('the notes folder', () => {
-  it('is asked of the tab’s bridge by its group', async () => {
-    vi.mocked(requestAnswer).mockResolvedValueOnce({
+  it('is asked of the tab’s conversation by its group', async () => {
+    vi.mocked(ask).mockResolvedValueOnce({
       type: 'notes_folder',
       requestId: 'n-1',
       path: PATH,
     });
     const tab = chatTab('root-session');
     expect(await notesFor(tab)).toEqual({ group: 'root-session', path: PATH });
-    expect(requestAnswer).toHaveBeenCalledWith(
+    expect(ask).toHaveBeenCalledWith(
       tab,
       { type: 'notes_folder', group: 'root-session' },
       expect.any(Number),
@@ -72,7 +73,7 @@ describe('the notes folder', () => {
   });
 
   it('is none when the bridge could not make it, or the tab has no session yet', async () => {
-    vi.mocked(requestAnswer).mockResolvedValueOnce({ type: 'notes_failed', requestId: 'n-2' });
+    vi.mocked(ask).mockResolvedValueOnce({ type: 'notes_failed', requestId: 'n-2' });
     expect(await notesFor(chatTab('root-session'))).toBeNull();
     expect(await notesFor(chatTab(null))).toBeNull();
   });

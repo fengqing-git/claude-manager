@@ -7,7 +7,6 @@ import {
   type BridgePort,
   laneOf,
   receiveWorktree,
-  removalsOn,
 } from './worktreeRequests';
 
 type Sent = Extract<BridgeCommand, { requestId: string }>;
@@ -236,7 +235,6 @@ describe('questions to a bridge', () => {
     abandonWorktreeRequests(bridge);
     await expect(Promise.all(answers)).resolves.toEqual([null, null, null]);
     expect(sent).toHaveLength(3);
-    expect(removalsOn(bridge)).toBeNull();
   });
 });
 
@@ -265,40 +263,6 @@ describe('a bridge whose tab closed while it still runs', () => {
     await expect(next).resolves.toMatchObject({ type: 'repo_info' });
     receiveWorktree(bridge, removed(id(2)));
     await expect(removal).resolves.toMatchObject({ ok: true });
-  });
-
-  it('lets a removal run on to its answer, sent or still waiting', async () => {
-    const { bridge, sent, id } = open();
-    void askWorktree(bridge, { type: 'repo_info' });
-    const sentRemoval = askWorktree(bridge, REMOVE);
-    const queuedRemoval = askWorktree(bridge, { ...REMOVE, path: '/r/y' });
-    abandonWorktreeRequests(bridge, true);
-    const done = removalsOn(bridge);
-    expect(done).not.toBeNull();
-    let isDone = false;
-    void done?.then(() => {
-      isDone = true;
-    });
-    receiveWorktree(bridge, removed(id(1)));
-    await expect(sentRemoval).resolves.toMatchObject({ ok: true });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(isDone).toBe(false);
-    expect(sent.at(-1)).toMatchObject({ type: 'worktree_remove', path: '/r/y' });
-    receiveWorktree(bridge, removed(id(2)));
-    await expect(queuedRemoval).resolves.toMatchObject({ ok: true });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(isDone).toBe(true);
-    expect(removalsOn(bridge)).toBeNull();
-  });
-
-  it('stops waiting for a removal that never answers', async () => {
-    const { bridge } = open();
-    const removal = askWorktree(bridge, REMOVE, 90_000);
-    abandonWorktreeRequests(bridge, true);
-    const done = removalsOn(bridge);
-    await vi.advanceTimersByTimeAsync(90_000);
-    await expect(removal).resolves.toBeNull();
-    await expect(done).resolves.toBeUndefined();
   });
 });
 

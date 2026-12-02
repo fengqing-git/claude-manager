@@ -589,6 +589,256 @@ async fn nothing_newer_means_nothing_to_do() {
     daemon.stop().await;
 }
 
+fn patch_bytes() -> Vec<u8> {
+    b"a small patch from this version".to_vec()
+}
+
+#[tokio::test]
+async fn a_patch_from_this_version_downloads_instead_of_the_whole_release() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let patch = patch_bytes();
+    github.publish_app_with_patch(
+        PLATFORM,
+        "9.0.0",
+        release_bytes(15),
+        cm_proto::VERSION,
+        patch.clone(),
+    );
+    let status = check(&client).await;
+    // The size shown is what downloads.
+    assert_eq!(status.latest.unwrap().size, patch.len() as u64);
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    assert_eq!(downloaded(&client).await.state, UpdateState::Ready);
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from.as_deref(), Some(cm_proto::VERSION));
+    assert_eq!(std::fs::read(&file.path).unwrap(), patch);
+    let name = FakeGitHub::patch_file_name("9.0.0", PLATFORM, cm_proto::VERSION);
+    assert!(file.path.ends_with(&name), "{}", file.path);
+    let site: Vec<_> = github
+        .requests()
+        .into_iter()
+        .filter(|request| request.host == FakeHost::Site)
+        .map(|request| request.path)
+        .collect();
+    assert!(site.iter().any(|path| path.ends_with(&name)), "{site:?}");
+    assert!(!site.iter().any(|path| path.ends_with(".zip")), "{site:?}");
+    // A later check finds the patch ready, still a patch.
+    assert_eq!(check(&client).await.state, UpdateState::Ready);
+    let again = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(again.patch_from.as_deref(), Some(cm_proto::VERSION));
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_patch_that_fails_to_download_falls_back_to_the_whole_release() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let bytes = release_bytes(16);
+    github.publish_app_with_patch(
+        PLATFORM,
+        "9.0.0",
+        bytes.clone(),
+        cm_proto::VERSION,
+        patch_bytes(),
+    );
+    check(&client).await;
+    github.tamper_next_download();
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    let status = downloaded(&client).await;
+    assert_eq!(status.state, UpdateState::Ready, "{status:?}");
+    assert_eq!(status.latest.unwrap().size, bytes.len() as u64);
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from, None);
+    assert_eq!(std::fs::read(&file.path).unwrap(), bytes);
+    let leftovers = walk(&updates_folder(&daemon));
+    assert!(
+        leftovers.iter().all(|path| !path.contains(".cmpatch")),
+        "{leftovers:?}"
+    );
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn an_interrupted_patch_download_resumes_as_a_patch() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let patch = b"a patch long enough to be cut in the middle of its bytes".to_vec();
+    github.publish_app_with_patch(
+        PLATFORM,
+        "9.0.0",
+        release_bytes(19),
+        cm_proto::VERSION,
+        patch.clone(),
+    );
+    check(&client).await;
+    github.cut_next_download(patch.len() / 2);
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    let failed = downloaded(&client).await;
+    let UpdateState::Failed { error } = failed.state else {
+        panic!("{failed:?}")
+    };
+    assert_eq!(error.code, ErrorCode::UpdateFailed);
+    // Still the patch, and what arrived stays for the resume.
+    assert_eq!(failed.latest.unwrap().size, patch.len() as u64);
+    let name = FakeGitHub::patch_file_name("9.0.0", PLATFORM, cm_proto::VERSION);
+    let partial = format!("{name}.part");
+    assert!(
+        walk(&updates_folder(&daemon))
+            .iter()
+            .any(|path| path.ends_with(&partial))
+    );
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    assert_eq!(downloaded(&client).await.state, UpdateState::Ready);
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from.as_deref(), Some(cm_proto::VERSION));
+    assert_eq!(std::fs::read(&file.path).unwrap(), patch);
+    let resumed = format!("bytes={}-", patch.len() / 2);
+    assert!(
+        github
+            .requests()
+            .iter()
+            .any(|request| request.path.ends_with(&name)
+                && request.range.as_deref() == Some(resumed.as_str())),
+        "{:?}",
+        github.requests()
+    );
+    let whole = FakeGitHub::app_file_name("9.0.0", PLATFORM);
+    assert!(
+        !github
+            .requests()
+            .iter()
+            .any(|request| request.path.ends_with(&whole))
+    );
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_patch_the_release_site_lacks_gives_way_to_the_whole_release() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let bytes = release_bytes(20);
+    let patch = patch_bytes();
+    let name = FakeGitHub::patch_file_name("9.0.0", PLATFORM, cm_proto::VERSION);
+    let mut payload = FakeGitHub::pointer_payload(PLATFORM, "9.0.0", &bytes);
+    payload["patches"] = serde_json::json!([{
+        "from": cm_proto::VERSION,
+        "file": name,
+        "size": patch.len(),
+        "sha256": hex_sha256(&patch),
+    }]);
+    github.upload(
+        "v9.0.0",
+        &FakeGitHub::app_file_name("9.0.0", PLATFORM),
+        bytes.clone(),
+    );
+    github.publish_pointer("9.0.0", PLATFORM, &payload, FakeSigner::Release);
+    check(&client).await;
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    let status = downloaded(&client).await;
+    assert_eq!(status.state, UpdateState::Ready, "{status:?}");
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from, None);
+    assert_eq!(std::fs::read(&file.path).unwrap(), bytes);
+    daemon.stop().await;
+}
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_patch_the_app_cannot_apply_gives_way_to_the_whole_release_once() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let bytes = release_bytes(17);
+    github.publish_app_with_patch(
+        PLATFORM,
+        "9.0.0",
+        bytes.clone(),
+        cm_proto::VERSION,
+        patch_bytes(),
+    );
+    check(&client).await;
+    // Nothing to give up before a patch is ready.
+    let early = client
+        .call::<method::UpdateWithoutPatch>(())
+        .await
+        .unwrap_err();
+    assert_eq!(early.code, ErrorCode::NotFound);
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    assert_eq!(downloaded(&client).await.state, UpdateState::Ready);
+    let started = client.call::<method::UpdateWithoutPatch>(()).await.unwrap();
+    assert!(
+        matches!(
+            started.state,
+            UpdateState::Downloading { total, .. } if total == bytes.len() as u64
+        ) || started.state == UpdateState::Ready,
+        "{started:?}"
+    );
+    let status = downloaded(&client).await;
+    assert_eq!(status.state, UpdateState::Ready, "{status:?}");
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from, None);
+    assert_eq!(std::fs::read(&file.path).unwrap(), bytes);
+    let again = client
+        .call::<method::UpdateWithoutPatch>(())
+        .await
+        .unwrap_err();
+    assert_eq!(again.code, ErrorCode::NotFound);
+    // A later check keeps the whole release.
+    assert_eq!(check(&client).await.state, UpdateState::Ready);
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from, None);
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_patch_from_another_version_is_never_downloaded() {
+    let Setup {
+        github,
+        daemon,
+        client,
+        ..
+    } = setup().await;
+    let bytes = release_bytes(18);
+    github.publish_app_with_patch(PLATFORM, "9.0.0", bytes.clone(), "0.0.1", patch_bytes());
+    assert_eq!(
+        check(&client).await.latest.unwrap().size,
+        bytes.len() as u64
+    );
+    client.call::<method::UpdateDownload>(()).await.unwrap();
+    assert_eq!(downloaded(&client).await.state, UpdateState::Ready);
+    let file = client.call::<method::UpdateFileGet>(()).await.unwrap();
+    assert_eq!(file.patch_from, None);
+    assert_eq!(std::fs::read(&file.path).unwrap(), bytes);
+    daemon.stop().await;
+}
+
 fn walk(folder: &std::path::Path) -> Vec<String> {
     let mut found = Vec::new();
     if let Ok(entries) = std::fs::read_dir(folder) {

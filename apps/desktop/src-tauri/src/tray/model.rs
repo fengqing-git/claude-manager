@@ -65,7 +65,7 @@ pub(crate) struct TrayModel {
     pub(crate) remote: Remote,
     /// Counts snapshots, so `remote.status` is asked for once after each.
     pub(crate) snapshots: u64,
-    /// Collaboration's results not seen yet, as the window counts them for the Dock badge.
+    /// How many tasks need the person in 協作, as the window counts them for the Dock badge.
     pub(crate) unseen: u32,
 }
 

@@ -1,0 +1,51 @@
+/* A task's conversation fills what its head and foot leave. */
+.chat {
+  --cc-column: 720px;
+  --cc-bg-chat: transparent;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 8px;
+}
+
+.quiet {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 24px;
+  color: var(--crew-text-3);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.quiet :global(.lucide) {
+  flex: none;
+}
+
+.retry {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+}
+
+.retry:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+
+.note {
+  margin: 0 0 4px;
+  color: var(--crew-text-4);
+  font-size: 12px;
+  text-align: center;
+}

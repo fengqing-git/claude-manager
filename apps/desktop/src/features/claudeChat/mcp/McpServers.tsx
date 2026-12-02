@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useHost } from '@/ipc/DaemonProvider';
-import { reconnectMcp, showChatPane } from '../bridgeSession';
+import { reconnectMcp, showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_XS } from '../kit/icons';
@@ -20,14 +20,11 @@ const ALL = 'all';
 interface Reconnects {
   /** The servers, or `all`, a reconnect is under way for. */
   busy: ReadonlySet<string>;
-  /** What the CLI said to the last reconnect of each server. */
-  replies: Readonly<Record<string, string>>;
   start(server: string): void;
 }
 
 function useReconnects(tabId: string): Reconnects {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [replies, setReplies] = useState<Readonly<Record<string, string>>>({});
   const isMounted = useRef(true);
   useEffect(() => {
     isMounted.current = true;
@@ -37,18 +34,17 @@ function useReconnects(tabId: string): Reconnects {
   }, []);
   const start = (server: string) => {
     setBusy((current) => new Set(current).add(server));
-    void reconnectMcp(tabId, server).then((answer) => {
+    // How the server then stands comes with the desktop's next frame.
+    void reconnectMcp(tabId, server).then(() => {
       if (!isMounted.current) return;
       setBusy((current) => {
         const next = new Set(current);
         next.delete(server);
         return next;
       });
-      const text = answer?.text.trim();
-      if (text) setReplies((current) => ({ ...current, [server]: text }));
     });
   };
-  return { busy, replies, start };
+  return { busy, start };
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -82,14 +78,12 @@ function Problem({
   server,
   isBusy,
   isRunning,
-  reply,
   onReconnect,
   onShowTerminal,
 }: {
   server: McpServerState;
   isBusy: boolean;
   isRunning: boolean;
-  reply: string | undefined;
   onReconnect: () => void;
   onShowTerminal: () => void;
 }) {
@@ -139,11 +133,6 @@ function Problem({
         )}
         {server.error && <CopyButton text={server.error} />}
       </div>
-      {reply && !isBusy && (
-        <p className={styles.reply} role="status">
-          {reply}
-        </p>
-      )}
     </div>
   );
 }
@@ -190,7 +179,6 @@ function ServerRow({
           server={server}
           isBusy={isBusy}
           isRunning={isRunning}
-          reply={reconnects.replies[server.name]}
           onReconnect={() => reconnects.start(server.name)}
           onShowTerminal={onShowTerminal}
         />
@@ -306,11 +294,6 @@ export function McpServers({
               <ChevronRight {...ICON_XS} />
             </Button>
           </div>
-          {reconnects.replies[ALL] && !reconnects.busy.has(ALL) && (
-            <p className={styles.reply} role="status">
-              {reconnects.replies[ALL]}
-            </p>
-          )}
         </div>
       )}
     </section>

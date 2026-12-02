@@ -2,12 +2,14 @@ import { ChevronDown, ChevronRight, CircleAlert, Info, SquareTerminal } from 'lu
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../ChatTranscript.module.css';
-import type { ChatItem } from '../chatModel';
+import type { ChatItem, ChatMode } from '../chatModel';
 import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
-import { type MenuOffer, useCloseMenu, useMenuOffer } from '../useCloseMenu';
+import { useCloseMenu, useMenuOffer } from '../useCloseMenu';
 import { ResumedMark } from './ResumedMark';
+
+const MODE_NAMES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
 
 const FOLDED_LINES = 3;
 
@@ -64,6 +66,7 @@ export function NoticeRow({
   const menu = useMenuOffer(tabId, item);
   const plain = (text: string) => <SystemRow itemId={item.id}>{text}</SystemRow>;
   if (item.code === 'turn_stopped') return plain(t('chat.turnStopped'));
+  if (item.code === 'turn_stopped_for_person') return plain(t('chat.turnStoppedForYou'));
   if (item.code === 'history_partial') return plain(t('chat.history.resumePartial'));
   if (item.code === 'history_failed') return plain(t('chat.history.resumeFailed'));
   if (item.code === 'events_lost') return plain(t('chat.eventsLost'));
@@ -71,6 +74,21 @@ export function NoticeRow({
   if (item.code === 'host_ended') return <ResumedMark item={item} />;
   if (item.code === 'model_reread') return plain(t('chat.model.reread', { name: item.detail }));
   if (item.code === 'effort_reread') return plain(t('chat.effort.reread', { name: item.detail }));
+  if (item.code === 'mode_switch_failed') {
+    const mode = MODE_NAMES.find((entry) => entry === item.detail);
+    return (
+      <SystemRow itemId={item.id} isError>
+        {t('chat.mode.switchFailed', { mode: mode ? t(`chat.mode.${mode}`) : item.detail })}
+      </SystemRow>
+    );
+  }
+  if (item.code === 'engine_switch_failed') {
+    return (
+      <SystemRow itemId={item.id} isError>
+        {t('engine.picker.switchFailed')}
+      </SystemRow>
+    );
+  }
   if (item.code === 'plan_mode_failed') {
     const mode = PLAN_FOLLOW_MODES.find((entry) => entry === item.detail);
     return (
@@ -99,7 +117,7 @@ export function NoticeRow({
     <div className={styles.error} role="alert" data-item-id={item.id}>
       <CircleAlert {...ICON_SM} />
       <span className={styles.errorText}>{text}</span>
-      {menu !== null && tabId && <CloseMenuButton tabId={tabId} />}
+      {menu && tabId && <CloseMenuButton tabId={tabId} />}
       <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
         {t('chat.showTerminal')}
       </button>
@@ -107,10 +125,9 @@ export function NoticeRow({
   );
 }
 
-function blockedWords(detail: string, menu: MenuOffer | null) {
+function blockedWords(detail: string, isMenu: boolean) {
   if (detail !== 'dialog') return 'chat.submitBlocked.draft';
-  if (menu === null) return 'chat.submitBlocked.dialog';
-  return menu.isResent ? 'chat.submitBlocked.menu' : 'chat.submitBlocked.menuApp';
+  return isMenu ? 'chat.submitBlocked.menu' : 'chat.submitBlocked.dialog';
 }
 
 function CloseMenuButton({ tabId }: { tabId: string }) {

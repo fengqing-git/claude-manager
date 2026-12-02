@@ -1,4 +1,5 @@
 #![allow(unsafe_code)]
+use cm_conversations::{Stamp, nanoseconds};
 use nix::errno::Errno;
 use nix::fcntl::{AtFlags, OFlag, open, openat, readlinkat};
 use nix::sys::stat::{Mode, SFlag, fstatat, mkdirat};
@@ -14,6 +15,10 @@ pub(in crate::sftp) struct Directory(File);
 pub(in crate::sftp) fn identity(file: &File) -> io::Result<(u64, u64)> {
     let meta = file.metadata()?;
     Ok((meta.dev(), meta.ino()))
+}
+/// As [`Directory::files`] gives it.
+pub(in crate::sftp) fn open_stamp(file: &File) -> io::Result<Stamp> {
+    Ok(Stamp::of(&file.metadata()?))
 }
 pub(in crate::sftp) fn verify_regular(file: &File) -> io::Result<()> {
     let meta = file.metadata()?;
@@ -148,6 +153,52 @@ impl Directory {
             }
         }
         Ok(names)
+    }
+    /// What tells that this folder changed.
+    pub fn stamp(&self) -> io::Result<Stamp> {
+        Ok(Stamp::of(&self.0.metadata()?))
+    }
+    /// What tells that `name` changed, when it is a plain file.
+    pub fn file_stamp(&self, name: &OsStr) -> io::Result<Option<Stamp>> {
+        match fstatat(&self.0, name, AtFlags::AT_SYMLINK_NOFOLLOW) {
+            Ok(stat) if stat.st_mode & libc::S_IFMT == libc::S_IFREG => {
+                // dev_t is signed on macOS: widen it the way MetadataExt::dev does.
+                #[allow(clippy::unnecessary_cast)]
+                let device = stat.st_dev as u64;
+                Ok(Some(Stamp {
+                    identity: (device, stat.st_ino),
+                    length: u64::try_from(stat.st_size).unwrap_or(0),
+                    modified: nanoseconds(stat.st_mtime, stat.st_mtime_nsec),
+                    changed: nanoseconds(stat.st_ctime, stat.st_ctime_nsec),
+                }))
+            }
+            Ok(_) | Err(Errno::ENOENT) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+    /// The plain files whose names `is_wanted`; `None` with more than `limit`.
+    pub fn files(
+        &self,
+        limit: usize,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> io::Result<Option<Vec<(String, Stamp)>>> {
+        let mut files = Vec::new();
+        for name in self.names()? {
+            let Ok(name) = name.into_string() else {
+                continue;
+            };
+            if !is_wanted(&name) {
+                continue;
+            }
+            let Some(stamp) = self.file_stamp(OsStr::new(&name))? else {
+                continue;
+            };
+            if files.len() >= limit {
+                return Ok(None);
+            }
+            files.push((name, stamp));
+        }
+        Ok(Some(files))
     }
     pub fn mkdir(&self, name: &OsStr) -> io::Result<()> {
         Ok(mkdirat(&self.0, name, Mode::from_bits_truncate(0o755))?)

@@ -116,15 +116,6 @@ impl ChatService {
     /// Why the conversation `chat`, which runs nowhere, cannot be taken up again now; none when
     /// it can, or when it runs. Where it is in use the snapshot already says so.
     pub(crate) async fn resume_block(&self, chat: &ChatRef) -> Option<CannotResume> {
-        let (engine, _) = self.surroundings.switch.choice();
-        if engine.engine != cm_model::ChatEngine::Daemon {
-            return Some(match engine.reason {
-                cm_model::ChatEngineReason::Server => CannotResume::EnginePaused,
-                cm_model::ChatEngineReason::Preference | cm_model::ChatEngineReason::Build => {
-                    CannotResume::EngineOff
-                }
-            });
-        }
         let chat = lowered(chat);
         let ended = match self.find(&self.resolve(&chat)) {
             Found::Live(live) if live.runner.status().borrow().ended.is_none() => return None,
@@ -144,10 +135,6 @@ impl ChatService {
         request: PhoneTakeUp,
         mode_for: ModeFor,
     ) -> Result<TakenUp, ApiError> {
-        let (engine, _) = self.surroundings.switch.choice();
-        if engine.engine != cm_model::ChatEngine::Daemon {
-            return Err(super::engine_refusal(engine.reason));
-        }
         let asked = lowered(&request.chat);
         let session = asked.session.clone();
         let starts = self.starts.lock().await;
@@ -203,6 +190,14 @@ impl ChatService {
         config.launch.mode = Some(mode);
         config.launch.model.clone_from(&plan.last.model);
         config.launch.effort = plan.last.effort.clone().or(config.launch.effort);
+        config.launch.engine = plan.last.engine.or(config.launch.engine);
+        config.launch.last_engine = plan.last.last_engine.or(config.launch.last_engine);
+        if config.launch.engine.is_none() {
+            config.launch.engine = self.engine_of(plan.owner, &session).await;
+        }
+        if config.launch.last_engine.is_none() {
+            config.launch.last_engine = self.last_engine_of(plan.owner, &session).await;
+        }
         config.recovery = self.recovery();
         let runner = match self.starter().start(Arc::clone(&host), config) {
             Ok(runner) => runner,
@@ -257,6 +252,11 @@ impl ChatService {
                     .clone()
                     .or_else(|| saved.as_ref()?.effort.clone()),
                 worktree: None,
+                engine: status.running.engine.or_else(|| saved.as_ref()?.engine),
+                last_engine: status
+                    .running
+                    .last_engine
+                    .or_else(|| saved.as_ref()?.last_engine),
             };
             let owner = live.host.instance;
             let cwd = self.start_in(owner, &live.host.cwd, None).await?;

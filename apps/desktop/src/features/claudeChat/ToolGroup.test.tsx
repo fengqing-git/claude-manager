@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import type { ToolChild, ToolItem } from './chatModel';
+import type { ToolItem } from './chatModel';
 import { ToolGroup, ToolRow } from './ToolGroup';
 import type { ToolDetail } from './toolDetail';
 
@@ -372,38 +372,6 @@ describe('a call the worktree’s isolation refused', () => {
     await user.click(call);
     expect(call).toHaveAccessibleName(new RegExp(`^讀取了 b\\.rs\\s*${REASON}$`));
     expect(screen.queryByText(WORDS)).toBeNull();
-  });
-});
-
-describe('a run its caller names, as team steps are', () => {
-  const named = (item: ToolChild, isLive: boolean) =>
-    `${isLive ? 'waiting on' : 'asked'} ${item.id}`;
-
-  it('shares one line closed to the summary given, each call under it in the caller’s words', async () => {
-    const tools = [
-      tool('a', 'mcp__team__wait', { job: 't1' }, { output: 'still running' }),
-      tool('b', 'mcp__team__pause', { job: 't1' }),
-    ];
-    const { user } = renderWithProviders(
-      <ToolGroup entries={tools} tools={tools} titleOf={named} summary="等待 Lucky 回報（2 次）" />,
-    );
-    const line = await screen.findByRole('button', { name: /^等待 Lucky 回報（2 次）/ });
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    await user.click(line);
-    expect(screen.getByRole('button', { name: /^asked a/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^asked b/ })).toBeInTheDocument();
-  });
-
-  it('names the call that runs now on the line', async () => {
-    const tools = [
-      tool('a', 'mcp__team__wait', { job: 't1' }),
-      tool('b', 'mcp__team__wait', { job: 't1' }, { state: 'running', startedAt: Date.now() }),
-    ];
-    renderWithProviders(
-      <ToolGroup entries={tools} tools={tools} titleOf={named} summary="等待 Lucky 回報" />,
-    );
-    expect(await screen.findByText('waiting on b')).toBeInTheDocument();
-    expect(screen.queryByText('等待 Lucky 回報')).toBeNull();
   });
 });
 

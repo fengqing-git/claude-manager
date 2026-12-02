@@ -1,0 +1,64 @@
+.state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 10px;
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.state[data-tone="danger"] {
+  background: var(--color-tint-danger);
+  color: var(--crew-danger-ink);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.main {
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--crew-text-3);
+  overflow-wrap: anywhere;
+}
+
+.action {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: var(--color-control);
+  color: var(--crew-text);
+  font: inherit;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.action[data-hovered] {
+  background: var(--color-control-hover);
+}
+
+.action[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.action[data-pending] {
+  opacity: 0.6;
+}
+
+.action[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}

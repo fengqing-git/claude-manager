@@ -1,0 +1,42 @@
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.window {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.label {
+  flex: none;
+  min-width: 36px;
+  max-width: 116px;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  flex: none;
+  min-width: 28px;
+  color: var(--crew-text-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.window[data-tone="warn"] .value {
+  color: var(--crew-rest-ink);
+}
+
+.window[data-tone="full"] .value {
+  color: var(--crew-danger-ink);
+}

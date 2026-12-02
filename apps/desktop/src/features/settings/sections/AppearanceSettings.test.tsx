@@ -48,6 +48,34 @@ describe('appearance settings', () => {
   });
 });
 
+describe('the avatar on Claude Desktop’s icon', () => {
+  it('goes off and on again for every account', async () => {
+    pretendPlatform('mac');
+    const connection = createMockConnection({ live: false, latency: 0 });
+    renderWithProviders(<AppearanceSettings />, { connection });
+    const toggle = await screen.findByRole('switch', { name: '桌面版的 Dock 圖示顯示帳號頭像' });
+    expect(toggle).toBeChecked();
+
+    await act(async () => toggle.click());
+    await waitFor(async () =>
+      expect((await connection.client.call('prefs.get', null)).desktopIconAvatar).toBe(false),
+    );
+    expect(toggle).not.toBeChecked();
+
+    await act(async () => toggle.click());
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it('speaks of the taskbar on Windows', async () => {
+    pretendPlatform('windows');
+    renderWithProviders(<AppearanceSettings />);
+    expect(
+      await screen.findByRole('switch', { name: '桌面版的工作列圖示顯示帳號頭像' }),
+    ).toBeVisible();
+    expect(document.body.textContent).not.toContain('Dock');
+  });
+});
+
 describe('appearance choices', () => {
   it('shows a choice at once, and goes back when it is not kept', async () => {
     pretendPlatform('mac');

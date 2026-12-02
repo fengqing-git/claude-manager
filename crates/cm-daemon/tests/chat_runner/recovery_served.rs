@@ -11,7 +11,7 @@ use std::time::Duration;
 use cm_client::ChatWatchItem;
 use cm_daemon::testing::{ChatFault, RebuildTiming};
 use cm_proto::chat::{ChatCommandResult, ChatOpened, ConversationState};
-use cm_proto::{ChatHostState, ChatRecoveryCause, ChatRecoveryState, ViewerPlace};
+use cm_proto::{ChatHostState, ChatRecoveryCause, ChatRecoveryState, ViewerPlace, method};
 use serde_json::{Value, json};
 
 use crate::recovery_support::{
@@ -368,5 +368,54 @@ async fn one_conversation_breaking_leaves_the_others_alone() {
         !served.run.ctl_file("claude-4.args").exists(),
         "the other kept its claude"
     );
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_claude_its_window_closed_is_not_rebuilt_and_its_bridge_still_removes_the_worktree() {
+    let served = Served::start().await;
+    served.rebuild_within(QUICK);
+    let mut running = running(&served, 1).await;
+    let chat = running.chat.clone();
+    let pane = served.run.terminal(&running.host).await;
+    pane.control().close().await.unwrap();
+    let items = until(&mut running.tab, |item| has(item, is_ended)).await;
+    let ended = events(&items)
+        .into_iter()
+        .map(|event| serde_json::to_value(&event.body).unwrap())
+        .find(is_ended)
+        .unwrap();
+    assert_eq!(ended["reason"], "exited", "the person ended it");
+
+    // The tab is gone; the removal it asked for waits for that `claude`, and is answered.
+    let question = json!({"chat": chat, "question": {"type": "worktree_remove",
+        "path": "/Users/me/app/.claude/worktrees/fix", "force": false, "wait": true}});
+    let asking = served
+        .app
+        .call::<method::ChatAsk>(serde_json::from_value(question).unwrap());
+    let answering = async {
+        let asked = commands_until(&served.run.bridge(&running.host), |command| {
+            command["type"] == "worktree_remove"
+        })
+        .await;
+        let request = asked.last().unwrap()["requestId"].clone();
+        served.run.say(
+            &running.host,
+            &[
+                json!({"type": "worktree_removed", "requestId": request, "ok": true,
+                "reason": "", "isBranchDeleted": true}),
+            ],
+        );
+    };
+    let (answer, ()) = tokio::join!(asking, answering);
+    let answer = serde_json::to_value(answer.unwrap()).unwrap();
+    assert_eq!(answer["replies"][0]["ok"], true, "{answer}");
+    assert!(
+        !served.run.ctl_file("claude-2.args").exists(),
+        "no other claude started in the worktree"
+    );
+    let host = host_of(&served, &running.host).await;
+    assert_eq!(host.recovery, None);
+    assert_eq!(host.state, ChatHostState::Live);
     served.stop().await;
 }

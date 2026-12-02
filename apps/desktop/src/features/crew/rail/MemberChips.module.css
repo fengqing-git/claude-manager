@@ -1,0 +1,99 @@
+/* One line of chips that scrolls under soft edges, never a second line. */
+.chips {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 16px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent 100%
+  );
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chips[data-more-start] {
+  --fade-start: 24px;
+}
+
+.chips[data-more-end] {
+  --fade-end: 24px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 4px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 12px / 1 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.chip[data-hovered] {
+  background: color-mix(in srgb, var(--crew-text) 4%, transparent);
+}
+
+.chip[data-selected] {
+  background: var(--crew-live-tint);
+  box-shadow: inset 0 0 0 1px transparent;
+  color: var(--crew-live-ink);
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.face.face {
+  --_size: 18px;
+  border-radius: 6px;
+}
+
+.name {
+  white-space: nowrap;
+}
+
+.count {
+  color: var(--crew-text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-selected] .count {
+  color: inherit;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

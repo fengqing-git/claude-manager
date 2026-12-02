@@ -6,14 +6,6 @@
 #![cfg(feature = "ts")]
 
 use cm_proto::{
-    AcceptTeamTask, CreateTeamTasks, EndTeamRest, MoveTeamTask, ReassignTeamTask, SendBackTeamTask,
-    SetTeamFactory, TeamAcceptance, TeamAcceptanceReason, TeamAcceptanceState, TeamAttempt,
-    TeamAttemptCause, TeamCancelled, TeamCreated, TeamEligibility, TeamHistoryEntry,
-    TeamJobHistory, TeamNewTask, TeamPriority, TeamReassigned, TeamRestReason, TeamRetry,
-    TeamReview, TeamTokens, TeamVerdict, TeamWaitReason, TeamWaiting, TeamWatching, TeamWorker,
-    TeamWorkerKind, TeamWorkerRest, UpdateTeamTask,
-};
-use cm_proto::{
     AccountArchiveCreated, AccountArchiveImported, AccountArchiveProgress, AccountArchiveSummary,
     ArchiveOperation, ArchiveOperationTarget, ArchiveStage, BrowserLeftOut, CreateAccountArchive,
     OpenAccountArchive,
@@ -30,22 +22,16 @@ use cm_proto::{
     UpdateInstance, UpdateProfile, UpdateProxy,
 };
 use cm_proto::{
-    AddTeamImage, SteerTeamJob, TeamDeliveryState, TeamImage, TeamImageAdded, TeamInput,
-    TeamJobEvent, TeamJobEvents, TeamJobItem, TeamOutputStream, TeamSpeaker, TeamSteerWhen,
-    TeamSteered, TeamTodo, TeamTodoStatus, TeamTranscript, TeamTranscriptQuery,
+    AddTeamImage, TeamDeliveryState, TeamImage, TeamImageAdded, TeamInput, TeamJobEvent,
+    TeamJobEvents, TeamJobItem, TeamOutputStream, TeamSpeaker, TeamTodo, TeamTodoStatus,
+    TeamTranscript, TeamTranscriptQuery,
 };
 use cm_proto::{
-    AdoptTeamJob, TeamNotification, TeamNotificationKind, TeamNotified, TeamTaskTools,
-    TeamTaskToolsOpened,
+    AgentCli, AgentModel, AgentOptions, AgentOptionsQuery, DetectedHostAgent, HostAgent,
+    HostAgentKind, HostAgentTarget, NewHostAgent, TeamChangedFile, UpdateHostAgent,
 };
-use cm_proto::{
-    AgentCli, AgentModel, AgentOptions, AgentOptionsQuery, CleanTeamJob, DetectedHostAgent,
-    HostAgent, HostAgentKind, HostAgentTarget, NewHostAgent, ReplyToTeamJob, SetTeam,
-    TeamChangedFile, TeamJob, TeamJobReport, TeamJobState, TeamJobTarget, TeamNoteKind,
-    TeamSettings, UpdateHostAgent,
-};
-use cm_proto::{AnswerTeamQuestion, TeamAnswer, TeamQuestion, TeamQuestionKind, TeamQuestionTo};
 use cm_proto::{ArrangeProjects, ConversationIndex, ConversationIndexChanged, LinkConversation};
+use cm_proto::{AuthorizeEngine, EngineAuthorizationTarget, SignOutEngine, SubmitEngineCode};
 use cm_proto::{
     BrowserLink, IdentityProvider, LinkedIdentity, Passkey, PasskeyTarget, SignInMethods,
     StartWebSignIn, WebSignIn, WebSignInMethod, WebSignInProblem, WebSignInState,
@@ -62,7 +48,6 @@ use cm_proto::{
     ConversationSyncStatus, ConversationTarget, DeleteConversation, OpenConversation,
     PinConversation, RenameConversation,
 };
-use cm_proto::{DeleteTeamJobs, TeamDeleteReason, TeamDeleteRefusal, TeamDeleted, TeamWorkLoss};
 use cm_proto::{DesktopAppOpened, DesktopInstallProgress, OpenDesktopApp};
 use cm_proto::{DiskUsage, ResetParams, SetFolderReadOnly, SetupProgress};
 use cm_proto::{
@@ -72,14 +57,12 @@ use cm_proto::{
     SshPresentedHostKey, SshRoute, SshServer, SshServerActivity, SshServerTarget,
     SshTerminalOpened, SshTestResult, TestSshServer, UpdateSshServer,
 };
+use cm_proto::{EndTeamRest, TeamWorkerKind};
 use cm_proto::{GuardItem, GuardTarget};
 use cm_proto::{HostControlStatus, McpServerTarget, McpServers, NewMcpServer, SetMcpEnabled};
-use cm_proto::{InstanceUsage, LinuxUsage, UsageQuery};
+use cm_proto::{HostUsage, InstanceUsage, LinuxUsage, UsageQuery};
 use cm_proto::{NewPortForward, PortForward, PortForwardTarget, PortInterface, UpdatePortForward};
-use cm_proto::{
-    SetTeamProject, SetTeamReviewPolicy, SetTeamRisk, TeamCheck, TeamCheckAction, TeamCheckOutcome,
-    TeamProject, TeamProjectsQuery, TeamReviewPolicy, TeamRisk,
-};
+use cm_proto::{TeamTaskTools, TeamTaskToolsOpened};
 use cm_proto::{UpdateFile, UpdateStatus};
 use ts_rs::{Config, TS};
 
@@ -113,6 +96,10 @@ fn exports_typescript_bindings() {
     export::<SetBrowserLocalService>(&config, write);
     export::<ClaudeInstructions>(&config, write);
     export::<SetClaudeInstructions>(&config, write);
+    export::<AuthorizeEngine>(&config, write);
+    export::<EngineAuthorizationTarget>(&config, write);
+    export::<SignOutEngine>(&config, write);
+    export::<SubmitEngineCode>(&config, write);
     export::<RemoveBrowserLocalService>(&config, write);
     export::<SystemStatus>(&config, write);
     export::<InstanceView>(&config, write);
@@ -226,6 +213,7 @@ fn exports_typescript_bindings() {
     export::<DiskUsage>(&config, write);
     export::<UsageQuery>(&config, write);
     export::<InstanceUsage>(&config, write);
+    export::<HostUsage>(&config, write);
     export::<LinuxUsage>(&config, write);
     export::<SetupProgress>(&config, write);
     export::<GuardItem>(&config, write);
@@ -237,8 +225,6 @@ fn exports_typescript_bindings() {
     export::<PortForwardTarget>(&config, write);
     export::<McpServers>(&config, write);
     export::<SetMcpEnabled>(&config, write);
-    export::<SetTeam>(&config, write);
-    export::<TeamJob>(&config, write);
     export::<ConversationTarget>(&config, write);
     export::<OpenConversation>(&config, write);
     export::<ConversationOriginsQuery>(&config, write);
@@ -253,15 +239,6 @@ fn exports_typescript_bindings() {
     export::<PinConversation>(&config, write);
     export::<DeleteConversation>(&config, write);
     export::<ConversationDeleted>(&config, write);
-    export::<TeamJobState>(&config, write);
-    export::<TeamJobTarget>(&config, write);
-    export::<TeamNoteKind>(&config, write);
-    export::<cm_proto::TeamWorktreeQueue>(&config, write);
-    export::<cm_proto::TeamWorktreeWait>(&config, write);
-    export::<TeamSettings>(&config, write);
-    export::<ReplyToTeamJob>(&config, write);
-    export::<CleanTeamJob>(&config, write);
-    export::<TeamJobReport>(&config, write);
     export::<TeamChangedFile>(&config, write);
     export::<TeamTranscriptQuery>(&config, write);
     export::<TeamTranscript>(&config, write);
@@ -277,72 +254,14 @@ fn exports_typescript_bindings() {
     export::<TeamImage>(&config, write);
     export::<AddTeamImage>(&config, write);
     export::<TeamImageAdded>(&config, write);
-    export::<TeamSteerWhen>(&config, write);
-    export::<SteerTeamJob>(&config, write);
-    export::<TeamSteered>(&config, write);
-    export::<AdoptTeamJob>(&config, write);
-    export::<TeamNotification>(&config, write);
-    export::<TeamNotificationKind>(&config, write);
-    export::<TeamNotified>(&config, write);
     export::<TeamTaskTools>(&config, write);
     export::<TeamTaskToolsOpened>(&config, write);
-    export::<DeleteTeamJobs>(&config, write);
-    export::<TeamDeleted>(&config, write);
-    export::<TeamDeleteRefusal>(&config, write);
-    export::<TeamDeleteReason>(&config, write);
-    export::<TeamWorkLoss>(&config, write);
-    export::<TeamPriority>(&config, write);
     export::<TeamWorkerKind>(&config, write);
-    export::<TeamEligibility>(&config, write);
-    export::<TeamWaiting>(&config, write);
-    export::<TeamWaitReason>(&config, write);
-    export::<TeamRestReason>(&config, write);
-    export::<TeamWorkerRest>(&config, write);
     export::<cm_proto::TeamQuotaWindow>(&config, write);
     export::<cm_proto::TeamQuotaReading>(&config, write);
-    export::<cm_proto::TeamQuotaState>(&config, write);
-    export::<cm_proto::TeamAccountQuota>(&config, write);
+    export::<cm_proto::TeamQuotaSource>(&config, write);
     export::<cm_proto::TeamHandoverCause>(&config, write);
-    export::<TeamNewTask>(&config, write);
-    export::<CreateTeamTasks>(&config, write);
-    export::<UpdateTeamTask>(&config, write);
-    export::<MoveTeamTask>(&config, write);
-    export::<AcceptTeamTask>(&config, write);
-    export::<SendBackTeamTask>(&config, write);
-    export::<AnswerTeamQuestion>(&config, write);
-    export::<TeamQuestion>(&config, write);
-    export::<TeamQuestionTo>(&config, write);
-    export::<TeamQuestionKind>(&config, write);
-    export::<TeamAnswer>(&config, write);
-    export::<ReassignTeamTask>(&config, write);
     export::<EndTeamRest>(&config, write);
-    export::<SetTeamFactory>(&config, write);
-    export::<TeamWatching>(&config, write);
-    export::<TeamJobHistory>(&config, write);
-    export::<TeamHistoryEntry>(&config, write);
-    export::<TeamCreated>(&config, write);
-    export::<TeamWorker>(&config, write);
-    export::<TeamAttemptCause>(&config, write);
-    export::<TeamAttempt>(&config, write);
-    export::<TeamTokens>(&config, write);
-    export::<TeamVerdict>(&config, write);
-    export::<TeamReview>(&config, write);
-    export::<TeamReassigned>(&config, write);
-    export::<TeamRetry>(&config, write);
-    export::<TeamCancelled>(&config, write);
-    export::<TeamAcceptance>(&config, write);
-    export::<TeamAcceptanceState>(&config, write);
-    export::<TeamAcceptanceReason>(&config, write);
-    export::<TeamProject>(&config, write);
-    export::<TeamProjectsQuery>(&config, write);
-    export::<SetTeamProject>(&config, write);
-    export::<TeamReviewPolicy>(&config, write);
-    export::<SetTeamReviewPolicy>(&config, write);
-    export::<TeamRisk>(&config, write);
-    export::<SetTeamRisk>(&config, write);
-    export::<TeamCheck>(&config, write);
-    export::<TeamCheckOutcome>(&config, write);
-    export::<TeamCheckAction>(&config, write);
     export::<HostAgent>(&config, write);
     export::<HostAgentKind>(&config, write);
     export::<NewHostAgent>(&config, write);
@@ -351,124 +270,91 @@ fn exports_typescript_bindings() {
     export::<DetectedHostAgent>(&config, write);
     export::<AgentCli>(&config, write);
     export::<AgentModel>(&config, write);
+    export::<cm_proto::AgentTier>(&config, write);
     export::<AgentOptions>(&config, write);
     export::<AgentOptionsQuery>(&config, write);
-    export::<cm_proto::Team>(&config, write);
-    export::<cm_proto::TeamRules>(&config, write);
-    export::<cm_proto::TeamRoleRules>(&config, write);
-    export::<cm_proto::TeamRolePreset>(&config, write);
     export::<cm_proto::TeamRoleIcon>(&config, write);
     export::<cm_proto::TeamColor>(&config, write);
     export::<cm_proto::TeamRoleAvatar>(&config, write);
     export::<cm_proto::TeamMemberRef>(&config, write);
     export::<cm_proto::TeamMemberName>(&config, write);
-    export::<cm_proto::TeamMember>(&config, write);
-    export::<cm_proto::TeamRole>(&config, write);
-    export::<cm_proto::TeamTarget>(&config, write);
-    export::<cm_proto::NewTeam>(&config, write);
-    export::<cm_proto::UpdateTeam>(&config, write);
-    export::<cm_proto::DeleteTeam>(&config, write);
-    export::<cm_proto::NewTeamRole>(&config, write);
-    export::<cm_proto::UpdateTeamRole>(&config, write);
-    export::<cm_proto::TeamRoleTarget>(&config, write);
-    export::<cm_proto::MoveTeamRole>(&config, write);
-    export::<cm_proto::SetTeamRoleImage>(&config, write);
     export::<cm_proto::TeamRoleImage>(&config, write);
-    export::<cm_proto::TeamMemberSetting>(&config, write);
-    export::<cm_proto::SetTeamMembers>(&config, write);
-    export::<cm_proto::TeamMemoryAuthor>(&config, write);
-    export::<cm_proto::TeamMemory>(&config, write);
-    export::<cm_proto::SetTeamMemory>(&config, write);
-    export::<cm_proto::TeamsProject>(&config, write);
-    export::<cm_proto::SetTeamsProject>(&config, write);
-    export::<cm_proto::TeamsReviewPolicy>(&config, write);
-    export::<cm_proto::SetTeamsReviewPolicy>(&config, write);
-    export::<cm_proto::TeamGoal>(&config, write);
-    export::<cm_proto::TeamGoalState>(&config, write);
-    export::<cm_proto::TeamGoalWaiting>(&config, write);
-    export::<cm_proto::TeamGoalWaitCause>(&config, write);
     export::<cm_proto::TeamLeadChange>(&config, write);
-    export::<cm_proto::StartTeamGoal>(&config, write);
-    export::<cm_proto::TeamGoalTarget>(&config, write);
-    export::<cm_proto::UpdateTeamGoal>(&config, write);
-    export::<cm_proto::TeamActivity>(&config, write);
-    export::<cm_proto::TeamActivityWhat>(&config, write);
-    export::<cm_proto::TeamActivityQuery>(&config, write);
-    export::<cm_proto::TeamActivityPage>(&config, write);
-    export::<cm_proto::TeamActivityBatch>(&config, write);
-    export::<cm_proto::TeamJobPlace>(&config, write);
-    export::<cm_proto::TeamProgressCount>(&config, write);
-    export::<cm_proto::CreateTeamRoleTasks>(&config, write);
-    export::<cm_proto::TeamWorkerState>(&config, write);
-    export::<cm_proto::TeamAssignment>(&config, write);
-    export::<cm_proto::TeamWorkerView>(&config, write);
-    export::<cm_proto::TeamGoalRef>(&config, write);
-    export::<cm_proto::HoldTeamWorker>(&config, write);
-    export::<cm_proto::TeamProgressState>(&config, write);
-    export::<cm_proto::TeamProgressItem>(&config, write);
-    export::<cm_proto::TeamDecision>(&config, write);
-    export::<cm_proto::TeamHandoffSource>(&config, write);
-    export::<cm_proto::TeamHandoff>(&config, write);
-    export::<cm_proto::TeamExecutor>(&config, write);
-    export::<cm_proto::TeamHandoffView>(&config, write);
-    export::<cm_proto::TeamRelatedTask>(&config, write);
-    export::<cm_proto::TeamRelated>(&config, write);
-    export::<cm_proto::WorkKind>(&config, write);
-    export::<cm_proto::TaskSize>(&config, write);
-    export::<cm_proto::TaskPlatform>(&config, write);
-    export::<cm_proto::WorkPlatform>(&config, write);
-    export::<cm_proto::CostTier>(&config, write);
-    export::<cm_proto::CostPreference>(&config, write);
-    export::<cm_proto::CrossReview>(&config, write);
-    export::<cm_proto::WorkerEngine>(&config, write);
-    export::<cm_proto::TeamDispatchPolicy>(&config, write);
-    export::<cm_proto::SetTeamDispatchPolicy>(&config, write);
-    export::<cm_proto::SetTeamRoleKinds>(&config, write);
-    export::<cm_proto::TeamWork>(&config, write);
-    export::<cm_proto::TeamFallbackStep>(&config, write);
-    export::<cm_proto::TeamPlacementFactor>(&config, write);
-    export::<cm_proto::TeamPlacement>(&config, write);
-    export::<cm_proto::PlaceTeamTask>(&config, write);
-    export::<cm_proto::ProfileClass>(&config, write);
-    export::<cm_proto::TeamProfileCustom>(&config, write);
-    export::<cm_proto::TeamWorkerProfile>(&config, write);
-    export::<cm_proto::SetTeamWorkerProfile>(&config, write);
-    export::<cm_proto::TeamQuotaBasis>(&config, write);
-    export::<cm_proto::TeamQuotaEstimate>(&config, write);
-    export::<cm_proto::TeamSuggestionAction>(&config, write);
-    export::<cm_proto::TeamSuggestionState>(&config, write);
-    export::<cm_proto::TeamSuggestion>(&config, write);
-    export::<cm_proto::ActOnTeamSuggestion>(&config, write);
-    export::<cm_proto::TeamCheckWhen>(&config, write);
-    export::<cm_proto::TeamCheckDef>(&config, write);
-    export::<cm_proto::TeamIntegration>(&config, write);
-    export::<cm_proto::TeamIntegrationState>(&config, write);
-    export::<cm_proto::TeamIntegrationProblem>(&config, write);
-    export::<cm_proto::TeamMergeItem>(&config, write);
-    export::<cm_proto::TeamMergeState>(&config, write);
-    export::<cm_proto::TeamIntegrationCheck>(&config, write);
-    export::<cm_proto::TeamCheckResult>(&config, write);
-    export::<cm_proto::TeamLanding>(&config, write);
-    export::<cm_proto::LandTeamGoal>(&config, write);
-    export::<cm_proto::TeamIntegrates>(&config, write);
-    export::<cm_proto::TeamIntegrateCause>(&config, write);
-    export::<cm_proto::TeamMergeRecord>(&config, write);
-    export::<cm_proto::TeamReviewVerdict>(&config, write);
-    export::<cm_proto::TeamReviewFinding>(&config, write);
-    export::<cm_proto::TeamReviewLink>(&config, write);
-    export::<cm_proto::TeamReviewTarget>(&config, write);
-    export::<cm_proto::TeamCrossReviewOutcome>(&config, write);
-    export::<cm_proto::TeamCrossReview>(&config, write);
-    export::<cm_proto::TeamReviewVerdictInput>(&config, write);
-    export::<cm_proto::TeamEscalation>(&config, write);
-    export::<cm_proto::TeamEscalated>(&config, write);
-    export::<cm_proto::TeamJobFlow>(&config, write);
-    export::<cm_proto::TeamMatrixCell>(&config, write);
-    export::<cm_proto::TeamMatrixResult>(&config, write);
-    export::<cm_proto::TeamGoalMatrix>(&config, write);
-    export::<cm_proto::SetTeamGoalMatrix>(&config, write);
-    export::<cm_proto::TeamOutcomeStat>(&config, write);
-    export::<cm_proto::TeamOutcomesQuery>(&config, write);
+    export::<cm_proto::TeamActor>(&config, write);
+    export::<cm_proto::TeamLineupState>(&config, write);
+    export::<cm_proto::TeamsPauseState>(&config, write);
+    export::<cm_proto::CrewProject>(&config, write);
+    export::<cm_proto::CrewMember>(&config, write);
+    export::<cm_proto::CrewCapacity>(&config, write);
+    export::<cm_proto::CrewWorker>(&config, write);
+    export::<cm_proto::CrewWorkerState>(&config, write);
+    export::<cm_proto::CrewProblem>(&config, write);
+    export::<cm_proto::CrewGoal>(&config, write);
+    export::<cm_proto::CrewGoalState>(&config, write);
+    export::<cm_proto::CrewGoalWaiting>(&config, write);
+    export::<cm_proto::CrewGoalWaitReason>(&config, write);
+    export::<cm_proto::CrewLanding>(&config, write);
+    export::<cm_proto::CrewLandingState>(&config, write);
+    export::<cm_proto::CrewLandingProblem>(&config, write);
+    export::<cm_proto::CrewCounts>(&config, write);
+    export::<cm_proto::NewCrewProject>(&config, write);
+    export::<cm_proto::CrewProjectTarget>(&config, write);
+    export::<cm_proto::UpdateCrewProject>(&config, write);
+    export::<cm_proto::NewCrewMember>(&config, write);
+    export::<cm_proto::AddCrewMember>(&config, write);
+    export::<cm_proto::UpdateCrewMember>(&config, write);
+    export::<cm_proto::CrewMemberTarget>(&config, write);
+    export::<cm_proto::MoveCrewMember>(&config, write);
+    export::<cm_proto::HoldCrewMember>(&config, write);
+    export::<cm_proto::SetCrewMemberImage>(&config, write);
+    export::<cm_proto::CrewHandbook>(&config, write);
+    export::<cm_proto::SetCrewHandbook>(&config, write);
+    export::<cm_proto::GiveCrewFolder>(&config, write);
+    export::<cm_proto::StartCrewGoal>(&config, write);
+    export::<cm_proto::SendCrewGoal>(&config, write);
+    export::<cm_proto::CrewGoalTarget>(&config, write);
+    export::<cm_proto::UpdateCrewGoal>(&config, write);
+    export::<cm_proto::CrewTask>(&config, write);
+    export::<cm_proto::CrewTaskState>(&config, write);
+    export::<cm_proto::CrewNext>(&config, write);
+    export::<cm_proto::CrewActivity>(&config, write);
+    export::<cm_proto::CrewActivityKind>(&config, write);
+    export::<cm_proto::CrewWait>(&config, write);
+    export::<cm_proto::CrewWiderFolder>(&config, write);
+    export::<cm_proto::CrewWaitReason>(&config, write);
+    export::<cm_proto::CrewShortage>(&config, write);
+    export::<cm_proto::CrewOldWorktrees>(&config, write);
+    export::<cm_proto::CrewOldWorktree>(&config, write);
+    export::<cm_proto::CrewQuestion>(&config, write);
+    export::<cm_proto::CrewQuestionTo>(&config, write);
+    export::<cm_proto::CrewStop>(&config, write);
+    export::<cm_proto::CrewStopReason>(&config, write);
+    export::<cm_proto::CrewOutcome>(&config, write);
+    export::<cm_proto::CrewClosed>(&config, write);
+    export::<cm_proto::CrewClosedHow>(&config, write);
+    export::<cm_proto::CrewWorkspace>(&config, write);
+    export::<cm_proto::CrewChanges>(&config, write);
+    export::<cm_proto::CrewTasksQuery>(&config, write);
+    export::<cm_proto::CrewTaskPage>(&config, write);
+    export::<cm_proto::CrewTaskTarget>(&config, write);
+    export::<cm_proto::CrewTaskDetail>(&config, write);
+    export::<cm_proto::CrewEvent>(&config, write);
+    export::<cm_proto::CrewSpeaker>(&config, write);
+    export::<cm_proto::CrewEventKind>(&config, write);
+    export::<cm_proto::SendCrewTask>(&config, write);
+    export::<cm_proto::CrewSent>(&config, write);
+    export::<cm_proto::CrewDelivery>(&config, write);
+    export::<cm_proto::AnswerCrewTask>(&config, write);
+    export::<cm_proto::MoveCrewTask>(&config, write);
+    export::<cm_proto::MergeCrewTasks>(&config, write);
+    export::<cm_proto::CrewMerge>(&config, write);
+    export::<cm_proto::CrewMergeResult>(&config, write);
+    export::<cm_proto::CloseCrewTask>(&config, write);
+    export::<cm_proto::CrewLineup>(&config, write);
+    export::<cm_proto::CrewLineupCard>(&config, write);
+    export::<cm_proto::CrewLineupQuery>(&config, write);
+    export::<cm_proto::CrewLineupTarget>(&config, write);
+    export::<cm_proto::ApplyCrewLineup>(&config, write);
     export::<HostControlStatus>(&config, write);
     export::<NewMcpServer>(&config, write);
     export::<McpServerTarget>(&config, write);
@@ -541,7 +427,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::RemoteAction>(&config, write);
     export::<cm_proto::RemoteOutcome>(&config, write);
     export::<cm_proto::chat::ChatHello>(&config, write);
-    export::<cm_proto::ChatHelloAnswer>(&config, write);
+    export::<cm_proto::chat::ChatHelloReply>(&config, write);
     export::<cm_proto::chat::ChatListQuery>(&config, write);
     export::<cm_proto::chat::ChatListPage>(&config, write);
     export::<cm_proto::chat::ChatListChanged>(&config, write);

@@ -17,6 +17,7 @@ const FILL_REFUSALS: &[(&str, FillRefusal)] = &[
     ("dialog", FillRefusal::Dialog),
     ("no_composer", FillRefusal::NoComposer),
     ("draft", FillRefusal::Draft),
+    ("absent", FillRefusal::Absent),
     ("unknown", FillRefusal::Unknown),
 ];
 

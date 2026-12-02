@@ -1,12 +1,14 @@
 //! What Claude Desktop in an account's Linux gets of Claude Manager's built-in features, as
 //! the owner decided on 2026-11-25 (docs/claude-desktop.md〈內建功能〉): a plugin of its own
-//! for the Code tab, with the `team` and `ssh` servers a session the daemon starts would get,
-//! the build guard's hooks, a hook that pre-approves the tools such a session may use
-//! without asking, and with `team` a hook that tells each session how collaboration works
-//! there; and the registered stdio servers for the Chat tab. Claude Code's own
-//! settings in Linux are never written, so terminal sessions stay as they are.
+//! for the Code tab, with a hook that records which account Claude Desktop is signed in with
+//! (docs/monitoring.md〈桌面版〉), the `ssh` server a session the daemon starts would get, the
+//! build guard's hooks, and a hook that pre-approves the tools such a session may use without
+//! asking; and the registered stdio servers for the Chat tab. Claude Code's own settings in
+//! Linux are never written, so terminal sessions stay as they are.
 
-use cm_instance::{DESKTOP_CHAT_PREFIX, DesktopPlugin, DesktopPreparation, MCP_BRIDGE};
+use cm_instance::{
+    DESKTOP_ACCOUNT_HOOK, DESKTOP_CHAT_PREFIX, DesktopPlugin, DesktopPreparation, MCP_BRIDGE,
+};
 use serde_json::{Map, Value, json};
 
 use crate::mcp::DesktopOffer;
@@ -20,23 +22,11 @@ const CLAUDE_CODE_VERSIONS: &str = ">=2.1.323";
 const MANIFEST: &str = ".claude-plugin/plugin.json";
 const HOOKS: &str = "hooks/hooks.json";
 const SERVERS: &str = ".mcp.json";
+/// The hook that records Claude Desktop's account, in the plugin's own folder.
+const ACCOUNT_HOOK: &str = "hooks/account.py";
+const ACCOUNT_COMMAND: &str = r#"/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py""#;
+const ACCOUNT_TIMEOUT_S: u32 = 5;
 const ALLOW_TIMEOUT_S: u32 = 5;
-const GUIDE_TIMEOUT_S: u32 = 5;
-
-/// What a Code tab session with `team` is told as it starts, as the CLI's sessions learn it
-/// from the tools themselves: their names there, and that its news never arrives typed in.
-/// It has no `'`, so the command needs no more quoting.
-const COLLABORATION_GUIDE: &str = "Claude Manager collaboration in Claude Desktop: the team \
-    tools of this account are named mcp__plugin_cm-desktop_team__<tool> here (create_tasks, \
-    delegate, list_tasks, get_task, wait, accept, send_back, answer, message_task and the \
-    rest). Claude Manager cannot type into a Claude Desktop conversation, so no \
-    [Collaboration update] message ever arrives here: news of the tasks this conversation \
-    hands out (finished, failed, paused, questions, helpers writing to you, the user writing \
-    to a helper) comes with the answer to its next team call, in taskUpdates, helperMessages \
-    and userMessages, or from wait. When \
-    tasks you need are running and nothing else is left to do, call wait rather than ending \
-    the turn. The user follows every task, with this conversation as its parent, on the \
-    Collaboration page of Claude Manager.";
 
 /// Linux's part, and whether the Code tab runs commands through the build guard's shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,27 +40,24 @@ pub(crate) struct DesktopFeatures {
 pub(crate) fn compose(offer: Option<&DesktopOffer>, has_build_guard: bool) -> DesktopFeatures {
     DesktopFeatures {
         preparation: DesktopPreparation {
-            plugin: plugin(offer, has_build_guard),
+            plugin: Some(plugin(offer, has_build_guard)),
             chat_servers: offer.map(chat_servers),
         },
         has_shell_prefix: has_build_guard,
     }
 }
 
-fn plugin(offer: Option<&DesktopOffer>, has_build_guard: bool) -> Option<DesktopPlugin> {
+fn plugin(offer: Option<&DesktopOffer>, has_build_guard: bool) -> DesktopPlugin {
     let servers = offer.map(plugin_servers).unwrap_or_default();
     let hooks = hooks(offer, &servers, has_build_guard);
-    if servers.is_empty() && hooks.is_empty() {
-        return None;
-    }
-    let mut plugin = DesktopPlugin::default().with_file(MANIFEST, pretty(&manifest()));
-    if !hooks.is_empty() {
-        plugin = plugin.with_file(HOOKS, pretty(&json!({ "hooks": hooks })));
-    }
+    let mut plugin = DesktopPlugin::default()
+        .with_file(MANIFEST, pretty(&manifest()))
+        .with_file(HOOKS, pretty(&json!({ "hooks": hooks })))
+        .with_file(ACCOUNT_HOOK, DESKTOP_ACCOUNT_HOOK);
     if !servers.is_empty() {
         plugin = plugin.with_file(SERVERS, pretty(&json!({ "mcpServers": servers })));
     }
-    Some(plugin)
+    plugin
 }
 
 fn manifest() -> Value {
@@ -89,14 +76,6 @@ fn plugin_servers(offer: &DesktopOffer) -> Map<String, Value> {
     let mut servers = Map::new();
     let bridged =
         |id: &str| json!({ "type": "stdio", "command": MCP_BRIDGE, "args": ["connect", id] });
-    if offer.has_team {
-        // The id says the conversation calling is in Claude Desktop; the name keeps the tools
-        // `mcp__plugin_cm-desktop_team__…`.
-        servers.insert(
-            crate::team::SERVER_NAME.to_owned(),
-            bridged(crate::team::DESKTOP_SERVER_ID),
-        );
-    }
     if offer.has_ssh {
         servers.insert(
             crate::ssh_servers::SERVER_NAME.to_owned(),
@@ -106,8 +85,8 @@ fn plugin_servers(offer: &DesktopOffer) -> Map<String, Value> {
     servers
 }
 
-/// The build guard's hooks, the same as a session's `--settings` gets, the guide to
-/// collaboration with `team`, and the hook that pre-approves what `--allowedTools` would.
+/// The hook that records Claude Desktop's account, the build guard's hooks, the same as a
+/// session's `--settings` gets, and the hook that pre-approves what `--allowedTools` would.
 fn hooks(
     offer: Option<&DesktopOffer>,
     servers: &Map<String, Value>,
@@ -119,21 +98,14 @@ fn hooks(
     {
         hooks = guard;
     }
-    if servers.contains_key(crate::team::SERVER_NAME) {
-        let guide = json!({
-            "hooks": [{
-                "type": "command",
-                "command": guide_command(),
-                "timeout": GUIDE_TIMEOUT_S,
-            }],
-        });
-        match hooks.get_mut("SessionStart") {
-            Some(Value::Array(groups)) => groups.push(guide),
-            _ => {
-                hooks.insert("SessionStart".to_owned(), Value::Array(vec![guide]));
-            }
-        }
-    }
+    let account = json!({
+        "hooks": [{
+            "type": "command",
+            "command": ACCOUNT_COMMAND,
+            "timeout": ACCOUNT_TIMEOUT_S,
+        }],
+    });
+    add(&mut hooks, "SessionStart", account);
     let prefixes: Vec<String> = offer
         .map(|offer| {
             offer
@@ -154,13 +126,17 @@ fn hooks(
             "timeout": ALLOW_TIMEOUT_S,
         }],
     });
-    match hooks.get_mut("PreToolUse") {
-        Some(Value::Array(groups)) => groups.push(allow),
+    add(&mut hooks, "PreToolUse", allow);
+    hooks
+}
+
+fn add(hooks: &mut Map<String, Value>, event: &str, group: Value) {
+    match hooks.get_mut(event) {
+        Some(Value::Array(groups)) => groups.push(group),
         _ => {
-            hooks.insert("PreToolUse".to_owned(), Value::Array(vec![allow]));
+            hooks.insert(event.to_owned(), Value::Array(vec![group]));
         }
     }
-    hooks
 }
 
 /// What a session's permission rule `mcp__<server>` covers, as Claude Desktop's Code tab names
@@ -201,17 +177,6 @@ fn allow_command() -> String {
         },
     });
     format!("printf '%s\\n' '{decision}'")
-}
-
-/// Prints the guide as context for the session; the JSON has no `'`.
-fn guide_command() -> String {
-    let context = json!({
-        "hookSpecificOutput": {
-            "hookEventName": "SessionStart",
-            "additionalContext": COLLABORATION_GUIDE,
-        },
-    });
-    format!("printf '%s\\n' '{context}'")
 }
 
 /// The registered stdio servers under our prefix, through the bridge as in `~/.claude.json`.

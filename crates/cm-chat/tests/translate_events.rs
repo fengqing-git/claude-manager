@@ -221,6 +221,7 @@ fn turns_notices_commands_attention_and_failure_into_contract_values() {
             text_total: None,
             images: Vec::new(),
             from_queue: true,
+            is_automatic: false,
             reference: None,
         }
     );

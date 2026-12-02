@@ -151,6 +151,7 @@ impl Conversation {
             + self.items.bytes()
             + self.log.bytes()
             + self.queue.bytes()
+            + self.reach.bytes()
             + self.delivery.bytes()
             + tasks
             + desktop_bytes(&self.desktop)

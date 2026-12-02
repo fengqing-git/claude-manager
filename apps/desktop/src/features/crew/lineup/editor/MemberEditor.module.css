@@ -1,0 +1,67 @@
+/* 340 px of the floating glass beside its card. */
+.popover {
+  --crew-ring-gap: transparent;
+  --_group: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.065));
+  --button-fill: var(--color-control);
+  --button-fill-hover: var(--color-control-hover);
+  --button-fill-pressed: var(--color-control-pressed);
+  --button-edge: transparent;
+  --button-shadow: none;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  border-radius: 18px;
+  background: var(--crew-overlay);
+  -webkit-backdrop-filter: var(--crew-overlay-blur);
+  backdrop-filter: var(--crew-overlay-blur);
+  box-shadow: var(--floating-edge), var(--crew-shadow-pop);
+  color: var(--crew-text);
+  font-size: 13px;
+  line-height: 18px;
+  outline: none;
+  transform-origin: var(--trigger-anchor-point, left top);
+}
+
+.popover[data-entering] {
+  animation: var(--motion-pop-in);
+}
+
+.popover[data-exiting] {
+  animation: var(--motion-pop-out);
+}
+
+.dialog {
+  max-height: inherit;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.panel {
+  --_from: 14px;
+  animation: panel-in var(--duration-panel) var(--ease-out) backwards;
+}
+
+.panel[data-back] {
+  --_from: -14px;
+}
+
+/* The first panel comes with the popover itself. */
+.popover[data-entering] .panel {
+  animation: none;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--_from) * var(--motion-scale, 1)));
+  }
+}
+
+@media (prefers-contrast: more) {
+  .popover {
+    box-shadow:
+      var(--floating-edge),
+      var(--crew-shadow-pop),
+      0 0 0 1px var(--crew-line-3);
+  }
+}

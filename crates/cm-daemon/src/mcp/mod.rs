@@ -12,6 +12,8 @@ mod catalog;
 pub(crate) mod command;
 mod config;
 mod connection;
+#[cfg(test)]
+mod crew_tests;
 mod desktop;
 #[cfg(test)]
 mod desktop_tests;
@@ -34,7 +36,6 @@ mod manual;
 mod pages_tests;
 mod pipe;
 mod protocol;
-pub(crate) use protocol::HubCaller;
 mod registration;
 mod route;
 pub(crate) mod secret_reads;
@@ -46,8 +47,6 @@ mod ssh_tests;
 #[cfg(test)]
 mod ssh_windows_tests;
 mod stderr_tail;
-#[cfg(test)]
-mod team_tests;
 #[cfg(test)]
 mod tests;
 mod vm;
@@ -108,22 +107,16 @@ pub(crate) enum Target {
         host: String,
         port: u16,
     },
-    /// The daemon's own `team` server, for a main account working in `cwd` on this computer;
-    /// `is_desktop` when Claude Desktop's Code tab connected it through Claude Manager's plugin.
-    Team {
-        team: Arc<crate::team::Team>,
-        cwd: PathBuf,
-        is_desktop: bool,
+    /// The `task` server of one run of a crew's task, for the account doing it.
+    CrewTask {
+        crew: Arc<crate::crew::Crew>,
+        task: String,
+        token: String,
     },
-    /// The `task` server of one task's run, for the account doing it.
-    Task {
-        team: Arc<crate::team::Team>,
-        job: String,
-    },
-    /// A team's `team` server for its 監工 main conversation run by the connecting account.
-    Lead {
-        team: Arc<crate::team::Team>,
-        admission: crate::team::LeadAdmission,
+    /// A goal's `crew` server for its lead's conversation run by the connecting account.
+    CrewLead {
+        crew: Arc<crate::crew::Crew>,
+        admission: crate::crew::LeadAdmission,
     },
     /// The daemon's own `ssh` server, for a session working in `cwd` (a Linux path).
     Ssh {
@@ -151,9 +144,8 @@ impl Target {
         match self {
             Self::Run(_) | Self::Browser { .. } => true,
             Self::Connect { .. }
-            | Self::Team { .. }
-            | Self::Task { .. }
-            | Self::Lead { .. }
+            | Self::CrewTask { .. }
+            | Self::CrewLead { .. }
             | Self::Ssh { .. }
             | Self::SshForward(_)
             | Self::Feedback { .. }
@@ -179,7 +171,7 @@ pub(crate) struct McpHost {
     vm_watch: vm_watch::VmWatch,
     host_control: Arc<HostControl>,
     devtools: Arc<devtools::Service>,
-    team: OnceLock<Arc<crate::team::Team>>,
+    crew: OnceLock<Arc<crate::crew::Crew>>,
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
     feedback: OnceLock<Arc<crate::feedback::ClaudeReports>>,
     pages: OnceLock<Arc<crate::share_pages::SharePages>>,
@@ -229,7 +221,7 @@ impl McpHost {
             revision: tokio::sync::watch::Sender::new(0),
             vm: vm::Accounts::default(),
             vm_watch: vm_watch::VmWatch::default(),
-            team: OnceLock::new(),
+            crew: OnceLock::new(),
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
@@ -260,7 +252,7 @@ impl McpHost {
             revision: tokio::sync::watch::Sender::new(0),
             vm: vm::Accounts::default(),
             vm_watch: vm_watch::VmWatch::default(),
-            team: OnceLock::new(),
+            crew: OnceLock::new(),
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
@@ -305,15 +297,8 @@ impl McpHost {
         self.devtools.bind(daemon);
     }
 
-    pub(crate) fn bind_team(&self, team: Arc<crate::team::Team>) {
-        let _ = self.team.set(team);
-    }
-
-    /// One of `instance`'s connections closed and gave its place back.
-    pub(super) fn connection_closed(&self, instance: InstanceId) {
-        if let Some(team) = self.team.get() {
-            team.connection_closed(instance);
-        }
+    pub(crate) fn bind_crew(&self, crew: Arc<crate::crew::Crew>) {
+        let _ = self.crew.set(crew);
     }
 
     pub(crate) fn bind_ssh(&self, servers: Arc<crate::ssh_servers::SshServers>) {
@@ -403,29 +388,6 @@ impl McpHost {
         Ok(Target::Ssh {
             servers: Arc::clone(servers),
             cwd: cwd.to_owned(),
-        })
-    }
-
-    /// The `team` server for a main account; checked again on every tool call.
-    async fn team_target(
-        &self,
-        instance: InstanceId,
-        cwd: Option<&str>,
-        is_desktop: bool,
-    ) -> Result<Target, String> {
-        let team = self
-            .team
-            .get()
-            .ok_or("handing tasks to other accounts is unavailable")?;
-        let cwd = cwd
-            .filter(|cwd| valid_guest_cwd(cwd))
-            .and_then(cm_instance::host_path)
-            .ok_or("the working folder is not valid")?;
-        team.admits(instance).await?;
-        Ok(Target::Team {
-            team: Arc::clone(team),
-            cwd,
-            is_desktop,
         })
     }
 
@@ -648,7 +610,7 @@ impl McpHost {
                 | devtools::NAME
                 | builtin_feedback::NAME
                 | builtin_pages::NAME
-                | crate::team::SERVER_NAME
+                | crate::crew::LEAD_SERVER_NAME
                 | crate::ssh_servers::SERVER_NAME
         ) || loaded
             .catalog
@@ -737,45 +699,33 @@ impl McpHost {
         }
     }
 
-    /// [`Self::target_for`] a connection that says nothing of who asked.
-    #[cfg(test)]
+    /// Checks an enabled server and a plain Linux cwd. Project servers also require a
+    /// related shared folder; global host programs always start in the host home folder.
     pub(crate) async fn target(
         &self,
         instance: InstanceId,
         server: &str,
         cwd: Option<&str>,
     ) -> Result<Target, String> {
-        self.target_for(instance, server, cwd, None).await
-    }
-
-    /// Checks an enabled server and a plain Linux cwd. Project servers also require a
-    /// related shared folder; global host programs always start in the host home folder.
-    /// `session` is the conversation the connection's Claude Code started with, as its Linux
-    /// says: a 監工's tools are only its own run's.
-    pub(crate) async fn target_for(
-        &self,
-        instance: InstanceId,
-        server: &str,
-        cwd: Option<&str>,
-        session: Option<&str>,
-    ) -> Result<Target, String> {
-        if let Some(is_desktop) = crate::team::desktop_of(server) {
-            return self.team_target(instance, cwd, is_desktop).await;
-        }
-        if server.starts_with(crate::team::LEAD_SERVER_PREFIX) {
-            let team = self.team.get().ok_or("collaboration is unavailable")?;
-            let admission = team.admits_lead_server(instance, server, session)?;
-            return Ok(Target::Lead {
-                team: Arc::clone(team),
+        if server.starts_with(crate::crew::LEAD_SERVER_PREFIX) {
+            let crew = self.crew.get().ok_or("the crew is unavailable")?;
+            let admission = crew.admits_lead_server(instance, server)?;
+            return Ok(Target::CrewLead {
+                crew: Arc::clone(crew),
                 admission,
             });
         }
-        if server.starts_with(crate::team::TASK_SERVER_PREFIX) {
-            let team = self.team.get().ok_or("collaboration is unavailable")?;
-            let job = team.admits_task_server(instance, server)?;
-            return Ok(Target::Task {
-                team: Arc::clone(team),
-                job,
+        if server.starts_with(crate::crew::TASK_SERVER_PREFIX) {
+            let crew = self
+                .crew
+                .get()
+                .filter(|crew| crew.serves_task(server))
+                .ok_or("this task is over, so its tools are closed")?;
+            let (task, token) = crew.admits_task_server(instance, server)?;
+            return Ok(Target::CrewTask {
+                crew: Arc::clone(crew),
+                task,
+                token,
             });
         }
         if server == crate::ssh_servers::SERVER_ID {
@@ -1033,15 +983,13 @@ impl McpHost {
     /// Writes the MCP configuration for a session of `bridge`'s account working in `cwd` (a
     /// path on this computer) into its Linux, and returns where it is there. `None` when
     /// there is nothing to configure or it could not be written; the session then starts
-    /// without it. Only with `has_team_tools` does a main account get the `team` server: a
-    /// task's own run never does.
+    /// without it.
     pub(crate) async fn session_config(
         &self,
         bridge: &AccountBridge,
         launcher: &dyn Launcher,
         cwd: &Path,
         name: &str,
-        has_team_tools: bool,
         tools: SessionTools<'_>,
     ) -> Option<SessionMcp> {
         let task_tools = tools.task;
@@ -1099,9 +1047,6 @@ impl McpHost {
         } else {
             BTreeMap::new()
         };
-        // A 監工 main conversation gets its team's `team` server instead of the account's own.
-        let is_team_offered =
-            tools.lead.is_none() && has_team_tools && self.offers_team(instance).await;
         let is_ssh_offered = self.offers_ssh(instance).await;
         let mut entries = config::entries(&effective, &ports);
         if is_ssh_offered {
@@ -1114,19 +1059,9 @@ impl McpHost {
                 }),
             );
         }
-        if is_team_offered {
-            entries.insert(
-                crate::team::SERVER_NAME.to_owned(),
-                serde_json::json!({
-                    "type": "stdio",
-                    "command": MCP_BRIDGE,
-                    "args": ["connect", crate::team::SERVER_ID],
-                }),
-            );
-        }
         if let Some(server) = tools.lead {
             entries.insert(
-                crate::team::SERVER_NAME.to_owned(),
+                crate::crew::LEAD_SERVER_NAME.to_owned(),
                 serde_json::json!({
                     "type": "stdio",
                     "command": MCP_BRIDGE,
@@ -1136,7 +1071,7 @@ impl McpHost {
         }
         if let Some(server) = task_tools {
             entries.insert(
-                crate::team::TASK_SERVER_NAME.to_owned(),
+                crate::crew::TASK_SERVER_NAME.to_owned(),
                 serde_json::json!({
                     "type": "stdio",
                     "command": MCP_BRIDGE,
@@ -1145,12 +1080,10 @@ impl McpHost {
             );
         }
         let text = config::render_entries(entries)?;
-        let allowed = allowed_rules(
-            &effective,
-            is_team_offered || tools.lead.is_some(),
-            is_ssh_offered,
-            task_tools.is_some(),
-        );
+        let mut allowed = allowed_rules(&effective, is_ssh_offered, task_tools.is_some());
+        if tools.lead.is_some() {
+            allowed.push(crate::crew::LEAD_ALLOW_RULE);
+        }
         match write_config(launcher, name, &text).await {
             Ok(path) => {
                 tracing::info!(%instance, servers = effective.len(), "registered MCP servers for a session");
@@ -1167,23 +1100,13 @@ impl McpHost {
 /// The per-run built-in servers a session gets besides its account's own.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SessionTools<'a> {
-    /// A task's own `task` server (`builtin:task/<job>/<token>`).
+    /// A task's own `task` server (`builtin:task/<task>/<token>`).
     pub(crate) task: Option<&'a str>,
-    /// A team's 監工 `team` server (`builtin:team/lead/<team>`), in place of the
-    /// account's own `team`.
+    /// A goal's `crew` server (`builtin:crew/lead/<goal>/<token>`).
     pub(crate) lead: Option<&'a str>,
 }
 
 impl McpHost {
-    /// Whether a main account's own Claude Code session gets the `team` server: collaboration
-    /// is on with someone to hand tasks to.
-    async fn offers_team(&self, instance: InstanceId) -> bool {
-        match self.team.get() {
-            Some(team) => team.is_leader(instance).await,
-            None => false,
-        }
-    }
-
     /// Whether a session gets the `ssh` server: the account may use some SSH server.
     async fn offers_ssh(&self, instance: InstanceId) -> bool {
         match self.ssh.get() {
@@ -1198,7 +1121,6 @@ impl McpHost {
 /// that server's tools.
 fn allowed_rules(
     servers: &[&Server],
-    is_team_offered: bool,
     is_ssh_offered: bool,
     has_task_tools: bool,
 ) -> Vec<&'static str> {
@@ -1206,14 +1128,11 @@ fn allowed_rules(
         .iter()
         .filter_map(|server| builtin::permission_rule(&server.id))
         .collect();
-    if is_team_offered {
-        allowed.push(crate::team::ALLOW_RULE);
-    }
     if is_ssh_offered {
         allowed.push(crate::ssh_servers::ALLOW_RULE);
     }
     if has_task_tools {
-        allowed.push(crate::team::TASK_ALLOW_RULE);
+        allowed.push(crate::crew::TASK_ALLOW_RULE);
     }
     allowed
 }

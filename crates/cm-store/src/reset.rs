@@ -60,6 +60,7 @@ impl Store {
         tx.execute("DELETE FROM ssh_access", [])?;
         tx.execute("UPDATE instances SET lan_access = 0", [])?;
         tx.execute("DELETE FROM team_jobs", [])?;
+        tx.execute("DELETE FROM team_job_history", [])?;
         tx.execute("DELETE FROM team_handoffs", [])?;
         tx.execute("DELETE FROM team_job_dispatch", [])?;
         tx.execute("DELETE FROM team_job_risks", [])?;
@@ -70,7 +71,17 @@ impl Store {
         tx.execute("DELETE FROM team_matrix_results", [])?;
         tx.execute("DELETE FROM team_goal_matrix", [])?;
         tx.execute("DELETE FROM team_outcomes", [])?;
+        tx.execute("DELETE FROM team_pause_held", [])?;
+        tx.execute("DELETE FROM team_pause", [])?;
         tx.execute("DELETE FROM teams", [])?;
+        tx.execute("DELETE FROM crew_projects", [])?;
+        tx.execute("DELETE FROM crew_pause", [])?;
+        // Only that the old teams were converted stays: there are none left to convert.
+        tx.execute(
+            "DELETE FROM crew_meta WHERE key <> ?1",
+            [crate::crew_messages::CONVERTED],
+        )?;
+        tx.execute("DELETE FROM crew_worker_states", [])?;
         tx.execute("DELETE FROM team_worker_holds", [])?;
         tx.execute("DELETE FROM team_worker_profiles", [])?;
         tx.execute("DELETE FROM team_settings", [])?;

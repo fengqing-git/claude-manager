@@ -65,16 +65,6 @@ const MANAGED_FOLDER = '/.claude/worktrees/';
 const MAX_INPUT_NAME_CHARS = 4096;
 const SHORT_NAME_CHARS = 18;
 
-/** The CLI's documented words for a call its worktree isolation refused. */
-const ISOLATION_REFUSALS: readonly string[] = [
-  'is isolated in the worktree',
-  'resolved to the shared checkout',
-  'is in a different worktree',
-  'too complex to verify that it stays inside the worktree',
-  'blocked because the path is spelled in a form that cannot be safely resolved',
-  'blocked because the path is network-shaped',
-];
-
 /** True: something is above zero. False: both are zero. Null: nobody knows. */
 export function hasWork(work: Pick<WorktreeWork, 'changes' | 'ahead'>): boolean | null {
   if ((work.changes ?? 0) > 0 || (work.ahead ?? 0) > 0) return true;
@@ -89,10 +79,6 @@ export function isCollabWorktree(row: Pick<WorktreeRow, 'name' | 'branch'>): boo
 export function shortName(name: string, max = SHORT_NAME_CHARS): string {
   const characters = Array.from(name);
   return characters.length > max ? `${characters.slice(0, max).join('')}…` : name;
-}
-
-export function isIsolationRefusal(text: string): boolean {
-  return ISOLATION_REFUSALS.some((fragment) => text.includes(fragment));
 }
 
 /** Whether `path` is the worktree's folder or lies inside it; false without a worktree. */

@@ -1,0 +1,26 @@
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 16px;
+  margin-left: -2px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink);
+  cursor: default;
+  pointer-events: auto;
+}
+
+.mark svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke-width: 0;
+}
+
+.mark svg + svg {
+  margin-left: -4px;
+}

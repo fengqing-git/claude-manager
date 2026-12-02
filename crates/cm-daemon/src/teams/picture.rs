@@ -5,7 +5,7 @@
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use cm_proto::{is_role_id, is_team_id};
+use cm_proto::{is_crew_member_id, is_role_id, is_team_id};
 use tempfile::NamedTempFile;
 
 use crate::avatar::file::MAX_STORED_BYTES;
@@ -13,7 +13,7 @@ use crate::avatar::file::MAX_STORED_BYTES;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn checked(team: &str, role: Option<&str>) -> io::Result<()> {
-    if is_team_id(team) && role.is_none_or(is_role_id) {
+    if is_team_id(team) && role.is_none_or(|id| is_role_id(id) || is_crew_member_id(id)) {
         Ok(())
     } else {
         Err(io::Error::new(
@@ -29,7 +29,7 @@ fn roles_folder(root: &Path, team: &str) -> PathBuf {
 
 /// Writes the picture beside its final name; [`publish`] puts it in place, and dropping it
 /// leaves the role's picture as it was.
-pub(super) fn stage(root: &Path, team: &str, png: &[u8]) -> io::Result<NamedTempFile> {
+pub(crate) fn stage(root: &Path, team: &str, png: &[u8]) -> io::Result<NamedTempFile> {
     checked(team, None)?;
     let folder = roles_folder(root, team);
     cm_platform::create_private_dir(&folder).map_err(io::Error::other)?;
@@ -42,7 +42,7 @@ pub(super) fn stage(root: &Path, team: &str, png: &[u8]) -> io::Result<NamedTemp
     Ok(staged)
 }
 
-pub(super) fn publish(
+pub(crate) fn publish(
     staged: NamedTempFile,
     root: &Path,
     team: &str,
@@ -57,7 +57,7 @@ pub(super) fn publish(
 
 /// The role's picture; `None` when there is none or what is there is no picture this daemon
 /// could have written.
-pub(super) fn read(root: &Path, team: &str, role: &str) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read(root: &Path, team: &str, role: &str) -> io::Result<Option<Vec<u8>>> {
     checked(team, Some(role))?;
     let path = roles_folder(root, team).join(format!("{role}.png"));
     let file = match cm_platform::open_without_links(&path) {
@@ -80,17 +80,9 @@ pub(super) fn read(root: &Path, team: &str, role: &str) -> io::Result<Option<Vec
     Ok(Some(bytes))
 }
 
-pub(super) fn remove_role(root: &Path, team: &str, role: &str) -> io::Result<()> {
+pub(crate) fn remove_role(root: &Path, team: &str, role: &str) -> io::Result<()> {
     checked(team, Some(role))?;
     match std::fs::remove_file(roles_folder(root, team).join(format!("{role}.png"))) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-pub(super) fn remove_team(root: &Path, team: &str) -> io::Result<()> {
-    checked(team, None)?;
-    match std::fs::remove_dir_all(root.join(team)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
@@ -123,10 +115,6 @@ mod tests {
         remove_role(root.path(), "gaaaaa", "coding").unwrap();
         remove_role(root.path(), "gaaaaa", "coding").unwrap();
         assert_eq!(read(root.path(), "gaaaaa", "coding").unwrap(), None);
-        drop(stage(root.path(), "gaaaaa", PNG).unwrap());
-        remove_team(root.path(), "gaaaaa").unwrap();
-        assert!(!root.path().join("gaaaaa").exists());
-        remove_team(root.path(), "gaaaaa").unwrap();
     }
 
     #[test]
@@ -134,7 +122,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(stage(root.path(), "../../x", PNG).is_err());
         assert!(read(root.path(), "gaaaaa", "../../etc/passwd").is_err());
-        assert!(remove_team(root.path(), "..").is_err());
+        assert!(read(root.path(), "..", "coding").is_err());
         assert!(remove_role(root.path(), "gaaaaa", "r/../x").is_err());
     }
 

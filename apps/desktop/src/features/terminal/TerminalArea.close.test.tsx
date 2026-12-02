@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetChat } from '@/features/claudeChat/bridgeSession';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { forgetChat } from '@/features/claudeChat/chatTabs';
 import type { SessionWorktree } from '@/features/claudeChat/worktree/worktreeModel';
 import {
   openReadyChat,
@@ -18,6 +18,7 @@ import { useTerminalStore } from './terminalStore';
 // The whole way from the tab strip to the bridge and back; only the terminal itself is left out.
 vi.mock('./TabContent', () => ({ TabContent: () => <div data-testid="content" /> }));
 vi.mock('./terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: vi.fn(),
   fitTerminal: vi.fn(),
   focusTerminal: vi.fn(),

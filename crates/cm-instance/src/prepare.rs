@@ -59,6 +59,7 @@ pub(crate) async fn run(
             chain(&error)
         ));
     }
+    crate::shared_git::keep(inner, machine).await;
     let pinned = claude_code::begin_boot(inner);
     let is_recorded = match claude_code::apply_pin(client, pinned).await {
         Ok(()) => true,

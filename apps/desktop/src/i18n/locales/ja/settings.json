@@ -12,7 +12,6 @@
       "sharePages": "共有リンク",
       "components": "コンポーネント",
       "backup": "バックアップ",
-      "advanced": "詳細",
       "about": "情報と診断"
     },
     "nav": "設定のセクション",
@@ -49,6 +48,11 @@
       "themeLight": "ライト",
       "themeDark": "ダーク",
       "reduceTransparency": "透明度を下げる",
+      "desktopIconAvatar": "デスクトップ版の Dock アイコンにアカウントのアバターを表示",
+      "desktopIconAvatarDescription": "オフにすると Claude のアイコンだけになります",
+      "windows": {
+        "desktopIconAvatar": "デスクトップ版のタスクバーアイコンにアカウントのアバターを表示"
+      },
       "terminal": "ターミナル",
       "fontSize": "フォントサイズ",
       "terminalTheme": "カラー",
@@ -331,16 +335,6 @@
         }
       },
       "remoteNote": "スマートフォンの Agent Manager から、このコンピュータの Claude の会話を見たり操作したりできます。通信はエンドツーエンドで暗号化されます。",
-      "engine": {
-        "off": "スマートフォンで会話を始めたりメッセージを送ったりするには、新しい会話エンジンをオンにしてください",
-        "offHint": "オンにした後に開いた会話タブから使われます。すでに開いているタブは、スマートフォンからは閲覧のみで、メッセージは送れません。",
-        "offWhere": "この設定は「設定 › 詳細」にもあります。",
-        "turnOn": "新しい会話エンジンをオンにする",
-        "paused": "サーバーが新しい会話エンジンを一時停止しています",
-        "pausedHint": "停止中は、スマートフォンから会話を閲覧できますが、新しい会話を始めたりメッセージを送ったりはできません。",
-        "turnedOn": "新しい会話エンジンをオンにしました",
-        "turnedOnHint": "スマートフォンから新しい会話を始められ、新しいタブでもメッセージを送れます。"
-      },
       "emptyBody": "追加すると、このコンピュータの会話をスマートフォンから見たり操作したりできます。",
       "canAnswerNote": "Claude の依頼の承認と拒否、質問や計画への回答ができ、「編集を自動承認」にも切り替えられます。",
       "needs": {
@@ -461,11 +455,6 @@
       "importRow": "アカウント環境を読み込む",
       "importRowDescription": "同じ OS と CPU アーキテクチャのみ",
       "import": "読み込む…"
-    },
-    "advanced": {
-      "chatEngine": "新しい会話エンジン（テスト中）",
-      "chatEngineLead": "これから開く会話タブに適用されます",
-      "chatEnginePaused": "サーバーにより一時停止中です"
     },
     "about": {
       "app": "Claude Manager",

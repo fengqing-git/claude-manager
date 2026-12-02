@@ -1,7 +1,9 @@
 import type { TFunction } from 'i18next';
 import type { ToolChild, ToolItem } from './chatModel';
+import { crewToolOf } from './crew/crewTools';
+import { crewStepTitle } from './crew/crewWords';
+import { pastTeamTitle, pastTeamTool } from './crew/pastTeam';
 import { type DiffLine, type DiffStats, diffStats, lineDiff } from './lineDiff';
-import { teamStepTitle, teamToolOf } from './team/teamTools';
 import {
   type ToolCategory,
   type ToolVerb,
@@ -53,7 +55,8 @@ function isUndoneWhenFailed(verb: ToolVerb): verb is 'write' | 'edit' | 'read' {
 
 /** One call in a line: the command's own description, or 讀取了 zoom.png. Live is what runs now. */
 export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
-  if (teamToolOf(item.tool)) return teamStepTitle(item, isLive, t);
+  if (crewToolOf(item.tool)) return crewStepTitle(item, isLive, t);
+  if (pastTeamTool(item.tool)) return pastTeamTitle(item, t);
   // Finished, these two are a row of the conversation; only a running one has a line to name.
   if (isLive && item.tool === 'EnterWorktree') return t('chat.worktree.row.entering');
   if (isLive && item.tool === 'ExitWorktree') return t('chat.worktree.row.leaving');

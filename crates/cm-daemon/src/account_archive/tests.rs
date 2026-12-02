@@ -31,6 +31,7 @@ fn instance() -> Instance {
         claude_options: Vec::new(),
         task_limit: None,
         build_place: Default::default(),
+        engine: Default::default(),
         claude_version: None,
         avatar: None,
         sort_order: 0,

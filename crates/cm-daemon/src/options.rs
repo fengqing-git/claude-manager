@@ -82,8 +82,6 @@ pub struct Timing {
     pub stop_timeout: Duration,
     /// scrypt work factor (log2 of its cost) for new backups.
     pub backup_work_factor: u8,
-    /// What one minute of a worker's rest after failed starts lasts (1, 2, 4 … minutes).
-    pub team_rest_unit: Duration,
     /// How often shared folders that could not be used are looked at again, such as one on a
     /// disk mounted after the daemon started.
     pub folder_recheck: Duration,
@@ -96,7 +94,6 @@ impl Default for Timing {
             idle_unit: Duration::from_secs(60),
             stop_timeout: Duration::from_secs(15),
             backup_work_factor: crate::backup::WORK_FACTOR,
-            team_rest_unit: Duration::from_secs(60),
             folder_recheck: Duration::from_secs(5),
         }
     }

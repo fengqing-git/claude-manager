@@ -6,6 +6,7 @@
 mod boot;
 mod command;
 mod desktop;
+mod engines;
 mod pipes;
 mod plugins;
 mod process;
@@ -49,14 +50,16 @@ pub(crate) struct FakeRuntime {
     desktops: Mutex<HashSet<InstanceId>>,
     /// What each account's last Claude Desktop opening would have put in Linux and started.
     desktop_launches: Mutex<HashMap<InstanceId, serde_json::Value>>,
-    /// The conversations a test says each account's Claude Code has open, as Linux's helper
-    /// reports them (`testing::open_conversations`).
-    open_conversations: Mutex<HashMap<InstanceId, Vec<cm_conversations::Registered>>>,
     /// This computer's MCP servers, which decide Claude Desktop's features as for a real one.
     mcp: Option<Arc<crate::mcp::McpHost>>,
     /// Runs as `claude` instead of the built-in stand-in while it is an executable file, so
-    /// a test can play Claude Code (`tests/work_orders_*.rs`).
+    /// a test can play Claude Code (`tests/chat_runner/support.rs`).
     scripted_claude: Option<std::path::PathBuf>,
+    /// Each account's sign-ins of Claude Code, where a test says; signed in to Claude Code alone
+    /// otherwise.
+    sign_ins: Mutex<HashMap<InstanceId, cm_instance::SignIns>>,
+    places: Arc<crate::engines::Places>,
+    unverified: Arc<crate::engines::Unverified>,
     /// How many Claude Desktop stand-ins each account has running.
     open_desktops: Mutex<HashMap<InstanceId, usize>>,
     /// How long a graceful stop of each account takes, where a test says.
@@ -97,9 +100,11 @@ impl FakeRuntime {
             plugins: Mutex::new(HashMap::new()),
             desktops: Mutex::new(HashSet::new()),
             desktop_launches: Mutex::new(HashMap::new()),
-            open_conversations: Mutex::new(HashMap::new()),
             mcp: None,
             scripted_claude: None,
+            sign_ins: Mutex::new(HashMap::new()),
+            places: Arc::default(),
+            unverified: Arc::default(),
             open_desktops: Mutex::new(HashMap::new()),
             stop_times: Mutex::new(HashMap::new()),
             forced: Mutex::new(HashSet::new()),
@@ -109,6 +114,16 @@ impl FakeRuntime {
     /// Decides Claude Desktop's features from `mcp`, as a real account does.
     pub(crate) fn with_mcp(mut self, mcp: Arc<crate::mcp::McpHost>) -> Self {
         self.mcp = Some(mcp);
+        self
+    }
+
+    pub(crate) fn with_engines(
+        mut self,
+        places: Arc<crate::engines::Places>,
+        unverified: Arc<crate::engines::Unverified>,
+    ) -> Self {
+        self.places = places;
+        self.unverified = unverified;
         self
     }
 
@@ -220,6 +235,7 @@ impl FakeAccount {
     pub(crate) fn open_session(
         &self,
         instance: &Instance,
+        id: cm_model::SessionId,
         request: &SessionRequest,
     ) -> Result<SessionIo, ApiError> {
         let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
@@ -230,7 +246,30 @@ impl FakeAccount {
             output: output_queue,
             terminate: terminate.clone(),
         };
-        let command = command::prepare(instance, request, self.runtime.scripted_claude.as_deref());
+        let engine = match request.program {
+            Program::Claude { .. } => self.engine_env(instance, request),
+            Program::Shell { .. } => Ok(Vec::new()),
+        };
+        let engine = match engine {
+            Ok(env) => {
+                self.runtime.places.decided(id, !env.is_empty());
+                env
+            }
+            // As a real one's session, which opens in the background, says it.
+            Err(error) => {
+                let (opened, ready) = oneshot::channel();
+                let _ = opened.send(Err(error));
+                return Ok(SessionIo {
+                    input,
+                    output,
+                    terminate,
+                    ready: Some(ready),
+                });
+            }
+        };
+        let mut command =
+            command::prepare(instance, request, self.runtime.scripted_claude.as_deref());
+        command.env.extend(engine);
         let children = self.runtime.children.clone();
         let tty = request.tty.clone();
         let start = move |ends: SessionEnds| match &tty {

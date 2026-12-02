@@ -1,8 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { hydrateBrowsers, saveBrowserStatus } from './browser';
+import { applyCrewEvent, invalidateCrew } from './crewEvents';
 import { forgetProxyReport } from './proxyChecks';
 import { queryKeys } from './queryKeys';
-import { applyTeamsEvent, followTeamJob, invalidateTeams } from './teamsEvents';
 import { readTraffic, type TrafficReading } from './traffic';
 import type {
   AuthStatus,
@@ -10,6 +10,7 @@ import type {
   ComponentInfo,
   DaemonEvent,
   DeliveryUpdate,
+  EngineAuthorization,
   FolderView,
   InstanceId,
   InstanceView,
@@ -18,8 +19,6 @@ import type {
   ProxyHealth,
   ProxyServer,
   SessionInfo,
-  TeamJob,
-  TeamJobState,
 } from './types';
 
 // Events carry whole entities; repeated events are idempotent, and delivery order matters.
@@ -87,82 +86,6 @@ function leadsElsewhere(before: ProxyServer | undefined, after: ProxyServer): bo
   );
 }
 
-const FINALITY: Readonly<Record<TeamJobState, number>> = {
-  queued: 0,
-  changes_requested: 0,
-  starting: 0,
-  working: 1,
-  pausing: 2,
-  paused: 3,
-  waiting_answer: 3,
-  review: 4,
-  done: 4,
-  failed: 4,
-  cancelled: 4,
-};
-
-/** Milliseconds and the rest of the fraction, so two times in one millisecond still order. */
-function stampParts(stamp: string): [number, string] {
-  const match = /^(.*?)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)$/i.exec(stamp);
-  if (!match) return [Date.parse(stamp), ''];
-  const [, base = '', fraction = '', zone = 'Z'] = match;
-  return [Date.parse(`${base}${zone}`), fraction.padEnd(9, '0').slice(0, 9)];
-}
-
-function compareStamps(a: string, b: string): number {
-  const [aSeconds, aFraction] = stampParts(a);
-  const [bSeconds, bFraction] = stampParts(b);
-  if (aSeconds !== bSeconds) return (aSeconds || 0) - (bSeconds || 0);
-  return aFraction < bFraction ? -1 : aFraction > bFraction ? 1 : 0;
-}
-
-/**
- * Whether `incoming` is the later word on a task than `cached`. Answers and events race: a
- * `team.pause` answer that says `pausing` can arrive after the event that said `paused`. At
- * the very same time, the further state wins; an equal one takes the incoming.
- */
-export function isLaterJob(incoming: TeamJob, cached: TeamJob): boolean {
-  const order = compareStamps(incoming.updatedAt, cached.updatedAt);
-  if (order !== 0) return order > 0;
-  return FINALITY[incoming.state] >= FINALITY[cached.state];
-}
-
-/**
- * Newest first, as `team.jobs` answers; a later copy of a known task replaces it in place, an
- * older one changes nothing.
- */
-export function upsertJob(list: TeamJob[] | undefined, job: TeamJob): TeamJob[] {
-  const items = list ?? [];
-  const existing = items.find((candidate) => candidate.id === job.id);
-  if (existing) {
-    if (!isLaterJob(job, existing)) return items;
-    return items.map((candidate) => (candidate.id === job.id ? job : candidate));
-  }
-  return [job, ...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-}
-
-/**
- * A fresh `team.jobs` answer over what the cache holds: the answer says which tasks exist, but
- * a task the cache knows a later word on keeps that word.
- */
-export function mergeJobs(cached: TeamJob[] | undefined, fresh: TeamJob[]): TeamJob[] {
-  if (!cached) return fresh;
-  const known = new Map(cached.map((job) => [job.id, job]));
-  return fresh.map((job) => {
-    const previous = known.get(job.id);
-    return previous && !isLaterJob(job, previous) ? previous : job;
-  });
-}
-
-/** A deleted task leaves the list and takes what was read about it along. */
-export function removeJob(client: QueryClient, id: string): void {
-  void client.cancelQueries({ queryKey: queryKeys.teamJobs }, { revert: false });
-  client.setQueryData<TeamJob[]>(queryKeys.teamJobs, (list) =>
-    list?.some((job) => job.id === id) ? list.filter((job) => job.id !== id) : list,
-  );
-  client.removeQueries({ queryKey: queryKeys.teamReport(id) });
-}
-
 export type ProgressMap = Record<InstanceId, Progress>;
 
 /** Deliveries still downloading or importing, by delivery id; finished ones leave. */
@@ -200,6 +123,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData(queryKeys.system, data.system);
       client.setQueryData(queryKeys.components, data.components);
       client.setQueryData(queryKeys.logins, data.logins);
+      client.setQueryData(queryKeys.authorizations, data.authorizations ?? []);
       hydrateBrowsers(client, data.instances, data.browsers ?? []);
       client.setQueryData<ProgressMap>(queryKeys.progress, {});
       // A delivery still under way reports again; one that ended while disconnected must not linger.
@@ -211,16 +135,11 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       void client.invalidateQueries({ queryKey: queryKeys.shortcuts });
       void client.invalidateQueries({ queryKey: queryKeys.auth });
       void client.invalidateQueries({ queryKey: queryKeys.update });
-      void client.invalidateQueries({ queryKey: queryKeys.teamRoot });
-      void client.invalidateQueries({ queryKey: queryKeys.teamJobs });
-      void client.invalidateQueries({ queryKey: queryKeys.teamNotifications });
-      void client.invalidateQueries({ queryKey: queryKeys.teamRests });
-      void client.invalidateQueries({ queryKey: queryKeys.teamQuota });
-      void client.invalidateQueries({ queryKey: queryKeys.teamAgents });
+      void client.invalidateQueries({ queryKey: queryKeys.hostAgents });
       void client.invalidateQueries({ queryKey: queryKeys.sshServers });
       void client.invalidateQueries({ queryKey: queryKeys.conversationLabelsRoot });
       void client.invalidateQueries({ queryKey: queryKeys.sharePages });
-      invalidateTeams(client);
+      invalidateCrew(client);
       return;
     }
     case 'instance.changed':
@@ -344,6 +263,11 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
         removeBy(list, event.data.requestId, (login) => login.requestId),
       );
       return;
+    case 'engine.authorization':
+      client.setQueryData<EngineAuthorization[]>(queryKeys.authorizations, (list) =>
+        upsertBy(list, event.data, (authorization) => authorization.id),
+      );
+      return;
     case 'notice':
       // The guard's list changed; DaemonProvider turns the notice itself into a toast.
       if (event.data.code.startsWith('git_')) {
@@ -366,7 +290,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       return;
     }
     case 'team.agents':
-      client.setQueryData(queryKeys.teamAgents, event.data);
+      client.setQueryData(queryKeys.hostAgents, event.data);
       return;
     case 'conversations.labels':
       // The whole list: an answer still on its way must not put an older one back.
@@ -379,58 +303,19 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
     case 'conversations.indexChanged':
       void client.invalidateQueries({ queryKey: queryKeys.conversationIndex(event.data.instance) });
       return;
-    case 'team.changed':
-      client.setQueryData(queryKeys.team(event.data.instance), event.data);
+    case 'crew.project':
+    case 'crew.projectRemoved':
+    case 'crew.handbook':
+    case 'crew.workers':
+    case 'crew.goal':
+    case 'crew.task':
+    case 'crew.lineup':
+    case 'crew.pauseState':
+      applyCrewEvent(client, event);
       return;
-    case 'team.job':
-      // One task is not the whole list: before the list is read, read it afresh instead.
-      if (client.getQueryData(queryKeys.teamJobs) === undefined) {
-        void client.invalidateQueries({ queryKey: queryKeys.teamJobs });
-        return;
-      }
-      void client.cancelQueries({ queryKey: queryKeys.teamJobs }, { revert: false });
-      followTeamJob(
-        client,
-        client.getQueryData<TeamJob[]>(queryKeys.teamJobs)?.find((job) => job.id === event.data.id),
-        event.data,
-      );
-      client.setQueryData<TeamJob[]>(queryKeys.teamJobs, (list) => upsertJob(list, event.data));
-      return;
-    case 'team.jobRemoved':
-      // Its transcript and reminders go with it, in their own listeners.
-      removeJob(client, event.data.id);
-      return;
-    case 'team.notifications':
-      // The whole waiting list, every time it changes.
-      void client.cancelQueries({ queryKey: queryKeys.teamNotifications }, { revert: false });
-      client.setQueryData(queryKeys.teamNotifications, event.data);
-      return;
-    case 'team.rests':
-      // The whole list; one whose time passed is hidden where it is shown.
-      void client.cancelQueries({ queryKey: queryKeys.teamRests }, { revert: false });
-      client.setQueryData(queryKeys.teamRests, event.data);
-      return;
-    case 'team.quota':
-      // The whole list, every time a reading or a state changes.
-      void client.cancelQueries({ queryKey: queryKeys.teamQuota }, { revert: false });
-      client.setQueryData(queryKeys.teamQuota, event.data);
-      return;
-    case 'teams.changed':
-    case 'teams.removed':
-    case 'teams.memory':
-    case 'teams.workers':
-    case 'teams.activity':
-    case 'teams.goal':
-    case 'teams.profiles':
-    case 'teams.suggestion':
-    case 'teams.integration':
-    case 'teams.goalMatrix':
-    case 'team.handoff':
-      applyTeamsEvent(client, event);
-      return;
-    case 'team.jobEvents':
+    case 'crew.taskEvents':
       // Not cache state: a task's live transcript keeps its own store while someone follows it
-      // (features/team/live), fed through DaemonProvider's listeners.
+      // (features/crew/live), fed through DaemonProvider's listeners.
       return;
     case 'sshServer.changed':
       // The whole list: an answer still on its way must not put an older one back.
@@ -461,6 +346,9 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       return;
     case 'daemon.stopping':
       // Not cache state; DaemonProvider turns this into a banner.
+      return;
+    default:
+      // Events of the collaboration before crews, which nothing draws any more.
       return;
   }
 }

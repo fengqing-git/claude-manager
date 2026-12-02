@@ -2,7 +2,7 @@ import { MessageCircle, RotateCcw, SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { showChatPane } from './bridgeSession';
+import { showChatPane } from './chatActions';
 import { useChatStore } from './chatStore';
 import styles from './TerminalChatBar.module.css';
 import { answerInTerminal } from './viewer/daemonCommands';
@@ -20,17 +20,11 @@ function useWaitingCard(tabId: string): string | null {
 }
 
 /**
- * Over the terminal pane of a tab on the daemon's engine: Claude waits on a card in the chat,
- * which stays there until answered (`stage2.md`, 檢視者與卡片); or the engine stopped, and the
- * conversation can start again on the app's own engine.
+ * Over the terminal pane of a chat tab: Claude waits on a card in the chat, which stays there
+ * until answered (`stage2.md`, 檢視者與卡片); or the daemon could not keep running the
+ * conversation, which can start again, taking it up where it was.
  */
-export function TerminalChatBar({
-  tabId,
-  onReopenOld,
-}: {
-  tabId: string;
-  onReopenOld: () => void;
-}) {
+export function TerminalChatBar({ tabId, onReopen }: { tabId: string; onReopen: () => void }) {
   const { t } = useTranslation();
   const isOnDaemon = useChatStore((state) => state.viewers[tabId] !== undefined);
   const pane = useChatStore((state) => state.chats[tabId]?.pane);
@@ -44,8 +38,8 @@ export function TerminalChatBar({
           tone="warn"
           className={styles.banner}
           actions={
-            <Button size="small" icon={<RotateCcw />} onPress={onReopenOld}>
-              {t('chat.engine.reopenOld')}
+            <Button size="small" icon={<RotateCcw />} onPress={onReopen}>
+              {t('chat.engine.reopen')}
             </Button>
           }
         >

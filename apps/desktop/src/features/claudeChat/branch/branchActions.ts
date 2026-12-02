@@ -3,6 +3,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { type ChatItem, isBusy } from '../chatModel';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { engineOption } from '../engine/engineControl';
 import { beginCopyRequest, type CopiedSession } from '../history/historyStore';
 import { carrySubSession } from '../subSession/subSessionIds';
 import { launchForSession } from '../worktree/worktreeLaunch';
@@ -70,6 +71,7 @@ export async function branch(
       after: tabId,
       // A resumed copy goes back to its worktree by itself; an empty one starts in it.
       ...(copied.id ? { resume: copied.id } : launchForSession(tabId)),
+      ...engineOption(tabId),
       // Rewound, a sub-session stays where it was, under the id its parent knows it by.
       ...(kind === 'rewind' && tab.parent ? { parent: tab.parent } : {}),
     });

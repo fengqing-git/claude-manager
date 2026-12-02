@@ -101,6 +101,9 @@ pub(super) struct BackupInstance {
     /// spoiling the backup; only the format is checked, never the minimum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) claude_version: Option<String>,
+    /// Left out for 自動, the default, so older backups read as before.
+    #[serde(default, skip_serializing_if = "is_auto_engine")]
+    pub(super) engine: cm_model::ClaudeEngineSetting,
     /// The account's picture, base64 of its PNG; left out when it has none or it did not fit
     /// (`avatars::BUDGET`). Older Apps read past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -128,6 +131,10 @@ pub(super) struct BackupProxy {
     pub(super) core: Option<BackupCore>,
     pub(super) created_at: Timestamp,
     pub(super) updated_at: Timestamp,
+}
+
+fn is_auto_engine(engine: &cm_model::ClaudeEngineSetting) -> bool {
+    *engine == cm_model::ClaudeEngineSetting::Auto
 }
 
 fn is_default_place(place: &cm_model::BuildPlace) -> bool {
@@ -349,6 +356,7 @@ impl From<Instance> for BackupInstance {
             task_limit: instance.task_limit,
             build_place: instance.build_place,
             claude_version: instance.claude_version.map(|version| version.to_string()),
+            engine: instance.engine,
             avatar_image: None,
             sort_order: instance.sort_order,
             created_at: instance.created_at,

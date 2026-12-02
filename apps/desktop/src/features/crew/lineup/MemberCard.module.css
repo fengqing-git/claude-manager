@@ -1,0 +1,280 @@
+/*
+ * A member: 3 quiet rows (who, what now, usage) on the page's card. The whole card is one button
+ * under everything; its seats and its menu lie over it, in room kept for them.
+ */
+.card {
+  position: relative;
+  min-width: 0;
+  min-height: 137px;
+  border-radius: 16px;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  list-style: none;
+  transition: box-shadow var(--duration-short) var(--ease);
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.card:hover,
+.card[data-busy] {
+  box-shadow:
+    var(--crew-shadow-card),
+    0 6px 20px -8px light-dark(rgba(17, 24, 39, 0.16), rgba(0, 0, 0, 0.55));
+}
+
+.card[data-open] {
+  box-shadow:
+    0 0 0 2px var(--crew-live),
+    0 10px 26px -10px color-mix(in srgb, var(--crew-live) 40%, transparent);
+}
+
+.card[data-lifted] {
+  z-index: 3;
+  box-shadow: var(--crew-shadow-pop);
+  cursor: grabbing;
+}
+
+.open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  cursor: default;
+}
+
+.open:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.open:active {
+  background: color-mix(in srgb, var(--crew-text) 2.5%, transparent);
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  height: 100%;
+  padding: 14px 15px 14px 13px;
+  pointer-events: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding-right: 22px;
+}
+
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--crew-text);
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: -0.005em;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.whoName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color var(--duration-short) var(--ease);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.extra {
+  flex: none;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+}
+
+.line[data-tone="live"] {
+  color: var(--crew-text);
+}
+
+.line[data-tone="rest"] {
+  color: var(--crew-rest-ink);
+}
+
+.line[data-tone="danger"] {
+  color: var(--crew-danger-ink);
+}
+
+.line[data-tone="you"] {
+  color: var(--crew-rest-ink);
+  font-weight: 600;
+}
+
+/* The seats' room: the same whether they rest or step. */
+.seatsRoom {
+  flex: none;
+  width: 74px;
+  margin-left: auto;
+}
+
+.seats {
+  position: absolute;
+  top: 74px;
+  right: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 74px;
+  height: 24px;
+}
+
+.seatsRest {
+  color: var(--crew-text-4);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.seatsUsed[data-some] {
+  color: var(--crew-live-ink);
+  font-weight: 650;
+}
+
+.stepper {
+  position: absolute;
+  right: -1px;
+  opacity: 0;
+  transform: translateX(calc(4px * var(--motion-scale, 1)));
+  transition:
+    opacity var(--duration-short) var(--ease),
+    transform var(--duration-short) var(--ease-out);
+}
+
+.more {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  opacity: 0;
+  cursor: default;
+  transition:
+    opacity var(--duration-short) var(--ease),
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.more svg {
+  width: 16px;
+  height: 16px;
+}
+
+.more[data-hovered],
+.more[aria-expanded="true"] {
+  background: var(--crew-line);
+  color: var(--crew-text);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.card:is(:hover, [data-busy], :has(:focus-visible)):not([data-lifted]) :is(.more, .stepper) {
+  opacity: 1;
+  transform: none;
+}
+
+.card:is(:hover, [data-busy], :has(:focus-visible)):not([data-lifted]) .seatsRest {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .more,
+  .stepper {
+    opacity: 1;
+    transform: none;
+  }
+
+  .seatsRest {
+    opacity: 0;
+  }
+}
+
+/* Held and gone step back; what they say stays readable. */
+.card:is([data-state="held"], [data-state="unavailable"]) .face {
+  opacity: 0.75;
+}
+
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tipName {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepper {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card {
+    box-shadow: 0 0 0 1px var(--crew-line-3);
+  }
+}

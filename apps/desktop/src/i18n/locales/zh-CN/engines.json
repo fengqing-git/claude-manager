@@ -1,0 +1,176 @@
+{
+  "engine": {
+    "title": "对话引擎",
+    "aboutLabel": "关于对话引擎",
+    "about": {
+      "what": "对话和协作用哪一边的登录。",
+      "auto": "自动：只登录一边就用那一边；两边都有就用 CLI。",
+      "desktop": "桌面版的账号要在 Anthropic 的授权页同意一次；桌面版换了账号，要再授权一次。"
+    },
+    "name": {
+      "auto": "自动",
+      "cli": "CLI",
+      "desktop": "桌面版"
+    },
+    "use": "使用",
+    "now": {
+      "cli": "现在用 CLI",
+      "desktop": "现在用桌面版",
+      "nobody": "还没有登录"
+    },
+    "inUse": "使用中",
+    "state": {
+      "ready": "已登录",
+      "authorized": "已授权",
+      "sameAsCli": "与 CLI 同账号",
+      "needsAuthorization": "要授权一次",
+      "ended": "登录已结束",
+      "signedOut": "未登录"
+    },
+    "authorizedAs": "授权过 {email}",
+    "noEmail": "已登录的账号",
+    "action": {
+      "authorize": "授权",
+      "authorizeNamed": "授权 {name} 的桌面版",
+      "signInDesktop": "打开桌面版登录",
+      "signInCli": "登录 CLI",
+      "cancel": "取消",
+      "useCli": "改用 CLI",
+      "useDesktop": "改用桌面版",
+      "goOnCli": "改用 CLI（{email}）继续",
+      "goOnDesktop": "改用桌面版（{email}）继续",
+      "tryAgain": "再试一次",
+      "more": "{engine}的更多操作",
+      "revoke": "取消授权",
+      "signOutCli": "退出 CLI"
+    },
+    "revoke": {
+      "titleDesktop": "取消 {email} 的授权？",
+      "titleCli": "退出 CLI 的 {email}？",
+      "bodyDesktop": "之后要再用桌面版这一边，需要重新授权。桌面版本身的登录不受影响。",
+      "bodyCli": "之后要再用 CLI 这一边，需要重新登录。",
+      "needsRunning": "账号运行中才能做"
+    },
+    "need": {
+      "region": "对话引擎",
+      "authorize": "授权后就能开始",
+      "changed": "桌面版换了账号，要再授权一次",
+      "endedCli": "CLI 的登录已结束",
+      "endedDesktop": "授权已失效，要再授权一次",
+      "signInCli": "CLI 还没登录",
+      "signInDesktop": "桌面版还没登录",
+      "nobody": "这个账号还没登录 Claude",
+      "blocked": {
+        "key": {
+          "title": "这个 Linux 设置了密钥，桌面版引擎不能用",
+          "body": "去掉 settings.json 或环境变量里的 API 密钥、长期令牌，再试一次。"
+        },
+        "link": {
+          "title": "这个 Linux 的 ~/.claude 是链接，桌面版引擎不能用",
+          "body": "把它换成真正的文件夹，再试一次。"
+        },
+        "taken": {
+          "title": "这个 Linux 的 ~/.claude-desktop 是别的东西，桌面版引擎不能用",
+          "body": "改掉它的名字，再试一次。"
+        }
+      },
+      "whose": {
+        "cli": "CLI 的账号",
+        "desktop": "桌面版的账号"
+      },
+      "ways": "登录方式",
+      "way": {
+        "desktop": {
+          "name": "桌面版登录",
+          "detail": "在 Claude 桌面版登录，再授权一次"
+        },
+        "cli": {
+          "name": "CLI 登录",
+          "detail": "在账号的浏览器登录并同意"
+        }
+      },
+      "waitsForDesktop": "在桌面版登录后，这里会接着授权。",
+      "aboutAuthorize": "会在这个账号的浏览器打开 Anthropic 的授权页，邮箱已经填好，点同意就行。Claude Manager 看不到密码。",
+      "aboutLabel": "授权会做什么"
+    },
+    "auth": {
+      "titleDesktop": "授权桌面版的账号",
+      "titleCli": "登录 CLI",
+      "steps": "授权进度",
+      "open": "打开授权页",
+      "agree": "在浏览器点同意",
+      "finish": "完成授权",
+      "openCli": "打开登录页",
+      "agreeCli": "在浏览器登录并同意",
+      "finishCli": "完成登录",
+      "reopen": "再打开一次",
+      "code": "验证码",
+      "codePlaceholder": "粘贴页面显示的验证码",
+      "submit": "提交",
+      "codeRefused": "验证码不对，请从页面再复制一次。",
+      "codeEmpty": "先粘贴验证码。",
+      "browserBlocked": "浏览器打不开。{hint}",
+      "done": "授权好了",
+      "doneCli": "登录好了",
+      "wrong": "同意的是另一个账号",
+      "wrongBody": "刚才同意的是 {got}，桌面版登录的是 {expected}。刚才的登录已经退出。",
+      "wrongBodyUnknown": "刚才同意的不是桌面版登录的 {expected}，已经退出。",
+      "again": "再授权一次",
+      "againCli": "再登录一次",
+      "switchDesktop": "在桌面版换账号",
+      "expired": "授权超时了",
+      "expiredBody": "页面打开太久没有完成。",
+      "failed": "没能完成授权",
+      "failedCli": "没能登录"
+    },
+    "picker": {
+      "label": "对话引擎",
+      "is": "对话引擎：{engine}",
+      "tip": "{engine} · {email}",
+      "default": "账号默认",
+      "switching": "正在改用{engine}…",
+      "confirmCli": "改用 CLI 继续这段对话？",
+      "confirmDesktop": "改用桌面版继续这段对话？",
+      "confirmBody": "这一轮结束后，Claude Code 会以 {email} 重新启动，接续同一段对话。",
+      "confirmBodyNoEmail": "这一轮结束后，Claude Code 会重新启动，接续同一段对话。",
+      "confirm": "改用",
+      "changedCli": "已改用 CLI",
+      "changedDesktop": "已改用桌面版",
+      "busy": "还在切换，请稍后再试。",
+      "switchFailed": "无法以另一个登录启动 Claude Code，对话以原来的登录继续。"
+    },
+    "crew": {
+      "label": "引擎",
+      "follow": "跟随账号",
+      "mark": "引擎：{engine}"
+    },
+    "row": {
+      "cli": "CLI：{email}",
+      "desktop": "桌面版：{email}"
+    },
+    "dev": {
+      "cases": {
+        "both": "两边不同账号，都能用",
+        "bothUnauthorized": "两边不同账号，桌面版还没授权",
+        "changed": "桌面版换了账号",
+        "cliEnded": "CLI 登录已结束",
+        "cliOnly": "只登录 CLI",
+        "desktopEnded": "桌面版的授权已失效",
+        "desktopOnly": "只登录桌面版，还没授权",
+        "desktopReady": "只登录桌面版，已授权",
+        "nobody": "两边都没登录",
+        "same": "两边同一个账号"
+      },
+      "end": "授权的结果",
+      "ends": {
+        "browserBlocked": "浏览器打不开",
+        "codeRefused": "验证码先错一次",
+        "done": "成功",
+        "expired": "超时",
+        "failed": "失败",
+        "wrongAccount": "同意的是别的账号"
+      },
+      "title": "对话引擎（Personal）"
+    }
+  }
+}

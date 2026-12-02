@@ -1,7 +1,7 @@
 //! A phone that shows a conversation nothing runs (`cannotSend: notRunning`) hears, without
-//! asking, when whether it can take it up changes (`cannotResume`): the computer's engine turned
-//! off or on, the server paused or gave it back, a folder or an account changed, or anything the
-//! daemon hears of no other way (a folder moved on disk), looked at again every chat tick. The
+//! asking, when whether it can take it up changes (`cannotResume`): a folder or an account
+//! changed, or anything the daemon hears of no other way (a folder moved on disk), looked at
+//! again every chat tick. The
 //! status is said again as a `statusChanged` that takes no new number: its `seq` is the last one
 //! the phone has (0 right after a snapshot), and `next` stays as it was.
 
@@ -12,8 +12,6 @@ use cm_chat_proto::{
 use cm_proto::Event;
 use tokio::sync::{broadcast, watch};
 use tokio_util::sync::CancellationToken;
-
-use crate::chat::ChatService;
 
 /// Where a phone's view of one conversation stands: the stream it is on and the last status it
 /// was given, for saying it again.
@@ -110,21 +108,17 @@ impl Standing {
     }
 }
 
-/// Counts whatever may change whether a conversation can go on: the engine switch (the
-/// person's preference, the server's word) and the daemon's events about folders and accounts.
+/// Counts whatever may change whether a conversation can go on: the daemon's events about
+/// folders and accounts.
 pub(crate) fn conditions(
-    service: &ChatService,
     mut events: broadcast::Receiver<Event>,
     stop: CancellationToken,
 ) -> watch::Receiver<u64> {
     let (sender, receiver) = watch::channel(0_u64);
-    let (mut preferences, mut server) = service.surroundings.switch.changes();
     tokio::spawn(async move {
         loop {
             let moved = tokio::select! {
                 () = stop.cancelled() => return,
-                changed = preferences.changed() => if changed.is_err() { return } else { true },
-                changed = server.changed() => if changed.is_err() { return } else { true },
                 event = events.recv() => match event {
                     Ok(event) => is_about_going_on(&event),
                     Err(broadcast::error::RecvError::Lagged(_)) => true,

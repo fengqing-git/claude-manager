@@ -1,0 +1,611 @@
+{
+  "crew": {
+    "title": "协作",
+    "loading": "正在读取项目",
+    "loadFailed": "读不到项目",
+    "retry": "重试",
+    "empty": {
+      "title": "还没有项目",
+      "body": "选一个文件夹和一位监工，就能开始。",
+      "action": "新项目"
+    },
+    "project": {
+      "switcher": "切换项目，当前是 {name}",
+      "list": "项目",
+      "new": "新项目…",
+      "settings": "项目设置",
+      "fromAccount": "{account} 的项目",
+      "unnamed": "未命名的项目"
+    },
+    "modes": {
+      "label": "视图",
+      "chat": "对话",
+      "lineup": "阵容"
+    },
+    "columns": {
+      "goals": "调整目标栏宽度",
+      "panel": "调整右栏宽度"
+    },
+    "when": {
+      "now": "刚刚",
+      "minutes": "{count} 分钟前",
+      "hours": "{count} 小时前",
+      "short": {
+        "now": "刚刚",
+        "minutes": "{count} 分",
+        "hours": "{count} 小时",
+        "days": "{count} 天"
+      },
+      "span": {
+        "now": "不到 1 分钟",
+        "minutes": "{count, plural, other {# 分钟}}",
+        "hours": "{count, plural, other {# 小时}}",
+        "days": "{count, plural, other {# 天}}"
+      }
+    },
+    "sidebar": {
+      "paused": "协作，已暂停",
+      "needsYou": "{count, plural, other {协作，# 个任务等你}}",
+      "pausedNeedsYou": "{count, plural, other {协作，已暂停，# 个任务等你}}",
+      "pausedSince": "协作已暂停 · {time} 起"
+    },
+    "pause": {
+      "pill": {
+        "action": "全部暂停",
+        "actionLabel": "{count, plural, =0 {全部暂停} other {全部暂停，# 个任务进行中}}",
+        "actionTip": "暂停所有项目",
+        "paused": "协作已暂停",
+        "pausedCount": "{count, plural, other {协作已暂停 · # 个任务}}",
+        "resume": "全部继续",
+        "running": "{count, plural, other {# 个进行中}}",
+        "idle": "没有任务在做"
+      },
+      "banner": {
+        "since": "{time} 暂停",
+        "note": "进度已保留，继续后从停下的地方接着做"
+      },
+      "toast": {
+        "paused": "已暂停所有协作",
+        "undo": "撤销"
+      },
+      "announce": {
+        "resumed": "所有协作已继续"
+      }
+    },
+    "goals": {
+      "label": "目标",
+      "show": "目标",
+      "new": "新目标",
+      "count": "{count, plural, other {# 个目标}}",
+      "loading": "正在读取目标",
+      "loadFailed": "读不到这个项目的目标",
+      "none": "还没有目标。按“新目标”跟监工说要做什么。",
+      "untitled": "未命名的目标",
+      "more": "目标选项",
+      "archive": "归档这个目标",
+      "groups": {
+        "running": "进行中",
+        "waiting": "等待中",
+        "done": "已完成"
+      },
+      "starting": "监工准备中",
+      "empty": "还没有任务",
+      "allDone": "任务都完成了",
+      "menu": "终端停在菜单上，等你处理",
+      "progress": "{count, plural, other {# 个任务：{parts}}}",
+      "parts": {
+        "closed": "{count, plural, other {# 个已完成}}",
+        "working": "{count, plural, other {# 个进行中}}",
+        "forLead": "{count, plural, other {# 个等监工处理}}",
+        "needsYou": "{count, plural, other {# 个等你}}",
+        "waiting": "{count, plural, other {# 个等待中}}"
+      },
+      "landing": {
+        "dirty": "合不进去：文件夹有未提交的修改",
+        "branch_changed": "合不进去：文件夹换了分支",
+        "conflict": "合并冲突",
+        "ask_first": "做好了，等你同意合并",
+        "git": "合不进去，git 出错"
+      },
+      "newsWaits": "有新消息，等你说一声",
+      "changed": "{time} 有变化"
+    },
+    "goalWait": {
+      "no_lead": "还没有监工",
+      "seats_full": "监工都在忙，有空就开始",
+      "folder_not_shared": "文件夹没有共享给 {name}",
+      "claude_not_ready": "{name} 的 Claude Code 没有准备好",
+      "paused": "全部暂停中",
+      "plain": "等监工",
+      "lineup": "看阵容",
+      "folders": "项目文件夹"
+    },
+    "old": {
+      "line": "{count, plural, other {# 个旧任务还留着工作文件夹}}",
+      "view": "查看",
+      "title": "旧任务的工作文件夹",
+      "about": "更新前的任务留下来的。清理时：还没提交的修改先提交到各自的分支，没合并的分支都留着；有机密文件的文件夹会留下；git 忽略的文件（数据库、编译产物等）会删掉。",
+      "ask": "{count, plural, other {共 # 个，按下“清理”才会开始。}}",
+      "agreed": "{count, plural, other {还有 # 个，在后台一个一个清理（项目账号的 Linux 开着时）。}}",
+      "none": "都清理完了。",
+      "clean": "清理",
+      "again": "再试一次",
+      "kept": "还留着：{reason}",
+      "more": "{count, plural, other {还有 # 个没列出来。}}"
+    },
+    "folder": {
+      "about": "项目在“{path}”里面，这一整个文件夹比项目大，要你同意才给。同意后{name}能读写里面所有文件。",
+      "give": "让{name}使用“{folder}”"
+    },
+    "short": {
+      "computer": "这台电脑内存不够，空出来就开始",
+      "linux": "{name}的内存不够，可在账号设置调高",
+      "connections": "{name}的 MCP 连接满了，空出来就开始",
+      "files": "这台电脑打开的文件快到上限，降下来就开始",
+      "plain": "内存不够，空出来就开始"
+    },
+    "lead": {
+      "name": "监工",
+      "panel": "监工对话：{title}",
+      "transcript": "跟监工的对话：{title}",
+      "loading": "正在读取对话",
+      "folder": "文件夹 {name}，在项目设置打开",
+      "news": "任务有新消息",
+      "state": {
+        "running": "进行中",
+        "starting": "准备中",
+        "waiting": "等待中",
+        "idle": "待命",
+        "done": "已完成"
+      },
+      "took": "{to} 担任监工 · {time}",
+      "changed": "{from} {cause}，改由 {to} 担任监工，对话接续 · {time}",
+      "changedFresh": "{from} {cause}，改由 {to} 担任监工，重新开始 · {time}",
+      "opening": "正在请监工接手这段对话…",
+      "note": {
+        "converted": "已换成新的协作",
+        "convertedBody": "这个目标与对话都留着。监工改用新的方式派工；当时还没做完的任务停着，分支与对话都在，由监工决定接着做、合并或收掉。",
+        "goesOn": "监工接着做",
+        "goesOnBody": "换人或恢复之后，监工从停下的地方接续同一段对话。",
+        "brief": "监工从摘要接手",
+        "briefBody": "先前的对话带不过来，监工从这个目标与任务的现况接着做。"
+      }
+    },
+    "cause": {
+      "weekly_limit": "7 天额度用完",
+      "five_hour_limit": "5 小时额度用完",
+      "failures": "连续失败",
+      "sign_in_ended": "登录失效",
+      "member_held": "被暂停",
+      "member_removed": "离开了项目",
+      "unavailable": "暂时不能用",
+      "rerouted": "交给别人",
+      "escalated": "交给别人",
+      "other": "交给下一位"
+    },
+    "terminal": {
+      "label": "“{title}”的监工终端",
+      "taskLabel": "“{title}”的终端",
+      "live": "实时",
+      "connecting": "连接中",
+      "ended": "没有在运行",
+      "gone": "这段对话现在没有在运行。",
+      "note": "{name} 正在用的终端，输入会直接送进去",
+      "back": "回到对话"
+    },
+    "menu": {
+      "title": "{name} 的终端停在菜单上",
+      "body": "{time} 起消息都送不进去，关闭菜单就会自动送进去。"
+    },
+    "queue": {
+      "label": "还没读的消息",
+      "withdraw": "撤回",
+      "failed": "没有发出",
+      "interrupt": "立刻打断"
+    },
+    "composer": {
+      "label": "跟监工说话",
+      "startLabel": "跟监工说新目标",
+      "placeholder": "对监工说…",
+      "startPlaceholder": "跟监工说要做什么",
+      "members": "成员",
+      "files": "文件",
+      "mentionAdd": "提及成员或文件",
+      "mentionAddMember": "提及成员",
+      "mentionEmpty": "没有符合的成员或文件",
+      "mentionEmptyMember": "没有符合的成员",
+      "sent": "已发给 {name}",
+      "queueFull": "还没读的消息太多，等监工读了再发",
+      "notSent": "没有发出，消息还在输入框里",
+      "unsupported": "只能附 PNG、JPEG、GIF 或 WebP 图片",
+      "stopHint": "停下这一轮，先回还没读的消息",
+      "needsChat": "监工的对话开着才能用命令"
+    },
+    "newGoal": {
+      "title": "新目标",
+      "body": "跟监工说要做什么，它会拆开、派给成员，再把结果合起来。",
+      "leadOnly": "现在只有监工。说要做什么，它会建议阵容；也可以先加入成员。",
+      "noLead": "先加入一位监工。",
+      "noLeadShort": "先在阵容加入监工",
+      "noFolder": "先加入项目文件夹，监工才知道在哪里做。",
+      "noFolderShort": "先加入项目文件夹",
+      "addLead": "加入监工",
+      "addFolder": "加入文件夹",
+      "addMembers": "加入成员"
+    },
+    "landing": {
+      "open": "{count, plural, other {# 个提交还没合进 {into}}}",
+      "land": "合进 {into}",
+      "landing": "正在合进 {into}…",
+      "landed": "已合进 {into}",
+      "landedAt": "已合进 {into} · {time}",
+      "files": "{file} 等 {count} 个文件",
+      "dirty": "{files} 有你未提交的修改，先提交或收起",
+      "dirtyBare": "{into} 有你未提交的修改，先提交或收起",
+      "branch_changed": "文件夹现在不在 {into}，切回去再合",
+      "conflict": "和 {into} 冲突：{files}，跟监工说怎么处理",
+      "conflictBare": "和 {into} 冲突，跟监工说怎么处理",
+      "ask_first": "{count, plural, other {# 个提交做好了，要合进 {into} 吗？}}",
+      "git": "git 出错，合不进 {into}",
+      "retry": "再合一次"
+    },
+    "rail": {
+      "title": "任务",
+      "show": "任务",
+      "showWithCount": "{count, plural, other {任务，# 个等你}}",
+      "count": "{count, plural, other {# 个任务}}",
+      "loading": "正在读取任务",
+      "loadFailed": "读不到任务",
+      "scope": "看哪些任务",
+      "scopeGoal": "此目标",
+      "scopeAll": "全部",
+      "members": "只看某位成员",
+      "memberChip": "{name}，{count} 个任务",
+      "groups": {
+        "you": "需要你",
+        "working": "进行中",
+        "lead": "监工处理",
+        "waiting": "等待中",
+        "done": "已完成"
+      },
+      "fold": "{count, plural, other {# 个任务}}",
+      "more": "{count, plural, other {再显示，还有 # 个}}",
+      "moreClosed": "再显示",
+      "search": "搜索完成的任务",
+      "clearSearch": "清除搜索",
+      "noMatch": "没有符合的任务",
+      "empty": "还没有任务。跟监工说要做什么，任务会出现在这里。",
+      "allDone": "任务都完成了",
+      "tellLead": "跟监工说",
+      "unseen": "有新结果",
+      "unread": "{count, plural, other {# 条消息还没读}}",
+      "time": {
+        "working": "{time} 开始，做了 {span}",
+        "asking": "{time} 提问，等了 {span}",
+        "waiting": "等了 {span}",
+        "stopped": "{time} 停下",
+        "done": "{time} 做完",
+        "closed": "{time} 结束"
+      }
+    },
+    "line": {
+      "forYou": "{text}，等你处理",
+      "working": {
+        "starting": "准备中",
+        "thinking": "思考中",
+        "command": "执行 {text}",
+        "commandBare": "执行命令",
+        "tool": "处理 {text}",
+        "toolBare": "使用工具",
+        "retrying": "刚才出错，正在接着试",
+        "pausing": "做完这一步就暂停",
+        "plain": "进行中"
+      },
+      "wait": {
+        "dependency": "等“{title}”",
+        "dependencyMany": "等“{title}”等 {count} 个任务",
+        "dependencyUnknown": "{count, plural, other {等前面 # 个任务}}",
+        "dependencyStuck": "“{title}”停下了，等监工处理",
+        "seat": "等{member}有空",
+        "capacity": "等“{name}”名额",
+        "capacityBare": "等名额",
+        "paused": "全部暂停中",
+        "folder": "{name}还不能用项目的文件夹",
+        "plain": "排队中"
+      },
+      "asking": {
+        "you": "问你：{text}",
+        "lead": "问监工：{text}",
+        "leadBare": "等监工回答"
+      },
+      "stopped": {
+        "quiet": "停下了，没有汇报",
+        "exited": "程序自己结束了",
+        "error": "连续出错，停下了",
+        "refused": "服务商拒绝了这个要求",
+        "cannot_start": "启动不了",
+        "by_lead": "监工停下的",
+        "by_you": "你停下的",
+        "update": "更新时停下的",
+        "plain": "停下了"
+      },
+      "done": {
+        "plain": "做完了，等监工收下",
+        "forYou": "做完了，等你决定",
+        "failed": "没做成：{text}",
+        "failedBare": "没做成"
+      },
+      "closed": {
+        "merged": "已合并",
+        "accepted": "已收下",
+        "kept": "已结束，分支留着",
+        "discarded": "已丢掉",
+        "plain": "已结束"
+      }
+    },
+    "task": {
+      "panel": "任务：{title}",
+      "transcript": "“{title}”的对话",
+      "speed": "速度",
+      "recent": "最近看过",
+      "more": "更多",
+      "actions": "任务操作",
+      "enlarge": "在中间打开",
+      "shrink": "移到侧边",
+      "backToLead": "监工：{title}",
+      "copyBranch": "复制分支名称",
+      "branchCopied": "已复制分支名称",
+      "openFolder": "打开文件夹",
+      "kept": "工作文件夹还留着：{reason}",
+      "stop": "停下",
+      "goOn": "接着做",
+      "goOnMessage": "接着做。",
+      "merge": "合并",
+      "accept": "收下",
+      "close": "收掉",
+      "move": "交给别人",
+      "moved": "已交给{member}",
+      "brief": "交代的内容",
+      "noRecord": "这段对话存在 {name} 的 Linux 里，账号开着时才读得到。"
+    },
+    "close": {
+      "accepted": "接受",
+      "acceptedHint": "不用合并，或已经用别的方式合好",
+      "kept": "保留分支",
+      "keptHint": "不合并，分支留着",
+      "discarded": "丢掉",
+      "discardedHint": "分支和修改都删掉",
+      "confirmTitle": "丢掉“{title}”？",
+      "confirmBody": "它的分支和修改会删掉，不能恢复。"
+    },
+    "merge": {
+      "merged": "已合并“{title}”",
+      "accepted": "“{title}”没有要合并的，已收下",
+      "conflict": "合并冲突",
+      "conflictHint": "已还原，没有合进去。发消息请它处理，或跟监工说。",
+      "refused": "没有合并",
+      "note": {
+        "secrets": "{more, plural, =0 {看起来像机密的文件没有提交，留在原处：{files}} other {看起来像机密的文件没有提交，留在原处：{files}，还有 # 个}}",
+        "committed": "没提交的修改已提交到分支 {branch}，分支留着",
+        "unmerged": "分支 {branch} 还有没合并的提交，留着",
+        "goesOn": "途中来了新消息，任务接着做"
+      }
+    },
+    "report": {
+      "done": "做完了",
+      "failed": "没做成",
+      "files": "变更的文件",
+      "binary": "二进制文件",
+      "changes": "{files} 个文件，加 {added} 行，减 {removed} 行"
+    },
+    "question": {
+      "you": "等你回答",
+      "lead": "在等监工回答",
+      "options": "建议的答案",
+      "stepIn": "我来回答",
+      "placeholder": "回答{name}…",
+      "label": "回答{name}的问题",
+      "send": "发出回答",
+      "hint": "回答后接着做"
+    },
+    "box": {
+      "placeholder": "对{name}说…",
+      "label": "发消息给{name}",
+      "moreWays": "其他发法",
+      "interrupt": "立刻打断",
+      "interruptHint": "停下手边的，马上读",
+      "tooLong": "消息太长，缩短或改成文件",
+      "unreadable": "有文件读不到，请改用附加图片"
+    },
+    "hint": {
+      "next_step": "它下一步就会读到",
+      "interrupts": "打断后马上读",
+      "turn_end": "这一轮结束后读",
+      "resumes": "发出就接着做",
+      "with_start": "开始时一起给它"
+    },
+    "receipt": {
+      "next_step": "已发出，{name}下一步会读",
+      "interrupts": "已打断，{name}现在就读",
+      "turn_end": "已发出，这一轮结束后读",
+      "resumes": "{name}现在接着做",
+      "with_start": "已记下，开始时一起给{name}",
+      "failed": "没有送到"
+    },
+    "stopAll": {
+      "label": "{count, plural, other {连同 # 个任务一起停}}",
+      "tip": "停下监工这一轮，也停下这个目标的任务",
+      "done": "{count, plural, other {已停下监工和 # 个任务}}"
+    },
+    "notice": {
+      "asks": "{name}在“{title}”等你回答",
+      "needs": "“{title}”需要你",
+      "handbook": "监工改了“{project}”的手册",
+      "handbookPlain": "监工改了手册",
+      "undo": "撤销",
+      "restored": "手册回到你写的版本",
+      "view": "查看"
+    },
+    "call": {
+      "task": "“{title}”",
+      "someTask": "一个任务",
+      "open": "打开“{title}”",
+      "refused": "没有成功：{what}",
+      "startedSome": "已派出 {count} 个任务，{problems} 个没派出",
+      "conflict": "合并冲突",
+      "notMerged": "没有合并",
+      "moreFiles": "{count, plural, other {还有 # 个文件}}",
+      "landedInto": "已合进 {into}",
+      "notLanded": "还没合进工作分支",
+      "answering": "正在回答问题",
+      "answered": "问题已回答",
+      "live": {
+        "members": "正在看成员",
+        "tasks": "正在看任务",
+        "land": "正在合进工作分支",
+        "notes": "正在看项目手册",
+        "unknown": "正在安排协作",
+        "send": "正在发消息给{task}",
+        "answer": "正在回答{task}",
+        "stop": "正在停下{task}",
+        "close": "正在收掉{task}",
+        "read": "正在看{task}",
+        "move": "正在把{task}交给{member}",
+        "start": "{count, plural, other {正在派出 # 个任务}}",
+        "merge": "{count, plural, other {正在收下 # 个任务}}",
+        "propose_lineup": "正在想阵容",
+        "apply_lineup": "正在应用阵容",
+        "update": "正在调整{task}要等什么"
+      },
+      "done": {
+        "members": "看了成员",
+        "tasks": "看了任务",
+        "land": "已合进工作分支",
+        "notes": "看了项目手册",
+        "unknown": "安排了协作",
+        "send": "发消息给{task}",
+        "answer": "回答了{task}",
+        "stop": "停下了{task}",
+        "close": "收掉了{task}",
+        "read": "看了{task}",
+        "move": "把{task}交给{member}",
+        "start": "{count, plural, other {已派出 # 个任务}}",
+        "merge": "{count, plural, other {已收下并合并 # 个任务}}",
+        "propose_lineup": "{count, plural, =0 {建议了阵容} other {建议了阵容，# 位成员}}",
+        "apply_lineup": "应用了阵容",
+        "update": "调整了{task}要等什么"
+      },
+      "what": {
+        "members": "看成员",
+        "start": "派出任务",
+        "tasks": "看任务",
+        "read": "看任务",
+        "send": "发消息",
+        "answer": "回答问题",
+        "stop": "停下任务",
+        "move": "交给别人",
+        "merge": "合并",
+        "close": "收掉任务",
+        "land": "合进工作分支",
+        "propose_lineup": "建议阵容",
+        "apply_lineup": "应用阵容",
+        "notes": "项目手册",
+        "unknown": "安排协作",
+        "update": "调整要等什么"
+      },
+      "repeated": "{text}（{count} 次）",
+      "updating": "正在调整要等什么",
+      "updated": "已调整要等什么",
+      "waits": {
+        "none": "不用再等别的任务",
+        "tasks": "等{tasks}",
+        "many": "{count, plural, other {等 # 个任务}}",
+        "noUses": "不占名额",
+        "uses": "占用{names}的名额",
+        "first": "排到最前面",
+        "inOrder": "按顺序排",
+        "join": "，"
+      }
+    },
+    "past": {
+      "delegate": "把“{title}”交给 {helper}",
+      "create": "{count, plural, =0 {建立了任务} other {建立了 # 个任务}}",
+      "wait": "等任务汇报"
+    },
+    "seats": {
+      "text": "{count, plural, other {在 # 个项目担任：{names}}}",
+      "open": "在协作页查看"
+    },
+    "state": {
+      "ready": "空闲",
+      "busy": "{count, plural, other {正在做 # 个}}",
+      "busyOf": "正在做 {running}/{seats}",
+      "asking": "等你回答",
+      "held": "已暂停",
+      "heldNamed": "{name}已暂停",
+      "resting": "休息中",
+      "restingNamed": "{name}休息中",
+      "restingUntil": "休息到 {time}",
+      "restingUntilNamed": "{name}休息到 {time}",
+      "problem": {
+        "signed_out": "要重新登录",
+        "needs_authorization": "要授权一次",
+        "program_missing": "找不到程序",
+        "version_not_allowed": "组织不允许这个版本",
+        "cannot_start": "启动不了",
+        "plain": "现在不能用",
+        "gone": "已不在{place}"
+      },
+      "problemNamed": {
+        "signed_out": "{name}要重新登录",
+        "needs_authorization": "{name}要授权一次",
+        "program_missing": "找不到{name}的程序",
+        "version_not_allowed": "{name}的组织不允许这个版本",
+        "cannot_start": "{name}启动不了",
+        "plain": "{name}现在不能用"
+      }
+    },
+    "refused": {
+      "name": "这个名字已经有了，换个名字吧",
+      "working": "还在做事，先停下它的任务",
+      "secret": "看起来像密码或密钥，没有保存",
+      "decided": "这个建议已经处理过了",
+      "paused": "全部暂停中，先继续再合",
+      "nothing_to_land": "没有要合的提交",
+      "git": "git 出错，没有合进去",
+      "answered": "这个问题已经回答过了",
+      "worker_gone": "由谁做的那一位已经不在了，换一位吧",
+      "not_now": "现在不能这样做",
+      "queue_full": "还没读的消息太多，等监工读了再发",
+      "archived": "这个目标已经归档，不能再发消息",
+      "command": "命令要在监工的对话开着时发",
+      "crew_unreadable": "读不到协作的数据，什么都没有改动"
+    },
+    "stage": {
+      "waiting": "排队中",
+      "handed": "已送达，下一步就读",
+      "backgrounding": "正在把手上的命令移到后台",
+      "interrupting": "正在打断，先回你",
+      "compacting": "正在整理对话，整理完就读",
+      "read": "已读",
+      "seconds": "{count} 秒",
+      "minutes": "{minutes} 分 {seconds} 秒"
+    },
+    "delay": {
+      "linux": "{name} 的 Linux 正在开机…",
+      "claude": "Claude Code 正在启动…",
+      "compacting": "正在整理对话，整理完就回你…",
+      "handover": {
+        "to": "{from} {cause}，正在换 {to} 接手…",
+        "from": "{from} {cause}，正在换人接手…",
+        "plain": "正在换人接手…"
+      }
+    },
+    "unreadable": {
+      "title": "这次没能读出协作的数据",
+      "body": "项目、目标和任务都原封不动，没有改动，也没有删除。读出来之前，协作不会执行任何任务。",
+      "tell": "反馈问题…",
+      "again": "后台服务下次启动时会自动再试一次。"
+    }
+  }
+}

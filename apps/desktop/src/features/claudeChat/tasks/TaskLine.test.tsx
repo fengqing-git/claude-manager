@@ -6,7 +6,14 @@ import { useChatStore } from '../chatStore';
 import { TaskLine } from './TaskLine';
 import type { BackgroundTask } from './taskModel';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', async (original) => ({
+  ...(await original<typeof import('../chatRoute')>()),
+  send: vi.fn(),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 
 const TAB = 'tab';
 const BRANCH = 'worktree-agent-a1b2';

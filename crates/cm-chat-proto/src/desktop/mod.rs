@@ -14,6 +14,7 @@ mod tasks;
 
 use serde::{Deserialize, Serialize};
 
+use crate::engine::ClaudeEngine;
 use crate::id::ChatRef;
 use crate::status::AttentionReason;
 
@@ -101,6 +102,27 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_clearing: bool,
+    /// Whose sign-in it works with; absent until its `claude` starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub engine: Option<DesktopEngine>,
+}
+
+/// Whose sign-in a conversation works with (`docs/engines.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopEngine {
+    /// What the conversation chose; absent: the account's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub choice: Option<ClaudeEngine>,
+    /// What its `claude` was started with.
+    pub engine: ClaudeEngine,
+    /// `setEngine` was asked: its `claude` starts again once the turn is over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_switching: bool,
 }
 
 /// Where the plugin sits in this session, and whether an organization's hooks pass it by.

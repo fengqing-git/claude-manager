@@ -9,8 +9,8 @@ mod viewer;
 pub use viewer::Viewer;
 
 use cm_chat::conversation::{
-    Checked, CommandOutcome, Config, Conversation, Effects, Fact, Input, Observation, Request,
-    TimerId, ViewerCommand, ViewerDesktopCommand,
+    Checked, CommandOutcome, Config, Conversation, Effects, Fact, Input, Observation,
+    PersonMessages, Request, TimerId, ViewerCommand, ViewerDesktopCommand,
 };
 use cm_chat_proto::Timestamp;
 use cm_chat_proto::desktop::ChatDesktopCommand;
@@ -48,6 +48,7 @@ pub fn config() -> Config {
         is_resumed: true,
         is_fork: false,
         request_prefix: "t".to_owned(),
+        person: PersonMessages::AfterTurn,
     }
 }
 
@@ -256,6 +257,24 @@ impl Harness {
             capabilities,
             command,
             images,
+            checked: None,
+        }));
+        self.replies.pop().expect("a reply")
+    }
+
+    /// A `send` of the daemon's own for the next step.
+    pub fn next_step(&mut self, key: &str, text: &str) -> CommandOutcome {
+        let chat = self.conversation.chat().clone();
+        let action = json!({ "kind": "send", "text": text, "images": [], "when": "queue" });
+        let command: ChatCommand =
+            parse_request(&json!({ "chat": chat, "key": key, "action": action }).to_string())
+                .expect("a sound command");
+        self.input(Input::NextStep(ViewerCommand {
+            viewer: viewer_of(ViewerKind::Desktop),
+            kind: ViewerKind::Desktop,
+            capabilities: vec![Capability::Queue],
+            command,
+            images: Vec::new(),
             checked: None,
         }));
         self.replies.pop().expect("a reply")

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Button, Dialog, DialogTrigger, Heading, Popover } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { refreshContext, refreshMcp, refreshUsage } from './bridgeSession';
 import { ContextBreakdown } from './ContextBreakdown';
+import { refreshContext, refreshMcp, refreshUsage } from './chatActions';
 import { useChatStore } from './chatStore';
 import { formatTokens } from './format';
 import { ChatTooltip } from './kit/ChatTooltip';

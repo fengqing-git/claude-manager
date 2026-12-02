@@ -12,11 +12,15 @@ use super::effects::{CommandOutcome, CommandRefused, Request};
 use super::input::ViewerCommand;
 use super::keys::Kept;
 use super::queue;
-use super::{Conversation, Phase};
+use super::{Conversation, PersonMessages, Phase};
 use crate::wire::BridgeCommand;
 
 impl Conversation {
-    pub(super) fn on_command(&mut self, given: ViewerCommand) -> CommandOutcome {
+    pub(super) fn on_command(
+        &mut self,
+        given: ViewerCommand,
+        is_next_step: bool,
+    ) -> CommandOutcome {
         let ViewerCommand {
             viewer,
             kind,
@@ -58,11 +62,11 @@ impl Conversation {
                 if !is_resolved {
                     return Err(RequestError::Invalid("images").into());
                 }
-                self.send(&command.key, &text, images, when)
+                self.send(&command.key, &text, images, when, is_next_step)
             }
             ChatAction::Stop => {
-                if self.turn.is_running {
-                    self.request(Request::Bridge(BridgeCommand::Abort));
+                if self.turn.is_running && !self.interrupts_now() {
+                    self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
                 }
                 Ok(ChatCommandResult::Done)
             }
@@ -109,17 +113,37 @@ impl Conversation {
             text: text.to_owned(),
             images,
             is_failed: false,
+            is_next_step: false,
+            is_held: false,
+            is_person: true,
+            refusals: 0,
         }
     }
 
+    /// One of the daemon's for the next step, or a person's in a conversation where theirs are.
+    fn next_step_entry(
+        &mut self,
+        key: &str,
+        text: &str,
+        images: Vec<ChatImage>,
+        is_daemons: bool,
+    ) -> queue::Entry {
+        let mut entry = self.queue_entry(key, text, images);
+        entry.is_person = !is_daemons;
+        entry.is_next_step = is_daemons || self.person != PersonMessages::AfterTurn;
+        entry
+    }
+
     /// While Claude works a message waits in the queue, behind anything already there, so that
-    /// messages reach it in the order they were written; slash commands are never held.
+    /// messages reach it in the order they were written; slash commands are never held. One for
+    /// the next step goes ahead of those that wait for the turn's end.
     fn send(
         &mut self,
         key: &str,
         text: &str,
         images: Vec<ChatImage>,
         when: SendWhen,
+        is_next_step: bool,
     ) -> CommandOutcome {
         let text = text.trim();
         let is_command = text.starts_with('/');
@@ -132,10 +156,16 @@ impl Conversation {
                 }
                 return Err(CommandRefused::Busy(CannotSend::QueueFull));
             }
-            let entry = self.queue_entry(key, text, images);
+            let entry = self.next_step_entry(key, text, images, is_next_step);
+            let goes_in = entry.is_next_step;
+            if entry.is_person {
+                self.queue.release_held();
+            }
             let position = self.queue.push(entry);
             if is_now || !is_busy {
                 self.send_now();
+            } else if goes_in {
+                self.pump();
             }
             return Ok(ChatCommandResult::Queued { position });
         }
@@ -150,7 +180,7 @@ impl Conversation {
         if self.terminal_need().is_some() {
             return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
-        let entry = self.queue_entry(key, text, images);
+        let entry = self.next_step_entry(key, text, images, is_next_step);
         self.start_delivery(Outgoing {
             text: entry.text.clone(),
             images: entry.images.clone(),

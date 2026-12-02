@@ -5,7 +5,10 @@
 //! app into the Applications folder works the same way. On Windows the setup program does the
 //! replacing: the app starts it with administrator rights first, so declining changes nothing,
 //! then stops the daemon, hands over, and quits.
-//! The interface has already asked whether running accounts may stop.
+//! The interface has already asked whether running accounts may stop. A downloaded patch that
+//! doesn't make a bundle that checks out (macOS), or whose setup program finds that it doesn't
+//! fit the installation (Windows, `windows_patch`), gives way to the whole release, once: the
+//! daemon downloads it while the window shows the download, and that installs (`whole`).
 
 pub(crate) mod gate;
 #[cfg(target_os = "macos")]
@@ -16,6 +19,8 @@ mod handover;
 mod location;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_patch;
 #[cfg(any(windows, test))]
 mod outcome;
 #[cfg(target_os = "macos")]
@@ -25,8 +30,12 @@ mod relocate;
 mod test_bundles;
 #[cfg(target_os = "macos")]
 mod translocation;
+#[cfg(any(target_os = "macos", windows, test))]
+mod whole;
 #[cfg(windows)]
 mod windows;
+#[cfg(any(windows, test))]
+mod windows_patch;
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -38,6 +47,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use crate::link::DaemonLink;
+#[cfg(target_os = "macos")]
+use whole::whole_release;
 
 pub(crate) use gate::LaunchGate;
 
@@ -84,13 +95,44 @@ pub(crate) fn update_outcome() -> Option<UpdateOutcome> {
     OUTCOME.get_or_init(last_outcome).clone()
 }
 
+/// Why the update could not be put next to the app. A patch that doesn't apply gives way to
+/// the whole release; anything else stops the update.
+#[cfg(not(windows))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+enum Staging {
+    Patch(ApiError),
+    Other(ApiError),
+}
+
+#[cfg(not(windows))]
+impl Staging {
+    fn into_error(self) -> ApiError {
+        match self {
+            Self::Patch(error) | Self::Other(error) => error,
+        }
+    }
+}
+
 #[cfg(not(windows))]
 async fn install(app: AppHandle) -> Result<(), ApiError> {
     let link = app.state::<DaemonLink>().inner().clone();
     let file = link.call_typed::<method::UpdateFileGet>(()).await?;
-    tracing::info!(version = %file.version, "installing an update");
-    let prepared = prepare(&file)?;
+    tracing::info!(version = %file.version, patch = file.patch_from.is_some(), "installing an update");
+    let prepared = match prepare(&file) {
+        Ok(prepared) => prepared,
+        Err(Staging::Patch(error)) => {
+            tracing::warn!(code = %error.code, error = %error.message, "the patch did not apply; downloading the whole update");
+            let whole = whole_release(&link).await?;
+            prepare(&whole).map_err(Staging::into_error)?
+        }
+        Err(Staging::Other(error)) => return Err(error),
+    };
     replace_and_quit(&app, &link, prepared).await
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+async fn whole_release(_link: &DaemonLink) -> Result<UpdateFile, ApiError> {
+    Err(failed("this system can't install updates"))
 }
 
 /// macOS: copies the app into the Applications folder and reopens it from there, so it can
@@ -184,38 +226,73 @@ async fn replace_and_quit(
 
 /// Windows: the setup program first, while nothing has stopped yet; once it runs, the update
 /// goes ahead even if stopping the daemon here fails, as the setup program stops it too and
-/// replaces nothing while anything from the installation folder still runs.
+/// replaces nothing while anything from the installation folder still runs. A patch's setup
+/// program stages its files before the app quits; one that doesn't fit gives way to the whole
+/// release right away, and a patch is tried once per version (`windows_patch`).
 #[cfg(windows)]
 async fn install(app: AppHandle) -> Result<(), ApiError> {
-    use tauri::Emitter;
-
-    let stage = |stage: &'static str| {
-        if let Err(error) = app.emit_to(crate::window::MAIN, INSTALL_EVENT, InstallStage { stage })
-        {
-            tracing::debug!(%error, "could not tell the window how installing goes");
-        }
-    };
+    let stage = |stage: &'static str| emit_stage(&app, stage);
     let link = app.state::<DaemonLink>().inner().clone();
     stage("preparing");
-    let file = link.call_typed::<method::UpdateFileGet>(()).await?;
-    let prepared = windows::prepare(&file)?;
-    tracing::info!(version = %prepared.version(), "installing an update");
-    stage("elevating");
-    let owner = crate::window::main_window(&app)
-        .and_then(|window| window.hwnd().ok())
-        .map_or(0, |hwnd| hwnd.0 as isize);
-    let language = app.state::<crate::native::NativeState>().language();
-    let (prepared, started) = tauri::async_runtime::spawn_blocking(move || {
-        let started = prepared.start_installer(language, owner);
-        (prepared, started)
-    })
-    .await
-    .map_err(|error| failed(&format!("could not start the setup program: {error}")))?;
-    let installer = started.inspect_err(|error| {
-        tracing::warn!(code = %error.code, error = %error.message, "the setup program did not start");
-    })?;
-    tracing::info!(installer, "the setup program runs; handing over");
-    if let Err(error) = prepared.hand_over(installer) {
+    let mut file = link.call_typed::<method::UpdateFileGet>(()).await?;
+    let records = records_dir().ok_or_else(|| failed("the data folder is unavailable"))?;
+    if file.patch_from.is_some() && windows_patch::tried(&records, &file.version) {
+        tracing::info!(version = %file.version, "this version's patch was tried before; installing the whole update");
+        stage("downloadingWhole");
+        file = whole::whole_release(&link).await?;
+    }
+    let mut prepared = windows::prepare(&file)?;
+    tracing::info!(version = %prepared.version(), patch = prepared.is_patch(), "installing an update");
+    let (started, mut installer) = start_installer(&app, prepared).await?;
+    prepared = started;
+    if prepared.is_patch() {
+        if let Err(error) = windows_patch::mark_tried(&records, prepared.version()) {
+            tracing::warn!(%error, "could not note that this version's patch was tried");
+        }
+        stage("applying");
+        let progress = prepared.wait_until_staged(&installer).await;
+        tracing::info!(?progress, "the patch's setup program");
+        match progress {
+            windows_patch::Progress::Staged => {}
+            // It goes on by itself; its record says how it ended.
+            windows_patch::Progress::Waiting => {
+                tracing::warn!("the patch's setup program is still preparing; handing over");
+            }
+            windows_patch::Progress::PatchFailed { detail } => {
+                tracing::warn!(%detail, "the patch does not fit this installation; installing the whole update");
+                acknowledge(&prepared);
+                stage("downloadingWhole");
+                let whole = whole::whole_release(&link).await?;
+                let (started, whole_installer) =
+                    start_installer(&app, windows::prepare(&whole)?).await?;
+                prepared = started;
+                installer = whole_installer;
+            }
+            windows_patch::Progress::Failed {
+                stage: at,
+                changed,
+                detail,
+            } => {
+                acknowledge(&prepared);
+                return Err(
+                    failed(&format!("the setup program stopped at {at}: {detail}"))
+                        .with_param("stage", at)
+                        .with_param("changed", if changed { "1" } else { "0" }),
+                );
+            }
+            windows_patch::Progress::Ended => {
+                acknowledge(&prepared);
+                return Err(failed(
+                    "the setup program ended before the update was ready",
+                ));
+            }
+        }
+    }
+    tracing::info!(
+        installer = installer.id(),
+        "the setup program runs; handing over"
+    );
+    if let Err(error) = prepared.hand_over(installer.id()) {
         // The setup program goes on and waits for this app to quit; only reopening is lost, so
         // the window says so, long enough to read, before the app quits.
         tracing::error!(error = %error.message, "the app won't reopen by itself after the update");
@@ -229,6 +306,46 @@ async fn install(app: AppHandle) -> Result<(), ApiError> {
     }
     app.exit(0);
     Ok(())
+}
+
+/// Asks for administrator rights and starts `prepared`'s setup program.
+#[cfg(windows)]
+async fn start_installer(
+    app: &AppHandle,
+    prepared: windows::Prepared,
+) -> Result<(windows::Prepared, cm_platform::ElevatedProcess), ApiError> {
+    emit_stage(app, "elevating");
+    let owner = crate::window::main_window(app)
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize);
+    let language = app.state::<crate::native::NativeState>().language();
+    let (prepared, started) = tauri::async_runtime::spawn_blocking(move || {
+        let started = prepared.start_installer(language, owner);
+        (prepared, started)
+    })
+    .await
+    .map_err(|error| failed(&format!("could not start the setup program: {error}")))?;
+    let installer = started.inspect_err(|error| {
+        tracing::warn!(code = %error.code, error = %error.message, "the setup program did not start");
+    })?;
+    Ok((prepared, installer))
+}
+
+/// The app dealt with how this attempt ended while it ran: the next launch doesn't show it.
+#[cfg(windows)]
+fn acknowledge(prepared: &windows::Prepared) {
+    if let Err(error) = outcome::acknowledge_attempt(prepared.records(), prepared.attempt()) {
+        tracing::warn!(%error, "could not note that the update's outcome was shown");
+    }
+}
+
+#[cfg(windows)]
+fn emit_stage(app: &AppHandle, stage: &'static str) {
+    use tauri::Emitter;
+
+    if let Err(error) = app.emit_to(crate::window::MAIN, INSTALL_EVENT, InstallStage { stage }) {
+        tracing::debug!(%error, "could not tell the window how installing goes");
+    }
 }
 
 #[cfg(windows)]
@@ -262,13 +379,13 @@ type Prepared = macos::Prepared;
 type Prepared = Unsupported;
 
 #[cfg(target_os = "macos")]
-fn prepare(file: &UpdateFile) -> Result<Prepared, ApiError> {
+fn prepare(file: &UpdateFile) -> Result<Prepared, Staging> {
     macos::prepare(file)
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn prepare(_file: &UpdateFile) -> Result<Prepared, ApiError> {
-    Err(failed("this system can't install updates"))
+fn prepare(_file: &UpdateFile) -> Result<Prepared, Staging> {
+    Err(Staging::Other(failed("this system can't install updates")))
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]

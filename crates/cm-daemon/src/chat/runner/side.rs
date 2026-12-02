@@ -55,6 +55,7 @@ impl Runner {
                     self.ask_repo();
                     self.rebuilt();
                 }
+                self.engine_settled();
                 self.ask_title();
             }
             BridgeMessage::AppRequest { id, kind, input } => {

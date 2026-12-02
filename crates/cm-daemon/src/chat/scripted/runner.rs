@@ -33,6 +33,8 @@ pub(super) struct Engine {
     pub(super) desktop_keys: Remembered<()>,
     /// A 監工's `claude` a test says could not get going.
     pub(super) stuck: Option<crate::chat::handle::ClaudeStuck>,
+    /// What its terminal showed as it ended before `hello`, as a test says.
+    pub(super) last_words: Option<String>,
 }
 
 pub(super) struct Scripted {
@@ -79,6 +81,10 @@ impl Scripted {
                 is_resumed: config.start.is_resumed(),
                 is_fork,
                 request_prefix: "s".to_owned(),
+                person: config
+                    .owned
+                    .as_ref()
+                    .map_or_else(Default::default, |owned| owned.person),
             },
         );
         let stand_in = is_fork.then(|| chat.clone());
@@ -86,6 +92,8 @@ impl Scripted {
             host: host.id.clone(),
             is_linked: false,
             stuck: None,
+            last_words: None,
+            is_compacting: false,
             chat,
             chain: Vec::new(),
             epoch: conversation.log().epoch().to_owned(),
@@ -97,6 +105,7 @@ impl Scripted {
             is_unseen: false,
             ended: None,
             running: crate::chat::runners::LaunchChoice::default(),
+            refused: None,
             tasks: Vec::new(),
             updated_at: Timestamp::now(),
         };
@@ -113,6 +122,7 @@ impl Scripted {
                 ended: None,
                 desktop_keys: Remembered::default(),
                 stuck: None,
+                last_words: None,
             }),
             status: watch::channel(status).0,
             events: broadcast::channel(SUBSCRIBERS_BEHIND).0,
@@ -265,6 +275,8 @@ impl Scripted {
             host: self.host.id.clone(),
             is_linked: engine.conversation.has_hello(),
             stuck: engine.stuck,
+            last_words: engine.last_words.clone(),
+            is_compacting: engine.conversation.is_compacting(),
             chat: snapshot.chat,
             chain: engine.chain.clone(),
             epoch: snapshot.epoch,
@@ -276,6 +288,7 @@ impl Scripted {
             is_unseen: engine.conversation.has_unseen_end(),
             ended: engine.ended,
             running: crate::chat::runners::LaunchChoice::default(),
+            refused: None,
             tasks: engine.conversation.running_tasks(),
             updated_at: Timestamp::now(),
         };
@@ -286,6 +299,7 @@ impl Scripted {
             }
             // Only the tasks changed: the list entry stays the same, as the real runner's.
             let is_tasks_only = RunnerStatus {
+                refused: None,
                 tasks: current.tasks.clone(),
                 ..status.clone()
             } == *current;

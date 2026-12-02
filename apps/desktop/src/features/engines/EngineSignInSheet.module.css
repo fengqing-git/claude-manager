@@ -1,0 +1,10 @@
+.body {
+  display: grid;
+  align-content: center;
+  min-height: 132px;
+}
+
+.starting {
+  display: grid;
+  place-items: center;
+}

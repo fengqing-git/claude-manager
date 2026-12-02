@@ -9,7 +9,6 @@ import { createDaemonChat } from './viewer/daemonState';
 import { feedViewer, putDaemonChat } from './viewer/daemonStore';
 import { FakeChatClient } from './viewer/daemonTestKit';
 import { useEngineFailures } from './viewer/engineFailure';
-import { forgetEngine, noteEngine } from './viewer/engineSwitch';
 import { chatRef, DaemonLog } from './viewer/fixtures/daemonLog';
 
 const TAB = 'tab-bar';
@@ -46,12 +45,10 @@ function waitingOnCard(): void {
 
 beforeEach(() => {
   useChatStore.setState({ chats: {}, viewers: {} });
-  noteEngine(TAB, 'daemon');
 });
 
 afterEach(() => {
   dropLink(TAB);
-  forgetEngine(TAB);
   useEngineFailures.setState({ tabs: {} });
 });
 
@@ -59,7 +56,7 @@ describe('the bar over the terminal pane', () => {
   it('says Claude waits in the chat, and goes back there or hands the card to the terminal', async () => {
     const fake = link();
     waitingOnCard();
-    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopenOld={vi.fn()} />);
+    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopen={vi.fn()} />);
     const bar = await screen.findByRole('status');
     expect(bar).toHaveTextContent('Claude 在聊天裡等你回答');
     await user.click(screen.getByRole('button', { name: '在終端機回答' }));
@@ -73,25 +70,27 @@ describe('the bar over the terminal pane', () => {
 
   it('takes the person back to the chat', async () => {
     waitingOnCard();
-    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopenOld={vi.fn()} />);
+    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopen={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: '回到聊天' }));
     expect(useChatStore.getState().chats[TAB]?.pane).toBe('chat');
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('stays away when nothing waits, and on a tab of the app’s own engine', () => {
+  it('stays away when nothing waits, and on a tab with no conversation', () => {
     useChatStore.setState({ chats: {}, viewers: {} });
-    renderWithProviders(<TerminalChatBar tabId={TAB} onReopenOld={vi.fn()} />);
+    renderWithProviders(<TerminalChatBar tabId={TAB} onReopen={vi.fn()} />);
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('offers the old way back once the engine failed', async () => {
+  it('offers to open the conversation again once the engine failed', async () => {
     waitingOnCard();
-    const onReopenOld = vi.fn();
-    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopenOld={onReopenOld} />);
+    const onReopen = vi.fn();
+    const { user } = renderWithProviders(<TerminalChatBar tabId={TAB} onReopen={onReopen} />);
     act(() => useEngineFailures.setState({ tabs: { [TAB]: true } }));
-    expect(await screen.findByRole('status')).toHaveTextContent('新版對話引擎停止了');
-    await user.click(screen.getByRole('button', { name: '以舊方式重新開啟' }));
-    expect(onReopenOld).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Claude Manager 沒辦法繼續執行這段對話，這個分頁改用終端機。',
+    );
+    await user.click(screen.getByRole('button', { name: '重新開啟對話' }));
+    expect(onReopen).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,6 +16,7 @@
 mod card;
 mod command;
 pub mod desktop;
+mod engine;
 mod event;
 mod id;
 mod item;
@@ -39,8 +40,9 @@ pub use card::{
 };
 pub use command::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
-    ResumeChat, SendWhen, StartChat, TerminalSize,
+    ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
 };
+pub use engine::ClaudeEngine;
 pub use event::{
     ChatEndReason, ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot, CloseChat,
     OpenChat,
@@ -60,7 +62,7 @@ pub use redact::{StreamRedaction, sees_desktop_fields};
 pub use request::{RequestError, ViewerRequest, parse_request};
 pub use status::{
     AttentionReason, CannotResume, CannotSend, ChatControls, ChatNeed, ChatStatus,
-    ConversationState, ModelChoice, PermissionModeId, QueuedMessage, Switching,
+    ConversationState, ModelChoice, PermissionModeId, QueuedMessage, QueuedStage, Switching,
 };
 pub use tool::{FileChange, PatchHunk, Source, ToolCall, ToolCategory, ToolDetail, ToolState};
 pub use version::{

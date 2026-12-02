@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { FlowControl } from './flowControl';
 
 function setup({ pieceBytes = 4, batchBytes = 10 } = {}) {
-  const rendering: { size: number; done: () => void }[] = [];
+  const rendering: { size: number; bytes: Uint8Array; done: () => void }[] = [];
   const acknowledged: number[] = [];
   const tasks: (() => void)[] = [];
   const flow = new FlowControl(
-    (data, done) => rendering.push({ size: data.byteLength, done }),
+    (data, done) => rendering.push({ size: data.byteLength, bytes: data.slice(), done }),
     (bytes) => acknowledged.push(bytes),
     (task) => tasks.push(task),
     pieceBytes,
@@ -20,7 +20,26 @@ function setup({ pieceBytes = 4, batchBytes = 10 } = {}) {
     rendering.shift()?.done();
     runTasks();
   };
-  return { flow, acknowledged, rendering, tasks, runTasks, parse };
+  /** Pushes each chunk and lets the renderer parse everything; returns the pieces it was handed. */
+  const renderAll = (chunks: Uint8Array[]) => {
+    const pieces: Uint8Array[] = [];
+    for (const chunk of chunks) flow.push(chunk);
+    runTasks();
+    for (let piece = rendering[0]; piece; piece = rendering[0]) {
+      pieces.push(piece.bytes);
+      parse();
+    }
+    return pieces;
+  };
+  return { flow, acknowledged, rendering, tasks, runTasks, parse, renderAll };
+}
+
+const encoder = new TextEncoder();
+/** Throws on bytes that stop inside a character. */
+const strict = new TextDecoder('utf-8', { fatal: true });
+
+function concatenated(pieces: Uint8Array[]): Uint8Array {
+  return Uint8Array.from(pieces.flatMap((piece) => [...piece]));
 }
 
 describe('FlowControl', () => {
@@ -117,5 +136,75 @@ describe('FlowControl', () => {
     parse();
     flow.flush();
     expect(acknowledged).toEqual([3]);
+  });
+
+  it('never ends a piece inside a character, wherever the output was cut', () => {
+    const text = 'a…b。「這」é😀 done';
+    const bytes = encoder.encode(text);
+    for (let cut = 0; cut <= bytes.byteLength; cut += 1) {
+      const { renderAll } = setup({ pieceBytes: 64 });
+      const pieces = renderAll([bytes.subarray(0, cut), bytes.subarray(cut)]);
+      for (const piece of pieces) expect(() => strict.decode(piece)).not.toThrow();
+      expect(strict.decode(concatenated(pieces))).toBe(text);
+    }
+  });
+
+  it('keeps characters whole when it cuts long output into pieces itself', () => {
+    const text = '這是一段很長的輸出…😀'.repeat(6);
+    const { renderAll } = setup({ pieceBytes: 4 });
+    const pieces = renderAll([encoder.encode(text)]);
+    expect(pieces.length).toBeGreaterThan(1);
+    for (const piece of pieces) {
+      expect(piece.byteLength).toBeLessThanOrEqual(4);
+      expect(() => strict.decode(piece)).not.toThrow();
+    }
+    expect(strict.decode(concatenated(pieces))).toBe(text);
+  });
+
+  it('holds the start of a character, then acknowledges it with the rest', () => {
+    const { flow, acknowledged, rendering, tasks, runTasks, parse } = setup();
+    const ellipsis = encoder.encode('…');
+    flow.push(ellipsis.subarray(0, 2));
+    expect(tasks).toHaveLength(0);
+    expect(flow.backlog).toBe(2);
+    flow.push(ellipsis.subarray(2));
+    runTasks();
+    expect(rendering.map((piece) => piece.size)).toEqual([3]);
+    parse();
+    expect(acknowledged).toEqual([3]);
+    expect(flow.backlog).toBe(0);
+  });
+
+  it('runs a task before a character still unfinished, and draws it whole after', () => {
+    const { flow, rendering, runTasks, parse } = setup();
+    const done: string[] = [];
+    const ellipsis = encoder.encode('…');
+    flow.push(Uint8Array.from([0x61, ...ellipsis.subarray(0, 1)]));
+    flow.runAfter(() => done.push('size change'));
+    flow.push(ellipsis.subarray(1));
+    runTasks();
+    expect(rendering.map((piece) => piece.size)).toEqual([1]);
+    expect(done).toEqual([]);
+    parse();
+    expect(done).toEqual(['size change']);
+    expect(rendering.map((piece) => strict.decode(piece.bytes))).toEqual(['…']);
+  });
+
+  it('passes bytes that are not UTF-8 through unchanged', () => {
+    const bytes = Uint8Array.from([0x41, 0xff, 0x80, 0x80, 0x80, 0x80, 0xc3, 0x28, 0xf8, 0x42]);
+    for (let cut = 0; cut <= bytes.byteLength; cut += 1) {
+      const { renderAll } = setup();
+      const pieces = renderAll([bytes.subarray(0, cut), bytes.subarray(cut)]);
+      expect(concatenated(pieces)).toEqual(bytes);
+    }
+  });
+
+  it('forgets a held start of a character once stopped', () => {
+    const { flow, rendering, runTasks } = setup();
+    flow.push(encoder.encode('…').subarray(0, 2));
+    flow.stop();
+    flow.push(encoder.encode('…').subarray(2));
+    runTasks();
+    expect(rendering).toHaveLength(0);
   });
 });

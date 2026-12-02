@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
+import { showChat } from '../chatTestKit';
 import { followSubSessions } from './subSessionLinks';
 import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
 
@@ -12,8 +13,7 @@ const chats = () => useChatStore.getState();
 
 /** A chat tab whose session says hello with `session`. */
 function sessionIn(tabId: string, session: string): void {
-  chats().begin(tabId);
-  chats().activate(tabId, '2.1.325', null, null, session);
+  showChat(tabId, { sessionId: session });
 }
 
 afterEach(() => {

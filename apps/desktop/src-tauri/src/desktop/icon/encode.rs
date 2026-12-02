@@ -26,11 +26,11 @@ pub(crate) fn encode_ico(
     base: Option<&RgbaImage>,
     look: &AccountLook,
 ) -> Result<Vec<u8>, IconError> {
-    let look = look.prepared();
+    let badge = look.has_badge.then(|| look.prepared());
     let frames = ICO_SIDES
         .iter()
         .map(|&side| {
-            let image = compose_with(base, &look, side, Layout::Taskbar);
+            let image = compose_with(base, badge.as_ref(), side, Layout::Taskbar);
             IcoFrame::as_png(image.as_raw(), side, side, ExtendedColorType::Rgba8)
         })
         .collect::<Result<Vec<_>, _>>()
@@ -80,6 +80,7 @@ mod tests {
             name: "work".to_owned(),
             color: Color::Blue,
             picture: None,
+            has_badge: true,
         };
         let base = test_support::guest_icon(256);
         let ico = encode_ico(Some(&base), &look).unwrap();

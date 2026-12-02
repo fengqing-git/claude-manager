@@ -5,7 +5,7 @@
 use cm_chat_proto::limits::{MAX_IMAGES, MAX_QUEUE, MAX_SEND_CHARS, is_valid_key};
 use cm_chat_proto::{ChatImage, Timestamp};
 
-use super::{Conversation, Effects};
+use super::{Conversation, Effects, PersonMessages};
 
 /// A message waiting to be sent, whole, as the service keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,9 +35,9 @@ impl Conversation {
         if let Some(successor) = &self.successor {
             return successor.waiting();
         }
-        self.queue
+        self.reach
             .entries()
-            .iter()
+            .chain(self.queue.entries())
             .map(|entry| WaitingMessage {
                 key: entry.key.clone(),
                 text: entry.text.clone(),
@@ -46,16 +46,17 @@ impl Conversation {
             .collect()
     }
 
-    /// What has not gone in yet, oldest first: the message going in now, until its Enter, and
-    /// the queue. What a conversation's daemon-side callers read as waiting: a message the
-    /// box was filling has not reached Claude Code.
+    /// What Claude has not taken yet, oldest first: what was handed to it during a turn and is
+    /// followed until it is read, the message going in now, until its Enter, and the queue. What
+    /// a conversation's daemon-side callers read as waiting: a message the box was filling has
+    /// not reached Claude Code.
     pub fn untaken(&self) -> Vec<WaitingMessage> {
         if let Some(successor) = &self.successor {
             return successor.untaken();
         }
-        self.delivery
-            .going()
-            .iter()
+        self.reach
+            .entries()
+            .chain(self.delivery.going())
             .chain(self.queue.entries())
             .map(|entry| WaitingMessage {
                 key: entry.key.clone(),
@@ -88,7 +89,8 @@ impl Conversation {
             if self.queue.len() >= MAX_QUEUE {
                 break;
             }
-            let entry = self.queue_entry(&message.key, message.text.trim(), message.images);
+            let mut entry = self.queue_entry(&message.key, message.text.trim(), message.images);
+            entry.is_next_step = self.person != PersonMessages::AfterTurn;
             self.queue.push(entry);
         }
         self.turn.has_unseen_end |= is_unseen;

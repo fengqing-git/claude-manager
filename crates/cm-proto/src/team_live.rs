@@ -1,21 +1,18 @@
-//! Following a task live: what the helper does and says while it works (`team.transcript`,
-//! the `team.jobEvents` event) and messages the user sends it meanwhile (`team.addImage`,
-//! `team.steer`). See `docs/delegation.md`.
+//! Following a task live: what its member does and says (`crew.transcript`, the
+//! `crew.taskEvents` event) and the images of messages sent to it (`crew.addImage`).
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::team::TeamJob;
-
-/// Most events one `team.transcript` answer holds.
+/// Most events one `crew.transcript` answer holds.
 pub const MAX_TRANSCRIPT_PAGE: u32 = 1000;
 /// Most images one message to a helper carries.
 pub const MAX_STEER_IMAGES: usize = 5;
-/// Largest image accepted by `team.addImage`, as given.
+/// Largest image accepted by `crew.addImage`, as given.
 pub const MAX_STEER_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
-/// Parameters of `team.transcript`. Without `after` or `before`, the latest events.
+/// Parameters of `crew.transcript`. Without `after` or `before`, the latest events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -35,7 +32,7 @@ pub struct TeamTranscriptQuery {
     pub limit: Option<u32>,
 }
 
-/// Result of `team.transcript`: a run of events in `seq` order.
+/// Result of `crew.transcript`: a run of events in `seq` order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -68,9 +65,9 @@ pub struct TeamInput {
     pub can_continue: bool,
 }
 
-/// The `team.jobEvents` event: what a running task added to its transcript, at most a few
+/// The `crew.taskEvents` event: what a running task added to its transcript, at most a few
 /// times a second. When `events` does not start right after the last `seq` the client has
-/// (it fell behind, or the batch was too large to send), `team.transcript` with `after`
+/// (it fell behind, or the batch was too large to send), `crew.transcript` with `after`
 /// fills the gap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -220,11 +217,11 @@ fn is_zero(count: &u32) -> bool {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamSpeaker {
-    /// The main account's Claude, through its team tools.
+    /// The goal's lead, through its tools.
     Leader,
     /// The user, in the app.
     User,
-    /// The helper, to the main account (its `message_main_account` tool).
+    /// The worker, to the lead.
     Helper,
     /// Claude Manager's automatic check (the project's 驗收指令), sending a task back; also
     /// Claude Manager itself handing out a task (integration, debugging, review) or accepting
@@ -295,8 +292,8 @@ pub struct TeamImage {
     pub thumbnail: Option<String>,
 }
 
-/// Parameters of `team.addImage`: base64 of a PNG, JPEG, GIF or WebP image, at most
-/// [`MAX_STEER_IMAGE_BYTES`] as given, for the next `team.steer` of that task.
+/// Parameters of `crew.addImage`: base64 of a PNG, JPEG, GIF or WebP image, at most
+/// [`MAX_STEER_IMAGE_BYTES`] as given, for the next message to that task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -305,53 +302,13 @@ pub struct AddTeamImage {
     pub data: String,
 }
 
-/// Result of `team.addImage`: the image, held for a while for `team.steer`.
+/// Result of `crew.addImage`: the image, held for a while for a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TeamImageAdded {
     pub id: String,
     pub image: TeamImage,
-}
-
-/// When a message reaches a helper that cannot read messages while it works.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "snake_case")]
-pub enum TeamSteerWhen {
-    /// Now: while it works when it reads messages, otherwise as the next run.
-    #[default]
-    Now,
-    /// Once the run under way ends, as the next run.
-    AfterRun,
-    /// Pause the run when its current step ends, then continue with the message.
-    Interrupt,
-}
-
-/// Parameters of `team.steer`: a message from the user to the helper, at any time. `message`
-/// may be empty when there are images.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SteerTeamJob {
-    pub job: String,
-    pub message: String,
-    /// Ids from `team.addImage` for this task.
-    #[serde(default)]
-    pub images: Vec<String>,
-    #[serde(default)]
-    pub when: TeamSteerWhen,
-}
-
-/// Result of `team.steer`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct TeamSteered {
-    /// The message's id in the transcript.
-    pub id: String,
-    pub state: TeamDeliveryState,
-    pub job: TeamJob,
 }
 
 #[cfg(test)]
@@ -379,18 +336,5 @@ mod tests {
         );
         let back: TeamJobEvent = serde_json::from_value(value).unwrap();
         assert_eq!(back, event);
-    }
-
-    #[test]
-    fn steering_defaults_to_now_without_images() {
-        let steer: SteerTeamJob =
-            serde_json::from_value(json!({"job": "t1", "message": "also fix the docs"})).unwrap();
-        assert_eq!(steer.when, TeamSteerWhen::Now);
-        assert!(steer.images.is_empty());
-        let interrupt: SteerTeamJob = serde_json::from_value(
-            json!({"job": "t1", "message": "", "images": ["i1"], "when": "interrupt"}),
-        )
-        .unwrap();
-        assert_eq!(interrupt.when, TeamSteerWhen::Interrupt);
     }
 }

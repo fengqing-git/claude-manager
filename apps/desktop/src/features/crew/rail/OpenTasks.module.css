@@ -1,0 +1,183 @@
+.list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  min-width: 0;
+}
+
+.headItem:not(:first-child) {
+  padding-top: 14px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin: 0;
+  padding: 0 10px;
+  color: var(--crew-text-3);
+  font: 600 12px / 1 var(--font-ui);
+}
+
+.headDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--crew-line-3);
+}
+
+.head[data-tone="warn"] {
+  color: var(--crew-rest-ink);
+}
+
+.head[data-tone="warn"] .headDot {
+  background: var(--crew-rest);
+}
+
+.head[data-tone="live"] .headDot {
+  background: var(--crew-live);
+}
+
+.head[data-tone="lead"] .headDot {
+  background: var(--crew-lead);
+}
+
+.headCount {
+  color: var(--crew-text-4);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.head[data-tone="warn"] .headCount {
+  color: inherit;
+}
+
+/* Several tasks that wait for one thing: a stack of cards under the first one's face. */
+.fold {
+  --crew-ring-gap: var(--crew-canvas);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 11px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: 400 13px / 1.4 var(--font-ui);
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.fold[data-hovered] {
+  background: color-mix(in srgb, var(--crew-pane) 70%, transparent);
+}
+
+.fold[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.stack {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.stack::before,
+.stack::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--crew-well);
+  box-shadow: inset 0 0 0 0.5px var(--crew-line-2);
+  transform: translate(4px, -4px);
+}
+
+.stack::after {
+  transform: translate(2px, -1px);
+}
+
+.stackFace {
+  z-index: 1;
+}
+
+.foldWords {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.foldTitle {
+  font-weight: 560;
+  line-height: 19px;
+}
+
+.foldLine {
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--crew-text-4);
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.more {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 11px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 500 12px / 1.4 var(--font-ui);
+  text-align: center;
+  cursor: default;
+}
+
+.more[data-hovered] {
+  background: color-mix(in srgb, var(--crew-pane) 70%, transparent);
+  color: var(--crew-text);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold,
+  .chevron {
+    transition: none;
+  }
+}

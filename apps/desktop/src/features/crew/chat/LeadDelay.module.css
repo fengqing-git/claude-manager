@@ -1,0 +1,18 @@
+.delay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 16px 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

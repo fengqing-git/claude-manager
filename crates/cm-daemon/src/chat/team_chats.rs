@@ -1,13 +1,13 @@
-//! Conversations the daemon starts itself for a team's 監工 (`crate::lead`,
-//! `docs/role-teams.md`〈怎麼開始〉): each in a host of its own, made for the run and removed
-//! when it ends, which no account's lists show. Watching and commanding work as for any live
+//! Conversations the daemon starts itself, for a goal's 監工 (`crate::crew::lead`) or a task's
+//! member (`crate::crew::engine`): each in a host of its own, made for the run and removed when
+//! it ends, which no account's lists show. Watching and commanding work as for any live
 //! conversation; the daemon's own messages go in as a viewer of its own.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::ApiError;
 use cm_proto::chat::{ChatAction, ChatCommand, ChatCommandResult, SendWhen};
+use cm_proto::{ApiError, ChatRecord};
 
 use super::runners::RunnerConfig;
 use super::service::{ChatService, Live};
@@ -27,11 +27,41 @@ pub(crate) struct TeamStart {
     pub(crate) config: RunnerConfig,
 }
 
+/// A conversation the daemon runs itself, to start.
+pub(crate) struct OwnedStart {
+    pub(crate) instance: cm_model::InstanceId,
+    /// A path on this computer inside a folder shared with the account.
+    pub(crate) folder: String,
+    /// What its host is for (`chat_host::team_owned`).
+    pub(crate) record: ChatRecord,
+    /// `config.recovery` is the caller's: how what ends under it is rebuilt.
+    pub(crate) config: RunnerConfig,
+}
+
 impl ChatService {
     /// Starts a 監工 conversation in a new host of its own.
     pub(crate) async fn start_for_team(
         self: &Arc<Self>,
         start: TeamStart,
+    ) -> Result<Arc<Live>, ApiError> {
+        let mut config = start.config;
+        config.recovery = self.recovery();
+        let live = self
+            .start_owned(OwnedStart {
+                instance: start.instance,
+                folder: start.folder,
+                record: team_owned::record(&start.team, &start.goal),
+                config,
+            })
+            .await?;
+        tracing::info!(host = %live.host.id, instance = %start.instance, goal = start.goal, "started a team's main conversation");
+        Ok(live)
+    }
+
+    /// Starts a conversation the daemon runs itself in a new host of its own.
+    pub(crate) async fn start_owned(
+        self: &Arc<Self>,
+        start: OwnedStart,
     ) -> Result<Arc<Live>, ApiError> {
         let cwd = self
             .surroundings
@@ -44,7 +74,7 @@ impl ChatService {
             .create(
                 start.instance,
                 cwd,
-                team_owned::record(&start.team, &start.goal),
+                start.record,
                 cm_proto::VERSION.to_owned(),
             )
             .await?;
@@ -53,9 +83,7 @@ impl ChatService {
             .hosts
             .get(&made.id, |account| (self.surroundings.accounts)(account))
             .await?;
-        let mut config = start.config;
-        config.recovery = self.recovery();
-        let runner = match self.starter().start(Arc::clone(&host), config) {
+        let runner = match self.starter().start(Arc::clone(&host), start.config) {
             Ok(runner) => runner,
             Err(error) => {
                 self.surroundings.hosts.remove(&host).await;
@@ -65,7 +93,6 @@ impl ChatService {
         let live = Arc::new(Live::new(runner, host, false));
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
-        tracing::info!(host = %live.host.id, instance = %start.instance, goal = start.goal, "started a team's main conversation");
         Ok(live)
     }
 
@@ -76,12 +103,24 @@ impl ChatService {
         key: String,
         text: String,
     ) -> Result<ChatCommandResult, ApiError> {
+        self.send_images_as_daemon(live, key, text, Vec::new())
+            .await
+    }
+
+    /// The same with `images`, ids of `chat.addImage`.
+    pub(crate) async fn send_images_as_daemon(
+        &self,
+        live: &Live,
+        key: String,
+        text: String,
+        images: Vec<String>,
+    ) -> Result<ChatCommandResult, ApiError> {
         let command = ChatCommand {
             chat: live.chat(),
             key,
             action: ChatAction::Send {
                 text,
-                images: Vec::new(),
+                images,
                 when: SendWhen::Queue,
             },
             viewer: None,
@@ -89,14 +128,74 @@ impl ChatService {
         self.command(&Viewer::daemon(), command).await
     }
 
-    /// Ends a 監工 conversation and removes its host; its record stays for the next one.
+    /// Sends `text` into `live` as the daemon for Claude Code's next step, a turn under way or
+    /// not; `images` are ids of `chat.addImage`.
+    pub(crate) async fn tell_as_daemon(
+        &self,
+        live: &Live,
+        key: String,
+        text: String,
+        images: Vec<String>,
+    ) -> Result<ChatCommandResult, ApiError> {
+        let command = ChatCommand {
+            chat: live.chat(),
+            key,
+            action: ChatAction::Send {
+                text,
+                images,
+                when: SendWhen::Queue,
+            },
+            viewer: None,
+        };
+        self.carry_out(&Viewer::daemon(), command, None, true).await
+    }
+
+    /// Takes the daemon's message sent with `sent` back out of `live`'s queue; refused once it
+    /// went in.
+    pub(crate) async fn unqueue_as_daemon(
+        &self,
+        live: &Live,
+        key: String,
+        sent: String,
+    ) -> Result<(), ApiError> {
+        let command = ChatCommand {
+            chat: live.chat(),
+            key,
+            action: ChatAction::Unqueue {
+                entry: sent,
+                is_back_to_box: false,
+            },
+            viewer: None,
+        };
+        self.command(&Viewer::daemon(), command).await?;
+        Ok(())
+    }
+
+    /// Stops the turn under way in `live`, if any.
+    pub(crate) async fn interrupt_as_daemon(
+        &self,
+        live: &Live,
+        key: String,
+    ) -> Result<(), ApiError> {
+        let command = ChatCommand {
+            chat: live.chat(),
+            key,
+            action: ChatAction::Stop,
+            viewer: None,
+        };
+        self.command(&Viewer::daemon(), command).await?;
+        Ok(())
+    }
+
+    /// Ends a conversation the daemon runs and removes its host; its record stays for the next
+    /// one.
     pub(crate) async fn end_for_team(&self, live: &Live) {
         live.runner.close().await;
         if tokio::time::timeout(END_WAIT, live.runner.finished())
             .await
             .is_err()
         {
-            tracing::warn!(host = %live.host.id, "a team's main conversation took long to end; its host goes anyway");
+            tracing::warn!(host = %live.host.id, "a conversation of the daemon's own took long to end; its host goes anyway");
         }
         self.surroundings.hosts.remove(&live.host).await;
     }

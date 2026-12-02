@@ -1,0 +1,51 @@
+.info {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: none;
+  color: var(--crew-text-4);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.info svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.info[data-hovered],
+.info[aria-expanded="true"] {
+  background: var(--crew-line);
+  color: var(--crew-text-2);
+}
+
+.info[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+}
+
+.popover {
+  width: max-content;
+  min-width: 0;
+  max-width: min(300px, calc(100vw - 24px));
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  outline: none;
+  color: var(--crew-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}

@@ -184,77 +184,14 @@ function folderText(error: ApiError, language: Language): ErrorText | null {
 
 const FOLDER_DENIALS = { refused: 'refused', no_permission: 'noPermission' } as const;
 
-/** The role-based teams' refusals the person can act on, by the daemon's `reason`. */
-const TEAM_REASONS = {
-  handed_out_in_team: 'handedOutInTeam',
-  no_folder: 'noFolder',
-  not_a_team_folder: 'notTeamFolder',
-  lead_role: 'leadRole',
-  agent_lead: 'agentLead',
-  duplicate_member: 'duplicateMember',
-  too_many_members: 'tooManyMembers',
-  role_in_use: 'roleInUse',
-  too_many_teams: 'tooManyTeams',
-  too_many_roles: 'tooManyRoles',
-  custom_role_needs_text: 'customRoleNeedsText',
-  // Handing a task to someone else (`team.reassign`).
-  task_running: 'taskRunning',
-  task_not_movable: 'taskNotMovable',
-  eligibility_and_to: 'eligibilityAndTo',
-  not_a_team_task: 'notATeamTask',
-  not_in_role: 'notInRole',
-  team_deleted: 'teamDeleted',
-  role_removed: 'roleRemoved',
-  member_held: 'memberHeld',
-  member_signed_out: 'memberSignedOut',
-  member_limited: 'memberLimited',
-  assignment_full: 'assignmentFull',
-  member_full: 'memberFull',
-} as const;
-
-/** Automatic dispatch's refusals (docs/team-dispatch.md), worded with its own texts. */
-const DISPATCH_REASONS = {
-  engine_mismatch: 'engineMismatch',
-  decided: 'decided',
-  member_gone: 'memberGone',
-} as const;
-
-function dispatchText(error: ApiError, language: Language): ErrorText | null {
-  const raw = error.params?.reason ?? '';
-  if (!Object.hasOwn(DISPATCH_REASONS, raw)) return null;
-  const t = i18n.getFixedT(language);
-  const key = DISPATCH_REASONS[raw as keyof typeof DISPATCH_REASONS];
-  // The member a card would have added, by the name the card gave it, when it gave one.
-  const name = error.params?.reference?.trim();
-  if (key === 'memberGone' && name) {
-    return {
-      title: t('teamsDispatch.refused.memberGoneNamed', { name }),
-      hint: t('teamsDispatch.refused.memberGone.hint'),
-    };
-  }
-  return {
-    title: t(`teamsDispatch.refused.${key}.title` as const),
-    hint: t(`teamsDispatch.refused.${key}.hint` as const),
-  };
-}
-
 /** Known reasons refine a general protocol code without displaying raw daemon text. */
 function reasonText(error: ApiError, language: Language): ErrorText | null {
   const raw = error.params?.reason ?? '';
   const t = i18n.getFixedT(language);
-  const dispatch = dispatchText(error, language);
-  if (dispatch) return dispatch;
   const archive = archiveText(error, language);
   if (archive) return archive;
   const folder = folderText(error, language);
   if (folder) return folder;
-  if (Object.hasOwn(TEAM_REASONS, raw)) {
-    const team = TEAM_REASONS[raw as keyof typeof TEAM_REASONS];
-    return {
-      title: t(`errorReason.team.${team}.title` as const),
-      hint: t(`errorReason.team.${team}.hint` as const),
-    };
-  }
   if (error.code === 'account_archive_unsupported' && raw === 'browser_copy_unsupported') {
     return {
       title: t('accountTransfer.copyUnsupportedTitle'),

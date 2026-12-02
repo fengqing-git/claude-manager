@@ -25,6 +25,7 @@ mod state;
 mod sys;
 mod view;
 mod view_ops;
+mod view_records;
 mod xattr_ops;
 
 use std::path::PathBuf;
@@ -47,6 +48,10 @@ use state::State;
 
 pub(crate) type NodeId = u64;
 pub(crate) type FsResult<T> = Result<T, Errno>;
+
+fn errno_of(error: &std::io::Error) -> Errno {
+    error.raw_os_error().map_or(Errno::EIO, Errno::from_raw)
+}
 
 /// The virtual root's id, fixed by the FUSE protocol.
 pub(crate) const ROOT_NODE: NodeId = 1;

@@ -15,11 +15,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Control characters, the way Rust's char::is_control sees them.
 const CONTROL = /\p{Cc}/u;
 
-/** A Claude Code session id, as conversations are named in addresses. */
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID.test(value);
-}
-
 function displayNameProblem(name: string): NameProblem | null {
   if (name.length === 0) return 'empty';
   if ([...name].length > MAX_NAME_CHARS) return 'too_long';

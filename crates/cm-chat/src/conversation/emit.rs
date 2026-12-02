@@ -7,6 +7,7 @@ use cm_chat_proto::{ChatEventBody, ChatItem, ItemBody};
 use super::items::Entry;
 use super::timers::Purpose;
 use super::{Conversation, Effects, Request, TimerId, new_item};
+use crate::typed_bytes;
 
 /// How long streamed text waits to be merged with the pieces after it.
 const FLUSH_MS: u64 = 100;
@@ -47,6 +48,9 @@ impl Conversation {
     }
 
     pub(super) fn request(&mut self, request: Request) {
+        if let Request::Type(text) = &request {
+            debug_assert!(typed_bytes(text).is_ok(), "never typed: {text:?}");
+        }
         self.out.requests.push(request);
     }
 
@@ -131,7 +135,7 @@ impl Conversation {
             self.shown.controls = controls.clone();
             self.emit(ChatEventBody::ControlsChanged { controls });
         }
-        let queue = self.queue.view();
+        let queue = self.queue_view();
         if queue != self.shown.queue {
             self.shown.queue = queue.clone();
             self.emit(ChatEventBody::QueueChanged { queue });
@@ -146,11 +150,24 @@ impl Conversation {
         let controls = self.controls.view();
         self.shown.controls = controls.clone();
         self.emit(ChatEventBody::ControlsChanged { controls });
-        let queue = self.queue.view();
+        let queue = self.queue_view();
         if !queue.is_empty() {
             self.shown.queue = queue.clone();
             self.emit(ChatEventBody::QueueChanged { queue });
         }
+    }
+
+    /// The person's messages on their way, then what waits. One going into the box during a turn
+    /// is on its way from the moment it was sent, not only from its Enter.
+    fn queue_view(&self) -> Vec<cm_chat_proto::QueuedMessage> {
+        let mut queue = self.reach.view();
+        if self.turn.is_running {
+            let going = self.delivery.going().iter();
+            let persons = going.filter(|entry| entry.is_person && entry.is_next_step);
+            queue.extend(persons.map(super::queue::Entry::view));
+        }
+        queue.extend(self.queue.view());
+        queue
     }
 
     pub(super) fn take_effects(&mut self) -> Effects {
@@ -182,6 +199,9 @@ impl Conversation {
             Some(Purpose::TaskStop(number)) => self.task_stop_timed_out(number),
             Some(Purpose::Relaunch) => self.relaunch_timed_out(),
             Some(Purpose::MenuClose) => self.menu_closed(),
+            Some(Purpose::NextStep) => self.retry_next_step(),
+            Some(Purpose::Reach) => self.rung_due(),
+            Some(Purpose::Settle) => self.settle_due(),
             None => {}
         }
     }

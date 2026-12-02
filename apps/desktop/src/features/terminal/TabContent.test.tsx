@@ -1,8 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import type { Terminal } from '@xterm/xterm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startChatBridge } from '@/features/claudeChat/bridgeSession';
 import { type ChatPhase, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { restartTab } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { markSeen } from '@/features/claudeChat/tabActivity';
 import { useChatCurtain } from '@/features/claudeChat/useChatCurtain';
@@ -31,9 +31,9 @@ vi.mock('./tabActions', async (original) => ({
   ...(await original<typeof import('./tabActions')>()),
   closeTab: vi.fn(),
 }));
-vi.mock('@/features/claudeChat/bridgeSession', async (original) => ({
-  ...(await original<typeof import('@/features/claudeChat/bridgeSession')>()),
-  startChatBridge: vi.fn(async () => ['--plugin-dir', '/cache/plugin']),
+vi.mock('@/features/claudeChat/chatStart', async (original) => ({
+  ...(await original<typeof import('@/features/claudeChat/chatStart')>()),
+  restartTab: vi.fn(async () => {}),
 }));
 vi.mock('@/features/claudeChat/worktree/worktreeClose', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/worktree/worktreeClose')>()),
@@ -80,7 +80,7 @@ function LiveTab({ id }: { id: string }) {
 afterEach(() => {
   useTerminalStore.getState().closeAll();
   useChatStore.setState({ chats: {} });
-  vi.mocked(startChatBridge).mockClear();
+  vi.mocked(restartTab).mockClear();
   vi.mocked(reconnectTerminal).mockClear();
   vi.mocked(closeTab).mockClear();
   vi.mocked(requestCloseTab).mockClear();
@@ -200,22 +200,12 @@ describe('a tab whose session ended', () => {
     const worktree = launch();
     const { id, user } = content({ worktree, phase: 'exited' });
     await user.click(await screen.findByRole('button', { name: '重新開啟' }));
-    expect(startChatBridge).toHaveBeenCalledExactlyOnceWith(
-      id,
-      expect.objectContaining({ instance: sampleInstance('work').instance.id }),
-      FOLDER,
-      undefined,
-      undefined,
-      worktree,
-      undefined,
-      expect.stringMatching(/^[0-9a-f-]{36}$/),
-    );
     await waitFor(() =>
-      expect(reconnectTerminal).toHaveBeenCalledExactlyOnceWith(id, expect.anything(), {
-        kind: 'claude',
-        cwd: FOLDER,
-        args: ['--plugin-dir', '/cache/plugin'],
-      }),
+      expect(restartTab).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id, worktree }),
+        expect.objectContaining({ instance: sampleInstance('work').instance.id }),
+        { kind: 'claude', cwd: FOLDER },
+      ),
     );
   });
 
@@ -231,16 +221,12 @@ describe('a tab whose session ended', () => {
     store.updateTab(id, { phase: 'exited', exitCode: 0 });
     const { user } = renderWithProviders(<LiveTab id={id} />);
     await user.click(await screen.findByRole('button', { name: '重新開啟' }));
-    // A resumed session goes back to its worktree by itself.
-    expect(startChatBridge).toHaveBeenCalledExactlyOnceWith(
-      id,
-      expect.anything(),
-      FOLDER,
-      'sub-session-id',
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    await waitFor(() =>
+      expect(restartTab).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id, resume: 'sub-session-id' }),
+        expect.anything(),
+        { kind: 'claude', cwd: FOLDER },
+      ),
     );
   });
 
@@ -250,15 +236,12 @@ describe('a tab whose session ended', () => {
     store.updateTab(id, { phase: 'failed', error: { code: 'disconnected', message: 'gone' } });
     const { user } = renderWithProviders(<LiveTab id={id} />);
     await user.click((await screen.findAllByRole('button', { name: '重試' }))[0] as HTMLElement);
-    expect(startChatBridge).toHaveBeenCalledWith(
-      id,
-      expect.anything(),
-      FOLDER,
-      'original',
-      undefined,
-      undefined,
-      true,
-      undefined,
+    await waitFor(() =>
+      expect(restartTab).toHaveBeenCalledWith(
+        expect.objectContaining({ id, resume: 'original', fork: true }),
+        expect.anything(),
+        { kind: 'claude', cwd: FOLDER },
+      ),
     );
   });
 
@@ -402,13 +385,12 @@ describe('a tab the background service holds', () => {
     expect(await screen.findByText('已中斷：背景服務重新啟動了')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重新開啟' })).toBeNull();
     await user.click(screen.getByRole('button', { name: '繼續' }));
-    await waitFor(() => expect(startChatBridge).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(reconnectTerminal).toHaveBeenCalledExactlyOnceWith(id, expect.anything(), {
-        kind: 'claude',
-        cwd: FOLDER,
-        args: ['--plugin-dir', '/cache/plugin'],
-      }),
+      expect(restartTab).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id }),
+        expect.anything(),
+        { kind: 'claude', cwd: FOLDER },
+      ),
     );
   });
 

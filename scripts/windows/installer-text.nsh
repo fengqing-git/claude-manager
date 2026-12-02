@@ -35,6 +35,11 @@ LangString StepFiles ${LANG_TRADCHINESE} "正在複製新版本的檔案…"
 LangString StepFiles ${LANG_SIMPCHINESE} "正在复制新版本的文件…"
 LangString StepFiles ${LANG_JAPANESE} "新しいバージョンをコピーしています…"
 
+LangString StepPatch ${LANG_ENGLISH} "Preparing the new version's files…"
+LangString StepPatch ${LANG_TRADCHINESE} "正在準備新版本的檔案…"
+LangString StepPatch ${LANG_SIMPCHINESE} "正在准备新版本的文件…"
+LangString StepPatch ${LANG_JAPANESE} "新しいバージョンのファイルを準備しています…"
+
 LangString StepRuntime ${LANG_ENGLISH} "Setting up the runtime service…"
 LangString StepRuntime ${LANG_TRADCHINESE} "正在設定執行環境服務…"
 LangString StepRuntime ${LANG_SIMPCHINESE} "正在设置运行环境服务…"
@@ -323,3 +328,13 @@ LangString RepairStarted ${LANG_ENGLISH} "Reinstalling over the changed installa
 LangString RepairStarted ${LANG_TRADCHINESE} "正在重新安裝並覆蓋 $INSTDIR 裡變更過的安裝"
 LangString RepairStarted ${LANG_SIMPCHINESE} "正在重新安装并覆盖 $INSTDIR 里更改过的安装"
 LangString RepairStarted ${LANG_JAPANESE} "$INSTDIR の変更されたインストールを上書きして再インストールしています"
+
+LangString PatchOnlyUpdates ${LANG_ENGLISH} "This file only updates an installed Claude Manager from within the app. To install Claude Manager, download the full installer."
+LangString PatchOnlyUpdates ${LANG_TRADCHINESE} "這個檔案只用來在 App 內更新已安裝的 Claude Manager。要安裝 Claude Manager，請下載完整的安裝程式。"
+LangString PatchOnlyUpdates ${LANG_SIMPCHINESE} "这个文件只用于在 App 内更新已安装的 Claude Manager。要安装 Claude Manager，请下载完整的安装程序。"
+LangString PatchOnlyUpdates ${LANG_JAPANESE} "このファイルはインストール済みの Claude Manager をアプリ内から更新するためのものです。Claude Manager をインストールするには、完全版のインストーラーをダウンロードしてください。"
+
+LangString PatchFailed ${LANG_ENGLISH} "This update package does not fit the installed version; Claude Manager downloads the full update instead."
+LangString PatchFailed ${LANG_TRADCHINESE} "這個更新檔不適用於目前安裝的版本，Claude Manager 會改下載完整的更新。"
+LangString PatchFailed ${LANG_SIMPCHINESE} "这个更新包不适用于当前安装的版本，Claude Manager 会改为下载完整的更新。"
+LangString PatchFailed ${LANG_JAPANESE} "この更新パッケージはインストールされているバージョンに適用できないため、Claude Manager は完全な更新をダウンロードします。"

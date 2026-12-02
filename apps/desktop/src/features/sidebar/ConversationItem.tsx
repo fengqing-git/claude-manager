@@ -8,6 +8,7 @@ import { type TabActivity, useTabActivity } from '@/features/claudeChat/tabActiv
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
+import { useEngineRefusal } from '@/features/terminal/hostRefusal';
 import {
   contentStart,
   guidePath,
@@ -126,9 +127,13 @@ export function ConversationItem({
   const tabWorktree = useTabWorktree(node.tab?.id ?? '');
   const worktree =
     tabWorktree?.name ?? (node.kind === 'conversation' ? (node.indexed?.worktree ?? null) : null);
+  // A sign-in that is missing waits on the person, who finishes it in the conversation's place.
+  const isRefused = useEngineRefusal(node.tab) !== null;
   const status: RowStatus = isChecking
     ? 'starting'
-    : statusOf(node, node.tab?.phase === 'ready' ? activity : null, isUnseen, run);
+    : isRefused
+      ? 'waiting'
+      : statusOf(node, node.tab?.phase === 'ready' ? activity : null, isUnseen, run);
   const phase = node.tab?.phase;
   const isRunning =
     phase === 'connecting' ||

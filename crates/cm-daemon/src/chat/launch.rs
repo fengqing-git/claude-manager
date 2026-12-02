@@ -1,9 +1,8 @@
-//! What the daemon starts a conversation's programs with, as the app's `bridgeSession.ts`
-//! (`claudeArgs`, `resumeArgs`, `onReady`), `launchMode.ts` and `worktree/worktreeName.ts` do,
-//! word for word: only the CLI's public flags (`--plugin-dir`, `--settings`, `--session-id`,
-//! `--resume`, `--fork-session`, `--permission-mode` or `--dangerously-skip-permissions`,
-//! `--model`, `--effort`, `--worktree`). The bridge's `init` is the app's too. A test holds both
-//! to what the app's own code makes of the same choices (`tests/chat/fixtures/launch.json`).
+//! What the daemon starts a conversation's programs with: only the CLI's public flags
+//! (`--plugin-dir`, `--settings`, `--session-id`, `--resume`, `--fork-session`,
+//! `--permission-mode` or `--dangerously-skip-permissions`, `--model`, `--effort`,
+//! `--worktree`). A test holds them to what the app's own engine, taken out in 0.1.56, made of
+//! the same choices (`tests/chat/fixtures/launch.json`).
 
 use cm_chat::wire::{BridgeCommand, EncodeError, Ready};
 use cm_proto::chat::PermissionModeId;
@@ -11,7 +10,7 @@ use cm_proto::{Program, TerminalEnv};
 use secrecy::SecretString;
 
 use super::guest::{BRIDGE_LOADER, plugin_files};
-use super::runner::config::{LaunchChoice, LaunchStart, LeadLaunch, WorktreeBase, WorktreeLaunch};
+use super::runner::config::{LaunchChoice, LaunchStart, OwnedLaunch, WorktreeBase, WorktreeLaunch};
 
 const MAX_WORKTREE_NAME_CHARS: usize = 64;
 
@@ -77,15 +76,20 @@ fn worktree_args(worktree: Option<&WorktreeLaunch>) -> Vec<String> {
 }
 
 /// `--settings` for this launch alone, as `JSON.stringify` writes the app's object: the keys in
-/// its order.
+/// its order. The daemon's own launch with full access also names the mode Claude Code falls back to
+/// when the account's organization disables full access (`fallback`; never one of the app's).
 fn settings(
     mode: Option<PermissionModeId>,
     worktree: Option<&WorktreeLaunch>,
     rendezvous: &str,
+    fallback: Option<PermissionModeId>,
 ) -> String {
     let mut fields = Vec::new();
     if mode == Some(PermissionModeId::Bypass) {
         fields.push(r#""skipDangerousModePermissionPrompt":true"#.to_owned());
+        if let Some(word) = fallback.and_then(settings_mode) {
+            fields.push(format!(r#""permissions":{{"defaultMode":"{word}"}}"#));
+        }
     }
     if let Some(worktree) = worktree.filter(|worktree| worktree.sets_base) {
         let base = match worktree.base {
@@ -99,8 +103,23 @@ fn settings(
     format!("{{{}}}", fields.join(","))
 }
 
+/// A mode as `permissions.defaultMode` names it; none for full access or one not known.
+fn settings_mode(mode: PermissionModeId) -> Option<&'static str> {
+    match mode {
+        PermissionModeId::Default => Some("default"),
+        PermissionModeId::AcceptEdits => Some("acceptEdits"),
+        PermissionModeId::Plan => Some("plan"),
+        PermissionModeId::Auto => Some("auto"),
+        PermissionModeId::Bypass | PermissionModeId::Unknown => None,
+    }
+}
+
 /// `claudeArgs`.
-fn launch_args(ready: &Ready, choice: &LaunchChoice) -> Vec<String> {
+fn launch_args(
+    ready: &Ready,
+    choice: &LaunchChoice,
+    fallback: Option<PermissionModeId>,
+) -> Vec<String> {
     let mut args = Vec::new();
     if let Some(folder) = &ready.plugin_dir {
         args.extend(["--plugin-dir".to_owned(), folder.clone()]);
@@ -110,6 +129,7 @@ fn launch_args(ready: &Ready, choice: &LaunchChoice) -> Vec<String> {
         choice.mode,
         choice.worktree.as_ref(),
         &ready.rendezvous,
+        fallback,
     ));
     if let Some(model) = choice.model.as_deref().filter(|model| is_model_name(model)) {
         args.extend(["--model".to_owned(), model.to_owned()]);
@@ -123,12 +143,14 @@ fn launch_args(ready: &Ready, choice: &LaunchChoice) -> Vec<String> {
 
 /// `claude`'s arguments once the bridge said `ready` (`onReady`). A new conversation the CLI
 /// wrote already (`claimed`) is taken up, and a resumed session finds its worktree by itself.
+/// `fallback`: the daemon's own [`OwnedLaunch::fallback_mode`].
 pub(crate) fn claude_args(
     ready: &Ready,
     start: &LaunchStart,
     choice: &LaunchChoice,
+    fallback: Option<PermissionModeId>,
 ) -> Vec<String> {
-    let mut args = launch_args(ready, choice);
+    let mut args = launch_args(ready, choice, fallback);
     match start {
         LaunchStart::New { session } if ready.claimed => {
             args.extend(resume_args(&LaunchStart::Resume {
@@ -143,13 +165,13 @@ pub(crate) fn claude_args(
     args
 }
 
-/// What a 監工 main conversation's `claude` gets first: its instructions. Its `team` server
-/// goes in the session's MCP configuration (`SessionRequest::lead_tools`), never on the
-/// command line, which would show its token.
-pub(crate) fn lead_args(lead: &LeadLaunch) -> Vec<String> {
+/// What the `claude` of a conversation the daemon runs gets first: its instructions. Its server
+/// goes in the session's MCP configuration (`SessionRequest::lead_tools`, `task_tools`), never
+/// on the command line, which would show its token.
+pub(crate) fn owned_args(owned: &OwnedLaunch) -> Vec<String> {
     vec![
         "--append-system-prompt".to_owned(),
-        lead.instructions.clone(),
+        owned.instructions.clone(),
     ]
 }
 

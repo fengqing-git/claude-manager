@@ -1,6 +1,6 @@
 //! The account's limit of Claude's own work at once as a setting (`docs/delegation.md`
-//! 〈上限〉), against an in-process daemon with the simulated runtime: the patch rules, keeping
-//! it across restarts, and backups. What it limits is tested in the team module.
+//! 〈同時進行的任務〉), against an in-process daemon with the simulated runtime: the patch rules, keeping
+//! it across restarts, and backups.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 

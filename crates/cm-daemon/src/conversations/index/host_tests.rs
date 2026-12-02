@@ -626,3 +626,64 @@ fn warm_rescan_cost() {
         each(reused),
     );
 }
+
+/// A project folder on real disks, reached through a link: `work/app` is shared, and `link`
+/// leads to `work`.
+#[cfg(target_os = "macos")]
+struct Linked {
+    scratch: Scratch,
+    base: PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl Linked {
+    fn new() -> Self {
+        let mut scratch = Scratch::new();
+        let base = scratch._directory.path().canonicalize().unwrap();
+        fs::create_dir_all(base.join("work/app/src")).unwrap();
+        std::os::unix::fs::symlink(base.join("work"), base.join("link")).unwrap();
+        let shared = base.join("work/app");
+        let shared = shared.to_str().unwrap();
+        scratch.layout.rules = Rules::new(vec![Folder::new(shared, shared)]);
+        Self { scratch, base }
+    }
+
+    fn path(&self, at: &str) -> String {
+        self.base.join(at).to_str().unwrap().to_owned()
+    }
+
+    /// In the library folder named after `named`, a conversation that started in `cwd`.
+    fn started(&self, named: &str, cwd: &str, session: &str) {
+        let record = self.scratch.library(&self.path(named), session);
+        self.scratch
+            .transcript(&record, Some(&self.path(cwd)), "Through a link", 100);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_conversation_started_through_a_link_is_listed_in_the_folder_it_leads_to() {
+    let linked = Linked::new();
+    linked.started("work/app/src", "link/app/src", FIRST);
+    let found = linked.scratch.scan(&mut HostMemo::default());
+    assert_eq!(sessions(&found), [FIRST]);
+    assert_eq!(found.found[0].cwd, linked.path("work/app/src"));
+
+    // The account's own folder by that name stays, as the file server shows it.
+    let own = linked.scratch.own(&linked.path("work/app/src"), SECOND);
+    let cwd = linked.path("work/app/src");
+    linked.scratch.transcript(&own, Some(&cwd), "Mine", 100);
+    let found = linked.scratch.scan(&mut HostMemo::default());
+    assert_eq!(sessions(&found), [SECOND]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_conversation_on_a_disk_that_is_away_is_listed_once_it_is_back() {
+    let linked = Linked::new();
+    linked.started("work/app", "volume/app", FIRST);
+    let mut memo = HostMemo::default();
+    assert!(sessions(&linked.scratch.scan(&mut memo)).is_empty());
+    std::os::unix::fs::symlink(linked.base.join("work"), linked.base.join("volume")).unwrap();
+    assert_eq!(sessions(&linked.scratch.scan(&mut memo)), [FIRST]);
+}

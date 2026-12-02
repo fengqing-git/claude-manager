@@ -190,3 +190,19 @@ fn registrations_name_the_open_conversation() {
         assert_eq!(registered(broken), None);
     }
 }
+
+#[test]
+fn a_path_that_leaves_the_folder_again_is_not_inside_it() {
+    let rules = mac();
+    for cwd in [
+        "/Users/me/work/app/../secret",
+        "/Users/me/work/app/..",
+        "/Users/me/work/app/src/../../../x",
+    ] {
+        assert!(!rules.belongs(0, cwd), "{cwd}");
+    }
+    assert!(rules.belongs(0, "/Users/me/work/app/..hidden/a..b"));
+    let windows = Rules::new(vec![Folder::new("/mnt/cm-host/c/app", "C:\\app")]);
+    assert!(!windows.belongs(0, "C:\\app\\..\\secret"));
+    assert!(!windows.belongs(0, "C:/app/../secret"));
+}

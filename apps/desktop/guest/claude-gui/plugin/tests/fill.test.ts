@@ -106,6 +106,62 @@ test('a draft of blanks is no draft', async ($, on) => {
   await view.close();
 });
 
+test('words the box gave back stay as they are, and are ready for Enter', async ($, on) => {
+  const view = bridge(on);
+  const terminal = box(on, 'Fix  it\n[Image #1]\nand the docs', { isFilled: true });
+  const over = 'Fix it\nand the docs';
+
+  await view.open($);
+  await view.command({ type: 'fill_prompt', requestId: 'p-1', text: over, mode: 'replace', over });
+  await view.command({ type: 'fill_prompt', requestId: 'p-2', text: ' ', mode: 'replace', over });
+
+  expect(await view.sent('prompt_filled')).toEqual([
+    { kind: 'prompt_filled', requestId: 'p-1', isFilled: true, refusal: null },
+    { kind: 'prompt_filled', requestId: 'p-2', isFilled: true, refusal: null },
+  ]);
+  expect(terminal.fills).toEqual([
+    { text: 'Fix  it\n[Image #1]\nand the docs ', mode: 'replace' },
+    { text: '', mode: 'replace' },
+  ]);
+  await view.close();
+});
+
+const LOOK = {
+  type: 'fill_prompt',
+  requestId: 'p-1',
+  text: 'Fix it',
+  mode: 'replace',
+  over: 'Fix it',
+};
+
+test('a box that holds other words is not touched', async ($, on) => {
+  const view = bridge(on);
+  const terminal = box(on, 'half a thought', { isFilled: true });
+
+  await view.open($);
+  await view.command(LOOK);
+
+  expect(await view.sent('prompt_filled')).toEqual([
+    { kind: 'prompt_filled', requestId: 'p-1', isFilled: false, refusal: 'draft' },
+  ]);
+  expect(terminal.fills).toEqual([]);
+  await view.close();
+});
+
+test('an empty box is told as one that does not hold them', async ($, on) => {
+  const view = bridge(on);
+  const terminal = box(on, ' \n', { isFilled: true });
+
+  await view.open($);
+  await view.command(LOOK);
+
+  expect(await view.sent('prompt_filled')).toEqual([
+    { kind: 'prompt_filled', requestId: 'p-1', isFilled: false, refusal: 'absent' },
+  ]);
+  expect(terminal.fills).toEqual([]);
+  await view.close();
+});
+
 test('a fill whose call fails is told as unknown', async ($, on) => {
   const view = bridge(on);
   box(on, '');

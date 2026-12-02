@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use cm_conversations::Folder;
+use cm_conversations::{Folder, Rules};
 
 use super::*;
 
@@ -197,4 +197,42 @@ fn a_failure_leaves_the_record_so_deleting_again_finishes() {
     assert_eq!(remove(&fixture.places, SESSION).unwrap(), 2);
     assert!(!app.join(format!("{SESSION}.jsonl")).exists());
     assert!(!app.join(SESSION).exists());
+}
+
+/// A conversation the library holds under a link's name for the shared folder: the account sees
+/// it, and so may delete it, unless it has a folder of its own by that name.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_copy_seen_through_a_link_goes_and_one_that_is_not_seen_stays() {
+    use cm_conversations::project_key;
+
+    let mut fixture = fixture();
+    let base = fixture._root.path().canonicalize().unwrap();
+    fs::create_dir_all(base.join("work/app/src")).unwrap();
+    std::os::unix::fs::symlink(base.join("work"), base.join("link")).unwrap();
+    let path = |at: &str| base.join(at).to_str().unwrap().to_owned();
+    let shared = path("work/app");
+    if let Some(layout) = &mut fixture.places.layout {
+        layout.rules = Rules::new(vec![Folder::new(&shared, &shared)]);
+    }
+    let name = format!("{SESSION}.jsonl");
+    let whole = project_key(&shared);
+    let part = project_key(&path("work/app/src"));
+    record(&fixture.library.join(&whole).join(&name), &path("link/app"));
+    record(
+        &fixture.library.join(&part).join(&name),
+        &path("link/app/src"),
+    );
+    record(
+        &fixture.private.join(&part).join(&name),
+        &path("work/app/src"),
+    );
+
+    assert_eq!(remove(&fixture.places, SESSION).unwrap(), 2);
+    assert!(!fixture.library.join(&whole).join(&name).exists());
+    assert!(!fixture.private.join(&part).join(&name).exists());
+    assert!(
+        fixture.library.join(&part).join(&name).exists(),
+        "the account never saw this one"
+    );
 }

@@ -399,3 +399,35 @@ fn counts_a_turns_tokens_the_exact_figure_once_a_request_ends() {
     harness.line(turn_start("u"));
     assert_eq!(tokens(&harness), Some(0));
 }
+
+#[test]
+fn a_prompt_nobody_wrote_is_no_words_of_the_persons() {
+    let mut harness = Harness::started();
+    let raised = |origin: &str| {
+        event(json!({ "kind": "user", "text": origin, "origin": origin, "images": 0 }))
+    };
+    let origins = [
+        ("composer", false),
+        ("bridge", false),
+        ("plugin_user", false),
+        ("plugin", true),
+        ("scheduled", true),
+        ("peer-session", true),
+        ("", true),
+    ];
+    for (origin, _) in origins {
+        harness.lines(vec![raised(origin)]);
+    }
+    let rows: Vec<(String, bool)> = harness
+        .items()
+        .iter()
+        .filter_map(|item| match &item.body {
+            ItemBody::User {
+                text, is_automatic, ..
+            } => Some((text.clone(), *is_automatic)),
+            _ => None,
+        })
+        .collect();
+    let wanted = origins.map(|(origin, is_automatic)| (origin.to_owned(), is_automatic));
+    assert_eq!(rows, wanted);
+}

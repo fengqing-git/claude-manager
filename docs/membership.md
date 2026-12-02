@@ -93,7 +93,7 @@ Claude Manager 要先登入才能建立或啟動帳號：email 與驗證碼，�
 `crates/cm-daemon/src/update/`。啟動時、每 6 小時、`update.check` 時同時做兩件事，彼此不等對方成功：
 
 - **GitHub**：`GET https://github.com/<repo>/releases/latest/download/latest-<平台>.json`（30 秒內），回應最多 256 KiB。這份指標是發行公鑰簽的 `{payload, signature, keyId}`，`typ = "latest"`、`v = 1`、平台相符、版本是 `MAJOR.MINOR.PATCH` 且比目前新、大小 1 位元組到 4 GiB、`sha256` 是 64 個小寫十六進位字元，`file` 必須**正好**是 `Claude-Manager-<版本>-macos-arm64.zip` 或 `Claude-Manager-<版本>-windows-x64-setup.exe`。下載網址由 daemon 自己組：`https://github.com/<repo>/releases/download/v<指標的版本>/<file>`（指標可能是從前一版原封不動帶過來的，所以一律用指標自己的版本）。說明 `notes` 依介面語言挑：繁中 → 簡中 → 英文，簡中 → 繁中 → 英文，英文與日文 → 英文 → 繁中 → 簡中；每種最多 8000 字，純文字。
-- **帳號伺服器**：`/v1/updates` 只取 `minimumVersion`、`required`、`disabledFeatures`，它的 `latest` 不用。連不上只記 log，GitHub 的更新照常。
+- **帳號伺服器**：`/v1/updates` 只取 `minimumVersion`、`required`，它的 `latest` 不用。`disabledFeatures`（以前用來暫停新版對話引擎）0.1.56 起不再讀，後端照送也無妨；出事時改發修正版並設為必須更新（`docs/daemon-chat/stage2.md`〈遷移與回退〉）。連不上只記 log，GitHub 的更新照常。
 - 沒有編譯時的 `CM_BUILD_UPDATE_REPO`（開發與測試版）就完全不檢查 App 更新，開發版不會被正式版取代。
 - GitHub 說不出來（404：還沒有發布或最新一版沒有這個平台；429 或剩餘次數 0 的 403：限流；連不上、逾時、5xx）時，手動檢查的狀態是 `failed`，錯誤 `update_failed` 帶 `stage = check` 與 `reason`（`not_published`、`rate_limited`、`unreachable`、`refused`）；簽章或內容不對是 `update_invalid`、`reason = invalid`。App 安靜地顯示「無法檢查更新」並給下載頁面的連結。已經知道的新版本不因一次檢查失敗而消失；背景檢查的失敗只記 log。
 - 下載：從上面的網址，中斷後以 `Range` 續傳，每次續傳都重新從 github.com 開始、拿新的簽名網址。大小與 SHA-256 必須等於指標，否則刪掉；完成後寫 `verified.json`，安裝前再算一次。安裝流程不變（`docs/release.md`）。

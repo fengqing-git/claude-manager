@@ -40,6 +40,13 @@ impl Runner for Silent {
     ) -> Result<CommandOutcome, RunnerGone> {
         unreachable!("only asked")
     }
+    async fn next_step(
+        &self,
+        _: ViewerCommand,
+        _: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        unreachable!("only asked")
+    }
     async fn desktop_command(&self, _: ViewerDesktopCommand) -> Result<CommandOutcome, RunnerGone> {
         unreachable!("only asked")
     }

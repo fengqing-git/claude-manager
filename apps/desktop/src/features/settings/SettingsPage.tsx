@@ -10,7 +10,6 @@ import {
   SlidersHorizontal,
   Smartphone,
   SquareTerminal,
-  Wrench,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-aria-components';
@@ -24,7 +23,6 @@ import { PageLayout } from '@/ui/PageLayout';
 import styles from './SettingsPage.module.css';
 import { isSettingsSection, SETTINGS_SECTIONS, type SettingsSection } from './sections';
 import { AboutSettings } from './sections/AboutSettings';
-import { AdvancedSettings } from './sections/AdvancedSettings';
 import { AppearanceSettings } from './sections/AppearanceSettings';
 import { AccountSettings } from './sections/account/AccountSettings';
 import { BackupSettings } from './sections/BackupSettings';
@@ -47,7 +45,6 @@ const ICONS: Record<Exclude<SettingsSection, 'account'>, { icon: ReactNode; hue:
   sharePages: { icon: <Link2 />, hue: 'pink' },
   components: { icon: <Package />, hue: 'orange' },
   backup: { icon: <Archive />, hue: 'teal' },
-  advanced: { icon: <Wrench />, hue: 'graphite' },
   about: { icon: <Info />, hue: 'graphite' },
 };
 
@@ -62,7 +59,6 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   sharePages: SharePagesSettings,
   components: ComponentsSettings,
   backup: BackupSettings,
-  advanced: AdvancedSettings,
   about: AboutSettings,
 };
 

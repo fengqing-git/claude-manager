@@ -59,12 +59,12 @@ export function desktopShowsListTip(status: DesktopStatus | null, isDismissed: b
 }
 
 /**
- * Whether the row reminds a company seat to sign Claude Code in the terminal in to the company
- * account: the company's checks and plugins follow that sign-in, not Claude Desktop's
- * (docs/monitoring.md〈桌面版〉), so Claude Desktop signed in alone may be blocked. Shown while
- * Claude Desktop is on its way or up, on an account the company has managed whose Linux is not
- * on the seat now, until the person closes it for that account; an ended sign-in has its own
- * notice.
+ * Whether the row reminds a company seat to sign in to the company account: the company's checks
+ * and plugins follow Claude Code's sign-in, or Claude Desktop's once its Code tab was used where
+ * Claude Code has none (docs/monitoring.md〈桌面版〉), so without either Claude Desktop may be
+ * blocked. Shown while Claude Desktop is on its way or up, on an account the company has managed
+ * whose Linux is not on the seat now, until the person closes it for that account; an ended
+ * sign-in has its own notice.
  */
 export function desktopNeedsSeatSignIn(
   view: InstanceView,

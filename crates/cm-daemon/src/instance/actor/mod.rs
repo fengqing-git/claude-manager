@@ -21,6 +21,7 @@ use super::command::{Command, Reply};
 use super::registry::{ActorContext, OpenedSession, SessionOpen};
 use super::running_stop::RunningStop;
 use super::sessions::Sessions;
+use crate::engines::standing::SharedSetting;
 use crate::runtime::{Account, Machine};
 
 pub(super) struct Actor {
@@ -44,6 +45,7 @@ pub(super) struct Actor {
     /// network until it has one again.
     lost_proxy: Option<ApiError>,
     running_stop: RunningStop,
+    engine_setting: SharedSetting,
 }
 
 /// What an actor starts with.
@@ -56,6 +58,8 @@ pub(super) struct ActorParts {
     pub(super) myself: mpsc::WeakUnboundedSender<Command>,
     /// Shared with the handles, which force the stop this actor is running.
     pub(super) running_stop: RunningStop,
+    /// Shared with the handles, which say it.
+    pub(super) engine_setting: SharedSetting,
 }
 
 impl Actor {
@@ -81,6 +85,7 @@ impl Actor {
             idle_deadline: None,
             lost_proxy: None,
             running_stop: parts.running_stop,
+            engine_setting: parts.engine_setting,
         }
     }
 
@@ -174,6 +179,7 @@ impl Actor {
                     // After the change is in: a boot that takes it later needs no restart.
                     needs_restart |= account.claude_version_waits(&instance);
                 }
+                self.engine_setting.set(instance.engine);
                 self.instance = instance;
                 if needs_restart && self.state().is_active() {
                     self.status
@@ -204,10 +210,19 @@ impl Actor {
                 }
             }
             Command::Runtime(update) => self.runtime_update(update),
-            Command::SetMonitored(monitored) => {
-                if self.status.borrow().monitored != monitored {
-                    self.status
-                        .send_modify(|status| status.monitored = monitored);
+            Command::SetMonitored {
+                is_monitored,
+                is_desktop_monitored,
+            } => {
+                let shown = {
+                    let status = self.status.borrow();
+                    (status.monitored, status.desktop_monitored)
+                };
+                if shown != (is_monitored, is_desktop_monitored) {
+                    self.status.send_modify(|status| {
+                        status.monitored = is_monitored;
+                        status.desktop_monitored = is_desktop_monitored;
+                    });
                     self.publish_status();
                 }
             }

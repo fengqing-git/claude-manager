@@ -17,7 +17,9 @@ use tokio::sync::broadcast;
 
 use super::handle::{DeliveredImage, RunnerEvent, RunnerHandle, RunnerStart};
 use super::persist;
-use super::runner::config::{LaunchChoice, LaunchStart, LeadLaunch, RunnerConfig, WorktreeLaunch};
+use super::runner::config::{
+    LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig, WorktreeLaunch,
+};
 use super::runner::{DaemonOpener, RoleOpener, RoleSpec};
 use crate::chat_host::{Host, Owned};
 use crate::daemon::Daemon;
@@ -80,6 +82,8 @@ pub struct ProbeStatus {
     pub is_linked: bool,
     /// A 監工's `claude` that could not get going by itself.
     pub is_stuck: bool,
+    /// What its terminal last showed, when a 監工's `claude` ended before its `hello`.
+    pub last_words: Option<String>,
 }
 
 /// What a host's bridge runs instead of `python3 -I -c …`, by the host's id.
@@ -203,13 +207,18 @@ pub(crate) async fn start(daemon: Arc<Daemon>, setup: ProbeStart) -> Result<Chat
                     name: Some(name),
                     ..WorktreeLaunch::default()
                 }),
+                engine: None,
+                last_engine: None,
             };
             let mut config = RunnerConfig::new(start, choice);
             config.size = setup.size;
-            config.lead = setup.lead.map(|ready_within| LeadLaunch {
-                server: "builtin:team/lead/gtest01".into(),
+            config.owned = setup.lead.map(|ready_within| OwnedLaunch {
+                server: OwnServer::Lead("builtin:crew/lead/otest1/k0123456789ab".into()),
+                env: Vec::new(),
+                person: Default::default(),
                 instructions: "You lead the team.".into(),
                 ready_within,
+                fallback_mode: None,
             });
             config
         }
@@ -340,6 +349,7 @@ impl ChatProbe {
             ended: status.ended,
             is_linked: status.is_linked,
             is_stuck: status.stuck.is_some(),
+            last_words: status.last_words,
         }
     }
 

@@ -1,0 +1,50 @@
+.info {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.info svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.info[data-hovered],
+.info[aria-expanded="true"] {
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+}
+
+.info[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.popover {
+  width: max-content;
+  min-width: 0;
+  max-width: min(300px, calc(100vw - 24px));
+}
+
+.body {
+  display: grid;
+  gap: 5px;
+  padding: 11px 13px;
+  outline: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: 1.55;
+  text-wrap: pretty;
+}

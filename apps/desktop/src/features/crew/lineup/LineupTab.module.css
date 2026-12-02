@@ -1,0 +1,176 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.page[data-dragging],
+.page[data-dragging] * {
+  cursor: grabbing;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+.label {
+  margin: 0;
+  padding-left: 3px;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 18px;
+}
+
+.grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Leads stand a little back from the cards that do the work. */
+.grid[data-leads] > [data-card]:not(:hover, [data-open], [data-lifted]) {
+  --_lead: 45%;
+  background: color-mix(in srgb, var(--crew-card) var(--_lead), transparent);
+  box-shadow: inset 0 0 0 1px var(--crew-line);
+}
+
+/* A card over a picture is see-through already. */
+:global(:root[data-wallpaper]) .grid[data-leads] > [data-card] {
+  --_lead: 78%;
+}
+
+.addItem {
+  display: flex;
+  min-height: 112px;
+}
+
+.addTile {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1.5px dashed var(--crew-line-2);
+  border-radius: 16px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-4);
+  cursor: default;
+  transition:
+    background-color var(--duration-short) var(--ease),
+    border-color var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+.addTile svg,
+.addBig svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+  transition: transform var(--duration-panel) var(--ease-spring);
+}
+
+.addTile[data-hovered],
+.addTile[aria-expanded="true"] {
+  border-color: var(--crew-line-3);
+  background: color-mix(in srgb, var(--crew-text) 2.5%, transparent);
+  color: var(--crew-text-2);
+}
+
+.addTile[data-hovered] svg {
+  transform: scale(calc(1 + 0.12 * var(--motion-scale, 1)));
+}
+
+.addTile[data-disabled],
+.addBig[data-disabled] {
+  opacity: 0.4;
+}
+
+.addTile[data-focus-visible],
+.addBig[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 220px;
+  border: 1.5px dashed var(--crew-line-2);
+  border-radius: 18px;
+  animation: var(--motion-fade-in);
+}
+
+.addBig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: var(--crew-accent-fill);
+  color: #ffffff;
+  cursor: default;
+  transition:
+    background-color var(--duration-short) var(--ease),
+    transform var(--duration-panel) var(--ease-spring);
+}
+
+.addBig[data-hovered] {
+  background: color-mix(in srgb, var(--crew-accent-fill) 90%, white);
+  transform: scale(calc(1 + 0.04 * var(--motion-scale, 1)));
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 13px;
+}
+
+@media (prefers-contrast: more) {
+  .addTile,
+  .empty {
+    border-color: var(--crew-line-3);
+  }
+}

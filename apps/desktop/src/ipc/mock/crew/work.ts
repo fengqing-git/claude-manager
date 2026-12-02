@@ -1,0 +1,230 @@
+// The mock's answers on goals and tasks.
+import type { CrewGoal, CrewSent } from '../../types';
+import { leadChatsOf } from './leadChats';
+import { type CrewState, type Handlers, missing, refused } from './state';
+
+const LEFT_BEHIND =
+  'it had changes that were not committed: they are committed on cm/sign-in-t00002, which stays';
+
+const copy = <T>(value: T): T => structuredClone(value);
+
+export function workHandlers(crew: CrewState) {
+  return {
+    'crew.goals': ({ project }) => copy(crew.goals.filter((goal) => goal.project === project)),
+    'crew.startGoal': ({ project: id, text, images, folder }) => {
+      const project = crew.project(id);
+      const at = crew.runtime.timestamp();
+      const lead = project.members.find((member) => member.isLead);
+      const session = `0192f7a0-0008-7000-8000-${String(crew.goals.length).padStart(12, '0')}`;
+      const goal: CrewGoal = {
+        id: crew.id('o'),
+        project: id,
+        title: text.split('\n')[0]?.slice(0, 120) ?? '',
+        folder: folder ?? project.folders[0] ?? '',
+        state: lead ? 'running' : 'waiting',
+        ...(lead && 'account' in lead.worker
+          ? {
+              lead: { worker: lead.worker, name: lead.workerName },
+              session,
+              chat: { instance: lead.worker.account, session },
+            }
+          : {
+              waiting: { reason: 'no_lead' },
+              waitingMessages: [
+                { key: 'first', text, ...(images ? { images: images.length } : {}), at },
+              ],
+            }),
+        counts: { needsYou: 0, working: 0, waiting: 0, forLead: 0, closed: 0 },
+        createdAt: at,
+        updatedAt: at,
+      };
+      crew.goals.unshift(goal);
+      if (goal.chat) leadChatsOf(crew.runtime).start(session, text, images);
+      return crew.changedGoal(goal);
+    },
+    'crew.openGoal': ({ goal: id }) => {
+      const goal = crew.goal(id);
+      if (goal.state !== 'idle') return copy(goal);
+      crew.delays.takeUp(goal);
+      return crew.changedGoal(goal);
+    },
+    'crew.sendGoal': ({ goal: id, key, text, images }) => {
+      const goal = crew.goal(id);
+      if (goal.isArchived) {
+        throw refused('invalid_request', 'the goal is archived', { reason: 'archived' });
+      }
+      if (text.trim().startsWith('/')) {
+        throw refused('invalid_request', 'not a command', { reason: 'command' });
+      }
+      if (!crew.heard.has(key)) {
+        crew.heard.add(key);
+        if (goal.state === 'idle') crew.delays.takeUp(goal);
+        if (goal.chat) leadChatsOf(crew.runtime).hear(goal.chat.session, text, images, key);
+        else crew.delays.keep(goal, key, text, images);
+      }
+      return crew.changedGoal(goal);
+    },
+    'crew.updateGoal': ({ goal: id, title, isArchived }) => {
+      const goal = crew.goal(id);
+      if (title !== undefined) goal.title = title;
+      if (isArchived === true) {
+        goal.isArchived = true;
+        goal.state = 'idle';
+        delete goal.chat;
+      } else if (isArchived === false) delete goal.isArchived;
+      return crew.changedGoal(goal);
+    },
+    'crew.stopGoal': ({ goal: id }) => {
+      for (const task of crew.tasks) {
+        if (task.goal !== id) continue;
+        if (task.state === 'working' || task.state === 'waiting') crew.stop(task, 'by_you');
+      }
+      const goal = crew.goal(id);
+      if (goal.session) leadChatsOf(crew.runtime).interrupt(goal.session);
+      return crew.changedGoal(goal);
+    },
+    'crew.landGoal': ({ goal: id }) => {
+      const goal = crew.goal(id);
+      goal.landing = {
+        state: 'landed',
+        into: goal.landing?.into ?? 'main',
+        ahead: 0,
+        commit: 'b7d31f2',
+        at: crew.runtime.timestamp(),
+        by: 'user',
+      };
+      return crew.changedGoal(goal);
+    },
+    'crew.tasks': ({ project, goal, text, closed, after, limit }) => {
+      const found = crew.tasks
+        .filter(
+          (task) =>
+            (goal ? task.goal === goal : !project || task.project === project) &&
+            (task.state === 'closed') === (closed ?? false) &&
+            (!text || `${task.title} ${task.summary ?? ''} ${task.ref ?? ''}`.includes(text)),
+        )
+        .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      const from = after ? found.findIndex((task) => task.id === after) + 1 : 0;
+      const size = limit ?? 200;
+      const tasks = found.slice(from, from + size);
+      const last = tasks.at(-1);
+      return {
+        tasks: copy(tasks),
+        total: found.length,
+        ...(from + size < found.length && last ? { next: last.id } : {}),
+      };
+    },
+    'crew.taskDetail': ({ task: id }) => {
+      const task = crew.task(id);
+      const { tier } =
+        crew.projects
+          .flatMap((project) => project.members)
+          .find((member) => member.id === task.member) ?? {};
+      return {
+        task: copy(task),
+        ...(tier ? { tier } : {}),
+        spec: crew.specs.get(id) ?? `${task.title}。做完跑測試並回報。`,
+        ...(task.outcome
+          ? { report: `${task.summary ?? ''}\n\n- 改了 4 個檔案\n- 測試 12 項通過` }
+          : {}),
+        ...(crew.kept.has(id) ? { kept: crew.kept.get(id) } : {}),
+        files: task.changes
+          ? [
+              { path: 'src/auth/session.rs', added: 120, removed: 8 },
+              { path: 'src/auth/limit.rs', added: 70, removed: 0 },
+            ]
+          : [],
+        history: [
+          { at: task.createdAt, by: 'lead', what: 'created' },
+          ...(task.startedAt ? [{ at: task.startedAt, what: 'started' as const }] : []),
+        ],
+      };
+    },
+    'crew.oldWorktrees': ({ project }) => copy(crew.oldWorktrees(project)),
+    'crew.cleanOldWorktrees': ({ project }) => {
+      const old = crew.oldWorktrees(project);
+      old.isAgreed = true;
+      for (const task of old.tasks) delete task.kept;
+      return copy(old);
+    },
+    'crew.transcript': (query) => {
+      crew.task(query.job);
+      return crew.transcripts.page(query);
+    },
+    'crew.addImage': ({ job, data }) => {
+      const image = { mediaType: 'image/png', width: 640, height: 400 };
+      if (crew.tasks.some((task) => task.id === job)) return { id: crew.id('i'), image };
+      const { id } = leadChatsOf(crew.runtime).images.add({ instance: job, data });
+      return { id, image };
+    },
+    'crew.send': ({ task: id, text, interrupt }): CrewSent => {
+      const task = crew.task(id);
+      const message = crew.id('m');
+      crew.transcripts.append(id, [
+        { kind: 'message', from: 'user', text, images: [], id: message },
+        { kind: 'delivery', id: message, state: 'delivered' },
+      ]);
+      if (task.session && task.state !== 'waiting') {
+        leadChatsOf(crew.runtime).tell(task.session, text);
+      }
+      if (task.state === 'working') {
+        const isLive = task.input.isLive;
+        if (!isLive && !interrupt) task.unread = (task.unread ?? 0) + 1;
+        return {
+          id: message,
+          when: interrupt ? 'interrupts' : isLive ? 'next_step' : 'turn_end',
+          state: isLive || interrupt ? 'delivered' : 'queued',
+          task: crew.changed(task),
+        };
+      }
+      if (task.state === 'waiting') {
+        task.unread = (task.unread ?? 0) + 1;
+        return { id: message, when: 'with_start', state: 'queued', task: crew.changed(task) };
+      }
+      return { id: message, when: 'resumes', state: 'delivered', task: crew.goOn(task) };
+    },
+    'crew.answer': ({ task: id, question }) => {
+      const task = crew.task(id);
+      if (task.question?.id !== question) {
+        throw refused('conflict', 'the question was answered already', { reason: 'answered' });
+      }
+      return crew.goOn(task);
+    },
+    'crew.stopTask': ({ task: id }) => crew.stop(crew.task(id), 'by_you'),
+    'crew.moveTask': ({ task: id, member }) => {
+      const task = crew.task(id);
+      const card = crew.project(task.project).members.find((each) => each.id === member);
+      if (!card) throw missing('member');
+      task.member = card.id;
+      task.memberName = card.name;
+      task.worker = card.worker;
+      task.workerName = card.workerName;
+      return crew.goOn(task);
+    },
+    'crew.mergeTasks': ({ tasks }) =>
+      tasks.map((id) => {
+        const task = crew.task(id);
+        if (task.title.includes('權杖')) {
+          return { task: copy(task), result: 'conflict', files: ['src/auth/session.rs'] };
+        }
+        task.next = 'nobody';
+        task.closed = {
+          how: task.changes ? 'merged' : 'accepted',
+          ...(task.changes ? { commit: 'd4e5f60' } : {}),
+          by: 'user',
+          at: crew.runtime.timestamp(),
+        };
+        return {
+          task: crew.changed(task, 'closed'),
+          result: task.changes ? ('merged' as const) : ('nothing' as const),
+          ...(task.title.includes('表單樣式') ? { reason: LEFT_BEHIND } : {}),
+        };
+      }),
+    'crew.closeTask': ({ task: id, how }) => {
+      const task = crew.task(id);
+      task.next = 'nobody';
+      task.closed = { how, by: 'user', at: crew.runtime.timestamp() };
+      return crew.changed(task, 'closed');
+    },
+  } satisfies Partial<Handlers>;
+}

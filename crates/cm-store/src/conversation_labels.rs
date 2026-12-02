@@ -85,6 +85,7 @@ impl Store {
             "DELETE FROM conversation_labels WHERE instance_id = ?1 AND session_id = ?2",
             params![instance.to_string(), session],
         )?;
+        self.forget_conversation_engines(session)?;
         Ok(removed > 0)
     }
 }

@@ -2,6 +2,6 @@
 import type { TeamImage } from "./TeamImage";
 
 /**
- * Result of `team.addImage`: the image, held for a while for `team.steer`.
+ * Result of `crew.addImage`: the image, held for a while for a message.
  */
 export type TeamImageAdded = { id: string, image: TeamImage, };

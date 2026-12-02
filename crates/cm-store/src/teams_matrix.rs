@@ -1,12 +1,12 @@
-//! Automatic dispatch, phase 3 (`docs/team-dispatch.md`〈驗收矩陣〉): each goal's acceptance
+//! Automatic dispatch, phase 3 (old teams, `docs/data-model.md`〈舊協作的資料表〉): each goal's acceptance
 //! matrix (checks of its project's list, per platform) and the latest result of each cell of its
 //! final acceptance. Changing the cells clears the results, which were of the old matrix.
 
 use jiff::Timestamp;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row};
 
 use crate::Store;
-use crate::convert::{millis, timestamp};
+use crate::convert::timestamp;
 use crate::error::StoreError;
 
 /// One cell: a check id on a platform (`linux`, `mac`, `windows`).
@@ -75,124 +75,6 @@ impl Store {
         };
         let matrix = read_matrix(&self.conn, &team, goal)?;
         Ok((!matrix.cells.is_empty() || !matrix.results.is_empty()).then_some(matrix))
-    }
-
-    /// Replaces a goal's cells (none removes the matrix) and clears its results; nothing
-    /// changes, and false comes back, when the cells are the same in the same order. The goal
-    /// must exist; at most 16 cells, each once.
-    pub fn set_team_goal_matrix(
-        &mut self,
-        goal: &str,
-        cells: &[TeamMatrixCellRecord],
-        set_by: &str,
-        at: Timestamp,
-    ) -> Result<bool, StoreError> {
-        let cells: Vec<(TeamMatrixCellRecord, &str)> =
-            cells.iter().map(|cell| (cell.clone(), set_by)).collect();
-        self.set_team_goal_matrix_cells(goal, &cells, at)
-    }
-
-    /// Who set each of a goal's cells (`user` or `leader`), in the cells' order; none without a
-    /// matrix. 監工 may only add to the cells the person set (`docs/team-dispatch.md`〈誰能設、
-    /// 限制〉).
-    pub fn team_goal_matrix_setters(
-        &self,
-        goal: &str,
-    ) -> Result<Vec<(TeamMatrixCellRecord, String)>, StoreError> {
-        let mut statement = self.conn.prepare(
-            "SELECT platform, check_id, set_by FROM team_goal_matrix WHERE goal_id = ?1 \
-             ORDER BY position",
-        )?;
-        let cells = statement
-            .query_map([goal], |row| {
-                Ok((
-                    TeamMatrixCellRecord {
-                        platform: row.get("platform")?,
-                        check: row.get("check_id")?,
-                    },
-                    row.get("set_by")?,
-                ))
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(cells)
-    }
-
-    /// [`Store::set_team_goal_matrix`] with who set each cell: the same cells in the same order
-    /// change nothing, whoever is named.
-    pub fn set_team_goal_matrix_cells(
-        &mut self,
-        goal: &str,
-        cells: &[(TeamMatrixCellRecord, &str)],
-        at: Timestamp,
-    ) -> Result<bool, StoreError> {
-        let tx = self.conn.transaction()?;
-        if goal_team(&tx, goal)?.is_none() {
-            return Err(StoreError::NotFound {
-                what: "goal",
-                id: goal.to_owned(),
-            });
-        }
-        let kept = read_cells(&tx, goal)?;
-        if kept.len() == cells.len() && kept.iter().zip(cells).all(|(kept, (cell, _))| kept == cell)
-        {
-            return Ok(false);
-        }
-        tx.execute("DELETE FROM team_goal_matrix WHERE goal_id = ?1", [goal])?;
-        tx.execute("DELETE FROM team_matrix_results WHERE goal_id = ?1", [goal])?;
-        for (position, (cell, set_by)) in cells.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO team_goal_matrix (goal_id, platform, check_id, position, set_by, \
-                 updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    goal,
-                    cell.platform,
-                    cell.check,
-                    i64::try_from(position).unwrap_or(i64::MAX),
-                    set_by,
-                    millis(at)
-                ],
-            )?;
-        }
-        tx.commit()?;
-        Ok(true)
-    }
-
-    /// Replaces a goal's results with one final acceptance's, in the order it ran.
-    pub fn save_team_matrix_results(
-        &mut self,
-        goal: &str,
-        results: &[TeamMatrixResultRecord],
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        if goal_team(&tx, goal)?.is_none() {
-            return Err(StoreError::NotFound {
-                what: "goal",
-                id: goal.to_owned(),
-            });
-        }
-        tx.execute("DELETE FROM team_matrix_results WHERE goal_id = ?1", [goal])?;
-        for (position, result) in results.iter().enumerate() {
-            tx.execute(
-                &format!(
-                    "INSERT INTO team_matrix_results (goal_id, position, {RESULT_COLUMNS}) \
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
-                ),
-                params![
-                    goal,
-                    i64::try_from(position).unwrap_or(i64::MAX),
-                    result.platform,
-                    result.check,
-                    result.outcome,
-                    result.exit_code,
-                    result.output,
-                    result.commit,
-                    millis(result.started_at),
-                    millis(result.ended_at),
-                ],
-            )?;
-        }
-        tx.commit()?;
-        Ok(())
     }
 }
 
@@ -273,7 +155,3 @@ fn result_from_row(row: &Row<'_>) -> rusqlite::Result<TeamMatrixResultRecord> {
         ended_at: timestamp(row, "ended_at")?,
     })
 }
-
-#[cfg(test)]
-#[path = "teams_matrix_tests.rs"]
-mod tests;

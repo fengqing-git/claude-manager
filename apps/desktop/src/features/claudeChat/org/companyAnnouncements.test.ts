@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyBridgeMessage, INITIAL_CHAT } from '../chatModel';
-import { parseBridgeLine } from '../protocol';
-import { nextAnnouncements, parseCompanyAnnouncements } from './companyAnnouncements';
+import { parseCompanyAnnouncements } from './companyAnnouncements';
 
 const RULES = '公司 AI 使用規範：\n1. 不得把客戶資料貼給 AI。\n2. AI 產出的程式碼要經人工審查。';
-
-const line = (event: Record<string, unknown>) => JSON.stringify({ type: 'event', event });
-const told = (texts: unknown, isFromOrganization: unknown = true) =>
-  parseBridgeLine(line({ kind: 'company_announcements', texts, isFromOrganization }));
 
 describe('parseCompanyAnnouncements', () => {
   it('keeps each announcement as written, line breaks and all', () => {
@@ -63,61 +57,5 @@ describe('parseCompanyAnnouncements', () => {
   it('refuses anything but a list', () => {
     expect(parseCompanyAnnouncements({ texts: 'A' })).toBeNull();
     expect(parseCompanyAnnouncements({})).toBeNull();
-  });
-});
-
-describe('the company_announcements event', () => {
-  it('is read off the bridge as one of the plugin’s events', () => {
-    expect(told([RULES])).toEqual({
-      type: 'event',
-      event: { kind: 'company_announcements', texts: [RULES], isFromOrganization: true },
-    });
-    expect(told('not a list')).toBeNull();
-  });
-
-  it('shows on the tab, changes with the settings, and goes when they hold none', () => {
-    const first = told([RULES]);
-    if (!first) throw new Error('no event');
-    const shown = applyBridgeMessage(INITIAL_CHAT, first);
-    expect(shown.companyAnnouncements).toEqual({ texts: [RULES], isFromOrganization: true });
-
-    const again = told([RULES]);
-    if (!again) throw new Error('no event');
-    expect(applyBridgeMessage(shown, again)).toBe(shown);
-
-    const changed = told(['Welcome'], false);
-    if (!changed) throw new Error('no event');
-    expect(applyBridgeMessage(shown, changed).companyAnnouncements).toEqual({
-      texts: ['Welcome'],
-      isFromOrganization: false,
-    });
-
-    const none = told([]);
-    if (!none) throw new Error('no event');
-    expect(applyBridgeMessage(shown, none).companyAnnouncements).toBeNull();
-  });
-
-  it('outlasts /clear, as the session it belongs to does', () => {
-    const first = told([RULES]);
-    if (!first) throw new Error('no event');
-    const shown = applyBridgeMessage(INITIAL_CHAT, first);
-    const cleared = applyBridgeMessage(shown, {
-      type: 'event',
-      event: { kind: 'command_output', name: 'clear', args: '', text: '' },
-    });
-    expect(cleared.items).toEqual([]);
-    expect(cleared.companyAnnouncements).toBe(shown.companyAnnouncements);
-  });
-});
-
-describe('nextAnnouncements', () => {
-  it('keeps the very same value when nothing changed, so nothing draws again', () => {
-    const current = { texts: ['A', 'B'], isFromOrganization: true };
-    expect(nextAnnouncements(current, { texts: ['A', 'B'], isFromOrganization: true })).toBe(
-      current,
-    );
-    expect(nextAnnouncements(current, { texts: ['B', 'A'], isFromOrganization: true })).not.toBe(
-      current,
-    );
   });
 });

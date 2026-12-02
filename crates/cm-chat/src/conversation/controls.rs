@@ -70,6 +70,8 @@ pub(super) struct Controls {
     pub(super) mode_switch: Option<ModeSwitch>,
     pub(super) model_switch: Option<Answering>,
     pub(super) effort_switch: Option<Answering>,
+    /// The mode a new `claude` is being started in, until it says `hello`.
+    pub(super) relaunching: Option<PermissionModeId>,
 }
 
 impl Controls {
@@ -87,6 +89,7 @@ impl Controls {
             mode_switch: None,
             model_switch: None,
             effort_switch: None,
+            relaunching: None,
         }
     }
 
@@ -105,6 +108,7 @@ impl Controls {
         self.mode_switch = None;
         self.model_switch = None;
         self.effort_switch = None;
+        self.relaunching = None;
     }
 
     pub(super) fn watch(&self) -> Watch {
@@ -130,7 +134,11 @@ impl Controls {
 
     pub(super) fn view(&self) -> ChatControls {
         let switching = Switching {
-            mode: self.mode_switch.as_ref().map(|switch| switch.target),
+            mode: self
+                .mode_switch
+                .as_ref()
+                .map(|switch| switch.target)
+                .or(self.relaunching),
             model: self
                 .model_switch
                 .as_ref()

@@ -12,7 +12,7 @@
 
 mod urls;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -47,6 +47,16 @@ pub(crate) struct Logins {
 struct State {
     pending: Vec<Pending>,
     ended: VecDeque<LoginRequestId>,
+    /// Sessions that sign Claude Code in for the app (`crate::engines`).
+    expected: HashMap<SessionId, Expected>,
+}
+
+/// The one page such a session may ask for.
+struct Expected {
+    /// The account it is for, when that is known.
+    email: Option<String>,
+    /// What it asked for, kept for as long as the session.
+    asked: Option<LoginRequest>,
 }
 
 struct Pending {
@@ -70,6 +80,15 @@ impl Logins {
     /// Whether `url` became a new pending sign-in.
     pub(crate) fn opened(&self, instance: InstanceId, session: SessionId, url: &Url) -> bool {
         let page = urls::with_manual_redirect(url);
+        let is_expected = self
+            .state()
+            .expected
+            .get(&session)
+            .is_none_or(|expected| urls::is_authorization(&page, expected.email.as_deref()));
+        if !is_expected {
+            tracing::warn!(%instance, address = %urls::redacted(url), "ignoring a page that is not the sign-in asked for");
+            return false;
+        }
         if !urls::is_sign_in_page(&page) {
             tracing::warn!(%instance, address = %urls::redacted(url), "ignoring a page that is not a Claude sign-in page");
             return false;
@@ -106,6 +125,13 @@ impl Logins {
                     .unwrap_or(0);
                 dropped.push(state.pending.remove(oldest).request);
             }
+            if let Some(expected) = state.expected.get_mut(&session) {
+                // One page for one sign-in, whatever else its program asks for.
+                if expected.asked.is_some() {
+                    return false;
+                }
+                expected.asked = Some(request.clone());
+            }
             state.pending.push(Pending {
                 request: request.clone(),
                 session,
@@ -124,10 +150,41 @@ impl Logins {
         true
     }
 
+    /// `session` signs Claude Code in for the app: it may ask for the official page alone, once,
+    /// for `email` when that is given.
+    pub(crate) fn expect(&self, session: SessionId, email: Option<String>) {
+        self.state()
+            .expected
+            .insert(session, Expected { email, asked: None });
+    }
+
+    /// The expected session whose page the request is.
+    pub(crate) fn session_of(&self, id: LoginRequestId) -> Option<SessionId> {
+        self.state()
+            .expected
+            .iter()
+            .find(|(_, expected)| {
+                expected
+                    .asked
+                    .as_ref()
+                    .is_some_and(|asked| asked.request_id == id)
+            })
+            .map(|(session, _)| *session)
+    }
+
+    /// The page an expected session asked for, opened since or not.
+    pub(crate) fn last_of(&self, session: SessionId) -> Option<LoginRequest> {
+        self.state()
+            .expected
+            .get(&session)
+            .and_then(|expected| expected.asked.clone())
+    }
+
     /// The session ended, so its sign-in can no longer finish.
     pub(crate) fn session_ended(&self, session: SessionId) {
         let ended: Vec<LoginRequest> = {
             let mut state = self.state();
+            state.expected.remove(&session);
             let (gone, kept) = std::mem::take(&mut state.pending)
                 .into_iter()
                 .partition(|pending| pending.session == session);

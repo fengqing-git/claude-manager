@@ -97,7 +97,7 @@
     <td valign="top"><b>SSH servers</b><br>Add a server once and give accounts access; passwords and private keys stay in this computer's keychain.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Collaboration</b><br>Put accounts, and agents on this computer, in a team with roles, each with its own model and effort. The lead splits a goal into tasks and gives each to the member that fits; every task works on its own branch, risky ones are reviewed by a different AI, and finished work is merged in order into the goal's integration branch, never pushed.</td>
+    <td valign="top"><b>Collaboration</b><br>You talk to the lead, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code and Gemini on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The lead names who does what, members work on their own branches, and the lead merges onto yours, never pushing. Any task's conversation opens beside the lead's, and you can pause or resume everything.</td>
     <td valign="top"><b>Conversation sync</b><br>Conversations in shared folders exist once, so any account, or Claude Code on this computer, can pick them up.</td>
   </tr>
   <tr>

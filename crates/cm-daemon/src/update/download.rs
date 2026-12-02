@@ -17,6 +17,9 @@ pub(crate) enum DownloadError {
     Interrupted(String),
     #[error("the download does not match the signed release ({0})")]
     Mismatch(&'static str),
+    /// The release site answered 404 or 410: it doesn't have the file.
+    #[error("the release site does not have the file ({0})")]
+    Missing(StatusCode),
     #[error("could not write the download")]
     Io(#[from] io::Error),
 }
@@ -59,6 +62,9 @@ impl Download<'_> {
                     hasher = Sha256::new();
                     held = 0;
                     create_new(&part).await?
+                }
+                status @ (StatusCode::NOT_FOUND | StatusCode::GONE) => {
+                    return Err(DownloadError::Missing(status));
                 }
                 status => {
                     return Err(DownloadError::Interrupted(format!(

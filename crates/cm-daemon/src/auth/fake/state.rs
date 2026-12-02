@@ -27,6 +27,8 @@ pub(super) struct State {
     pub(super) avatars: HashMap<String, Avatar>,
     pub(super) components: HashMap<String, Vec<ManifestComponent>>,
     pub(super) announcements: Vec<Announcement>,
+    /// Only to a signed-in caller, as those for the Team seats are.
+    pub(super) seat_announcements: Vec<Announcement>,
     /// Injected failures by path, oldest first.
     pub(super) failures: HashMap<String, VecDeque<String>>,
     /// How long answers to a path wait after the request took effect.
@@ -35,8 +37,6 @@ pub(super) struct State {
     pub(super) releases: Vec<Release>,
     /// By platform.
     pub(super) minimum: HashMap<String, String>,
-    /// What `/v1/updates` says is turned off, as it says it.
-    pub(super) disabled_features: Option<serde_json::Value>,
     pub(super) sabotage: Option<Sabotage>,
     pub(super) monitoring: super::monitoring::Monitoring,
     /// Receiver plugins, in upload order.
@@ -137,12 +137,12 @@ impl State {
             avatars: HashMap::new(),
             components: HashMap::new(),
             announcements: Vec::new(),
+            seat_announcements: Vec::new(),
             failures: HashMap::new(),
             answer_delays: HashMap::new(),
             requests: Vec::new(),
             releases: Vec::new(),
             minimum: HashMap::new(),
-            disabled_features: None,
             sabotage: None,
             monitoring: super::monitoring::Monitoring::default(),
             monitor_plugins: Vec::new(),

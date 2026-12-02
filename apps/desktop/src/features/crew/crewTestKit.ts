@@ -1,0 +1,25 @@
+// What the 協作 page's tests share: a quiet mock with the sample project.
+import { screen } from '@testing-library/react';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
+
+export function crewMock(): { connection: MockConnection; crew: MockCrew } {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const crew = latestMockCrew();
+  if (!crew) throw new Error('the mock made no crew');
+  return { connection, crew };
+}
+
+/** The task list. */
+export const findRail = () => screen.findByRole('complementary', { name: '任務' });
+
+/** One task's conversation, at the side or in the middle. */
+export const findTask = (title: string) => screen.findByRole('region', { name: `任務：${title}` });
+
+/** The conversation with 監工 on a goal. */
+export const findLead = (title = '登入頁改版並補測試') =>
+  screen.findByRole('region', { name: `監工對話：${title}` });
+
+/** A task's row in the list. */
+export const rowOf = (rail: HTMLElement, id: string) =>
+  rail.querySelector<HTMLElement>(`[data-task-open="${id}"]`);

@@ -1,0 +1,162 @@
+//! Tasks that are not closed, as the crew holds them (`docs/crew.md`〈規則〉): what is kept of
+//! each, and what only lives while the daemon does.
+
+pub(super) mod record;
+pub(super) mod state;
+pub(super) mod view;
+
+use cm_proto::chat::ChatRef;
+use cm_proto::{
+    CrewActivity, CrewChanges, CrewClosed, CrewOutcome, CrewQuestion, CrewSpeaker, CrewStop,
+    CrewTaskState, CrewWait, CrewWorkspace, TeamMemberRef,
+};
+use jiff::Timestamp;
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+
+use super::engine::Input;
+
+#[derive(Debug, Clone)]
+pub(super) struct Task {
+    pub(super) seq: i64,
+    pub(super) id: String,
+    pub(super) goal: String,
+    pub(super) project: String,
+    pub(super) title: String,
+    pub(super) reference: Option<String>,
+    /// The card's id, kept when the card goes.
+    pub(super) member: Option<String>,
+    pub(super) member_name: String,
+    pub(super) worker: TeamMemberRef,
+    pub(super) worker_name: String,
+    pub(super) model: Option<String>,
+    pub(super) effort: Option<String>,
+    pub(super) tier: Option<String>,
+    pub(super) state: CrewTaskState,
+    pub(super) rank: i64,
+    pub(super) question: Option<CrewQuestion>,
+    pub(super) stop: Option<CrewStop>,
+    pub(super) outcome: Option<CrewOutcome>,
+    pub(super) summary: Option<String>,
+    pub(super) closed: Option<CrewClosed>,
+    pub(super) changes: Option<CrewChanges>,
+    pub(super) depends_on: Vec<String>,
+    pub(super) uses: Vec<String>,
+    pub(super) workspace: CrewWorkspace,
+    pub(super) branch: Option<String>,
+    pub(super) base: Option<String>,
+    pub(super) worktree: Option<String>,
+    pub(super) session: Option<String>,
+    pub(super) has_transcript: bool,
+    pub(super) is_read_only: bool,
+    pub(super) created_at: Timestamp,
+    pub(super) started_at: Option<Timestamp>,
+    pub(super) settled_at: Option<Timestamp>,
+    pub(super) since: Timestamp,
+    pub(super) live: Live,
+}
+
+/// What of a task only lives while the daemon does.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Live {
+    pub(super) run: Option<Run>,
+    /// Whose sign-in its conversation last worked with: it goes on with that.
+    pub(super) last: Option<super::workers::SignIn>,
+    pub(super) activity: Option<CrewActivity>,
+    pub(super) wait: Option<CrewWait>,
+    /// 監工 was told that nothing it waits for will come by itself.
+    pub(super) is_told_stuck: bool,
+    /// Messages not read yet, oldest first.
+    pub(super) unread: Vec<Unread>,
+    /// It reported and settles once its turn ends with nothing unread; a report it made before
+    /// the person spoke to it again is no news.
+    pub(super) reported: Option<Reported>,
+    pub(super) is_nudged: bool,
+    /// It is being merged or closed: it starts nothing, and a message waits for how that ends.
+    pub(super) is_closing: bool,
+    /// Its program asked in its own way and holds its question open, until the answer, which
+    /// goes in bare, was read.
+    pub(super) is_held_open: bool,
+    /// That answer's message, and its words for a program that asks nothing any more.
+    pub(super) held_answer: Option<(String, String)>,
+    /// What it last said, for 監工.
+    pub(super) last_words: Option<String>,
+    /// Transient errors, and failed starts, since a turn last ended.
+    pub(super) transients: u32,
+    pub(super) failed_starts: u32,
+    /// It goes on after a failed run, as it was.
+    pub(super) is_retry: bool,
+    /// When a failed run is tried again.
+    pub(super) retry_at: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Reported {
+    pub(super) outcome: CrewOutcome,
+    pub(super) is_news: bool,
+}
+
+/// One run of an engine on the task.
+#[derive(Debug, Clone)]
+pub(super) struct Run {
+    pub(super) id: u64,
+    pub(super) input: mpsc::Sender<Input>,
+    pub(super) began: Instant,
+    /// Whose limits and troubles are its.
+    pub(super) sign_in: super::workers::SignIn,
+    /// Its program is up.
+    pub(super) is_started: bool,
+    /// Its conversation took in what the run began with.
+    pub(super) is_accepted: bool,
+    /// Its new conversation, the task's once it took that in: before, there is nothing to resume.
+    pub(super) session: Option<String>,
+    pub(super) is_in_turn: bool,
+    /// It was told to end.
+    pub(super) is_ending: bool,
+    /// Another member goes on with the task, in a conversation of its own.
+    pub(super) is_replaced: bool,
+    pub(super) is_watched: bool,
+    /// Since when the task needs nothing more of it.
+    pub(super) settled: Option<Instant>,
+    pub(super) chat: Option<ChatRef>,
+    pub(super) host: Option<String>,
+    /// Its supervisor looks at the task again.
+    pub(super) poke: std::sync::Arc<tokio::sync::Notify>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Unread {
+    pub(super) id: String,
+    pub(super) from: CrewSpeaker,
+    pub(super) text: String,
+    pub(super) has_images: bool,
+    pub(super) stage: Stage,
+}
+
+/// How far a message got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Stage {
+    /// The crew holds it.
+    Held,
+    /// Its run begins with it.
+    InPrompt,
+    /// Given to the run, which has not read it.
+    Sent,
+    /// The run would not read it: the next run starts with it.
+    Deferred,
+}
+
+impl Task {
+    /// The run under way, unless it was told to end.
+    pub(super) fn usable_run(&self) -> Option<&Run> {
+        self.live.run.as_ref().filter(|run| !run.is_ending)
+    }
+
+    /// Messages that come before it may settle.
+    pub(super) fn blocks_settling(&self) -> bool {
+        self.live
+            .unread
+            .iter()
+            .any(|message| message.stage != Stage::Deferred)
+    }
+}

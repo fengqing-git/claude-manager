@@ -62,6 +62,7 @@ IMAGE_TYPES = ("png", "jpg", "jpeg", "gif", "webp")
 FORWARDED_COMMANDS = (
     "submit",
     "abort",
+    "own_words",
     "switch_effort",
     "switch_model",
     "usage",
@@ -79,6 +80,7 @@ FORWARDED_COMMANDS = (
 )
 FILL_MODES = ("replace", "append")
 MAX_FILL_TEXT = 400000
+MAX_ABORT_NOTE = 1000
 MAX_TASK_ID = 256
 MAX_STYLE_NAME = 100
 # What `/model` takes from the view: an alias or a full id, never anything it would read as more.
@@ -585,6 +587,11 @@ def checked_forward(command):
     kind = command.get("type")
     if kind == "read_modes":
         return {"type": kind}
+    if kind == "abort" and "note" in command and not is_text(command["note"], MAX_ABORT_NOTE, 1):
+        return {"type": kind}
+    if kind == "own_words":
+        text = command.get("text")
+        return {"type": kind, "text": text} if is_text(text, MAX_FILL_TEXT, 1) else None
     if kind not in (
         "fill_prompt",
         "stop_task",
@@ -601,6 +608,8 @@ def checked_forward(command):
     if kind == "fill_prompt":
         text, mode = command.get("text"), command.get("mode")
         fields = {"text": text, "mode": mode} if is_text(text, MAX_FILL_TEXT, 1) and mode in FILL_MODES else None
+        if fields is not None and "over" in command:
+            fields = {**fields, "over": command["over"]} if is_text(command["over"], MAX_FILL_TEXT, 1) else None
     elif kind == "stop_task":
         task = command.get("task")
         fields = {"task": task} if is_plain_text(task, MAX_TASK_ID) else None

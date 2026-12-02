@@ -329,7 +329,6 @@ async fn only_accounts_with_a_server_get_the_ssh_tools() {
                 launcher.as_ref(),
                 &app,
                 "s",
-                false,
                 crate::mcp::SessionTools::default(),
             )
             .await

@@ -1,5 +1,5 @@
 import { type RefObject, useEffect } from 'react';
-import { escapeChat } from './bridgeSession';
+import { escapeChat } from './chatActions';
 import { useChatStore } from './chatStore';
 import { useHistoryStore } from './history/historyStore';
 import { isShown } from './kit/isShown';
@@ -28,7 +28,7 @@ export function useChatEscape(tabId: string, root: RefObject<HTMLElement | null>
       if (!target || (target !== document.body && !panel.contains(target))) return;
       const owner = target.closest(TAKES_ESCAPE);
       if (owner && !owner.contains(panel)) return;
-      // A box that writes to someone else, such as a delegated task's, keeps Esc to itself.
+      // A box that writes to someone else, such as a crew task's, keeps Esc to itself.
       if (target instanceof HTMLTextAreaElement && !isMessageBox(tabId, target)) return;
       if (escapeChat(tabId)) event.preventDefault();
     };

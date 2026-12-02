@@ -1,3 +1,11 @@
+; With PATCH_FROM defined this builds a patch's setup program instead
+; (scripts/windows/patch_package.py, docs/release.md 〈增量更新〉): it carries cm-patch and a
+; .cmpatch instead of the files, updates only an installation of PATCH_FROM, and only for the app
+; (/UPDATE). The changed files are written beside the installed ones while the app still runs,
+; checked, and swapped in once everything from the folder has stopped.
+; PATCH_TEST_ROOT (patch_package.py build --test-root, which release.sh never passes) makes a test
+; build that runs only the patch steps against the folder it names, a copy of an installation; it
+; reads and writes nothing else of the computer (no registry, service, shortcut or app).
 Unicode true
 RequestExecutionLevel admin
 ManifestDPIAware true
@@ -38,6 +46,11 @@ Var RefusedFolder
 Var DefaultFolder
 Var AltFolder
 Var Suggestion
+!ifdef PATCH_FROM
+; 1 while files staged by cm-patch wait beside the installed ones.
+Var PatchStaged
+!define PATCH_ARGS '--platform windows-x64 --from ${PATCH_FROM} --to ${APP_VERSION} --patch "$PLUGINSDIR\update.cmpatch" --dir "$INSTDIR" --tag $Attempt'
+!endif
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -157,9 +170,82 @@ SetCompressor /SOLID lzma
   ${EndIf}
 !macroend
 
+; The app quits once the setup program runs; it stops its accounts first.
+!macro WaitForApp
+  !insertmacro Step "$(StepWaitApp)"
+  check_gui:
+  ${If} $UpdateMode == 1
+    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 180
+  ${ElseIf} ${Silent}
+    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 30
+  ${Else}
+    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 0
+  ${EndIf}
+  ${If} $0 != 0
+    StrCpy $FailDetail $1
+    ${If} $UpdateMode != 1
+    ${AndIfNot} ${Silent}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseWindows)" /SD IDCANCEL IDRETRY check_gui
+      Abort
+    ${EndIf}
+    !insertmacro Fail app_running "$(CloseWindows)"
+  ${EndIf}
+!macroend
+
+!ifdef PATCH_FROM
+; Before anything stops: the installation must be PATCH_FROM with the Visual C++ runtime the full
+; setup program installed (cm-patch and the helper need it), and cm-patch must make every changed
+; file beside the installed one and check it, and find every kept file as the patch expects. A
+; failure here is the patch's own: the app installs the whole release instead (stage "patch").
+!macro PatchStage
+  !insertmacro Step "$(StepPatch)"
+  !ifndef PATCH_TEST_ROOT
+  ReadRegStr $0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ClaudeManager" "DisplayVersion"
+  ${If} $0 != "${PATCH_FROM}"
+    StrCpy $FailDetail "installed $0"
+    !insertmacro Fail patch "$(PatchFailed)"
+  ${EndIf}
+  !endif
+  ${IfNot} ${FileExists} "$WINDIR\Sysnative\vcruntime140.dll"
+    StrCpy $FailDetail "vcruntime140.dll"
+    !insertmacro Fail patch "$(PatchFailed)"
+  ${EndIf}
+  nsExec::ExecToLog '"$PLUGINSDIR\cm-patch.exe" stage ${PATCH_ARGS}'
+  Pop $0
+  ${If} $0 != 0
+    StrCpy $FailDetail "cm-patch $0"
+    !insertmacro Fail patch "$(PatchFailed)"
+  ${EndIf}
+  StrCpy $PatchStaged 1
+  ; The app waits for this record before it quits.
+  StrCpy $FailStage staged
+  !insertmacro Status running
+  StrCpy $FailStage ""
+!macroend
+
+; Renames the staged files in, the control files last; cm-patch puts every file back when one
+; can't move.
+!macro PatchSwap
+  nsExec::ExecToLog '"$PLUGINSDIR\cm-patch.exe" swap ${PATCH_ARGS} --last ${PATCH_LAST}'
+  Pop $0
+  StrCpy $PatchStaged 0
+  ${If} $0 == 4
+    SetRebootFlag true
+  ${ElseIf} $0 == 1
+    StrCpy $Changed 0
+    StrCpy $FailDetail "cm-patch 1"
+    !insertmacro Fail swap "$(SwapFailed)"
+  ${ElseIf} $0 != 0
+    StrCpy $FailDetail "cm-patch $0"
+    !insertmacro Fail swap "$(SwapFailed)"
+  ${EndIf}
+!macroend
+!endif
+
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
+!ifndef PATCH_FROM
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
@@ -168,10 +254,13 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_COMPONENTS
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_DIRECTORY
+!endif
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowUpdateProgress
 !insertmacro MUI_PAGE_INSTFILES
+!ifndef PATCH_FROM
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_FINISH
+!endif
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
@@ -230,7 +319,9 @@ Function .onInit
       ${EndIf}
     ${EndIf}
   ${Else}
+    !ifndef PATCH_FROM
     !insertmacro MUI_LANGDLL_DISPLAY
+    !endif
   ${EndIf}
   ; One setup program at a time: two would replace the same files and service, and the second
   ; would overwrite the first one's record. Windows releases the mutex when this program ends.
@@ -256,6 +347,20 @@ Function .onInit
     ; Nothing to update: a first installation shows every page.
     StrCpy $UpdateMode 0
   ${EndIf}
+  !ifdef PATCH_TEST_ROOT
+  StrCpy $ExistingInstallDir "${PATCH_TEST_ROOT}"
+  StrCpy $INSTDIR "${PATCH_TEST_ROOT}"
+  StrCpy $StatusFile "${PATCH_TEST_ROOT}\installer\update-status.txt"
+  StrCpy $UpdateMode 1
+  !endif
+  !ifdef PATCH_FROM
+  StrCpy $PatchStaged 0
+  ${If} $UpdateMode != 1
+    MessageBox MB_ICONSTOP "$(PatchOnlyUpdates)" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  !endif
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $0 < 19045
     MessageBox MB_ICONSTOP "$(NeedsBuild)" /SD IDOK
@@ -304,11 +409,13 @@ Function IsAttempt
   Exch $0
 FunctionEnd
 
+!ifndef PATCH_FROM
 Function SkipWhenUpdating
   ${If} $UpdateMode == 1
     Abort
   ${EndIf}
 FunctionEnd
+!endif
 
 Function ShowUpdateProgress
   ${If} $UpdateMode == 1
@@ -497,6 +604,13 @@ FunctionEnd
 Function Fail
   SetDetailsPrint both
   DetailPrint "$FailMessage $FailDetail"
+  !ifdef PATCH_FROM
+  ${If} $PatchStaged == 1
+    nsExec::ExecToLog '"$PLUGINSDIR\cm-patch.exe" discard ${PATCH_ARGS}'
+    Pop $R8
+    StrCpy $PatchStaged 0
+  ${EndIf}
+  !endif
   Call RestoreService
   !insertmacro Status failed
   ${If} $UpdateMode == 1
@@ -533,6 +647,26 @@ Function un.onInit
   ${EndIf}
 FunctionEnd
 
+!ifdef PATCH_TEST_ROOT
+Section "Claude Manager" Main
+  SectionIn RO
+  SetAutoClose true
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=wait-for-folder.ps1" "wait-for-folder.ps1"
+  File /oname=cm-patch.exe "${PATCH_TOOL}"
+  File /oname=update.cmpatch "${PATCH_FILE}"
+  !insertmacro Status running
+  StrCpy $AppDir $INSTDIR
+  !insertmacro PatchStage
+  !insertmacro WaitForApp
+  !insertmacro Step "$(StepFiles)"
+  StrCpy $Changed 1
+  !insertmacro Status running
+  !insertmacro PatchSwap
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+SectionEnd
+!else
 Section "Claude Manager" Main
   SectionIn RO
   ${If} $UpdateMode == 1
@@ -550,27 +684,16 @@ Section "Claude Manager" Main
   ${Else}
     StrCpy $AppDir $INSTDIR
   ${EndIf}
-  !insertmacro Step "$(StepWaitApp)"
-  ; The app quits once the setup program runs; it stops its accounts first.
-  check_gui:
-  ${If} $UpdateMode == 1
-    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 180
-  ${ElseIf} ${Silent}
-    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 30
-  ${Else}
-    !insertmacro WaitForFolder "$AppDir" "claude-manager.exe" 0
-  ${EndIf}
-  ${If} $0 != 0
-    StrCpy $FailDetail $1
-    ${If} $UpdateMode != 1
-    ${AndIfNot} ${Silent}
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseWindows)" /SD IDCANCEL IDRETRY check_gui
-      Abort
-    ${EndIf}
-    !insertmacro Fail app_running "$(CloseWindows)"
-  ${EndIf}
+  !ifndef PATCH_FROM
+  !insertmacro WaitForApp
+  !endif
   !insertmacro Step "$(StepPrepare)"
   SetOutPath "$PLUGINSDIR"
+  !ifdef PATCH_FROM
+  File /oname=cm-setup-helper.exe "${BOOTSTRAP}"
+  File /oname=cm-patch.exe "${PATCH_TOOL}"
+  File /oname=update.cmpatch "${PATCH_FILE}"
+  !else
   File /oname=vc_redist.x64.exe "${BOOTSTRAP_VC}"
   File /oname=cm-setup-helper.exe "${BOOTSTRAP}"
   !insertmacro Execute '"$PLUGINSDIR\vc_redist.x64.exe" /install /quiet /norestart'
@@ -586,6 +709,7 @@ Section "Claude Manager" Main
     StrCpy $FailDetail $0
     !insertmacro Fail vc_runtime "$(VcRuntime)"
   ${EndIf}
+  !endif
   nsExec::ExecToLog '"$PLUGINSDIR\cm-setup-helper.exe" --prepare-install "$INSTDIR"'
   Pop $0
   ${If} $0 != 0
@@ -615,6 +739,10 @@ Section "Claude Manager" Main
   ${ElseIf} $ServiceQuery != 1060
     !insertmacro Fail stop_service "$(ScmQuery)"
   ${EndIf}
+  !ifdef PATCH_FROM
+  !insertmacro PatchStage
+  !insertmacro WaitForApp
+  !endif
   ${If} $ExistingInstallDir != ""
     !insertmacro Step "$(StepStop)"
     ; The app stops its own background service before it quits; this stops the one of whoever
@@ -658,6 +786,9 @@ Section "Claude Manager" Main
   !insertmacro Step "$(StepFiles)"
   StrCpy $Changed 1
   !insertmacro Status running
+  !ifdef PATCH_FROM
+  !insertmacro PatchSwap
+  !else
   ClearErrors
   SetOverwrite try
   !include "${PAYLOAD}"
@@ -665,6 +796,7 @@ Section "Claude Manager" Main
   ${If} $SwapFailed == 1
     !insertmacro Fail swap "$(SwapFailed)"
   ${EndIf}
+  !endif
   ; Where Windows makes the creator the owner of what an administrator writes ("Default owner for
   ; objects created by members of the Administrators group" set to "Object creator", as on some
   ; machines that sign in as the built-in Administrator), the files just written are this
@@ -736,7 +868,9 @@ Section "Claude Manager" Main
   ${EndIf}
 
 SectionEnd
+!endif
 
+!ifndef PATCH_TEST_ROOT
 Section "Windows Hypervisor Platform (required for virtual machines)" Hypervisor
   SectionIn RO
   !insertmacro Step "$(StepHypervisor)"
@@ -751,6 +885,7 @@ Section "Windows Hypervisor Platform (required for virtual machines)" Hypervisor
     MessageBox MB_ICONEXCLAMATION "$(HypervisorManual)" /SD IDOK
   ${EndIf}
 SectionEnd
+!endif
 
 ; Last, so the helper waiting for this record opens the app only once everything is in place.
 Section "-Finish"

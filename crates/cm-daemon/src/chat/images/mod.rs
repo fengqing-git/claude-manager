@@ -62,6 +62,15 @@ impl Images {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// A whole image of the daemon's own; its id.
+    pub(crate) fn hold(&self, instance: InstanceId, bytes: Vec<u8>) -> Result<String, ApiError> {
+        let now = Instant::now();
+        let mut state = self.lock();
+        state.forget_old(now);
+        let added = Self::keep(&mut state, instance, bytes, now)?;
+        Ok(added.id)
+    }
+
     /// A whole image, or one part of it.
     pub(crate) fn add(
         &self,

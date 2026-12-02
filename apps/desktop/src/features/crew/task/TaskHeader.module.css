@@ -1,0 +1,245 @@
+/* A bar on the columns' 56px line, then who does it and how it goes, then what can be done. */
+.header {
+  container: task-head / inline-size;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--crew-line);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 14px 0 10px;
+}
+
+.header[data-at="middle"] .bar {
+  padding: 0 var(--head-end, 22px) 0 var(--head-start, 18px);
+}
+
+.back,
+.recent {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-2);
+  font: 560 13px / 1 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.back :global(.lucide),
+.recent :global(.lucide) {
+  flex: none;
+}
+
+.back[data-hovered],
+.recent[data-hovered],
+.recent[aria-expanded="true"] {
+  background: var(--color-fill-hover);
+  color: var(--crew-text);
+}
+
+.back[data-focus-visible],
+.recent[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.backName {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  color: var(--crew-text-4);
+}
+
+.spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.panes {
+  margin-right: 4px;
+}
+
+@container task-head (width < 620px) {
+  .paneName {
+    display: none;
+  }
+}
+
+.who {
+  --crew-ring-gap: var(--crew-canvas);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 0 18px 12px;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--crew-text);
+  font: 650 15px / 1.35 var(--font-ui);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.ref {
+  display: inline-block;
+  height: 17px;
+  margin-left: 7px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 500 11px / 17px var(--font-ui);
+  vertical-align: 1px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.name {
+  flex: none;
+  max-width: 46%;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  text-overflow: ellipsis;
+}
+
+/* A speed above the standard one. */
+.tier {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 6px 0 4px;
+  border-radius: 99px;
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+  font: 600 10.5px / 16px var(--font-ui);
+}
+
+.tier :global(.lucide) {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  stroke-width: 0;
+}
+
+.state {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 11px;
+  text-overflow: ellipsis;
+}
+
+.state::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--crew-text-4);
+}
+
+.line[data-tone="live"] .state {
+  color: var(--crew-live-ink);
+}
+
+.line[data-tone="live"] .state::before {
+  background: var(--crew-live);
+}
+
+.line[data-tone="you"] .state {
+  color: var(--crew-rest-ink);
+}
+
+.line[data-tone="you"] .state::before {
+  background: var(--crew-rest);
+}
+
+.line[data-tone="danger"] .state {
+  color: var(--crew-danger-ink);
+}
+
+.line[data-tone="danger"] .state::before {
+  background: var(--color-danger-dot);
+}
+
+.line[data-tone="ok"] .state {
+  color: var(--crew-ok-ink);
+}
+
+.line[data-tone="ok"] .state::before {
+  background: var(--color-ok-dot);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 12px;
+}
+
+.header[data-at="middle"] .who,
+.header[data-at="middle"] .actions {
+  padding-inline: 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back,
+  .recent {
+    transition: none;
+  }
+}

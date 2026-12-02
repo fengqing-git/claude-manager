@@ -14,8 +14,7 @@ import { refreshSessionWorktree } from './worktreeActions';
 import type { SessionWorktree, WorktreeLaunch } from './worktreeModel';
 import { useWorktreeStore } from './worktreeStore';
 
-vi.mock('../bridgeSession', () => ({
-  chooseModel: vi.fn(),
+vi.mock('../chatActions', () => ({
   refreshContext: vi.fn(),
   refreshUsage: vi.fn(),
 }));

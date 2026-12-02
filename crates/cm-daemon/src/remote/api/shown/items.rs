@@ -31,6 +31,7 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
             text_total,
             images,
             from_queue,
+            is_automatic: _,
             reference: _,
         } => (
             ItemBody::User {
@@ -38,6 +39,7 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
                 text_total,
                 images,
                 from_queue,
+                is_automatic: false,
                 reference: None,
             },
             true,

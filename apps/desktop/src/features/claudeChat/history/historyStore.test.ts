@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '../chatStore';
+import { showChat } from '../chatTestKit';
 import type { HistoryItem, SessionSummary } from './historyProtocol';
 import {
   abandonHistoryRequests,
@@ -21,7 +22,6 @@ const SESSION: SessionSummary = {
 const USER: HistoryItem = { k: 'user', text: 'hi', images: 0, ref: null };
 
 const history = () => useHistoryStore.getState().tabs[TAB] ?? NO_HISTORY;
-const chat = () => useChatStore.getState().chats[TAB];
 
 function startPreview(): string {
   const requestId = beginHistoryRequest(TAB, 'preview');
@@ -34,7 +34,7 @@ function startPreview(): string {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  useChatStore.getState().begin(TAB);
+  showChat(TAB);
 });
 
 afterEach(() => {
@@ -120,40 +120,6 @@ describe('a preview', () => {
     startPreview();
     abandonHistoryRequests(TAB);
     expect(history().preview?.state).toBe('failed');
-  });
-});
-
-describe('a resumed session', () => {
-  it('puts its past ahead of what was said since', () => {
-    useChatStore.getState().expectHistory(TAB);
-    useChatStore.getState().addPrompt(TAB, 'typed quickly');
-    const requestId = beginHistoryRequest(TAB, 'resume');
-    receiveHistory(TAB, { type: 'history_chunk', requestId, items: [USER] });
-    receiveHistory(TAB, { type: 'history_end', requestId, chunks: 1, isPartial: false });
-    expect(chat()?.isLoadingHistory).toBe(false);
-    expect(chat()?.items.map((item) => (item.kind === 'user' ? item.text : item.kind))).toEqual([
-      'hi',
-      'typed quickly',
-    ]);
-  });
-
-  it('says when only part of it, or none of it, could be shown', () => {
-    const partial = beginHistoryRequest(TAB, 'resume');
-    receiveHistory(TAB, { type: 'history_end', requestId: partial, chunks: 0, isPartial: true });
-    expect(chat()?.items[0]).toMatchObject({ kind: 'notice', code: 'history_partial' });
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().expectHistory(TAB);
-    receiveHistory(TAB, { type: 'history_failed', requestId: beginHistoryRequest(TAB, 'resume') });
-    expect(chat()?.items[0]).toMatchObject({ kind: 'notice', code: 'history_failed' });
-    expect(chat()?.isLoadingHistory).toBe(false);
-  });
-
-  it('adds nothing to the next bridge when its own ends first', () => {
-    const requestId = beginHistoryRequest(TAB, 'resume');
-    abandonHistoryRequests(TAB);
-    receiveHistory(TAB, { type: 'history_end', requestId, chunks: 0, isPartial: true });
-    vi.advanceTimersByTime(30_000);
-    expect(chat()?.items).toEqual([]);
   });
 });
 

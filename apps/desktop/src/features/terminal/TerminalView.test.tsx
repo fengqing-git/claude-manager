@@ -1,9 +1,9 @@
 import { act, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startChatBridge } from '@/features/claudeChat/bridgeSession';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { startChatTab } from './chatTabStart';
 import { TerminalView } from './TerminalView';
 import { connectTerminal, mountTerminal } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
@@ -19,10 +19,7 @@ vi.mock('./terminalRegistry', () => ({
   readTerminalTail: vi.fn(() => ''),
   inputTerminal: vi.fn(),
 }));
-vi.mock('@/features/claudeChat/bridgeSession', async (original) => ({
-  ...(await original<typeof import('@/features/claudeChat/bridgeSession')>()),
-  startChatBridge: vi.fn(async () => ['--settings', '{}', '--worktree']),
-}));
+vi.mock('./chatTabStart', () => ({ startChatTab: vi.fn(async () => {}) }));
 
 const FOLDER = '/Users/me/Developer/app';
 const view = sampleInstance('work');
@@ -43,7 +40,7 @@ function open(worktree?: WorktreeLaunch) {
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
-  vi.mocked(startChatBridge).mockClear();
+  vi.mocked(startChatTab).mockClear();
   vi.mocked(connectTerminal).mockClear();
   vi.mocked(mountTerminal).mockClear();
 });
@@ -57,49 +54,34 @@ describe('a new Claude tab', () => {
       isExisting: false,
     };
     const { id } = open(worktree);
-    await waitFor(() => expect(startChatBridge).toHaveBeenCalledTimes(1));
-    expect(startChatBridge).toHaveBeenCalledWith(
-      id,
+    await waitFor(() => expect(startChatTab).toHaveBeenCalledTimes(1));
+    expect(startChatTab).toHaveBeenCalledWith(
+      expect.objectContaining({ id, kind: 'claude', cwd: FOLDER }),
       expect.objectContaining({ instance: view.instance.id }),
-      FOLDER,
-      undefined,
-      undefined,
-      worktree,
-      undefined,
-      useTerminalStore.getState().tabs[id]?.newSession,
+      { resume: undefined, fork: undefined, worktree },
     );
-    await waitFor(() =>
-      expect(connectTerminal).toHaveBeenCalledExactlyOnceWith(id, expect.anything(), {
-        kind: 'claude',
-        cwd: FOLDER,
-        args: ['--settings', '{}', '--worktree'],
-      }),
-    );
+    // The chat start connects the terminal once `claude` runs in the tab's host.
+    expect(connectTerminal).not.toHaveBeenCalled();
   });
 
   it('does not start over when the name Claude Code picked is filled in', async () => {
     const { id } = open({ name: null, base: 'fresh', setsBase: false, isExisting: false });
-    await waitFor(() => expect(connectTerminal).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(startChatTab).toHaveBeenCalledTimes(1));
     expect(mountTerminal).toHaveBeenCalledTimes(1);
 
     act(() => useTerminalStore.getState().nameWorktree(id, 'bright-running-fox'));
     expect(useTerminalStore.getState().tabs[id]?.worktree?.name).toBe('bright-running-fox');
     expect(mountTerminal).toHaveBeenCalledTimes(1);
-    expect(startChatBridge).toHaveBeenCalledTimes(1);
+    expect(startChatTab).toHaveBeenCalledTimes(1);
   });
 
   it('starts in its folder when no worktree was asked for', async () => {
     const { id } = open();
-    await waitFor(() => expect(startChatBridge).toHaveBeenCalledTimes(1));
-    expect(startChatBridge).toHaveBeenCalledWith(
-      id,
+    await waitFor(() => expect(startChatTab).toHaveBeenCalledTimes(1));
+    expect(startChatTab).toHaveBeenCalledWith(
+      expect.objectContaining({ id, cwd: FOLDER }),
       expect.anything(),
-      FOLDER,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      expect.stringMatching(/^[0-9a-f-]{36}$/),
+      { resume: undefined, fork: undefined, worktree: undefined },
     );
   });
 });

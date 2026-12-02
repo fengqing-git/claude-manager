@@ -4,6 +4,7 @@
 pub(crate) mod auth;
 pub(crate) mod browser;
 pub(crate) mod components;
+pub(crate) mod engine;
 pub(crate) mod folders;
 pub(crate) mod hardware;
 pub(crate) mod instances;

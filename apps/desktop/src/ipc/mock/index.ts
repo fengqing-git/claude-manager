@@ -13,33 +13,36 @@ import { avatarHandlers } from './avatars';
 import { browserHandlers } from './browserHandlers';
 import { browserLocalServiceHandlers } from './browserLocalServices';
 import { MockChatHosts } from './chatHosts';
-import { chatHandlers, MockChatEngineSwitch, refuseWatch } from './chatService';
+import { chatHelloHandlers, missingWatch } from './chatService';
 import { MockChatSwitches } from './chatSwitches';
+import { MockTabChats } from './chats/tabChats';
 import { claudeOptionHandlers } from './claudeOptions';
 import { claudeReportsOf } from './claudeReports';
-import { MockCli } from './cli';
 import { componentHandlers } from './componentHandlers';
 import { conversationIndexHandlers } from './conversationIndex';
 import { conversationHandlers } from './conversations';
 import { copyRefusal } from './copyRestriction';
+import { crewOf } from './crew';
+import { MockAgents } from './crew/agents';
+import { leadChatsOf } from './crew/leadChats';
 import { MockDeliveries } from './deliveries';
 import { desktopAppModeFromUrl, MockDesktopApp } from './desktopApp';
+import { MockEngines } from './engines';
 import { feedbackHandlers } from './feedback';
 import { createInitialState, ids } from './fixtures';
 import { folderHandlers } from './folderHandlers';
 import { createMockHost, type MockHost } from './host';
+import { hostUsageHandlers } from './hostUsage';
 import { instanceHandlers } from './instanceHandlers';
 import { instructionHandlers } from './instructions';
 import { Lifecycle } from './lifecycle';
 import { tailLogs } from './logs';
 import { mcpHandlers } from './mcp';
-import { MockOrganization } from './organization';
 import { MockPhoneChats, phoneChatFromUrl } from './phoneChats';
 import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
 import { proxyHandlers } from './proxyHandlers';
 import { MockRemote, phoneRemoteFromUrl } from './remote';
-import { MockResumedChats, resumedChatFromUrl } from './resumedChats';
 import { MockRuntime, type RuntimeOptions } from './runtime';
 import { createScenarios, type MockScenarios } from './scenarios';
 import { MockSharePages, sharePagesMode } from './sharePages';
@@ -47,12 +50,6 @@ import { shortcutHandlers } from './shortcuts';
 import { sshAccessHandlers } from './sshAccess';
 import { MockSshServers } from './sshServers';
 import { systemHandlers } from './systemHandlers';
-import { teamOf } from './team';
-import { quotaOf, sampleQuota } from './teamQuota';
-import { restsOf, sampleRests } from './teamRests';
-import { teamsOf } from './teams';
-import { teamsChecksOf } from './teams/checks';
-import { leadChatsOf } from './teams/leadChats';
 import { attachTerminal } from './terminal';
 import { MockTraffic } from './traffic';
 import { MockUpdates } from './updates';
@@ -148,9 +145,6 @@ function startLife(runtime: MockRuntime, lifecycle: Lifecycle): void {
   runtime.schedule(60_000, recheck);
 }
 
-/** Handlers of a program nobody watches until a window attaches to it. */
-const QUIET: TerminalHandlers = { onEvent: () => {}, onData: () => {} };
-
 export function createMockConnection(options: Partial<RuntimeOptions> = {}): MockConnection {
   const runtime = new MockRuntime(createInitialState(), {
     live: options.live ?? true,
@@ -158,7 +152,6 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     browserTestMode: options.browserTestMode ?? false,
     sampleConversations: options.sampleConversations ?? options.live ?? true,
     phoneChat: options.phoneChat ?? phoneChatFromUrl(),
-    oldCollaboration: options.oldCollaboration ?? false,
   });
   const traffic = new MockTraffic(runtime);
   const lifecycle = new Lifecycle(runtime, traffic);
@@ -173,10 +166,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       : new URLSearchParams(window.location.search).get('launchBlocked');
   if (blockedPreview !== null) location.blockLaunch(blockedPreview);
   const updates = new MockUpdates(runtime, lifecycle, location);
-  const organization = new MockOrganization();
-  const cli = new MockCli();
   const chatSwitches = new MockChatSwitches();
-  const chatEngine = new MockChatEngineSwitch(() => runtime.state.preferences.chatEngine ?? 'auto');
   const sshServers = new MockSshServers(runtime);
   const worktrees = new MockWorktrees(
     (path) => runtime.state.folders.find((folder) => isWithin(path, folder.path))?.path ?? null,
@@ -185,17 +175,24 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const sharePages = new MockSharePages(runtime, () => auth.status(), sharePagesMode());
   const remote = new MockRemote(runtime, () => auth.status(), phoneRemoteFromUrl());
   const openSession = (params: AttachParams, terminalHandlers: TerminalHandlers) =>
-    attachTerminal(
-      runtime,
-      lifecycle,
-      organization,
-      worktrees,
-      cli,
-      chatSwitches,
-      params,
-      terminalHandlers,
-    );
+    attachTerminal(runtime, lifecycle, worktrees, params, terminalHandlers);
   const chatHosts = new MockChatHosts(runtime, openSession, () => host.appVersion);
+  const startAccount = async (instance: string) => {
+    const entry = runtime.findInstance(instance);
+    if (entry.status.state.kind === 'running') return true;
+    if (lifecycle.startGuard?.(entry)) return false;
+    return (await lifecycle.start(entry)).state.kind === 'running';
+  };
+  const engines = new MockEngines({ runtime, startAccount });
+  const tabChats = new MockTabChats({
+    runtime,
+    hosts: chatHosts,
+    worktrees,
+    switches: chatSwitches,
+    engines,
+    startAccount,
+    onSessionEnd: (listener) => void lifecycle.onSessionEnd(listener),
+  });
   const phoneChats = new MockPhoneChats(
     runtime,
     runtime.options.phoneChat ?? 'off',
@@ -207,10 +204,12 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...chatHosts.handlers(),
     ...archives.handlers(),
     ...browserHandlers(runtime),
+    ...engines.handlers(),
     ...browserLocalServiceHandlers(runtime),
     ...claudeOptionHandlers(runtime),
     ...instanceHandlers(runtime, lifecycle, (instance) => chatHosts.removeAccount(instance)),
     ...usageHandlers(runtime),
+    ...hostUsageHandlers(runtime),
     ...avatarHandlers(runtime),
     ...wallpaperHandlers(runtime),
     ...proxyHandlers(runtime),
@@ -226,8 +225,6 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...feedbackHandlers(runtime),
     ...claudeReportsOf(runtime).handlers(),
     ...sharePages.handlers(),
-    ...restsOf(runtime).handlers(),
-    ...quotaOf(runtime).handlers(),
     ...componentHandlers(runtime),
     ...shortcutHandlers(runtime),
     ...mcpHandlers(runtime),
@@ -237,32 +234,14 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...sshServers.handlers(),
     ...conversationHandlers(runtime),
     ...conversationIndexHandlers(runtime),
-    ...teamOf(runtime).handlers(),
-    ...teamsOf(runtime).handlers(),
-    ...teamsChecksOf(runtime).handlers(),
+    ...crewOf(runtime).handlers(),
+    ...new MockAgents(runtime).handlers((agent) => crewOf(runtime).isAtWork({ agent })),
     ...auth.handlers(),
     ...updates.handlers(),
-    ...chatHandlers(chatEngine),
+    ...chatHelloHandlers(),
+    ...tabChats.handlers(),
   } as Partial<Record<MethodName, AnyHandler>>;
   Object.assign(handlers, phoneChats.handlers({ ...handlers }));
-  const resumedChats = new MockResumedChats(
-    runtime,
-    resumedChatFromUrl(),
-    (host, instance, cwd, session) => {
-      const params: AttachParams = {
-        instance,
-        program: { claude: { args: ['--resume', session] } },
-        cwd,
-        tty: { cols: 100, rows: 30, term: 'xterm-256color' },
-        env: { colorterm: 'truecolor', termProgram: 'ClaudeManager', termProgramVersion: '1.0.0' },
-        origin: 'Claude Manager',
-        clipboard: true,
-      };
-      chatHosts.startHeld(params, { id: host, role: 'terminal' }, QUIET);
-    },
-  );
-  Object.assign(handlers, resumedChats.handlers({ ...handlers }));
-  // The 監工 main conversations run on the daemon's engine whatever the engine switch says.
   const leadChats = leadChatsOf(runtime);
   Object.assign(handlers, leadChats.handlers({ ...handlers }));
 
@@ -307,8 +286,8 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       chatHosts.attach(params, terminalHandlers),
     watchChat: (params, watchHandlers) =>
       leadChats.watch(params, watchHandlers) ??
-      resumedChats.watch(params, watchHandlers) ??
-      refuseWatch(runtime, watchHandlers),
+      tabChats.watch(params, watchHandlers) ??
+      missingWatch(runtime, params, watchHandlers),
     tailLogs: (params, onLine) => tailLogs(runtime, params, onLine),
   };
 
@@ -336,9 +315,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     auth,
     updates,
     traffic,
-    organization,
     worktrees,
-    cli,
     chatSwitches,
     new MockDeliveries(runtime),
     archives,
@@ -346,14 +323,13 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     sharePages,
     remote,
     chatHosts,
-    chatEngine,
+    tabChats,
+    engines,
   );
 
   runtime.schedule(runtime.options.live ? 220 : 0, () => runtime.setConnection('connected'));
   if (runtime.options.live) {
     startLife(runtime, lifecycle);
-    restsOf(runtime).set(sampleRests(runtime.now()));
-    quotaOf(runtime).set(sampleQuota(runtime.now()));
     traffic.start();
     sshServers.start();
   }

@@ -1,0 +1,347 @@
+// The chat tabs' conversations as the preview's daemon runs them on its chat engine
+// (docs/daemon-chat/stage2.md): `chat.start` takes a tab's host and starts `claude` in it, the tab
+// watches the conversation (`chat.watch`) and talks to it (`chat.command`), and its terminal pane
+// watches the host's `claude` (`chatHost.attach`). The 監工 conversations wrap these handlers.
+import type {
+  ChatCommand,
+  ChatCommandResult,
+  ChatListPage,
+  ChatRef,
+  ChatStatus,
+  StartChat,
+} from '@/gen/proto';
+import type { ChatWatch, ChatWatchHandlers } from '../../client';
+import { apiError, DaemonError } from '../../errors';
+import type { MethodName } from '../../methods';
+import type { WatchChatParams } from '../../types';
+import type { MockChatHosts } from '../chatHosts';
+import type { MockChatSwitches } from '../chatSwitches';
+import type { MockEngines } from '../engines';
+import type { MockRuntime } from '../runtime';
+import type { MockWorktrees } from '../worktrees';
+import { ChatLog } from './chatLog';
+import { openedFor, openWatch, type WatchView } from './chatWatch';
+import { TabAsk } from './tabAsk';
+import { listEntryOf, type TabChat } from './tabChat';
+import { TabDesktop } from './tabDesktop';
+import { TabImages } from './tabImages';
+import { TabModes } from './tabModes';
+import { TabPast } from './tabPast';
+import { type SessionEndListener, TabSessions } from './tabSessions';
+import { relaunchedClaude, startTab } from './tabStart';
+import { TabTurns } from './tabTurns';
+
+type AnyHandler = (params: unknown) => unknown;
+
+export interface TabChatDeps {
+  runtime: MockRuntime;
+  hosts: MockChatHosts;
+  worktrees: MockWorktrees;
+  switches: MockChatSwitches;
+  engines: MockEngines;
+  /** Starts the account unless it runs; false when it did not come up. */
+  startAccount(instance: string): Promise<boolean>;
+  /** Hears of the account's sessions ending as it stops. */
+  onSessionEnd(listener: SessionEndListener): void;
+}
+
+const ENDED: ChatStatus = {
+  state: 'finished',
+  isLive: false,
+  turnTokens: 0,
+  cannotSend: 'notRunning',
+};
+
+export class MockTabChats {
+  readonly past: TabPast;
+  private readonly runtime: MockRuntime;
+  /** By session, a fork also by its stand-in's. */
+  private readonly chats = new Map<string, TabChat>();
+  private readonly results = new Map<string, ChatCommandResult>();
+  private readonly log: ChatLog;
+  private readonly turns: TabTurns;
+  private readonly modes: TabModes;
+  private readonly desktop: TabDesktop;
+  private readonly asks: TabAsk;
+  private readonly images = new TabImages();
+  private readonly sessions: TabSessions;
+
+  constructor(private readonly deps: TabChatDeps) {
+    const { runtime, hosts } = deps;
+    this.runtime = runtime;
+    this.log = new ChatLog(runtime, 'item');
+    this.past = new TabPast(runtime);
+    this.desktop = new TabDesktop(runtime, deps.switches, {
+      engineFor: (instance, choice) => deps.engines.engineFor(instance, choice),
+      refusal: (instance, choice) => deps.engines.refusal(instance, choice),
+      relaunch: (tab, done) => this.modes.relaunchInPlace(tab, done),
+    });
+    this.asks = new TabAsk(runtime, deps.worktrees, deps.switches);
+    this.sessions = new TabSessions(runtime, deps.onSessionEnd);
+    this.turns = new TabTurns(runtime, this.log, {
+      listChanged: (tab) => this.listChanged(tab),
+      turnEnded: (tab) => this.turnEnded(tab),
+      images: (ids) => this.images.take(ids),
+      type: (tab, text) => {
+        tab.claude?.type(text);
+        tab.claude?.type('\r');
+      },
+    });
+    this.modes = new TabModes(runtime, this.log, {
+      begin: (tab) => hosts.beginRelaunch(tab.host),
+      start: (tab, _mode, failure) => relaunchedClaude(deps, tab, failure),
+      ready: (tab) => {
+        hosts.endRelaunch(tab.host);
+        this.desktop.show(tab);
+        this.turns.sendNext(tab);
+      },
+      interrupt: (tab) => void this.turns.interrupt(tab),
+    });
+    hosts.onDaemonEnd((host, end) => this.hostEnded(host, end));
+    deps.switches.onChange(() => {
+      for (const tab of this.all()) this.desktop.show(tab);
+    });
+    // A connection that breaks ends every watch, as the shell's streams end with it.
+    runtime.onConnectionChange((state) => {
+      if (state !== 'connected') this.endWatches(apiError('disconnected', 'the daemon went away'));
+    });
+  }
+
+  handlers(): Partial<Record<MethodName, AnyHandler>> {
+    return {
+      'chat.start': (params) => this.start(params as StartChat),
+      'chat.command': (params) => this.command(params as ChatCommand),
+      'chat.list': (params) => this.list((params as { instance?: string } | undefined)?.instance),
+      'chat.items': (params) => {
+        const { chat, cursor } = params as { chat: ChatRef; cursor: string };
+        if (this.own(chat).earlier === null) {
+          throw new DaemonError(apiError('invalid_request', 'the cursor is no longer good'));
+        }
+        return this.past.page(cursor);
+      },
+      'chat.itemText': (params) => {
+        const { chat, item } = params as { chat: ChatRef; item: string };
+        const body = this.own(chat).items.find((one) => one.id === item)?.body;
+        if (body?.kind === 'user' || body?.kind === 'assistant' || body?.kind === 'thinking') {
+          return { text: body.text };
+        }
+        throw new DaemonError(apiError('not_found', 'no such item', { what: 'item' }));
+      },
+      'chat.addImage': (params) => this.images.add(params as never),
+      'chat.image': (params) => this.images.read((params as { image: string }).image),
+      'chat.seen': (params) => {
+        const tab = this.own((params as { chat: ChatRef }).chat);
+        if (tab.status.isUnseen) {
+          const { isUnseen: _seen, ...status } = tab.status;
+          this.log.setStatus(tab, status);
+          this.listChanged(tab);
+        }
+        return null;
+      },
+      'chat.desktop': (params) => {
+        const tab = this.own((params as { chat: ChatRef }).chat);
+        const frame = this.desktop.frame(tab);
+        if (!frame) throw new DaemonError(apiError('busy', 'not ready', { reason: 'notReady' }));
+        return frame;
+      },
+      'chat.desktopCommand': (params) => {
+        const command = params as Parameters<TabDesktop['command']>[1];
+        return this.desktop.command(this.own(command.chat), command);
+      },
+      'chat.ask': (params) => {
+        const { chat, question } = params as { chat: ChatRef; question: never };
+        return this.asks.ask(this.own(chat), question);
+      },
+      'chat.runningTasks': () => [],
+    };
+  }
+
+  /** `chat.watch` of a tab's conversation; null for one it does not run. */
+  watch(params: WatchChatParams, handlers: ChatWatchHandlers): ChatWatch | null {
+    const tab = this.chats.get(params.chat.session);
+    if (!tab) return null;
+    return openWatch(this.runtime, tab, this.log, params, handlers, this.viewOf(tab, params));
+  }
+
+  // ── Controls for development and tests ──
+
+  /** The next relaunch for full access fails: its `claude` ends before its hello. */
+  failNextRelaunch(): void {
+    this.modes.failNextRelaunch();
+  }
+
+  /**
+   * Every open tab starts a turn as if it were typed at its terminal. With two or more, the
+   * last asks for permission and the others work for about a minute and a half; one alone
+   * works. Returns how many there are.
+   */
+  playInProgress(): number {
+    const tabs = this.all().filter((tab) => tab.isReady && !this.turns.isHeld(tab));
+    tabs.forEach((tab, index) => {
+      const asks = tabs.length > 1 && index === tabs.length - 1;
+      this.turns.begin(tab, asks ? '權限' : '很慢', [], false);
+    });
+    return tabs.length;
+  }
+
+  /** The conversations the tabs run now, each once. */
+  all(): TabChat[] {
+    return [...new Set(this.chats.values())].filter((tab) => !tab.isOver);
+  }
+
+  private start(params: StartChat) {
+    const tab = startTab(
+      {
+        ...this.deps,
+        running: (session) => {
+          const found = this.chats.get(session);
+          return found && !found.isOver && found.standIn?.session !== session ? found : null;
+        },
+        claudeStarted: (tab) => this.sessions.started(tab),
+      },
+      params,
+      (started) => this.ready(started),
+      (started) => this.ended(started, 'failed'),
+    );
+    this.chats.set(tab.chat.session, tab);
+    this.listChanged(tab);
+    return { chat: tab.chat, host: tab.host };
+  }
+
+  private command({ chat, key, action, viewer }: ChatCommand): ChatCommandResult {
+    const tab = this.own(chat);
+    const done = this.results.get(`${chat.session}:${key}`);
+    if (done) return done;
+    if (tab.isOver) {
+      throw new DaemonError(
+        apiError('invalid_request', 'the conversation has ended', { reason: 'ended' }),
+      );
+    }
+    const result = this.act(tab, action, key, viewer);
+    this.results.set(`${chat.session}:${key}`, result);
+    return result;
+  }
+
+  private act(tab: TabChat, action: ChatCommand['action'], key: string, viewer?: string) {
+    switch (action.kind) {
+      case 'send':
+        return this.turns.send(tab, action, key);
+      case 'stop':
+        return this.turns.stop(tab);
+      case 'answer':
+        return this.turns.answer(tab, action.card, action.answer, viewer);
+      case 'unqueue':
+        return this.turns.unqueue(tab, action.entry, action.isBackToBox);
+      case 'setMode':
+        return this.modes.setMode(tab, action.mode, action.confirmDangerous);
+      case 'setModel':
+        return this.modes.setModel(tab, action.model);
+      case 'setEffort':
+        return this.modes.setEffort(tab, action.level);
+      default:
+        throw new DaemonError(apiError('invalid_request', 'not a command the mock knows'));
+    }
+  }
+
+  private list(instance: string | undefined): ChatListPage {
+    const live = this.all()
+      .filter((tab) => instance === undefined || tab.chat.instance === instance)
+      .map(listEntryOf);
+    return { live, recent: [] };
+  }
+
+  /** Its `claude` said hello: a fork is named, the frame shows, what waited goes in. */
+  private ready(tab: TabChat): void {
+    tab.isReady = true;
+    if (tab.isUnnamedFork) this.nameFork(tab);
+    if (tab.worktree !== null) {
+      const { name, change } = tab.worktree;
+      this.log.add(tab, { kind: 'worktree', change, name, branch: `worktree-${name}` });
+    }
+    this.desktop.show(tab);
+    this.listChanged(tab);
+    this.turns.sendNext(tab);
+  }
+
+  /** The fork's own session is known: its viewers follow it there, from a new snapshot. */
+  private nameFork(tab: TabChat): void {
+    const previous = tab.chat;
+    tab.chat = { instance: previous.instance, session: crypto.randomUUID() };
+    tab.isUnnamedFork = false;
+    tab.epoch = `${tab.epoch}-named`;
+    this.chats.set(tab.chat.session, tab);
+    this.deps.hosts.rename(tab.host, tab.chat);
+    const view = this.viewOf(tab, { place: 'tab' });
+    for (const watcher of tab.watchers) {
+      watcher.handlers.onFollowed?.({ previous, chat: tab.chat });
+      watcher.chat = tab.chat;
+      watcher.handlers.onOpened(openedFor(tab, this.log, view, {}));
+    }
+  }
+
+  private turnEnded(tab: TabChat): void {
+    const worktree = tab.worktree === null ? null : this.deps.worktrees.at(tab.launch.cwd);
+    if (worktree) this.deps.worktrees.touch(worktree, tab.chat.session);
+    if (tab.watchers.size === 0) this.log.setStatus(tab, { ...tab.status, isUnseen: true });
+    this.listChanged(tab);
+  }
+
+  private hostEnded(host: string, end: 'exited' | 'gone'): void {
+    const tab = this.all().find((one) => one.host === host);
+    if (!tab) return;
+    if (end === 'exited') {
+      this.ended(tab, tab.isReady ? 'exited' : 'failed');
+      return;
+    }
+    // The daemon went: the conversation with it, its viewers told it is no longer there.
+    tab.isOver = true;
+    tab.launch.end();
+    this.sessions.ended(tab);
+    for (const [session, one] of this.chats) if (one === tab) this.chats.delete(session);
+    for (const watcher of tab.watchers) watcher.handlers.onEnd(apiError('not_found', 'gone'));
+    tab.watchers.clear();
+  }
+
+  private ended(tab: TabChat, reason: 'exited' | 'failed'): void {
+    if (tab.isOver) return;
+    tab.turn = null;
+    tab.asking = null;
+    tab.relaunch = null;
+    tab.isOver = true;
+    tab.launch.end();
+    this.sessions.ended(tab);
+    this.log.setStatus(tab, reason === 'failed' ? { ...ENDED, state: 'failed' } : ENDED);
+    this.log.emit(tab, { kind: 'ended', reason });
+    this.listChanged(tab);
+  }
+
+  private endWatches(error: ReturnType<typeof apiError>): void {
+    for (const tab of new Set(this.chats.values())) {
+      for (const watcher of tab.watchers) watcher.handlers.onEnd(error);
+      tab.watchers.clear();
+    }
+  }
+
+  private listChanged(tab: TabChat): void {
+    tab.updatedAt = this.runtime.timestamp();
+    this.runtime.emit({ event: 'chat.listChanged', data: { entry: listEntryOf(tab) } });
+  }
+
+  private own(chat: ChatRef | undefined): TabChat {
+    const tab = chat ? this.chats.get(chat.session) : undefined;
+    if (!tab) throw new DaemonError(apiError('not_found', 'no such conversation'));
+    return tab;
+  }
+
+  private viewOf(tab: TabChat, params: Pick<WatchChatParams, 'place'>): WatchView {
+    return {
+      viewer: `main:${params.place}`,
+      chat: () => tab.chat,
+      title: () => tab.title,
+      cwd: () => tab.launch.cwd,
+      controls: () => tab.controls,
+      earlier: () => tab.earlier ?? undefined,
+      desktop: (chat) => this.desktop.frame(tab, chat),
+    };
+  }
+}

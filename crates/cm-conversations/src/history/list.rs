@@ -21,7 +21,7 @@ use jiff::Timestamp;
 use super::error::HistoryError;
 use super::storage::Storage;
 use crate::transcript::{HEAD_SCAN, Transcript, TranscriptScan, one_line};
-use crate::{MAX_TITLE, Rules, person_prompt, transcript_cwd};
+use crate::{Judge, MAX_TITLE, Rules, person_prompt, transcript_cwd};
 
 const PREFIX: &str = "l1";
 const MAX_CURSOR: usize = 128;
@@ -234,6 +234,7 @@ fn entry(
             // Without a working directory anywhere in its folder, the folder names the project.
             let (project, worktree) = match cwd {
                 Some(cwd) => {
+                    let cwd = Judge::new(&list.rules).listed(path, cwd);
                     let place = list.rules.place(&cwd);
                     (place.project, place.worktree)
                 }

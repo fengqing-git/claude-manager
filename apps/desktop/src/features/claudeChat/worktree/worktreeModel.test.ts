@@ -3,7 +3,6 @@ import {
   hasWork,
   isCollabWorktree,
   isInWorktree,
-  isIsolationRefusal,
   launchedWorktree,
   shortName,
   worktreeMoveOf,
@@ -41,27 +40,6 @@ describe('shortName', () => {
     expect(shortName('bright-running-foxes')).toBe('bright-running-fox…');
     expect(shortName('fix-login', 3)).toBe('fix…');
     expect(shortName('')).toBe('');
-  });
-});
-
-describe('isIsolationRefusal', () => {
-  it('knows each of the CLI’s documented refusals', () => {
-    for (const text of [
-      'Edit of /repo/src/a.ts was blocked: this session is isolated in the worktree /repo/.claude/worktrees/x',
-      'The path resolved to the shared checkout',
-      'That file is in a different worktree',
-      'The command is too complex to verify that it stays inside the worktree',
-      'blocked because the path is spelled in a form that cannot be safely resolved',
-      'blocked because the path is network-shaped',
-    ]) {
-      expect(isIsolationRefusal(text), text).toBe(true);
-    }
-  });
-
-  it('leaves every other failure an ordinary one', () => {
-    expect(isIsolationRefusal('')).toBe(false);
-    expect(isIsolationRefusal('Permission denied')).toBe(false);
-    expect(isIsolationRefusal('fatal: not a git repository')).toBe(false);
   });
 });
 

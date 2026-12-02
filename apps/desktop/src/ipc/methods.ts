@@ -1,22 +1,22 @@
 import type {
-  AcceptTeamTask,
   AccountArchiveCreated,
   AccountArchiveImported,
   AccountArchiveSummary,
-  ActOnTeamSuggestion,
   AddChatImage,
+  AddCrewMember,
   AddFeedbackImage,
   AddFolder,
   AddTeamImage,
-  AdoptTeamJob,
   AgentCli,
   AgentOptions,
   AgentOptionsQuery,
+  AnswerCrewTask,
   AnswerPairing,
-  AnswerTeamQuestion,
+  ApplyCrewLineup,
   ArchiveOperationTarget,
   ArrangeProjects,
   AskChat,
+  AuthorizeEngine,
   AuthStatus,
   BackupCreated,
   BackupSummary,
@@ -32,7 +32,7 @@ import type {
   ChatDesktopCommand,
   ChatDesktopQuery,
   ChatHello,
-  ChatHelloAnswer,
+  ChatHelloReply,
   ChatHost,
   ChatHostImage,
   ChatHostImageAdded,
@@ -50,13 +50,14 @@ import type {
   ChatStarted,
   Check,
   CheckFolder,
+  ClaudeEngines,
   ClaudeExtensionStatus,
   ClaudeFeedback,
   ClaudeFeedbackSummary,
   ClaudeFeedbackTarget,
   ClaudeInstructions,
   ClaudeLaunchOption,
-  CleanTeamJob,
+  CloseCrewTask,
   ComponentInfo,
   ComponentTarget,
   ConversationDeleted,
@@ -68,16 +69,32 @@ import type {
   ConversationTarget,
   CreateAccountArchive,
   CreateBackup,
-  CreateTeamRoleTasks,
-  CreateTeamTasks,
+  CrewGoal,
+  CrewGoalTarget,
+  CrewHandbook,
+  CrewLineup,
+  CrewLineupQuery,
+  CrewLineupTarget,
+  CrewMemberTarget,
+  CrewMerge,
+  CrewOldWorktrees,
+  CrewProject,
+  CrewProjectTarget,
+  CrewSent,
+  CrewTask,
+  CrewTaskDetail,
+  CrewTaskPage,
+  CrewTasksQuery,
+  CrewTaskTarget,
+  CrewWorker,
   DeleteConversation,
   DeleteInstance,
-  DeleteTeam,
-  DeleteTeamJobs,
   DetectedHostAgent,
   DiskUsage,
   DraftProxy,
   EndTeamRest,
+  EngineAuthorization,
+  EngineAuthorizationTarget,
   FeedbackDraft,
   FeedbackImage,
   FeedbackImageTarget,
@@ -86,12 +103,14 @@ import type {
   FolderCheck,
   FolderTarget,
   FolderView,
+  GiveCrewFolder,
   GuardItem,
   GuardTarget,
-  HoldTeamWorker,
+  HoldCrewMember,
   HostAgent,
   HostAgentTarget,
   HostControlStatus,
+  HostUsage,
   ImportSshServers,
   InstallComponent,
   InstallShortcuts,
@@ -103,7 +122,6 @@ import type {
   InstanceView,
   ItemTextPage,
   ItemTextQuery,
-  LandTeamGoal,
   LinkConversation,
   LinkedIdentity,
   LoginTarget,
@@ -111,17 +129,17 @@ import type {
   McpServer,
   McpServers,
   McpServerTarget,
-  MoveTeamRole,
-  MoveTeamTask,
+  MergeCrewTasks,
+  MoveCrewMember,
+  MoveCrewTask,
   NewChatHost,
+  NewCrewProject,
   NewHostAgent,
   NewInstance,
   NewMcpServer,
   NewPortForward,
   NewProxy,
   NewSshServer,
-  NewTeam,
-  NewTeamRole,
   OpenAccountArchive,
   OpenBackup,
   OpenBrowser,
@@ -134,7 +152,6 @@ import type {
   PasskeyTarget,
   PhoneNoticeTarget,
   PinConversation,
-  PlaceTeamTask,
   PortForward,
   PortForwardTarget,
   PortInterface,
@@ -148,7 +165,6 @@ import type {
   ProxyServer,
   ProxyTarget,
   PutChatHostImage,
-  ReassignTeamTask,
   RegisterAccount,
   RemoteActivity,
   RemoteActivityQuery,
@@ -156,16 +172,18 @@ import type {
   RemoveBrowserLocalService,
   RemovePairedPhone,
   RenameConversation,
-  ReplyToTeamJob,
   ResetParams,
   RestoreReport,
   RunningTasksQuery,
   SendAuthCode,
-  SendBackTeamTask,
+  SendCrewGoal,
+  SendCrewTask,
   SessionInfo,
   SetAvatar,
   SetBrowserLocalService,
   SetClaudeInstructions,
+  SetCrewHandbook,
+  SetCrewMemberImage,
   SetFolderAccess,
   SetFolderReadOnly,
   SetInstanceAvatar,
@@ -174,20 +192,6 @@ import type {
   SetSharePageEnabled,
   SetSharePageExpiry,
   SetSshServerAccess,
-  SetTeam,
-  SetTeamDispatchPolicy,
-  SetTeamFactory,
-  SetTeamGoalMatrix,
-  SetTeamMembers,
-  SetTeamMemory,
-  SetTeamProject,
-  SetTeamReviewPolicy,
-  SetTeamRisk,
-  SetTeamRoleImage,
-  SetTeamRoleKinds,
-  SetTeamsProject,
-  SetTeamsReviewPolicy,
-  SetTeamWorkerProfile,
   SetWallpaper,
   SharePage,
   SharePages,
@@ -196,6 +200,7 @@ import type {
   ShutdownParams,
   SignIn,
   SignInOptions,
+  SignOutEngine,
   Snapshot,
   SshAccess,
   SshAccessTest,
@@ -207,55 +212,24 @@ import type {
   SshServerTarget,
   SshTestResult,
   StartChat,
+  StartCrewGoal,
   StartInstance,
-  StartTeamGoal,
   StartWebSignIn,
-  SteerTeamJob,
   StopAll,
   StopInstance,
+  SubmitEngineCode,
   SubmitFeedback,
   SystemStatus,
-  Team,
-  TeamAcceptance,
-  TeamAccountQuota,
-  TeamActivityPage,
-  TeamActivityQuery,
-  TeamDeleted,
-  TeamGoal,
-  TeamGoalMatrix,
-  TeamGoalTarget,
-  TeamHandoffView,
   TeamImageAdded,
-  TeamIntegration,
-  TeamJob,
-  TeamJobHistory,
-  TeamJobReport,
-  TeamJobTarget,
-  TeamMemory,
-  TeamNotification,
-  TeamNotified,
-  TeamOutcomeStat,
-  TeamOutcomesQuery,
-  TeamProject,
-  TeamProjectsQuery,
-  TeamRelated,
-  TeamReviewPolicy,
   TeamRoleImage,
-  TeamRoleTarget,
-  TeamSettings,
-  TeamSteered,
-  TeamSuggestion,
-  TeamsProject,
-  TeamsReviewPolicy,
-  TeamTarget,
+  TeamsPauseState,
   TeamTranscript,
   TeamTranscriptQuery,
-  TeamWatching,
-  TeamWorkerProfile,
-  TeamWorkerRest,
-  TeamWorkerView,
   TestSshServer,
   UpdateChatHost,
+  UpdateCrewGoal,
+  UpdateCrewMember,
+  UpdateCrewProject,
   UpdateFile,
   UpdateHostAgent,
   UpdateInstance,
@@ -265,10 +239,6 @@ import type {
   UpdateProxy,
   UpdateSshServer,
   UpdateStatus,
-  UpdateTeam,
-  UpdateTeamGoal,
-  UpdateTeamRole,
-  UpdateTeamTask,
   UsageQuery,
   Wallpaper,
   WallpaperChunk,
@@ -314,6 +284,8 @@ export interface Methods {
   'update.download': { params: null; result: UpdateStatus };
   /** The downloaded, verified update, for the app shell that installs it. */
   'update.file': { params: null; result: UpdateFile };
+  /** The shell could not apply the downloaded patch: the whole release downloads instead. */
+  'update.withoutPatch': { params: null; result: UpdateStatus };
   'system.snapshot': { params: null; result: Snapshot };
   'system.shutdown': { params: ShutdownParams; result: null };
   'system.doctor': { params: null; result: Check[] };
@@ -489,6 +461,17 @@ export interface Methods {
   'components.cancel': { params: ComponentTarget; result: ComponentInfo };
   'components.remove': { params: ComponentTarget; result: ComponentInfo };
   'login.dismiss': { params: LoginTarget; result: null };
+  /** Signs Claude Code in to an engine's account in the account's browser (docs/engines.md). */
+  'engine.authorize': { params: AuthorizeEngine; result: EngineAuthorization };
+  /** The code the page shows. */
+  'engine.submitCode': { params: SubmitEngineCode; result: EngineAuthorization };
+  /** Opens its page in the account's browser again. */
+  'engine.openPage': { params: EngineAuthorizationTarget; result: BrowserStatus };
+  'engine.cancel': { params: EngineAuthorizationTarget; result: null };
+  /** Reads the account's sign-ins now; `instance_not_running` unless it runs. */
+  'engine.refresh': { params: InstanceTarget; result: ClaudeEngines };
+  /** As `claude auth logout` does; Claude Desktop is not touched. */
+  'engine.signOut': { params: SignOutEngine; result: ClaudeEngines };
   /** What the git guard took out of shared repositories, newest first. */
   'guard.list': { params: null; result: GuardItem[] };
   /** Puts a reverted change back; `guard_file_changed` when the file changed since. */
@@ -510,76 +493,8 @@ export interface Methods {
   'host.status': { params: null; result: HostControlStatus };
   /** Ends every account's control of this computer at once. */
   'host.stop': { params: null; result: null };
-  /** Whether an account may hand tasks to other accounts, and to which. */
-  'team.get': { params: InstanceTarget; result: TeamSettings };
-  /** Replaces the whole setting; `invalid_request` for itself or an unknown account. */
-  'team.set': { params: SetTeam; result: TeamSettings };
-  /** Every task on this computer not cleared yet, newest first. */
-  'team.jobs': { params: null; result: TeamJob[] };
-  /** Pauses when the current step ends; `team.job` events follow. */
-  'team.pause': { params: TeamJobTarget; result: TeamJob };
-  'team.resume': { params: TeamJobTarget; result: TeamJob };
-  /** Runs a failed or paused task again with the same worker; no review round is used. */
-  'team.retry': { params: TeamJobTarget; result: TeamJob };
-  /** Ends a task for good; its branch and conversation stay. */
-  'team.cancel': { params: TeamJobTarget; result: TeamJob };
-  /** A follow-up from the app; the helper continues the same conversation and branch. */
-  'team.reply': { params: ReplyToTeamJob; result: TeamJob };
-  /** The helper's full report with the branch's changes. */
-  'team.report': { params: TeamJobTarget; result: TeamJobReport };
-  /** Removes the worktree, and the branch when asked; refused while the task runs. */
-  'team.clean': { params: CleanTeamJob; result: TeamJob };
-  /** What the helper did and said so far, a page at a time; `team.jobEvents` carries the rest. */
-  'team.transcript': { params: TeamTranscriptQuery; result: TeamTranscript };
-  /** Holds an image for the task's next `team.steer`. */
-  'team.addImage': { params: AddTeamImage; result: TeamImageAdded };
-  /** A message from the user to the helper, while it works or as its next run. */
-  'team.steer': { params: SteerTeamJob; result: TeamSteered };
-  /** Deletes tasks; `team.jobRemoved` follows for each one deleted. */
-  'team.delete': { params: DeleteTeamJobs; result: TeamDeleted };
-  /** Names the conversation a task was handed out in: its parent, where notifications go. */
-  'team.adopt': { params: AdoptTeamJob; result: TeamJob };
-  /** Every notification waiting for its conversation, oldest first. */
-  'team.notifications': { params: null; result: TeamNotification[] };
-  /** Notifications delivered or dismissed; `team.notifications` follows. */
-  'team.notified': { params: TeamNotified; result: null };
-  /** Adds tasks to a main account's queue; the scheduler starts them when someone has room. */
-  'team.create': { params: CreateTeamTasks; result: TeamJob[] };
-  /** Changes a task's title, text, criteria, priority, eligibility or dependencies. */
-  'team.update': { params: UpdateTeamTask; result: TeamJob };
-  /** Moves a waiting task in its main account's queue. */
-  'team.move': { params: MoveTeamTask; result: TeamJob };
-  /** Accepts a reviewed task (已完成). */
-  'team.accept': { params: AcceptTeamTask; result: TeamJob };
-  /** Sends a task back to the same worker and conversation with feedback (需修改). */
-  'team.sendBack': { params: SendBackTeamTask; result: TeamJob };
-  /** Frees a waiting task from a worker it cannot go on with; the conversation stays behind. */
-  'team.reassign': { params: ReassignTeamTask; result: TeamJob };
-  /** Answers a task's open question; the worker goes on in the same conversation. */
-  'team.answer': { params: AnswerTeamQuestion; result: TeamJob };
-  /** The main account's projects with settings (their check commands, 驗收指令). */
-  'team.projects': { params: TeamProjectsQuery; result: TeamProject[] };
-  /** Sets a project's check command or its time limit; only the person may. */
-  'team.setProject': { params: SetTeamProject; result: TeamProject };
-  /** How often the main account's conversations are woken for review. */
-  'team.reviewPolicy': { params: InstanceTarget; result: TeamReviewPolicy };
-  'team.setReviewPolicy': { params: SetTeamReviewPolicy; result: TeamReviewPolicy };
-  /** Marks a task high-risk (its review wakes the main account at once) or not. */
-  'team.setRisk': { params: SetTeamRisk; result: TeamJob };
-  /** Every round of a task, oldest first. */
-  'team.history': { params: TeamJobTarget; result: TeamJobHistory };
-  /** Turns a main account's factory on (開工) or off (暫停); `team.changed` follows. */
-  'team.setFactory': { params: SetTeamFactory; result: TeamSettings };
-  /** The conversations this window shows; say it again every minute. */
-  'team.watching': { params: TeamWatching; result: null };
-  /** Background acceptance runs, one per conversation. */
-  'team.acceptances': { params: null; result: TeamAcceptance[] };
-  /** Workers that take no new tasks for now, and until when; `team.rests` keeps it current. */
-  'team.rests': { params: null; result: TeamWorkerRest[] };
-  /** Ends a usage-limit or failed-start rest now; answers with who rests now. */
-  'team.endRest': { params: EndTeamRest; result: TeamWorkerRest[] };
-  /** Each helper account's Claude usage, as its Claude Code last said; `team.quota` follows. */
-  'team.quota': { params: null; result: TeamAccountQuota[] };
+  /** This computer's memory and processors and the agents' runs on it; asked every 2 s while shown. */
+  'host.usage': { params: null; result: HostUsage };
   /** Agents on this computer that main accounts may hand tasks to. */
   'team.agents': { params: null; result: HostAgent[] };
   /** Agent programs found on the login shell's PATH, with their versions. */
@@ -594,77 +509,65 @@ export interface Methods {
   'team.checkAgent': { params: HostAgentTarget; result: HostAgent };
   /** The models and efforts the agent program itself offers; cached a few minutes. */
   'team.agentOptions': { params: AgentOptionsQuery; result: AgentOptions };
-  // Role-based teams (docs/role-teams.md).
-  /** A task's handoff pack (交接包), who worked on it and who would take it next. */
-  'team.handoff': { params: TeamJobTarget; result: TeamHandoffView };
-  /** What touches a task, read-only (其他角色現在). */
-  'team.related': { params: TeamJobTarget; result: TeamRelated };
-  /** Every team, in the order they were made; `teams.changed` and `teams.removed` follow. */
-  'teams.list': { params: null; result: Team[] };
-  'teams.create': { params: NewTeam; result: Team };
-  /** What is given replaces what the team had. */
-  'teams.update': { params: UpdateTeam; result: Team };
-  /** `busy` while something of it runs, unless `cancel`. */
-  'teams.delete': { params: DeleteTeam; result: null };
-  'teams.addRole': { params: NewTeamRole; result: Team };
-  /** Replaces every field but the id, the preset and the members. */
-  'teams.updateRole': { params: UpdateTeamRole; result: Team };
-  /** Refused for 監工 and while the role has unfinished tasks. */
-  'teams.removeRole': { params: TeamRoleTarget; result: Team };
-  'teams.moveRole': { params: MoveTeamRole; result: Team };
-  'teams.setRoleImage': { params: SetTeamRoleImage; result: Team };
-  'teams.roleImage': { params: TeamRoleTarget; result: TeamRoleImage | null };
-  /** A role's whole member list, in switching order, each with its own concurrency. */
-  'teams.setMembers': { params: SetTeamMembers; result: Team };
-  'teams.memory': { params: TeamTarget; result: TeamMemory };
-  /** `conflict` when no longer at `revision`; `invalid_request` (`reason: secret`) for secrets. */
-  'teams.setMemory': { params: SetTeamMemory; result: TeamMemory };
-  /** The team's projects with a check command or time limit (owner's decision 4). */
-  'teams.projects': { params: TeamTarget; result: TeamsProject[] };
-  'teams.setProject': { params: SetTeamsProject; result: TeamsProject };
-  'teams.reviewPolicy': { params: TeamTarget; result: TeamsReviewPolicy };
-  'teams.setReviewPolicy': { params: SetTeamsReviewPolicy; result: TeamsReviewPolicy };
-  'teams.createTasks': { params: CreateTeamRoleTasks; result: TeamJob[] };
-  /** Every member as the scheduler sees it; `teams.workers` follows. */
-  'teams.workers': { params: null; result: TeamWorkerView[] };
-  'teams.holdWorker': { params: HoldTeamWorker; result: TeamWorkerView };
-  /** A page of the activity feed, oldest first; `teams.activity` brings new lines. */
-  'teams.activity': { params: TeamActivityQuery; result: TeamActivityPage };
-  /** The team's goals (main conversations), newest first; `teams.goal` follows. */
-  'teams.goals': { params: TeamTarget; result: TeamGoal[] };
-  'teams.startGoal': { params: StartTeamGoal; result: TeamGoal };
-  /** Makes sure a lead runs the goal and answers where to watch it (`chat`). */
-  'teams.openGoal': { params: TeamGoalTarget; result: TeamGoal };
-  'teams.updateGoal': { params: UpdateTeamGoal; result: TeamGoal };
-  // Automatic dispatch (docs/team-dispatch.md).
-  /** Every account and agent with its strengths, cost and platforms; `teams.profiles` follows. */
-  'teams.profiles': { params: null; result: TeamWorkerProfile[] };
-  /** Replaces the person's own strengths or cost for a worker; left out goes back to default. */
-  'teams.setProfile': { params: SetTeamWorkerProfile; result: TeamWorkerProfile };
-  /** Only the fields given change; `maxRunning: 0` removes the cap. */
-  'teams.setDispatchPolicy': { params: SetTeamDispatchPolicy; result: Team };
-  /** `kinds` left out returns a preset role to its preset's kinds; refused for 監工. */
-  'teams.setRoleKinds': { params: SetTeamRoleKinds; result: Team };
-  /** Open suggestion cards and those decided in the last 7 days; `teams.suggestion` follows. */
-  'teams.suggestions': { params: TeamTarget; result: TeamSuggestion[] };
-  /** `conflict` once it was decided. */
-  'teams.actOnSuggestion': { params: ActOnTeamSuggestion; result: TeamSuggestion };
-  /** Moves a waiting task to a role or member, pins it, or lets it be routed again. */
-  'teams.placeTask': { params: PlaceTeamTask; result: TeamJob };
-  // Large projects: integration branches, merge queue (docs/team-dispatch.md, phase 2).
-  /** Each goal's integration branch with its merge queue; `teams.integration` keeps it current. */
-  'teams.integrations': { params: TeamTarget; result: TeamIntegration[] };
-  /** The person merges the integration branch into the folder's branch; never pushes. */
-  'teams.landGoal': { params: LandTeamGoal; result: TeamIntegration };
-  /** Puts an accepted task's merge back in its goal's queue. */
-  'teams.retryMerge': { params: TeamJobTarget; result: TeamJob };
-  // Platforms and learning: acceptance matrix, records (docs/team-dispatch.md, phase 3).
-  /** Each goal's acceptance matrix with its latest results; `teams.goalMatrix` keeps it current. */
-  'teams.goalMatrices': { params: TeamTarget; result: TeamGoalMatrix[] };
-  /** The person replaces a goal's acceptance matrix (no cells removes it). */
-  'teams.setGoalMatrix': { params: SetTeamGoalMatrix; result: TeamGoalMatrix };
-  /** Each worker's record (成績) per model class and kind: one team's members, or everyone. */
-  'teams.outcomes': { params: TeamOutcomesQuery; result: TeamOutcomeStat[] };
+  /** Every project, in the order they were made (`docs/crew.md`). */
+  'crew.projects': { params: null; result: CrewProject[] };
+  'crew.createProject': { params: NewCrewProject; result: CrewProject };
+  'crew.updateProject': { params: UpdateCrewProject; result: CrewProject };
+  /** Refused while a task of it works; worktrees, branches and conversations stay. */
+  'crew.deleteProject': { params: CrewProjectTarget; result: null };
+  'crew.addMember': { params: AddCrewMember; result: CrewProject };
+  'crew.updateMember': { params: UpdateCrewMember; result: CrewProject };
+  /** Its tasks stay, for 監工 to move; refused while it works on one. */
+  'crew.removeMember': { params: CrewMemberTarget; result: CrewProject };
+  'crew.moveMember': { params: MoveCrewMember; result: CrewProject };
+  'crew.holdMember': { params: HoldCrewMember; result: CrewProject };
+  'crew.setMemberImage': { params: SetCrewMemberImage; result: CrewProject };
+  'crew.memberImage': { params: CrewMemberTarget; result: TeamRoleImage | null };
+  'crew.handbook': { params: CrewProjectTarget; result: CrewHandbook };
+  'crew.setHandbook': { params: SetCrewHandbook; result: CrewHandbook };
+  'crew.giveFolder': { params: GiveCrewFolder; result: FolderView };
+  /** Every account and agent as it is now; `crew.workers` keeps it current. */
+  'crew.workers': { params: null; result: CrewWorker[] };
+  /** Tries a worker at a usage limit again now. */
+  'crew.endRest': { params: EndTeamRest; result: CrewWorker[] };
+  /** Newest first, archived ones too; `crew.goal` keeps them current. */
+  'crew.goals': { params: CrewProjectTarget; result: CrewGoal[] };
+  'crew.startGoal': { params: StartCrewGoal; result: CrewGoal };
+  /** Makes sure a lead runs it and answers where to watch it. */
+  'crew.openGoal': { params: CrewGoalTarget; result: CrewGoal };
+  /** A message for its lead, whether its conversation runs or not; answers at once. */
+  'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
+  'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
+  /** Interrupts 監工's turn and stops every task of the goal that works or waits. */
+  'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
+  /** The person lands it; never pushes, never touches uncommitted work. */
+  'crew.landGoal': { params: CrewGoalTarget; result: CrewGoal };
+  /** `crew.task` keeps them current. */
+  'crew.tasks': { params: CrewTasksQuery; result: CrewTaskPage };
+  'crew.taskDetail': { params: CrewTaskTarget; result: CrewTaskDetail };
+  /** What tasks of before the rewrite left of worktrees. */
+  'crew.oldWorktrees': { params: CrewProjectTarget; result: CrewOldWorktrees };
+  /** The person agrees to have them cleaned up, and has those that stayed tried again. */
+  'crew.cleanOldWorktrees': { params: CrewProjectTarget; result: CrewOldWorktrees };
+  /** An agent's task; `crew.taskEvents` follows it. */
+  'crew.transcript': { params: TeamTranscriptQuery; result: TeamTranscript };
+  'crew.addImage': { params: AddTeamImage; result: TeamImageAdded };
+  /** A message to a task in any state, and what happened to it. */
+  'crew.send': { params: SendCrewTask; result: CrewSent };
+  'crew.answer': { params: AnswerCrewTask; result: CrewTask };
+  /** Its conversation, worktree and branch stay. */
+  'crew.stopTask': { params: CrewTaskTarget; result: CrewTask };
+  'crew.moveTask': { params: MoveCrewTask; result: CrewTask };
+  'crew.mergeTasks': { params: MergeCrewTasks; result: CrewMerge[] };
+  'crew.closeTask': { params: CloseCrewTask; result: CrewTask };
+  /** Pending ones and those decided in the last 7 days, newest first. */
+  'crew.lineups': { params: CrewLineupQuery; result: CrewLineup[] };
+  'crew.applyLineup': { params: ApplyCrewLineup; result: CrewLineup };
+  'crew.dismissLineup': { params: CrewLineupTarget; result: CrewLineup };
+  /** Nothing starts or merges, and working tasks stop after their tool, until `crew.resumeAll`. */
+  'crew.pauseAll': { params: null; result: TeamsPauseState };
+  'crew.resumeAll': { params: null; result: TeamsPauseState };
+  'crew.pauseState': { params: null; result: TeamsPauseState };
   /** The chat tabs whose programs the background service holds; asked first on (re)connect. */
   'chatHost.list': { params: ChatHostQuery; result: ChatHost[] };
   /** Opens a host for a new chat tab; its sessions start with `startHeldTerminal`. */
@@ -704,7 +607,7 @@ export interface Methods {
    * daemon's engine (`engine.isOn`). Until the daemon's chat service is in, every `chat.*` is
    * refused as `invalid_request` with `reason: unsupported`: start the tab as in stage 1.
    */
-  'chat.hello': { params: ChatHello; result: ChatHelloAnswer };
+  'chat.hello': { params: ChatHello; result: ChatHelloReply };
   /** Every open conversation, and a page of recent ones. */
   'chat.list': { params: ChatListQuery; result: ChatListPage };
   /** Items before a snapshot's or a page's `earlier`. */
@@ -755,6 +658,7 @@ export const PROTOCOL_METHODS = [
   'update.check',
   'update.download',
   'update.file',
+  'update.withoutPatch',
   'system.snapshot',
   'system.shutdown',
   'system.doctor',
@@ -858,6 +762,12 @@ export const PROTOCOL_METHODS = [
   'components.cancel',
   'components.remove',
   'login.dismiss',
+  'engine.authorize',
+  'engine.submitCode',
+  'engine.openPage',
+  'engine.cancel',
+  'engine.refresh',
+  'engine.signOut',
   'guard.list',
   'guard.restore',
   'port.list',
@@ -871,42 +781,7 @@ export const PROTOCOL_METHODS = [
   'mcp.remove',
   'host.status',
   'host.stop',
-  'team.get',
-  'team.set',
-  'team.jobs',
-  'team.pause',
-  'team.resume',
-  'team.retry',
-  'team.cancel',
-  'team.reply',
-  'team.report',
-  'team.clean',
-  'team.transcript',
-  'team.addImage',
-  'team.steer',
-  'team.delete',
-  'team.adopt',
-  'team.notifications',
-  'team.notified',
-  'team.create',
-  'team.update',
-  'team.move',
-  'team.accept',
-  'team.sendBack',
-  'team.reassign',
-  'team.answer',
-  'team.projects',
-  'team.setProject',
-  'team.reviewPolicy',
-  'team.setReviewPolicy',
-  'team.setRisk',
-  'team.history',
-  'team.setFactory',
-  'team.watching',
-  'team.acceptances',
-  'team.rests',
-  'team.endRest',
-  'team.quota',
+  'host.usage',
   'team.agents',
   'team.detectAgents',
   'team.agentCatalog',
@@ -915,46 +790,47 @@ export const PROTOCOL_METHODS = [
   'team.removeAgent',
   'team.checkAgent',
   'team.agentOptions',
-  'team.handoff',
-  'team.related',
-  'teams.list',
-  'teams.create',
-  'teams.update',
-  'teams.delete',
-  'teams.addRole',
-  'teams.updateRole',
-  'teams.removeRole',
-  'teams.moveRole',
-  'teams.setRoleImage',
-  'teams.roleImage',
-  'teams.setMembers',
-  'teams.memory',
-  'teams.setMemory',
-  'teams.projects',
-  'teams.setProject',
-  'teams.reviewPolicy',
-  'teams.setReviewPolicy',
-  'teams.createTasks',
-  'teams.workers',
-  'teams.holdWorker',
-  'teams.activity',
-  'teams.goals',
-  'teams.startGoal',
-  'teams.openGoal',
-  'teams.updateGoal',
-  'teams.profiles',
-  'teams.setProfile',
-  'teams.setDispatchPolicy',
-  'teams.setRoleKinds',
-  'teams.suggestions',
-  'teams.actOnSuggestion',
-  'teams.placeTask',
-  'teams.integrations',
-  'teams.landGoal',
-  'teams.retryMerge',
-  'teams.goalMatrices',
-  'teams.setGoalMatrix',
-  'teams.outcomes',
+  'crew.projects',
+  'crew.createProject',
+  'crew.updateProject',
+  'crew.deleteProject',
+  'crew.addMember',
+  'crew.updateMember',
+  'crew.removeMember',
+  'crew.moveMember',
+  'crew.holdMember',
+  'crew.setMemberImage',
+  'crew.memberImage',
+  'crew.handbook',
+  'crew.setHandbook',
+  'crew.giveFolder',
+  'crew.workers',
+  'crew.endRest',
+  'crew.goals',
+  'crew.startGoal',
+  'crew.openGoal',
+  'crew.sendGoal',
+  'crew.updateGoal',
+  'crew.stopGoal',
+  'crew.landGoal',
+  'crew.tasks',
+  'crew.taskDetail',
+  'crew.oldWorktrees',
+  'crew.cleanOldWorktrees',
+  'crew.transcript',
+  'crew.addImage',
+  'crew.send',
+  'crew.answer',
+  'crew.stopTask',
+  'crew.moveTask',
+  'crew.mergeTasks',
+  'crew.closeTask',
+  'crew.lineups',
+  'crew.applyLineup',
+  'crew.dismissLineup',
+  'crew.pauseAll',
+  'crew.resumeAll',
+  'crew.pauseState',
   'chatHost.list',
   'chatHost.create',
   'chatHost.update',

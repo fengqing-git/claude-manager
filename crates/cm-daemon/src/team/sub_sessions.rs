@@ -1,6 +1,5 @@
-//! Sub-sessions Claude opened itself in each account, while they are open. The app marks
-//! their `terminal.attach` (`AttachParams::sub_session`); they count toward the account's task
-//! limit together with its tasks (`docs/delegation.md`〈上限〉).
+//! Sub-sessions Claude opened itself in each account, and goals its leads run, while they are
+//! open. The app marks their `terminal.attach` (`AttachParams::sub_session`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,6 +21,7 @@ impl SubSessions {
         }
     }
 
+    #[cfg(any(test, all(feature = "fake", unix)))]
     pub(crate) fn count(&self, account: InstanceId) -> usize {
         self.lock().get(&account).copied().unwrap_or(0)
     }

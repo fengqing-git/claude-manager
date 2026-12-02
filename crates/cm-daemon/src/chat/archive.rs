@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_conversations::history::{LinuxOnly, ListSource, Storage};
-use cm_conversations::{HEAD_SCAN, Rules};
+use cm_conversations::{HEAD_SCAN, Judge, Rules, Verdict};
 use cm_proto::chat::{ChatListEntry, ChatRef, InstanceId};
 use cm_proto::{ApiError, InstanceState, InstanceTarget};
 
@@ -79,8 +79,6 @@ pub(crate) trait Archive: Send + Sync {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<Option<RecordPlace>, ApiError>;
-    /// The account whose background review (Claude Manager's own) writes to `session` now.
-    fn reviewing(&self, session: &str) -> Option<cm_model::InstanceId>;
     /// Whether a Claude Code in `instance`'s Linux has `session` open, as its registrations
     /// say; false while its Linux is stopped, an error when it could not say in time.
     async fn is_open_in(
@@ -156,26 +154,25 @@ fn subfolders(root: &Path) -> Vec<(String, PathBuf)> {
 
 /// The account's own project folders, and the library's its view shows. Blocking.
 pub(super) fn folders(library: &Path, private: &Path, rules: &Rules) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = subfolders(private)
-        .into_iter()
-        .map(|(_, path)| path)
-        .collect();
+    let own = subfolders(private);
+    let judge = Judge::new(rules);
+    let mut found = Vec::new();
     for (name, path) in subfolders(library) {
-        let Some((_, folder)) = rules.shown_name(&name) else {
+        let Some((shown, folder)) = rules.shown_name(&name) else {
             continue;
         };
-        if belongs(&path, rules, folder) {
+        let has_own = || own.iter().any(|(name, _)| *name == shown);
+        if verdict(&path, &judge, folder).is_some_and(|verdict| verdict.is_shown(has_own)) {
             found.push(path);
         }
     }
-    found
+    own.into_iter().map(|(_, path)| path).chain(found).collect()
 }
 
-fn belongs(project: &Path, rules: &Rules, folder: usize) -> bool {
-    let Ok(entries) = std::fs::read_dir(project) else {
-        return false;
-    };
-    entries
+/// `None` for a folder that cannot be read.
+fn verdict(project: &Path, judge: &Judge<'_>, folder: usize) -> Option<Verdict> {
+    let cwds: Vec<String> = std::fs::read_dir(project)
+        .ok()?
         .take(MAX_FOLDERS)
         .flatten()
         .filter(|entry| {
@@ -185,13 +182,12 @@ fn belongs(project: &Path, rules: &Rules, folder: usize) -> bool {
                 .is_some_and(|name| name.ends_with(".jsonl"))
         })
         .take(SAMPLED)
-        .all(|entry| {
-            let Ok(file) = cm_platform::open_without_links(&entry.path()) else {
-                return true;
-            };
+        .filter_map(|entry| {
+            let file = cm_platform::open_without_links(&entry.path()).ok()?;
             cm_conversations::transcript_cwd(file, HEAD_SCAN)
-                .is_none_or(|cwd| rules.belongs(folder, &cwd))
         })
+        .collect();
+    Some(judge.verdict(folder, cwds.iter().map(String::as_str)))
 }
 
 pub(crate) fn from_history(error: &cm_conversations::history::HistoryError) -> ApiError {
@@ -353,10 +349,6 @@ impl Archive for DaemonArchive {
         session: &str,
     ) -> Result<Option<RecordPlace>, ApiError> {
         super::record_lookup::record_place(&*self.daemon()?, instance, session).await
-    }
-
-    fn reviewing(&self, session: &str) -> Option<cm_model::InstanceId> {
-        self.daemon().ok()?.team.reviewing(session)
     }
 
     async fn is_open_in(

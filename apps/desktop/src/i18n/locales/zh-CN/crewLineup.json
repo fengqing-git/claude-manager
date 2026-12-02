@@ -1,0 +1,390 @@
+{
+  "crewLineup": {
+    "join": "，",
+    "leads": "监工",
+    "members": "成员",
+    "add": "加入成员",
+    "empty": "监工会按项目建议成员",
+    "undo": "撤销",
+    "removed": "已移除“{name}”",
+    "stillWorking": "“{name}”还在做事，先停下它的任务",
+    "needsLead": "至少留一位监工",
+    "place": {
+      "mac": "这台 Mac",
+      "windows": {
+        "mac": "这台电脑"
+      }
+    },
+    "about": {
+      "label": "卡片怎么看",
+      "ready": "有空",
+      "working": "正在做，亮几格就是几个",
+      "resting": "用量到了，休息中",
+      "unavailable": "现在不能用",
+      "held": "已暂停",
+      "seats": "右边的数字是正在做／最多同时几个。",
+      "order": "拖动卡片可以换位置。"
+    },
+    "line": {
+      "more": "+{count}",
+      "waiting": "{count, plural, other {# 个等着}}",
+      "stillRunning": "{count, plural, other {做完手上 # 个}}"
+    },
+    "card": {
+      "label": "{name}，由 {worker} 做",
+      "leadLabel": "{name}，监工，由 {worker} 做",
+      "seats": "{running}／{seats}",
+      "more": "“{name}”的操作",
+      "hold": "暂停",
+      "resume": "恢复",
+      "lead": "设为监工",
+      "unlead": "不再当监工",
+      "remove": "移除",
+      "moved": "{name}，第 {position} 张，共 {total} 张",
+      "hint": "按 Option 加方向键换位置",
+      "windows": {
+        "hint": "按 Alt 加方向键换位置"
+      }
+    },
+    "seats": {
+      "of": "“{name}”同时几个任务",
+      "leadOf": "“{name}”同时几个目标",
+      "less": "减少一个",
+      "more": "增加一个"
+    },
+    "preset": {
+      "frontend": {
+        "name": "前端",
+        "tip": "界面与交互"
+      },
+      "backend": {
+        "name": "后端",
+        "tip": "服务、数据与接口"
+      },
+      "design": {
+        "name": "界面设计",
+        "tip": "版面、视觉与动效"
+      },
+      "test": {
+        "name": "测试",
+        "tip": "写测试、跑验证"
+      },
+      "research": {
+        "name": "调研",
+        "tip": "查资料、比方案"
+      },
+      "review": {
+        "name": "审查",
+        "tip": "看改动、挑问题"
+      },
+      "debug": {
+        "name": "调试",
+        "tip": "重现问题、找原因"
+      },
+      "docs": {
+        "name": "文档",
+        "tip": "说明与更新记录"
+      },
+      "operations": {
+        "name": "运维",
+        "tip": "构建、发布、监控"
+      },
+      "product": {
+        "name": "产品",
+        "tip": "需求与优先级"
+      },
+      "architecture": {
+        "name": "架构",
+        "tip": "模块、数据与取舍"
+      },
+      "custom": {
+        "name": "自定义",
+        "tip": "自己取名"
+      }
+    },
+    "name": {
+      "empty": "取个名字吧",
+      "long": "名字最多 {max} 个字",
+      "taken": "“{name}”已经有了，换个名字吧"
+    },
+    "editor": {
+      "label": "“{name}”的设置",
+      "name": "名称",
+      "look": "换头像",
+      "who": "由谁做",
+      "whoIs": "由谁做：{name}",
+      "back": "返回",
+      "accounts": "账号",
+      "newAgent": "新增 agent",
+      "model": "模型",
+      "effort": "强度",
+      "tier": "速度",
+      "default": "默认",
+      "reading": "正在读取模型…",
+      "note": "给监工的备注",
+      "notePlaceholder": "擅长什么、别交给它什么",
+      "seats": "同时几个",
+      "lead": "担任监工",
+      "hold": "暂停",
+      "tryNow": "现在试试",
+      "openAccount": "打开账号"
+    },
+    "speed": {
+      "follow": "跟随 Codex",
+      "standard": "标准",
+      "is": "速度：{tier}",
+      "usesMore": "额度会用得比较快",
+      "fellBack": "这个模型没有 {tier}，改为跟随 Codex"
+    },
+    "look": {
+      "icons": "图标",
+      "colors": "颜色",
+      "text": "1–2 个字",
+      "picture": "图片…",
+      "otherPicture": "换图片…",
+      "icon": {
+        "lead": "旗子",
+        "research": "放大镜",
+        "product": "清单",
+        "architecture": "图层",
+        "design": "画笔",
+        "code": "代码",
+        "review": "眼睛",
+        "test": "烧瓶",
+        "debug": "虫子",
+        "acceptance": "对勾",
+        "operations": "服务器",
+        "docs": "文档",
+        "security": "盾牌",
+        "performance": "仪表",
+        "data": "图表",
+        "translate": "翻译",
+        "writing": "书本",
+        "marketing": "扩音器"
+      },
+      "color": {
+        "slate": "石墨",
+        "red": "红",
+        "orange": "橙",
+        "amber": "琥珀",
+        "green": "绿",
+        "teal": "青",
+        "blue": "蓝",
+        "indigo": "靛蓝",
+        "violet": "紫罗兰",
+        "pink": "粉红"
+      },
+      "problem": {
+        "empty": "这个文件是空的，请换一张图片。",
+        "tooLarge": "图片超过 10 MB，请换一张小一点的。",
+        "unsupported": "这不是支持的图片。请用 PNG、JPEG、WebP 或 GIF。",
+        "unreadable": "读不到这个文件，请再试一次。",
+        "undecodable": "这张图片打不开，可能已经损坏。请换一张试试。",
+        "refused": "后台服务没有收下这张图片。"
+      }
+    },
+    "host": {
+      "unreadable": "暂时读不到",
+      "memory": "内存",
+      "available": "可用 {size}",
+      "cpu": "处理器",
+      "agents": "运行中",
+      "waiting": "等内存",
+      "about": "用量：{place}",
+      "total": "共 {total}，其中 {reserve} 留给系统和你。",
+      "why": "内存不够时，新的任务会先等，空出来就自动开始。",
+      "memoryMeter": "内存可用 {available}，共 {total}，其中 {reserve} 保留给系统和你",
+      "cpuMeter": "处理器使用率 {percent}%",
+      "cpuUnknown": "读不到处理器使用率"
+    },
+    "quota": {
+      "nearlyFull": "快用完了",
+      "read": "{time}读取",
+      "about": "额度从哪里来",
+      "none": "还没有额度读数",
+      "vendor": "用 {name} 自己的登录向厂商查询，Claude Manager 不另外保存这份登录。",
+      "qoder": "Qoder 的登录保存在浏览器里，读取用量时 macOS 可能弹出钥匙串窗口询问；拒绝的话就没有读数。",
+      "span": {
+        "five_hour": "5 小时",
+        "day": "每日",
+        "week": "每周",
+        "month": "每月",
+        "credits": "点数",
+        "hours": "{count} 小时",
+        "days": "{count} 天",
+        "minutes": "{count} 分钟"
+      },
+      "named": "{name} {span}",
+      "percent": "{percent}%",
+      "full": "已满",
+      "unknown": "—",
+      "reset": {
+        "passed": "已恢复",
+        "soon": "即将恢复",
+        "minutes": "{minutes} 分后恢复",
+        "hours": "{hours}:{minutes} 后恢复",
+        "at": "{time} 恢复"
+      },
+      "resetLong": {
+        "passed": "已恢复，等下一次读数",
+        "soon": "1 分钟内恢复",
+        "minutes": "{minutes} 分钟后恢复",
+        "hours": "{hours} 小时 {minutes} 分后恢复",
+        "hoursOnly": "{hours} 小时后恢复",
+        "at": "{time} 恢复"
+      },
+      "meter": "{label}额度已用 {percent}%",
+      "meterFull": "{label}额度已用完",
+      "meterOpen": "{label}额度还没用完",
+      "meterReset": "{label}额度已恢复，等下一次读数",
+      "stale": "这是 {time}的读数",
+      "source": {
+        "claude_code": "Claude Code 回报",
+        "codex_records": "Codex 记录",
+        "agent_command": "agent 命令",
+        "vendor": "厂商查询"
+      },
+      "staleNote": "有读数超过 1 小时没更新，实际用量可能更多。"
+    },
+    "project": {
+      "name": "名称",
+      "folders": "文件夹",
+      "foldersAbout": "目标从第一个文件夹开始；还没共享的会先共享给监工的账号。",
+      "foldersRefused": "没有更新文件夹",
+      "addFolder": "加入文件夹…",
+      "folderRemoved": "已移出“{name}”",
+      "main": "主要",
+      "makeMain": "把“{name}”设为主要",
+      "removeFolder": "移出“{name}”",
+      "capacities": "资源名额",
+      "capacitiesAbout": "同时只够几个任务用的东西，例如“构建 3”；用到它的任务超过就先等。",
+      "addCapacity": "加入名额",
+      "capacity": "名额",
+      "capacityName": "名额的名称",
+      "capacityPlaceholder": "例如：构建",
+      "capacityTaken": "已经有了",
+      "capacityLimit": "“{name}”同时几个",
+      "removeCapacity": "移除“{name}”",
+      "ask": "合并前问我",
+      "askAbout": "监工把目标合进工作分支之前，先等你同意。一律不会推送。",
+      "handbook": "手册",
+      "handbookAbout": "监工每次接手都会先读。写做法与惯例，不放密码或密钥。",
+      "handbookPlaceholder": "改动前先读哪些文档、怎么构建、哪些别碰…",
+      "handbookUnread": "读不到手册",
+      "handbookRefused": "没有保存手册",
+      "handbookChanged": "监工刚改过手册",
+      "handbookByLead": "监工改过这份手册",
+      "handbookBack": "回到我的版本",
+      "takeTheirs": "用它的",
+      "keepMine": "用我的",
+      "saved": "已保存",
+      "secretLine": "第 {line} 行看起来像密码或密钥，没有保存",
+      "showLine": "前往",
+      "title": "项目设置",
+      "agents": "本机 agent",
+      "editAgent": "编辑“{name}”",
+      "delete": "删除项目…",
+      "deleteAsk": "删除“{name}”？",
+      "deleteBody": "成员、名额与手册会删除，无法恢复。分支、对话与还没收掉的任务的 worktree 会保留，已收掉的会清掉。",
+      "deleteBusy": "{count, plural, other {还有 # 个任务在做，先停下再删除。}}",
+      "deleteConfirm": "删除",
+      "deleteRefused": "没有删除",
+      "deleted": "已删除“{name}”"
+    },
+    "newProject": {
+      "title": "新项目",
+      "folder": "选择文件夹…",
+      "otherFolder": "文件夹：{name}，换一个",
+      "lead": "谁来当监工",
+      "create": "创建"
+    },
+    "lineup": {
+      "title": "阵容建议",
+      "apply": "应用",
+      "dismiss": "先不要",
+      "show": "查看",
+      "change": "调整",
+      "was": "原本由 {name} 做",
+      "who": "{name}由谁做：{worker}",
+      "whoMenu": "{name}由谁做",
+      "gone": "已不在这台电脑",
+      "remove": "去掉“{name}”",
+      "applied": "已应用阵容",
+      "dismissed": "没有应用这个阵容",
+      "superseded": "阵容建议，已有新的",
+      "appliedLine": "{count, plural, other {已应用 # 位成员}}",
+      "byLead": "监工按你的回复应用",
+      "newer": "看新的"
+    },
+    "agent": {
+      "addTitle": "添加 agent",
+      "editTitle": "编辑“{name}”",
+      "detected": "在这台电脑上找到",
+      "detecting": "正在查找…",
+      "noneDetected": "未在 PATH 中找到任何 agent CLI，可以在下方手动添加。",
+      "cliHint": "以它自己的无人值守模式和模型运行；它输出的最新一行会显示为当前步骤。",
+      "addDetected": "添加",
+      "added": "已添加",
+      "manual": "手动添加",
+      "kind": "类型",
+      "name": "名称",
+      "program": "程序路径",
+      "programHint": "程序的完整路径",
+      "args": "固定参数",
+      "argsHint": "任务内容始终通过标准输入传入",
+      "model": "模型",
+      "nameRequired": "请输入名称。",
+      "programAbsolute": "请填写程序的完整路径。",
+      "argsQuote": "有引号未闭合。",
+      "save": "保存",
+      "addButton": "添加",
+      "effort": "推理强度",
+      "effortDefault": "默认",
+      "effortDefaultHint": "使用 agent 自身的默认设置",
+      "effortValue": "传给 agent 的值：{value}",
+      "refused": "后台服务未接受这些设置",
+      "modelLoading": "正在向 agent 获取模型列表…",
+      "modelFromAgent": "列表由 agent 自身提供",
+      "defaultNamed": "默认（{label}）",
+      "refreshModels": "重新向 agent 获取模型列表",
+      "optionsProblem": "无法读取此 agent 的模型列表：{problem}",
+      "optionsFailed": "后台服务没有响应",
+      "effortNone": "此模型不区分推理强度",
+      "effortReset": "此模型不支持“{effort}”，已恢复为默认",
+      "hint": "agent 以你的身份在这台电脑上运行，可以读写你能访问的任何文件，且操作前不会询问。",
+      "check": "重新检查",
+      "checkOk": "“{name}”可以使用",
+      "checkProblem": "“{name}”还不能使用",
+      "remove": "移除“{name}”",
+      "removeTitle": "要移除“{name}”吗？",
+      "removeBody": "用它的成员会变成不可用，换人做即可。任务与分支都会保留。",
+      "removeConfirm": "移除",
+      "removeRefused": "没有移除"
+    },
+    "agentKind": {
+      "codex": "Codex",
+      "claude_code": "Claude Code",
+      "gemini": "Gemini CLI",
+      "antigravity": "Antigravity CLI",
+      "custom": "自定义命令",
+      "cli": "agent CLI"
+    },
+    "agentName": {
+      "codex": "Codex",
+      "claude_code": "Claude Code（本机）",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "custom": "自定义 agent",
+      "cli": "agent CLI"
+    },
+    "effort": {
+      "minimal": "极低",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "xhigh": "超高",
+      "max": "最高",
+      "ultra": "极致"
+    }
+  }
+}

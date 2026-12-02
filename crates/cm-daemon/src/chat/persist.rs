@@ -90,6 +90,8 @@ impl SavedConversation {
             model: last.model.or_else(|| self.launch.model.clone()),
             effort: last.effort.or_else(|| self.launch.effort.clone()),
             worktree: None,
+            engine: self.launch.engine,
+            last_engine: self.launch.last_engine,
         }
     }
 

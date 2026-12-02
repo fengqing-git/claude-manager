@@ -5,7 +5,6 @@
 
 use std::time::Duration;
 
-use cm_model::ChatEnginePreference;
 use cm_proto::{ChatHostTarget, ChatRecord, NewChatHost, method};
 use serde_json::{Value, json};
 
@@ -108,16 +107,6 @@ fn says_status(batch: &Value) -> bool {
     })
 }
 
-async fn update_check(computer: &Computer) {
-    computer
-        .served
-        .run
-        .client
-        .call::<method::UpdateCheck>(())
-        .await
-        .unwrap();
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_showing_a_conversation_nothing_runs_hears_when_it_can_go_on() {
     let mut computer = Computer::start().await;
@@ -131,29 +120,13 @@ async fn a_phone_showing_a_conversation_nothing_runs_hears_when_it_can_go_on() {
     let status = ends(&computer, &mut phone, stream, 1).await;
     assert!(status.get("cannotResume").is_none(), "{status}");
 
-    // The engine turned off at the computer, then on.
-    cm_daemon::testing::prefer_chat_engine(computer.data(), ChatEnginePreference::App).unwrap();
-    let status = said_again(&mut phone, stream, Some("engineOff")).await;
-    assert_eq!(status["cannotSend"], "notRunning");
-    assert_eq!(status["isLive"], false);
-    cm_daemon::testing::prefer_chat_engine(computer.data(), ChatEnginePreference::Daemon).unwrap();
-    said_again(&mut phone, stream, None).await;
-
-    // The server pauses it, then gives it back.
-    computer
-        .server
-        .set_disabled_features(Some(json!({"chatEngine": {}})));
-    update_check(&computer).await;
-    said_again(&mut phone, stream, Some("enginePaused")).await;
-    computer.server.set_disabled_features(None);
-    update_check(&computer).await;
-    said_again(&mut phone, stream, None).await;
-
     // The folder it ran in goes, on disk, then comes back.
     let project = computer.served.run.project.path().to_owned();
     let moved = project.with_extension("moved");
     std::fs::rename(&project, &moved).unwrap();
-    said_again(&mut phone, stream, Some("folderGone")).await;
+    let status = said_again(&mut phone, stream, Some("folderGone")).await;
+    assert_eq!(status["cannotSend"], "notRunning");
+    assert_eq!(status["isLive"], false);
     std::fs::rename(&moved, &project).unwrap();
     said_again(&mut phone, stream, None).await;
 
@@ -170,7 +143,7 @@ async fn a_phone_showing_a_conversation_nothing_runs_hears_when_it_can_go_on() {
     );
 
     // Opened again after a gap, it is a snapshot that says how it stands now.
-    cm_daemon::testing::prefer_chat_engine(computer.data(), ChatEnginePreference::App).unwrap();
+    std::fs::rename(&project, &moved).unwrap();
     let again = phone
         .call(
             "chat.open",
@@ -179,7 +152,8 @@ async fn a_phone_showing_a_conversation_nothing_runs_hears_when_it_can_go_on() {
         .await
         .unwrap();
     assert_eq!(again["opened"]["kind"], "snapshot", "{again}");
-    assert_eq!(again["opened"]["status"]["cannotResume"], "engineOff");
+    assert_eq!(again["opened"]["status"]["cannotResume"], "folderGone");
+    std::fs::rename(&moved, &project).unwrap();
     computer.served.stop().await;
 }
 

@@ -323,6 +323,12 @@ pub(crate) fn parse_event(raw: Option<&Value>) -> Option<BridgeEvent> {
             reference: session_id(raw.get("ref"))?,
             text: text_or_empty(raw.get("text"), MAX_TASK_LINE_UNITS),
         },
+        "user_read" => BridgeEvent::UserRead {
+            text: long_text(raw.get("text"))?,
+        },
+        "compact" => BridgeEvent::Compact {
+            is_on: raw.get("isOn")?.as_bool()?,
+        },
         "tasks_inflight" => BridgeEvent::TasksInflight {
             tasks: parse_in_flight(array(raw.get("tasks"))?),
         },

@@ -69,6 +69,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 
 每個帳號的桌面版在 Dock／工作列是一個獨立的 App：圖示是 Claude Desktop 自己的，右下角加上帳號徽章（和 App 裡的帳號頭像相同：帳號的照片，或帳號顏色上的第一個字；太小的尺寸只有顏色）。
 
+- **隱藏頭像**（擁有者 2026-11-30）：設定 › 外觀的開關（偏好 `desktopIconAvatar`，預設開啟）。關閉時所有帳號的圖示都只有 Claude Desktop 自己的；開著的桌面版立刻換圖示，Mac 為下次開啟留著的 Dock 圖示同時刪掉，免得先閃一下舊的。視窗標題與工作列名稱照樣帶帳號名稱。
 - **圖示的來源**：Linux 裡已安裝套件的圖示（6.28899.6 是 `/usr/share/icons/hicolor/256x256/apps/claude-desktop.png`，`.desktop` 為 `com.anthropic.Claude.desktop`、`Icon=claude-desktop`）。顯示程式在 `hello` 之後送一次 `ToHost::AppIcon`（PNG，最多 1 MiB），找 hicolor 512／256／192／128／64，再找 `pixmaps`。我們的安裝檔不帶這個圖示。
 - **殼的處理**：每個工作階段只收第一個；以 `image` 的上限解碼（只收 PNG、邊長 16–1024、接近正方形），通過才存到快取 `desktop-icons/<帳號>.png`，下次開啟先用它。還沒收過時用這裡畫的替代圖示（圓角方塊加視窗圖形，不仿 Claude 的標誌）。帳號的名稱、顏色、照片向 daemon 問（`instance.get`、`instance.avatar`），帳號改名、換色、換照片（`instance.changed`）或 daemon 重新連上時重畫。
 - **Mac：每個帳號一個「Claude」小程式**。Claude Manager.app 的 `Contents/Helpers/Claude.app`（`scripts/macos/desktop-helper.sh` 在 `tauri build` 之後放進去：主程式的副本、識別碼 `dev.zoe.claude-manager.desktop`、名稱 Claude、`LSUIElement`；`sign-app.sh` 先簽它再簽 App；`release.sh` 核對它的簽章與版本）。
@@ -154,13 +155,13 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 
 **桌面版專用外掛 `cm-desktop`**（Code 分頁經 `CLAUDE_CODE_PLUGIN_DIRS` 載入）
 
-- 位置：`~/.cache/cm-desktop/plugin-<內容雜湊前 16 個十六進位字元>/`，資料夾 0700、檔案 0600；內容一變就是另一個資料夾（先寫在 `.scratch-*` 再 rename），其他 `plugin-*` 與殘留的 `.scratch-*` 刪掉。`~/.cache`、`cm-desktop` 是連結或不屬於使用者時不寫（`plugin_problem`）。沒有任何內容時不給外掛、舊的全刪。
+- 位置：`~/.cache/cm-desktop/plugin-<內容雜湊前 16 個十六進位字元>/`，資料夾 0700、檔案 0600；內容一變就是另一個資料夾（先寫在 `.scratch-*` 再 rename），其他 `plugin-*` 與殘留的 `.scratch-*` 刪掉。`~/.cache`、`cm-desktop` 是連結或不屬於使用者時不寫（`plugin_problem`）。桌面版的帳號紀錄（下面的 `hooks/account.py`）一定有，所以每個帳號都有這個外掛。
 - `.claude-plugin/plugin.json`：`name: cm-desktop`、`engines: {"claude-code": ">=2.1.323"}`（文件：`engines` 從 2.1.323 起才認得；2.1.280–2.1.322 會忽略它照樣載入，外掛只用這些版本都有的功能；更舊的不讀 `CLAUDE_CODE_PLUGIN_DIRS`）。
-- `.mcp.json`：`team`（主帳號、協作開著且有可派工的對象，和 CLI 的 `--mcp-config` 同一個判斷 `McpHost::offers_team`）、`ssh`（有授權的 SSH 伺服器，`offers_ssh`），都是 `{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect",<id>]}`：`team` 的 id 是 `builtin:team/desktop`（同一個伺服器，標出呼叫的對話在桌面版，見 `docs/delegation.md`〈從桌面版派工〉），`ssh` 是 `builtin:ssh`。它們的工具在 Code 分頁叫 `mcp__plugin_cm-desktop_team__…`、`mcp__plugin_cm-desktop_ssh__…`；`team` 在桌面版的連線給的伺服器說明與工具說明改說法（沒有 `[Collaboration update]`，消息隨下一次呼叫帶回）。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。
+- `.mcp.json`：`ssh`（有授權的 SSH 伺服器，`offers_ssh`）：`{"type":"stdio","command":"/usr/local/libexec/cm/cm-mcp","args":["connect","builtin:ssh"]}`，工具在 Code 分頁叫 `mcp__plugin_cm-desktop_ssh__…`。狀態改變要等下次開啟桌面版才更新；hub 每次 `open` 都重新檢查，所以不會因此越權。桌面版沒有協作的工具（2026-12-02 起：派工只由監工做，`docs/crew.md`）。
+- `hooks/account.py` 與它的 `SessionStart` hook（`/usr/bin/python3 -IS "${CLAUDE_PLUGIN_ROOT}/hooks/account.py"`，5 秒）：把桌面版登入的 email 記在 `~/.local/state/claude-manager/desktop-account.json`，讓只登入桌面版的席位也認得出來（`docs/monitoring.md`〈桌面版〉）。桌面版開著時，daemon 的 watcher（`desktop/account.rs`）發現它變了就再讀一次登入。
 - `hooks/hooks.json`：
   - build guard：這次開機 guard 就緒（`has_build_guard`）時，放 `cm_instance::build_guard_settings()` 的三個 hook（`PreToolUse` Bash、`SessionStart`、`UserPromptSubmit`），指令與 CLI 的 `--settings` 相同。hook 每次執行時才讀 `/etc/cm/builds.json`，所以在帳號設定 › 沙箱（或聊天輸入框下方）切換任務引擎，桌面版不必重開：下一個指令照新的選擇，下一則訊息告訴 Claude 改了（`docs/host-builds.md`〈介面〉）。
-  - 協作指導：有 `team` 時一個 `SessionStart`（不設 matcher），以 `printf` 印出 `additionalContext`：工具在這裡的完整名稱、Claude Manager 不能對桌面版打字、任務的消息隨下一次 team 呼叫（`taskUpdates`、`helperMessages`）或 `wait` 帶回、使用者在協作頁看得到每個任務（`desktop_features.rs` 的 `COLLABORATION_GUIDE`，不含 `'`）。
-  - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、開著時的 `cm-chrome-devtools`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `team`、`ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
+  - 預先核准：一個 `PreToolUse`，matcher 是錨定的 regex `^(?:<前綴>|…)__.+$`，指令以 `printf` 印出 `permissionDecision: "allow"`。前綴就是 CLI 的 `--allowedTools`（`mcp/mod.rs` 的 `allowed_rules`，同一份程式算）：持久登記的 `host`、開著時的 `cm-chrome-devtools`、`cm-feedback`／`cm-pages`（使用者沒關掉，也就是「直接送出」）維持 `mcp__<伺服器>`；外掛提供的 `ssh` 換成 `mcp__plugin_cm-desktop_<伺服器>`。比 CLI 保守一點：名稱若也被 Linux 自己的設定（任何 scope）或某個資料夾的伺服器用到，不預先核准（不同資料夾裡可能是別的伺服器）。
 - 啟動腳本參數見上方〈daemon → Linux：工作階段〉；顯示程式啟動 claude-desktop 時設 `CLAUDE_CODE_PLUGIN_DIRS`、`CLAUDE_CODE_SHELL_PREFIX`。
 
 **聊天分頁的 MCP**（`~/.config/Claude/claude_desktop_config.json` 的 `mcpServers`）
@@ -179,11 +180,10 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 
 **選資料夾**：Claude Desktop 要使用者選資料夾時，不出現 Linux 的 GTK 視窗，而是在那個桌面版視窗裡落下我們自己畫的選擇器，見下方〈選資料夾〉。
 
-**被監控席位**：照常開放；監控的 managed settings drop-in 加 `"parentSettingsBehavior": "merge"`（`monitor_hooks::settings`），否則 Code 分頁的 Claude Code 會丟掉 Claude Desktop 傳下來的限制。桌面版要登入同一個席位、聊天分頁不在回報範圍，見 `docs/monitoring.md`〈桌面版〉。席位只認 Linux 裡 CLI 的登入：公司管理過的帳號開桌面版時若 CLI 不在席位上，帳號列提醒用終端機登入同一個公司帳號，否則公司的外掛不會安裝、它的檢查可能擋下桌面版。
+**被監控席位**：照常開放；監控的 managed settings drop-in 加 `"parentSettingsBehavior": "merge"`（`monitor_hooks::settings`），否則 Code 分頁的 Claude Code 會丟掉 Claude Desktop 傳下來的限制。終端機沒登入時，桌面版登入的帳號就是席位；兩邊登入不同的帳號時每段對話各算各的，終端機登入的不在清單上時只回報桌面版的對話、帳號不算公司的（`desktopMonitored`）；聊天分頁不在回報範圍（都見 `docs/monitoring.md`〈桌面版〉）。公司管理過的帳號開桌面版時若 Linux 不在席位上，帳號列提醒登入公司帳號，否則公司的外掛不會安裝、它的檢查可能擋下桌面版；桌面版自己在席位上時不提醒。
 
-**協作**：從 Code 分頁派出的任務在協作頁標出「桌面版」，通知隨那段對話下一次 team 呼叫帶回，桌面版開著時不背景驗收，詳見 `docs/delegation.md`〈從桌面版派工〉。
 
-**實作與文件的差異、待實測**：行程環境變數會不會傳進 Code 分頁的 CLI（R1）、外掛與 Desktop 自己的外掛選項能否並存（R2）、`PreToolUse` 的 `allow` 在 Desktop 以 Agent SDK 開的工作階段裡是否跳過它自己的權限卡片，都只讀過程式、還沒在已登入的桌面版實測。
+**實作與文件的差異、待實測**：行程環境變數會不會傳進 Code 分頁的 CLI（R1）、外掛與 Desktop 自己的外掛選項能否並存（R2）、`PreToolUse` 的 `allow` 在 Desktop 以 Agent SDK 開的工作階段裡是否跳過它自己的權限卡片，都只讀過程式、還沒在已登入的桌面版實測（`CLAUDE_CODE_PLUGIN_DIRS` 本身在拋棄式 VM 的 Claude Code 2.1.334 實測過：離線、假身分，外掛載入、`SessionStart` hook 執行）。
 
 ### 選資料夾（擁有者 2026-11-25 決定）
 

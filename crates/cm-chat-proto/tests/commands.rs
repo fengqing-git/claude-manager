@@ -2,10 +2,11 @@
 
 mod common;
 
+use cm_chat_proto::desktop::DesktopWorktreeBase;
 use cm_chat_proto::{
     AddChatImage, CardAnswer, ChatAction, ChatCommand, ChatCommandResult, ChatImage,
     ChatImageAdded, ChatItem, ChatStarted, ImageType, ItemBody, PermissionDecision,
-    PermissionModeId, ResumeChat, SendWhen, StartChat, TerminalSize,
+    PermissionModeId, ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
 };
 use common::{AT, INSTANCE, SESSION, at, chat, chat_json, instance, pins};
 use serde_json::{Value, json};
@@ -97,15 +98,18 @@ fn reads_a_send_without_images_or_when_as_queued_text() {
 fn pins_starting_a_conversation() {
     pins(
         &StartChat {
+            engine: None,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-1".to_owned(),
             text: "Fix the login".to_owned(),
             images: Vec::new(),
             mode: Some(PermissionModeId::Plan),
+            confirm_dangerous: false,
             model: Some("opus".to_owned()),
             effort: Some("high".to_owned()),
             worktree: Some("login".to_owned()),
+            worktree_start: None,
             host: None,
             resume: None,
             size: None,
@@ -136,15 +140,18 @@ fn pins_starting_a_conversation() {
 fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
     pins(
         &StartChat {
+            engine: None,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-2".to_owned(),
             text: String::new(),
             images: Vec::new(),
             mode: None,
+            confirm_dangerous: false,
             model: None,
             effort: None,
             worktree: None,
+            worktree_start: None,
             host: Some("h1".to_owned()),
             resume: Some(ResumeChat {
                 session: SESSION.to_owned(),
@@ -179,6 +186,71 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
         serde_json::from_value(json!({ "instance": INSTANCE, "folder": "/w", "key": "s-3" }))
             .expect("reads");
     assert_eq!(without_text.text, "");
+}
+
+#[test]
+fn pins_a_desktop_tab_starting_in_full_access_and_a_worktree_of_its_choosing() {
+    let tab = |worktree_start| StartChat {
+        engine: None,
+        instance: instance(),
+        folder: "/Users/me/app".to_owned(),
+        key: "s-4".to_owned(),
+        text: String::new(),
+        images: Vec::new(),
+        mode: Some(PermissionModeId::Bypass),
+        confirm_dangerous: true,
+        model: None,
+        effort: None,
+        worktree: None,
+        worktree_start,
+        host: Some("h1".to_owned()),
+        resume: None,
+        size: None,
+        parent: None,
+    };
+    let wire = |worktree_start: Value| {
+        json!({
+            "instance": INSTANCE,
+            "folder": "/Users/me/app",
+            "key": "s-4",
+            "text": "",
+            "images": [],
+            "mode": "bypass",
+            "confirmDangerous": true,
+            "host": "h1",
+            "worktreeStart": worktree_start,
+        })
+    };
+    pins(
+        &tab(Some(WorktreeStart {
+            name: None,
+            base: Some(DesktopWorktreeBase::Head),
+            sets_base: true,
+            is_existing: false,
+        })),
+        wire(json!({ "base": "head", "setsBase": true })),
+    );
+    pins(
+        &tab(Some(WorktreeStart {
+            name: Some("login".to_owned()),
+            base: None,
+            sets_base: false,
+            is_existing: true,
+        })),
+        wire(json!({ "name": "login", "isExisting": true })),
+    );
+    pins(&tab(Some(WorktreeStart::default())), wire(json!({})));
+    let plain: StartChat =
+        serde_json::from_value(json!({ "instance": INSTANCE, "folder": "/w", "key": "s-5" }))
+            .expect("reads");
+    assert!(!plain.confirm_dangerous && plain.worktree_start.is_none());
+    assert!(
+        serde_json::to_value(&plain)
+            .unwrap()
+            .get("confirmDangerous")
+            .is_none(),
+        "left out while false"
+    );
 }
 
 #[test]

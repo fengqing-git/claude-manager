@@ -3,6 +3,7 @@ import { setUiPreferences, useUiPreferences } from '@/app/uiPreferences';
 import { FONT_SIZE, type TerminalThemeId, terminalTheme } from '@/features/terminal/theme';
 import { useTerminalConfig } from '@/features/terminal/useTerminalConfig';
 import type { Appearance } from '@/ipc/types';
+import { isWindows } from '@/lib/platform';
 import { useResolvedTheme } from '@/lib/useResolvedTheme';
 import { useVoiceOver } from '@/lib/useVoiceOver';
 import { NumberField } from '@/ui/NumberField';
@@ -24,6 +25,11 @@ export function AppearanceSettings() {
   const terminal = useTerminalConfig();
   if (!preferences) return null;
   const { fontSize, theme, screenReader } = preferences.terminal;
+  const iconAvatar = t(
+    isWindows()
+      ? 'settings.appearance.windows.desktopIconAvatar'
+      : 'settings.appearance.desktopIconAvatar',
+  );
 
   return (
     <div className={styles.stack}>
@@ -45,6 +51,16 @@ export function AppearanceSettings() {
             aria-label={t('settings.appearance.reduceTransparency')}
             isSelected={reduceTransparency}
             onChange={(value) => setUiPreferences({ reduceTransparency: value })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={iconAvatar}
+          description={t('settings.appearance.desktopIconAvatarDescription')}
+        >
+          <Switch
+            aria-label={iconAvatar}
+            isSelected={preferences.desktopIconAvatar}
+            onChange={(desktopIconAvatar) => change({ desktopIconAvatar })}
           />
         </SettingsRow>
       </SettingsGroup>

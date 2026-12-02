@@ -1,7 +1,7 @@
-//! What the window wants the person to notice while they look elsewhere: collaboration's results
-//! not seen yet (the Dock badge) and a failed task (one bounce of the Dock icon). While the app
-//! has no Dock icon (`dock`), the menu bar extra carries the count instead and a failure
-//! becomes a system notification.
+//! What the window wants the person to notice while they look elsewhere: how many tasks need
+//! them (the Dock badge), and one that newly does, or a member that cannot work (one bounce of
+//! the Dock icon). While the app has no Dock icon (`dock`), the menu bar extra carries the count
+//! instead and the reminder becomes a system notification.
 
 use cm_proto::ApiError;
 use serde::Deserialize;
@@ -16,11 +16,11 @@ use crate::{dock, native, window};
 
 /// The badge reads the same to the person beyond this.
 const MAX_BADGE: u32 = 9_999;
-/// A task id, such as `t7k2`.
+/// A task's or member's id, such as `t7k2a`.
 const MAX_TASK_ID: usize = 64;
 const MAX_HEADLINE_BYTES: usize = 4096;
 
-/// The task that failed, and the window's reminder naming it, in the interface language.
+/// What needs the person, and the window's reminder naming it, in the interface language.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct FailedTask {
@@ -28,7 +28,7 @@ pub(crate) struct FailedTask {
     headline: String,
 }
 
-/// How a failure reaches the person.
+/// How a reminder reaches the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reach {
     /// The Dock icon bounces once.
@@ -46,7 +46,7 @@ fn reach(is_dock_hidden: bool, is_failure: bool, can_notify: bool) -> Reach {
     }
 }
 
-/// The Dock badge: `count` results not seen yet, none for `null` or 0.
+/// The Dock badge: `count` tasks that need the person, none for `null` or 0.
 #[tauri::command]
 pub(crate) fn attention_badge(app: AppHandle, count: Option<u32>) {
     let count = count
@@ -60,7 +60,7 @@ pub(crate) fn attention_badge(app: AppHandle, count: Option<u32>) {
     native::set_unseen(&app, count.unwrap_or(0));
 }
 
-/// Something happened the person should look at; `failed` when a task failed.
+/// Something happened the person should look at; `failed` says what.
 #[tauri::command]
 pub(crate) fn attention_request(
     app: AppHandle,
@@ -119,7 +119,7 @@ fn can_notify(_app: &AppHandle) -> bool {
 #[cfg(target_os = "macos")]
 fn notify(app: &AppHandle, failed: &FailedTask) {
     let language = app.state::<NativeState>().language();
-    crate::system_notice::show(crate::system_notice::task_failed(
+    crate::system_notice::show(crate::system_notice::needs_you(
         &failed.task,
         &failed.headline,
         language,

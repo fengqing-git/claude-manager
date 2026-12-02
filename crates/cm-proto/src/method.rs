@@ -21,7 +21,7 @@ use crate::browser_local_service::{
     BrowserLocalService, BrowserLocalServicesQuery, RemoveBrowserLocalService,
     SetBrowserLocalService,
 };
-use crate::chat::{self, ChatHelloAnswer, ChatWatching, WatchChat};
+use crate::chat::{self, ChatWatching, WatchChat};
 use crate::chat_desktop::{AskChat, ChatAskAnswer, ChatDesktopQuery};
 use crate::chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostImage, ChatHostImageAdded,
@@ -37,9 +37,24 @@ use crate::conversations::{
     ConversationSyncStatus, ConversationTarget, DeleteConversation, OpenConversation,
     PinConversation, RenameConversation,
 };
+use crate::crew::{
+    AddCrewMember, CrewGoal, CrewGoalTarget, CrewHandbook, CrewMemberTarget, CrewProject,
+    CrewProjectTarget, CrewWorker, GiveCrewFolder, HoldCrewMember, MoveCrewMember, NewCrewProject,
+    SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
+    UpdateCrewMember, UpdateCrewProject,
+};
+use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
+use crate::crew_tasks::{
+    AnswerCrewTask, CloseCrewTask, CrewMerge, CrewOldWorktrees, CrewSent, CrewTask, CrewTaskDetail,
+    CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
+};
 use crate::desktop_app::{DesktopAppOpened, OpenDesktopApp};
 use crate::disk::DiskUsage;
 use crate::doctor::Check;
+use crate::engine::{
+    AuthorizeEngine, ClaudeEngines, EngineAuthorization, EngineAuthorizationTarget, SignOutEngine,
+    SubmitEngineCode,
+};
 use crate::feedback::{
     AddFeedbackImage, ClaudeFeedback, ClaudeFeedbackSummary, ClaudeFeedbackTarget, FeedbackDraft,
     FeedbackImage, FeedbackImageTarget, FeedbackReceipt, FeedbackTarget, PrepareFeedback,
@@ -79,45 +94,16 @@ use crate::ssh_server::{
 use crate::status::{InstanceStatus, SessionInfo};
 use crate::stream::{Attached, TailLogs, Tailing};
 use crate::team::{
-    AgentCli, AgentOptions, AgentOptionsQuery, CleanTeamJob, DeleteTeamJobs, DetectedHostAgent,
-    HostAgent, HostAgentTarget, NewHostAgent, ReplyToTeamJob, SetTeam, TeamDeleted, TeamJob,
-    TeamJobReport, TeamJobTarget, TeamSettings, UpdateHostAgent,
+    AgentCli, AgentOptions, AgentOptionsQuery, DetectedHostAgent, HostAgent, HostAgentTarget,
+    NewHostAgent, UpdateHostAgent,
 };
-use crate::team_checks::{
-    SetTeamProject, SetTeamReviewPolicy, SetTeamRisk, TeamProject, TeamProjectsQuery,
-    TeamReviewPolicy,
-};
-use crate::team_live::{
-    AddTeamImage, SteerTeamJob, TeamImageAdded, TeamSteered, TeamTranscript, TeamTranscriptQuery,
-};
-use crate::team_notify::{
-    AdoptTeamJob, TeamNotification, TeamNotified, TeamTaskTools, TeamTaskToolsOpened,
-};
-use crate::team_orders::{
-    AcceptTeamTask, CreateTeamTasks, EndTeamRest, MoveTeamTask, ReassignTeamTask, SendBackTeamTask,
-    SetTeamFactory, TeamAcceptance, TeamJobHistory, TeamWatching, TeamWorkerRest, UpdateTeamTask,
-};
-use crate::team_questions::AnswerTeamQuestion;
-use crate::teams::{
-    DeleteTeam, MoveTeamRole, NewTeam, NewTeamRole, SetTeamMembers, SetTeamMemory,
-    SetTeamRoleImage, Team, TeamMemory, TeamRoleImage, TeamRoleTarget, TeamTarget, UpdateTeam,
-    UpdateTeamRole,
-};
-use crate::teams_checks::{SetTeamsProject, SetTeamsReviewPolicy, TeamsProject, TeamsReviewPolicy};
-use crate::teams_dispatch::{PlaceTeamTask, SetTeamDispatchPolicy, SetTeamRoleKinds};
-use crate::teams_goals::{
-    StartTeamGoal, TeamActivityPage, TeamActivityQuery, TeamGoal, TeamGoalTarget, UpdateTeamGoal,
-};
-use crate::teams_integration::{LandTeamGoal, TeamIntegration};
-use crate::teams_matrix::{SetTeamGoalMatrix, TeamGoalMatrix};
-use crate::teams_outcomes::{TeamOutcomeStat, TeamOutcomesQuery};
-use crate::teams_profiles::{SetTeamWorkerProfile, TeamWorkerProfile};
-use crate::teams_suggestions::{ActOnTeamSuggestion, TeamSuggestion};
-use crate::teams_work::{
-    CreateTeamRoleTasks, HoldTeamWorker, TeamHandoffView, TeamRelated, TeamWorkerView,
-};
+use crate::team_live::{AddTeamImage, TeamImageAdded, TeamTranscript, TeamTranscriptQuery};
+use crate::team_notify::{TeamTaskTools, TeamTaskToolsOpened};
+use crate::team_orders::EndTeamRest;
+use crate::teams::TeamRoleImage;
+use crate::teams_pause::TeamsPauseState;
 use crate::update::{UpdateFile, UpdateStatus};
-use crate::usage::{InstanceUsage, UsageQuery};
+use crate::usage::{HostUsage, InstanceUsage, UsageQuery};
 use crate::view::{self, FolderView, InstanceView, Snapshot};
 use crate::wallpaper::{
     BeginWallpaperUpload, SetWallpaper, Wallpaper, WallpaperChunk, WallpaperQuery, WallpaperUpload,
@@ -231,6 +217,9 @@ methods! {
     /// The downloaded, verified update, for the app shell that installs it; `not_found` when
     /// none is ready.
     "update.file" => UpdateFileGet(()) -> UpdateFile;
+    /// The app shell could not apply the downloaded patch: it is dropped and the whole release
+    /// downloads instead, as `update.download` does; `not_found` when no patch is ready.
+    "update.withoutPatch" => UpdateWithoutPatch(()) -> UpdateStatus;
     "system.snapshot" => SystemSnapshot(()) -> Snapshot;
     /// Answers before the daemon starts shutting down.
     "system.shutdown" => SystemShutdown(ShutdownParams) -> ();
@@ -297,6 +286,20 @@ methods! {
     "hardware.presets" => HardwarePresets(()) -> Vec<PresetSummary>;
     /// The launch options an account can turn on for its `claude` sessions.
     "claude.launchOptions" => ClaudeLaunchOptions(()) -> Vec<ClaudeLaunchOption>;
+    /// Signs Claude Code in to an engine's account in the account's browser (`docs/engines.md`);
+    /// `engine.authorization` tells how it goes. Only the app's windows may (`gui`).
+    "engine.authorize" => EngineAuthorize(AuthorizeEngine) -> EngineAuthorization;
+    /// The code the page shows.
+    "engine.submitCode" => EngineSubmitCode(SubmitEngineCode) -> EngineAuthorization;
+    /// Opens its page in the account's browser again.
+    "engine.openPage" => EngineOpenPage(EngineAuthorizationTarget) -> BrowserStatus;
+    /// Gives it up; one that ended is left as it is.
+    "engine.cancel" => EngineCancel(EngineAuthorizationTarget) -> ();
+    /// Reads the account's sign-ins now; `instance_not_running` unless it runs.
+    "engine.refresh" => EngineRefresh(InstanceTarget) -> ClaudeEngines;
+    /// Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a
+    /// conversation that runs with it is the person's to end. Claude Desktop is not touched.
+    "engine.signOut" => EngineSignOut(SignOutEngine) -> ClaudeEngines;
     "browser.open" => BrowserOpen(OpenBrowser) -> BrowserStatus;
     "browser.close" => BrowserClose(InstanceTarget) -> BrowserStatus;
     "browser.status" => BrowserStatusGet(InstanceTarget) -> BrowserStatus;
@@ -385,6 +388,9 @@ methods! {
     "host.status" => HostStatus(()) -> HostControlStatus;
     /// Ends every account's control of this computer at once, with what it started there.
     "host.stop" => HostStop(()) -> ();
+    /// This computer's memory and processors, and the agents' runs on it: the lineup's "this
+    /// computer" reading, asked every 2 seconds while it is on screen.
+    "host.usage" => HostUsageGet(()) -> HostUsage;
     "port.list" => PortList(()) -> Vec<PortForward>;
     "port.interfaces" => PortInterfaces(()) -> Vec<PortInterface>;
     "port.add" => PortAdd(NewPortForward) -> PortForward;
@@ -459,95 +465,6 @@ methods! {
     /// Records which conversation a sub-session was started from, or forgets it.
     /// `invalid_request` for ids that are not Claude Code session ids, or a link to itself.
     "conversations.link" => ConversationsLink(LinkConversation) -> ();
-    /// Whether an account may hand tasks to other accounts, and to which.
-    "team.get" => TeamGet(InstanceTarget) -> TeamSettings;
-    /// Replaces the account's setting. Refused with `invalid_request` for itself or an
-    /// unknown account in `helpers`.
-    "team.set" => TeamSet(SetTeam) -> TeamSettings;
-    /// Every task on this computer that is not cleared yet, newest first.
-    "team.jobs" => TeamJobs(()) -> Vec<TeamJob>;
-    /// Pauses a task when its current step ends; `team.job` events follow.
-    "team.pause" => TeamPause(TeamJobTarget) -> TeamJob;
-    /// Continues a paused task in the same conversation and branch.
-    "team.resume" => TeamResume(TeamJobTarget) -> TeamJob;
-    /// Runs a failed or paused task again with the same worker, once whatever stopped it is
-    /// fixed: its conversation goes on with a short note on why the last run stopped (cause
-    /// `retry`), and no review round is used. Without a conversation it starts over.
-    "team.retry" => TeamRetry(TeamJobTarget) -> TeamJob;
-    /// Ends a task for good; its branch and conversation stay.
-    "team.cancel" => TeamCancel(TeamJobTarget) -> TeamJob;
-    /// Sends the helper a follow-up from the app; it continues the same conversation and
-    /// branch. Refused like a reply from the main account's Claude.
-    "team.reply" => TeamReply(ReplyToTeamJob) -> TeamJob;
-    /// The helper's full report with the branch's changes.
-    "team.report" => TeamReport(TeamJobTarget) -> TeamJobReport;
-    /// Removes a task's worktree, and its branch when asked. Refused while the task runs.
-    "team.clean" => TeamClean(CleanTeamJob) -> TeamJob;
-    /// What the helper did and said so far, a page at a time; `team.jobEvents` events carry
-    /// what comes next.
-    "team.transcript" => TeamTranscriptGet(TeamTranscriptQuery) -> TeamTranscript;
-    /// Holds an image for the next `team.steer` of the task, for a while.
-    "team.addImage" => TeamAddImage(AddTeamImage) -> TeamImageAdded;
-    /// A message from the user to the helper at any time: read while it works when it can,
-    /// otherwise when the run ends, after an interruption, or as the next run. Refused like
-    /// `team.reply` when the task cannot go on.
-    "team.steer" => TeamSteer(SteerTeamJob) -> TeamSteered;
-    /// Deletes tasks: their records, reports and transcripts. A running task is cancelled first
-    /// only with `cancel`; the worktree and branch go only with `clean`. `team.jobRemoved`
-    /// follows for each deleted one.
-    "team.delete" => TeamDelete(DeleteTeamJobs) -> TeamDeleted;
-    /// Names the main account's conversation a task was handed out in: the task's parent,
-    /// where its notifications go. The first one named stays.
-    "team.adopt" => TeamAdopt(AdoptTeamJob) -> TeamJob;
-    /// Every notification waiting for its conversation, oldest first.
-    "team.notifications" => TeamNotifications(()) -> Vec<TeamNotification>;
-    /// Notifications the app delivered or the person dismissed; `team.notifications` follows.
-    "team.notified" => TeamNotifiedMark(TeamNotified) -> ();
-    /// Adds tasks to the main account's queue (at most `MAX_NEW_TASKS`); the scheduler starts
-    /// them when an eligible worker has room. `invalid_request` for a folder not shared with the
-    /// account, an unknown dependency or one that makes a cycle.
-    "team.create" => TeamCreate(CreateTeamTasks) -> Vec<TeamJob>;
-    /// Changes a task's title, text, criteria, priority, eligibility or dependencies.
-    "team.update" => TeamUpdate(UpdateTeamTask) -> TeamJob;
-    /// Moves a waiting task in its main account's queue.
-    "team.move" => TeamMove(MoveTeamTask) -> TeamJob;
-    /// Accepts a task the main account reviewed (`review`, or one paused, failed or sent back).
-    "team.accept" => TeamAccept(AcceptTeamTask) -> TeamJob;
-    /// Sends a task back to its worker and conversation with feedback (`changes_requested`).
-    "team.sendBack" => TeamSendBack(SendBackTeamTask) -> TeamJob;
-    /// Frees a waiting task from a worker it cannot go on with; the conversation stays behind.
-    "team.reassign" => TeamReassign(ReassignTeamTask) -> TeamJob;
-    /// Answers the open question of a task in `waiting_answer`: the same worker continues
-    /// with it, at the head of its priority.
-    "team.answer" => TeamAnswerQuestion(AnswerTeamQuestion) -> TeamJob;
-    /// Every round of a task: the task, each run, each review, oldest first.
-    "team.history" => TeamHistory(TeamJobTarget) -> TeamJobHistory;
-    /// Turns a main account's factory on (開工) or off (暫停); `team.changed` follows.
-    "team.setFactory" => TeamSetFactory(SetTeamFactory) -> TeamSettings;
-    /// The conversations one window shows now; the daemon never resumes those in the
-    /// background.
-    "team.watching" => TeamWatchingSet(TeamWatching) -> ();
-    /// Background acceptance runs under way or ended lately, one per conversation.
-    "team.acceptances" => TeamAcceptances(()) -> Vec<TeamAcceptance>;
-    /// Workers that take no new tasks for now, and until when (`team.rests` event).
-    "team.rests" => TeamRests(()) -> Vec<TeamWorkerRest>;
-    /// Ends a worker's rest for its usage limit or its failed starts now, so that the next
-    /// task tries it; a limit it is still at sets the rest again. Holds (signed out, short of
-    /// memory, out of room for connections) stay. Answers with who rests now.
-    "team.endRest" => TeamEndRest(EndTeamRest) -> Vec<TeamWorkerRest>;
-    /// How much usage each account that some main account lists has left, as its Claude Code
-    /// last said (`team.quota` event).
-    "team.quota" => TeamQuota(()) -> Vec<crate::TeamAccountQuota>;
-    /// The main account's projects with settings (their check commands, 驗收指令).
-    "team.projects" => TeamProjects(TeamProjectsQuery) -> Vec<TeamProject>;
-    /// Sets a project's check command or its time limit. `invalid_request` for a folder not
-    /// shared with the main account.
-    "team.setProject" => TeamSetProject(SetTeamProject) -> TeamProject;
-    /// How often the main account's conversations are woken for review.
-    "team.reviewPolicy" => TeamReviewPolicyGet(InstanceTarget) -> TeamReviewPolicy;
-    "team.setReviewPolicy" => TeamSetReviewPolicy(SetTeamReviewPolicy) -> TeamReviewPolicy;
-    /// Marks a task high-risk (its review wakes the main account at once) or not.
-    "team.setRisk" => TeamSetRisk(SetTeamRisk) -> TeamJob;
     /// The agents on this computer the user registered, checked afresh.
     "team.agents" => TeamAgents(()) -> Vec<HostAgent>;
     /// Agent programs found on this computer's `PATH`, with their versions.
@@ -558,96 +475,73 @@ methods! {
     /// absolute path to an executable file or a name already in use.
     "team.addAgent" => TeamAddAgent(NewHostAgent) -> HostAgent;
     "team.updateAgent" => TeamUpdateAgent(UpdateHostAgent) -> HostAgent;
-    /// Refused while one of its tasks runs; main accounts stop listing it.
+    /// Refused while one of its tasks runs.
     "team.removeAgent" => TeamRemoveAgent(HostAgentTarget) -> ();
     /// Runs the program's `--version` again and returns the agent with the result.
     "team.checkAgent" => TeamCheckAgent(HostAgentTarget) -> HostAgent;
     /// Asks the agent program which models and reasoning efforts it offers (cached briefly).
     "team.agentOptions" => TeamAgentOptions(AgentOptionsQuery) -> AgentOptions;
-    /// A task's handoff pack (交接包), who worked on it and who would take it next.
-    "team.handoff" => TeamHandoffGet(TeamJobTarget) -> TeamHandoffView;
-    /// What touches a task, read-only: the team's tasks in the same repository, those waiting
-    /// for it and those it waits for (其他角色現在).
-    "team.related" => TeamRelatedGet(TeamJobTarget) -> TeamRelated;
-    /// Every role-based team, in the order they were made (`docs/role-teams.md`).
-    "teams.list" => TeamsList(()) -> Vec<Team>;
-    /// A new team with 監工 (and the preset roles unless `withPresets` is false), no members.
-    /// `invalid_request` past `MAX_TEAMS`, for a bad name or a folder not shared.
-    "teams.create" => TeamsCreate(NewTeam) -> Team;
-    "teams.update" => TeamsUpdate(UpdateTeam) -> Team;
-    /// Deletes the team with its goals, tasks, packs, memory and activity; worktrees, branches
-    /// and conversations stay. `busy` while something of it runs, unless `cancel`.
-    "teams.delete" => TeamsDelete(DeleteTeam) -> ();
-    "teams.addRole" => TeamsAddRole(NewTeamRole) -> Team;
-    "teams.updateRole" => TeamsUpdateRole(UpdateTeamRole) -> Team;
-    /// Refused for 監工, and while the role has unfinished tasks.
-    "teams.removeRole" => TeamsRemoveRole(TeamRoleTarget) -> Team;
-    "teams.moveRole" => TeamsMoveRole(MoveTeamRole) -> Team;
-    /// Gives the role a picture of the person's; `invalid_request` for a file that is not a
-    /// picture or is too large.
-    "teams.setRoleImage" => TeamsSetRoleImage(SetTeamRoleImage) -> Team;
-    "teams.roleImage" => TeamsRoleImage(TeamRoleTarget) -> Option<TeamRoleImage>;
-    /// Replaces a role's members, in switching order, each with its own concurrency.
-    "teams.setMembers" => TeamsSetMembers(SetTeamMembers) -> Team;
-    "teams.memory" => TeamsMemoryGet(TeamTarget) -> TeamMemory;
-    "teams.setMemory" => TeamsSetMemory(SetTeamMemory) -> TeamMemory;
-    /// The team's projects with a check command (驗收指令) or time limit, by folder.
-    "teams.projects" => TeamsProjects(TeamTarget) -> Vec<TeamsProject>;
-    /// Sets a project's check; `invalid_request` for a folder that is not a git repository in
-    /// one of the team's folders, a command too long or a time limit out of range.
-    "teams.setProject" => TeamsSetProject(SetTeamsProject) -> TeamsProject;
-    "teams.reviewPolicy" => TeamsReviewPolicyGet(TeamTarget) -> TeamsReviewPolicy;
-    "teams.setReviewPolicy" => TeamsSetReviewPolicy(SetTeamsReviewPolicy) -> TeamsReviewPolicy;
-    /// Tasks the person hands to roles from the app; queued for the scheduler.
-    "teams.createTasks" => TeamsCreateTasks(CreateTeamRoleTasks) -> Vec<crate::team::TeamJob>;
-    /// Every account and agent that is a member somewhere, as the scheduler sees it.
-    "teams.workers" => TeamsWorkers(()) -> Vec<TeamWorkerView>;
-    /// Pauses a member everywhere (暫停這位成員) or lets it work again.
-    "teams.holdWorker" => TeamsHoldWorker(HoldTeamWorker) -> TeamWorkerView;
-    /// A page of a team's activity feed.
-    "teams.activity" => TeamsActivity(TeamActivityQuery) -> TeamActivityPage;
-    /// The team's goals (main conversations), newest first, archived ones included.
-    "teams.goals" => TeamsGoals(TeamTarget) -> Vec<TeamGoal>;
-    /// Starts a new main conversation on the team's first available 監工 member.
-    "teams.startGoal" => TeamsStartGoal(StartTeamGoal) -> TeamGoal;
-    /// Makes sure a lead runs the goal and answers where to watch it.
-    "teams.openGoal" => TeamsOpenGoal(TeamGoalTarget) -> TeamGoal;
-    "teams.updateGoal" => TeamsUpdateGoal(UpdateTeamGoal) -> TeamGoal;
-    /// Every account and agent on this computer with its profile: strengths, cost, where it
-    /// runs (`docs/team-dispatch.md`); the `teams.profiles` event follows.
-    "teams.profiles" => TeamsProfiles(()) -> Vec<TeamWorkerProfile>;
-    /// Replaces the person's own strengths or cost for a worker, in every team.
-    "teams.setProfile" => TeamsSetProfile(SetTeamWorkerProfile) -> TeamWorkerProfile;
-    /// Changes a team's dispatch policy (團隊檔案 › 調度); `teams.changed` follows.
-    "teams.setDispatchPolicy" => TeamsSetDispatchPolicy(SetTeamDispatchPolicy) -> Team;
-    /// Sets the kinds of work a role covers; refused for 監工.
-    "teams.setRoleKinds" => TeamsSetRoleKinds(SetTeamRoleKinds) -> Team;
-    /// The team's suggestion cards: the open ones and those decided in the last 7 days.
-    "teams.suggestions" => TeamsSuggestions(TeamTarget) -> Vec<TeamSuggestion>;
-    /// Applies or dismisses a suggestion card; its waiting tasks are routed again.
-    "teams.actOnSuggestion" => TeamsActOnSuggestion(ActOnTeamSuggestion) -> TeamSuggestion;
-    /// The person moves a waiting task to a role or member, pins it, or lets it be routed
-    /// again.
-    "teams.placeTask" => TeamsPlaceTask(PlaceTeamTask) -> crate::team::TeamJob;
-    /// Each goal's integration branch in the team, with its merge queue
-    /// (`docs/team-dispatch.md`〈整合分支與合併佇列〉); `teams.integration` keeps it current.
-    "teams.integrations" => TeamsIntegrations(TeamTarget) -> Vec<TeamIntegration>;
-    /// The person merges a goal's integration branch into the branch its folder is on: refused
-    /// while a merge or check runs, when the folder has changes not committed or is on another
-    /// branch, and on a conflict. Never pushes.
-    "teams.landGoal" => TeamsLandGoal(LandTeamGoal) -> TeamIntegration;
-    /// Puts an accepted task's merge back in its goal's queue after a conflict, a failed merge
-    /// check or a failure; an open integration task for it is cancelled.
-    "teams.retryMerge" => TeamsRetryMerge(TeamJobTarget) -> crate::team::TeamJob;
-    /// Each goal of the team that has an acceptance matrix, with its latest results
-    /// (`docs/team-dispatch.md`〈驗收矩陣〉); `teams.goalMatrix` keeps it current.
-    "teams.goalMatrices" => TeamsGoalMatrices(TeamTarget) -> Vec<TeamGoalMatrix>;
-    /// The person replaces a goal's acceptance matrix (no cells removes it): checks of the goal's
-    /// project's list, on platforms this computer can run them on.
-    "teams.setGoalMatrix" => TeamsSetGoalMatrix(SetTeamGoalMatrix) -> TeamGoalMatrix;
-    /// Each worker's record (成績) per model class and kind, weighted by age: one team's
-    /// members, or every worker on this computer.
-    "teams.outcomes" => TeamsOutcomes(TeamOutcomesQuery) -> Vec<TeamOutcomeStat>;
+    /// Every project, in the order they were made (`docs/crew.md`).
+    "crew.projects" => CrewProjects(()) -> Vec<CrewProject>;
+    "crew.createProject" => CrewCreateProject(NewCrewProject) -> CrewProject;
+    "crew.updateProject" => CrewUpdateProject(UpdateCrewProject) -> CrewProject;
+    /// Refused while a task of it works; worktrees, branches and conversations stay.
+    "crew.deleteProject" => CrewDeleteProject(CrewProjectTarget) -> ();
+    "crew.addMember" => CrewAddMember(AddCrewMember) -> CrewProject;
+    "crew.updateMember" => CrewUpdateMember(UpdateCrewMember) -> CrewProject;
+    /// Its tasks stay, for 監工 to move; refused while it works on one.
+    "crew.removeMember" => CrewRemoveMember(CrewMemberTarget) -> CrewProject;
+    "crew.moveMember" => CrewMoveMember(MoveCrewMember) -> CrewProject;
+    "crew.holdMember" => CrewHoldMember(HoldCrewMember) -> CrewProject;
+    "crew.setMemberImage" => CrewSetMemberImage(SetCrewMemberImage) -> CrewProject;
+    "crew.memberImage" => CrewMemberImage(CrewMemberTarget) -> Option<TeamRoleImage>;
+    "crew.handbook" => CrewHandbookGet(CrewProjectTarget) -> CrewHandbook;
+    "crew.setHandbook" => CrewSetHandbook(SetCrewHandbook) -> CrewHandbook;
+    /// The person lets a member's account use a shared folder wider than the project's.
+    "crew.giveFolder" => CrewGiveFolder(GiveCrewFolder) -> FolderView;
+    /// Every account and agent as it is now; `crew.workers` keeps it current.
+    "crew.workers" => CrewWorkers(()) -> Vec<CrewWorker>;
+    /// Tries a worker at a usage limit again now.
+    "crew.endRest" => CrewEndRest(EndTeamRest) -> Vec<CrewWorker>;
+    /// Newest first, archived ones too; `crew.goal` keeps them current.
+    "crew.goals" => CrewGoals(CrewProjectTarget) -> Vec<CrewGoal>;
+    "crew.startGoal" => CrewStartGoal(StartCrewGoal) -> CrewGoal;
+    /// Makes sure a lead runs it and answers where to watch it.
+    "crew.openGoal" => CrewOpenGoal(CrewGoalTarget) -> CrewGoal;
+    "crew.sendGoal" => CrewSendGoal(SendCrewGoal) -> CrewGoal;
+    "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal;
+    /// Interrupts 監工's turn and stops every task of the goal that works or waits.
+    "crew.stopGoal" => CrewStopGoal(CrewGoalTarget) -> CrewGoal;
+    /// The person lands it; never pushes, never touches uncommitted work.
+    "crew.landGoal" => CrewLandGoal(CrewGoalTarget) -> CrewGoal;
+    /// `crew.task` keeps them current.
+    "crew.tasks" => CrewTasks(CrewTasksQuery) -> CrewTaskPage;
+    "crew.taskDetail" => CrewTaskDetailGet(CrewTaskTarget) -> CrewTaskDetail;
+    /// What tasks of before the rewrite left of worktrees.
+    "crew.oldWorktrees" => CrewOldWorktreesGet(CrewProjectTarget) -> CrewOldWorktrees;
+    /// The person agrees to have them cleaned up, and has those that stayed tried again.
+    "crew.cleanOldWorktrees" => CrewCleanOldWorktrees(CrewProjectTarget) -> CrewOldWorktrees;
+    /// An agent's task; `crew.taskEvents` follows it.
+    "crew.transcript" => CrewTranscript(TeamTranscriptQuery) -> TeamTranscript;
+    /// A picture for the next message to the task or the goal `job` names, or for the first
+    /// message of a goal of the project it names; held a while.
+    "crew.addImage" => CrewAddImage(AddTeamImage) -> TeamImageAdded;
+    /// A message to a task in any state, and what happened to it.
+    "crew.send" => CrewSend(SendCrewTask) -> CrewSent;
+    "crew.answer" => CrewAnswer(AnswerCrewTask) -> CrewTask;
+    /// Its conversation, worktree and branch stay.
+    "crew.stopTask" => CrewStopTask(CrewTaskTarget) -> CrewTask;
+    "crew.moveTask" => CrewMoveTask(MoveCrewTask) -> CrewTask;
+    "crew.mergeTasks" => CrewMergeTasks(MergeCrewTasks) -> Vec<CrewMerge>;
+    "crew.closeTask" => CrewCloseTask(CloseCrewTask) -> CrewTask;
+    /// Pending ones and those decided in the last 7 days, newest first.
+    "crew.lineups" => CrewLineups(CrewLineupQuery) -> Vec<CrewLineup>;
+    "crew.applyLineup" => CrewApplyLineup(ApplyCrewLineup) -> CrewLineup;
+    "crew.dismissLineup" => CrewDismissLineup(CrewLineupTarget) -> CrewLineup;
+    /// Nothing starts or merges, and working tasks stop after their tool, until `crew.resumeAll`.
+    "crew.pauseAll" => CrewPauseAll(()) -> TeamsPauseState;
+    "crew.resumeAll" => CrewResumeAll(()) -> TeamsPauseState;
+    "crew.pauseState" => CrewPauseStateGet(()) -> TeamsPauseState;
     /// The chat tabs whose programs the daemon holds, with each role's state; the app asks
     /// first after it starts and after every reconnect.
     "chatHost.list" => ChatHostList(ChatHostQuery) -> Vec<ChatHost>;
@@ -682,9 +576,9 @@ methods! {
     "remote.phoneRemove" => RemotePhoneRemove(RemovePairedPhone) -> PairedPhoneRemoved;
     /// What a phone did here lately, newest first.
     "remote.activity" => RemoteActivityList(RemoteActivityQuery) -> Vec<RemoteActivity>;
-    /// The chat contract's versions and what this client may do, and which engine new tabs
-    /// start on (`docs/daemon-chat/stage2.md`). The rest of `chat.*` is checked against it.
-    "chat.hello" => ChatGreet(chat::ChatHello) -> ChatHelloAnswer;
+    /// The chat contract's versions and what this client may do (`docs/daemon-chat/stage2.md`).
+    /// The rest of `chat.*` is checked against it.
+    "chat.hello" => ChatGreet(chat::ChatHello) -> chat::ChatHelloReply;
     /// Every open conversation, and a page of the recent ones.
     "chat.list" => ChatList(chat::ChatListQuery) -> chat::ChatListPage;
     /// Older items, from memory and then from Claude Code's record.
@@ -733,7 +627,7 @@ methods! {
     "desktop.open" => DesktopOpen(OpenDesktopApp) -> DesktopAppOpened;
     /// A login shell on a registered SSH server, for the app's terminal.
     "sshServer.terminal" => SshServerTerminal(OpenSshTerminal) -> SshTerminalOpened;
-    /// The MCP tools a task's agent on this computer reaches its main account with, as bytes;
+    /// The MCP tools a task's agent on this computer reaches its lead with, as bytes;
     /// only with the run's token, while the run lasts.
     "team.taskTools" => TeamTaskToolsStream(TeamTaskTools) -> TeamTaskToolsOpened;
     /// One window place watching one conversation: its snapshot or the events it missed, then

@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyViewerInput, type ChatViewer, createViewer, requestEarlier } from './chatViewer';
 import { chatRef, INSTANCE } from './fixtures/daemonLog';
+import { WORDS } from './fixtures/desktopFrame';
 import { input, random, snapshot } from './fixtures/fuzzInputs';
-import { WORDS } from './fixtures/parity';
 import { KEPT_ITEMS, MAX_EXTRA_CARDS } from './limits';
 import { toChatState } from './toChatState';
 import { activateView, INITIAL_VIEW } from './viewState';

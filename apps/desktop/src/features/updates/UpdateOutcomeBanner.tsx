@@ -23,6 +23,7 @@ const STAGES = {
   webview2: 'webview2',
   timeout: 'timeout',
   interrupted: 'interrupted',
+  patch: 'patch',
 } as const;
 
 function stageKey(stage: string) {

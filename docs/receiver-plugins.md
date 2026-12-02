@@ -50,7 +50,7 @@
 
 ## 客戶端
 
-**誰要裝什麼**（daemon 的 `monitoring`）：帳號的 Linux 正在執行，而且帳號是被監控的席位（`docs/monitoring.md`〈哪些帳號〉）時，它要的外掛是 `hashes` 含有它的雜湊的那些。只在這次登入後成功拿到清單時才調整；拿不到清單時什麼都不改。
+**誰要裝什麼**（daemon 的 `monitoring`；登入的是 Claude Code，或 Claude Code 沒登入時的桌面版，見 `docs/monitoring.md`〈哪些帳號〉）：帳號的 Linux 正在執行，而且帳號是被監控的席位（`docs/monitoring.md`〈哪些帳號〉）時，它要的外掛是 `hashes` 含有它的雜湊的那些。只在這次登入後成功拿到清單時才調整；拿不到清單時什麼都不改。
 
 **什麼時候**：席位開始時（帳號開機、Claude 登入）、每次重新拿到清單時、上次安裝失敗後的下一次清單更新時。帳號第一次開機的安裝（套件、Claude Code）還在進行時先等它結束，免得 `install.sh` 撞上忙碌的 apt。每個席位最多 8 個外掛，依清單順序。
 

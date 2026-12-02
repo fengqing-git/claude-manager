@@ -142,6 +142,12 @@ impl FuseServer {
         if !self.is_initialized.load(Ordering::Acquire) {
             return Err(Errno::EIO);
         }
+        if !matches!(
+            header.opcode,
+            opcode::RELEASE | opcode::RELEASEDIR | opcode::DESTROY
+        ) {
+            self.tree.require_shown(header.node)?;
+        }
         match header.opcode {
             // The only request whose body is not copied: the data goes straight to the file.
             opcode::WRITE => self.write(header, request, reply),

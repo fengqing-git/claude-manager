@@ -12,7 +12,6 @@ import type {
 import type { ChatMode, ChatState, QueuedPrompt, ChatItem as ShownItem } from '../chatModel';
 import { imageExtension } from '../composerFiles';
 import type { ModelChoice } from '../modelCatalog';
-import { noteDelegation, type TeamRef } from '../team/teamRefs';
 import type { ChatViewer } from './chatViewer';
 import { millis } from './decode';
 import type { ProjectionWords } from './toCard';
@@ -35,7 +34,6 @@ const MODES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'b
 const NO_FILE = new Blob([]);
 /** The ids the engine counts, as `chatModel` counts its own. */
 const COUNTED_ID = /^(?:user|notice|command|summary)-(\d+)$/;
-const NO_JOBS: readonly TeamRef[] = [];
 const NO_ITEMS: readonly ShownItem[] = [];
 
 interface Remembered<V> {
@@ -63,7 +61,6 @@ function remember<K extends object, V>(
 }
 
 const tasksMade = new WeakMap<object, Remembered<ChatState['tasks']>>();
-const jobsMade = new WeakMap<object, Remembered<ChatState['teamJobs']>>();
 const waitingMade = new WeakMap<object, Remembered<QueuedPrompt[]>>();
 const modelsMade = new WeakMap<object, Remembered<ReturnType<typeof modelsOf>>>();
 
@@ -154,32 +151,6 @@ function modelsOf(controls: ChatControls) {
   return { modelChoices: choices, modelOptions: listed };
 }
 
-/** Tasks handed to other accounts, as the delegate calls the conversation holds name them. */
-function teamJobsOf(
-  items: readonly ShownItem[],
-  tasks: readonly DesktopTask[],
-  cleared: readonly string[],
-) {
-  let refs: readonly TeamRef[] = [];
-  for (const item of items) {
-    if (item.kind === 'tool' && item.state === 'done')
-      refs = noteDelegation(refs, item, item.output);
-  }
-  for (const task of tasks) {
-    for (const step of Array.isArray(task.steps) ? task.steps : []) {
-      if (step?.state === 'done') {
-        refs = noteDelegation(
-          refs,
-          { id: step.id, tool: step.tool, input: step.input },
-          step.output,
-        );
-      }
-    }
-  }
-  if (refs.length === 0) return NO_JOBS;
-  return refs.map((ref) => (cleared.includes(ref.job) ? { ...ref, isCleared: true } : ref));
-}
-
 function nextIdOf(items: readonly ChatItem[]): number {
   let next = 1;
   for (const { id } of items) {
@@ -230,14 +201,12 @@ export function toChatState(
     mode: modeOf(controls.mode) ?? 'default',
     model: controls.model ?? null,
     effort: controls.effort ?? null,
+    switchingMode: modeOf(controls.switching?.mode),
     switchingModel: controls.switching?.model ?? null,
     switchingEffort: controls.switching?.effort ?? null,
     pickedModel: controls.pickedModel ?? null,
     tasks: remember(tasksMade, desktop, [view.clearedTasks], () =>
       desktop.tasks.map((task) => toTask(task, view.clearedTasks)),
-    ),
-    teamJobs: remember(jobsMade, items, [desktop.tasks, view.clearedTasks], () =>
-      teamJobsOf(items, desktop.tasks, view.clearedTasks),
     ),
     ...remember(modelsMade, controls, [], () => modelsOf(controls)),
     // The daemon reads `/model` itself: this window must never type it into the terminal.

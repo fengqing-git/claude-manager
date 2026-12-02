@@ -12,7 +12,6 @@
       "sharePages": "分享链接",
       "components": "组件",
       "backup": "备份",
-      "advanced": "高级",
       "about": "关于与诊断"
     },
     "nav": "设置类别",
@@ -49,6 +48,11 @@
       "themeLight": "浅色",
       "themeDark": "深色",
       "reduceTransparency": "降低透明度",
+      "desktopIconAvatar": "桌面版的 Dock 图标显示账号头像",
+      "desktopIconAvatarDescription": "关闭后只显示 Claude 图标",
+      "windows": {
+        "desktopIconAvatar": "桌面版的任务栏图标显示账号头像"
+      },
       "terminal": "终端",
       "fontSize": "字号",
       "terminalTheme": "配色",
@@ -331,16 +335,6 @@
         }
       },
       "remoteNote": "用手机上的 Agent Manager 查看和操作这台电脑上的 Claude 对话，全程端到端加密。",
-      "engine": {
-        "off": "要让手机开新对话、发消息，请打开新版对话引擎",
-        "offHint": "打开后，之后打开的对话标签页才会使用它；已经打开的标签页，手机只能查看、不能发消息。",
-        "offWhere": "这个选项也在“设置 › 高级”中。",
-        "turnOn": "打开新版对话引擎",
-        "paused": "服务器暂停了新版对话引擎",
-        "pausedHint": "暂停期间，手机只能查看对话，不能开新对话或发消息。",
-        "turnedOn": "已打开新版对话引擎",
-        "turnedOnHint": "手机现在能开新对话，也能在新标签页发消息。"
-      },
       "emptyBody": "添加后，就能用手机查看和操作这台电脑上的对话。",
       "canAnswerNote": "可以替你批准或拒绝 Claude 的请求、回答提问与计划，也可以切换到“自动接受编辑”。",
       "needs": {
@@ -461,11 +455,6 @@
       "importRow": "导入账号环境",
       "importRowDescription": "仅限相同操作系统和 CPU 架构",
       "import": "导入…"
-    },
-    "advanced": {
-      "chatEngine": "新版对话引擎（测试中）",
-      "chatEngineLead": "只应用于之后打开的对话标签页",
-      "chatEnginePaused": "服务器已暂停此功能"
     },
     "about": {
       "app": "Claude Manager",

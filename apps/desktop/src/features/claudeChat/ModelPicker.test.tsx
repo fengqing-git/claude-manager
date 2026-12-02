@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { announce } from '@/ui/LiveRegion';
 import { toastQueue } from '@/ui/Toast';
-import { showChatPane } from './bridgeSession';
+import { showChatPane } from './chatActions';
 import { NO_MODES, type SessionModes } from './chatModel';
 import { useChatStore } from './chatStore';
+import { patchChat, setRunning, showChat } from './chatTestKit';
 import { sendMessage } from './composerSend';
 import { switchEffort } from './effortSwitch';
 import { ModelPicker } from './ModelPicker';
@@ -14,7 +15,7 @@ import { switchModel } from './modelSwitch';
 import { switchFast, switchOutputStyle } from './sessionModes';
 import { switchUltracode } from './ultracodeControl';
 
-vi.mock('./bridgeSession', () => ({
+vi.mock('./chatActions', () => ({
   showChatPane: vi.fn(),
 }));
 vi.mock('./effortSwitch', () => ({ switchEffort: vi.fn() }));
@@ -47,22 +48,16 @@ function Picker() {
 
 /** The CLI says the session now runs on `model`. */
 function runOn(model: string) {
-  useChatStore.getState().receive(TAB, {
-    type: 'event',
-    event: { kind: 'model', requestId: null, model, text: '' },
-  });
+  patchChat(TAB, { model, pickedModel: null });
 }
 
 function offer(options: string[]) {
-  useChatStore.getState().receive(TAB, { type: 'event', event: { kind: 'models', options } });
+  patchChat(TAB, { modelOptions: options });
 }
 
 /** The CLI says the session thinks at `level`. */
 function thinkAt(level: string) {
-  useChatStore.getState().receive(TAB, {
-    type: 'event',
-    event: { kind: 'effort', requestId: null, level: level as 'high', text: '' },
-  });
+  patchChat(TAB, { effort: level });
 }
 
 function acceptSwitches() {
@@ -75,10 +70,7 @@ function acceptSwitches() {
   vi.mocked(switchModel)
     .mockReset()
     .mockImplementation(async (tabId: string, value: string) => {
-      useChatStore.getState().receive(tabId, {
-        type: 'event',
-        event: { kind: 'model', requestId: null, model: SWITCHED[value] ?? value, text: '' },
-      });
+      patchChat(tabId, { model: SWITCHED[value] ?? value });
       return { status: 'done' };
     });
 }
@@ -90,8 +82,7 @@ describe('ModelPicker', () => {
     toastQueue.clear();
     vi.mocked(switchUltracode).mockReset();
     vi.mocked(switchUltracode).mockResolvedValue({ status: 'done' });
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB);
   });
 
   const open = async (user: { click: (element: Element) => Promise<void> }) => {
@@ -117,10 +108,12 @@ describe('ModelPicker', () => {
   });
 
   it('shows what /model said, with what each model is for', async () => {
-    useChatStore.getState().setModelChoices(TAB, [
-      { value: 'opus', name: 'Opus 5.5', description: 'Best for everyday tasks' },
-      { value: 'sonnet', name: 'Sonnet 6', description: 'Efficient' },
-    ]);
+    patchChat(TAB, {
+      modelChoices: [
+        { value: 'opus', name: 'Opus 5.5', description: 'Best for everyday tasks' },
+        { value: 'sonnet', name: 'Sonnet 6', description: 'Efficient' },
+      ],
+    });
     const { user } = renderWithProviders(<Picker />);
     await open(user);
     expect(screen.getByText('Best for everyday tasks')).toBeInTheDocument();
@@ -183,20 +176,6 @@ describe('ModelPicker', () => {
     expect(screen.getByText('模型 · 新對話也會沿用')).toBeInTheDocument();
   });
 
-  it('leaves a note in the conversation when the switch lets the warm cache go', async () => {
-    vi.mocked(switchModel).mockResolvedValue({ status: 'done', isReread: true });
-    const { user } = renderWithProviders(<Picker />);
-    await open(user);
-    await user.click(screen.getByRole('menuitemradio', { name: /Sonnet 5\.5/ }));
-    await waitFor(() =>
-      expect(useChatStore.getState().chats[TAB]?.items.at(-1)).toMatchObject({
-        kind: 'notice',
-        code: 'model_reread',
-        detail: 'Sonnet 5.5',
-      }),
-    );
-  });
-
   it('leaves no note when the cache had nothing to lose', async () => {
     const { user } = renderWithProviders(<Picker />);
     await open(user);
@@ -220,10 +199,10 @@ describe('ModelPicker', () => {
   it('shows the model on its way, and goes back to the CLI’s when it refuses', async () => {
     let refuse: (result: { status: 'failed'; refusal: string }) => void = () => {};
     vi.mocked(switchModel).mockImplementation((tabId, value) => {
-      useChatStore.getState().setSwitchingModel(tabId, value);
+      patchChat(tabId, { switchingModel: value });
       return new Promise((resolve) => {
         refuse = (result) => {
-          useChatStore.getState().setSwitchingModel(tabId, null);
+          patchChat(tabId, { switchingModel: null });
           resolve(result);
         };
       });
@@ -256,10 +235,7 @@ describe('ModelPicker', () => {
   });
 
   it('switches only between turns, and says why', async () => {
-    useChatStore.getState().receive(TAB, {
-      type: 'event',
-      event: { kind: 'turn_start', turn: 't' },
-    });
+    setRunning(TAB, true);
     const { user } = renderWithProviders(<Picker />);
     await open(user);
     const row = screen.getByRole('menuitemradio', { name: /Sonnet 5\.5/ });
@@ -301,20 +277,6 @@ describe('ModelPicker', () => {
       expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeChecked();
     });
 
-    it('leaves a note when the view answered the CLI’s confirmation of an effort change', async () => {
-      vi.mocked(switchEffort).mockResolvedValue({ status: 'done', isReread: true });
-      const { user } = renderWithProviders(<Picker />);
-      await openLevels(user);
-      await user.click(screen.getByRole('menuitemradio', { name: 'Low' }));
-      await waitFor(() =>
-        expect(useChatStore.getState().chats[TAB]?.items.at(-1)).toMatchObject({
-          kind: 'notice',
-          code: 'effort_reread',
-          detail: 'Low',
-        }),
-      );
-    });
-
     it('switches with /effort, and says once the CLI has set it', async () => {
       const { user } = renderWithProviders(<Picker />);
       await openLevels(user);
@@ -329,10 +291,10 @@ describe('ModelPicker', () => {
     it('shows the level on its way, and goes back to the CLI’s when it refuses', async () => {
       let refuse: () => void = () => {};
       vi.mocked(switchEffort).mockImplementation((tabId, level) => {
-        useChatStore.getState().setSwitchingEffort(tabId, level);
+        patchChat(tabId, { switchingEffort: level });
         return new Promise((resolve) => {
           refuse = () => {
-            useChatStore.getState().setSwitchingEffort(tabId, null);
+            patchChat(tabId, { switchingEffort: null });
             resolve({ status: 'failed', refusal: 'Unknown option: low.' });
           };
         });
@@ -366,10 +328,7 @@ describe('ModelPicker', () => {
     });
 
     it('switches only between turns, and says why', async () => {
-      useChatStore.getState().receive(TAB, {
-        type: 'event',
-        event: { kind: 'turn_start', turn: 't' },
-      });
+      setRunning(TAB, true);
       const { user } = renderWithProviders(<Picker />);
       await openLevels(user);
       const row = screen.getByRole('menuitemradio', { name: 'Low' });
@@ -409,7 +368,7 @@ describe('ModelPicker', () => {
     });
 
     it('has a check mark when on', async () => {
-      useChatStore.getState().setUltracode(TAB, true);
+      patchChat(TAB, { isUltracode: true });
       const { user } = renderWithProviders(<Picker />);
       const row = await openEffort(user);
       expect(row).toBeChecked();
@@ -424,7 +383,7 @@ describe('ModelPicker', () => {
       expect(switchEffort).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 
-      act(() => useChatStore.getState().setUltracode(TAB, true));
+      act(() => patchChat(TAB, { isUltracode: true }));
       const again = await openEffort(user);
       expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeChecked();
       await user.click(again);
@@ -433,7 +392,7 @@ describe('ModelPicker', () => {
     });
 
     it('still picks a level beside it, and that leaves Ultracode alone', async () => {
-      useChatStore.getState().setUltracode(TAB, true);
+      patchChat(TAB, { isUltracode: true });
       const { user } = renderWithProviders(<Picker />);
       await openEffort(user);
       await user.click(screen.getByRole('menuitemradio', { name: 'Low' }));
@@ -442,9 +401,7 @@ describe('ModelPicker', () => {
     });
 
     it('cannot be switched while a turn runs, and says why', async () => {
-      useChatStore
-        .getState()
-        .receive(TAB, { type: 'event', event: { kind: 'turn_start', turn: 't' } });
+      setRunning(TAB, true);
       const { user } = renderWithProviders(<Picker />);
       const row = await openEffort(user);
       expect(row).toHaveAttribute('aria-disabled', 'true');
@@ -477,7 +434,7 @@ describe('ModelPicker', () => {
       await user.click(await openEffort(user));
       await waitFor(() => expect(announce).toHaveBeenLastCalledWith('Ultracode 已開啟'));
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-      act(() => useChatStore.getState().setUltracode(TAB, true));
+      act(() => patchChat(TAB, { isUltracode: true }));
       await user.click(await openEffort(user));
       await waitFor(() => expect(announce).toHaveBeenLastCalledWith('Ultracode 已關閉'));
     });
@@ -523,7 +480,7 @@ describe('ModelPicker', () => {
       const button = await screen.findByRole('button', { name: /Opus 5\.5/ });
       expect(button).toHaveTextContent('Extra');
       expect(button).not.toHaveTextContent('Ultracode');
-      act(() => useChatStore.getState().setUltracode(TAB, true));
+      act(() => patchChat(TAB, { isUltracode: true }));
       expect(button).toHaveTextContent('Extra');
       const label = screen.getByText('Ultracode');
       expect(button).toContainElement(label);
@@ -531,7 +488,7 @@ describe('ModelPicker', () => {
     });
 
     it('leaves the button quiet in a tab where it was already on', async () => {
-      useChatStore.getState().setUltracode(TAB, true);
+      patchChat(TAB, { isUltracode: true });
       renderWithProviders(<Picker />);
       expect(await screen.findByText('Ultracode')).not.toHaveAttribute('data-flash');
     });
@@ -546,8 +503,7 @@ function setModes(patch: Partial<SessionModes>) {
   });
 }
 
-const startTurn = () =>
-  useChatStore.getState().receive(TAB, { type: 'event', event: { kind: 'turn_start', turn: 't' } });
+const startTurn = () => setRunning(TAB, true);
 
 describe('ModelPicker, fast mode and the output style', () => {
   beforeEach(() => {
@@ -558,8 +514,7 @@ describe('ModelPicker, fast mode and the output style', () => {
     vi.mocked(switchFast).mockReset().mockResolvedValue({ status: 'done' });
     vi.mocked(switchOutputStyle).mockReset().mockResolvedValue({ status: 'done' });
     toastQueue.clear();
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB);
     setModes(NO_MODES);
   });
 

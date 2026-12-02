@@ -2,9 +2,9 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { peekHandover, takeHandover } from '../branch/handover';
-import { DEFAULT_EFFORT, forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
-import { relaunch } from '../relaunch';
+import { DEFAULT_EFFORT, forgetChat } from '../chatTabs';
+import { patchChat } from '../chatTestKit';
 import { setWorktreeBase, setWorktreeName, setWorktreeSwitch } from './worktreeActions';
 import {
   failureReason,
@@ -34,12 +34,11 @@ import {
 const screen = vi.hoisted(() => ({ text: '' }));
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => screen.text,
 }));
 
-const RULE = '─'.repeat(40);
-const PROMPT = [RULE, '❯ ', RULE, '  ? for shortcuts'].join('\n');
 const LAUNCH: WorktreeLaunch = {
   name: 'fix-login',
   base: 'fresh',
@@ -51,21 +50,6 @@ const DRAFT = { text: '修正登入逾時', images: [new Blob(['png'], { type: '
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState();
 
-/** The CLI says the tab's session thinks at `level`. */
-function thinkAt(tabId: string, level: 'low' | 'max' | 'auto') {
-  chats().receive(tabId, {
-    type: 'event',
-    event: { kind: 'effort', requestId: null, level, text: '' },
-  });
-}
-
-/** The CLI says the tab's session runs on `model`. */
-function runOn(tabId: string, model: string) {
-  chats().receive(tabId, {
-    type: 'event',
-    event: { kind: 'model', requestId: null, model, text: '' },
-  });
-}
 const tabIds = () => terminal().order[1] ?? [];
 const worktrees = (tabId: string) => useWorktreeStore.getState().tabs[tabId];
 
@@ -97,9 +81,9 @@ describe('whether a tab can still start in a worktree', () => {
   });
 
   it('cannot once a message is in the conversation', async () => {
-    const { tabId } = await openReadyChat();
+    const { tabId, bridge } = await openReadyChat();
     const { result } = can(tabId);
-    act(() => chats().addPrompt(tabId, 'hello'));
+    act(() => bridge.event({ kind: 'user', text: 'hello' }));
     expect(result.current).toBe(false);
   });
 
@@ -116,9 +100,23 @@ describe('whether a tab can still start in a worktree', () => {
   });
 
   it('still can after only worktree rows and notices', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    bridge.event({ kind: 'tool_start', id: 'e', tool: 'EnterWorktree', input: { name: 'x' } });
-    bridge.event({ kind: 'tool_end', id: 'e', isError: true, text: 'no' });
+    const { tabId } = await openReadyChat();
+    act(() =>
+      patchChat(tabId, {
+        items: [
+          { kind: 'notice', id: 'n', code: 'turn_stopped', detail: '' },
+          {
+            kind: 'worktree',
+            id: 'w',
+            change: 'created',
+            name: 'x',
+            branch: null,
+            base: null,
+            defaultBranch: null,
+          },
+        ],
+      }),
+    );
     expect(can(tabId).result.current).toBe(true);
   });
 });
@@ -161,7 +159,7 @@ describe('worktreeToStart', () => {
   it('passes the base only when it is not what the session’s settings already say', async () => {
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello({ baseRef: 'head' });
+    await bridge.hello({ baseRef: 'head' });
     await bridge.answer('repo_info', { type: 'repo_info', ...REPO });
     setWorktreeSwitch(tabId, true);
     await expect(worktreeToStart(tabId)).resolves.toMatchObject({
@@ -189,10 +187,10 @@ describe('worktreeToStart', () => {
 
   it('is an ordinary send when the tab can no longer start in a worktree', async () => {
     const said = await openSwitched();
-    chats().addPrompt(said.tabId, 'hello');
+    said.bridge.event({ kind: 'user', text: 'hello' });
     await expect(worktreeToStart(said.tabId)).resolves.toBeNull();
     const running = await openSwitched();
-    running.bridge.event({ kind: 'turn_start', turn: 't' });
+    running.bridge.event({ kind: 'turn_start' });
     await expect(worktreeToStart(running.tabId)).resolves.toBeNull();
     const resumed = await openReadyChat({ resume: SESSION_ID });
     setWorktreeSwitch(resumed.tabId, true);
@@ -211,7 +209,7 @@ describe('worktreeToStart', () => {
     vi.useFakeTimers();
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     setWorktreeSwitch(tabId, true);
     const answered = worktreeToStart(tabId);
     await vi.advanceTimersByTimeAsync(1000);
@@ -221,7 +219,7 @@ describe('worktreeToStart', () => {
 
     // Git still silent after that (a slow shared folder): the switch holds, the CLI decides.
     const late = openChatTab();
-    playBridge(late).hello();
+    await playBridge(late).hello();
     setWorktreeSwitch(late, true);
     const unanswered = worktreeToStart(late);
     await vi.advanceTimersByTimeAsync(3100);
@@ -232,9 +230,9 @@ describe('worktreeToStart', () => {
 describe('launchInWorktree', () => {
   it('opens a tab right after this one that starts in the worktree, and closes this one', async () => {
     const before = openChatTab();
-    const { tabId } = await openSwitched();
+    const { tabId, bridge } = await openSwitched();
     const after = openChatTab();
-    chats().setMode(tabId, 'acceptEdits');
+    bridge.controls({ mode: 'acceptEdits' });
     expect(launchInWorktree(tabId, LAUNCH, DRAFT)).toBe(true);
     await settled();
     const [, opened] = tabIds();
@@ -265,67 +263,43 @@ describe('launchInWorktree', () => {
     expect(peekHandover(opened ?? '')).toBeNull();
   });
 
-  it('starts the new tab’s `claude` with the worktree last and the base in its settings', async () => {
+  it('starts the new tab’s `claude` in the worktree, with the base it is to start from', async () => {
     const { tabId } = await openSwitched();
     launchInWorktree(tabId, { ...LAUNCH, base: 'head', setsBase: true }, DRAFT);
     const [opened] = tabIds().filter((id) => id !== tabId);
-    const args = await playBridge(opened ?? '').args;
-    expect(args).toEqual([
-      '--plugin-dir',
-      '/p',
-      '--settings',
-      JSON.stringify({ worktree: { baseRef: 'head' }, env: { CM_RENDEZVOUS: '/r.json' } }),
-      '--effort',
-      'xhigh',
-      '--permission-mode',
-      'default',
-      '--worktree',
-      'fix-login',
-    ]);
+    expect(await playBridge(opened ?? '').startParams()).toMatchObject({
+      effort: 'xhigh',
+      worktreeStart: { name: 'fix-login', base: 'head', setsBase: true },
+    });
   });
 
   it('starts the new tab on the model picked here, as spelled, and at the effort run here', async () => {
-    const { tabId } = await openSwitched();
-    chats().setPickedModel(tabId, 'opus[1m]');
-    // The answer to the view's own `/model` names the model in the CLI's spelling, without `[1m]`.
-    chats().receive(tabId, {
-      type: 'event',
-      event: { kind: 'model', requestId: 'm-1', model: 'claude-opus-5-5', text: '' },
-    });
-    thinkAt(tabId, 'low');
+    const { tabId, bridge } = await openSwitched();
+    // The daemon keeps the model as this app named it apart from the CLI's own spelling.
+    bridge.controls({ model: 'claude-opus-5-5', pickedModel: 'opus[1m]', effort: 'low' });
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [opened] = tabIds().filter((id) => id !== tabId);
-    const bridge = playBridge(opened ?? '');
-    expect(await bridge.args).toEqual(
-      expect.arrayContaining(['--model', 'opus[1m]', '--effort', 'low']),
-    );
-    bridge.hello();
-    expect(chats().chats[opened ?? '']).toMatchObject({ effort: 'low', pickedModel: 'opus[1m]' });
-    expect(bridge.sent('switch_model')).toEqual([]);
-    expect(bridge.sent('switch_effort')).toEqual([]);
+    expect(await playBridge(opened ?? '').startParams()).toMatchObject({
+      model: 'opus[1m]',
+      effort: 'low',
+    });
   });
 
   it('leaves a model the CLI chose or moved by itself to the CLI’s default', async () => {
-    const { tabId } = await openSwitched();
-    chats().setPickedModel(tabId, 'sonnet');
-    // Typed in the terminal: the CLI reports it in its own spelling and keeps it as the default.
-    runOn(tabId, 'claude-opus-5-5');
+    const { tabId, bridge } = await openSwitched();
+    bridge.controls({ model: 'claude-opus-5-5' });
     expect(chats().chats[tabId]?.pickedModel).toBeNull();
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [opened] = tabIds().filter((id) => id !== tabId);
-    const bridge = playBridge(opened ?? '');
-    expect(await bridge.args).not.toContain('--model');
+    expect(await playBridge(opened ?? '').startParams()).not.toHaveProperty('model');
   });
 
   it('leaves a tab whose effort was left to the model the default effort', async () => {
-    const { tabId } = await openSwitched();
-    thinkAt(tabId, 'auto');
+    const { tabId, bridge } = await openSwitched();
+    bridge.controls({ effort: 'auto' });
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [opened] = tabIds().filter((id) => id !== tabId);
-    const bridge = playBridge(opened ?? '');
-    expect(await bridge.args).toEqual(expect.arrayContaining(['--effort', DEFAULT_EFFORT]));
-    bridge.hello();
-    expect(chats().chats[opened ?? '']).toMatchObject({ effort: DEFAULT_EFFORT });
+    expect(await playBridge(opened ?? '').startParams()).toMatchObject({ effort: DEFAULT_EFFORT });
   });
 
   it('does nothing for a tab that is gone', () => {
@@ -348,26 +322,21 @@ describe('while a launched worktree starts', () => {
     const { result } = renderHook(() => useIsStartingWorktree(opened));
     expect(result.current).toBe(true);
     const bridge = playBridge(opened);
-    act(() => bridge.hello());
+    await act(() => bridge.hello());
     act(() => bridge.event({ kind: 'cwd', cwd: ROOT }));
-    act(() => bridge.event({ kind: 'usage' }));
+    act(() => bridge.event({ kind: 'turn_start' }));
     expect(result.current).toBe(true);
-    act(() => bridge.event({ kind: 'turn_start', turn: 't' }));
+    act(() => bridge.event({ kind: 'user', text: DRAFT.text }));
     expect(result.current).toBe(false);
   });
 
-  it('takes the person’s own message or command for the draft having got through', async () => {
-    for (const event of [
-      { kind: 'user', text: 'hi', origin: 'terminal', images: 0 },
-      { kind: 'command_output', name: 'status', args: '', text: 'ok' },
-    ]) {
-      const opened = await launch();
-      const { result } = renderHook(() => useIsStartingWorktree(opened));
-      const bridge = playBridge(opened);
-      act(() => bridge.hello());
-      act(() => bridge.event(event));
-      expect(result.current, event.kind).toBe(false);
-    }
+  it('takes the person’s own message for the draft having got through', async () => {
+    const opened = await launch();
+    const { result } = renderHook(() => useIsStartingWorktree(opened));
+    const bridge = playBridge(opened);
+    await act(() => bridge.hello());
+    act(() => bridge.event({ kind: 'user', text: 'hi' }));
+    expect(result.current).toBe(false);
   });
 
   it('stops saying so after a minute', async () => {
@@ -389,10 +358,8 @@ describe('while a launched worktree starts', () => {
 describe('a launch that fails', () => {
   async function launchAndExit(launch = LAUNCH, endedByStop = false) {
     const first = openChatTab();
-    const { tabId } = await openSwitched();
-    chats().setMode(tabId, 'plan');
-    chats().setPickedModel(tabId, 'claude-opus-4-8');
-    thinkAt(tabId, 'max');
+    const { tabId, bridge } = await openSwitched();
+    bridge.controls({ mode: 'plan', pickedModel: 'claude-opus-4-8', effort: 'max' });
     launchInWorktree(tabId, launch, DRAFT);
     const [, failed = ''] = tabIds();
     vi.useFakeTimers();
@@ -442,13 +409,11 @@ describe('a launch that fails', () => {
     await vi.advanceTimersByTimeAsync(200);
     const [, plain = ''] = tabIds();
     expect(plain).not.toBe(failed);
+    vi.useRealTimers();
     const bridge = playBridge(plain);
-    expect(await bridge.args).toEqual(
-      expect.arrayContaining(['--model', 'claude-opus-4-8', '--effort', 'max']),
-    );
-    bridge.hello({ baseRef: 'head' });
+    expect(await bridge.startParams()).toMatchObject({ model: 'claude-opus-4-8', effort: 'max' });
+    await bridge.hello({ baseRef: 'head' });
     expect(worktrees(plain)).toMatchObject({ isOn: true, base: 'fresh' });
-    expect(chats().chats[plain]).toMatchObject({ effort: 'max' });
   });
 
   it('says so when the CLI gave no reason, and leaves the name empty when it had none', async () => {
@@ -464,7 +429,7 @@ describe('a launch that fails', () => {
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [, failed = ''] = tabIds();
     const bridge = playBridge(failed);
-    bridge.hello();
+    await bridge.hello();
     bridge.event({ kind: 'cwd', cwd: ROOT });
     vi.useFakeTimers();
     terminal().updateTab(failed, { phase: 'exited', exitCode: 1 });
@@ -481,8 +446,8 @@ describe('a launch that fails', () => {
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [failed = ''] = tabIds().filter((id) => id !== tabId);
     const bridge = playBridge(failed);
-    bridge.hello();
-    bridge.event({ kind: 'turn_start', turn: 't' });
+    await bridge.hello();
+    bridge.event({ kind: 'user', text: DRAFT.text });
     vi.useFakeTimers();
     terminal().updateTab(failed, { phase: 'exited', exitCode: 0 });
     worktreeLaunchEnded(failed);
@@ -535,13 +500,11 @@ describe('failureReason', () => {
 });
 
 describe('waitForPrompt', () => {
-  it('is true as soon as the CLI’s prompt can be read', async () => {
-    vi.useFakeTimers();
+  it('is true as soon as the conversation is up', async () => {
     const tabId = openChatTab();
+    const bridge = playBridge(tabId);
     const waiting = waitForPrompt(tabId);
-    await vi.advanceTimersByTimeAsync(2000);
-    screen.text = PROMPT;
-    await vi.advanceTimersByTimeAsync(100);
+    await bridge.hello();
     await expect(waiting).resolves.toBe(true);
     await expect(waitForPrompt(tabId)).resolves.toBe(true);
   });
@@ -549,7 +512,6 @@ describe('waitForPrompt', () => {
   it('gives up after a minute, or after the time it was given', async () => {
     vi.useFakeTimers();
     const tabId = openChatTab();
-    screen.text = 'Do you trust the files in this folder?';
     const waiting = waitForPrompt(tabId);
     const brief = waitForPrompt(tabId, 500);
     await vi.advanceTimersByTimeAsync(600);
@@ -565,8 +527,6 @@ describe('waitForPrompt', () => {
     terminal().updateTab(tabId, { phase: 'exited', exitCode: 1 });
     await vi.advanceTimersByTimeAsync(100);
     await expect(waiting).resolves.toBe(false);
-    screen.text = PROMPT;
-    await expect(waitForPrompt(tabId)).resolves.toBe(false);
     await expect(waitForPrompt('tab-nowhere')).resolves.toBe(false);
   });
 });
@@ -605,48 +565,8 @@ describe('starting a tab’s conversation again', () => {
   it('repeats the launch of a tab whose session has not reported its worktree yet', async () => {
     const { tabId } = await openReadyChat({ worktree: LAUNCH });
     expect(launchForSession(tabId)).toEqual({ worktree: LAUNCH });
-    chats().announceWorktree(tabId, {
-      change: 'created',
-      name: 'fix-login',
-      branch: null,
-      base: 'fresh',
-      defaultBranch: null,
-    });
+    patchChat(tabId, { hasAnnouncedWorktree: true });
     // Announced and since left: the session is back in the folder.
     expect(launchForSession(tabId)).toEqual({});
-  });
-
-  it('relaunches an unsent conversation in the same worktree', async () => {
-    const { tabId } = await openReadyChat();
-    chats().setWorktree(tabId, sessionWorktree('fix-login'));
-    expect(relaunch(tabId, 'bypass', null)).toBe(true);
-    await settled();
-    const [opened = ''] = tabIds();
-    expect(terminal().tabs[opened]).toMatchObject({ mode: 'bypass', worktree: managed });
-    expect(terminal().tabs[opened]).not.toHaveProperty('resume');
-  });
-
-  it('relaunches a conversation with something said by resuming it, which finds the worktree itself', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    bridge.event({ kind: 'turn_start', turn: 't', session: SESSION_ID });
-    bridge.event({ kind: 'turn_end', turn: 't', reason: 'answer', detail: '' });
-    chats().addPrompt(tabId, 'hello');
-    chats().setWorktree(tabId, sessionWorktree('fix-login'));
-    expect(relaunch(tabId, 'bypass', null)).toBe(true);
-    await settled();
-    const [opened = ''] = tabIds();
-    expect(terminal().tabs[opened]).toMatchObject({ mode: 'bypass', resume: SESSION_ID });
-    expect(terminal().tabs[opened]).not.toHaveProperty('worktree');
-  });
-
-  it('takes the start row’s fields along when a tab with nothing said starts again', async () => {
-    const { tabId } = await openSwitched();
-    setWorktreeName(tabId, 'new-idea');
-    setWorktreeBase(tabId, 'head');
-    relaunch(tabId, 'bypass', null);
-    await settled();
-    const [opened = ''] = tabIds();
-    expect(worktrees(opened)).toMatchObject({ isOn: true, name: 'new-idea', base: 'head' });
-    expect(hasPickedBase(opened)).toBe(true);
   });
 });

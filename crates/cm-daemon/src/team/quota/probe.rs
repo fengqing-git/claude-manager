@@ -1,8 +1,8 @@
 //! Asking an account's Claude Code how much usage it has left while it runs no task: `claude
 //! -p /usage`, a command Claude Code answers itself, in the daemon's own session in the
 //! account's Linux (never counted as activity, so it keeps no Linux awake). Only for accounts
-//! a main account could give waiting work to, only while their Linux already runs, and at
-//! most every ten minutes: a run's own `rate_limit_event` lines say the rest.
+//! on the crew's cards, only while their Linux already runs, and at most every ten minutes:
+//! what its sessions and runs report says the rest.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, PoisonError};
@@ -13,7 +13,6 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::sync::Semaphore;
 
 use super::super::Team;
-use super::super::orders;
 use super::readings;
 
 /// A reading older than this is read again before the account gets work.
@@ -71,24 +70,10 @@ impl Team {
         });
     }
 
-    /// Accounts a main account with waiting work lists, whose Linux runs, that run no task,
-    /// and whose reading is stale; each is marked asked.
+    /// Accounts on the crew's cards whose Linux runs and whose reading is stale; each is marked
+    /// asked.
     pub(in crate::team) async fn accounts_to_ask(&self, now: Timestamp) -> Vec<InstanceId> {
-        let leaders: BTreeSet<InstanceId> = self
-            .board()
-            .entries()
-            .filter(|entry| orders::is_waiting(entry.job.state))
-            .map(|entry| entry.job.leader)
-            .collect();
-        let mut listed = BTreeSet::new();
-        for leader in leaders {
-            if let Ok(settings) = self.settings(leader).await
-                && settings.enabled
-                && settings.factory_running
-            {
-                listed.extend(settings.helpers);
-            }
-        }
+        let listed: BTreeSet<InstanceId> = self.crew_members().await.0.into_iter().collect();
         let mut due = Vec::new();
         let mut probes = self.probes.lock().unwrap_or_else(PoisonError::into_inner);
         for account in listed {
@@ -102,11 +87,7 @@ impl Team {
                 .asked
                 .get(&account)
                 .is_some_and(|at| *at + STALE_AFTER > now);
-            if is_fresh
-                || was_asked
-                || self.linux.running_since(account).is_none()
-                || self.board().active_helped_by(account) > 0
-            {
+            if is_fresh || was_asked || self.linux.running_since(account).is_none() {
                 continue;
             }
             probes.asked.insert(account, now);
@@ -126,7 +107,7 @@ impl Team {
             }
         };
         let now = Timestamp::now();
-        let found: Vec<(String, super::Reading)> = output
+        let found: Vec<readings::Reported> = output
             .split(|byte| *byte == b'\n')
             .filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
             .flat_map(|line| readings::from_usage_report(&line, now))
@@ -135,6 +116,18 @@ impl Team {
             tracing::debug!(%account, "an account's usage report named no window");
             return;
         }
+        {
+            let mut book = self.quota.lock().unwrap_or_else(PoisonError::into_inner);
+            for row in &found {
+                if let Some(name) = &row.name {
+                    book.name(account, &row.kind, name);
+                }
+            }
+        }
+        let found = found
+            .into_iter()
+            .map(|row| (row.kind, row.reading))
+            .collect();
         self.observe_quota(account, found).await;
     }
 }

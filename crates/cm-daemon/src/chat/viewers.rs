@@ -93,8 +93,8 @@ impl Viewer {
         })
     }
 
-    /// The daemon itself, sending a team's 監工 conversation its news (`crate::lead`): plain
-    /// messages into the queue, nothing a viewer of the app could not send.
+    /// The daemon itself, sending a conversation it runs its messages (`crate::crew::lead`,
+    /// `crate::crew::engine`): nothing a viewer of the app could not send.
     pub(crate) fn daemon() -> Self {
         Self {
             id: "daemon".to_owned(),
@@ -102,7 +102,7 @@ impl Viewer {
                 connection: 0,
                 stream: None,
             },
-            capabilities: vec![Capability::Queue],
+            capabilities: vec![Capability::Queue, Capability::Images],
             name: None,
         }
     }

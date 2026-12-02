@@ -40,7 +40,6 @@ pub fn real_timing() -> Timing {
         idle_unit: Duration::from_millis(100),
         stop_timeout: Duration::from_secs(5),
         backup_work_factor: 10,
-        team_rest_unit: Duration::from_secs(60),
         folder_recheck: Duration::from_millis(200),
     }
 }

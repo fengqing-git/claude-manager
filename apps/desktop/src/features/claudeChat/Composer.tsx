@@ -100,6 +100,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const picker = useRef<HTMLInputElement>(null);
   // Where the caret goes once text taken back from the waiting list is in the field.
   const caret = useRef<number | null>(null);
+  // What the box held when entries were taken back: their text comes once the daemon lets them go.
+  const backOver = useRef<string | null>(null);
   const slash = useSlashMenu(tabId, isHeld ? '' : text);
   const isFlashing = useUltracodeFlash(tabId);
   const suggestionHint = useId();
@@ -160,8 +162,13 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   const isTall = useFieldLayout(field, text);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs whenever the text changes.
   useLayoutEffect(() => {
+    const before = backOver.current;
+    backOver.current = null;
+    if (before !== null && text.length > before.length && text.endsWith(before)) {
+      const added = text.length - before.length;
+      caret.current = before === '' ? added : added - 1;
+    }
     const at = caret.current;
     caret.current = null;
     if (at !== null) field.current?.setSelectionRange(at, at);
@@ -309,8 +316,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     const { result: isWhole, moved } = trackTakeBack(tabId, take);
     if (!isWhole) showToast({ title: t('chat.queue.noRoom'), tone: 'warn' });
     if (moved === 0) return;
-    const added = readDraft(tabId).text.length - before.length;
-    if (added > 0) caret.current = before === '' ? added : added - 1;
+    backOver.current = before;
     announce(t('chat.queue.taken'));
     focusField();
   };
@@ -340,11 +346,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     } else if (event.key === 'Tab' && event.shiftKey) {
       event.preventDefault();
       const { chats } = useChatStore.getState();
-      void switchMode(tabId, nextMode(chats[tabId]?.mode ?? 'default'), readFiles()).then(
-        (result) => {
-          if (result === 'busy') showToast({ title: t('chat.mode.busy'), tone: 'warn' });
-        },
-      );
+      void switchMode(tabId, nextMode(chats[tabId]?.mode ?? 'default')).then((result) => {
+        if (result === 'busy') showToast({ title: t('chat.mode.busy'), tone: 'warn' });
+        else if (result === 'switching') {
+          showToast({ title: t('chat.mode.stillSwitching'), tone: 'warn' });
+        }
+      });
     }
   };
 

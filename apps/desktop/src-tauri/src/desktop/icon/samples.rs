@@ -69,6 +69,7 @@ fn looks() -> Vec<AccountLook> {
         name: name.to_owned(),
         color,
         picture: None,
+        has_badge: true,
     };
     vec![
         look("Work", Color::Blue),
@@ -139,7 +140,7 @@ fn renders_samples_for_visual_review() {
                     let prepared = look.prepared();
                     sides
                         .iter()
-                        .map(|&side| compose_with(base, &prepared, side, layout))
+                        .map(|&side| compose_with(base, Some(&prepared), side, layout))
                         .collect()
                 })
                 .collect();
@@ -163,7 +164,7 @@ fn renders_samples_for_visual_review() {
                         let prepared = look.prepared();
                         SMALL_SIDES
                             .iter()
-                            .map(|&side| compose_with(base, &prepared, side, layout))
+                            .map(|&side| compose_with(base, Some(&prepared), side, layout))
                             .collect()
                     })
                     .collect();
@@ -179,7 +180,7 @@ fn renders_samples_for_visual_review() {
     let started = std::time::Instant::now();
     let rounds = 20;
     for _ in 0..rounds {
-        compose_with(Some(&guest), &looks[0].prepared(), 256, Layout::Dock);
+        compose_with(Some(&guest), Some(&looks[0].prepared()), 256, Layout::Dock);
     }
     eprintln!(
         "one 256-pixel compose, decoding the look included: {:?}",

@@ -1,4 +1,4 @@
-//! Role-based teams (`docs/role-teams.md`): teams, their roles, the members of each role with
+//! Role-based teams (old teams, `docs/data-model.md`〈舊協作的資料表〉): teams, their roles, the members of each role with
 //! the concurrency of each assignment, the team memory, task numbers, the review policy and
 //! the check commands of each project. Avatars, rules and folders are kept as the daemon gives
 //! them; it checks them first.
@@ -14,9 +14,6 @@ use crate::convert::{millis, optional_timestamp, parsed_optional, timestamp};
 use crate::error::StoreError;
 use crate::team::require_account;
 use crate::team_checks::TeamReviewPolicyRecord;
-
-/// Most activity entries a team keeps; the oldest go first.
-pub const MAX_TEAM_ACTIVITY: usize = 2000;
 
 /// The preset roles in their order, with the avatar (`TeamRolePreset::default_avatar` as
 /// JSON) the migration gives each team made from an account's collaboration.
@@ -100,6 +97,8 @@ pub struct TeamRecord {
     pub five_hour_switches: bool,
     pub failures_switch: bool,
     pub failures_before_switch: u8,
+    /// 合併前問我: 監工 asks the person before it lands a goal.
+    pub ask_before_landing: bool,
     pub factory_running: bool,
     /// In order, `lead` first.
     pub roles: Vec<TeamRoleRecord>,
@@ -108,7 +107,7 @@ pub struct TeamRecord {
     pub updated_at: Timestamp,
 }
 
-/// A team's dispatch policy (`docs/team-dispatch.md`); the daemon checks the words.
+/// A team's dispatch policy; the daemon checks the words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamDispatchRecord {
     /// `saving`, `balanced` or `quality`.
@@ -201,7 +200,7 @@ pub struct TeamCheckRecord {
 const TEAM_COLUMNS: &str = "id, name, from_account, folders, five_hour_switches, \
     failures_switch, failures_before_switch, factory_running, created_at, updated_at, \
     dispatch_cost, allow_borrowing, cross_review, lead_does_small, lead_max_minutes, max_running, \
-    daily_run_hours, goal_max_tasks";
+    daily_run_hours, goal_max_tasks, ask_before_landing";
 
 impl Store {
     /// Every team, in the order they were made, with roles and members in order.
@@ -219,7 +218,7 @@ impl Store {
         tx.execute(
             &format!(
                 "INSERT INTO teams ({TEAM_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, \
-                 ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"
+                 ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)"
             ),
             params![
                 team.id,
@@ -240,6 +239,7 @@ impl Store {
                 team.dispatch.max_running,
                 team.dispatch.daily_run_hours,
                 team.dispatch.goal_max_tasks,
+                team.ask_before_landing,
             ],
         )?;
         write_roles(&tx, team)?;
@@ -256,7 +256,7 @@ impl Store {
              failures_switch = ?5, failures_before_switch = ?6, factory_running = ?7, \
              updated_at = ?8, dispatch_cost = ?9, allow_borrowing = ?10, cross_review = ?11, \
              lead_does_small = ?12, lead_max_minutes = ?13, max_running = ?14, \
-             daily_run_hours = ?15, goal_max_tasks = ?16 WHERE id = ?1",
+             daily_run_hours = ?15, goal_max_tasks = ?16, ask_before_landing = ?17 WHERE id = ?1",
             params![
                 team.id,
                 team.name,
@@ -274,6 +274,7 @@ impl Store {
                 team.dispatch.max_running,
                 team.dispatch.daily_run_hours,
                 team.dispatch.goal_max_tasks,
+                team.ask_before_landing,
             ],
         )?;
         if changed == 0 {
@@ -282,25 +283,6 @@ impl Store {
         write_roles(&tx, team)?;
         tx.commit()?;
         Ok(())
-    }
-
-    /// Deletes a team with its roles, members, memory, goals, activity, check commands and
-    /// tasks (with their history, notifications, packs and risk marks); returns the ids of the
-    /// tasks that went, or `None` when there was no such team.
-    pub fn delete_team(&mut self, id: &str) -> Result<Option<Vec<String>>, StoreError> {
-        let tx = self.conn.transaction()?;
-        let jobs: Vec<String> = {
-            let mut statement = tx.prepare("SELECT id FROM team_jobs WHERE team_id = ?1")?;
-            statement
-                .query_map([id], |row| row.get(0))?
-                .collect::<Result<_, _>>()?
-        };
-        for job in &jobs {
-            crate::team::delete_job_rows(&tx, job)?;
-        }
-        let is_deleted = tx.execute("DELETE FROM teams WHERE id = ?1", [id])? > 0;
-        tx.commit()?;
-        Ok(is_deleted.then_some(jobs))
     }
 
     /// Names the teams still called after `account` (made from its collaboration, never
@@ -440,27 +422,6 @@ impl Store {
             .ok_or_else(|| team_not_found(team))
     }
 
-    pub fn set_teams_review_policy(
-        &mut self,
-        team: &str,
-        policy: &TeamReviewPolicyRecord,
-    ) -> Result<(), StoreError> {
-        let changed = self.conn.execute(
-            "UPDATE teams SET check_rounds = ?2, digest_minutes = ?3, digest_tasks = ?4 \
-             WHERE id = ?1",
-            params![
-                team,
-                policy.check_rounds,
-                policy.digest_minutes,
-                policy.digest_tasks
-            ],
-        )?;
-        if changed == 0 {
-            return Err(team_not_found(team));
-        }
-        Ok(())
-    }
-
     /// The team's projects with settings, by folder.
     pub fn teams_checks(&self, team: &str) -> Result<Vec<TeamCheckRecord>, StoreError> {
         require_team(&self.conn, team)?;
@@ -490,34 +451,21 @@ impl Store {
             )
             .optional()?)
     }
+}
 
-    /// Keeps the project's settings; the team must exist. Its list's check `default` follows
-    /// the command (`teams_integration::follow_check_command`).
-    pub fn set_teams_check(&mut self, check: &TeamCheckRecord) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        require_team(&tx, &check.team)?;
-        crate::teams_integration::follow_check_command(
-            &tx,
-            &check.team,
-            &check.folder,
-            check.check_command.as_deref(),
-            check.check_timeout_minutes,
-        )?;
-        tx.execute(
-            "INSERT INTO team_checks (team_id, folder, check_command, check_timeout_minutes) \
-             VALUES (?1, ?2, ?3, ?4) ON CONFLICT(team_id, folder) DO UPDATE SET \
-             check_command = excluded.check_command, \
-             check_timeout_minutes = excluded.check_timeout_minutes",
-            params![
-                check.team,
-                check.folder,
-                check.check_command,
-                check.check_timeout_minutes
-            ],
-        )?;
-        tx.commit()?;
-        Ok(())
+/// Deletes a team with its tasks and everything kept beside them.
+pub(crate) fn delete_team_rows(tx: &Transaction<'_>, team: &str) -> Result<(), StoreError> {
+    let jobs: Vec<String> = {
+        let mut statement = tx.prepare("SELECT id FROM team_jobs WHERE team_id = ?1")?;
+        statement
+            .query_map([team], |row| row.get(0))?
+            .collect::<Result<_, _>>()?
+    };
+    for job in &jobs {
+        crate::team::delete_job_rows(tx, job)?;
     }
+    tx.execute("DELETE FROM teams WHERE id = ?1", [team])?;
+    Ok(())
 }
 
 /// What an account's deletion takes from the teams, in its transaction: its old tasks (as the
@@ -717,6 +665,7 @@ fn team_from_row(row: &Row<'_>) -> rusqlite::Result<TeamRecord> {
         five_hour_switches: row.get("five_hour_switches")?,
         failures_switch: row.get("failures_switch")?,
         failures_before_switch: row.get("failures_before_switch")?,
+        ask_before_landing: row.get("ask_before_landing")?,
         factory_running: row.get("factory_running")?,
         roles: Vec::new(),
         dispatch: TeamDispatchRecord {

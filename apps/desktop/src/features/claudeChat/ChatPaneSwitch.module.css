@@ -18,7 +18,7 @@
   justify-content: center;
   gap: 5px;
   height: 24px;
-  padding: 0 10px 0 8px;
+  padding: 0 8px;
   color: var(--color-text-secondary);
   border-radius: var(--radius-control);
   font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
@@ -33,6 +33,11 @@
   width: 14px;
   height: 14px;
   stroke-width: 1.85;
+}
+
+/* The name stands a little further in than the icon; once it goes, the icon's segment is square. */
+.label {
+  margin-right: 2px;
 }
 
 .segment[data-hovered]:not([data-selected]) {
@@ -68,10 +73,5 @@
 @container tab-card (width < 640px) {
   .label {
     display: none;
-  }
-
-  .segment {
-    width: 30px;
-    padding: 0;
   }
 }

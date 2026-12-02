@@ -3,7 +3,7 @@
 // touched (`TurnView`, `RowView`).
 import { useEffect, useMemo, useRef } from 'react';
 import type { ChatItem } from '../chatModel';
-import { useTeamCards } from '../team/teamCardsScope';
+import { useCrewCards } from '../crew/crewCardsScope';
 import { groupRows, type Row, type Segment, segmentRows, segmentStartBefore } from './rows';
 
 function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
@@ -21,10 +21,10 @@ function isSameRow(row: Row, was: Row): boolean {
         sameMembers(row.tools, was.tools)
       );
     case 'tasks':
-    case 'teamSteps':
+    case 'crewSteps':
       return was.kind === row.kind && sameMembers(row.tools, was.tools);
-    case 'teamTask':
-      return was.kind === 'teamTask' && row.tool === was.tool;
+    case 'crewCard':
+      return was.kind === 'crewCard' && row.tool === was.tool;
     default:
       return false;
   }
@@ -77,10 +77,10 @@ export function keepUnchangedSegments(
 /** The rows `items` make, unchanged rows kept from the last ones drawn. */
 export function useKeptRows(items: readonly ChatItem[]): readonly Row[] {
   const drawn = useRef<readonly Row[]>([]);
-  const teamCards = useTeamCards();
+  const crewCards = useCrewCards();
   const rows = useMemo(
-    () => keepUnchangedRows(groupRows(items, teamCards), drawn.current),
-    [items, teamCards],
+    () => keepUnchangedRows(groupRows(items, crewCards), drawn.current),
+    [items, crewCards],
   );
   useEffect(() => {
     drawn.current = rows;

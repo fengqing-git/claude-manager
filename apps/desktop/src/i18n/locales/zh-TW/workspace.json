@@ -165,7 +165,8 @@
       "accountStopped": "已中斷：帳號停止了",
       "idle": "已中斷：閒置太久",
       "serviceRestarted": "已中斷：背景服務重新啟動了",
-      "otherVersion": "已中斷：App 換了版本"
+      "otherVersion": "已中斷：App 換了版本",
+      "relaunching": "切換中，Claude Code 正在重新啟動…"
     },
     "copiedFromLinux": "已拷貝到剪貼簿",
     "windows": {
@@ -239,13 +240,13 @@
     "permissionExpired": "等太久沒有回答，已轉到電腦的終端機。請在這段對話的終端機回答。",
     "answerExpired": "這個問題已轉到電腦的終端機，你的回答沒有送出。請在這段對話的終端機回答。",
     "turnStopped": "已停止這一輪。",
+    "turnStoppedForYou": "先回你，再接著做",
     "turnError": "這一輪因錯誤結束",
     "submitFailed": "訊息沒有送出",
     "submitBlocked": {
       "draft": "訊息沒有送出：終端機的輸入框裡還有沒送出的文字。請到終端機送出或清掉它，再重新傳送。",
       "dialog": "訊息沒有送出：終端機正在等你回答（例如權限確認或選單）。請先在終端機回答，再重新傳送。",
-      "menu": "訊息沒有送出：終端機裡開著一個 Claude Code 選單，這裡顯示不出來。關掉它之後，訊息會自動重新傳送。",
-      "menuApp": "訊息沒有送出：終端機裡開著一個 Claude Code 選單，這裡顯示不出來。關掉它之後，再重新傳送。"
+      "menu": "訊息沒有送出：終端機裡開著一個 Claude Code 選單，這裡顯示不出來。關掉它之後，訊息會自動重新傳送。"
     },
     "eventsLost": "有部分內容沒有傳到這裡，完整內容請看終端機。",
     "host": {
@@ -396,7 +397,10 @@
       "bypassBody": "Claude 可以不經確認就修改檔案、執行任何指令，包括這個帳號可寫入的共用資料夾。開啟時這個分頁的 Claude Code 會重新啟動並接續目前的對話；只有這個分頁受影響，切回其他模式時會再重新啟動一次。",
       "bypassConfirm": "開啟完整訪問權限",
       "failed": "無法切換模式，請到終端機確認畫面狀態。",
-      "busy": "這一輪還在進行，結束後才能切換完整訪問權限。"
+      "busy": "這一輪還在進行，結束後才能切換完整訪問權限。",
+      "switching": "正在切換到{mode}…",
+      "stillSwitching": "還在切換模式，請稍候再試。",
+      "switchFailed": "無法以「{mode}」啟動 Claude Code，對話已回到原本的模式繼續。"
     },
     "model": {
       "label": "模型",
@@ -578,10 +582,9 @@
       "shrink": "縮小",
       "running": "進行中",
       "finished": "已完成",
-      "paused": "已暫停",
       "showMore": "顯示更多",
       "empty": "目前沒有背景任務",
-      "emptyLead": "子代理、背景執行的指令，以及交給其他帳號的任務開始後，會列在這裡。",
+      "emptyLead": "子代理與背景執行的指令開始後，會列在這裡。",
       "failed": "失敗",
       "stopped": "已停止",
       "working": "進行中",
@@ -590,7 +593,6 @@
       "kindMonitor": "監看",
       "kindWorkflow": "工作流程",
       "kindOther": "背景任務",
-      "kindTeam": "協作任務",
       "untitled": "未命名的任務",
       "inBackground": "在背景執行",
       "startedBy": "由「{title}」啟動",
@@ -605,7 +607,6 @@
       "lineMany": "{count} 個背景任務",
       "lineManyRunning": "{count} 個背景任務，{running} 個進行中",
       "lineOpen": "在背景任務面板中查看",
-      "showInChat": "在對話中查看",
       "run": "模型：{model}",
       "runWithEffort": "模型：{model}，思考強度：{effort}",
       "stopTask": "停止「{title}」",
@@ -615,7 +616,8 @@
       "stopInTerminal": "到終端機",
       "endedDone": "{kind}「{title}」已完成",
       "endedFailed": "{kind}「{title}」失敗",
-      "endedStopped": "{kind}「{title}」已停止"
+      "endedStopped": "{kind}「{title}」已停止",
+      "resize": "調整背景任務面板寬度"
     },
     "branch": {
       "rewind": "倒回到這裡",
@@ -910,10 +912,10 @@
       "waitingInChat": "Claude 在聊天裡等你回答",
       "backToChat": "回到聊天",
       "answerInTerminal": "在終端機回答",
-      "failed": "新版對話引擎停止了，這個分頁改用終端機。",
-      "reopenOld": "以舊方式重新開啟",
-      "branchUnavailable": "新版對話引擎還不能回到這則訊息",
-      "skipUnavailable": "新版對話引擎還不能略過問題"
+      "failed": "Claude Manager 沒辦法繼續執行這段對話，這個分頁改用終端機。",
+      "branchUnavailable": "這段對話還不能回到這則訊息",
+      "skipUnavailable": "這段對話還不能略過問題",
+      "reopen": "重新開啟對話"
     },
     "recovery": {
       "rebuilding": {
@@ -936,7 +938,6 @@
     },
     "menu": {
       "close": "關閉終端機裡的選單",
-      "closed": "已關閉終端機裡的選單。",
       "resending": "已關閉終端機裡的選單，訊息正在重新傳送。",
       "answerThere": "終端機正在問你問題，按 Esc 會被當成拒絕或取消。請在終端機回答。",
       "gone": "選單已經關掉了，請重新傳送訊息。",

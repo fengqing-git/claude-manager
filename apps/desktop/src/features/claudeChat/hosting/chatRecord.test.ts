@@ -10,18 +10,6 @@ import {
 
 const FULL: ChatRecord = {
   v: 1,
-  seenSeq: 42,
-  launch: {
-    resume: '0192e4c1-8f00-7000-8000-000000000001',
-    fork: true,
-    claim: null,
-    mode: 'plan',
-    worktree: { name: 'fix-it', base: 'head', setsBase: false, isExisting: true },
-    model: 'opus',
-    effort: 'xhigh',
-  },
-  cli: '2.1.325',
-  session: '0192e4c1-8f00-7000-8000-000000000002',
   pane: 'terminal',
   draft: '半句話',
   waiting: [
@@ -46,13 +34,9 @@ describe('the chat part of a record', () => {
     expect(parseChatRecord(JSON.parse(JSON.stringify(FULL)))).toEqual(FULL);
   });
 
-  it('keeps a launch that was never ready without a model or an effort', () => {
-    const launch = { resume: null, fork: false, claim: 'c-1', mode: null, worktree: null };
-    expect(parseChatRecord({ v: 1, launch }).launch).toEqual(launch);
-    expect(parseChatRecord({ v: 1, launch: { ...launch, effort: null } }).launch).toEqual({
-      ...launch,
-      effort: null,
-    });
+  it('reads what only the app’s own engine wrote, before 0.1.56, as not there', () => {
+    const old = { ...FULL, seenSeq: 42, launch: { resume: null }, cli: '2.1.325', session: 's' };
+    expect(parseChatRecord(old)).toEqual(FULL);
   });
 
   it('reads anything missing or unreadable as not there, and leaves the rest', () => {
@@ -61,7 +45,6 @@ describe('the chat part of a record', () => {
     expect(parseChatRecord({})).toEqual(EMPTY_CHAT_RECORD);
     const odd = parseChatRecord({
       ...FULL,
-      seenSeq: -3,
       pane: 'sideways',
       draft: 7,
       unknown: { deep: true },
@@ -74,15 +57,12 @@ describe('the chat part of a record', () => {
       ],
     });
     expect(odd).toMatchObject({
-      seenSeq: 0,
       pane: null,
       draft: '',
       waiting: [{ id: 'w1', text: 'kept', images: [], state: 'waiting' }],
       cards: [{ id: 'request-1', summary: 'Allowed' }],
       rewind: null,
       outbox: [],
-      launch: FULL.launch,
-      session: FULL.session,
     });
   });
 

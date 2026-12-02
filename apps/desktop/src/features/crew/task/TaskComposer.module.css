@@ -1,0 +1,95 @@
+/*
+ * A task's message box: the chat's box (claudeChat/Composer.module.css) and its Send disc, with
+ * what a task adds — a quieter capsule to interrupt, and a line under the box that says how the
+ * message will reach the member and what happened to the last one.
+ */
+.controls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+/*
+ * Sending with a choice of when: one capsule, the disc for the default and a chevron beside it,
+ * divided by a hairline, for the other ways.
+ */
+.split .splitMain {
+  width: calc(var(--control) + 4px);
+  padding-left: 4px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
+.split .splitMenu {
+  width: 20px;
+  padding-right: 3px;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--color-accent-text) 30%, transparent),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+}
+
+.split .splitMenu[data-disabled] {
+  box-shadow: inset 1px 0 0 var(--cc-border);
+}
+
+/* Under the box, in line with ＋: when what is written will be read, then what happened to it. */
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--leading-secondary);
+  margin: 0;
+  padding: 6px calc(var(--composer-inset) + 9px) 0;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.hint[data-tone="danger"] {
+  color: var(--cc-danger);
+}
+
+.hint[data-tone="ok"] {
+  color: var(--crew-ok-ink);
+}
+
+.hintText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint > :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+
+.receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  animation: var(--motion-row-in);
+}
+
+.receipt > :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+
+.counter {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt {
+    animation: none;
+  }
+}

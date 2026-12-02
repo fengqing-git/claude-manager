@@ -59,7 +59,23 @@ goes to the debug log, and the ones after it are still taken.
   there, never in a plugin's prompt. A `replace` never goes over a draft the person typed there.
   The answer is `prompt_filled` with `isFilled` and `refusal`: `dialog` or `no_composer` when the
   engine refused, `draft`, `unknown` for a refusal with no reason (a hook's) or a call that failed,
-  null when filled.
+  null when filled. With `over` the box is only looked at: holding those words (the spacing and
+  images' places aside) it stays as it is, ready for Enter, or is emptied when `text` is blank;
+  empty, the refusal is `absent`; anything else is a `draft`.
+- `abort` ends the running turn with `$.turn.abort`. Its `note` (at most 1000 characters), if any,
+  is told to the model once, with the next request of the main loop, as a row of the plugin's own
+  (`$.session.append`, added once the abort is done) that the person never sees; a turn that had
+  ended by itself gets none.
+- `own_words` (`text`) names a message of the app's own that it entered while a turn ran, such as a
+  task's news for the lead. After a turn that was stopped, by the view or with Esc, Claude Code makes
+  what it had queued the next prompt by itself; a turn that begins with nothing but such messages is
+  ended as it starts (`$.turn.abort` in `turn.start`), before it asks the model. The messages stay in
+  the conversation and go with the next prompt. A normal end of the turn forgets them.
+- A prompt entered while a turn runs is queued by Claude Code and folded into the turn at its next
+  step: the row that does so (an attachment named `queued_command`, by whichever door), and the
+  row of a turn's own prompt, are told as `user_read` with their text, which is when the model
+  reads them. `user` comes with the submission. `compact` (`isOn`) says that Claude Code compacts
+  the conversation, from `PreCompact` and `PostCompact`.
 - `stop_task` (`task`) runs the built-in `TaskStop` through `$.tool.call`, with the person's press
   as its consent. The answer is `task_stop` with `ok` and `text` (the refusal, the tool's words or
   the error; at most 300 characters). This call is never mirrored as one of the conversation.
@@ -184,16 +200,33 @@ again before each append. A line is never longer than 2048 bytes. Each line is t
 `crates/cm-instance/src/monitor_hooks/hook.py` writes for the same event, with `"src":"cm"`:
 
 ```json
-{"v":1,"src":"cm","event":"PreToolUse","session":"<id>","project":"shop","kind":"running","at":1763200000000}
+{"v":2,"src":"cm","event":"PreToolUse","session":"<id>","project":"shop","kind":"running","at":1763200000000,"desktop":null}
 ```
 
 `project` is the last name of the session's folder (null for the home folder and the root), `kind`
-the kind of tool or what Claude waits for, `at` milliseconds. And a line of usage as each main turn
+the kind of tool or what Claude waits for, `at` milliseconds, and `desktop` the address the Claude
+Desktop the session is in is signed in with (`CLAUDE_CODE_USER_EMAIL` where `CLAUDE_CODE_ENTRYPOINT`
+is `claude-desktop`; null in any other session, or where it names none). Where the environment
+cannot be read the line is of version 1, without `desktop`. And a line of usage as each main turn
 ends, and once as the session starts when Claude Code has read any rate limit:
 
 ```json
-{"v":1,"src":"cm","event":"Usage","session":"<id>","at":1763200000000,"limits":[{"kind":"five_hour","percentUsed":42,"resetsAt":"2026-11-15T10:00:00Z"}],"requests":1,"costUsd":0.37}
+{"v":2,"src":"cm","event":"Usage","session":"<id>","at":1763200000000,"limits":[{"kind":"five_hour","percentUsed":42,"resetsAt":"2026-11-15T10:00:00Z"}],"requests":1,"costUsd":0.37,"desktop":null}
 ```
+
+And a line when the API's safeguards end a turn with no fallback model left to retry on (the
+main loop's or a subagent's; the session is the session's), and one when Claude Code switches the
+model by itself, as it does to retry a refused request on a fallback model:
+
+```json
+{"v":2,"src":"cm","event":"Refusal","session":"<id>","project":"shop","category":"cyber","at":1763200000000,"desktop":null}
+{"v":2,"src":"cm","event":"AutoModelSwitch","session":"<id>","project":"shop","at":1763200000000,"desktop":null}
+```
+
+`category` is the category the API gave, kept exactly (not trimmed, not lowered) when it matches
+`^[a-z0-9][a-z0-9_.-]{0,63}$`, and null otherwise or when the API gave none; the daemon checks it
+again. The API's explanation is never read. No hook writes these, so they count whether or not
+`hook.py` writes about the session (`docs/monitoring.md`).
 
 `limits` are the first 8 entries of `$.session.usage().rateLimits` that the daemon's parser takes
 (`crates/cm-instance/src/monitor_hooks/line.rs`, which refuses a whole line for one bad entry):
@@ -211,11 +244,12 @@ random id of its own, which every copy reads before each append (so the variable
 environment of whatever the session starts after; a session that inherits it names another session
 and is not bound by it). Where the variable cannot be read or set, every copy writes.
 
-Nothing else is written: no prompt, reply, tool input or output, path or file content. Every write
-is best effort: nothing waits on one but a session's end, for half a second at most, and a line that
-cannot be written is dropped. The session's start does not wait for the first look at the marker
-(the helper is given 5 seconds): the lines of events before it ends are buffered, 512 at most with
-the lines waiting to be written (any past them are dropped), then written once the look finds the
+Nothing else is written, of the environment or otherwise: no prompt, reply, tool input or output,
+path, file content or what the API said of a refusal beyond its category. Every write is best
+effort: nothing waits on one but a session's end, for half a second at most, and a line that cannot
+be written is dropped. The session's start does not wait for the first look at the marker (the
+helper is given 5 seconds): the lines of events before it ends are buffered, 512 at most with the
+lines waiting to be written (any past them are dropped), then written once the look finds the
 marker, or dropped when it does not. No hook decides anything differently: each calls `next(e)`
 once and answers what it settles to, whatever the record does, thrown or rejected.
 
@@ -228,12 +262,14 @@ once and answers what it settles to, whatever the record does, thrown or rejecte
 | `PermissionRequest` | `classic.PermissionRequest`; for a call whose `classic.PreToolUse` never reached the plugin, the engine's `ask` at `tool.check` (one line either way) |
 | `Stop`, `StopFailure` | a main turn's `turn.complete`: an API error is `StopFailure`, an interrupt has neither |
 | `Usage` | a main turn's `turn.complete`; the reading after `session.start` |
+| `Refusal` | a `turn.complete` with `reason: 'refusal'`, the main loop's or a subagent's (a main turn's `Stop` follows it) |
+| `AutoModelSwitch` | `classic.PostModelSwitch` with `source: 'auto'`; any other source has no line |
 
 `classic.PreToolUse`, `classic.PermissionRequest` and `classic.Stop` are the events a plugin above
 was seen to send past this one, hence the plugin's own events for them. What that leaves:
 
-- A plugin above that also sends `SessionStart`, `SessionEnd`, `UserPromptSubmit` or `Notification`
-  past this one leaves those lines out.
+- A plugin above that also sends `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `Notification`
+  or `PostModelSwitch` past this one leaves those lines out.
 - The ask told from `tool.check` comes before the mode settles it: in auto mode it may be an ask
   the classifier then allows without a dialog.
 - A call the plugin answers itself (`mcp__cm__update_plan`) never reaches the hook either, and has
@@ -470,7 +506,7 @@ the tab, asks the person, hands the task in and passes reports back.
 - `hooks/register.ts` is the hooks module; the other files in `hooks/` are its parts (monitor mode
   is `monitor.ts`, its lines and the helper that appends them `journal.ts`, the renewal reminder
   `renewal.tsx`). A file added there must
-  also be listed in `apps/desktop/src/features/claudeChat/guestFiles.ts`, which is how the app
-  ships the plugin.
+  also be listed in `PLUGIN_FILES` of `cm-daemon`'s `chat/guest.rs` (conversations) and of
+  `cm-instance`'s `monitor_hooks/marketplace.rs` (monitored seats); their tests say which.
 - `tests/journal.test.ts` holds each lifecycle line to what `hook.py`'s `line_for` returns for the
   same fields; regenerate its table from `hook.py` when either changes.

@@ -183,6 +183,7 @@ fn a_phone_keeps_what_it_is_asked_to_approve_and_the_words() {
             text_total: None,
             images: Vec::new(),
             from_queue: false,
+            is_automatic: false,
             reference: None,
         },
     ] {

@@ -3,6 +3,6 @@ import type { TeamColor } from "./TeamColor";
 import type { TeamRoleIcon } from "./TeamRoleIcon";
 
 /**
- * How a role looks: a built-in icon on a color, a monogram, or a picture the person gave.
+ * How a member looks: a built-in icon on a color, a monogram, or a picture the person gave.
  */
 export type TeamRoleAvatar = { "kind": "icon", icon: TeamRoleIcon, color: TeamColor, } | { "kind": "text", text: string, color: TeamColor, } | { "kind": "image", version: string, };

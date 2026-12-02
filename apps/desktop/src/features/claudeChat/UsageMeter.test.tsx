@@ -1,11 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { refreshContext, refreshMcp, refreshUsage } from './bridgeSession';
-import { useChatStore } from './chatStore';
+import { refreshContext, refreshMcp, refreshUsage } from './chatActions';
+import { patchChat, showChat } from './chatTestKit';
 import { UsageMeter } from './UsageMeter';
 
-vi.mock('./bridgeSession', () => ({
+vi.mock('./chatActions', () => ({
   refreshUsage: vi.fn(),
   refreshContext: vi.fn(),
   refreshMcp: vi.fn(),
@@ -15,8 +15,13 @@ vi.mock('./bridgeSession', () => ({
 
 const TAB = 'tab';
 
+/** What the daemon's desktop frame says, as the view reads it. */
 function say(event: Record<string, unknown>) {
-  useChatStore.getState().receive(TAB, { type: 'event', event } as never);
+  if (event.kind === 'usage') patchChat(TAB, { usage: event.usage as never });
+  else if (event.kind === 'context') {
+    const { total, max, percent, categories } = event as never;
+    patchChat(TAB, { context: { total, max, percent, categories } });
+  }
 }
 
 const USAGE = {
@@ -55,8 +60,7 @@ describe('usage panel', () => {
   beforeEach(() => {
     vi.mocked(refreshUsage).mockClear();
     vi.mocked(refreshContext).mockClear();
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB);
   });
 
   it('asks for fresh numbers each time it opens', async () => {
@@ -118,11 +122,5 @@ describe('usage panel', () => {
     meter(true);
     const panel = await screen.findByRole('dialog');
     expect(within(panel).getByText('正在取得用量…')).toBeInTheDocument();
-  });
-
-  it('forgets the breakdown when a new turn changes it', async () => {
-    say(CONTEXT);
-    say({ kind: 'turn_start', turn: 't' });
-    expect(useChatStore.getState().chats[TAB]?.context).toBeNull();
   });
 });

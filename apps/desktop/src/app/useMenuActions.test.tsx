@@ -35,11 +35,11 @@ it('opens 設定 › 手機 from the menu bar extra’s phone remote rows', asyn
   unmount();
 });
 
-it('opens 協作 from the menu bar extra’s unseen results and a failed task’s notification', async () => {
+it('opens 協作 from the menu bar extra’s tasks that need the person and their notification', async () => {
   const { router, menu, unmount } = renderMenu();
   await waitFor(() => expect(menu.send).toBeDefined());
   menu.send?.({ action: 'openTeam' });
   await waitFor(() => expect(router.state.location.pathname).toBe('/team'));
-  expect(router.state.location.search).toMatchObject({ tab: 'board' });
+  expect(router.state.location.search).toMatchObject({ tab: 'chat' });
   unmount();
 });

@@ -3,23 +3,36 @@
 //! conversation library and which stay the account's own, and what the account may not delete
 //! there; and how a transcript becomes a row of the account's conversation list. Pure: callers
 //! do the file system work, except in [`history`], which reads a closed conversation's
-//! transcript on this computer as the chat contract's items.
+//! transcript on this computer as the chat contract's items, and in [`Judge`], which follows
+//! where a conversation's working directory leads and looks for the folders a project code could
+//! be of.
 
 use std::io::{BufRead, BufReader, Read};
 
 use serde::{Deserialize, Serialize};
 
+mod code;
+#[cfg(target_os = "macos")]
+mod follow;
 pub mod history;
 mod launch;
+#[cfg(target_os = "macos")]
+mod mounts;
 mod place;
+mod project;
 mod prompt;
+mod records;
+mod standing;
 mod tags;
 mod title;
 mod transcript;
 
 pub use launch::Launch;
 pub use place::Place;
+pub use project::{Project, RECHECK};
 pub use prompt::person_prompt;
+pub use records::{Said, Source, Stamp, nanoseconds};
+pub use standing::{Hidden, Judge, Standing, Verdict};
 pub use title::{MAX_TITLE, MAX_TITLE_SCAN, PromptTitle, prompt_title};
 pub use transcript::{HEAD_SCAN, MAX_CWD, TAIL_SCAN, Titles, Transcript, TranscriptScan, one_line};
 
@@ -29,13 +42,7 @@ const MAX_KEY: usize = 200;
 /// Claude Code's project code for a working directory: every UTF-16 unit that is not an ASCII
 /// letter or digit becomes `-`; past 200 characters, the first 200 and a base-36 hash.
 pub fn project_key(path: &str) -> String {
-    let replaced: String = path
-        .encode_utf16()
-        .map(|unit| match u8::try_from(unit) {
-            Ok(byte) if byte.is_ascii_alphanumeric() => char::from(byte),
-            _ => '-',
-        })
-        .collect();
+    let replaced = replaced(path);
     if replaced.len() <= MAX_KEY {
         return replaced;
     }
@@ -57,6 +64,16 @@ pub fn project_key(path: &str) -> String {
         &replaced[..MAX_KEY],
         digits.into_iter().rev().collect::<String>()
     )
+}
+
+/// The code of `path` before it is cut.
+pub(crate) fn replaced(path: &str) -> String {
+    path.encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(byte) if byte.is_ascii_alphanumeric() => char::from(byte),
+            _ => '-',
+        })
+        .collect()
 }
 
 /// One shared folder an account may use, as Linux and this computer name it.
@@ -149,14 +166,21 @@ impl Rules {
         (self.route(&name) == back).then_some((name, folder))
     }
 
-    /// Whether a conversation started in `cwd` belongs to the folder: the folder itself or
-    /// anything inside it, written the way Linux or this computer writes it. Project codes are
-    /// lossy (`/a/b-c` and `/a/b/c` share one), so a library folder is only shown after one of
-    /// its conversations says it belongs.
+    /// Whether a conversation started in `cwd` belongs to the folder by how that is written: the
+    /// folder itself or anything inside it, the way Linux or this computer writes it. Project
+    /// codes are lossy (`/a/b-c` and `/a/b/c` share one), so a library folder is only shown after
+    /// its conversations say it belongs ([`Judge`], which also follows links).
     pub fn belongs(&self, folder: usize, cwd: &str) -> bool {
         let Some(folder) = self.folders.get(folder) else {
             return false;
         };
+        // `/a/b/../c` starts like the folder and is not in it.
+        if cwd
+            .split(['/', '\\'])
+            .any(|part| part == "." || part == "..")
+        {
+            return false;
+        }
         is_within(cwd, &folder.guest_path, false) || is_within(cwd, &folder.host_path, true)
     }
 }

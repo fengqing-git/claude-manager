@@ -16,11 +16,17 @@
 //! organization's managed settings switch the hook off, say). When the hook's first lines come
 //! after some of `cm`'s, its copies of those (timed later, as it runs in the background) are
 //! taken as already reported rather than moving the session back to an earlier state.
+//!
+//! What `cm` alone sees of the API's safeguards (a turn they ended, Claude Code's own switch of
+//! the model) has no copy in the hook's lines, so it counts whoever writes about the session.
+//! Each one is reported and changes nothing of the session's state.
 
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
-use cm_instance::{HookEvent, HookKind, HookLine, LineSource};
+use cm_instance::{
+    HookEvent, HookKind, HookLine, LineSource, RefusalLine, RefusalSignal, SessionAccount,
+};
 use cm_model::SessionId;
 use jiff::Timestamp;
 use tokio::time::Instant;
@@ -153,14 +159,9 @@ impl Tracker {
             }
             LineSource::Cm => {}
         }
-        if let Some(index) = self.ended.iter().position(|(id, _)| *id == line.session) {
-            let ended_at = self.ended[index].1;
-            let is_resumed = line.event == HookEvent::SessionStart
-                || line.at_ms > ended_at.saturating_add(RESUMED_AFTER_MS);
-            if !is_resumed {
-                return reports;
-            }
-            self.ended.remove(index);
+        let is_start = line.event == HookEvent::SessionStart;
+        if !self.counts(&line.session, is_start, line.at_ms) {
+            return reports;
         }
         if line.event == HookEvent::SessionEnd {
             if let Some(ended) = self.end(&line.session, line.at_ms, now) {
@@ -168,30 +169,9 @@ impl Tracker {
             }
             return reports;
         }
-        if !self.sessions.contains_key(&line.session) {
-            if self.sessions.len() >= MAX_SESSIONS {
-                reports.extend(self.end_quietest(now));
-            }
-            self.sessions.insert(
-                line.session.clone(),
-                Session {
-                    project: line.project.clone(),
-                    phase: Phase::Started,
-                    last_at: line.at_ms,
-                    heard: now,
-                    from_cm: VecDeque::new(),
-                },
-            );
-            reports.push(
-                Report::about(
-                    EventType::SessionStarted,
-                    Some(&line.session),
-                    line.project.as_deref(),
-                )
-                .at(at),
-            );
-        }
-        if line.event == HookEvent::SessionStart {
+        reports.extend(self.open(&line.session, line.project.as_deref(), line.at_ms, at, now));
+        // Claude Desktop's sessions run in no terminal.
+        if is_start && !matches!(line.account, SessionAccount::Desktop(_)) {
             self.bind(&line.session, line.project.as_deref(), now);
         }
         let Some(session) = self.sessions.get_mut(&line.session) else {
@@ -216,6 +196,81 @@ impl Tracker {
             session.phase = next;
             reports.push(phase_report(next, &line.session, session.project.as_deref()).at(at));
         }
+        reports
+    }
+
+    /// The API's safeguards stopped Claude in the session, or may have: reported each time, as
+    /// happening at `at`, without changing the session's state. As with any line, a session not
+    /// heard of starts, and a late line of one that ended counts for nothing.
+    pub(crate) fn refusal(
+        &mut self,
+        line: &RefusalLine,
+        at: Timestamp,
+        now: Instant,
+    ) -> Vec<Report> {
+        let mut reports: Vec<Report> = self.resumed().into_iter().collect();
+        if !self.counts(&line.session, false, line.at_ms) {
+            return reports;
+        }
+        reports.extend(self.open(&line.session, line.project.as_deref(), line.at_ms, at, now));
+        let Some(session) = self.sessions.get_mut(&line.session) else {
+            return reports;
+        };
+        session.heard = now;
+        let (kind, category) = match &line.signal {
+            RefusalSignal::Refused { category } => (EventType::SessionRefused, category.as_deref()),
+            RefusalSignal::Suspected => (EventType::SessionRefusalSuspected, None),
+        };
+        reports.push(
+            Report::about(kind, Some(&line.session), session.project.as_deref())
+                .with_category(category)
+                .at(at),
+        );
+        reports
+    }
+
+    /// Whether a line about `session` timed `at_ms` counts: any but a late one of a session
+    /// that ended. One that counts for an ended session (its start, or a line well after its
+    /// end) resumes it.
+    fn counts(&mut self, session: &str, is_start: bool, at_ms: i64) -> bool {
+        let Some(index) = self.ended.iter().position(|(id, _)| id == session) else {
+            return true;
+        };
+        let ended_at = self.ended[index].1;
+        if !is_start && at_ms <= ended_at.saturating_add(RESUMED_AFTER_MS) {
+            return false;
+        }
+        self.ended.remove(index);
+        true
+    }
+
+    /// Starts following `session` unless it is open: `session.started`, after making room.
+    fn open(
+        &mut self,
+        session: &str,
+        project: Option<&str>,
+        at_ms: i64,
+        at: Timestamp,
+        now: Instant,
+    ) -> Vec<Report> {
+        if self.sessions.contains_key(session) {
+            return Vec::new();
+        }
+        let mut reports = Vec::new();
+        if self.sessions.len() >= MAX_SESSIONS {
+            reports.extend(self.end_quietest(now));
+        }
+        self.sessions.insert(
+            session.to_owned(),
+            Session {
+                project: project.map(str::to_owned),
+                phase: Phase::Started,
+                last_at: at_ms,
+                heard: now,
+                from_cm: VecDeque::new(),
+            },
+        );
+        reports.push(Report::about(EventType::SessionStarted, Some(session), project).at(at));
         reports
     }
 
@@ -318,6 +373,22 @@ impl Tracker {
         reports
     }
 
+    pub(crate) fn is_open(&self, session: &str) -> bool {
+        self.sessions.contains_key(session)
+    }
+
+    /// `session` goes on as another seat's: it ends for this one, and its next line starts it
+    /// again.
+    pub(crate) fn hand_over(&mut self, session: &str) -> Option<Report> {
+        self.leave_terminal(session, Instant::now());
+        let handed = self.sessions.remove(session)?;
+        Some(Report::about(
+            EventType::SessionEnded,
+            Some(session),
+            handed.project.as_deref(),
+        ))
+    }
+
     /// Reporting stopped (the hook went silent or its files changed); said once until resumed.
     pub(crate) fn interrupted(&mut self, project: Option<&str>) -> Option<Report> {
         if self.is_interrupted {
@@ -354,6 +425,16 @@ impl Tracker {
             self.ended.pop_front();
         }
         self.ended.push_back((session.to_owned(), ended_at));
+        self.leave_terminal(session, now);
+        let ended = self.sessions.remove(session)?;
+        Some(Report::about(
+            EventType::SessionEnded,
+            Some(session),
+            ended.project.as_deref(),
+        ))
+    }
+
+    fn leave_terminal(&mut self, session: &str, now: Instant) {
         for terminal in self.terminals.values_mut() {
             if terminal
                 .claude
@@ -366,12 +447,6 @@ impl Tracker {
                 }
             }
         }
-        let ended = self.sessions.remove(session)?;
-        Some(Report::about(
-            EventType::SessionEnded,
-            Some(session),
-            ended.project.as_deref(),
-        ))
     }
 
     /// Ends a session nothing was heard from; any later line starts it again.

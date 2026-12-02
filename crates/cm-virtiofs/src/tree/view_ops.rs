@@ -10,7 +10,7 @@
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
-use cm_conversations::{is_protected, session_of};
+use cm_conversations::{Verdict, is_protected, session_of};
 use nix::errno::Errno;
 use nix::fcntl::AtFlags;
 use nix::sys::stat::{Mode, fstatat, mkdirat};
@@ -31,13 +31,28 @@ pub(super) struct ViewRoot {
     pub(super) library: Arc<ShareState>,
 }
 
+impl ViewRoot {
+    /// Whether the account has a folder of its own called `name`. One that cannot be looked at
+    /// may be there.
+    fn has_own(&self, name: &[u8]) -> bool {
+        let own = &self.share.root_fd;
+        !matches!(
+            fstatat(own, name, AtFlags::AT_SYMLINK_NOFOLLOW),
+            Err(Errno::ENOENT)
+        )
+    }
+}
+
 /// Where a first-level name of a view lives.
 enum Place {
     /// The library's folder of this name, which belongs to the account.
     Library(String),
     /// The account's own folder. `new_in_library` is where a directory made under this name
-    /// goes: the name is the library's, but the library has no such folder yet.
-    Private { new_in_library: Option<String> },
+    /// may go, and for which shared folder: the name is the library's, but the library has no
+    /// such folder yet.
+    Private {
+        new_in_library: Option<(String, usize)>,
+    },
 }
 
 /// A conversation being started in the library, to record once its file exists.
@@ -59,7 +74,27 @@ pub(super) fn is_record(name: Name<'_>) -> bool {
     is_protected(&String::from_utf8_lossy(name.as_bytes()))
 }
 
+/// A library folder that a node is, or is inside.
+struct LibraryTop {
+    view: Arc<View>,
+    library: Arc<ShareState>,
+    host_name: String,
+}
+
 impl State {
+    fn library_top(&self, id: NodeId) -> Option<LibraryTop> {
+        let mut node = self.nodes.get(id)?;
+        let view = node.share.library_view()?.clone();
+        while self.nodes.foreign_root(node).is_none() {
+            node = self.nodes.get(node.parent)?;
+        }
+        Some(LibraryTop {
+            view,
+            library: node.share.clone(),
+            host_name: String::from_utf8_lossy(&node.name).into_owned(),
+        })
+    }
+
     fn view_root(&self, id: NodeId) -> Option<ViewRoot> {
         let node = self.nodes.get(id)?;
         if !node.is_share_root() {
@@ -75,9 +110,9 @@ impl State {
         }
     }
 
-    /// A library folder joins a view's root only while the view's rules map it. Checked under
-    /// the lock that a change of rules takes, so a lookup racing that change cannot bring back
-    /// a folder it has just revoked.
+    /// A library folder joins a view's root only while the view's rules map it and it is not
+    /// known to be someone else's. Checked under the lock that a change of rules takes, so a
+    /// lookup racing that change cannot bring back a folder it has just revoked.
     pub(super) fn may_register(&self, share: &ShareState, parent: NodeId, name: &[u8]) -> bool {
         let Some(view) = share.library_view() else {
             return true;
@@ -89,6 +124,7 @@ impl State {
         !is_top
             || std::str::from_utf8(name)
                 .ok()
+                .filter(|name| !view.is_known_hidden(name))
                 .and_then(|name| view.guest_name(name))
                 .is_some()
     }
@@ -98,6 +134,53 @@ impl SharedTree {
     /// `Some` when the node is a conversation view's root.
     pub(super) fn view_root(&self, id: NodeId) -> Option<ViewRoot> {
         self.with_state(|state| state.view_root(id))
+    }
+
+    /// Whether the library folder `host_name` is shown at the view's root, as `name`. One that is
+    /// not is taken out of service: it may have been the account's until now.
+    pub(super) fn shows(
+        &self,
+        root: &ViewRoot,
+        name: &[u8],
+        host_name: &str,
+        folder: usize,
+    ) -> FsResult<bool> {
+        let verdict = root
+            .view
+            .verdict(&root.library.root_fd, host_name, folder)?;
+        if matches!(verdict, Verdict::Hidden(_)) {
+            self.revoke_project(&root.library, host_name);
+        }
+        Ok(verdict.is_shown(|| root.has_own(name)))
+    }
+
+    fn revoke_project(&self, library: &ShareState, host_name: &str) {
+        let found = fstatat(&library.root_fd, host_name, AtFlags::AT_SYMLINK_NOFOLLOW);
+        if let Ok(stat) = found {
+            self.with_state(|state| state.revoke_inode(library, &stat));
+        }
+    }
+
+    /// Refuses what is in a library folder that has turned out to be someone else's since the
+    /// account reached it, as a folder it lost. Looks at the folder again at most every moment.
+    pub(crate) fn require_shown(&self, node: NodeId) -> FsResult<()> {
+        let Some(top) = self.with_state(|state| state.library_top(node)) else {
+            return Ok(());
+        };
+        if top.view.was_just_shown(&top.host_name) {
+            return Ok(());
+        }
+        let (_, folder) = top.view.guest_name(&top.host_name).ok_or(Errno::ESTALE)?;
+        let root = &top.library.root_fd;
+        match top.view.verdict(root, &top.host_name, folder) {
+            Ok(Verdict::Hidden(_)) => {
+                self.revoke_project(&top.library, &top.host_name);
+                Err(Errno::ESTALE)
+            }
+            // A folder removed on this computer answers for itself.
+            Ok(_) | Err(Errno::ENOENT) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     fn place(&self, root: &ViewRoot, name: Name<'_>) -> FsResult<Place> {
@@ -116,7 +199,7 @@ impl SharedTree {
         let library = &root.library.root_fd;
         match fstatat(library, host_name.as_str(), AtFlags::AT_SYMLINK_NOFOLLOW) {
             Ok(stat) if Kind::of(&stat) == Kind::Directory => {
-                if root.view.belongs(library, &host_name, folder)? {
+                if self.shows(root, name.as_bytes(), &host_name, folder)? {
                     Ok(Place::Library(host_name))
                 } else {
                     Ok(private)
@@ -124,7 +207,7 @@ impl SharedTree {
             }
             Ok(_) => Ok(private),
             Err(Errno::ENOENT) => Ok(Place::Private {
-                new_in_library: Some(host_name),
+                new_in_library: Some((host_name, folder)),
             }),
             Err(error) => Err(error),
         }
@@ -164,18 +247,19 @@ impl SharedTree {
         match self.place(root, name)? {
             Place::Library(_) => Err(Errno::EEXIST),
             Place::Private {
-                new_in_library: Some(host_name),
+                new_in_library: Some((host_name, folder)),
             } => {
                 // The account's own folder of this name stays the one shown.
-                match fstatat(own, name.as_bytes(), AtFlags::AT_SYMLINK_NOFOLLOW) {
-                    Ok(_) => return Err(Errno::EEXIST),
-                    Err(Errno::ENOENT) => {}
-                    Err(error) => return Err(error),
+                if root.has_own(name.as_bytes()) {
+                    return Err(Errno::EEXIST);
+                }
+                if !root.view.may_make(&host_name, folder) {
+                    mkdirat(own, name.as_bytes(), mode)?;
+                    return self.register_new(&root.share, parent, name, own);
                 }
                 let host = Name::new(host_name.as_bytes())?;
                 let library = &root.library.root_fd;
                 mkdirat(library, host.as_bytes(), mode)?;
-                root.view.note_created(&host_name);
                 self.register_new(&root.library, parent, host, library)
             }
             Place::Private {

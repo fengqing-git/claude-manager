@@ -85,7 +85,7 @@
     "filter": {
       "label": "Filter conversations",
       "showHeadless": "Show background conversations",
-      "headlessHint": "Run with claude -p, such as delegated tasks and scripts",
+      "headlessHint": "Run with claude -p, such as scripts",
       "hidden": "{count, plural, other {# hidden}}",
       "onlyHeadless": "Only background conversations here ({count, plural, one {# is} other {# are}} hidden)."
     },

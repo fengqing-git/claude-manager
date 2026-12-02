@@ -112,16 +112,6 @@ pub(crate) async fn in_use(
             }
         });
     places.extend(futures::future::join_all(asks).await.into_iter().flatten());
-    // Claude Manager reviewing the conversation's tasks in the background writes to it too.
-    if let Some(instance) = daemon.team.reviewing(&session)
-        && !places.iter().any(|place| place.instance == Some(instance))
-    {
-        places.push(OpenConversation {
-            instance: Some(instance),
-            busy: true,
-            desktop: false,
-        });
-    }
     Ok(places)
 }
 

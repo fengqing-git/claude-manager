@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use cm_proto::chat::desktop::DesktopWorktreeBase;
 use cm_proto::chat::limits::{MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS};
 use cm_proto::chat::{
     ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, SendWhen, StartChat,
@@ -20,6 +21,7 @@ use tokio::time::Instant;
 
 use super::handlers::check;
 use super::keys::Remembered;
+use super::runner::config::WorktreeBase;
 use super::runners::{DeliveredImage, LaunchChoice, LaunchStart, RunnerConfig, WorktreeLaunch};
 use super::service::{ChatRefStart, ChatService, Found, Live};
 use super::viewers::Viewer;
@@ -36,10 +38,6 @@ impl ChatService {
     ) -> Result<ChatStarted, ApiError> {
         check(start.validate())?;
         check(start.check_rights(&viewer.capabilities))?;
-        let (engine, _) = self.surroundings.switch.choice();
-        if engine.engine != cm_model::ChatEngine::Daemon {
-            return Err(super::engine_refusal(engine.reason));
-        }
         let is_own_host = start.host.is_none();
         if is_own_host && (viewer.is_desktop() || start.resume.is_some()) {
             return Err(super::unsupported());
@@ -113,6 +111,7 @@ impl ChatService {
             None => None,
         };
         let mut config = config(&start);
+        self.inherit_engine(&start, &mut config.launch).await;
         if let Some(kept) = &kept
             && let Some(saved) = kept.config(&host).await
         {
@@ -233,12 +232,9 @@ fn config(start: &StartChat) -> RunnerConfig {
         mode: start.mode,
         model: start.model.clone(),
         effort: start.effort.clone(),
-        // The contract names the worktree only; the CLI's own base and the person's choice of
-        // one stay as the old way's defaults.
-        worktree: start.worktree.clone().map(|name| WorktreeLaunch {
-            name: Some(name),
-            ..WorktreeLaunch::default()
-        }),
+        worktree: worktree_launch(start),
+        engine: start.engine,
+        last_engine: None,
     };
     let mut config = RunnerConfig::new(launch, choice);
     config.size = start.size.map(|size| TtySize {
@@ -249,6 +245,28 @@ fn config(start: &StartChat) -> RunnerConfig {
     // A tab another conversation started is Claude's own: it counts toward the task limit.
     config.is_sub_session = start.parent.is_some();
     config
+}
+
+/// The worktree `claude` starts in: a tab's as it chose it, else one named alone, made from
+/// the CLI's own base.
+fn worktree_launch(start: &StartChat) -> Option<WorktreeLaunch> {
+    let Some(chosen) = &start.worktree_start else {
+        return start.worktree.clone().map(|name| WorktreeLaunch {
+            name: Some(name),
+            ..WorktreeLaunch::default()
+        });
+    };
+    Some(WorktreeLaunch {
+        name: chosen.name.clone(),
+        base: match chosen.base {
+            Some(DesktopWorktreeBase::Head) => WorktreeBase::Head,
+            Some(DesktopWorktreeBase::Fresh | DesktopWorktreeBase::Unknown) | None => {
+                WorktreeBase::Fresh
+            }
+        },
+        sets_base: chosen.sets_base,
+        is_existing: chosen.is_existing,
+    })
 }
 
 /// [繼續]: the conversation as it was kept, in what this start chose where it chose.
@@ -263,6 +281,8 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
     kept.launch.mode = launch.mode.or(kept.launch.mode);
     kept.launch.model = launch.model.or(kept.launch.model);
     kept.launch.effort = launch.effort.or(kept.launch.effort);
+    kept.launch.engine = launch.engine.or(kept.launch.engine);
+    kept.launch.last_engine = launch.last_engine.or(kept.launch.last_engine);
     kept.size = size.or(kept.size);
     kept.parent = parent.or(kept.parent);
     kept.is_sub_session |= is_sub_session;

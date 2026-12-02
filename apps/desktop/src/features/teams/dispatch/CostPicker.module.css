@@ -1,8 +1,0 @@
-/* Three segments in the effort picker's well; each shows its dots after its word. */
-.cost {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.segment {
-  gap: 6px;
-}

@@ -101,11 +101,11 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
         }
     }
     ssh_access::accounts_changed(daemon).await;
-    // Tasks went with the accounts; an agent on this computer must stop working on one.
     for id in &erased.instances {
-        daemon.team.forget_account(*id).await;
+        daemon.team.forget_quota(*id);
     }
     daemon.team.agents_erased().await;
+    daemon.crew.erased().await;
     // Held chats were the accounts' too.
     daemon.chat_hosts.forget_all().await;
     for (_, trashed) in moved {

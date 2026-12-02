@@ -1,0 +1,105 @@
+// `chatHost.list`, `create`, `update`, `end` and the pictures' calls of the mock's chat hosts.
+import type { MethodName } from '../methods';
+import type { ChatRecord } from '../types';
+import { checkRecord, imageType, MAX_CHAT_HOSTS } from './chatHostLimits';
+import { hostView, type MockHost, newHost } from './chatHostModel';
+import { sharedFolderFor } from './folderHandlers';
+import type { MockRuntime } from './runtime';
+
+type AnyHandler = (params: unknown) => unknown;
+
+export interface HostTable {
+  hosts: Map<string, MockHost>;
+  appVersion(): string;
+  find(id: string): MockHost;
+  changed(host: MockHost): void;
+  /** Ends the host's programs and the conversation it ran, before it goes. */
+  end(host: MockHost): void;
+}
+
+export function chatHostHandlers(
+  runtime: MockRuntime,
+  table: HostTable,
+): Partial<Record<MethodName, AnyHandler>> {
+  const checked = (record: unknown): ChatRecord => {
+    const problem = checkRecord(record);
+    if (problem) runtime.fail('invalid_request', problem);
+    return structuredClone(record as ChatRecord);
+  };
+  return {
+    'chatHost.list': (params) => {
+      const { instance } = params as { instance?: string };
+      const id = instance === undefined ? null : runtime.findInstance(instance).instance.id;
+      return [...table.hosts.values()]
+        .filter((host) => id === null || host.instance === id)
+        .map(hostView);
+    },
+    'chatHost.create': (params) => {
+      const { instance, cwd, record } = params as {
+        instance: string;
+        cwd: string;
+        record: unknown;
+      };
+      const entry = runtime.findInstance(instance);
+      if (!sharedFolderFor(runtime, entry.instance.id, cwd)) {
+        return runtime.fail('folder_not_shared', `${cwd} is not shared with the account`, {
+          path: cwd,
+          account: `claude${entry.instance.slot}`,
+        });
+      }
+      if (table.hosts.size >= MAX_CHAT_HOSTS) {
+        return runtime.fail('busy', 'as many chats are held as can be');
+      }
+      const host = newHost(entry.instance.id, cwd, checked(record), table.appVersion());
+      table.hosts.set(host.id, host);
+      table.changed(host);
+      return hostView(host);
+    },
+    'chatHost.update': (params) => {
+      const {
+        host: id,
+        record,
+        revision,
+      } = params as {
+        host: string;
+        record: unknown;
+        revision: number;
+      };
+      const host = table.find(id);
+      if (host.revision !== revision) {
+        return runtime.fail('conflict', 'the record changed meanwhile', {
+          revision: String(host.revision),
+        });
+      }
+      host.record = checked(record);
+      host.revision += 1;
+      table.changed(host);
+      return hostView(host);
+    },
+    'chatHost.end': (params) => {
+      const host = table.find((params as { host: string }).host);
+      table.end(host);
+      table.hosts.delete(host.id);
+      runtime.emit({ event: 'chatHost.removed', data: { id: host.id } });
+      return null;
+    },
+    'chatHost.putImage': (params) => {
+      const { host, data } = params as { host: string; data: string };
+      const mediaType = imageType(data);
+      if (!mediaType) return runtime.fail('invalid_request', 'not a picture');
+      const total = [...table.hosts.values()].reduce((sum, other) => sum + other.images.bytes, 0);
+      const added = table.find(host).images.put(data, mediaType, total);
+      return added ?? runtime.fail('invalid_request', 'too many pictures');
+    },
+    'chatHost.image': (params) => {
+      const { host, image } = params as { host: string; image: string };
+      const kept = table.find(host).images.get(image);
+      return kept ?? runtime.fail('not_found', `image ${image} was not found`);
+    },
+    'chatHost.dropImage': (params) => {
+      const { host, image } = params as { host: string; image: string };
+      table.find(host).images.drop(image);
+      return null;
+    },
+  };
+}

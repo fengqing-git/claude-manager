@@ -201,35 +201,6 @@ export function rememberMockCopy(id: string, items: unknown[]): void {
   copies.set(id, items);
 }
 
-/** What the person said in a scripted tab, under the id a session file would give it. */
-export interface SaidPrompt {
-  ref: string;
-  text: string;
-}
-
-/** What a scripted tab's talk looks like once saved: each prompt, and a stand-in for the reply. */
-export function savedTalk(said: readonly SaidPrompt[]): unknown[] {
-  return said.flatMap((entry) => [
-    { k: 'user', text: entry.text, images: 0, ref: entry.ref },
-    { k: 'text', text: '（模擬的回覆）' },
-  ]);
-}
-
-/**
- * Copies a scripted tab's talk up to the prompt `at`, or all of it without one, into a session of
- * its own. Its id is null when nothing came before; `prompt` is the one gone back to.
- */
-export function copyMockTalk(
-  said: readonly SaidPrompt[],
-  at: string | null,
-): { id: string | null; prompt: string } {
-  const index = at ? said.findIndex((entry) => entry.ref === at) : said.length;
-  const before = said.slice(0, Math.max(0, index));
-  const id = before.length > 0 ? crypto.randomUUID() : null;
-  if (id) rememberMockCopy(id, savedTalk(before));
-  return { id, prompt: at ? (said[index]?.text ?? '') : '' };
-}
-
 /** The session's items, or null when it can't be read. */
 export function readMockSession(id: string): unknown[] | null {
   try {

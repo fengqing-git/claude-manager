@@ -364,11 +364,9 @@ impl Remote {
         let previous_user = {
             let mut inner = self.lock();
             let previous = inner.me.as_ref().map(|me| me.id.clone());
-            let announcements = std::mem::take(&mut inner.announcements);
             *inner = Inner {
                 signed_in: true,
                 state_key,
-                announcements,
                 ..Inner::default()
             };
             previous
@@ -399,15 +397,15 @@ impl Remote {
         remove_quietly(&self.files.avatar);
         {
             let mut inner = self.lock();
-            let announcements = std::mem::take(&mut inner.announcements);
             let published = inner.published.take();
+            // Announcements may have been only for who was signed in: the next sync asks anew.
             *inner = Inner {
-                announcements,
                 published,
                 ..Inner::default()
             };
         }
         self.publish();
+        self.wake();
     }
 
     /// Saves the sign-in held; once that works, nothing is left unsaved.

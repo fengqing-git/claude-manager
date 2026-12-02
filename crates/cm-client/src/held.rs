@@ -40,6 +40,9 @@ pub enum HeldEvent {
         id: u32,
         error: Option<ApiError>,
     },
+    /// The conversation the daemon runs goes on in a new `claude`: `Detached` (`Relaunched`)
+    /// follows once it starts, `Exit` if none does.
+    Relaunching,
     /// The daemon let go of this viewer; the program goes on. Last event.
     Detached(ChatHostDetachReason),
     /// The program ended. Last event.
@@ -85,6 +88,7 @@ impl Incoming for HeldEvent {
             StreamEvent::Notice(notice) => Self::Notice(notice),
             StreamEvent::Clipboard { text } => Self::Clipboard(text),
             StreamEvent::ImagePasted { id, error } => Self::ImagePasted { id, error },
+            StreamEvent::Relaunching {} => Self::Relaunching,
             StreamEvent::Detached { reason } => Self::Detached(reason),
             StreamEvent::Exit(status) => Self::Exit(status),
             StreamEvent::Error(error) => Self::Failed(error),

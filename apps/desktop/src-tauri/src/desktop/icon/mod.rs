@@ -45,6 +45,8 @@ pub(crate) struct AccountLook {
     /// The account's picture as `instance.avatar` returns it (PNG bytes, the `data:` URL
     /// decoded); anything that does not decode shows the initial instead.
     pub(crate) picture: Option<Vec<u8>>,
+    /// Off (設定 › 外觀): Claude Desktop's icon alone.
+    pub(crate) has_badge: bool,
 }
 
 impl std::fmt::Debug for AccountLook {
@@ -83,15 +85,16 @@ pub(crate) enum IconError {
 
 /// The account's icon at `side` pixels (at most 1024), laid out for this system's Dock or
 /// taskbar: `base` (from [`decode_guest_icon`]) or, until Linux has sent it, the fallback, with
-/// the account's badge at the bottom right. Pure computation: a few milliseconds at 256
-/// pixels, safe on any thread.
+/// the account's badge at the bottom right unless it has none. Pure computation: a few
+/// milliseconds at 256 pixels, safe on any thread.
 pub(crate) fn compose(base: Option<&RgbaImage>, look: &AccountLook, side: u32) -> RgbaImage {
-    compose_with(base, &look.prepared(), side, Layout::native())
+    let badge = look.has_badge.then(|| look.prepared());
+    compose_with(base, badge.as_ref(), side, Layout::native())
 }
 
 fn compose_with(
     base: Option<&RgbaImage>,
-    look: &BadgeLook,
+    badge: Option<&BadgeLook>,
     side: u32,
     layout: Layout,
 ) -> RgbaImage {
@@ -110,8 +113,10 @@ fn compose_with(
             (canvas, body)
         }
     };
-    let placement = layout::badge_placement(body, side);
-    badge::paint(&mut canvas, &placement, look);
+    if let Some(badge) = badge {
+        let placement = layout::badge_placement(body, side);
+        badge::paint(&mut canvas, &placement, badge);
+    }
     canvas.to_image()
 }
 
@@ -124,6 +129,7 @@ mod tests {
             name: name.to_owned(),
             color,
             picture: None,
+            has_badge: true,
         }
     }
 
@@ -175,7 +181,7 @@ mod tests {
         for color in [Color::Blue, Color::Green, Color::Graphite] {
             // The counter of an "O" leaves the badge's middle bare on every platform.
             let account = look("o", color);
-            let image = compose_with(Some(&base), &account.prepared(), 256, Layout::Dock);
+            let image = compose_with(Some(&base), Some(&account.prepared()), 256, Layout::Dock);
             let (x, y) = badge_center(256, Layout::Dock, Some(&base));
             let expected = colour_in_middle(color, 256, Layout::Dock);
             let found = image.get_pixel(x, y).0;
@@ -189,20 +195,39 @@ mod tests {
     }
 
     #[test]
+    fn without_a_badge_the_icon_is_the_guests_alone() {
+        let base = test_support::guest_icon(256);
+        let plain = AccountLook {
+            has_badge: false,
+            ..look("work", Color::Blue)
+        };
+        let alone = compose_with(Some(&base), None, 256, Layout::native());
+        assert_eq!(compose(Some(&base), &plain, 256), alone);
+        assert_ne!(compose(Some(&base), &look("work", Color::Blue), 256), alone);
+        // Another account's is the same icon: nothing of the account is left in it.
+        let other = AccountLook {
+            has_badge: false,
+            ..look("home", Color::Pink)
+        };
+        assert_eq!(compose(Some(&base), &other, 256), alone);
+        assert_eq!(compose(None, &plain, 128), compose(None, &other, 128));
+    }
+
+    #[test]
     fn a_picture_replaces_the_initial() {
         let picture = test_support::png(&test_support::solid(512, 512, [255, 0, 255, 255]));
         let account = AccountLook {
             picture: Some(picture),
             ..look("work", Color::Blue)
         };
-        let image = compose_with(None, &account.prepared(), 128, Layout::Dock);
+        let image = compose_with(None, Some(&account.prepared()), 128, Layout::Dock);
         let (x, y) = badge_center(128, Layout::Dock, None);
         assert_eq!(image.get_pixel(x, y).0, [255, 0, 255, 255]);
         let broken = AccountLook {
             picture: Some(b"not a picture".to_vec()),
             ..look("o", Color::Blue)
         };
-        let image = compose_with(None, &broken.prepared(), 128, Layout::Dock);
+        let image = compose_with(None, Some(&broken.prepared()), 128, Layout::Dock);
         let fill = colour_in_middle(Color::Blue, 128, Layout::Dock);
         assert!(
             image.get_pixel(x, y).0[2].abs_diff(fill[2]) <= 2,
@@ -218,7 +243,7 @@ mod tests {
             ..look("W", Color::Teal)
         };
         for side in [16, 20, 24, 32] {
-            let image = compose_with(None, &account.prepared(), side, Layout::Taskbar);
+            let image = compose_with(None, Some(&account.prepared()), side, Layout::Taskbar);
             let (x, y) = badge_center(side, Layout::Taskbar, None);
             let fill = colour_in_middle(Color::Teal, side, Layout::Taskbar);
             let found = image.get_pixel(x, y).0;

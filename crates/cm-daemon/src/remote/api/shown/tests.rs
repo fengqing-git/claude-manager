@@ -69,6 +69,7 @@ fn the_persons_words_and_images_stay_without_the_ref() {
             text_total: Some(90_000),
             images: vec![image.clone()],
             from_queue: true,
+            is_automatic: false,
             reference: Some("ref".to_owned()),
         },
     });
@@ -80,6 +81,7 @@ fn the_persons_words_and_images_stay_without_the_ref() {
             text_total: Some(90_000),
             images: vec![image],
             from_queue: true,
+            is_automatic: false,
             reference: None,
         }
     );

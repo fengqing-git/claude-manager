@@ -5,6 +5,7 @@
 //! Linux gets Claude Manager's built-in features for it (`features`). A graceful stop ends the
 //! open sessions before Linux powers off (`ending`).
 
+mod account;
 mod ending;
 mod features;
 mod flight;
@@ -22,6 +23,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
 
+pub use self::account::DESKTOP_ACCOUNT_HOOK;
+pub(crate) use self::account::watch as watch_account;
 pub(crate) use self::ending::{DESKTOP_END_LIMIT, OpenDesktops};
 pub use self::features::{
     ChatConfigState, DESKTOP_CHAT_PREFIX, DesktopPlugin, DesktopPreparation, DesktopPrepared,

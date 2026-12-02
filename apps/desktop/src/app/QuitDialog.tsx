@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { isActive } from '@/features/accounts/accountStatus';
-import { useChatStore } from '@/features/claudeChat/chatStore';
-import { selectWaitingMessageCount } from '@/features/claudeChat/hostSeam';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { saveHeldChats } from '@/features/terminal/chatHosting';
 import { chatHostOf } from '@/features/terminal/chatHosts';
@@ -39,7 +37,6 @@ export function QuitDialog() {
   const { data: preferences } = usePreferences();
   const updatePreferences = useUpdatePreferences();
   const tabIds = useTerminalStore(useShallow((state) => Object.keys(state.tabs)));
-  const waitingMessages = useChatStore(selectWaitingMessageCount);
   const [isOpen, setOpen] = useState(false);
   const [dontAsk, setDontAsk] = useState(false);
   const [isStopping, setStopping] = useState(false);
@@ -153,7 +150,6 @@ export function QuitDialog() {
       ) : (
         <>
           <p>{t(message)}</p>
-          {waitingMessages > 0 && <p>{t('quit.waitingMessages', { count: waitingMessages })}</p>}
           <Checkbox isSelected={dontAsk} onChange={setDontAsk}>
             {t('quit.dontAskAgain')}
           </Checkbox>

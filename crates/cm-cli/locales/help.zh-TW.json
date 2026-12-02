@@ -172,7 +172,7 @@
   "cm.edit:sync_host_sessions": "對話同步：這個帳號在共用資料夾裡的對話，和其他帳號及這台電腦互通；預設開啟",
   "cm.edit:lan_access": "允許沙箱與帳號瀏覽器直接連到區網（私有 IP）",
   "cm.edit:launch_options": "為之後新開的工作階段開啟或關閉 Claude Code 啟動參數，例如 chrome=on（加上 --chrome）、skip-permissions=on（加上 --dangerously-skip-permissions）或 code-mode=on（互動工作階段設定 CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1）；fullscreen=off 讓終端機裡的 claudeN 改回 Claude Code 原本的畫面；可重複指定",
-  "cm.edit:task_limit": "Claude 自己開的子對話與派工任務，這個帳號同時最多幾個：1 到 1024，或 auto（不另設上限，被派工時跟著主帳號）；你手動開的對話不受限制",
+  "cm.edit:task_limit": "Claude 自己開的子對話與派工任務，這個帳號同時最多幾個：1 到 1024，或 auto（不另設上限）；你手動開的對話不受限制",
   "cm.auth": "誰登入了 Claude Manager",
   "cm.auth.status": "顯示登入的使用者，以及伺服器是否連得上",
   "cm.auth.status:json": "輸出 JSON 而不是摘要",

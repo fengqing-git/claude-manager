@@ -1,0 +1,72 @@
+/* The folding box: the stage below never squeezes it. */
+.frame {
+  flex: none;
+}
+
+/*
+ * One thin amber line across the page, its few words and the way back gathered in the middle,
+ * where the eye goes from the modes above.
+ */
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 38px;
+  padding: 5px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--crew-rest) 22%, var(--crew-line));
+  background: color-mix(in srgb, var(--crew-rest) 9%, transparent);
+  animation: var(--motion-drop-in);
+}
+
+.words {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font: 13px / 18px var(--font-ui);
+}
+
+.icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--crew-rest);
+  fill: currentColor;
+}
+
+.since {
+  flex: none;
+  color: var(--crew-rest-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner .resume {
+  color: var(--crew-rest-ink);
+}
+
+.play {
+  fill: currentColor;
+}
+
+.banner .resume .play:global(.lucide) {
+  width: 10px;
+  height: 10px;
+}
+
+/* A narrow page keeps the time and the way back. */
+@container crew-page (width < 820px) {
+  .note {
+    display: none;
+  }
+}

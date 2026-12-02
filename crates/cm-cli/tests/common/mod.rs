@@ -64,7 +64,6 @@ impl TestDaemon {
                 stop_timeout: Duration::from_secs(3),
                 // Milliseconds rather than seconds per backup.
                 backup_work_factor: 10,
-                team_rest_unit: Duration::from_secs(60),
                 folder_recheck: Duration::from_secs(5),
             },
             shortcuts: ShortcutOptions {

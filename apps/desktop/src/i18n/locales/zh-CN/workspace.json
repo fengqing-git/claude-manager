@@ -165,7 +165,8 @@
       "accountStopped": "已中断：账号已停止",
       "idle": "已中断：闲置太久",
       "serviceRestarted": "已中断：后台服务已重启",
-      "otherVersion": "已中断：App 换了版本"
+      "otherVersion": "已中断：App 换了版本",
+      "relaunching": "切换中，Claude Code 正在重新启动…"
     },
     "copiedFromLinux": "已拷贝到剪贴板",
     "windows": {
@@ -239,13 +240,13 @@
     "permissionExpired": "等待太久没有回答，已转到电脑的终端。请在这段对话的终端回答。",
     "answerExpired": "这个问题已转到电脑的终端，你的回答没有发送。请在这段对话的终端回答。",
     "turnStopped": "已停止本轮。",
+    "turnStoppedForYou": "先回你，再接着做",
     "turnError": "本轮因出错而结束",
     "submitFailed": "消息未发送",
     "submitBlocked": {
       "draft": "消息未发送：终端的输入框里还有未发送的文字。请到终端中发送或清除它，再重新发送。",
       "dialog": "消息未发送：终端正在等你回答（例如权限确认或选择菜单）。请先在终端中回答，再重新发送。",
-      "menu": "消息未发送：终端里开着一个 Claude Code 菜单，这里显示不出来。关闭它后，消息会自动重新发送。",
-      "menuApp": "消息未发送：终端里开着一个 Claude Code 菜单，这里显示不出来。关闭它后，再重新发送。"
+      "menu": "消息未发送：终端里开着一个 Claude Code 菜单，这里显示不出来。关闭它后，消息会自动重新发送。"
     },
     "eventsLost": "部分内容未能显示在这里，完整内容请查看终端。",
     "host": {
@@ -396,7 +397,10 @@
       "bypassBody": "Claude 可以不经确认就修改文件、运行任何命令，包括此账号可写入的共享文件夹。开启时，此标签页中的 Claude Code 会重启并继续当前对话。只影响此标签页，切换回其他模式时会再次重启。",
       "bypassConfirm": "开启完全访问权限",
       "failed": "无法切换模式，请在终端中查看界面状态。",
-      "busy": "本轮仍在进行，结束后才能切换完全访问权限。"
+      "busy": "本轮仍在进行，结束后才能切换完全访问权限。",
+      "switching": "正在切换到{mode}…",
+      "stillSwitching": "还在切换模式，请稍候再试。",
+      "switchFailed": "无法以“{mode}”启动 Claude Code，对话已回到原来的模式继续。"
     },
     "model": {
       "label": "模型",
@@ -578,10 +582,9 @@
       "shrink": "缩小",
       "running": "进行中",
       "finished": "已完成",
-      "paused": "已暂停",
       "showMore": "显示更多",
       "empty": "暂无后台任务",
-      "emptyLead": "子代理、在后台运行的命令，以及交给其他账号的任务都会显示在这里。",
+      "emptyLead": "子代理和在后台运行的命令会显示在这里。",
       "failed": "失败",
       "stopped": "已停止",
       "working": "进行中",
@@ -590,7 +593,6 @@
       "kindMonitor": "监控",
       "kindWorkflow": "工作流",
       "kindOther": "后台任务",
-      "kindTeam": "协作任务",
       "untitled": "未命名任务",
       "inBackground": "在后台运行",
       "startedBy": "由“{title}”启动",
@@ -605,7 +607,6 @@
       "lineMany": "{count} 个后台任务",
       "lineManyRunning": "{count} 个后台任务，{running} 个进行中",
       "lineOpen": "在后台任务面板中查看",
-      "showInChat": "在对话中查看",
       "run": "模型：{model}",
       "runWithEffort": "模型：{model}，思考强度：{effort}",
       "stopTask": "停止“{title}”",
@@ -615,7 +616,8 @@
       "stopInTerminal": "前往终端",
       "endedDone": "{kind}“{title}”已完成",
       "endedFailed": "{kind}“{title}”失败",
-      "endedStopped": "{kind}“{title}”已停止"
+      "endedStopped": "{kind}“{title}”已停止",
+      "resize": "调整后台任务面板宽度"
     },
     "branch": {
       "rewind": "回退到这里",
@@ -910,10 +912,10 @@
       "waitingInChat": "Claude 在聊天里等你回答",
       "backToChat": "回到聊天",
       "answerInTerminal": "在终端回答",
-      "failed": "新版对话引擎停止了，此标签页改用终端。",
-      "reopenOld": "以旧方式重新打开",
-      "branchUnavailable": "新版对话引擎还不能回到这条消息",
-      "skipUnavailable": "新版对话引擎还不能跳过问题"
+      "failed": "Claude Manager 无法继续运行这段对话，此标签页改用终端。",
+      "branchUnavailable": "这段对话还不能回到这条消息",
+      "skipUnavailable": "这段对话还不能跳过问题",
+      "reopen": "重新打开对话"
     },
     "recovery": {
       "rebuilding": {
@@ -936,7 +938,6 @@
     },
     "menu": {
       "close": "关闭终端里的菜单",
-      "closed": "已关闭终端里的菜单。",
       "resending": "已关闭终端里的菜单，消息正在重新发送。",
       "answerThere": "终端正在问你问题，按 Esc 会被当成拒绝或取消。请在终端中回答。",
       "gone": "菜单已经关闭了，请重新发送消息。",

@@ -1,12 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { answerQuestion, answerRequest, answerWithOption } from './bridgeSession';
+import { answerQuestion, answerRequest, answerWithOption } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { fullInput, RequestCard, SettledRequest } from './PermissionCard';
 import { approvePlan, defaultPlanFollowMode } from './plan/planFollowUp';
 
-vi.mock('./bridgeSession', () => ({
+vi.mock('./chatActions', () => ({
   answerRequest: vi.fn(),
   answerQuestion: vi.fn(),
   answerWithOption: vi.fn(),

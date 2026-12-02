@@ -99,6 +99,10 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   keychain_denied: ['retry', 'editProxy'],
   keychain_failed: ['retry', 'editProxy'],
   login_expired: [],
+  // A conversation's panel offers the authorization or the sign-in itself.
+  engine_not_authorized: [],
+  engine_signed_out: [],
+  engine_sign_in_ended: [],
   login_callback_failed: [],
   gui_unavailable: [],
   backup_wrong_password: [],

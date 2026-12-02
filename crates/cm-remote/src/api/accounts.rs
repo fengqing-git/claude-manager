@@ -141,7 +141,8 @@ pub struct AccountSummary {
     pub avatar: Option<String>,
     /// Why the computer cannot start a conversation of this account for a phone now: the same
     /// as [`Account::chat_start_blocked`](super::Account), and changed on the overview's stream
-    /// when it changes. Absent when nothing stands in the way, and from an older computer.
+    /// when it changes. Absent when nothing stands in the way, and from an older computer; a
+    /// computer of 0.1.56 or later always leaves it out.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

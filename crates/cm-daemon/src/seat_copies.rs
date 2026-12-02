@@ -108,6 +108,18 @@ impl Check {
             _ => {}
         }
     }
+
+    /// The second sign-in blocks a copy as the first does.
+    fn settle_second(&mut self, second: Option<&String>, restricted: Option<&Restricted>) {
+        if let (Self::Watching { .. }, Some(second), Some(restricted)) =
+            (&*self, second, restricted)
+            && restricted.contains(second)
+        {
+            *self = Self::Blocked {
+                email: second.clone(),
+            };
+        }
+    }
 }
 
 struct Watch {
@@ -136,6 +148,9 @@ struct Inner {
     observed: HashMap<InstanceId, Option<String>>,
     /// The sign-ins the sealed monitoring state kept, for accounts not read during this run.
     remembered: HashMap<InstanceId, String>,
+    /// The account Claude Code is signed in with in its second place (`docs/engines.md`), where
+    /// there is one: a copy holds that sign-in too.
+    seconds: HashMap<InstanceId, String>,
     /// The accounts imported from a copy file.
     watched: HashMap<InstanceId, Watch>,
 }
@@ -150,8 +165,9 @@ impl Inner {
 
     fn settle_all(&mut self) {
         let restricted = self.restricted.as_deref();
-        for watch in self.watched.values_mut() {
+        for (id, watch) in &mut self.watched {
             watch.check.settle(restricted);
+            watch.check.settle_second(self.seconds.get(id), restricted);
         }
     }
 
@@ -165,10 +181,25 @@ impl Inner {
             }
             let was_blocked = watch.check.is_blocked();
             watch.check.settle(restricted);
+            watch.check.settle_second(self.seconds.get(&id), restricted);
             !was_blocked && watch.check.is_blocked()
         });
         self.observed.insert(id, email);
         is_blocked
+    }
+
+    /// As [`Inner::observe`], of the second place.
+    fn observe_second(&mut self, id: InstanceId, email: Option<String>) -> bool {
+        match email {
+            Some(email) => self.seconds.insert(id, email),
+            None => self.seconds.remove(&id),
+        };
+        let restricted = self.restricted.as_deref();
+        self.watched.get_mut(&id).is_some_and(|watch| {
+            let was_blocked = watch.check.is_blocked();
+            watch.check.settle_second(self.seconds.get(&id), restricted);
+            !was_blocked && watch.check.is_blocked()
+        })
     }
 }
 
@@ -262,6 +293,21 @@ impl SeatCopies {
         }
     }
 
+    /// [`Self::observe`], of Claude Code's second place.
+    pub(crate) fn observe_second(&self, id: InstanceId, email: Option<&str>) {
+        let email = email.map(normalize_seat);
+        let mut inner = self.lock();
+        if inner.seconds.get(&id) == email.as_ref() {
+            return;
+        }
+        let is_blocked = inner.observe_second(id, email);
+        drop(inner);
+        if is_blocked {
+            tracing::warn!(instance = %id, "an imported copy holds a company-managed Claude seat this user may not copy in its second place; it can't start here");
+        }
+        self.changed.notify_one();
+    }
+
     /// The Claude address the account's Linux was last seen signed in with, normalized.
     pub(crate) fn last_signed_in(&self, id: InstanceId) -> Option<String> {
         self.lock().last_signed_in(id).cloned()
@@ -274,12 +320,15 @@ impl SeatCopies {
             .watched
             .get(&id)
             .is_some_and(|watch| watch.check.is_blocked())
-            || inner.last_signed_in(id).is_some_and(|email| {
-                inner
-                    .restricted
-                    .as_ref()
-                    .is_some_and(|restricted| restricted.contains(email))
-            })
+            || [inner.last_signed_in(id), inner.seconds.get(&id)]
+                .into_iter()
+                .flatten()
+                .any(|email| {
+                    inner
+                        .restricted
+                        .as_ref()
+                        .is_some_and(|restricted| restricted.contains(email))
+                })
     }
 
     pub(crate) fn is_blocked(&self, id: InstanceId) -> bool {

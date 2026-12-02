@@ -42,8 +42,7 @@
 }
 
 .selection[data-ready] {
-  transition: transform calc(var(--motion-slow, var(--duration-panel)) * var(--motion-scale))
-    var(--ease-enter, var(--ease-out));
+  transition: transform calc(var(--duration-panel) * var(--motion-scale)) var(--ease-out);
 }
 
 .link {

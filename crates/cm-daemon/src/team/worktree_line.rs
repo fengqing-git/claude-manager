@@ -7,14 +7,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::watch;
 
-use super::{MAX_MAKING, Times};
+use super::MAX_MAKING;
 
 /// Turns to make worktrees: one at a time per repository, [`MAX_MAKING`] at once in all; and
 /// to clean up in a repository, one at a time, so that one clean-up never takes another's
 /// files set aside for left behind (`leftovers.rs`).
-pub(in crate::team) struct Worktrees {
+pub(crate) struct Worktrees {
     line: Arc<Line>,
-    times: Mutex<Times>,
     cleanups: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -22,7 +21,6 @@ impl Default for Worktrees {
     fn default() -> Self {
         Self {
             line: Arc::new(Line::new(MAX_MAKING)),
-            times: Mutex::default(),
             cleanups: Mutex::default(),
         }
     }
@@ -89,29 +87,6 @@ impl Line {
         is_due
     }
 
-    /// Where `ticket` is in line: what it waits for, and how many worktrees go first.
-    fn place(&self, ticket: u64) -> Option<Place> {
-        let places = self.places();
-        let repository = places.waiting.get(&ticket)?;
-        let before = || places.waiting.range(..ticket).map(|(_, other)| other);
-        let is_repository =
-            places.making.contains(repository) || before().any(|other| other == repository);
-        let ahead = if is_repository {
-            places
-                .making
-                .iter()
-                .chain(before())
-                .filter(|other| *other == repository)
-                .count()
-        } else {
-            places.making.len() + before().count()
-        };
-        Some(Place {
-            is_capacity: !is_repository,
-            ahead: u32::try_from(ahead).unwrap_or(u32::MAX),
-        })
-    }
-
     fn leave(&self, ticket: u64) {
         if self.places().waiting.remove(&ticket).is_some() {
             self.tell();
@@ -128,16 +103,8 @@ impl Line {
     }
 }
 
-/// Where a waiting task is in line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::team) struct Place {
-    /// It waits for the cap on worktrees made at once, not for its own repository.
-    pub(in crate::team) is_capacity: bool,
-    pub(in crate::team) ahead: u32,
-}
-
 /// The right to make a worktree in one repository; counted while it lives.
-pub(in crate::team) struct Turn {
+pub(crate) struct Turn {
     line: Arc<Line>,
     repository: PathBuf,
 }
@@ -149,7 +116,7 @@ impl Drop for Turn {
 }
 
 /// A place in line; dropped, it leaves the line.
-pub(in crate::team) struct Waiting {
+pub(crate) struct Waiting {
     line: Arc<Line>,
     ticket: u64,
     is_in_line: bool,
@@ -158,13 +125,9 @@ pub(in crate::team) struct Waiting {
 }
 
 impl Waiting {
-    pub(in crate::team) fn place(&self) -> Option<Place> {
-        self.line.place(self.ticket)
-    }
-
     /// The turn once the line moves far enough; `None` when it moved without reaching this
     /// task, so that it can say where it is now.
-    pub(in crate::team) async fn next(&mut self) -> Option<Turn> {
+    pub(crate) async fn next(&mut self) -> Option<Turn> {
         if let Some(turn) = self.try_take() {
             return Some(turn);
         }
@@ -175,7 +138,7 @@ impl Waiting {
 
     /// The turn, however long the line.
     #[cfg(test)]
-    pub(in crate::team) async fn turn(mut self) -> Turn {
+    pub(crate) async fn turn(mut self) -> Turn {
         loop {
             if let Some(turn) = self.next().await {
                 return turn;
@@ -208,7 +171,7 @@ impl Drop for Waiting {
 
 impl Worktrees {
     /// The turn to make a worktree in `repository` now, or a place in line for it.
-    pub(in crate::team) fn try_turn(&self, repository: &Path) -> Result<Turn, Waiting> {
+    pub(crate) fn try_turn(&self, repository: &Path) -> Result<Turn, Waiting> {
         let line = &self.line;
         let mut places = line.places();
         let ticket = places.next_ticket;
@@ -235,10 +198,7 @@ impl Worktrees {
     }
 
     /// The turn to clean up in `repository`, once no other clean-up there has it.
-    pub(in crate::team) async fn cleanup(
-        &self,
-        repository: &Path,
-    ) -> tokio::sync::OwnedMutexGuard<()> {
+    pub(crate) async fn cleanup(&self, repository: &Path) -> tokio::sync::OwnedMutexGuard<()> {
         let turn = Arc::clone(
             self.cleanups
                 .lock()
@@ -249,25 +209,10 @@ impl Worktrees {
         turn.lock_owned().await
     }
 
-    /// Worktrees being made now, in every repository.
-    pub(in crate::team) fn making(&self) -> usize {
-        self.line.places().making.len()
-    }
-
-    pub(in crate::team) fn times(&self) -> Times {
-        *self.times.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    #[cfg(test)]
-    pub(in crate::team) fn set_times(&self, times: Times) {
-        *self.times.lock().unwrap_or_else(PoisonError::into_inner) = times;
-    }
-
     #[cfg(test)]
     fn with_cap(max_making: usize) -> Self {
         Self {
             line: Arc::new(Line::new(max_making)),
-            times: Mutex::default(),
             cleanups: Mutex::default(),
         }
     }
@@ -291,18 +236,22 @@ mod tests {
         waiting
     }
 
+    fn making(worktrees: &Worktrees) -> usize {
+        worktrees.line.places().making.len()
+    }
+
     #[tokio::test]
     async fn one_worktree_is_made_at_a_time_per_repository() {
         let worktrees = Worktrees::default();
         let first = turn(&worktrees, "/r/one");
         let elsewhere = turn(&worktrees, "/r/two");
-        assert_eq!(worktrees.making(), 2);
+        assert_eq!(making(&worktrees), 2);
         let waiting = waiting(&worktrees, "/r/one");
         drop(first);
         let second = waiting.turn().await;
-        assert_eq!(worktrees.making(), 2);
+        assert_eq!(making(&worktrees), 2);
         drop((second, elsewhere));
-        assert_eq!(worktrees.making(), 0);
+        assert_eq!(making(&worktrees), 0);
     }
 
     #[tokio::test]
@@ -311,26 +260,11 @@ mod tests {
         let first = turn(&worktrees, "/r/one");
         let _second = turn(&worktrees, "/r/two");
         let third = waiting(&worktrees, "/r/three");
-        let fourth = waiting(&worktrees, "/r/four");
-        assert_eq!(
-            third.place(),
-            Some(Place {
-                is_capacity: true,
-                ahead: 2
-            })
-        );
-        assert_eq!(
-            fourth.place(),
-            Some(Place {
-                is_capacity: true,
-                ahead: 3
-            }),
-            "behind the third"
-        );
+        let mut fourth = waiting(&worktrees, "/r/four");
         drop(first);
+        assert!(fourth.next().await.is_none(), "behind the third");
         let _third = third.turn().await;
-        assert_eq!(worktrees.making(), 2);
-        assert_eq!(fourth.place().map(|place| place.ahead), Some(2));
+        assert_eq!(making(&worktrees), 2);
     }
 
     #[tokio::test]
@@ -338,24 +272,15 @@ mod tests {
         let worktrees = Worktrees::with_cap(2);
         let first = turn(&worktrees, "/r/one");
         let mut same = waiting(&worktrees, "/r/one");
-        assert_eq!(
-            same.place(),
-            Some(Place {
-                is_capacity: false,
-                ahead: 1
-            })
-        );
         let mut later = waiting(&worktrees, "/r/one");
-        assert_eq!(later.place().map(|place| place.ahead), Some(2));
         // A slot is free and its repository is: it goes past the two that wait for theirs.
         let other = turn(&worktrees, "/r/two");
-        assert_eq!(worktrees.making(), 2);
+        assert_eq!(making(&worktrees), 2);
         drop(other);
         assert!(same.next().await.is_none(), "its repository is still busy");
         drop(first);
         let held = same.next().await.expect("first in line for its repository");
         assert!(later.next().await.is_none());
-        assert_eq!(later.place().map(|place| place.ahead), Some(1));
         drop(held);
         assert!(later.next().await.is_some());
     }
@@ -366,12 +291,10 @@ mod tests {
         let first = turn(&worktrees, "/r/one");
         let gone = waiting(&worktrees, "/r/two");
         let mut behind = waiting(&worktrees, "/r/three");
-        assert_eq!(behind.place().map(|place| place.ahead), Some(2));
         drop(gone);
-        assert_eq!(behind.place().map(|place| place.ahead), Some(1));
         drop(first);
         let turn = behind.next().await;
         assert!(turn.is_some(), "the one that left took nothing");
-        assert_eq!(worktrees.making(), 1);
+        assert_eq!(making(&worktrees), 1);
     }
 }

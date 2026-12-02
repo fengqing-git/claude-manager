@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { answerQuestion, answerRequest } from './bridgeSession';
+import { answerQuestion, answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { ChatButton } from './kit/ChatButton';
 import { isComposing } from './kit/isComposing';

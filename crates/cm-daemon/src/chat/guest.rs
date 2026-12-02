@@ -1,7 +1,6 @@
 //! The Linux side of the chat, built into the daemon so that it opens a conversation's bridge
 //! itself (stage2.md, 由 daemon 開 bridge): the bridge's program, sent on its input behind a
-//! loader that fits any command line, and the plugin's files, sent in `init`. The same files and
-//! order as the app's `guestFiles.ts`, which the app's own way still sends.
+//! loader that fits any command line, and the plugin's files, sent in `init`.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -31,7 +30,7 @@ pub(crate) const PROGRAM: [(&str, &str); 9] = [
 ];
 
 /// Every file the plugin runs on, by its path in the plugin's folder.
-pub(crate) const PLUGIN_FILES: [(&str, &str); 23] = [
+pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = [
     (
         ".claude-plugin/plugin.json",
         guest!("plugin/.claude-plugin/plugin.json"),
@@ -47,6 +46,7 @@ pub(crate) const PLUGIN_FILES: [(&str, &str); 23] = [
     ("hooks/details.ts", guest!("plugin/hooks/details.ts")),
     ("hooks/effort.ts", guest!("plugin/hooks/effort.ts")),
     ("hooks/expiry.ts", guest!("plugin/hooks/expiry.ts")),
+    ("hooks/held.ts", guest!("plugin/hooks/held.ts")),
     ("hooks/hello.ts", guest!("plugin/hooks/hello.ts")),
     ("hooks/hooks.json", guest!("plugin/hooks/hooks.json")),
     ("hooks/journal.ts", guest!("plugin/hooks/journal.ts")),

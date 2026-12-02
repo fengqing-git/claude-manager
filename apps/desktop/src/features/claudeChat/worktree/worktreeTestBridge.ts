@@ -1,9 +1,16 @@
-// Test support for the worktree modules: a chat tab whose bridge is played by hand, so a test
-// can read what the app asked and answer it as `guest/claude-gui/worktrees.py` would.
+// Test support for the worktree modules: a chat tab whose conversation the daemon runs, played by
+// hand. What the app asks its bridge through `chat.ask` waits for the test to answer it as
+// `guest/claude-gui/worktrees.py` would; the session's directory and turns come as the daemon
+// tells them. Only tests import this.
 import { vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { TerminalHandlers } from '@/ipc/client';
-import { startChatBridge } from '../bridgeSession';
+import type { ChatControls } from '@/gen/proto';
+import { DaemonError } from '@/ipc/errors';
+import type { ChatDesktop } from '@/ipc/types';
+import { startDaemonTab } from '../viewer/daemonStart';
+import { FakeChatClient, freshHost } from '../viewer/daemonTestKit';
+import { chatRef, DaemonLog, INSTANCE } from '../viewer/fixtures/daemonLog';
+import { DESKTOP } from '../viewer/fixtures/desktopFrame';
 import type { RepoInfo, SessionWorktree, WorktreeRow } from './worktreeModel';
 
 export const ROOT = '/work/app';
@@ -71,54 +78,121 @@ function isLike(command: Asked, where: Record<string, unknown>): boolean {
   return Object.entries(where).every(([field, value]) => command[field] === value);
 }
 
+interface Pending {
+  asked: Asked;
+  reply: (replies: readonly object[]) => void;
+  fail: (error: unknown) => void;
+}
+
 /**
- * Starts the tab's bridge on a session this test plays, as far as `ready`. `hello` brings the
- * chat up; `answer` gives the oldest unanswered command of a kind (and with the fields of
- * `where`, such as `{ detail: true }`) its answer.
+ * Starts the tab's conversation on a session this test plays. `hello` brings the chat up;
+ * `close` is called once the daemon is told to end the tab's host;
+ * `answer` gives the oldest unanswered question of a kind (and with the fields of `where`, such as
+ * `{ detail: true }`) its answer; `event` plays what the session reports: its directory (`cwd`),
+ * a turn starting or ending, a message sent.
  */
 export function playBridge(tabId: string) {
-  let handlers: TerminalHandlers | undefined;
-  const written: string[] = [];
+  const asked: Pending[] = [];
   const answered = new Set<string>();
+  let nextAsk = 1;
+  const commands: { kind: string; [field: string]: unknown }[] = [];
+  let isRefusing = false;
+  const log = new DaemonLog(chatRef(SESSION_ID));
+  let frame: ChatDesktop = { ...DESKTOP, chat: chatRef(SESSION_ID) };
+  // The tab's host ends: once its tab closed and any removal through it is done.
   const close = vi.fn();
-  const client = {
-    attachTerminal(_params: unknown, taken: TerminalHandlers) {
-      handlers = taken;
-      return {
-        write: (data: string | Uint8Array) => written.push(String(data)),
-        pasteImage: async () => {},
-        captureClipboardImage: async () => null,
-        resize() {},
-        ack() {},
-        close,
-      };
-    },
-  };
+  const client = new FakeChatClient()
+    .answer('chatHost.end', () => {
+      close();
+      return null;
+    })
+    .answer('chat.start', () => ({ chat: chatRef(SESSION_ID), host: `host-${tabId}` }))
+    .answer('chat.seen', () => null)
+    .answer('chat.command', (params) => {
+      const { action } = params as { action: { kind: string; [field: string]: unknown } };
+      if (isRefusing) throw new DaemonError({ code: 'internal', message: 'the terminal is gone' });
+      commands.push(action);
+      return { outcome: 'done' };
+    })
+    .answer('chat.ask', (params) => {
+      const { question } = params as { question: Record<string, unknown> };
+      return new Promise((resolve, reject) => {
+        const entry: Pending = {
+          asked: { ...question, requestId: `ask-${nextAsk++}` } as Asked,
+          reply: (replies) => resolve({ replies }),
+          fail: reject,
+        };
+        asked.push(entry);
+      });
+    });
   const tab = useTerminalStore.getState().tabs[tabId];
-  const args = startChatBridge(
-    tabId,
-    { client, instance: 'account' },
-    tab?.cwd ?? ROOT,
-    tab?.resume,
-    tab?.mode,
-    tab?.worktree,
-  );
-  const say = (message: unknown) =>
-    handlers?.onData(new TextEncoder().encode(`${JSON.stringify(message)}\n`));
+  const host = { ...freshHost(`host-${tabId}`, INSTANCE, tab?.cwd ?? ROOT) };
+  const started = startDaemonTab(tabId, client as never, host, {
+    ...(tab?.resume ? { resume: tab.resume } : {}),
+    ...(tab?.worktree ? { worktree: tab.worktree } : {}),
+  });
+  const push = () => {
+    if (log.pending().length > 0) client.watch.push('events', log.batch());
+  };
+  const desktop = (patch: Partial<ChatDesktop>) => {
+    frame = { ...frame, ...patch };
+    client.watch.push('desktop', frame);
+  };
   const sent = (type?: string): Asked[] =>
-    written
-      .map((line) => JSON.parse(line) as Asked)
+    asked
+      .map((entry) => entry.asked)
       .filter((command) => type === undefined || command.type === type);
-  say({ type: 'ready', pluginDir: '/p', rendezvous: '/r.json', cli: '2.1.325' });
+  let turns = 0;
 
   return {
-    args,
-    say,
+    started,
+    client,
     sent,
     close,
-    hello: (fields: object = {}) => say({ type: 'hello', protocol: 2, cli: '2.1.325', ...fields }),
-    event: (event: object) => say({ type: 'event', event }),
-    /** The commands of a kind that went out and have no answer yet. */
+    async hello(fields: { baseRef?: 'fresh' | 'head' | null } = {}) {
+      await started;
+      client.watch.watching('main:tab').push('opened', log.opened());
+      desktop({ cli: '2.1.330', ...(fields.baseRef ? { baseRef: fields.baseRef } : {}) });
+      await settled();
+    },
+    /** What the session reports. */
+    event(event: { kind: string; [field: string]: unknown }) {
+      if (event.kind === 'cwd') {
+        desktop({ sessionCwd: String(event.cwd) });
+      } else if (event.kind === 'turn_start') {
+        log.setStatus({ state: 'replying', turnStartedAt: new Date().toISOString() });
+        push();
+      } else if (event.kind === 'turn_end') {
+        log.add(`turn-end-${++turns}`, { kind: 'turnEnd', reason: 'done', files: [] });
+        log.setStatus({ state: 'idle' }, ['turnStartedAt']);
+        push();
+      } else if (event.kind === 'user') {
+        log.add(`user-${++turns}`, {
+          kind: 'user',
+          text: String(event.text ?? ''),
+          images: [],
+          fromQueue: false,
+        });
+        push();
+      }
+    },
+    /** The `chat.command` actions the tab sent, of a kind. */
+    commands: (kind: string) => commands.filter((action) => action.kind === kind),
+    /** The daemon turns every command away from now on. */
+    refuseCommands: () => {
+      isRefusing = true;
+    },
+    /** What the tab asked the daemon to start its conversation with. */
+    startParams: async () => {
+      await started;
+      return client.sent('chat.start')[0] as Record<string, unknown>;
+    },
+    /** The session's mode, model or effort, as the daemon's engine reports them. */
+    controls(patch: Partial<ChatControls>) {
+      log.setControls(patch);
+      push();
+    },
+    /** The questions of a kind that went out and have no answer yet. */
     waiting: (type: string, where: Record<string, unknown> = {}) =>
       sent(type).filter((command) => !answered.has(command.requestId) && isLike(command, where)),
     async answer(
@@ -126,17 +200,26 @@ export function playBridge(tabId: string) {
       answer: object,
       where: Record<string, unknown> = {},
     ): Promise<Asked> {
-      const command = sent(type).find(
-        (asked) => !answered.has(asked.requestId) && isLike(asked, where),
+      const entry = asked.find(
+        ({ asked: command }) =>
+          command.type === type && !answered.has(command.requestId) && isLike(command, where),
       );
-      if (!command) throw new Error(`no ${type} is waiting for an answer`);
-      answered.add(command.requestId);
-      say({ ...answer, requestId: command.requestId });
+      if (!entry) throw new Error(`no ${type} is waiting for an answer`);
+      answered.add(entry.asked.requestId);
+      entry.reply([answer]);
       await settled();
-      return command;
+      return entry.asked;
     },
-    /** The bridge's own session ends, as when the account stops. */
-    end: () => handlers?.onEvent({ exit: { code: 0 } }),
+    /** The conversation ends, as when the account stops: what it was asked goes unanswered. */
+    end: () => {
+      log.ended('exited');
+      push();
+      for (const entry of asked) {
+        if (answered.has(entry.asked.requestId)) continue;
+        answered.add(entry.asked.requestId);
+        entry.fail(new DaemonError({ code: 'not_found', message: 'the conversation ended' }));
+      }
+    },
   };
 }
 
@@ -161,7 +244,7 @@ export async function openReadyChat(
 ) {
   const tabId = openChatTab(options);
   const bridge = playBridge(tabId);
-  bridge.hello();
+  await bridge.hello();
   await bridge.answer('repo_info', { type: 'repo_info', ...repo });
   await bridge.answer('list_worktrees', {
     type: 'worktree_list',

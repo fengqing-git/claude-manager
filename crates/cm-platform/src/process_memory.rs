@@ -30,6 +30,52 @@ pub fn physical_memory_bytes() -> io::Result<u64> {
     Ok(value)
 }
 
+/// Memory this Mac can hand out now without compressing or swapping anything: free pages,
+/// file-backed pages it can drop, and purgeable pages. Like Linux's `MemAvailable`, it leaves
+/// out memory programs hold, which macOS frees only by compressing or swapping it.
+pub fn available_memory_bytes() -> io::Result<u64> {
+    let pages = [
+        c"vm.page_free_count",
+        c"vm.page_pageable_external_count",
+        c"vm.page_purgeable_count",
+    ]
+    .into_iter()
+    .map(sysctl_count)
+    .try_fold(0u64, |sum, count| {
+        count.map(|count| sum.saturating_add(count))
+    })?;
+    let page = sysctl_count(c"hw.pagesize")?;
+    Ok(pages.saturating_mul(page).min(physical_memory_bytes()?))
+}
+
+/// A count `sysctl` gives as 32 or 64 bits.
+fn sysctl_count(name: &std::ffi::CStr) -> io::Result<u64> {
+    let mut value = [0u8; 8];
+    let mut len = value.len();
+    // SAFETY: the name is NUL-terminated, `value` is valid for writes of `len` bytes, and no new
+    // value is passed.
+    let result = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            (&raw mut value).cast(),
+            &mut len,
+            ptr::null_mut(),
+            0,
+        )
+    };
+    if result != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    match len {
+        4 => Ok(u32::from_ne_bytes([value[0], value[1], value[2], value[3]]).into()),
+        8 => Ok(u64::from_ne_bytes(value)),
+        _ => Err(io::Error::other(format!(
+            "{} is not a count",
+            name.to_string_lossy()
+        ))),
+    }
+}
+
 /// The physical footprint of `pid`, the figure Activity Monitor shows as its memory; `None` once
 /// the process is gone.
 pub fn process_footprint(pid: u32) -> io::Result<Option<u64>> {
@@ -59,6 +105,13 @@ mod tests {
     #[test]
     fn reports_the_installed_memory() {
         assert!(physical_memory_bytes().unwrap() >= 1 << 30);
+    }
+
+    #[test]
+    fn available_memory_is_part_of_the_installed() {
+        let available = available_memory_bytes().unwrap();
+        assert!(available > 0);
+        assert!(available <= physical_memory_bytes().unwrap());
     }
 
     #[test]

@@ -76,6 +76,20 @@ describe('the outcome of the last update', () => {
     expect(external).toHaveBeenCalledWith(RELEASES_PAGE);
   });
 
+  it('says a patch that did not fit left the installation as it was', async () => {
+    const connection = connectionTelling({
+      kind: 'failed',
+      version: '0.1.56',
+      stage: 'patch',
+      changed: false,
+      detail: 'cm-patch 1',
+    });
+    renderWithProviders(<UpdateOutcomeBanner />, { connection });
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('再更新一次會改用完整的安裝程式');
+    expect(status).toHaveTextContent('原本的版本沒有任何變動');
+  });
+
   it('has a sentence for a stage it does not know', async () => {
     const connection = connectionTelling({
       kind: 'failed',

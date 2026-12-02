@@ -1,4 +1,4 @@
-//! `team.taskTools`: the `task` MCP server for an agent working on a task on this computer.
+//! `team.taskTools`: the `task` MCP server for an agent working on a crew's task on this computer.
 //! The agent's Claude Code runs `cm team-task <job> <token>`, whose standard input and output
 //! are this stream's bytes; only the run's own token opens it, and it ends with the run.
 
@@ -29,7 +29,12 @@ pub(super) async fn serve(
     params: TeamTaskTools,
 ) {
     let (mut sink, mut frames) = framed.split();
-    if let Err(reason) = daemon.team.admits_task_token(&params.job, &params.token) {
+    let admitted = if daemon.crew.has_task(&params.job) {
+        daemon.crew.admits_task_token(&params.job, &params.token)
+    } else {
+        Err("this task is over, so its tools are closed".to_owned())
+    };
+    if let Err(reason) = admitted {
         let error = ApiError::invalid_request(reason).with_param("job", &params.job);
         let _ = send(&mut sink, &Response::new(id, Err(error))).await;
         return;
@@ -45,10 +50,12 @@ pub(super) async fn serve(
         output: from_client,
     };
     let cancel = CancellationToken::new();
-    let serving = tokio::spawn(crate::team::serve_task(
-        Arc::clone(&daemon.team),
-        params.job.clone(),
-        params.token.clone(),
+    let (job, token) = (params.job.clone(), params.token.clone());
+    let serving = tokio::spawn(crate::crew::serve_task(
+        Arc::clone(&daemon.crew),
+        job,
+        token,
+        None,
         pipe,
         cancel.clone(),
     ));

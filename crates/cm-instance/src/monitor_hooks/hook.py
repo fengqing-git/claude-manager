@@ -1,14 +1,13 @@
-#!/usr/bin/python3 -IS
 """Claude Manager's hook for a team-managed seat: one line per Claude Code hook event.
 
 The line holds only the event's name, the session id, the name of the session's folder,
-what kind of tool ran (never its input or output) and the time. Prompts, replies, tool
-inputs and outputs, paths and transcripts are read past and dropped. Whatever happens, the
-hook prints nothing and exits 0 at once, so Claude Code is never held up or blocked.
+what kind of tool ran (never its input or output), the time and, in a session Claude Desktop
+started, the address it is signed in with. Prompts, replies, tool inputs and outputs, paths and
+transcripts are read past and dropped. Whatever happens, the hook prints nothing and exits 0
+at once, so Claude Code is never held up or blocked.
 """
 
 import json
-import os
 import sys
 import time
 
@@ -62,6 +61,7 @@ HEAD_LIMIT = 1 << 20
 CHUNK = 1 << 16
 MAX_SESSION = 64
 MAX_PROJECT = 128
+MAX_LINE = 2048
 MAX_FILE = 8 << 20
 FOLDER = (".local", "state", "claude-manager")
 NAME = "monitor-events.jsonl"
@@ -146,8 +146,9 @@ def project_of(cwd, home):
     return name[:MAX_PROJECT] or None
 
 
-def line_for(fields, home, now_ms):
-    """The line to record, or None when the event is not one to report."""
+def line_for(fields, home, now_ms, desktop=None):
+    """The line to record, or None when the event is not one to report. `desktop` is the account
+    the session works with, where that is not simply Claude Code's own."""
     event = fields.get("hook_event_name")
     if event not in EVENTS:
         return None
@@ -158,14 +159,19 @@ def line_for(fields, home, now_ms):
     if event == "Notification" and kind is None:
         return None
     record = {
-        "v": 1,
+        "v": 2,
         "event": event,
         "session": session,
         "project": project_of(fields.get("cwd"), home),
         "kind": kind,
         "at": int(now_ms),
+        "desktop": desktop,
     }
-    return json.dumps(record, ensure_ascii=True, separators=(",", ":")) + "\n"
+    line = json.dumps(record, ensure_ascii=True, separators=(",", ":"))
+    if len(line) > MAX_LINE:
+        # Whose session it is matters more than the name of its folder.
+        line = json.dumps({**record, "project": None}, ensure_ascii=True, separators=(",", ":"))
+    return line + "\n"
 
 
 def lock(descriptor):
@@ -194,8 +200,8 @@ def append(home, line):
         os.close(descriptor)
 
 
-def run(head, is_cut, home, now_ms):
-    line = line_for(fields_of(head, is_cut), home, now_ms)
+def run(head, is_cut, home, now_ms, desktop=None):
+    line = line_for(fields_of(head, is_cut), home, now_ms, desktop)
     if line is not None:
         append(home, line)
 
@@ -205,7 +211,8 @@ def main():
         head, is_cut = read_input(sys.stdin.buffer)
         import pwd
 
-        run(head, is_cut, pwd.getpwuid(os.getuid()).pw_dir, time.time() * 1000)
+        home = pwd.getpwuid(os.getuid()).pw_dir
+        run(head, is_cut, home, time.time() * 1000, session_account(os.environ, home))
     except BaseException:
         pass
 

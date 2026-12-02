@@ -53,7 +53,10 @@ describe('interface preferences', () => {
       sidebarWidth: 260,
       conversationsCollapsed: false,
       conversationsWidth: null,
-      boardListWidth: null,
+      crewGoalsWidth: null,
+      crewRailWidth: null,
+      crewTaskWidth: null,
+      chatTasksWidth: null,
       followProxyRegion: { a: true },
       dismissedAnnouncements: [],
       locationBannerDismissed: false,
@@ -65,10 +68,13 @@ describe('interface preferences', () => {
     });
     setUiPreferences({ reduceTransparency: true });
     expect(Object.keys(JSON.parse(localStorage.getItem(KEY) ?? '{}')).sort()).toEqual([
-      'boardListWidth',
       'bothSidesReminderOff',
+      'chatTasksWidth',
       'conversationsCollapsed',
       'conversationsWidth',
+      'crewGoalsWidth',
+      'crewRailWidth',
+      'crewTaskWidth',
       'desktopListTipDismissed',
       'desktopSeatNoticeDismissed',
       'dismissedAnnouncements',
@@ -125,13 +131,20 @@ describe('interface preferences', () => {
     });
   });
 
-  it('remember the 協作 list’s width only within its limits', () => {
-    storedElsewhere({ boardListWidth: 520 });
-    expect(getUiPreferences().boardListWidth).toBe(520);
-    storedElsewhere({ boardListWidth: 120 });
-    expect(getUiPreferences().boardListWidth).toBeNull();
-    storedElsewhere({ boardListWidth: '520' });
-    expect(getUiPreferences().boardListWidth).toBeNull();
+  it('remember 協作’s column widths only within their limits', () => {
+    storedElsewhere({ crewGoalsWidth: 320, crewRailWidth: 420 });
+    expect(getUiPreferences()).toMatchObject({ crewGoalsWidth: 320, crewRailWidth: 420 });
+    storedElsewhere({ crewGoalsWidth: 120, crewRailWidth: 9000 });
+    expect(getUiPreferences()).toMatchObject({ crewGoalsWidth: null, crewRailWidth: null });
+    storedElsewhere({ crewGoalsWidth: '320', boardListWidth: 520 });
+    expect(getUiPreferences().crewGoalsWidth).toBeNull();
+  });
+
+  it('keep the widths earlier versions stored under other names', () => {
+    storedElsewhere({ teamsGoalsWidth: 320, teamsRailWidth: 420 });
+    expect(getUiPreferences()).toMatchObject({ crewGoalsWidth: 320, crewRailWidth: 420 });
+    storedElsewhere({ teamsGoalsWidth: 320, crewGoalsWidth: 240 });
+    expect(getUiPreferences().crewGoalsWidth).toBe(240);
   });
 
   it('keep a sidebar hidden by an earlier version hidden', () => {

@@ -18,6 +18,11 @@ import {
 } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
+const removals = vi.hoisted(() => new Map<string, Promise<void>>());
+vi.mock('@/features/claudeChat/viewer/daemonAsk', async (original) => ({
+  ...(await original<typeof import('@/features/claudeChat/viewer/daemonAsk')>()),
+  detachedPortSettled: (tabId: string) => removals.get(tabId) ?? null,
+}));
 vi.mock('@xterm/xterm', async () => ({ Terminal: (await import('./heldTestKit')).FakeTerminal }));
 vi.mock('@xterm/addon-fit', async () => ({ FitAddon: (await import('./heldTestKit')).FakeFit }));
 vi.mock('@xterm/addon-search', () => ({ SearchAddon: class {} }));
@@ -76,6 +81,47 @@ afterEach(() => {
   useTerminalStore.getState().closeAll();
   resetChatHosts();
   document.body.replaceChildren();
+});
+
+describe('a held terminal whose tab closes', () => {
+  async function watched(tabId: string) {
+    const { client, streams } = fakeClient();
+    show(tabId);
+    const attached = reattachTerminal(tabId, targetOf(client), 'host-1');
+    const stream = streams.at(-1);
+    stream?.handlers.onEvent({ live: { next: 0 } });
+    await attached;
+    return stream?.session;
+  }
+
+  it('only lets go: its host ends its `claude`, or the phone goes on with it', async () => {
+    const tabId = openTab();
+    const session = await watched(tabId);
+    disposeTerminal(tabId);
+    expect(session?.detach).toHaveBeenCalledTimes(1);
+    expect(session?.close).not.toHaveBeenCalled();
+  });
+
+  it('ends a plain terminal, which nothing holds', () => {
+    const { client, streams } = fakeClient();
+    const tabId = useTerminalStore.getState().openTab(1, 'shell', '/work');
+    show(tabId);
+    connectTerminal(tabId, targetOf(client), { kind: 'shell', cwd: '/work' });
+    disposeTerminal(tabId);
+    const { session } = lastOf(streams, 'plain');
+    expect(session.close).toHaveBeenCalledTimes(1);
+    expect(session.detach).not.toHaveBeenCalled();
+  });
+
+  it('ends its `claude` for a worktree removed through it, which waits for that', async () => {
+    const tabId = openTab();
+    const session = await watched(tabId);
+    removals.set(tabId, Promise.resolve());
+    disposeTerminal(tabId);
+    removals.clear();
+    expect(session?.close).toHaveBeenCalledTimes(1);
+    expect(session?.detach).not.toHaveBeenCalled();
+  });
 });
 
 describe('a held terminal watched again', () => {
@@ -164,6 +210,48 @@ describe('a held terminal watched again', () => {
     second.handlers.onEvent({ detached: { reason: 'lagged' } });
     await vi.waitFor(() => expect(streams.filter((s) => s.kind === 'attach')).toHaveLength(3));
     expect(lastOf(streams, 'attach').params).toMatchObject({ after: 24 });
+  });
+
+  it('keeps the tab through a relaunch and watches the new `claude` from a clean screen', async () => {
+    const { client, streams } = fakeClient();
+    const tabId = openTab();
+    show(tabId);
+    const attached = reattachTerminal(tabId, targetOf(client), 'host-1');
+    const first = lastOf(streams, 'attach');
+    replay(first, 0, ['old claude']);
+    await attached;
+    // Full access: the old `claude` ends, and the conversation goes on in a new one.
+    first.handlers.onEvent({ relaunching: {} });
+    await vi.waitFor(() => expect(tabOf(tabId)?.held).toEqual({ kind: 'relaunching' }));
+    expect(tabOf(tabId)?.phase).toBe('ready');
+    first.handlers.onEvent({ detached: { reason: 'relaunched' } });
+    await vi.waitFor(() => expect(streams.filter((s) => s.kind === 'attach')).toHaveLength(2));
+    const second = lastOf(streams, 'attach');
+    expect(second.params).toEqual({ host: 'host-1', role: 'terminal' });
+    expect(tabOf(tabId)).toMatchObject({ phase: 'ready', held: { kind: 'relaunching' } });
+    expect(terminalLog.filter((entry) => entry === 'reset')).toHaveLength(2);
+    replay(second, 0, ['new claude']);
+    await vi.waitFor(() => expect(tabOf(tabId)?.held).toBeUndefined());
+    expect(tabOf(tabId)?.phase).toBe('ready');
+    expect(terminals.at(-1)?.screen).toBe('new claude');
+    terminals.at(-1)?.input('y');
+    expect(second.session.write).toHaveBeenCalledExactlyOnceWith('y');
+    expect(first.session.write).not.toHaveBeenCalled();
+  });
+
+  it('ends the tab only when no `claude` follows the one it waited for', async () => {
+    const { client, streams } = fakeClient();
+    const tabId = openTab();
+    show(tabId);
+    const attached = reattachTerminal(tabId, targetOf(client), 'host-1');
+    const stream = lastOf(streams, 'attach');
+    replay(stream, 0, ['shown']);
+    await attached;
+    stream.handlers.onEvent({ relaunching: {} });
+    await vi.waitFor(() => expect(tabOf(tabId)?.held).toEqual({ kind: 'relaunching' }));
+    stream.handlers.onEvent({ exit: { code: 1 } });
+    expect(tabOf(tabId)).toMatchObject({ phase: 'exited', exitCode: 1, held: undefined });
+    expect(streams.filter((s) => s.kind === 'attach')).toHaveLength(1);
   });
 
   it('says its programs ended when the host is gone by the time it attaches', async () => {

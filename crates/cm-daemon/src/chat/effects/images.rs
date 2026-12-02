@@ -21,6 +21,8 @@ pub(crate) struct SendImages {
     kept: HashMap<String, StoredImage>,
     /// Asked to be sent to Linux; kept until their message reached the CLI.
     in_flight: HashSet<String>,
+    /// Of the message going in, which left the queue before its images were asked for.
+    going: HashSet<String>,
     /// In the queue as it last stood.
     queued: HashSet<String>,
 }
@@ -111,6 +113,10 @@ impl SendImages {
             .collect()
     }
 
+    pub(crate) fn going<'a>(&mut self, ids: impl Iterator<Item = &'a str>) {
+        self.going = ids.map(str::to_owned).collect();
+    }
+
     pub(crate) fn sending(&mut self, id: &str) {
         self.in_flight.insert(id.to_owned());
     }
@@ -134,7 +140,7 @@ impl SendImages {
         let gone: Vec<String> = self
             .queued
             .difference(&now)
-            .filter(|id| !self.in_flight.contains(*id))
+            .filter(|id| !self.in_flight.contains(*id) && !self.going.contains(*id))
             .cloned()
             .collect();
         self.queued = now;

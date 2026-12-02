@@ -71,9 +71,15 @@ pub(crate) struct InstanceHandle {
     status: watch::Receiver<InstanceStatus>,
     account: Option<Account>,
     running_stop: RunningStop,
+    engine_setting: crate::engines::standing::SharedSetting,
 }
 
 impl InstanceHandle {
+    /// Which engine the account's conversations take when they choose none.
+    pub(crate) fn engine_setting(&self) -> cm_model::ClaudeEngineSetting {
+        self.engine_setting.get()
+    }
+
     #[cfg(test)]
     pub(crate) fn unstarted_browser_fixture() -> Self {
         let (commands, _) = mpsc::unbounded_channel();
@@ -83,6 +89,7 @@ impl InstanceHandle {
             status,
             account: None,
             running_stop: RunningStop::default(),
+            engine_setting: Default::default(),
         }
     }
 
@@ -191,9 +198,13 @@ impl InstanceHandle {
         answer.await.or(Err(gone()))
     }
 
-    /// Shows clients whether the account's seat is reported to its provider.
-    pub(crate) fn set_monitored(&self, monitored: bool) {
-        let _ = self.send(Command::SetMonitored(monitored));
+    /// Shows clients whether the account's seat is reported to its provider, or only a seat's
+    /// conversations in Claude Desktop.
+    pub(crate) fn set_monitored(&self, is_monitored: bool, is_desktop_monitored: bool) {
+        let _ = self.send(Command::SetMonitored {
+            is_monitored,
+            is_desktop_monitored,
+        });
     }
 
     /// Shows clients that the seat's mailbox is due for renewal, or no longer.
@@ -266,9 +277,26 @@ impl InstanceRegistry {
 
     /// Starts the actor for an account, initially stopped.
     pub(crate) fn spawn(&self, instance: Instance) -> InstanceHandle {
+        self.spawn_seen(instance, None)
+    }
+
+    /// [`Self::spawn`] with the account's sign-ins as an earlier daemon last read them.
+    pub(crate) fn spawn_seen(
+        &self,
+        instance: Instance,
+        engines: Option<cm_proto::ClaudeEngines>,
+    ) -> InstanceHandle {
         let id = instance.id;
         let (commands, receiver) = mpsc::unbounded_channel();
-        let (status, status_receiver) = watch::channel(InstanceStatus::stopped(Timestamp::now()));
+        if let Some(engines) = &engines {
+            self.context
+                .auth
+                .copies()
+                .observe_second(id, engines.second_email.as_deref());
+        }
+        let mut stopped = InstanceStatus::stopped(Timestamp::now());
+        stopped.engines = engines.map(Box::new);
+        let (status, status_receiver) = watch::channel(stopped);
         let myself = commands.downgrade();
         let report: ReportFn = {
             let actor = myself.clone();
@@ -285,6 +313,8 @@ impl InstanceRegistry {
             .ok()
             .map(|runtime| runtime.account(&instance, report));
         let running_stop = RunningStop::default();
+        let engine_setting = crate::engines::standing::SharedSetting::default();
+        engine_setting.set(instance.engine);
         let actor = Actor::new(ActorParts {
             instance,
             context: Arc::clone(&self.context),
@@ -293,6 +323,7 @@ impl InstanceRegistry {
             commands: receiver,
             myself,
             running_stop: running_stop.clone(),
+            engine_setting: engine_setting.clone(),
         });
         tokio::spawn(actor.run());
         let handle = InstanceHandle {
@@ -300,6 +331,7 @@ impl InstanceRegistry {
             status: status_receiver,
             account,
             running_stop,
+            engine_setting,
         };
         self.handles().insert(id, handle.clone());
         handle
@@ -410,6 +442,7 @@ mod tests {
             claude_options: Vec::new(),
             task_limit: None,
             build_place: Default::default(),
+            engine: Default::default(),
             claude_version: None,
             avatar: None,
             sort_order: 0,

@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::bound;
 
 /// Longest id kept: tool call ids, message groups.
-pub(in crate::team) const MAX_ID: usize = 128;
+pub(crate) const MAX_ID: usize = 128;
 /// Most items a task list keeps.
 const MAX_TODOS: usize = 100;
 
@@ -189,12 +189,12 @@ fn blocks(line: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
-pub(in crate::team) fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
 /// An id from output: short, without control characters.
-pub(in crate::team) fn id_of(value: Option<&Value>) -> Option<String> {
+pub(crate) fn id_of(value: Option<&Value>) -> Option<String> {
     let id = value?.as_str()?;
     (!id.is_empty() && id.len() <= MAX_ID && !id.chars().any(char::is_control))
         .then(|| id.to_owned())

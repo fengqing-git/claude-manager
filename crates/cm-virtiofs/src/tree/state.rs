@@ -6,7 +6,9 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
 use nix::errno::Errno;
+use nix::sys::stat::FileStat;
 
+use super::attr;
 use super::fd_cache::FdCache;
 use super::fd_pressure::{Pressure, PressureNote};
 use super::handles::{Handle, HandleKind, Handles};
@@ -236,10 +238,22 @@ impl State {
             })
             .map(|(id, _)| id)
             .collect();
-        if unmapped.is_empty() {
+        self.revoke_below(&unmapped);
+    }
+
+    /// Takes out of service one folder of `share`, with all below it.
+    pub(super) fn revoke_inode(&mut self, share: &ShareState, stat: &FileStat) {
+        let key = (share.id, attr::device(stat), stat.st_ino);
+        if let Some(id) = self.nodes.by_inode(key) {
+            self.revoke_below(&HashSet::from([id]));
+        }
+    }
+
+    fn revoke_below(&mut self, tops: &HashSet<NodeId>) {
+        if tops.is_empty() {
             return;
         }
-        let gone = self.nodes.purge_below(&unmapped);
+        let gone = self.nodes.purge_below(tops);
         let handles = self.handles.purge_nodes(&gone);
         self.discard(handles);
         self.observe_handles();

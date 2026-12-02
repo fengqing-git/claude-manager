@@ -1,0 +1,176 @@
+{
+  "engine": {
+    "title": "Conversation engine",
+    "aboutLabel": "About the conversation engine",
+    "about": {
+      "what": "Which sign-in conversations and collaboration work with.",
+      "auto": "Automatic: the one that is signed in, or the CLI when both are.",
+      "desktop": "Claude Desktop’s account is authorized once on Anthropic’s page, and again if Claude Desktop changes its account."
+    },
+    "name": {
+      "auto": "Automatic",
+      "cli": "CLI",
+      "desktop": "Desktop"
+    },
+    "use": "Use",
+    "now": {
+      "cli": "Uses the CLI now",
+      "desktop": "Uses Desktop now",
+      "nobody": "Nobody is signed in yet"
+    },
+    "inUse": "In use",
+    "state": {
+      "ready": "Signed in",
+      "authorized": "Authorized",
+      "sameAsCli": "Same account as the CLI",
+      "needsAuthorization": "Not authorized yet",
+      "ended": "Sign-in ended",
+      "signedOut": "Not signed in"
+    },
+    "authorizedAs": "Authorized for {email}",
+    "noEmail": "The signed-in account",
+    "action": {
+      "authorize": "Authorize",
+      "authorizeNamed": "Authorize Claude Desktop’s account in {name}",
+      "signInDesktop": "Sign in in Claude Desktop",
+      "signInCli": "Sign in to the CLI",
+      "cancel": "Cancel",
+      "useCli": "Use the CLI",
+      "useDesktop": "Use Desktop",
+      "goOnCli": "Continue with the CLI ({email})",
+      "goOnDesktop": "Continue with Desktop ({email})",
+      "tryAgain": "Try again",
+      "more": "More for {engine}",
+      "revoke": "Remove authorization",
+      "signOutCli": "Sign out of the CLI"
+    },
+    "revoke": {
+      "titleDesktop": "Remove the authorization for {email}?",
+      "titleCli": "Sign the CLI out of {email}?",
+      "bodyDesktop": "Using Desktop again needs a new authorization. Claude Desktop itself stays signed in.",
+      "bodyCli": "Using the CLI again needs a new sign-in.",
+      "needsRunning": "Only while the account runs"
+    },
+    "need": {
+      "region": "Conversation engine",
+      "authorize": "Authorize once to start",
+      "changed": "Claude Desktop changed its account; authorize once more",
+      "endedCli": "The CLI’s sign-in ended",
+      "endedDesktop": "The authorization ended; authorize once more",
+      "signInCli": "The CLI isn’t signed in",
+      "signInDesktop": "Claude Desktop isn’t signed in",
+      "nobody": "This account isn’t signed in to Claude yet",
+      "blocked": {
+        "key": {
+          "title": "A key is set in this Linux, so the Desktop engine can’t be used",
+          "body": "Remove the API key or long-lived token from settings.json or the environment, then try again."
+        },
+        "link": {
+          "title": "~/.claude in this Linux is a link, so the Desktop engine can’t be used",
+          "body": "Make it a real folder, then try again."
+        },
+        "taken": {
+          "title": "~/.claude-desktop in this Linux is something else, so the Desktop engine can’t be used",
+          "body": "Rename it, then try again."
+        }
+      },
+      "whose": {
+        "cli": "The CLI’s account",
+        "desktop": "Claude Desktop’s account"
+      },
+      "ways": "Ways to sign in",
+      "way": {
+        "desktop": {
+          "name": "With Claude Desktop",
+          "detail": "Sign in in Claude Desktop, then authorize once"
+        },
+        "cli": {
+          "name": "With the CLI",
+          "detail": "Sign in and agree in the account’s browser"
+        }
+      },
+      "waitsForDesktop": "Once you sign in in Claude Desktop, authorizing goes on here.",
+      "aboutAuthorize": "Anthropic’s page opens in this account’s browser with the email filled in; you press agree. Claude Manager never sees your password.",
+      "aboutLabel": "What authorizing does"
+    },
+    "auth": {
+      "titleDesktop": "Authorize Claude Desktop’s account",
+      "titleCli": "Sign in to the CLI",
+      "steps": "Authorization progress",
+      "open": "Open the page",
+      "agree": "Agree in the browser",
+      "finish": "Finish",
+      "openCli": "Open the sign-in page",
+      "agreeCli": "Sign in and agree in the browser",
+      "finishCli": "Finish signing in",
+      "reopen": "Open again",
+      "code": "Code",
+      "codePlaceholder": "Paste the code the page shows",
+      "submit": "Submit",
+      "codeRefused": "That code isn’t right. Copy it from the page again.",
+      "codeEmpty": "Paste the code first.",
+      "browserBlocked": "The browser can’t open. {hint}",
+      "done": "Authorized",
+      "doneCli": "Signed in",
+      "wrong": "Another account agreed",
+      "wrongBody": "{got} agreed, but Claude Desktop is signed in as {expected}. That sign-in was taken out again.",
+      "wrongBodyUnknown": "That wasn’t {expected}, whom Claude Desktop is signed in as. It was taken out again.",
+      "again": "Authorize again",
+      "againCli": "Sign in again",
+      "switchDesktop": "Change it in Claude Desktop",
+      "expired": "The authorization timed out",
+      "expiredBody": "The page was open too long without finishing.",
+      "failed": "Couldn’t authorize",
+      "failedCli": "Couldn’t sign in"
+    },
+    "picker": {
+      "label": "Conversation engine",
+      "is": "Conversation engine: {engine}",
+      "tip": "{engine} · {email}",
+      "default": "Account’s default",
+      "switching": "Switching to {engine}…",
+      "confirmCli": "Go on with the CLI?",
+      "confirmDesktop": "Go on with Desktop?",
+      "confirmBody": "Once this turn is over, Claude Code starts again as {email} and goes on with the same conversation.",
+      "confirmBodyNoEmail": "Once this turn is over, Claude Code starts again and goes on with the same conversation.",
+      "confirm": "Switch",
+      "changedCli": "Now with the CLI",
+      "changedDesktop": "Now with Desktop",
+      "busy": "Still switching. Try again in a moment.",
+      "switchFailed": "Claude Code could not start with the other sign-in, so the conversation went on with the one it had."
+    },
+    "crew": {
+      "label": "Engine",
+      "follow": "Follow account",
+      "mark": "Engine: {engine}"
+    },
+    "row": {
+      "cli": "CLI: {email}",
+      "desktop": "Desktop: {email}"
+    },
+    "dev": {
+      "cases": {
+        "both": "Two accounts, both ready",
+        "bothUnauthorized": "Two accounts, Desktop not authorized",
+        "changed": "Claude Desktop changed its account",
+        "cliEnded": "CLI sign-in ended",
+        "cliOnly": "CLI only",
+        "desktopEnded": "Desktop authorization ended",
+        "desktopOnly": "Desktop only, not authorized",
+        "desktopReady": "Desktop only, authorized",
+        "nobody": "Nobody signed in",
+        "same": "One account for both"
+      },
+      "end": "How an authorization goes",
+      "ends": {
+        "browserBlocked": "Browser can’t open",
+        "codeRefused": "First code is wrong",
+        "done": "Well",
+        "expired": "Times out",
+        "failed": "Fails",
+        "wrongAccount": "Another account agrees"
+      },
+      "title": "Conversation engine (Personal)"
+    }
+  }
+}

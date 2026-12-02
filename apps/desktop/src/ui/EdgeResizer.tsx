@@ -1,6 +1,13 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef } from 'react';
+import { type KeyboardEvent, type PointerEvent, useId, useRef } from 'react';
 import styles from './EdgeResizer.module.css';
-import { type EdgeSize, shownWidth, sizeForDrag, sizeForKey, type WidthLimits } from './edgeSize';
+import {
+  type EdgeSide,
+  type EdgeSize,
+  shownWidth,
+  sizeForDrag,
+  sizeForKey,
+  type WidthLimits,
+} from './edgeSize';
 
 /** A drag starts once the pointer has moved this far, so a click or double-click isn't one. */
 const DRAG_THRESHOLD = 3;
@@ -11,7 +18,6 @@ interface Drag {
   start: EdgeSize;
   size: EdgeSize;
   isMoving: boolean;
-  frame: number | null;
 }
 
 export interface EdgeResizerWords {
@@ -34,7 +40,7 @@ export interface EdgeResizerProps {
   /** A drag is in progress. */
   isResizing: boolean;
   words: EdgeResizerWords;
-  /** While dragging, at most once a frame; `null` when the drag ends or is cancelled. */
+  /** While dragging, as the pointer moves; `null` when the drag ends or is cancelled. */
   onPreview: (size: EdgeSize | null) => void;
   /** A size chosen by dragging, with the keys, or by double-clicking (`null`: the default). */
   onChange: (size: EdgeSize, width: number | null) => void;
@@ -42,6 +48,10 @@ export interface EdgeResizerProps {
   onHiddenByKey?: () => void;
   /** Dragged or stepped past its narrow end, the column hides; `false` stops it there. */
   canHide?: boolean;
+  /** Which side of the edge the column lies on (`start`: on its left). */
+  side?: EdgeSide;
+  /** `line`: a hairline that lights up along the whole edge, for columns with a divider. */
+  look?: 'grip' | 'line';
   className?: string;
 }
 
@@ -60,19 +70,13 @@ export function EdgeResizer({
   onChange,
   onHiddenByKey,
   canHide = true,
+  side = 'start',
+  look = 'grip',
   className,
 }: EdgeResizerProps) {
   const hintId = useId();
   const drag = useRef<Drag | null>(null);
   const width = shownWidth(size);
-
-  useEffect(
-    () => () => {
-      const frame = drag.current?.frame;
-      if (frame !== undefined && frame !== null) cancelAnimationFrame(frame);
-    },
-    [],
-  );
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -85,30 +89,29 @@ export function EdgeResizer({
       start: size,
       size,
       isMoving: false,
-      frame: null,
     };
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointerId) return;
-    const moved = event.clientX - current.startX;
+    const moved = (event.clientX - current.startX) * (side === 'start' ? 1 : -1);
     if (!current.isMoving) {
       if (Math.abs(moved) < DRAG_THRESHOLD) return;
       current.isMoving = true;
     }
-    current.size = sizeForDrag(shownWidth(current.start) + moved, current.start, limits, canHide);
-    current.frame ??= requestAnimationFrame(() => {
-      current.frame = null;
-      onPreview(current.size);
-    });
+    const next = sizeForDrag(shownWidth(current.start) + moved, current.start, limits, canHide);
+    // Pointer moves come at most once a frame already; no animation frame is waited for, as
+    // WebKit runs none for a window that is not drawn.
+    if (next.width === current.size.width && next.collapsed === current.size.collapsed) return;
+    current.size = next;
+    onPreview(next);
   };
 
   const finish = (event: PointerEvent<HTMLDivElement>, isDone: boolean) => {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointerId) return;
     drag.current = null;
-    if (current.frame !== null) cancelAnimationFrame(current.frame);
     if (!current.isMoving) return;
     onPreview(null);
     const { size: next, start } = current;
@@ -118,11 +121,12 @@ export function EdgeResizer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = sizeForKey(event.key, event.shiftKey, size, limits, canHide);
+    const next = sizeForKey(event.key, event.shiftKey, size, limits, canHide, side);
     if (!next) return;
     event.preventDefault();
     if (next.width === size.width && next.collapsed === size.collapsed) return;
-    onChange(next, next.width);
+    // Return on a column that can't hide is the double-click's reset: back to the default.
+    onChange(next, event.key === 'Enter' && !canHide ? null : next.width);
     if (next.collapsed) onHiddenByKey?.();
   };
 
@@ -143,6 +147,7 @@ export function EdgeResizer({
         title={words.hint}
         className={className ? `${styles.resizer} ${className}` : styles.resizer}
         data-dragging={isResizing || undefined}
+        data-look={look}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => finish(event, true)}

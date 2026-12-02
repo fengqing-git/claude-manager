@@ -15,7 +15,7 @@ use crate::login::{LoginFinished, LoginRequest};
 use crate::proxy::ProxyHealthChanged;
 use crate::remote::{PairingView, RemoteStatus};
 use crate::status::{BootPhase, InstanceStatus, SessionInfo};
-use crate::team::{HostAgent, TeamJob, TeamSettings};
+use crate::team::HostAgent;
 use crate::traffic::TrafficSample;
 use crate::update::UpdateStatus;
 use crate::view::{FolderView, InstanceView, Snapshot};
@@ -63,6 +63,9 @@ pub enum Event {
     LoginRequested(LoginRequest),
     #[serde(rename = "login.finished")]
     LoginFinished(LoginFinished),
+    /// An authorization started, waits for its code, or ended (`docs/engines.md`).
+    #[serde(rename = "engine.authorization")]
+    EngineAuthorization(Box<crate::engine::EngineAuthorization>),
     #[serde(rename = "browser.status")]
     BrowserStatus(crate::BrowserStatus),
     #[serde(rename = "notice")]
@@ -80,70 +83,31 @@ pub enum Event {
     /// project was arranged or a sub-session linked; clients read `conversations.index` again.
     #[serde(rename = "conversations.indexChanged")]
     ConversationIndexChanged(crate::ConversationIndexChanged),
-    /// An account's collaboration setting changed.
-    #[serde(rename = "team.changed")]
-    TeamChanged(TeamSettings),
-    /// A task changed state or progressed.
-    #[serde(rename = "team.job")]
-    TeamJob(Box<TeamJob>),
-    /// What a running task added to its transcript, a few times a second at most.
-    #[serde(rename = "team.jobEvents")]
-    TeamJobEvents(Box<crate::team_live::TeamJobEvents>),
-    /// A task was deleted.
-    #[serde(rename = "team.jobRemoved")]
-    TeamJobRemoved(Removed<String>),
-    /// Every notification waiting for a conversation, whenever one comes or goes.
-    #[serde(rename = "team.notifications")]
-    TeamNotifications(Vec<crate::team_notify::TeamNotification>),
-    /// A background acceptance run started, ended or holds.
-    #[serde(rename = "team.acceptance")]
-    TeamAcceptance(Box<crate::team_orders::TeamAcceptance>),
-    /// The workers that take no new tasks for now, whenever a rest starts or ends early.
-    #[serde(rename = "team.rests")]
-    TeamRests(Vec<crate::team_orders::TeamWorkerRest>),
-    /// The usage of the accounts that take tasks, whenever a reading changes what it shows.
-    #[serde(rename = "team.quota")]
-    TeamQuota(Vec<crate::team_quota::TeamAccountQuota>),
     /// The registered agents on this computer changed; carries the whole list.
     #[serde(rename = "team.agents")]
     TeamAgents(Vec<HostAgent>),
-    /// A task's handoff pack changed (a member's checkpoint, or a derived update).
-    #[serde(rename = "team.handoff")]
-    TeamHandoff(Box<crate::teams_work::TeamHandoff>),
-    /// A role-based team was made or changed: its settings, roles or members (whole).
-    #[serde(rename = "teams.changed")]
-    TeamsChanged(Box<crate::teams::Team>),
-    /// A team was deleted.
-    #[serde(rename = "teams.removed")]
-    TeamsRemoved(Removed<String>),
-    /// A team's memory changed.
-    #[serde(rename = "teams.memory")]
-    TeamsMemory(Box<crate::teams::TeamMemory>),
-    /// Every member as the scheduler sees it, whenever one's state, usage or load changes
-    /// what it shows; at most once a second.
-    #[serde(rename = "teams.workers")]
-    TeamsWorkers(Vec<crate::teams_work::TeamWorkerView>),
-    /// Lines a team's activity feed just added.
-    #[serde(rename = "teams.activity")]
-    TeamsActivity(Box<crate::teams_goals::TeamActivityBatch>),
-    /// A goal (a main conversation) started, changed lead, state or title.
-    #[serde(rename = "teams.goal")]
-    TeamsGoal(Box<crate::teams_goals::TeamGoal>),
-    /// Every worker's profile, whenever one changes (`teams.setProfile`, an account or agent
-    /// added, removed or changed).
-    #[serde(rename = "teams.profiles")]
-    TeamsProfiles(Vec<crate::teams_profiles::TeamWorkerProfile>),
-    /// A suggestion card was made, applied, dismissed or became obsolete.
-    #[serde(rename = "teams.suggestion")]
-    TeamsSuggestion(Box<crate::teams_suggestions::TeamSuggestion>),
-    /// A goal's integration branch changed: a task queued, merged or stopped, checks ran, it
-    /// landed (`docs/team-dispatch.md`).
-    #[serde(rename = "teams.integration")]
-    TeamsIntegration(Box<crate::teams_integration::TeamIntegration>),
-    /// A goal's acceptance matrix was set, removed (no cells) or ran (`docs/team-dispatch.md`
-    /// 〈驗收矩陣〉).
-    #[serde(rename = "teams.goalMatrix")]
-    TeamsGoalMatrix(Box<crate::teams_matrix::TeamGoalMatrix>),
+    /// A project of the crew was made or changed; whole (`docs/crew.md`).
+    #[serde(rename = "crew.project")]
+    CrewProject(Box<crate::crew::CrewProject>),
+    #[serde(rename = "crew.projectRemoved")]
+    CrewProjectRemoved(Removed<String>),
+    #[serde(rename = "crew.handbook")]
+    CrewHandbook(Box<crate::crew::CrewHandbook>),
+    /// Every account and agent of the crew as it is now, at most once a second.
+    #[serde(rename = "crew.workers")]
+    CrewWorkers(Vec<crate::crew::CrewWorker>),
+    #[serde(rename = "crew.goal")]
+    CrewGoal(Box<crate::crew::CrewGoal>),
+    /// A task changed; whole.
+    #[serde(rename = "crew.task")]
+    CrewTask(Box<crate::crew_tasks::CrewTask>),
+    /// What an agent's task added to its transcript (`job` is the task).
+    #[serde(rename = "crew.taskEvents")]
+    CrewTaskEvents(Box<crate::team_live::TeamJobEvents>),
+    #[serde(rename = "crew.lineup")]
+    CrewLineup(Box<crate::crew_lineup::CrewLineup>),
+    #[serde(rename = "crew.pauseState")]
+    CrewPauseState(crate::teams_pause::TeamsPauseState),
     /// A registered SSH server was added, changed or removed; carries the whole list.
     #[serde(rename = "sshServer.changed")]
     SshServersChanged(Vec<crate::SshServer>),
@@ -203,8 +167,8 @@ impl Event {
             Self::ProxyHealth(change) => Some(change.instance),
             Self::LoginRequested(request) => Some(request.instance),
             Self::LoginFinished(finished) => Some(finished.instance),
+            Self::EngineAuthorization(authorization) => Some(authorization.instance),
             Self::BrowserStatus(status) => Some(status.instance),
-            Self::TeamChanged(settings) => Some(settings.instance),
             Self::ConversationLabelsChanged(labels) => Some(labels.instance),
             Self::ConversationIndexChanged(changed) => Some(changed.instance),
             Self::FeedbackClaudeSent(sent) => Some(sent.instance),
@@ -222,27 +186,17 @@ impl Event {
             | Self::ComponentChanged(_)
             | Self::AuthChanged(_)
             | Self::UpdateChanged(_)
-            // A task concerns two accounts.
-            | Self::TeamJob(_)
-            | Self::TeamJobEvents(_)
-            | Self::TeamJobRemoved(_)
-            | Self::TeamNotifications(_)
-            | Self::TeamAcceptance(_)
-            | Self::TeamRests(_)
-            | Self::TeamQuota(_)
             | Self::TeamAgents(_)
-            | Self::TeamHandoff(_)
-            // A team spans several accounts.
-            | Self::TeamsChanged(_)
-            | Self::TeamsRemoved(_)
-            | Self::TeamsMemory(_)
-            | Self::TeamsWorkers(_)
-            | Self::TeamsActivity(_)
-            | Self::TeamsGoal(_)
-            | Self::TeamsProfiles(_)
-            | Self::TeamsSuggestion(_)
-            | Self::TeamsIntegration(_)
-            | Self::TeamsGoalMatrix(_)
+            // A project spans several accounts.
+            | Self::CrewProject(_)
+            | Self::CrewProjectRemoved(_)
+            | Self::CrewHandbook(_)
+            | Self::CrewWorkers(_)
+            | Self::CrewGoal(_)
+            | Self::CrewTask(_)
+            | Self::CrewTaskEvents(_)
+            | Self::CrewLineup(_)
+            | Self::CrewPauseState(_)
             | Self::SshServersChanged(_)
             | Self::DeliveryChanged(_)
             | Self::FeedbackProgress(_)
@@ -356,10 +310,9 @@ pub enum NoticeCode {
     BrowserMemoryPageStopped,
     /// The account's browser went over its memory limit, so it was closed; its data is kept.
     BrowserMemoryClosed,
-    /// This Mac has almost used up the files it can have open at once (`kern.maxfiles`), so
-    /// agents on it start no new tasks until it falls back: `params.percent`, `open`, `limit`,
-    /// `resumeBelow` (the percent it carries on under) and `programs` (the names of the programs
-    /// holding the most, one per line). Sent once per peak.
+    /// This Mac has almost used up the files it can have open at once (`kern.maxfiles`):
+    /// `params.percent`, `open`, `limit` and `programs` (the names of the programs holding the
+    /// most, one per line). Sent once per peak.
     OpenFilesLow,
 }
 

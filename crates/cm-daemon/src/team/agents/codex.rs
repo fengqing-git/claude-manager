@@ -15,57 +15,9 @@ const MAX_OUTSTANDING: usize = 256;
 /// Longest message kept as the report; the stream's line limit bounds it already.
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 const MAX_COMPLAINT_CHARS: usize = 300;
-const MAX_REFUSAL_CHARS: usize = 200;
-/// The API's code for a model the caller cannot use, which Codex passes on.
-const MODEL_NOT_FOUND: &str = "model_not_found";
-
-/// Codex refusing the model a run asked for, such as `The 'gpt-5.5' model is not supported
-/// when using Codex with a ChatGPT account.`
-#[derive(Debug, PartialEq, Eq)]
-pub(in crate::team) struct Refusal {
-    /// The model it named, when it named something that could be one.
-    pub(in crate::team) model: Option<String>,
-    /// What it said, in one line.
-    pub(in crate::team) reason: String,
-}
-
-/// What Codex said a turn failed with, read as a refusal of its model: the API's error as
-/// JSON (`{"type":"error","status":400,"error":{"message":…,"code":"model_not_found"}}`),
-/// or text naming that code.
-pub(in crate::team) fn refusal(said: &str) -> Option<Refusal> {
-    let parsed = said
-        .find('{')
-        .and_then(|at| serde_json::from_str::<Value>(said[at..].trim()).ok());
-    let reason = match &parsed {
-        Some(value) => {
-            let error = value.get("error").unwrap_or(value);
-            if error.get("code").and_then(Value::as_str) != Some(MODEL_NOT_FOUND) {
-                return None;
-            }
-            error.get("message").and_then(Value::as_str).unwrap_or(said)
-        }
-        None if said.contains(MODEL_NOT_FOUND) => said,
-        None => return None,
-    };
-    let reason = stream::clean(reason.trim(), MAX_REFUSAL_CHARS);
-    Some(Refusal {
-        model: named_model(&reason),
-        reason,
-    })
-}
-
-/// The first `'name'` or `` `name` `` in `text` that could be a model.
-fn named_model(text: &str) -> Option<String> {
-    ['\'', '`'].into_iter().find_map(|quote| {
-        let marks: Vec<usize> = text.match_indices(quote).map(|(at, _)| at).collect();
-        marks
-            .windows(2)
-            .find_map(|pair| super::super::limits::model(&text[pair[0] + 1..pair[1]]).ok())
-    })
-}
 
 #[derive(Debug, Default)]
-pub(in crate::team) struct Reader {
+pub(crate) struct Reader {
     lines: Lines,
     outstanding: HashSet<String>,
     /// The latest message: the report once the turn completes.
@@ -80,21 +32,21 @@ pub(in crate::team) struct Reader {
 }
 
 impl Reader {
-    pub(in crate::team) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
         let mut lines = Vec::new();
         self.lines.push(chunk, |line| lines.push(line.to_vec()));
         lines.iter().filter_map(|line| self.read(line)).collect()
     }
 
-    pub(in crate::team) fn is_mid_step(&self) -> bool {
+    pub(crate) fn is_mid_step(&self) -> bool {
         !self.outstanding.is_empty()
     }
 
-    pub(in crate::team) fn complaint(&self) -> Option<&str> {
+    pub(crate) fn complaint(&self) -> Option<&str> {
         self.complaint.as_deref()
     }
 
-    pub(in crate::team) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
+    pub(crate) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
         std::mem::take(&mut self.transcript)
     }
 
@@ -269,7 +221,7 @@ fn command_shown(command: &str) -> String {
 }
 
 /// The command without the shell Codex wraps each one in.
-pub(in crate::team) fn unwrapped(command: &str) -> &str {
+pub(crate) fn unwrapped(command: &str) -> &str {
     let command = command.trim();
     let inner = ["bash", "zsh", "sh"]
         .into_iter()

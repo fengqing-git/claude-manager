@@ -1,55 +1,12 @@
-//! Why a helper's Claude Code or git failed, from what it said, in terms a person can act
-//! on. What is not recognized keeps its first line.
+//! What a program's own words say went wrong: a sign-in that ended, a usage limit and until
+//! when, a conversation that is gone.
 
 use jiff::Timestamp;
 
-use super::note::Note;
 use super::stream;
 
 const MAX_REASON_CHARS: usize = 200;
 const MAX_RESET_CHARS: usize = 60;
-/// What Claude Code says when its organization allows only older versions than this one.
-const VERSION_REFUSED: &str = "newer than the maximum version";
-const MAX_VERSION_CHARS: usize = 32;
-
-/// The note for a run that ended with `said` (its error result or what it wrote to stderr),
-/// or `None` when nothing in it is recognized.
-pub(super) fn of_claude(helper: &str, said: &str) -> Option<Note> {
-    let lowered = said.to_lowercase();
-    let helper = helper.to_owned();
-    if is_disk_full(&lowered) {
-        return Some(Note::DiskFull { helper });
-    }
-    if is_conversation_missing(said) {
-        return Some(Note::ConversationMissing { helper });
-    }
-    if lowered.contains(VERSION_REFUSED) {
-        return Some(Note::ClaudeVersionNotAllowed {
-            helper,
-            max: newest_allowed(&lowered),
-        });
-    }
-    if says_signed_out(&lowered) {
-        return Some(Note::SignedOut { helper });
-    }
-    // A rate limit of the API itself (429, "Rate limit exceeded") passes within minutes and
-    // is tried again (`recovery`); only the subscription's limits rest the worker.
-    let is_limited = [
-        "usage limit",
-        "limit reached",
-        "hit your limit",
-        "you've hit your",
-        "you\u{2019}ve hit your",
-        "out of extra usage",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase));
-    is_limited.then(|| Note::UsageLimit {
-        helper,
-        reset: reset_time(said),
-        window: limit_window(&lowered),
-    })
-}
 
 /// Whether Claude Code's error says it is not signed in, or that its sign-in ended and could
 /// not be renewed ("OAuth session expired and could not be refreshed").
@@ -66,35 +23,6 @@ pub(crate) fn says_signed_out(said: &str) -> bool {
     ]
     .iter()
     .any(|phrase| lowered.contains(phrase))
-}
-
-/// Like [`of_claude`] for a one-line "success" result, which may be a real report that only
-/// mentions a limit or a sign-in ("Added rate limiting", "Fixed the /login page"): only
-/// Claude Code's own wording counts.
-pub(super) fn of_claude_line(helper: &str, said: &str) -> Option<Note> {
-    let lowered = said.to_lowercase();
-    let is_own_words = [
-        "not logged in",
-        "invalid api key",
-        "please run /login",
-        "oauth token has expired",
-        "oauth session expired",
-        "authentication_error",
-        "you've hit your",
-        "you\u{2019}ve hit your",
-        "usage limit reached",
-        "limit reached \u{2219}",
-        "limit reached \u{b7}",
-        "out of extra usage",
-        VERSION_REFUSED,
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase));
-    if is_own_words {
-        of_claude(helper, said)
-    } else {
-        None
-    }
 }
 
 /// Which window a limit message names: Claude Code says "5-hour limit", "weekly limit", or a
@@ -122,131 +50,14 @@ pub(crate) fn limit_window(lowered: &str) -> Option<cm_proto::TeamQuotaWindow> {
 }
 
 /// Claude Code could not find the conversation it was asked to resume.
-pub(super) fn is_conversation_missing(said: &str) -> bool {
+pub(crate) fn is_conversation_missing(said: &str) -> bool {
     let lowered = said.to_lowercase();
     lowered.contains("no conversation found")
         || (lowered.contains("signature") && lowered.contains("thinking"))
 }
 
-/// Like [`of_claude`] for an agent on this computer, which words sign-in and limit problems
-/// its own way.
-pub(super) fn of_agent(agent: &str, said: &str) -> Option<Note> {
-    let lowered = said.to_lowercase();
-    let agent = agent.to_owned();
-    if is_disk_full(&lowered) {
-        return Some(Note::AgentDiskFull { agent });
-    }
-    let is_signed_out = [
-        "/login",
-        "invalid api key",
-        "not logged in",
-        "authentication_error",
-        "oauth token has expired",
-        "please log in",
-        "codex login",
-        "401 unauthorized",
-        "login required",
-        "please set an auth method",
-        "gemini_api_key",
-        // Catalog CLIs (`agents::catalog`): Kimi Code, Crush, Goose, Copilot CLI, Cursor CLI.
-        "no model configured",
-        "no providers configured",
-        "no provider configured",
-        "missing_credential",
-        "no api key",
-        "no authentication information found",
-        "[unauthenticated]",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase));
-    if is_signed_out {
-        return Some(Note::AgentSignedOut { agent });
-    }
-    let is_limited = [
-        "usage limit",
-        "rate limit",
-        "rate_limit",
-        "limit reached",
-        "hit your limit",
-        "quota exceeded",
-        // Antigravity: "Individual quota reached. … Resets in 127h14m10s."
-        "quota reached",
-        "resource_exhausted",
-        "429 too many requests",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase));
-    is_limited.then(|| Note::AgentUsageLimit {
-        agent,
-        reset: reset_time(said),
-    })
-}
-
-/// Words of a disk with no room left (lower case).
-/// The first version named after "maximum version" (`2.1.300`, say), if any looks like one.
-fn newest_allowed(lowered: &str) -> Option<String> {
-    let (_, after) = lowered.split_once("maximum version")?;
-    let start = after.find(|character: char| character.is_ascii_digit())?;
-    let version: String = after[start..]
-        .chars()
-        .take_while(|character| character.is_ascii_digit() || *character == '.')
-        .take(MAX_VERSION_CHARS)
-        .collect();
-    let version = version.trim_end_matches('.');
-    let parts: Vec<&str> = version.split('.').collect();
-    (parts.len() >= 2 && parts.iter().all(|part| !part.is_empty())).then(|| version.to_owned())
-}
-
-fn is_disk_full(lowered: &str) -> bool {
-    [
-        "no space left on device",
-        "enospc",
-        "disk quota exceeded",
-        "not enough space on the disk",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase))
-}
-
-/// The note for git failing in a worktree the git guard took the link out of.
-pub(super) fn of_git(problem: &str) -> Option<Note> {
-    problem
-        .to_lowercase()
-        .contains("invalid gitfile format")
-        .then_some(Note::GitGuardMoved)
-}
-
-/// The note for git failing to prepare the branch.
-pub(super) fn of_branch(helper: &str, problem: String) -> Note {
-    if let Some(note) = of_git(&problem) {
-        return note;
-    }
-    let lowered = problem.to_lowercase();
-    let helper = helper.to_owned();
-    if [
-        "read-only file system",
-        "permission denied",
-        "operation not permitted",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase))
-    {
-        return Note::FolderReadOnly { helper };
-    }
-    if ["no such file or directory", "not a git repository"]
-        .iter()
-        .any(|phrase| lowered.contains(phrase))
-    {
-        return Note::FolderNotShared {
-            helper,
-            problem: None,
-        };
-    }
-    Note::BranchFailed { problem }
-}
-
 /// The first line worth showing, short.
-pub(super) fn reason(said: &str) -> Option<String> {
+pub(crate) fn reason(said: &str) -> Option<String> {
     said.lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
@@ -254,10 +65,7 @@ pub(super) fn reason(said: &str) -> Option<String> {
 }
 
 /// How long a worker out of quota rests when its message does not say until when.
-pub(super) const LIMIT_REST: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
-/// The same for an agent on this computer: its task would otherwise start, and fail at once,
-/// every half hour until the limit resets, which may be days away.
-pub(super) const AGENT_LIMIT_REST: jiff::SignedDuration = jiff::SignedDuration::from_hours(2);
+const LIMIT_REST: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
 /// The longest a usage limit keeps a worker out.
 const LONGEST_LIMIT: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 7);
 
@@ -269,26 +77,7 @@ pub(crate) fn limit_until(
     now: Timestamp,
     zone: &jiff::tz::TimeZone,
 ) -> Timestamp {
-    limit_until_or(reset, now, zone, LIMIT_REST)
-}
-
-/// Like [`limit_until`] for an agent on this computer, which rests [`AGENT_LIMIT_REST`] when
-/// its message does not say until when.
-pub(super) fn agent_limit_until(
-    reset: Option<&str>,
-    now: Timestamp,
-    zone: &jiff::tz::TimeZone,
-) -> Timestamp {
-    limit_until_or(reset, now, zone, AGENT_LIMIT_REST)
-}
-
-fn limit_until_or(
-    reset: Option<&str>,
-    now: Timestamp,
-    zone: &jiff::tz::TimeZone,
-    rest: jiff::SignedDuration,
-) -> Timestamp {
-    let fallback = now + rest;
+    let fallback = now + LIMIT_REST;
     let Some(reset) = reset else {
         return fallback;
     };
@@ -486,7 +275,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recognizes_a_helper_that_is_signed_out() {
+    fn recognizes_a_sign_in_that_ended() {
         for said in [
             "Invalid API key · Please run /login",
             "Error: authentication_error: OAuth token has expired",
@@ -494,162 +283,39 @@ mod tests {
             "Failed to authenticate: OAuth session expired and could not be refreshed",
         ] {
             assert!(says_signed_out(said), "{said}");
-            assert_eq!(
-                of_claude_line("Lucky", said),
-                Some(Note::SignedOut {
-                    helper: "Lucky".into()
-                }),
-                "{said}"
-            );
-            assert_eq!(
-                of_claude("Lucky", said),
-                Some(Note::SignedOut {
-                    helper: "Lucky".into()
-                }),
-                "{said}"
-            );
         }
+        assert!(!says_signed_out("TypeError: x is undefined"));
     }
 
     #[test]
-    fn an_organization_that_allows_only_older_claude_codes_says_which_to_install() {
-        assert_eq!(
-            of_claude(
-                "Lucky",
-                "Error: Claude Code 2.1.332 is newer than the maximum version (2.1.300) \
-                 allowed by your organization."
-            ),
-            Some(Note::ClaudeVersionNotAllowed {
-                helper: "Lucky".into(),
-                max: Some("2.1.300".into()),
-            })
-        );
-        assert_eq!(
-            of_claude_line(
-                "Lucky",
-                "Claude Code 2.1.332 is newer than the maximum version: 2.1.30."
-            ),
-            Some(Note::ClaudeVersionNotAllowed {
-                helper: "Lucky".into(),
-                max: Some("2.1.30".into()),
-            })
-        );
-        assert_eq!(
-            of_claude(
-                "Lucky",
-                "Claude Code 2.1.332 is newer than the maximum version"
-            ),
-            Some(Note::ClaudeVersionNotAllowed {
-                helper: "Lucky".into(),
-                max: None,
-            })
-        );
-        let note = of_claude("Lucky", "is newer than the maximum version 2.1.300").unwrap();
-        assert!(
-            note.text(cm_model::Language::En)
-                .contains("In Lucky's terminal, run `claude install 2.1.300`"),
-            "{}",
-            note.text(cm_model::Language::En)
-        );
-        assert_eq!(note.kind(), cm_proto::TeamNoteKind::ClaudeDidNotStart);
-    }
-
-    #[test]
-    fn a_full_disk_is_said_as_such() {
-        assert_eq!(
-            of_claude("Lucky", "Error: ENOSPC: no space left on device, write"),
-            Some(Note::DiskFull {
-                helper: "Lucky".into()
-            })
-        );
-        assert_eq!(
-            of_agent("Codex", "fatal: No space left on device"),
-            Some(Note::AgentDiskFull {
-                agent: "Codex".into()
-            })
-        );
-    }
-
-    #[test]
-    fn recognizes_usage_limits_and_when_they_reset() {
-        assert_eq!(
-            of_claude("Lucky", "5-hour limit reached ∙ resets 7pm (Asia/Taipei)"),
-            Some(Note::UsageLimit {
-                helper: "Lucky".into(),
-                reset: Some("7pm (Asia/Taipei)".into()),
-                window: Some(cm_proto::TeamQuotaWindow::FiveHour),
-            })
-        );
-        assert_eq!(
-            of_claude("Lucky", "Claude AI usage limit reached|1700000000"),
-            Some(Note::UsageLimit {
-                helper: "Lucky".into(),
-                reset: Some("2023-11-14 22:13:20 UTC".into()),
-                window: None,
-            })
-        );
-        assert_eq!(of_claude("Lucky", "TypeError: x is undefined"), None);
-    }
-
-    #[test]
-    fn recognizes_the_current_limit_wording_and_its_window() {
+    fn recognizes_the_window_a_limit_is_of_and_when_it_resets() {
+        use cm_proto::TeamQuotaWindow::{FiveHour, Weekly};
         // Claude Code 2.1.330: "You've hit your <window> · resets <time>".
-        assert_eq!(
-            of_claude(
-                "Ultra",
-                "You've hit your 5-hour limit · resets 7pm (Asia/Taipei)"
+        for (said, window, reset) in [
+            (
+                "5-hour limit reached ∙ resets 7pm (Asia/Taipei)",
+                Some(FiveHour),
+                Some("7pm (Asia/Taipei)"),
             ),
-            Some(Note::UsageLimit {
-                helper: "Ultra".into(),
-                reset: Some("7pm (Asia/Taipei)".into()),
-                window: Some(cm_proto::TeamQuotaWindow::FiveHour),
-            })
-        );
-        for said in [
-            "You've hit your weekly limit · resets Nov 24, 9am (Asia/Taipei)",
-            "You\u{2019}ve hit your Opus limit · resets Mon 9am · progress saved",
-            "You've hit your Sonnet limit · resets in 3 days",
+            (
+                "You've hit your weekly limit · resets Nov 24, 9am (Asia/Taipei)",
+                Some(Weekly),
+                Some("Nov 24, 9am (Asia/Taipei)"),
+            ),
+            (
+                "You\u{2019}ve hit your Opus limit · resets Mon 9am · progress saved",
+                Some(Weekly),
+                Some("Mon 9am · progress saved"),
+            ),
+            (
+                "Claude AI usage limit reached|1700000000",
+                None,
+                Some("2023-11-14 22:13:20 UTC"),
+            ),
         ] {
-            let note = of_claude("Ultra", said);
-            assert!(
-                matches!(
-                    note,
-                    Some(Note::UsageLimit {
-                        window: Some(cm_proto::TeamQuotaWindow::Weekly),
-                        ..
-                    })
-                ),
-                "{said}: {note:?}"
-            );
+            assert_eq!(limit_window(&said.to_lowercase()), window, "{said}");
+            assert_eq!(reset_time(said).as_deref(), reset, "{said}");
         }
-    }
-
-    #[test]
-    fn an_api_rate_limit_is_not_the_subscription_running_out() {
-        assert_eq!(of_claude("Lucky", "API Error: Rate limit exceeded"), None);
-        assert!(super::super::recovery::is_transient(
-            "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}"
-        ));
-    }
-
-    #[test]
-    fn a_one_line_report_that_mentions_limits_is_a_report() {
-        for report in [
-            "Added rate limiting to the login endpoint.",
-            "Fixed the usage limit banner and the /login page.",
-        ] {
-            assert_eq!(of_claude_line("Lucky", report), None, "{report}");
-        }
-        assert!(matches!(
-            of_claude_line("Lucky", "You've hit your weekly limit · resets Mon 9am"),
-            Some(Note::UsageLimit { .. })
-        ));
-        assert_eq!(
-            of_claude_line("Lucky", "Not logged in · Please run /login"),
-            Some(Note::SignedOut {
-                helper: "Lucky".into()
-            })
-        );
     }
 
     #[test]
@@ -711,120 +377,27 @@ mod tests {
         let zone = jiff::tz::TimeZone::get("Asia/Taipei").unwrap();
         // 2026-11-24 10:00 in Taipei.
         let now: Timestamp = "2026-11-24T02:00:00Z".parse().unwrap();
+        let at = |reset: &str| limit_until(Some(reset), now, &zone).to_string();
         let antigravity = "Individual quota reached. Please upgrade your subscription to \
                            increase your limits. Resets in 127h14m10s.";
-        let Some(Note::AgentUsageLimit { reset, .. }) = of_agent("Antigravity", antigravity) else {
-            panic!("a quota reached is a usage limit");
-        };
-        assert_eq!(reset.as_deref(), Some("in 127h14m10s"));
-        let at = |reset: &str| agent_limit_until(Some(reset), now, &zone).to_string();
+        assert_eq!(reset_time(antigravity).as_deref(), Some("in 127h14m10s"));
         assert_eq!(at("in 127h14m10s"), "2026-11-29T09:14:10Z");
         assert_eq!(at("in 1d 2h"), "2026-11-25T04:00:00Z");
-    }
-
-    #[test]
-    fn reads_the_reset_codex_gives_and_rests_an_agent_longer_without_one() {
-        let zone = jiff::tz::TimeZone::get("Asia/Taipei").unwrap();
-        let now: Timestamp = "2026-11-24T02:00:00Z".parse().unwrap();
-        let at = |reset: &str| agent_limit_until(Some(reset), now, &zone).to_string();
         // Codex says the time on this computer's clock, with the day when it is not today.
         let codex = "You've hit your usage limit. Upgrade to Pro, visit the usage page to \
                      purchase more credits or try again at Nov 28th, 2026 3:05 PM.";
-        let Some(Note::AgentUsageLimit { reset, .. }) = of_agent("Codex", codex) else {
-            panic!("a usage limit");
-        };
-        assert_eq!(reset.as_deref(), Some("at Nov 28th, 2026 3:05 PM"));
+        assert_eq!(
+            reset_time(codex).as_deref(),
+            Some("at Nov 28th, 2026 3:05 PM")
+        );
         assert_eq!(at("at Nov 28th, 2026 3:05 PM"), "2026-11-28T07:05:00Z");
         assert_eq!(at("at Dec 1st, 2026 9:00 AM"), "2026-12-01T01:00:00Z");
         assert_eq!(at("at 3:05 PM"), "2026-11-24T07:05:00Z");
-        // Without a reset it can read, an agent rests two hours rather than half an hour.
-        assert_eq!(at("later"), "2026-11-24T04:00:00Z");
-        assert_eq!(
-            agent_limit_until(None, now, &zone).to_string(),
-            "2026-11-24T04:00:00Z"
-        );
         assert_eq!(
             at("at Nov 2nd, 2026 3:05 PM"),
-            "2026-11-24T04:00:00Z",
+            "2026-11-24T02:30:00Z",
             "past"
         );
-    }
-
-    #[test]
-    fn recognizes_agents_that_are_signed_out_or_limited() {
-        assert_eq!(
-            of_agent("Codex", "Error: 401 Unauthorized: run `codex login`"),
-            Some(Note::AgentSignedOut {
-                agent: "Codex".into()
-            })
-        );
-        assert_eq!(
-            of_agent(
-                "Codex",
-                "You've hit your usage limit. Upgrade to Pro or try again in 2 days 3 hours."
-            ),
-            Some(Note::AgentUsageLimit {
-                agent: "Codex".into(),
-                reset: Some("in 2 days 3 hours".into()),
-            })
-        );
-        assert_eq!(
-            of_agent("Gemini", "Please set an Auth method in your settings"),
-            Some(Note::AgentSignedOut {
-                agent: "Gemini".into()
-            })
-        );
-        assert_eq!(
-            of_agent("Codex", "error: the test failed at line 429"),
-            None
-        );
-        assert_eq!(
-            of_agent(
-                "Crush",
-                "Error: no providers configured - please run 'crush' to set up a provider"
-            ),
-            Some(Note::AgentSignedOut {
-                agent: "Crush".into()
-            })
-        );
-    }
-
-    #[test]
-    fn git_failures_point_at_the_folder_when_they_can() {
-        assert_eq!(
-            of_branch(
-                "Lucky",
-                "fatal: could not create work tree dir: Read-only file system".into()
-            ),
-            Note::FolderReadOnly {
-                helper: "Lucky".into()
-            }
-        );
-        assert_eq!(
-            of_branch(
-                "Lucky",
-                "fatal: not a git repository (or any parent)".into()
-            ),
-            Note::FolderNotShared {
-                helper: "Lucky".into(),
-                problem: None,
-            }
-        );
-        assert_eq!(
-            of_branch("Lucky", "git worktree add failed with exit code 3".into()),
-            Note::BranchFailed {
-                problem: "git worktree add failed with exit code 3".into()
-            }
-        );
-    }
-
-    #[test]
-    fn a_worktree_link_the_git_guard_moved_says_so() {
-        let problem =
-            "git diff failed: fatal: invalid gitfile format: /r/.claude/worktrees/cm-x/.git";
-        assert_eq!(of_git(problem), Some(Note::GitGuardMoved));
-        assert_eq!(of_branch("Lucky", problem.into()), Note::GitGuardMoved);
-        assert_eq!(of_git("fatal: not a git repository"), None);
     }
 
     #[test]

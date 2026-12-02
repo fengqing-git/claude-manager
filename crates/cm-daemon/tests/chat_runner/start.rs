@@ -1,10 +1,13 @@
-//! From `chat.start` to the first turn: the bridge's program and `init`, `claude`'s arguments,
-//! what follows `hello`, what is typed into the terminal, and the events a viewer gets.
+//! From `chat.start` to the first turn: the bridge's program and `init`, `claude`'s arguments
+//! (full access and the worktree a tab chose included), what follows `hello`, what is typed into
+//! the terminal, and the events a viewer gets.
 
 use cm_daemon::testing::ProbeLaunch;
+use cm_proto::ErrorCode;
 use cm_proto::chat::{ChatEndReason, ChatEventBody, ConversationState, ItemBody, PermissionModeId};
 use serde_json::{Value, json};
 
+use crate::served::Served;
 use crate::support::{
     Run, SESSION, commands_until, contains, event, file_until, hello, kinds, open, send,
 };
@@ -35,7 +38,7 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
     let token = init["token"].as_str().unwrap();
     assert!(token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert_eq!(init["session"].as_str().unwrap().len(), 32);
-    assert_eq!(init["files"].as_object().unwrap().len(), 23);
+    assert_eq!(init["files"].as_object().unwrap().len(), 24);
 
     // `ready` started `claude` with the public flags alone.
     let args = file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
@@ -162,4 +165,103 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
     let kept: Value = serde_json::from_slice(&kept).unwrap();
     assert_eq!(kept["chats"], json!([SESSION]));
     run.stop().await;
+}
+
+async fn claude_args(served: &Served, run: u32) -> Vec<String> {
+    let args = file_until(
+        &served.run.ctl_file(&format!("claude-{run}.args")),
+        |bytes| !bytes.is_empty(),
+    )
+    .await;
+    serde_json::from_slice(&args).unwrap()
+}
+
+/// What `conversation.json` keeps of how the conversation in `host` started, once it says
+/// `wanted`.
+async fn kept_launch(served: &Served, host: &str, wanted: &[u8]) -> Value {
+    let file = served
+        .run
+        .daemon
+        .paths
+        .data_dir()
+        .join("chats")
+        .join(host)
+        .join("conversation.json");
+    let bytes = file_until(&file, |bytes| contains(bytes, wanted)).await;
+    let kept: Value = serde_json::from_slice(&bytes).unwrap();
+    kept["launch"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tab_starts_in_full_access_and_in_the_worktree_it_chose() {
+    let served = Served::start().await;
+
+    // Full access, confirmed, in a worktree the CLI names, from the base the person chose.
+    let (first, started) = served
+        .start_chat(json!({
+            "mode": "bypass", "confirmDangerous": true,
+            "worktreeStart": {"base": "head", "setsBase": true},
+        }))
+        .await;
+    assert_eq!(
+        claude_args(&served, 1).await,
+        [
+            "--plugin-dir",
+            "/fake/plugin",
+            "--settings",
+            r#"{"skipDangerousModePermissionPrompt":true,"worktree":{"baseRef":"head"},"env":{"CM_RENDEZVOUS":"/fake/s.json"}}"#,
+            "--dangerously-skip-permissions",
+            "--session-id",
+            started.chat.session.as_str(),
+            "--worktree",
+        ]
+    );
+    let launch = kept_launch(&served, &first, b"\"setsBase\":true").await;
+    assert_eq!(launch["mode"], "bypass");
+    assert_eq!(
+        launch["worktree"],
+        json!({"name": null, "base": "head", "setsBase": true, "isExisting": false}),
+        "[繼續] starts it the same way until something was said in it"
+    );
+
+    // A worktree that is there already, by its name, from the session's own base.
+    let (second, started) = served
+        .start_chat(
+            json!({"worktreeStart": {"name": "fix-1", "base": "fresh", "isExisting": true}}),
+        )
+        .await;
+    assert_eq!(
+        claude_args(&served, 2).await,
+        [
+            "--plugin-dir",
+            "/fake/plugin",
+            "--settings",
+            r#"{"env":{"CM_RENDEZVOUS":"/fake/s.json"}}"#,
+            "--session-id",
+            started.chat.session.as_str(),
+            "--worktree",
+            "fix-1",
+        ]
+    );
+    let launch = kept_launch(&served, &second, b"\"isExisting\":true").await;
+    assert_eq!(
+        launch["worktree"],
+        json!({"name": "fix-1", "base": "fresh", "setsBase": false, "isExisting": true})
+    );
+
+    // Full access needs its confirmation; a worktree is named one way only.
+    let third = served.run.host().await;
+    for extra in [
+        json!({"mode": "bypass"}),
+        json!({"worktree": "fix-1", "worktreeStart": {"name": "fix-1"}}),
+        json!({"worktreeStart": {"setsBase": true}}),
+    ] {
+        let refused = served.start_in(&third.id, extra.clone()).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::InvalidRequest, "{extra}");
+    }
+    assert!(
+        !served.run.ctl_file("claude-3.args").exists(),
+        "nothing started for them"
+    );
+    served.stop().await;
 }

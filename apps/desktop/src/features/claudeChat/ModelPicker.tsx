@@ -6,7 +6,7 @@ import { shortcutLabel } from '@/lib/platform';
 import { classNames } from '@/ui/classNames';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
-import { showChatPane } from './bridgeSession';
+import { showChatPane } from './chatActions';
 import { DOCUMENTED_STYLES, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import { sendMessage } from './composerSend';
@@ -154,10 +154,6 @@ export function ModelPicker({
       failed: t('chat.model.failed', { name }),
       unconfirmed: t('chat.model.unconfirmed'),
     });
-    // The CLI would have asked first: the conversation says what the switch costs.
-    if (result.status === 'done' && result.isReread) {
-      useChatStore.getState().notify(tabId, 'model_reread', name);
-    }
   };
   const pickEffort = async (level: string) => {
     onOpenChange(false);
@@ -169,9 +165,6 @@ export function ModelPicker({
       failed: t('chat.effort.failed', { name }),
       unconfirmed: t('chat.effort.unconfirmed'),
     });
-    if (result.status === 'done' && result.isReread) {
-      useChatStore.getState().notify(tabId, 'effort_reread', name);
-    }
   };
   // The CLI switches only between turns, one switch at a time.
   const effortProps =

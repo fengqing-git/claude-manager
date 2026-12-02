@@ -1,5 +1,4 @@
-//! The latest usage readings of the accounts that take tasks (`docs/delegation.md`
-//! 〈額度與自動調度〉), kept so that a restart does not hand work straight back to an account
+//! The latest usage readings of the accounts that take tasks (`docs/delegation.md`〈額度〉), kept so that a restart does not hand work straight back to an account
 //! whose limit is reached.
 
 use cm_model::InstanceId;

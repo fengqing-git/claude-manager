@@ -1,31 +1,27 @@
 //! Agents on this computer (`docs/delegation.md`〈這台電腦上的 agent〉): Codex CLI, Claude
 //! Code, Gemini CLI, Antigravity CLI, the agent CLIs in the catalog, or a program the user
 //! names, registered by the user and run as the user, without asking and without a sandbox,
-//! in a task's worktree. A main account's Linux only ever gives them text.
+//! in a task's worktree. An account's Linux only ever gives them text.
 
-pub(super) mod antigravity;
-pub(super) mod catalog;
-mod check;
-pub(super) mod codex;
-mod command;
-mod computer;
-pub(super) mod gemini;
-mod identity;
-pub(super) mod options;
-pub(super) mod plain;
+pub(crate) mod antigravity;
+pub(crate) mod catalog;
+pub(crate) mod check;
+pub(crate) mod codex;
+mod codex_limits;
+pub(crate) mod command;
+pub(crate) mod computer;
+pub(crate) mod gemini;
+pub(crate) mod identity;
+pub(crate) mod options;
+pub(crate) mod plain;
 mod problem;
-mod process;
-mod program;
+pub(crate) mod process;
+pub(crate) mod program;
 mod registry;
-pub(super) mod run;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_catalog;
-#[cfg(test)]
-mod tests_live;
-#[cfg(test)]
-mod tests_quota;
 #[cfg(test)]
 mod tests_real;
 #[cfg(unix)]
@@ -38,29 +34,30 @@ use cm_store::HostAgentRecord;
 
 use self::catalog::Cli;
 pub(crate) use self::computer::Computer;
-pub(super) use self::problem::Problem;
-pub(super) use self::program::problem as program_problem;
+pub(super) use self::computer::Run;
+pub(crate) use self::problem::Problem;
+pub(crate) use self::program::problem as program_problem;
 
 /// A registered agent, as tasks use it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Agent {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) kind: HostAgentKind,
+pub(crate) struct Agent {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) kind: HostAgentKind,
     /// Which catalog CLI a `cli` agent is; `None` for every other kind.
-    pub(super) cli: Option<&'static Cli>,
-    pub(super) program: PathBuf,
-    pub(super) args: Vec<String>,
-    pub(super) model: Option<String>,
+    pub(crate) cli: Option<&'static Cli>,
+    pub(crate) program: PathBuf,
+    pub(crate) args: Vec<String>,
+    pub(crate) model: Option<String>,
     /// Reasoning effort for the agent's own setting; `None` uses its default.
-    pub(super) effort: Option<String>,
-    pub(super) concurrency: u32,
-    pub(super) version: Option<String>,
+    pub(crate) effort: Option<String>,
+    pub(crate) concurrency: u32,
+    pub(crate) version: Option<String>,
 }
 
 impl Agent {
     /// `None` for a row whose kind or catalog CLI this daemon does not know.
-    pub(super) fn from_record(record: HostAgentRecord) -> Option<Self> {
+    pub(crate) fn from_record(record: HostAgentRecord) -> Option<Self> {
         let kind = kind_from_name(&record.kind)?;
         let cli = match (kind, record.cli.as_deref()) {
             (HostAgentKind::Cli, Some(id)) => Some(catalog::find(id)?),
@@ -99,21 +96,21 @@ impl Agent {
 
     /// Whether a task goes on from where it stopped by running it again: a custom program
     /// and a catalog CLI keep no conversation Claude Manager can continue.
-    pub(super) fn is_rerun(&self) -> bool {
+    pub(crate) fn is_rerun(&self) -> bool {
         is_rerun(self.kind)
     }
 
-    /// What the agent is, for logs and the main account: its kind, or its catalog CLI.
-    pub(super) fn what(&self) -> &'static str {
+    /// What the agent is, for logs and the lead: its kind, or its catalog CLI.
+    pub(crate) fn what(&self) -> &'static str {
         self.cli.map_or_else(|| kind_name(self.kind), |cli| cli.id)
     }
 }
 
-pub(super) fn is_rerun(kind: HostAgentKind) -> bool {
+pub(crate) fn is_rerun(kind: HostAgentKind) -> bool {
     matches!(kind, HostAgentKind::Custom | HostAgentKind::Cli)
 }
 
-pub(super) fn kind_name(kind: HostAgentKind) -> &'static str {
+pub(crate) fn kind_name(kind: HostAgentKind) -> &'static str {
     match kind {
         HostAgentKind::Codex => "codex",
         HostAgentKind::ClaudeCode => "claude_code",

@@ -1,12 +1,11 @@
 //! The accounts overview says of each account what `computer.get` says of it: its picture's
-//! version and why a phone's conversations cannot start now; its stream tells both as they
-//! change, the engine switch included, so a phone words the overview and a new conversation
-//! alike. An account waits for a sign-in at the computer only while its Claude Code asks for
-//! one, not because no address was read.
+//! version, and that nothing stands in the way of a phone's conversations; its stream tells the
+//! picture as it changes, so a phone words the overview and a new conversation alike. An account
+//! waits for a sign-in at the computer only while its Claude Code asks for one, not because no
+//! address was read.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use cm_model::ChatEnginePreference;
 use cm_proto::{InstanceTarget, LoginTarget, SetInstanceAvatar, SetupState, StartInstance, method};
 use serde_json::{Value, json};
 
@@ -51,16 +50,6 @@ async fn the_overview_says_what_the_accounts_list_says_of_pictures_and_new_conve
     // The stream reads what it compares with as it opens, beside the phone's own reading.
     phone.idle(std::time::Duration::from_millis(500)).await;
 
-    cm_daemon::testing::prefer_chat_engine(computer.data(), ChatEnginePreference::App).unwrap();
-    let changed = phone
-        .computer_event(subscription, |event| {
-            event["kind"] == "changed" && event["account"]["chatStartBlocked"] == "engineOff"
-        })
-        .await;
-    assert_eq!(changed["account"]["id"], account["id"]);
-    assert_eq!(listed(&mut phone).await["chatStartBlocked"], "engineOff");
-    assert_eq!(row(&mut phone).await["chatStartBlocked"], "engineOff");
-
     computer
         .served
         .run
@@ -77,17 +66,12 @@ async fn the_overview_says_what_the_accounts_list_says_of_pictures_and_new_conve
             event["kind"] == "changed" && event["account"].get("avatar").is_some()
         })
         .await;
+    assert_eq!(pictured["account"]["id"], account["id"]);
     let version = pictured["account"]["avatar"].clone();
     assert_eq!(listed(&mut phone).await["avatar"], version);
-    assert_eq!(row(&mut phone).await["avatar"], version);
-
-    cm_daemon::testing::prefer_chat_engine(computer.data(), ChatEnginePreference::Daemon).unwrap();
-    let back = phone
-        .computer_event(subscription, |event| {
-            event["kind"] == "changed" && event["account"].get("chatStartBlocked").is_none()
-        })
-        .await;
-    assert_eq!(back["account"]["avatar"], version, "the rest as it was");
+    let now = row(&mut phone).await;
+    assert_eq!(now["avatar"], version);
+    assert!(now.get("chatStartBlocked").is_none(), "{now}");
     assert!(listed(&mut phone).await.get("chatStartBlocked").is_none());
     computer.served.stop().await;
 }

@@ -95,19 +95,6 @@ impl FakeAccount {
     pub(crate) fn desktop_launch(&self) -> Option<serde_json::Value> {
         lock(&self.runtime.desktop_launches).get(&self.id).cloned()
     }
-
-    /// The conversations the account's Claude Code has open, as a test set them.
-    pub(crate) fn open_conversations(&self) -> Vec<cm_conversations::Registered> {
-        lock(&self.runtime.open_conversations)
-            .get(&self.id)
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// Has the account report `open` from now on.
-    pub(crate) fn set_open_conversations(&self, open: Vec<cm_conversations::Registered>) {
-        lock(&self.runtime.open_conversations).insert(self.id, open);
-    }
 }
 
 /// Counts a running stand-in for its account until dropped.

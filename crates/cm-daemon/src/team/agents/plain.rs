@@ -12,7 +12,7 @@ const MAX_TAIL: usize = 64 * 1024;
 const MAX_STEP_CHARS: usize = 160;
 
 #[derive(Debug, Default)]
-pub(in crate::team) struct Reader {
+pub(crate) struct Reader {
     lines: Lines,
     tail: Vec<u8>,
     /// Every line, for the transcript.
@@ -21,7 +21,7 @@ pub(in crate::team) struct Reader {
 
 impl Reader {
     /// At most one step per chunk: the last line in it with something to show.
-    pub(in crate::team) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
         self.keep(chunk);
         let mut latest = None;
         let transcript = &mut self.transcript;
@@ -34,20 +34,17 @@ impl Reader {
             }
         });
         latest
-            .map(|step| Said::ToolUse {
-                step,
-                host_job: None,
-            })
+            .map(|step| Said::ToolUse { step })
             .into_iter()
             .collect()
     }
 
-    pub(in crate::team) fn take_items(&mut self) -> Vec<TeamJobItem> {
+    pub(crate) fn take_items(&mut self) -> Vec<TeamJobItem> {
         std::mem::take(&mut self.transcript)
     }
 
     /// Its report, once it exited: the end of what it printed; an error unless it exited 0.
-    pub(in crate::team) fn end(&mut self, exit: ExitStatus) -> Said {
+    pub(crate) fn end(&mut self, exit: ExitStatus) -> Said {
         let rest = self.lines.take_rest();
         if !rest.is_empty() {
             self.transcript
@@ -75,7 +72,7 @@ impl Reader {
 }
 
 /// One line of output for the transcript, colours kept.
-pub(in crate::team) fn output_line(text: &str) -> TeamJobItem {
+pub(crate) fn output_line(text: &str) -> TeamJobItem {
     TeamJobItem::Output {
         stream: TeamOutputStream::Stdout,
         text: bound::output(text, bound::MAX_LINE),
@@ -113,7 +110,6 @@ mod tests {
             reader.push(b"Testing\nAll 3 passed\npart"),
             [Said::ToolUse {
                 step: "All 3 passed".into(),
-                host_job: None
             }]
         );
         assert!(reader.push(b"ial").is_empty(), "no line ended");

@@ -1,0 +1,60 @@
+/* Beside Stop, as quiet as a word in the box until it is meant. */
+.stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: var(--control);
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font: 500 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  animation: var(--motion-pop-in);
+  transform-origin: right center;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.stop[data-hovered] {
+  background: var(--color-control-hover);
+  color: var(--color-danger);
+}
+
+.stop[data-pressed] {
+  background: var(--color-control-pressed);
+}
+
+.stop[data-pending] {
+  opacity: 0.6;
+}
+
+.stop[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stop {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* A narrow box keeps the icon; the words are its name. */
+@container crew-page (width < 700px) {
+  .stop {
+    width: var(--control);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .words {
+    display: none;
+  }
+}

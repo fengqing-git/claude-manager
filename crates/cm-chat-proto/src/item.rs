@@ -45,6 +45,10 @@ pub enum ItemBody {
         /// It waited in the queue until a turn ended.
         #[serde(default)]
         from_queue: bool,
+        /// Nobody's words: a scheduled wake-up, another session's message.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_automatic: bool,
         /// Its id in Claude Code's session file, once it is there: what going back to it and
         /// branching from it name. Only a viewer with `terminal` gets it
         /// ([`ChatItem::redact_for`]).
@@ -136,6 +140,8 @@ pub mod notice {
     /// The turn ended in an error; [`DETAIL`] holds the CLI's words.
     pub const TURN_ERROR: &str = "turn_error";
     pub const TURN_STOPPED: &str = "turn_stopped";
+    /// Cut short only so that the person's message is answered at once.
+    pub const TURN_STOPPED_FOR_PERSON: &str = "turn_stopped_for_person";
     /// Events from the bridge were lost; [`LOST`] says how many.
     pub const EVENTS_LOST: &str = "events_lost";
     pub const SUBMIT_FAILED: &str = "submit_failed";
@@ -144,6 +150,12 @@ pub mod notice {
     pub const IMAGE_FAILED: &str = "image_failed";
     /// An approved plan's mode could not be set; [`DETAIL`] is that mode.
     pub const PLAN_MODE_FAILED: &str = "plan_mode_failed";
+    /// A new `claude` would not start in the mode asked for ([`DETAIL`]): the conversation goes
+    /// on in the mode it had.
+    pub const MODE_SWITCH_FAILED: &str = "mode_switch_failed";
+    /// A new `claude` would not start with the sign-in asked for: the conversation goes on with
+    /// the one it had.
+    pub const ENGINE_SWITCH_FAILED: &str = "engine_switch_failed";
     pub const MODEL_REREAD: &str = "model_reread";
     pub const EFFORT_REREAD: &str = "effort_reread";
 

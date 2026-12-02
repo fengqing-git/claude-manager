@@ -10,7 +10,9 @@
 //! The hook's lines are preferred to the chat plugin `cm`'s about the same session, which
 //! count only for sessions the hook says nothing about; `cm`'s usage lines go to the server
 //! as readings: at most 200 a request, sent again under the same ids when an answer is lost,
-//! and left out for a server from before them while the events keep flowing.
+//! and left out for a server from before them while the events keep flowing. What `cm` alone
+//! sees of the API's safeguards is reported each time, beside the hook's lines, with only its
+//! category.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -176,6 +178,24 @@ fn usage_line(requests: u32, cost: Option<f64>) -> String {
         "costUsd": cost,
     })
     .to_string()
+}
+
+/// A line `cm` writes for a refusal (`Some` category, `null` or not) or an automatic switch of
+/// the model (`None`).
+fn refusal_line(session: &str, event: &str, category: Option<Option<&str>>, at: i64) -> String {
+    let mut line = serde_json::json!({
+        "v": 2,
+        "src": "cm",
+        "event": event,
+        "session": session,
+        "project": "my-app",
+        "at": at,
+        "desktop": null,
+    });
+    if let Some(category) = category {
+        line["category"] = category.into();
+    }
+    line.to_string()
 }
 
 /// Every usage reading the server took, in the order taken (repeats included).
@@ -543,7 +563,7 @@ async fn signing_linux_in_to_another_listed_seat_hands_the_hook_over_cleanly() {
     // can't be removed under it.
     let operations: Vec<String> = monitor_operations(&daemon, from)
         .into_iter()
-        .filter(|operation| operation != "follow")
+        .filter(|operation| operation != "follow" && operation != "renewal")
         .collect();
     let removed = operations
         .iter()
@@ -817,5 +837,161 @@ async fn a_server_from_before_readings_still_gets_the_events() {
         server.monitoring_reports()
     );
     assert!(readings(&server).is_empty());
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn every_refusal_cm_saw_is_reported_beside_the_hooks_lines_with_only_its_category() {
+    let Setup {
+        server,
+        daemon,
+        client,
+        ..
+    } = setup(SEAT).await;
+    start(&client).await;
+    eventually(|| async { daemon.hypervisor.os.lock().unwrap().monitor_files.is_some() }).await;
+
+    let at = jiff::Timestamp::now().as_millisecond();
+    let cm = Some("cm");
+    write_hook_lines(
+        &daemon,
+        &[
+            line_at(None, "SessionStart", None, at, 0),
+            line_at(cm, "SessionStart", None, at, 0),
+            line_at(None, "UserPromptSubmit", None, at, 10),
+            refusal_line(SESSION, "AutoModelSwitch", None, at + 20),
+            refusal_line(SESSION, "Refusal", Some(Some("cyber")), at + 30),
+            refusal_line(SESSION, "Refusal", Some(Some("cyber")), at + 30),
+            refusal_line(SESSION, "Refusal", Some(None), at + 31),
+            // Not the server's shape: the category goes, the refusal stays.
+            refusal_line(SESSION, "Refusal", Some(Some("Cyber")), at + 32),
+            // Malformed: the whole line goes.
+            refusal_line(SESSION, "AutoModelSwitch", Some(Some("cyber")), at + 33),
+            line_at(cm, "Stop", None, at, 40),
+            line_at(None, "Stop", None, at, 45),
+            // A session nothing was heard of starts with it.
+            refusal_line(CM_ONLY, "Refusal", Some(Some("bio")), at + 50),
+        ],
+    );
+    eventually(|| async {
+        has_event(&server, "session.idle", |_| true)
+            && has_event(&server, "session.refused", |event| {
+                event["session"] == CM_ONLY
+            })
+    })
+    .await;
+    let all = events(&server);
+    let of = |id: &str| -> Vec<(String, Option<Value>)> {
+        all.iter()
+            .filter(|event| event["session"] == id)
+            .map(|event| {
+                (
+                    event["type"].as_str().unwrap().to_owned(),
+                    event.get("category").cloned(),
+                )
+            })
+            .collect()
+    };
+    let expected = |changes: &[(&str, Option<Value>)]| -> Vec<(String, Option<Value>)> {
+        changes
+            .iter()
+            .map(|(kind, category)| ((*kind).to_owned(), category.clone()))
+            .collect()
+    };
+    assert_eq!(
+        of(SESSION),
+        expected(&[
+            ("session.started", None),
+            ("session.working", None),
+            ("session.refusal_suspected", None),
+            ("session.refused", Some("cyber".into())),
+            ("session.refused", Some("cyber".into())),
+            ("session.refused", Some(Value::Null)),
+            ("session.refused", Some(Value::Null)),
+            ("session.idle", None),
+        ]),
+        "each refusal, the category on session.refused alone"
+    );
+    assert_eq!(
+        of(CM_ONLY),
+        expected(&[
+            ("session.started", None),
+            ("session.refused", Some("bio".into())),
+        ])
+    );
+    for event in all
+        .iter()
+        .filter(|event| event["type"] == "session.refused")
+    {
+        assert_eq!(event["project"], "my-app");
+        assert_eq!(event["activity"], Value::Null);
+        assert_eq!(event["reason"], Value::Null);
+    }
+    let times: Vec<jiff::Timestamp> = all
+        .iter()
+        .map(|event| event["occurredAt"].as_str().unwrap().parse().unwrap())
+        .collect();
+    assert!(
+        times.windows(2).all(|pair| pair[0] < pair[1]),
+        "strictly later each time: {times:?}"
+    );
+    assert!(
+        server
+            .monitoring_reports()
+            .iter()
+            .all(|report| report.dropped == 0),
+        "the server took everything"
+    );
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_from_before_refusals_gets_everything_else_and_nothing_waits_behind_them() {
+    let Setup {
+        server,
+        daemon,
+        client,
+        ..
+    } = setup(SEAT).await;
+    server.set_monitoring_takes_refusals(false);
+    start(&client).await;
+    eventually(|| async { daemon.hypervisor.os.lock().unwrap().monitor_files.is_some() }).await;
+
+    let at = jiff::Timestamp::now().as_millisecond();
+    write_hook_lines(
+        &daemon,
+        &[
+            line_at(None, "SessionStart", None, at, 0),
+            refusal_line(SESSION, "AutoModelSwitch", None, at + 10),
+            refusal_line(SESSION, "Refusal", Some(Some("cyber")), at + 20),
+            line_at(None, "Stop", None, at, 30),
+        ],
+    );
+    eventually(|| async { has_event(&server, "session.idle", |_| true) }).await;
+    assert_eq!(refused_reports(&server), 1, "found out once");
+    let dropped = |server: &FakeAccountServer| -> usize {
+        server
+            .monitoring_reports()
+            .iter()
+            .map(|report| report.dropped)
+            .sum()
+    };
+    assert_eq!(dropped(&server), 2, "the two it doesn't know, alone");
+
+    // The next one goes without its category at once.
+    write_hook_lines(
+        &daemon,
+        &[refusal_line(SESSION, "Refusal", Some(Some("bio")), at + 40)],
+    );
+    eventually(|| async { dropped(&server) == 3 }).await;
+    assert_eq!(refused_reports(&server), 1);
+    assert!(
+        server
+            .monitoring_reports()
+            .iter()
+            .all(|report| !report.body.contains("\"category\"")),
+        "{:?}",
+        server.monitoring_reports()
+    );
     daemon.stop().await;
 }

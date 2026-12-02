@@ -9,8 +9,7 @@ use cm_model::Language;
 use cm_proto::{BootPhase, InstanceState, InstanceView, ProxyHealth, SetupState};
 use cm_remote::api::{
     AccountFault, AccountIdentity, AccountProxy, AccountRun, AccountSeat, AccountState,
-    AccountSummary, AccountWork, ChatStartBlock, ComputerTask, ProxyState, SeatRenewal, StartStep,
-    mask_email,
+    AccountSummary, AccountWork, ComputerTask, ProxyState, SeatRenewal, StartStep, mask_email,
 };
 
 use super::quota::quota_of;
@@ -26,8 +25,6 @@ pub(super) struct Facts<'a> {
     pub(super) work: HostWork,
     /// Why it may not start, as the member's pass says.
     pub(super) start_blocked: Option<cm_proto::ApiError>,
-    /// Why a phone's conversations cannot start now, as `computer.get` says it.
-    pub(super) chat_start_blocked: Option<ChatStartBlock>,
     /// Its Claude Code asked to sign in and waits for it (a pending `login.requested`).
     pub(super) is_asking_to_sign_in: bool,
     /// For the sentences that go with errors.
@@ -68,7 +65,7 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
             .as_ref()
             .map(|error| fault_of(error, &names_of(facts), facts.language)),
         avatar: view.instance.avatar.clone(),
-        chat_start_blocked: facts.chat_start_blocked,
+        chat_start_blocked: None,
     }
 }
 

@@ -1,5 +1,6 @@
 import type { DaemonClient } from '@/ipc/client';
-import type { ChatHost, ChatRecord } from '@/ipc/types';
+import { toApiError } from '@/ipc/errors';
+import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
 import { chatHostOf, holdChatHost, isHostUsable, releaseChatHost } from './chatHosts';
 import { forgetHostRecord, noteRecordSaved, recordForNewHost, recordSeq } from './hostRecord';
 import { currentTabRecord } from './tabRecord';
@@ -18,6 +19,8 @@ type ReplacedListener = (tabId: string, previous: ChatHost, next: ChatHost) => u
 const MOVE_TIMEOUT_MS = 10_000;
 
 const preparing = new Map<string, Promise<ChatHost | null>>();
+/** Why the last host made for a tab could not be. */
+const failures = new Map<string, ApiError>();
 const replacedListeners = new Set<ReplacedListener>();
 
 /**
@@ -87,9 +90,9 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
       cwd: useTerminalStore.getState().tabs[tabId]?.cwd ?? '',
       record: record as unknown as ChatRecord,
     });
-  } catch {
-    // An older background service holds no chats, or it holds as many as it can: the tab starts
-    // as it always did, and ends with the window.
+  } catch (error) {
+    // The background service holds as many as it can, or none at all: the tab says why.
+    failures.set(tabId, toApiError(error));
     releaseChatHost(tabId);
     return null;
   }
@@ -109,14 +112,20 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
 /**
  * The host a chat tab's programs start in: the one it has while that still runs under this
  * version of the app, so starting again stays in the same host; otherwise a new one that takes
- * the tab's record over. Null for other tabs, and when the background service holds no chats:
- * the tab then starts as it always did.
+ * the tab's record over. Null for other tabs, and when the background service could not make
+ * one (`hostErrorOf` says why).
  */
 export function prepareChatHost(tabId: string, target: HostTarget): Promise<ChatHost | null> {
   if (!isChatTab(tabId)) return Promise.resolve(null);
   const running = preparing.get(tabId);
   if (running) return running;
+  failures.delete(tabId);
   const done = prepare(tabId, target).finally(() => preparing.delete(tabId));
   preparing.set(tabId, done);
   return done;
+}
+
+/** Why no host could be made for the tab the last time one was asked for; null otherwise. */
+export function hostErrorOf(tabId: string): ApiError | null {
+  return failures.get(tabId) ?? null;
 }

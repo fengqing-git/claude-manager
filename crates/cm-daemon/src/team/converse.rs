@@ -102,7 +102,6 @@ mod tests {
         let process = Process {
             input,
             output,
-            ending: None,
             terminate: CancellationToken::new(),
             _keep: Box::new(()),
         };

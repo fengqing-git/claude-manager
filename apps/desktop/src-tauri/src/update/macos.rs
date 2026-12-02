@@ -1,4 +1,5 @@
-//! macOS: the update is a zip of `Claude Manager.app`. It is unpacked next to the bundle on
+//! macOS: the update is a zip of `Claude Manager.app`, or a patch to the installed bundle
+//! (`macos_patch`). It is unpacked (or built from the installed bundle) next to the bundle on
 //! disk (the original of a translocated copy; same volume, so the swap is a rename), checked
 //! (`codesign --verify --deep --strict`, the running app's own signing requirement unless it
 //! is signed ad hoc, the same bundle identifier, the expected version), and swapped in by a
@@ -12,7 +13,7 @@ use std::process::Command;
 use cm_proto::{ApiError, UpdateFile};
 
 use super::location::{APPLICATIONS, Location, read_only, refuses_changes};
-use super::{failed, invalid, records_dir};
+use super::{Staging, failed, invalid, macos_patch, records_dir};
 
 const SWAP: &str = include_str!("swap.sh");
 const OPENER: &str = "/usr/bin/open";
@@ -38,17 +39,26 @@ pub(super) struct Prepared {
     pub(super) daemon: Option<u32>,
 }
 
-pub(super) fn prepare(file: &UpdateFile) -> Result<Prepared, ApiError> {
-    let location = Location::current()
-        .ok_or_else(|| failed("only an installed Claude Manager.app can update itself"))?;
-    let records = records_dir().ok_or_else(|| failed("the data folder is unavailable"))?;
-    let mut prepared = stage(
-        Path::new(&file.path),
-        &location.bundle,
-        &file.version,
-        records,
-    )?;
-    prepared.daemon = running_daemon()?;
+pub(super) fn prepare(file: &UpdateFile) -> Result<Prepared, Staging> {
+    let location = Location::current().ok_or_else(|| {
+        Staging::Other(failed(
+            "only an installed Claude Manager.app can update itself",
+        ))
+    })?;
+    let records =
+        records_dir().ok_or_else(|| Staging::Other(failed("the data folder is unavailable")))?;
+    let path = Path::new(&file.path);
+    let mut prepared = match &file.patch_from {
+        Some(from) => stage_patch(path, from, &location.bundle, &file.version, records)?,
+        None => stage(path, &location.bundle, &file.version, records).map_err(Staging::Other)?,
+    };
+    match running_daemon() {
+        Ok(daemon) => prepared.daemon = daemon,
+        Err(error) => {
+            prepared.discard();
+            return Err(Staging::Other(error));
+        }
+    }
     Ok(prepared)
 }
 
@@ -68,6 +78,38 @@ pub(super) fn stage(
     version: &str,
     records: PathBuf,
 ) -> Result<Prepared, ApiError> {
+    let (staging, staged, backup) = make_staging(current)?;
+    let checked = unpack(zip, &staging).and_then(|()| check(&staged, current, version));
+    if let Err(error) = checked {
+        remove_dir(&staging);
+        return Err(error);
+    }
+    Ok(Prepared::new(current, staged, backup, records, version))
+}
+
+/// Builds the new bundle next to `current` from it and `patch` (made against version `from`),
+/// and checks it as an unpacked one. A failure from there on is [`Staging::Patch`]: the whole
+/// release may still install.
+pub(super) fn stage_patch(
+    patch: &Path,
+    from: &str,
+    current: &Path,
+    version: &str,
+    records: PathBuf,
+) -> Result<Prepared, Staging> {
+    let (staging, staged, backup) = make_staging(current).map_err(Staging::Other)?;
+    let checked = macos_patch::apply(patch, from, current, &staged, version)
+        .and_then(|()| check(&staged, current, version));
+    if let Err(error) = checked {
+        remove_dir(&staging);
+        return Err(Staging::Patch(error));
+    }
+    Ok(Prepared::new(current, staged, backup, records, version))
+}
+
+/// An empty folder next to `current` for the new bundle, and the path the old one moves to;
+/// returns that folder, the new bundle's path in it, and the backup's.
+fn make_staging(current: &Path) -> Result<(PathBuf, PathBuf, PathBuf), ApiError> {
     let parent = current
         .parent()
         .ok_or_else(|| failed("the app has no folder"))?;
@@ -96,24 +138,29 @@ pub(super) fn stage(
         )));
     }
     let staged = staging.join(name);
-    let checked = unpack(zip, &staging).and_then(|()| check(&staged, current, version));
-    if let Err(error) = checked {
-        remove_dir(&staging);
-        return Err(error);
-    }
-    Ok(Prepared {
-        current: current.to_owned(),
-        staged,
-        backup,
-        fallback: current.to_owned(),
-        retire: None,
-        records,
-        version: version.to_owned(),
-        daemon: None,
-    })
+    Ok((staging, staged, backup))
 }
 
 impl Prepared {
+    fn new(
+        current: &Path,
+        staged: PathBuf,
+        backup: PathBuf,
+        records: PathBuf,
+        version: &str,
+    ) -> Self {
+        Self {
+            current: current.to_owned(),
+            staged,
+            backup,
+            fallback: current.to_owned(),
+            retire: None,
+            records,
+            version: version.to_owned(),
+            daemon: None,
+        }
+    }
+
     /// Starts the helper that swaps the bundles after this app and the daemon quit.
     pub(super) fn hand_over(self) -> Result<(), ApiError> {
         let mut pids = vec![std::process::id()];
@@ -318,8 +365,9 @@ pub(super) fn clear_backup(backup: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Removes an update folder, read-only parts of a new bundle included.
 pub(super) fn remove_dir(path: &Path) {
-    if let Err(error) = std::fs::remove_dir_all(path)
+    if let Err(error) = cm_patch::remove_all(path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(path = %path.display(), %error, "could not remove an update folder");

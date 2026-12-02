@@ -3,7 +3,7 @@
 //! alone (`queue/waitingQueue.ts`).
 
 use cm_chat_proto::limits::{MAX_SEND_CHARS, queue_preview};
-use cm_chat_proto::{ChatImage, QueuedMessage};
+use cm_chat_proto::{ChatImage, QueuedMessage, QueuedStage};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Entry {
@@ -14,6 +14,14 @@ pub(super) struct Entry {
     /// Its images could not be attached, or the box would not take it: it stays first, and
     /// nothing after it goes until it is sent again.
     pub(super) is_failed: bool,
+    /// It goes into the CLI's box while the turn still runs.
+    pub(super) is_next_step: bool,
+    /// A viewer sent it, not the daemon for the next step.
+    pub(super) is_person: bool,
+    /// The daemon's, as the person stopped a turn: it starts none of its own.
+    pub(super) is_held: bool,
+    /// How often the box would not take it.
+    pub(super) refusals: u8,
 }
 
 /// What images take: their ids and previews.
@@ -25,6 +33,28 @@ pub(super) fn images_bytes<'a>(images: impl IntoIterator<Item = &'a ChatImage>) 
 }
 
 impl Entry {
+    /// What goes in first: a person's for the next step, the daemon's, then those that wait for
+    /// the turn's end.
+    fn rank(&self) -> u8 {
+        match (self.is_next_step, self.is_person) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, _) => 2,
+        }
+    }
+
+    /// As viewers see it while it waits.
+    pub(super) fn view(&self) -> QueuedMessage {
+        QueuedMessage {
+            id: self.id.clone(),
+            key: self.key.clone(),
+            text: queue_preview(&self.text).to_owned(),
+            images: self.images.clone(),
+            is_failed: self.is_failed,
+            stage: (self.is_next_step && self.is_person).then_some(QueuedStage::Waiting),
+        }
+    }
+
     pub(super) fn bytes(&self) -> usize {
         self.id.len() + self.key.len() + self.text.len() + images_bytes(&self.images) + 32
     }
@@ -61,27 +91,53 @@ impl Queue {
     }
 
     pub(super) fn view(&self) -> Vec<QueuedMessage> {
-        self.entries
-            .iter()
-            .map(|entry| QueuedMessage {
-                id: entry.id.clone(),
-                key: entry.key.clone(),
-                text: queue_preview(&entry.text).to_owned(),
-                images: entry.images.clone(),
-                is_failed: entry.is_failed,
-            })
-            .collect()
+        self.entries.iter().map(Entry::view).collect()
     }
 
-    /// Puts a message at the end; its place, from 1.
+    /// Puts a message behind the others of its kind; its place, from 1.
     pub(super) fn push(&mut self, entry: Entry) -> u8 {
-        self.entries.push(entry);
-        u8::try_from(self.entries.len()).unwrap_or(u8::MAX)
+        let at = self
+            .entries
+            .iter()
+            .take_while(|waiting| waiting.rank() <= entry.rank())
+            .count();
+        self.entries.insert(at, entry);
+        u8::try_from(at + 1).unwrap_or(u8::MAX)
     }
 
+    /// A person's message for the next step waits.
+    pub(super) fn has_person(&self) -> bool {
+        self.entries.iter().any(|entry| entry.rank() == 0)
+    }
+
+    pub(super) fn is_head_next_step(&self) -> bool {
+        self.entries.first().is_some_and(|entry| entry.is_next_step)
+    }
+
+    /// By its id, or the key it was sent with.
     pub(super) fn remove(&mut self, id: &str) -> Option<Entry> {
-        let index = self.entries.iter().position(|entry| entry.id == id)?;
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.id == id || entry.key == id)?;
         Some(self.entries.remove(index))
+    }
+
+    /// The daemon's messages wait for the person's next word.
+    pub(super) fn hold_daemons(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_held |= entry.rank() == 1;
+        }
+    }
+
+    pub(super) fn release_held(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_held = false;
+        }
+    }
+
+    pub(super) fn is_head_held(&self) -> bool {
+        self.entries.first().is_some_and(|entry| entry.is_held)
     }
 
     pub(super) fn is_head_failed(&self) -> bool {
@@ -104,7 +160,8 @@ impl Queue {
     }
 
     /// Takes out what goes next: the head and the text-only entries right after it, their texts
-    /// joined by a blank line; or an entry with images alone.
+    /// joined by a blank line; or an entry with images alone. Those of different kinds never go
+    /// together.
     pub(super) fn take_batch(&mut self) -> Option<Batch> {
         let head = self.entries.first()?;
         if !head.images.is_empty() {
@@ -119,7 +176,10 @@ impl Queue {
         let mut count = 1;
         for entry in &self.entries[1..] {
             let joined = format!("{text}\n\n{}", entry.text);
-            if !entry.images.is_empty() || joined.chars().count() > MAX_SEND_CHARS {
+            if !entry.images.is_empty()
+                || entry.rank() != head.rank()
+                || joined.chars().count() > MAX_SEND_CHARS
+            {
                 break;
             }
             text = joined;
@@ -133,10 +193,20 @@ impl Queue {
         })
     }
 
+    /// A batch comes back first and waits to go again, with no refusal counted.
+    pub(super) fn hold_head(&mut self, entries: Vec<Entry>) {
+        let refusals = entries.first().map_or(0, |head| head.refusals);
+        self.put_back(entries, true);
+        if let Some(head) = self.entries.first_mut() {
+            head.refusals = refusals;
+        }
+    }
+
     /// A batch that did not go in comes back first, its head failed.
     pub(super) fn put_back(&mut self, mut entries: Vec<Entry>, is_failed: bool) {
         if let Some(head) = entries.first_mut() {
             head.is_failed = is_failed;
+            head.refusals = head.refusals.saturating_add(u8::from(is_failed));
         }
         entries.append(&mut self.entries);
         self.entries = entries;
@@ -162,6 +232,10 @@ mod tests {
                 })
                 .collect(),
             is_failed: false,
+            is_next_step: false,
+            is_held: false,
+            is_person: true,
+            refusals: 0,
         }
     }
 

@@ -1,0 +1,180 @@
+//! A member that is an account: its run is a conversation of the chat engine in a host of its
+//! own (`chat::team_chats`), in the task's worktree, as a goal's 監工 is. The app watches it and
+//! the person may type into it at any time; Claude Manager's messages go in for Claude Code's
+//! next step. The conversation is the account's own Claude Code, with its own sign-in, MCP
+//! servers and settings.
+
+mod code_mode;
+mod hosted;
+mod launch;
+mod run;
+mod sent;
+#[cfg(test)]
+#[cfg(all(feature = "fake", unix))]
+mod tests;
+mod turns;
+
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use cm_model::InstanceId;
+use cm_proto::{ClaudeEngine, CrewProblem, InstanceState};
+use futures::future::BoxFuture;
+use jiff::Timestamp;
+use tokio::sync::mpsc;
+
+pub(in crate::crew::engine) use self::code_mode::CodeModes;
+use self::run::Run;
+use super::{End, Input, Output, RunSpec};
+use crate::chat::ChatService;
+use crate::daemon::Daemon;
+
+const TURN_WAIT: Duration = Duration::from_mins(2);
+
+/// What the engine needs of the accounts around it.
+pub(in crate::crew::engine) trait Accounts: Send + Sync {
+    /// `None` while the daemon is not up, or stops.
+    fn chat(&self) -> Option<Arc<ChatService>>;
+    fn is_there(&self, account: InstanceId) -> bool;
+    /// Claude Code in it names an account whose sign-in has ended.
+    fn is_sign_in_ended(&self, account: InstanceId) -> bool;
+    /// What keeps `engine` from working there, when that is known.
+    fn trouble(&self, account: InstanceId, engine: Option<ClaudeEngine>) -> Option<CrewProblem> {
+        let _ = engine;
+        self.is_sign_in_ended(account)
+            .then_some(CrewProblem::SignedOut)
+    }
+    /// The account, or the daemon, is stopping or stopped.
+    fn is_stopping(&self, account: InstanceId) -> bool;
+    /// Starts its Linux if needed and waits until programs can run in it.
+    fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>>;
+    /// How long Claude Code may take to begin a turn with what it was given.
+    fn turn_wait(&self) -> Duration {
+        TURN_WAIT
+    }
+    /// Its own conversations start in Code Mode.
+    fn has_code_mode(&self, account: InstanceId) -> BoxFuture<'static, bool>;
+    fn code_modes(&self) -> &CodeModes;
+    /// Until when its usage readings say it is at a limit.
+    fn limited_until(&self, account: InstanceId, now: Timestamp) -> Option<Timestamp>;
+}
+
+/// The daemon's accounts.
+pub(in crate::crew::engine) struct DaemonAccounts {
+    pub(in crate::crew::engine) daemon: Weak<Daemon>,
+    pub(in crate::crew::engine) code_modes: CodeModes,
+}
+
+impl Accounts for DaemonAccounts {
+    fn chat(&self) -> Option<Arc<ChatService>> {
+        let daemon = self.daemon.upgrade()?;
+        (!daemon.shutdown.is_cancelled()).then(|| Arc::clone(&daemon.chat))
+    }
+
+    fn is_there(&self, account: InstanceId) -> bool {
+        self.daemon
+            .upgrade()
+            .is_some_and(|daemon| daemon.instances.get(account).is_some())
+    }
+
+    fn is_sign_in_ended(&self, account: InstanceId) -> bool {
+        self.daemon
+            .upgrade()
+            .and_then(|daemon| daemon.instances.get(account))
+            .is_some_and(|handle| handle.with_status(|status| status.sign_in_ended))
+    }
+
+    fn trouble(&self, account: InstanceId, engine: Option<ClaudeEngine>) -> Option<CrewProblem> {
+        self.daemon
+            .upgrade()?
+            .instances
+            .get(account)?
+            .engine_standing(engine)
+            .problem
+    }
+
+    fn is_stopping(&self, account: InstanceId) -> bool {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return true;
+        };
+        daemon.shutdown.is_cancelled()
+            || daemon.instances.get(account).is_none_or(|handle| {
+                handle.with_status(|status| {
+                    matches!(
+                        status.state,
+                        InstanceState::Stopping | InstanceState::Stopped | InstanceState::Deleting
+                    )
+                })
+            })
+    }
+
+    fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>> {
+        let daemon = self.daemon.upgrade();
+        Box::pin(async move {
+            let daemon = daemon.ok_or("Claude Manager is stopping")?;
+            crate::team::linux::prepare(&daemon, account).await
+        })
+    }
+
+    fn has_code_mode(&self, account: InstanceId) -> BoxFuture<'static, bool> {
+        let daemon = self.daemon.upgrade();
+        Box::pin(async move {
+            match daemon {
+                Some(daemon) => crate::crew::lead::code_mode::has_option(&daemon, account).await,
+                None => false,
+            }
+        })
+    }
+
+    fn code_modes(&self) -> &CodeModes {
+        &self.code_modes
+    }
+
+    fn limited_until(&self, account: InstanceId, now: Timestamp) -> Option<Timestamp> {
+        let daemon = self.daemon.upgrade()?;
+        daemon
+            .team
+            .usage_of(account, now)
+            .into_iter()
+            .filter(|window| window.is_limited)
+            .map(|window| window.limited_until)
+            .max()
+    }
+}
+
+/// Why the account's engine cannot work, for 監工 to read.
+pub(super) fn words(problem: CrewProblem) -> &'static str {
+    match problem {
+        CrewProblem::NeedsAuthorization => {
+            "Claude Code in this account needs the user to authorize it once for the account \
+             Claude Desktop is signed in with"
+        }
+        _ => "Claude Code in this account is signed out",
+    }
+}
+
+/// Runs `spec` as a conversation of `account` until asked to stop or something ends it.
+pub(super) async fn run(
+    accounts: &dyn Accounts,
+    account: InstanceId,
+    spec: RunSpec,
+    mut input: mpsc::Receiver<Input>,
+    output: mpsc::Sender<Output>,
+) -> End {
+    let launched = launch::launch(accounts, account, &spec, &mut input, &output).await;
+    let launched = match launched {
+        Ok(launched) => launched,
+        Err(end) => return end,
+    };
+    let code_mode = launched.code_mode;
+    let mut run = Run::new(accounts, account, &spec, output, launched);
+    let end = run.follow(&mut input).await;
+    if run.is_kept_by_code_mode() {
+        tracing::info!(task = spec.task, instance = %account, is_on = code_mode.is_on, "Code Mode kept a member's conversation from starting");
+        accounts
+            .code_modes()
+            .refused(&spec.task, account, code_mode);
+    }
+    run.finish().await;
+    end
+}

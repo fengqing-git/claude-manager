@@ -1,14 +1,15 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { escapeChat } from './bridgeSession';
+import { escapeChat } from './chatActions';
 import { INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
+import { actAsViewer } from './chatTestKit';
 import { useHistoryStore } from './history/historyStore';
 import { registerMessageBox } from './kit/messageBox';
 import { useChatEscape } from './useChatEscape';
 
-vi.mock('./bridgeSession', () => ({ escapeChat: vi.fn(() => true) }));
+vi.mock('./chatActions', () => ({ escapeChat: vi.fn(() => true) }));
 
 const TAB = 'tab';
 
@@ -50,6 +51,7 @@ function mount() {
 }
 
 beforeEach(() => {
+  actAsViewer();
   vi.mocked(escapeChat).mockClear().mockReturnValue(true);
   useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat' } } });
   useHistoryStore.setState({ tabs: {} });
@@ -92,7 +94,7 @@ describe('Esc in the chat panel', () => {
     expect(escapeChat).not.toHaveBeenCalled();
   });
 
-  it('does nothing in a box beside the chat’s own, such as a delegated task’s', () => {
+  it('does nothing in a box beside the chat’s own, such as a crew task’s', () => {
     const { getByRole } = mount();
     const event = press(getByRole('textbox', { name: 'task box' }));
     expect(event.defaultPrevented).toBe(false);

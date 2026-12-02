@@ -105,6 +105,7 @@ impl Reader<'_> {
                         text_total: total,
                         images,
                         from_queue: false,
+                        is_automatic: false,
                         reference: base.map(str::to_owned), // chat:
                     };
                     let full = total.map(|_| full);

@@ -1,6 +1,7 @@
 // Realistic but clearly fake data: documentation IP ranges, example.* domains.
 import type {
   ComponentInfo,
+  EngineAuthorization,
   FolderView,
   GuardItem,
   HardwareProfile,
@@ -189,6 +190,8 @@ export interface MockState {
   shortcuts: MockShortcuts;
   components: ComponentInfo[];
   logins: LoginRequest[];
+  /** Authorizations under way, and those that just ended. */
+  authorizations: EngineAuthorization[];
   /** Bytes each account's Linux takes, for `system.diskUsage`. */
   diskUsage: Map<string, { linux: number }>;
   /** Each account's picture by account id, as `instance.avatar` hands it out. */
@@ -296,6 +299,7 @@ function instance(
     lanAccess: false,
     // Research builds in its own Linux, to show the other choice under the chat box.
     buildPlace: id === ids.research ? 'linux' : 'host',
+    engine: 'auto',
     // Work starts its sessions with Claude in Chrome, to show the option turned on.
     claudeOptions: id === ids.work ? ['chrome'] : [],
     avatar: samplePictures().get(id)?.version ?? null,
@@ -533,6 +537,7 @@ export function createInitialState(now = Date.now()): MockState {
     quitBehavior: 'ask',
     menuBar: true,
     hideIconInBackground: false,
+    desktopIconAvatar: true,
     terminal: { fontSize: 12, theme: 'system', screenReader: false },
     defaultResources: { cpus: 4, memoryMib: 4096, diskGib: 32 },
     shareWithMac: false,
@@ -579,6 +584,7 @@ export function createInitialState(now = Date.now()): MockState {
     shortcuts,
     components,
     logins: [],
+    authorizations: [],
     avatars: samplePictures(),
     wallpaper: null,
     diskUsage: new Map([

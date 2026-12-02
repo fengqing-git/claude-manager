@@ -22,8 +22,8 @@ import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS } from '@/app/shortcuts';
 import { commandOf, isActive, isSettingUp, networkCutBy } from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
 import { MonitoredBadge } from '@/features/accounts/MonitoredBadge';
-import { TeamRolesBadge } from '@/features/accounts/teamRoles/TeamRolesBadge';
 import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
 import type { InstanceView } from '@/ipc/types';
@@ -115,7 +115,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
                 )}
               </>
             )}
-            <TeamRolesBadge account={instance.id} className={styles.roles} />
+            <CrewSeatsBadge account={instance.id} className={styles.seats} />
           </p>
         </div>
       </div>

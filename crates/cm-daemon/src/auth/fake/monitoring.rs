@@ -14,7 +14,8 @@
 //! field, and the refusal doesn't say which. Seat plans (`plans`) are taken as in
 //! `seat_plans.rs`, and Claude Code versions (`claude`) as in `claude_versions.rs`; told to act
 //! as a server from before versions, the fake refuses any request that has `claude` the same
-//! way.
+//! way. Told to act as a server from before refusals, it refuses any request whose events have a
+//! `category`, and drops the two types it then doesn't know alone.
 
 use std::collections::{HashMap, HashSet};
 
@@ -51,7 +52,7 @@ const MAX_TIME: usize = 40;
 const AHEAD: SignedDuration = SignedDuration::from_mins(5);
 const BEHIND: SignedDuration = SignedDuration::from_hours(7 * 24);
 /// The types clients send; `client.*` only the server makes.
-const TYPES: [&str; 11] = [
+const TYPES: [&str; 13] = [
     "vm.started",
     "vm.stopped",
     "vm.failed",
@@ -60,10 +61,14 @@ const TYPES: [&str; 11] = [
     "session.waiting",
     "session.idle",
     "session.ended",
+    "session.refused",
+    "session.refusal_suspected",
     "reporting.interrupted",
     "reporting.resumed",
     "claude.signed_out",
 ];
+/// The types a server from before refusals doesn't know.
+const REFUSALS: [&str; 2] = ["session.refused", "session.refusal_suspected"];
 const ACTIVITIES: [&str; 7] = [
     "thinking",
     "editing",
@@ -74,6 +79,8 @@ const ACTIVITIES: [&str; 7] = [
     "other",
 ];
 const REASONS: [&str; 2] = ["permission", "question"];
+/// A refusal's category, on `session.refused` alone: `^[a-z0-9][a-z0-9_.-]{0,63}$`.
+const MAX_CATEGORY: usize = 64;
 
 pub(super) struct Monitoring {
     salt: String,
@@ -98,6 +105,8 @@ pub(super) struct Monitoring {
     pub(super) takes_usage: bool,
     /// `false` to act as a server from before Claude Code versions.
     pub(super) takes_claude: bool,
+    /// `false` to act as a server from before refusals.
+    pub(super) takes_refusals: bool,
     /// Reports with readings whose answer is lost after they were stored, as when the
     /// connection drops on the way back.
     pub(super) lost_answers: usize,
@@ -131,6 +140,7 @@ impl Default for Monitoring {
             usage_stored: HashSet::new(),
             takes_usage: true,
             takes_claude: true,
+            takes_refusals: true,
             lost_answers: 0,
             proxies: HashMap::new(),
             bound: HashMap::new(),
@@ -212,6 +222,8 @@ struct Incoming {
     activity: Option<String>,
     #[serde(default)]
     reason: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
 }
 
 /// One usage reading as a client sends it; anything else in it costs the whole request.
@@ -292,6 +304,7 @@ pub(super) fn report(
         .map_err(|_| Failure::invalid("the request body is not JSON"))?;
     if (!state.monitoring.takes_usage && value.get("usage").is_some())
         || (!state.monitoring.takes_claude && value.get("claude").is_some())
+        || (!state.monitoring.takes_refusals && has_category(&value))
     {
         return Err(Failure::invalid(SHAPE));
     }
@@ -343,7 +356,12 @@ pub(super) fn report(
             && valid.occurred_at <= now + AHEAD
             && valid.occurred_at >= now - BEHIND
     };
-    for event in body.events.iter().filter_map(|event| validate(event).ok()) {
+    let knows_refusals = monitoring.takes_refusals;
+    let known = body
+        .events
+        .iter()
+        .filter(|event| knows_refusals || !REFUSALS.contains(&event.kind.as_str()));
+    for event in known.filter_map(|event| validate(event).ok()) {
         if !is_taken(&event) {
             continue;
         }
@@ -412,6 +430,12 @@ pub(super) fn report(
     Reply::json(&answer)
 }
 
+fn has_category(body: &Value) -> bool {
+    body["events"]
+        .as_array()
+        .is_some_and(|events| events.iter().any(|event| event.get("category").is_some()))
+}
+
 /// `X-CM-Device` must be the device the caller's session signed in on.
 fn check_device(state: &State, caller: &Caller, device: Option<&str>) -> Result<(), Failure> {
     let device = device
@@ -450,16 +474,29 @@ enum Field {
     Never,
 }
 
-/// Which of `session`, `project`, `activity` and `reason` a type carries.
-fn shape(kind: &str) -> [Field; 4] {
+/// Which of `session`, `project`, `activity`, `reason` and `category` a type carries.
+fn shape(kind: &str) -> [Field; 5] {
     use Field::{Never, Optional, Required};
     match kind {
-        "session.started" | "session.idle" | "session.ended" => [Required, Optional, Never, Never],
-        "session.working" => [Required, Optional, Required, Never],
-        "session.waiting" => [Required, Optional, Never, Required],
-        "reporting.interrupted" => [Optional, Optional, Never, Never],
-        _ => [Never, Never, Never, Never],
+        "session.started" | "session.idle" | "session.ended" | "session.refusal_suspected" => {
+            [Required, Optional, Never, Never, Never]
+        }
+        "session.working" => [Required, Optional, Required, Never, Never],
+        "session.waiting" => [Required, Optional, Never, Required, Never],
+        "session.refused" => [Required, Optional, Never, Never, Optional],
+        "reporting.interrupted" => [Optional, Optional, Never, Never, Never],
+        _ => [Never, Never, Never, Never, Never],
     }
+}
+
+/// Exactly the shape, nothing trimmed or lowered.
+fn is_category(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    (1..=MAX_CATEGORY).contains(&bytes.len())
+        && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_.-".contains(byte))
 }
 
 /// The event's own rules; the field that broke one.
@@ -483,7 +520,7 @@ fn validate(event: &Incoming) -> Result<Valid, &'static str> {
     {
         return Err("device");
     }
-    let [session, project, activity, reason] = shape(&event.kind);
+    let [session, project, activity, reason, category] = shape(&event.kind);
     if event
         .session
         .as_deref()
@@ -501,11 +538,19 @@ fn validate(event: &Incoming) -> Result<Valid, &'static str> {
     if !is_known(event.reason.as_deref(), &REASONS) {
         return Err("reason");
     }
+    if event
+        .category
+        .as_deref()
+        .is_some_and(|text| !is_category(text))
+    {
+        return Err("category");
+    }
     for (name, rule, is_given) in [
         ("session", session, event.session.is_some()),
         ("project", project, kept_project.is_some()),
         ("activity", activity, event.activity.is_some()),
         ("reason", reason, event.reason.is_some()),
+        ("category", category, event.category.is_some()),
     ] {
         match (rule, is_given) {
             (Field::Required, false) | (Field::Never, true) => return Err(name),

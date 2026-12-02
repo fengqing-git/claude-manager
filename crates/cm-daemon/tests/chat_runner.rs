@@ -12,6 +12,8 @@ mod clear;
 mod desktop;
 #[path = "chat_runner/desktop_served.rs"]
 mod desktop_served;
+#[path = "chat_runner/engines_served.rs"]
+mod engines_served;
 #[path = "chat_runner/fork.rs"]
 mod fork;
 #[path = "chat_runner/kept_served.rs"]

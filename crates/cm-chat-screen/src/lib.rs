@@ -9,6 +9,7 @@
 //! is redrawn, or else its fresh bottom rows when the module's `is_fresh_enough` accepts them.
 //! What each parser needs of them, and how soon after a resize it has it, is in RESIZE.md.
 
+pub mod code_mode_prompt;
 pub mod confirm_dialog;
 pub mod fast_mode;
 pub mod image_marker;

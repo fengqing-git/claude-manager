@@ -1,0 +1,257 @@
+//! What a run says while it goes on.
+
+use std::sync::Arc;
+
+use cm_proto::{CrewActivityKind, CrewEventKind, CrewQuestionTo, CrewSpeaker, CrewTaskState};
+use tokio::time::Instant;
+
+use crate::crew::Crew;
+use crate::crew::board::state::Event;
+use crate::crew::board::{Run, Task};
+use crate::crew::engine::Output;
+
+/// Longest activity text shown, in characters.
+const MAX_ACTIVITY_CHARS: usize = 200;
+
+/// Whether a run that says it has taken in what it began with.
+fn takes_in(said: &Output) -> bool {
+    match said {
+        Output::Session(_)
+        | Output::Items(_)
+        | Output::Delivered { .. }
+        | Output::TurnEnded { .. } => true,
+        Output::Activity { kind, .. } => !matches!(
+            kind,
+            CrewActivityKind::Starting | CrewActivityKind::Retrying
+        ),
+        _ => false,
+    }
+}
+
+impl Crew {
+    /// Changes run `run` of the task while it is the task's.
+    pub(super) fn edit_run<T>(
+        &self,
+        id: &str,
+        run: u64,
+        edit: impl FnOnce(&mut Run) -> T,
+    ) -> Option<T> {
+        self.edit(id, |task| {
+            task.live
+                .run
+                .as_mut()
+                .filter(|found| found.id == run)
+                .map(edit)
+        })
+        .flatten()
+    }
+
+    /// Its model called a tool: it took the request.
+    fn answers(&self, id: &str) {
+        if let Some(sign_in) = self.task_sign_in(id) {
+            self.worker_answers(&sign_in);
+        }
+    }
+
+    pub(super) async fn heard(self: &Arc<Self>, id: &str, run: u64, said: Output) {
+        let Some((is_ending, is_replaced)) =
+            self.edit_run(id, run, |run| (run.is_ending, run.is_replaced))
+        else {
+            return;
+        };
+        // Told to end, it says what it still did, and nothing of where the task stands: that is
+        // decided. What another member's conversation read, and its id, are not the task's.
+        let is_heard = match said {
+            Output::Items(_) => true,
+            Output::Session(_) | Output::Delivered { .. } => !is_replaced,
+            _ => !is_ending,
+        };
+        if !is_heard {
+            return;
+        }
+        if takes_in(&said) {
+            self.accepted(id, run).await;
+        }
+        match said {
+            Output::Started {
+                session,
+                chat,
+                host,
+                model,
+            } => {
+                self.edit_run(id, run, |run| {
+                    run.is_started = true;
+                    run.chat = chat;
+                    run.host = host;
+                });
+                self.edit(id, |task| {
+                    if task.session.is_some() && session.is_some() {
+                        task.session = session;
+                    } else if let Some(run) = &mut task.live.run {
+                        run.session = session;
+                    }
+                    if task.model.is_none() {
+                        task.model = model;
+                    }
+                });
+                self.keep(id).await;
+                self.deliver_held(id, false).await;
+            }
+            Output::Session(session) => {
+                self.edit(id, |task| task.session = Some(session));
+                self.keep(id).await;
+            }
+            Output::Items(items) => {
+                if self.edit(id, |task| {
+                    !std::mem::replace(&mut task.has_transcript, true)
+                }) == Some(true)
+                {
+                    self.keep(id).await;
+                }
+                self.record_items(id, items);
+            }
+            Output::Activity { kind, text } => {
+                self.edit_run(id, run, |run| run.is_in_turn = true);
+                self.answered_there(id).await;
+                if matches!(kind, CrewActivityKind::Command | CrewActivityKind::Tool) {
+                    self.answers(id);
+                }
+                let text = text.map(|text| crate::team::stream::clean(&text, MAX_ACTIVITY_CHARS));
+                self.set_activity(id, kind, text.filter(|text| !text.is_empty()));
+            }
+            Output::Delivered { id: message } => self.was_read(id, run, &message).await,
+            Output::Undelivered {
+                id: message,
+                reason,
+            } => self.was_not_read(id, &message, &reason).await,
+            Output::Watched(is_watched) => {
+                self.edit_run(id, run, |run| run.is_watched = is_watched);
+            }
+            Output::PersonSpoke { text } => self.person_spoke(id, run, &text).await,
+            Output::Asked {
+                text,
+                options,
+                to,
+                is_open,
+            } => {
+                if is_open {
+                    self.edit_run(id, run, |run| run.is_in_turn = false);
+                }
+                self.asked_itself(id, &text, options, to, is_open).await;
+            }
+            Output::TurnEnded { text } => self.turn_ended(id, run, text).await,
+            Output::Quota(readings) => {
+                if let Some(sign_in) = self.task_sign_in(id) {
+                    self.heard_quota(&sign_in, readings);
+                }
+            }
+        }
+    }
+
+    /// The conversation took in what the run began with, and can be gone on with. The messages
+    /// in it are said to be read one by one.
+    async fn accepted(&self, id: &str, run: u64) {
+        let is_its = self.edit(id, |task| {
+            let found = task.live.run.as_mut().filter(|found| found.id == run);
+            let Some(found) = found.filter(|found| !found.is_accepted) else {
+                return false;
+            };
+            found.is_accepted = true;
+            let session = found.session.take();
+            let is_its = session.is_some() && task.session.is_none();
+            if is_its {
+                task.session = session;
+            }
+            is_its
+        });
+        if is_its == Some(true) {
+            self.keep(id).await;
+        }
+    }
+
+    /// The person typed in the conversation itself: it goes on, whatever it was; a report it
+    /// made stays until another.
+    async fn person_spoke(self: &Arc<Self>, id: &str, run: u64, text: &str) {
+        self.edit_run(id, run, |run| {
+            run.is_in_turn = true;
+            run.settled = None;
+        });
+        let is_going_on = self.edit(id, |task: &mut Task| {
+            let reported = task.outcome.filter(|_| task.state == CrewTaskState::Done);
+            let moved = task.apply(Event::Speak, jiff::Timestamp::now()).is_ok();
+            if moved && let Some(outcome) = reported {
+                task.live.reported = Some(crate::crew::board::Reported {
+                    outcome,
+                    is_news: false,
+                });
+            }
+            if moved {
+                task.live.is_nudged = false;
+            }
+            moved
+        });
+        if is_going_on == Some(true) {
+            self.keep(id).await;
+            self.note(
+                id,
+                CrewEventKind::Messaged,
+                Some(CrewSpeaker::You),
+                Some(text.to_owned()),
+            )
+            .await;
+        }
+    }
+
+    /// It asks in its program's own way; the next message is the answer.
+    async fn asked_itself(
+        self: &Arc<Self>,
+        id: &str,
+        text: &str,
+        options: Vec<String>,
+        to: CrewQuestionTo,
+        is_open: bool,
+    ) {
+        let text = crate::team::live::bound::text(text, cm_proto::MAX_CREW_MESSAGE_BYTES);
+        let options = options
+            .iter()
+            .map(|option| crate::team::stream::clean(option, 200))
+            .filter(|option| !option.is_empty())
+            .take(6)
+            .collect();
+        let asked = self.take_question(id, &text, options, to).await;
+        if let Err(error) = asked {
+            tracing::info!(task = id, code = %error.code, "a member's own question was not taken");
+            return;
+        }
+        self.edit(id, |task| task.live.is_held_open = is_open);
+        self.settle_run(id);
+    }
+
+    /// It goes on after a question it held open: the person answered it in the conversation.
+    async fn answered_there(self: &Arc<Self>, id: &str) {
+        let is_answered = self.edit(id, |task| {
+            let is_open = std::mem::take(&mut task.live.is_held_open);
+            is_open
+                && task.state == CrewTaskState::Asking
+                && task.apply(Event::Speak, jiff::Timestamp::now()).is_ok()
+        });
+        if is_answered == Some(true) {
+            self.edit(id, |task| {
+                if let Some(run) = &mut task.live.run {
+                    run.settled = None;
+                }
+            });
+            self.keep(id).await;
+        }
+    }
+
+    /// Now the run has nothing more to do for its task: it ends in a while.
+    pub(super) fn settle_run(&self, id: &str) {
+        self.edit(id, |task| {
+            if let Some(run) = &mut task.live.run {
+                run.settled.get_or_insert_with(Instant::now);
+                run.poke.notify_one();
+            }
+        });
+    }
+}

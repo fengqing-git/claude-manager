@@ -80,8 +80,13 @@ pub struct UpdateFile {
     pub version: String,
     /// `macos-arm64` or `windows-x64`.
     pub platform: String,
-    /// Absolute path of the zip (macOS) or the setup program (Windows).
+    /// Absolute path of the zip (macOS) or the setup program (Windows), or of the patch.
     pub path: String,
     /// Lowercase hex.
     pub sha256: String,
+    /// A patch (`.cmpatch`) for this version, not the whole release: what it applies to. When
+    /// it doesn't apply, `update.withoutPatch` downloads the whole release instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub patch_from: Option<String>,
 }

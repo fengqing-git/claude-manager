@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
+import { actAsViewer, patchChat, showChat } from '../chatTestKit';
 import type { RepoInfo } from './worktreeModel';
 import { useWorktreePrefs } from './worktreePrefs';
 import {
@@ -18,6 +19,8 @@ import {
 } from './worktreeStore';
 import { REPO, ROOT, sessionWorktree, worktreePath } from './worktreeTestBridge';
 
+beforeEach(actAsViewer);
+
 const store = () => useWorktreeStore.getState();
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState();
@@ -25,7 +28,7 @@ const chats = () => useChatStore.getState();
 function openTab(options: Parameters<ReturnType<typeof terminal>['openTab']>[3] = {}): string {
   const id = terminal().openTab(1, 'claude', ROOT, { chat: true, ...options });
   terminal().updateTab(id, { phase: 'ready' });
-  chats().begin(id);
+  showChat(id);
   return id;
 }
 
@@ -180,13 +183,7 @@ describe('useTabWorktree', () => {
     expect(result.current).toEqual({ name: 'typed', branch: null, path: null });
     act(() => {
       chats().setWorktree(id, sessionWorktree('typed'));
-      chats().announceWorktree(id, {
-        change: 'created',
-        name: 'typed',
-        branch: 'worktree-typed',
-        base: 'fresh',
-        defaultBranch: 'main',
-      });
+      patchChat(id, { hasAnnouncedWorktree: true });
     });
     expect(result.current?.path).toBe(worktreePath('typed'));
     // Claude left the worktree: the name it started with no longer says where the session is.
@@ -206,7 +203,7 @@ describe('who is in which worktree', () => {
   it('maps each worktree to a live tab whose session is in it, across accounts', () => {
     const one = openTab();
     const other = terminal().openTab(2, 'claude', ROOT, { chat: true });
-    chats().begin(other);
+    showChat(other);
     const idle = openTab();
     chats().setWorktree(one, sessionWorktree('fix-login'));
     chats().setWorktree(other, sessionWorktree('bench'));

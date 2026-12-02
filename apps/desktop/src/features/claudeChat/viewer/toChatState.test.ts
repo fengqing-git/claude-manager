@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CardAnswer, CardAsk, CardState, ChatDesktop, ItemBody } from '@/gen/proto';
 import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
 import { DaemonLog, iso, START_MS } from './fixtures/daemonLog';
+import { DESKTOP, WORDS } from './fixtures/desktopFrame';
 import { noticeBody, toolBody, userBody } from './fixtures/messages';
-import { DESKTOP, WORDS } from './fixtures/parity';
 import { toChatState } from './toChatState';
 import { activateView, INITIAL_VIEW, noteSentImage } from './viewState';
 
@@ -169,7 +169,7 @@ describe('what did not change', () => {
     }).viewer;
     const second = toChatState(framed, VIEW, WORDS);
     expect(second.streamChars).toBe(9);
-    for (const field of ['items', 'waiting', 'modelChoices', 'modelOptions', 'teamJobs'] as const) {
+    for (const field of ['items', 'waiting', 'modelChoices', 'modelOptions'] as const) {
       expect(second[field], field).toBe(first[field]);
     }
     expect(toChatState(framed, VIEW, WORDS).tasks).toBe(second.tasks);

@@ -227,12 +227,8 @@ impl PhoneRequest for StartConversation {
         if start.mode == Some(PermissionModeId::Bypass) && !start.confirm_dangerous {
             return Err(ApiError::invalid("confirmDangerous").into());
         }
-        // The chat contract checks the rest; it refuses full access at the start, which a phone
-        // asks for as above.
-        let mut probe: StartChat = start.clone().into_start_chat(start.folder.clone());
-        if probe.mode == Some(PermissionModeId::Bypass) {
-            probe.mode = None;
-        }
+        // The chat contract checks the rest.
+        let probe: StartChat = start.clone().into_start_chat(start.folder.clone());
         probe.validate().map_err(DecodeError::Chat)?;
         probe
             .check_rights(cm_chat_proto::Capability::V1)

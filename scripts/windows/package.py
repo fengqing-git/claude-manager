@@ -528,11 +528,25 @@ def payload_include(stage, all_paths):
     return "\n".join(payload) + "\n"
 
 
+# The folders a release owns whole (crates/cm-runtime-service/src/payload_prune.rs): the uninstaller
+# removes them with whatever else is in them.
+RELEASE_FOLDERS = ("browser", "linux", "mcp", "xray-core")
+
+
 def removal_include(all_paths):
     removal = [f'Delete "$INSTDIR\\{escape(p.replace(chr(47), chr(92)))}"' for p in sorted(all_paths)]
-    # What an interrupted update may leave beside the control files.
+    # What an interrupted update may leave beside the control files, and beside the other files
+    # outside the release folders an interrupted patch (scripts/windows/patch_package.py) staged or
+    # moved aside.
     for name in CONTROL_FILES:
         removal += [f'Delete "$INSTDIR\\{name}.cm-new"', f'Delete "$INSTDIR\\{name}.cm-old-*"']
+    for path in sorted(all_paths):
+        if path.split("/")[0] in RELEASE_FOLDERS:
+            continue
+        name = escape(path.replace("/", "\\"))
+        removal.append(f'Delete "$INSTDIR\\{name}.cm-patch-*"')
+        if path not in CONTROL_FILES:
+            removal.append(f'Delete "$INSTDIR\\{name}.cm-old-*"')
     directories = set()
     for relative in all_paths:
         parent = Path(relative).parent

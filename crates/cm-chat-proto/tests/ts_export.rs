@@ -10,7 +10,7 @@ use cm_chat_proto::{
     AddChatImage, ChatCommand, ChatCommandResult, ChatEventBatch, ChatHello, ChatHelloReply,
     ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListChanged,
     ChatListPage, ChatListQuery, ChatOpened, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery,
-    MarkChatSeen, OpenChat, StartChat,
+    MarkChatSeen, OpenChat, StartChat, WorktreeStart,
 };
 use ts_rs::{Config, TS};
 
@@ -35,6 +35,7 @@ fn exports_typescript_bindings() {
     export::<ChatCommand>(&config, write);
     export::<ChatCommandResult>(&config, write);
     export::<StartChat>(&config, write);
+    export::<WorktreeStart>(&config, write);
     export::<ChatStarted>(&config, write);
     export::<AddChatImage>(&config, write);
     export::<ChatImageAdded>(&config, write);

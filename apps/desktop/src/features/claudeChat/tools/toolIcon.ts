@@ -15,7 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { ToolChild } from '../chatModel';
-import { teamToolOf } from '../team/teamTools';
+import { isCrewCall } from '../crew/isCrewCall';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   Bash: SquareTerminal,
@@ -36,11 +36,11 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 
 /** The small picture at the head of a call's row. */
 export function toolIcon(tool: string): LucideIcon {
-  if (teamToolOf(tool)) return Handshake;
+  if (isCrewCall(tool)) return Handshake;
   return ICONS[tool] ?? (tool.startsWith('mcp__') ? Plug : Wrench);
 }
 
-/** A row of several calls: the picture they all share, as team steps do, else a look around. */
+/** A row of several calls: the picture they all share, as crew calls do, else a look around. */
 export function groupIcon(tools: readonly ToolChild[]): LucideIcon {
   const first = tools[0]?.tool;
   if (first === undefined) return ScanSearch;

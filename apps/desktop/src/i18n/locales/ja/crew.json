@@ -1,0 +1,611 @@
+{
+  "crew": {
+    "title": "コラボ",
+    "loading": "プロジェクトを読み込んでいます",
+    "loadFailed": "プロジェクトを読み込めません",
+    "retry": "再試行",
+    "empty": {
+      "title": "プロジェクトがまだありません",
+      "body": "フォルダと監督を選べば始められます。",
+      "action": "新規プロジェクト"
+    },
+    "project": {
+      "switcher": "プロジェクトを切り替え、現在は {name}",
+      "list": "プロジェクト",
+      "new": "新規プロジェクト…",
+      "settings": "プロジェクト設定",
+      "fromAccount": "{account} のプロジェクト",
+      "unnamed": "名称未設定のプロジェクト"
+    },
+    "modes": {
+      "label": "表示",
+      "chat": "会話",
+      "lineup": "編成"
+    },
+    "columns": {
+      "goals": "ゴール列の幅を調整",
+      "panel": "右の列の幅を調整"
+    },
+    "when": {
+      "now": "たった今",
+      "minutes": "{count} 分前",
+      "hours": "{count} 時間前",
+      "short": {
+        "now": "今",
+        "minutes": "{count} 分",
+        "hours": "{count} 時間",
+        "days": "{count} 日"
+      },
+      "span": {
+        "now": "1 分未満",
+        "minutes": "{count, plural, other {# 分}}",
+        "hours": "{count, plural, other {# 時間}}",
+        "days": "{count, plural, other {# 日}}"
+      }
+    },
+    "sidebar": {
+      "paused": "コラボレーション、一時停止中",
+      "needsYou": "{count, plural, other {コラボレーション、あなた待ち # 件}}",
+      "pausedNeedsYou": "{count, plural, other {コラボレーション、一時停止中、あなた待ち # 件}}",
+      "pausedSince": "{time} からコラボを一時停止中"
+    },
+    "pause": {
+      "pill": {
+        "action": "すべて一時停止",
+        "actionLabel": "{count, plural, =0 {すべて一時停止} other {すべて一時停止、進行中のタスク # 件}}",
+        "actionTip": "すべてのプロジェクトを一時停止",
+        "paused": "コラボを一時停止中",
+        "pausedCount": "{count, plural, other {コラボを一時停止中 · # 件}}",
+        "resume": "すべて再開",
+        "running": "{count, plural, other {進行中 # 件}}",
+        "idle": "進行中のタスクなし"
+      },
+      "banner": {
+        "since": "{time} に一時停止",
+        "note": "進捗はそのままで、再開すると止まったところから続きます"
+      },
+      "toast": {
+        "paused": "すべてのコラボを一時停止しました",
+        "undo": "元に戻す"
+      },
+      "announce": {
+        "resumed": "すべてのコラボを再開しました"
+      }
+    },
+    "goals": {
+      "label": "ゴール",
+      "show": "ゴール",
+      "new": "新しいゴール",
+      "count": "{count, plural, other {ゴール # 件}}",
+      "loading": "ゴールを読み込んでいます",
+      "loadFailed": "このプロジェクトのゴールを読み込めません",
+      "none": "ゴールはまだありません。「新しいゴール」で監督に伝えましょう。",
+      "untitled": "名称未設定のゴール",
+      "more": "ゴールのオプション",
+      "archive": "このゴールをアーカイブ",
+      "groups": {
+        "running": "進行中",
+        "waiting": "待機中",
+        "done": "完了"
+      },
+      "starting": "監督が準備中",
+      "empty": "タスクはまだありません",
+      "allDone": "タスクはすべて完了",
+      "menu": "ターミナルがメニューで止まっています",
+      "progress": "{count, plural, other {タスク # 件：{parts}}}",
+      "parts": {
+        "closed": "{count, plural, other {完了 # 件}}",
+        "working": "{count, plural, other {進行中 # 件}}",
+        "forLead": "{count, plural, other {監督の対応待ち # 件}}",
+        "needsYou": "{count, plural, other {あなた待ち # 件}}",
+        "waiting": "{count, plural, other {待機中 # 件}}"
+      },
+      "landing": {
+        "dirty": "取り込めません：未コミットの変更あり",
+        "branch_changed": "取り込めません：別のブランチです",
+        "conflict": "マージの競合",
+        "ask_first": "完成、取り込みの承認待ち",
+        "git": "取り込めません：git エラー"
+      },
+      "newsWaits": "新しい知らせがあります。ひと言で続けます",
+      "changed": "{time} に変化"
+    },
+    "goalWait": {
+      "no_lead": "監督がまだいません",
+      "seats_full": "監督は全員作業中、空きしだい始まります",
+      "folder_not_shared": "フォルダが {name} と共有されていません",
+      "claude_not_ready": "{name} の Claude Code の準備ができていません",
+      "paused": "すべて一時停止中",
+      "plain": "監督を待っています",
+      "lineup": "編成を開く",
+      "folders": "プロジェクトのフォルダ"
+    },
+    "old": {
+      "line": "{count, plural, other {以前のタスク # 件の作業フォルダが残っています}}",
+      "view": "表示",
+      "title": "以前のタスクの作業フォルダ",
+      "about": "アップデート前のタスクが残したものです。片付けるとき、未コミットの変更は先に各ブランチにコミットし、マージしていないブランチは残します。機密ファイルのあるフォルダは残り、git が無視するファイル（データベースやビルド生成物など）は削除されます。",
+      "ask": "{count, plural, other {# 件あります。「片付ける」を押すまで何もしません。}}",
+      "agreed": "{count, plural, other {残り # 件。プロジェクトのアカウントの Linux が動いている間に、バックグラウンドで順に片付けます。}}",
+      "none": "すべて片付きました。",
+      "clean": "片付ける",
+      "again": "もう一度試す",
+      "kept": "残っています：{reason}",
+      "more": "{count, plural, other {ほかに # 件あります。}}"
+    },
+    "folder": {
+      "about": "プロジェクトは「{path}」の中にあります。プロジェクトより広いため、許可がなければ渡しません。許可すると{name}は中のすべてのファイルを読み書きできます。",
+      "give": "{name}に「{folder}」を使わせる"
+    },
+    "short": {
+      "computer": "このコンピュータのメモリ不足、空きしだい開始",
+      "linux": "{name}のメモリ不足、アカウント設定で増やせます",
+      "connections": "{name}の MCP 接続がいっぱい、空きしだい開始",
+      "files": "このコンピュータの開いているファイルが上限間近、減りしだい開始",
+      "plain": "メモリ不足、空きしだい開始"
+    },
+    "lead": {
+      "name": "監督",
+      "panel": "監督との会話：{title}",
+      "transcript": "監督との会話：{title}",
+      "loading": "会話を読み込んでいます",
+      "folder": "フォルダ {name}、プロジェクト設定で開く",
+      "news": "タスクの新しい知らせ",
+      "state": {
+        "running": "進行中",
+        "starting": "準備中",
+        "waiting": "待機中",
+        "idle": "スタンバイ",
+        "done": "完了"
+      },
+      "took": "{to} が監督 · {time}",
+      "changed": "{from} が{cause}ため、{to} が監督を引き継ぎ、会話を続けます · {time}",
+      "changedFresh": "{from} が{cause}ため、{to} が監督を引き継ぎ、最初から始めます · {time}",
+      "opening": "この会話を監督に引き継いでもらっています…",
+      "note": {
+        "converted": "新しいコラボレーションに切り替わりました",
+        "convertedBody": "このゴールと会話はそのまま残っています。監督は新しい方法でタスクを割り当てます。終わっていなかったタスクは止まっていて、ブランチと会話は残っています。続けるか、マージするか、終えるかは監督が決めます。",
+        "goesOn": "監督が続きを始めました",
+        "goesOnBody": "交代や再開のあと、監督は同じ会話を止まったところから続けます。",
+        "brief": "監督が要約から引き継ぎました",
+        "briefBody": "以前の会話は引き継げなかったため、監督はゴールとタスクの現状から続けます。"
+      }
+    },
+    "cause": {
+      "weekly_limit": "7 日間の上限に達した",
+      "five_hour_limit": "5 時間の上限に達した",
+      "failures": "続けて失敗した",
+      "sign_in_ended": "サインインが切れた",
+      "member_held": "一時停止された",
+      "member_removed": "プロジェクトから外れた",
+      "unavailable": "いまは使えない",
+      "rerouted": "ほかの人に渡した",
+      "escalated": "ほかの人に渡した",
+      "other": "次の人に渡した"
+    },
+    "terminal": {
+      "label": "「{title}」の監督のターミナル",
+      "taskLabel": "「{title}」のターミナル",
+      "live": "リアルタイム",
+      "connecting": "接続中",
+      "ended": "停止中",
+      "gone": "この会話は今動いていません。",
+      "note": "{name} が使っているターミナルです。入力はそのまま届きます",
+      "back": "会話に戻る"
+    },
+    "menu": {
+      "title": "{name} のターミナルがメニューで止まっています",
+      "body": "{time} から何も届きません。メニューを閉じると自動で届きます。"
+    },
+    "queue": {
+      "label": "まだ読まれていないメッセージ",
+      "withdraw": "取り消す",
+      "failed": "送信できませんでした",
+      "interrupt": "今すぐ割り込む"
+    },
+    "composer": {
+      "label": "監督と話す",
+      "startLabel": "監督に新しいゴールを伝える",
+      "placeholder": "監督に伝える…",
+      "startPlaceholder": "監督に何をするか伝える",
+      "members": "メンバー",
+      "files": "ファイル",
+      "mentionAdd": "メンバー・ファイルを指定",
+      "mentionAddMember": "メンバーを指定",
+      "mentionEmpty": "一致するメンバー・ファイルはありません",
+      "mentionEmptyMember": "一致するメンバーはありません",
+      "sent": "{name} に送りました",
+      "queueFull": "未読のメッセージが多すぎます。監督が読んでから送ってください",
+      "notSent": "送信できませんでした。メッセージは入力欄に残っています",
+      "unsupported": "添付できる画像は PNG、JPEG、GIF、WebP だけです",
+      "stopHint": "このターンを止め、未読のメッセージに先に返事します",
+      "needsChat": "コマンドは、監督の会話が動いているときに送れます"
+    },
+    "newGoal": {
+      "title": "新しいゴール",
+      "body": "監督に伝えると、分けてメンバーに渡し、結果をまとめます。",
+      "leadOnly": "いまは監督だけです。伝えると編成を提案します。先にメンバーを加えることもできます。",
+      "noLead": "先に監督を加えてください。",
+      "noLeadShort": "先に編成で監督を加えてください",
+      "noFolder": "先にプロジェクトのフォルダを加えてください。",
+      "noFolderShort": "先にプロジェクトのフォルダを加えてください",
+      "addLead": "監督を加える",
+      "addFolder": "フォルダを加える",
+      "addMembers": "メンバーを加える"
+    },
+    "landing": {
+      "open": "{count, plural, other {{into} に入っていないコミット # 件}}",
+      "land": "{into} に取り込む",
+      "landing": "{into} に取り込んでいます…",
+      "landed": "{into} に取り込み済み",
+      "landedAt": "{into} に取り込み済み · {time}",
+      "files": "{file} など {count} ファイル",
+      "dirty": "{files} に未コミットの変更があります。先にコミットか退避を",
+      "dirtyBare": "{into} に未コミットの変更があります。先にコミットか退避を",
+      "branch_changed": "フォルダは {into} ではありません。切り替えてから取り込みます",
+      "conflict": "{into} と競合：{files}。監督に伝えてください",
+      "conflictBare": "{into} と競合。監督に伝えてください",
+      "ask_first": "{count, plural, other {コミット # 件の準備完了。{into} に取り込みますか？}}",
+      "git": "git エラーで {into} に取り込めません",
+      "retry": "もう一度"
+    },
+    "rail": {
+      "title": "タスク",
+      "show": "タスク",
+      "showWithCount": "{count, plural, other {タスク、あなた待ち # 件}}",
+      "count": "{count, plural, other {タスク # 件}}",
+      "loading": "タスクを読み込んでいます",
+      "loadFailed": "タスクを読み込めません",
+      "scope": "どのタスク",
+      "scopeGoal": "このゴール",
+      "scopeAll": "すべて",
+      "members": "メンバーで絞り込む",
+      "memberChip": "{name}、タスク {count} 件",
+      "groups": {
+        "you": "あなた待ち",
+        "working": "進行中",
+        "lead": "監督が対応",
+        "waiting": "待機中",
+        "done": "完了"
+      },
+      "fold": "{count, plural, other {タスク # 件}}",
+      "more": "{count, plural, other {さらに表示、残り # 件}}",
+      "moreClosed": "さらに表示",
+      "search": "完了したタスクを検索",
+      "clearSearch": "検索をクリア",
+      "noMatch": "一致するタスクはありません",
+      "empty": "タスクはまだありません。監督に伝えるとここに並びます。",
+      "allDone": "タスクはすべて完了",
+      "tellLead": "監督に伝える",
+      "unseen": "新しい結果",
+      "unread": "{count, plural, other {未読のメッセージ # 件}}",
+      "time": {
+        "working": "{time} に開始、{span}経過",
+        "asking": "{time} に質問、{span}待ち",
+        "waiting": "{span}待ち",
+        "stopped": "{time} に停止",
+        "done": "{time} に完了",
+        "closed": "{time} に終了"
+      }
+    },
+    "line": {
+      "forYou": "{text}、対応をお願いします",
+      "working": {
+        "starting": "準備中",
+        "thinking": "考えています",
+        "command": "{text} を実行中",
+        "commandBare": "コマンドを実行中",
+        "tool": "{text} を処理中",
+        "toolBare": "ツールを使用中",
+        "retrying": "エラーのため再試行中",
+        "pausing": "この手順のあとに一時停止",
+        "plain": "進行中"
+      },
+      "wait": {
+        "dependency": "「{title}」を待っています",
+        "dependencyMany": "「{title}」など {count} 件を待っています",
+        "dependencyUnknown": "{count, plural, other {前のタスク # 件を待っています}}",
+        "dependencyStuck": "「{title}」が止まり、監督の対応待ち",
+        "seat": "{member}の空き待ち",
+        "capacity": "「{name}」の枠待ち",
+        "capacityBare": "枠の空き待ち",
+        "paused": "すべて一時停止中",
+        "folder": "{name}はまだプロジェクトのフォルダを使えません",
+        "plain": "順番待ち"
+      },
+      "asking": {
+        "you": "あなたへの質問：{text}",
+        "lead": "監督への質問：{text}",
+        "leadBare": "監督の回答待ち"
+      },
+      "stopped": {
+        "quiet": "報告なしで停止",
+        "exited": "プログラムが終了しました",
+        "error": "エラーが続いて停止",
+        "refused": "プロバイダーに拒否されました",
+        "cannot_start": "起動できません",
+        "by_lead": "監督が停止",
+        "by_you": "あなたが停止",
+        "update": "更新のため停止",
+        "plain": "停止"
+      },
+      "done": {
+        "plain": "完了、監督の確認待ち",
+        "forYou": "完了、あなたの判断待ち",
+        "failed": "うまくいきませんでした：{text}",
+        "failedBare": "うまくいきませんでした"
+      },
+      "closed": {
+        "merged": "マージ済み",
+        "accepted": "受け取り済み",
+        "kept": "終了、ブランチは残しました",
+        "discarded": "破棄済み",
+        "plain": "終了"
+      }
+    },
+    "task": {
+      "panel": "タスク：{title}",
+      "transcript": "「{title}」の会話",
+      "speed": "速度",
+      "recent": "最近見たタスク",
+      "more": "その他",
+      "actions": "タスクの操作",
+      "enlarge": "中央で開く",
+      "shrink": "横に移す",
+      "backToLead": "監督：{title}",
+      "copyBranch": "ブランチ名をコピー",
+      "branchCopied": "ブランチ名をコピーしました",
+      "openFolder": "フォルダを開く",
+      "kept": "作業フォルダは残っています：{reason}",
+      "stop": "止める",
+      "goOn": "続ける",
+      "goOnMessage": "止まったところから続けてください。",
+      "merge": "マージ",
+      "accept": "受け取る",
+      "close": "閉じる",
+      "move": "ほかの人に渡す",
+      "moved": "{member}に渡しました",
+      "brief": "依頼の内容",
+      "noRecord": "この会話は {name} の Linux にあり、アカウントの起動中に読めます。"
+    },
+    "close": {
+      "accepted": "受け取る",
+      "acceptedHint": "マージ不要、または別の方法で済み",
+      "kept": "ブランチを残す",
+      "keptHint": "マージせずブランチを残します",
+      "discarded": "破棄",
+      "discardedHint": "ブランチと変更を削除します",
+      "confirmTitle": "「{title}」を破棄しますか？",
+      "confirmBody": "ブランチと変更は削除され、元に戻せません。"
+    },
+    "merge": {
+      "merged": "「{title}」をマージしました",
+      "accepted": "「{title}」はマージ不要のため受け取りました",
+      "conflict": "マージの競合",
+      "conflictHint": "元に戻しました。解決を頼むか、監督に伝えてください。",
+      "refused": "マージしませんでした",
+      "note": {
+        "secrets": "{more, plural, =0 {機密らしいファイルはコミットせず、元の場所に残しました：{files}} other {機密らしいファイルはコミットせず、元の場所に残しました：{files} ほか # 件}}",
+        "committed": "未コミットの変更は {branch} にコミットし、ブランチを残しました",
+        "unmerged": "{branch} にマージしていないコミットがあるため、残しました",
+        "goesOn": "途中で新しいメッセージが届いたため、タスクを続けます"
+      }
+    },
+    "report": {
+      "done": "完了",
+      "failed": "うまくいきませんでした",
+      "files": "変更したファイル",
+      "binary": "バイナリ",
+      "changes": "{files} ファイル、追加 {added} 行、削除 {removed} 行"
+    },
+    "question": {
+      "you": "あなたへの質問",
+      "lead": "監督の回答待ち",
+      "options": "回答の候補",
+      "stepIn": "自分で答える",
+      "placeholder": "{name}に答える…",
+      "label": "{name}の質問に答える",
+      "send": "回答を送る",
+      "hint": "回答すると続きを始めます"
+    },
+    "box": {
+      "placeholder": "{name}に伝える…",
+      "label": "{name}へのメッセージ",
+      "moreWays": "ほかの送り方",
+      "interrupt": "今すぐ割り込む",
+      "interruptHint": "手を止めてすぐ読みます",
+      "tooLong": "長すぎます。短くするかファイルにしてください",
+      "unreadable": "読み込めないファイルがあります。画像として添付してください"
+    },
+    "hint": {
+      "next_step": "次の手順で読みます",
+      "interrupts": "割り込んですぐ読みます",
+      "turn_end": "このターンのあとに読みます",
+      "resumes": "送ると続きを始めます",
+      "with_start": "開始するときに渡します"
+    },
+    "receipt": {
+      "next_step": "送信済み、{name}が次の手順で読みます",
+      "interrupts": "割り込みました、{name}がいま読みます",
+      "turn_end": "送信済み、このターンのあとに読みます",
+      "resumes": "{name}が続きを始めます",
+      "with_start": "預かりました、開始時に{name}へ渡します",
+      "failed": "届きませんでした"
+    },
+    "stopAll": {
+      "label": "{count, plural, other {タスク # 件もまとめて止める}}",
+      "tip": "監督のターンと、このゴールのタスクを止めます",
+      "done": "{count, plural, other {監督とタスク # 件を止めました}}"
+    },
+    "notice": {
+      "asks": "{name}が「{title}」で回答を待っています",
+      "needs": "「{title}」があなたを待っています",
+      "handbook": "監督が「{project}」のハンドブックを変更しました",
+      "handbookPlain": "監督がハンドブックを変更しました",
+      "undo": "元に戻す",
+      "restored": "ハンドブックをあなたの版に戻しました",
+      "view": "見る"
+    },
+    "call": {
+      "task": "「{title}」",
+      "someTask": "タスク",
+      "open": "「{title}」を開く",
+      "refused": "できませんでした：{what}",
+      "startedSome": "タスク {count} 件を依頼、{problems} 件は不可",
+      "conflict": "マージの競合",
+      "notMerged": "マージしませんでした",
+      "moreFiles": "{count, plural, other {ほか # ファイル}}",
+      "landedInto": "{into} に取り込みました",
+      "notLanded": "まだ取り込めていません",
+      "answering": "質問に回答中",
+      "answered": "質問に回答しました",
+      "live": {
+        "members": "メンバーを確認中",
+        "tasks": "タスクを確認中",
+        "land": "ゴールを取り込み中",
+        "notes": "ハンドブックを確認中",
+        "unknown": "段取り中",
+        "send": "{task}に連絡中",
+        "answer": "{task}に回答中",
+        "stop": "{task}を停止中",
+        "close": "{task}を終了中",
+        "read": "{task}を確認中",
+        "move": "{task}を{member}に渡しています",
+        "start": "{count, plural, other {タスク # 件を依頼中}}",
+        "merge": "{count, plural, other {タスク # 件を取り込み中}}",
+        "propose_lineup": "編成を考えています",
+        "apply_lineup": "編成を適用中",
+        "update": "{task}の待つ条件を変更しています"
+      },
+      "done": {
+        "members": "メンバーを確認",
+        "tasks": "タスクを確認",
+        "land": "ゴールを取り込みました",
+        "notes": "ハンドブックを確認",
+        "unknown": "段取りをしました",
+        "send": "{task}に連絡",
+        "answer": "{task}に回答",
+        "stop": "{task}を停止",
+        "close": "{task}を終了",
+        "read": "{task}を確認",
+        "move": "{task}を{member}に渡しました",
+        "start": "{count, plural, other {タスク # 件を依頼しました}}",
+        "merge": "{count, plural, other {タスク # 件をマージしました}}",
+        "propose_lineup": "{count, plural, =0 {編成を提案} other {編成を提案、メンバー # 人}}",
+        "apply_lineup": "編成を適用しました",
+        "update": "{task}の待つ条件を変更しました"
+      },
+      "what": {
+        "members": "メンバーの確認",
+        "start": "タスクの依頼",
+        "tasks": "タスクの確認",
+        "read": "タスクの確認",
+        "send": "連絡",
+        "answer": "質問への回答",
+        "stop": "タスクの停止",
+        "move": "タスクの引き渡し",
+        "merge": "マージ",
+        "close": "タスクの終了",
+        "land": "ゴールの取り込み",
+        "propose_lineup": "編成の提案",
+        "apply_lineup": "編成の適用",
+        "notes": "ハンドブック",
+        "unknown": "段取り",
+        "update": "待つ条件の変更"
+      },
+      "repeated": "{text}（{count} 回）",
+      "updating": "待つ条件を変更しています",
+      "updated": "待つ条件を変更しました",
+      "waits": {
+        "none": "ほかのタスクを待ちません",
+        "tasks": "{tasks}を待ちます",
+        "many": "{count, plural, other {# 件のタスクを待ちます}}",
+        "noUses": "枠を使いません",
+        "uses": "{names}の枠を使います",
+        "first": "先頭に回します",
+        "inOrder": "順番どおり",
+        "join": "。"
+      }
+    },
+    "past": {
+      "delegate": "「{title}」を {helper} に渡しました",
+      "create": "{count, plural, =0 {タスクを作成しました} other {# 件のタスクを作成しました}}",
+      "wait": "タスクの報告を待ちました"
+    },
+    "seats": {
+      "text": "{count, plural, other {# 件のプロジェクトで担当：{names}}}",
+      "open": "コラボレーションで表示"
+    },
+    "state": {
+      "ready": "空きあり",
+      "busy": "{count, plural, other {# 件を作業中}}",
+      "busyOf": "作業中 {running}/{seats}",
+      "asking": "あなたの返事待ち",
+      "held": "一時停止中",
+      "heldNamed": "{name}は一時停止中",
+      "resting": "休憩中",
+      "restingNamed": "{name}は休憩中",
+      "restingUntil": "{time} まで休憩",
+      "restingUntilNamed": "{name}は {time} まで休憩",
+      "problem": {
+        "signed_out": "再サインインが必要です",
+        "needs_authorization": "一度の承認が必要です",
+        "program_missing": "プログラムが見つかりません",
+        "version_not_allowed": "組織がこのバージョンを許可していません",
+        "cannot_start": "起動できません",
+        "plain": "今は使えません",
+        "gone": "{place}にはもうありません"
+      },
+      "problemNamed": {
+        "signed_out": "{name}は再サインインが必要です",
+        "needs_authorization": "{name}は一度の承認が必要です",
+        "program_missing": "{name}のプログラムが見つかりません",
+        "version_not_allowed": "{name}の組織がこのバージョンを許可していません",
+        "cannot_start": "{name}を起動できません",
+        "plain": "{name}は今は使えません"
+      }
+    },
+    "refused": {
+      "name": "その名前はもうあります。別の名前にしましょう",
+      "working": "作業中です。先にタスクを止めてください",
+      "secret": "パスワードか鍵のように見えるため、保存しませんでした",
+      "decided": "この提案はすでに処理済みです",
+      "paused": "すべて一時停止中です。再開してから統合してください",
+      "nothing_to_land": "取り込むコミットはありません",
+      "git": "git エラーのため取り込めませんでした",
+      "answered": "その質問には回答済みです",
+      "worker_gone": "担当がもういません。別の担当を選んでください",
+      "not_now": "今はできません",
+      "queue_full": "未読のメッセージが多すぎます。監督が読んでから送ってください",
+      "archived": "このゴールはアーカイブ済みのため、送れません",
+      "command": "コマンドは、監督の会話が動いているときに送れます",
+      "crew_unreadable": "コラボレーションのデータを読み込めません。何も変更していません"
+    },
+    "stage": {
+      "waiting": "順番待ち",
+      "handed": "届きました。次の手順で読みます",
+      "backgrounding": "実行中のコマンドをバックグラウンドに移しています",
+      "interrupting": "割り込んで、先に返事します",
+      "compacting": "会話を整理中。終わったら読みます",
+      "read": "既読",
+      "seconds": "{count} 秒",
+      "minutes": "{minutes} 分 {seconds} 秒"
+    },
+    "delay": {
+      "linux": "{name} の Linux を起動しています…",
+      "claude": "Claude Code を起動しています…",
+      "compacting": "会話を整理しています。終わったら返事します…",
+      "handover": {
+        "to": "{from} が{cause}ため、{to} に引き継いでいます…",
+        "from": "{from} が{cause}ため、別の監督に引き継いでいます…",
+        "plain": "別の監督に引き継いでいます…"
+      }
+    },
+    "unreadable": {
+      "title": "今回はコラボレーションのデータを読み込めませんでした",
+      "body": "プロジェクト、ゴール、タスクはそのまま残っています。変更も削除もされていません。読み込めるまで、タスクは実行されません。",
+      "tell": "問題を報告…",
+      "again": "バックグラウンドサービスは、次の起動時に自動でもう一度試します。"
+    }
+  }
+}

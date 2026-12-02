@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { send } from '../bridgeSession';
 import type { ChatItem } from '../chatModel';
+import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { patchChat, setRunning, showChat } from '../chatTestKit';
 import { forgetHistory, receiveHistory } from '../history/historyStore';
 import { branch, pointAfter } from './branchActions';
 import { joinDraft, takeHandover } from './handover';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', async (original) => ({
+  ...(await original<typeof import('../chatRoute')>()),
+  send: vi.fn(),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 vi.mock('@/features/terminal/tabActions', () => ({
   closeTab: (id: string) => useTerminalStore.getState().closeTab(id),
 }));
@@ -24,8 +32,7 @@ function openChat(): string {
   const id = terminal().openTab(1, 'claude', '/work', { chat: true });
   const after = terminal().openTab(1, 'claude', '/work', { chat: true });
   terminal().activateTab(1, id);
-  useChatStore.getState().begin(id);
-  useChatStore.getState().activate(id, '2.1.325', null, null, SESSION);
+  showChat(id, { cli: '2.1.325', model: null, effort: null, sessionId: SESSION });
   return [before, id, after][1] as string;
 }
 
@@ -107,15 +114,17 @@ describe('branch', () => {
 
   it('starts afresh in the managed worktree the session is in, and resumes a copy as it is', async () => {
     const tabId = openChat();
-    useChatStore.getState().setWorktree(tabId, {
-      path: '/work/.claude/worktrees/fix-login',
-      name: 'fix-login',
-      branch: 'worktree-fix-login',
-      isManaged: true,
-      changes: 0,
-      insertions: 0,
-      deletions: 0,
-      ahead: 0,
+    patchChat(tabId, {
+      worktree: {
+        path: '/work/.claude/worktrees/fix-login',
+        name: 'fix-login',
+        branch: 'worktree-fix-login',
+        isManaged: true,
+        changes: 0,
+        insertions: 0,
+        deletions: 0,
+        ahead: 0,
+      },
     });
     const fresh = branch(tabId, { at: PROMPT, mode: 'before' }, 'fork', 'prompt', null);
     answer(tabId, null);
@@ -160,10 +169,7 @@ describe('branch', () => {
     );
     answer(tabId, COPY);
     await first;
-    useChatStore.getState().receive(tabId, {
-      type: 'event',
-      event: { kind: 'turn_start', turn: 't' },
-    });
+    setRunning(tabId, true);
     vi.mocked(send).mockClear();
     expect(await branch(tabId, { at: PROMPT, mode: 'before' }, 'fork', 'prompt', null)).toBe(
       'failed',
@@ -173,7 +179,7 @@ describe('branch', () => {
 
   it('does nothing while a prompt handed over waits for its turn', async () => {
     const tabId = openChat();
-    useChatStore.getState().setAwaitingTurn(tabId, true);
+    patchChat(tabId, { awaitingTurn: true });
     expect(await branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null)).toBe(
       'failed',
     );

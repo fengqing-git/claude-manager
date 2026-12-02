@@ -1,0 +1,28 @@
+.pill {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+  font: 560 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  pointer-events: auto;
+  transition: filter var(--duration-micro) var(--ease);
+}
+
+.pill[data-hovered] {
+  filter: brightness(1.07);
+}
+
+.pill[data-pressed] {
+  filter: brightness(0.92);
+}
+
+.pill[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}

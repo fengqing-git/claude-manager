@@ -12,6 +12,7 @@ import type { RewindPoint } from '../rewind/rewindActions';
 import { askSessionTitle } from '../sessionTitle';
 import { followSubSessionEvent } from '../subSession/subSessionActions';
 import { isRecord } from '../wireValues';
+import { noteLaunchTookMessage } from '../worktree/worktreeLaunch';
 import { followHello, followSession } from '../worktree/worktreeSession';
 import { linkOf } from './daemonLink';
 import { withView } from './daemonState';
@@ -61,6 +62,9 @@ export function followAdded(tabId: string, added: readonly AddedItem[]): void {
       // Whatever sent it, the daemon typed it into the terminal's box.
       const event = { kind: 'user' as const, text: item.text, origin: 'composer', images: 0 };
       holdOwnSession(tabId);
+      noteLaunchTookMessage(tabId);
+      // The conversation moved on: going back to before a prompt is no longer on offer.
+      useChatStore.getState().setPendingRewind(tabId, null);
       followSession(tabId, event);
       followSubSessionEvent(tabId, { ...event, images: item.images });
     } else {

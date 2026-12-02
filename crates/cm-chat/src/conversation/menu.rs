@@ -152,6 +152,7 @@ mod tests {
             is_resumed: true,
             is_fork: false,
             request_prefix: String::new(),
+            person: Default::default(),
         };
         Conversation::new(Timestamp::UNIX_EPOCH, config).0
     }

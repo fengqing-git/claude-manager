@@ -1,0 +1,279 @@
+//! Starting waiting tasks (`docs/crew.md`〈規則〉): in order, each when what it waits for is
+//! there. The member of a task is never chosen here.
+
+mod memory;
+pub(super) mod plan;
+pub(super) mod stuck;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cm_model::InstanceId;
+use cm_proto::{CrewEventKind, CrewTaskState, CrewWaitReason, CrewWiderFolder, TeamMemberRef};
+use jiff::Timestamp;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+pub(super) use self::memory::Memory;
+use self::plan::Waits;
+use super::Crew;
+use super::board::state::Event;
+use super::folder::{self, Need};
+use super::workers::SignIn;
+
+/// How often tasks that wait for memory are looked at again.
+const MEMORY_EVERY: Duration = Duration::from_secs(15);
+/// The longest sleep between passes while something waits.
+const LONGEST: Duration = Duration::from_secs(60);
+
+impl Crew {
+    pub(super) fn start_scheduler(self: &Arc<Self>, shutdown: CancellationToken) {
+        let crew = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                let next = crew.pass().await;
+                tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    () = crew.wake.notified() => {}
+                    () = sleep_until(next) => {}
+                }
+            }
+        });
+    }
+
+    /// Starts what can start; when to look again by itself.
+    pub(super) async fn pass(self: &Arc<Self>) -> Option<Instant> {
+        let crew = Arc::clone(self);
+        self.finish(async move { crew.pass_now().await })
+            .await
+            .flatten()
+    }
+
+    async fn pass_now(self: &Arc<Self>) -> Option<Instant> {
+        let _passing = self.passing.lock().await;
+        if self.is_closing() {
+            return None;
+        }
+        let tasks = self.waiting_now();
+        if tasks.is_empty() {
+            return None;
+        }
+        let workers: BTreeSet<TeamMemberRef> = tasks.values().cloned().collect();
+        let workers: Vec<TeamMemberRef> = workers.into_iter().collect();
+        self.tell_newly_stuck().await;
+        let room = plan::Room {
+            // One that came to wait since, or for another, has its own pass: nothing was read
+            // for it.
+            tasks: Some(tasks),
+            ..self.read_room(workers.clone()).await
+        };
+        let now = Timestamp::now();
+        let (admitted, changed, next) = {
+            let mut state = self.state();
+            let rests = self.rests(&state, now);
+            let decisions = plan::decide(&state, &room, &rests, self.engine.get().is_some());
+            let mut admitted = Vec::new();
+            let mut changed = Vec::new();
+            let mut waits = Waits::default();
+            for (id, decision) in decisions {
+                let Some(task) = state.tasks.get_mut(&id) else {
+                    continue;
+                };
+                match decision {
+                    None => {
+                        if task.apply(Event::Start, now).is_ok() {
+                            admitted.push(id);
+                        }
+                    }
+                    Some(wait) => {
+                        waits.add(&wait);
+                        if task.live.wait.as_ref() != Some(&wait) {
+                            task.live.wait = Some(wait);
+                            changed.push(id);
+                        }
+                    }
+                }
+            }
+            (admitted, changed, waits.next(now))
+        };
+        for id in changed {
+            self.publish_task(&id);
+        }
+        let mut booted = HashSet::new();
+        for id in admitted {
+            let cost = room.cost_of(self, &id, &mut booted);
+            self.memory.took(Instant::now(), cost);
+            self.launch(&id).await;
+        }
+        next
+    }
+
+    /// The tasks that wait, with their workers.
+    fn waiting_now(&self) -> HashMap<String, TeamMemberRef> {
+        self.state()
+            .tasks
+            .values()
+            .filter(|task| task.state == CrewTaskState::Waiting)
+            .map(|task| (task.id.clone(), task.worker.clone()))
+            .collect()
+    }
+
+    /// Until when each sign-in the waiting tasks need rests; `None` inside is without a known
+    /// end.
+    fn rests(&self, state: &super::State, now: Timestamp) -> HashMap<SignIn, Option<Timestamp>> {
+        state
+            .tasks
+            .values()
+            .filter(|task| task.state == CrewTaskState::Waiting)
+            .map(|task| state.sign_in(task))
+            .collect::<HashSet<SignIn>>()
+            .into_iter()
+            .filter_map(|sign_in| {
+                let until = self.rest_of(state, &sign_in, now)?;
+                Some((sign_in, until))
+            })
+            .collect()
+    }
+
+    /// What was working when the last daemon ended goes on in its conversation, unless all
+    /// work is paused; the scheduler staggers it as memory allows.
+    pub(super) async fn resume_after_restart(&self) {
+        let stopped: Vec<String> = {
+            let mut state = self.state();
+            let now = Timestamp::now();
+            state
+                .tasks
+                .values_mut()
+                .filter(|task| task.state == CrewTaskState::Working)
+                .filter_map(|task| {
+                    task.apply(Event::Wait, now).ok()?;
+                    Some(task.id.clone())
+                })
+                .collect()
+        };
+        for id in &stopped {
+            self.keep(id).await;
+            self.note(
+                id,
+                CrewEventKind::Retried,
+                None,
+                Some("Claude Manager was restarted; it goes on in its conversation".into()),
+            )
+            .await;
+        }
+        if !stopped.is_empty() {
+            tracing::info!(count = stopped.len(), "tasks go on after a restart");
+        }
+    }
+
+    /// What there is room for, read now: the workers' accounts, and those whose Linux makes the
+    /// tasks' places.
+    async fn read_room(&self, workers: Vec<TeamMemberRef>) -> plan::Room {
+        let goals: BTreeSet<String> = {
+            let state = self.state();
+            state
+                .tasks
+                .values()
+                .filter(|task| task.state == CrewTaskState::Waiting && task.usable_run().is_none())
+                .map(|task| task.goal.clone())
+                .collect()
+        };
+        let mut git = HashMap::new();
+        for goal in goals {
+            if let Ok(found) = self.goal_git(&goal)
+                && let Some(account) = self.repos.account(found).await
+            {
+                git.insert(goal, account);
+            }
+        }
+        let accounts: BTreeSet<InstanceId> = workers
+            .iter()
+            .filter_map(|worker| match worker {
+                TeamMemberRef::Account(account) => Some(*account),
+                TeamMemberRef::Agent(_) => None,
+            })
+            .chain(git.values().copied())
+            .collect();
+        let accounts: Vec<InstanceId> = accounts.into_iter().collect();
+        plan::Room {
+            git,
+            wider: self.read_wider().await,
+            ..self.memory.read(self, &accounts, None).await
+        }
+    }
+
+    /// The folders only the person gives, for the accounts of tasks that wait. One that cannot
+    /// be read now is asked for as the task starts.
+    async fn read_wider(&self) -> HashMap<(String, InstanceId), CrewWiderFolder> {
+        let wanted: HashSet<(String, InstanceId)> = {
+            let state = self.state();
+            state
+                .tasks
+                .values()
+                .filter(|task| task.state == CrewTaskState::Waiting && task.usable_run().is_none())
+                .filter_map(|task| match task.worker {
+                    TeamMemberRef::Account(account) => Some((task.goal.clone(), account)),
+                    TeamMemberRef::Agent(_) => None,
+                })
+                .collect()
+        };
+        if wanted.is_empty() {
+            return HashMap::new();
+        }
+        let Ok(records) = self.store.call(|store| store.list_folders()).await else {
+            return HashMap::new();
+        };
+        wanted
+            .into_iter()
+            .filter_map(|(goal, account)| {
+                let git = self.goal_git(&goal).ok()?;
+                let place = git.placed.repository.as_ref().unwrap_or(&git.folder);
+                match folder::need(Path::new(place), &git.folders, &records, account) {
+                    Need::Wider(record) => {
+                        let name = self.state().worker_name(&TeamMemberRef::Account(account));
+                        let wider = CrewWiderFolder {
+                            folder: record.folder.id,
+                            path: record.folder.path.clone(),
+                            account,
+                            name: name.unwrap_or_default(),
+                        };
+                        Some(((goal, account), wider))
+                    }
+                    Need::Nothing | Need::Give(_) | Need::NotShared => None,
+                }
+            })
+            .collect()
+    }
+}
+
+async fn sleep_until(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at.min(Instant::now() + LONGEST)).await,
+        None => std::future::pending().await,
+    }
+}
+
+impl Waits {
+    fn next(&self, now: Timestamp) -> Option<Instant> {
+        let clock = Instant::now();
+        let rest = self.earliest_rest.map(|until| {
+            let left = until.duration_since(now).unsigned_abs();
+            clock + left + Duration::from_secs(1)
+        });
+        let memory = self.needs_memory.then(|| clock + MEMORY_EVERY);
+        let any = self.any.then(|| clock + LONGEST);
+        [rest, memory, any].into_iter().flatten().min()
+    }
+
+    fn add(&mut self, wait: &cm_proto::CrewWait) {
+        self.any = true;
+        self.needs_memory |= wait.reason == CrewWaitReason::Memory;
+        if wait.reason == CrewWaitReason::Resting
+            && let Some(until) = wait.until
+        {
+            self.earliest_rest = Some(self.earliest_rest.map_or(until, |kept| kept.min(until)));
+        }
+    }
+}

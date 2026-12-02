@@ -3,10 +3,11 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { type ITheme, Terminal } from '@xterm/xterm';
-import { forgetChat } from '@/features/claudeChat/bridgeSession';
+import { forgetChat } from '@/features/claudeChat/chatTabs';
 import { isSubSessionTab } from '@/features/claudeChat/subSession/subSessionStore';
-import { isDaemonTab } from '@/features/claudeChat/viewer/engineSwitch';
-import type { DaemonClient } from '@/ipc/client';
+import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
+import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
+import type { DaemonClient, HeldTerminalSession } from '@/ipc/client';
 import type { AttachParams, StreamEvent } from '@/ipc/types';
 import { chatHostOf, isHostUsable } from './chatHosts';
 import { attachWhenStarted, forgetDaemonTerminal, resizeSession } from './daemonTerminal';
@@ -392,12 +393,17 @@ export function reattachTerminal(
 
 /** Closes the session and frees the terminal. */
 export function disposeTerminal(tabId: string): void {
+  const isRemoving = detachedPortSettled(tabId) !== null;
   forgetChat(tabId);
   forgetDaemonTerminal(tabId);
   const entry = entries.get(tabId);
   if (!entry) return;
   entries.delete(tabId);
-  entry.session?.close();
+  const { session } = entry;
+  // A held `claude` ends with its host (`hostEnd.ts`), unless the phone goes on with it. A
+  // worktree being removed or let go waits for the `claude` alone to end: the host answers first.
+  if (session && entry.held && !isRemoving) (session as HeldTerminalSession).detach();
+  else session?.close();
   entry.flow?.stop();
   entry.disposeInput();
   entry.cells?.stop();

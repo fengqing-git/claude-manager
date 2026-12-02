@@ -5,7 +5,7 @@ import { FlowControl } from './flowControl';
 import { handleEvent, updateAccountTab } from './sessionEvents';
 import { type Entry, entries, type HeldLink } from './terminalEntries';
 import type { SessionTarget } from './terminalRegistry';
-import type { HeldEnd } from './terminalStore';
+import { type HeldEnd, useTerminalStore } from './terminalStore';
 
 /** The sizes a terminal session can have (`terminal.attach`: 1–2000); anything else is ignored. */
 const MAX_TERMINAL_SIZE = 2000;
@@ -34,6 +34,10 @@ function settleSize(entry: Entry, session: TerminalSession): void {
   }
   // A fit that changed nothing sends nothing by itself.
   if (entry.terminal.cols === cols && entry.terminal.rows === rows) session.resize(cols, rows);
+}
+
+function isRelaunching(tabId: string): boolean {
+  return useTerminalStore.getState().tabs[tabId]?.held?.kind === 'relaunching';
 }
 
 /** Why the tab's host has nothing to watch any more, as last heard. */
@@ -67,6 +71,15 @@ function detached(
     });
     return;
   }
+  if (reason === 'relaunched') {
+    // The conversation went on in a new `claude` (full access on or off, a rebuild): the pane
+    // watches that one now, from a clean screen, and the tab stays as it is meanwhile.
+    flow.runAfter(() => {
+      if (entries.get(tabId) !== entry || entry.session !== null) return;
+      void attachHeld(tabId, entry, target, link.host, undefined, { isRelaunch: true });
+    });
+    return;
+  }
   updateAccountTab(tabId, { phase: 'exited', held: { kind: 'takenOver' } });
   entry.terminal.blur();
 }
@@ -89,6 +102,15 @@ function handlers(
         target.copyFromLinux(event.clipboard.text);
         return;
       }
+      if ('relaunching' in event) {
+        // Its `claude` ends and the conversation goes on in another: the pane waits for it,
+        // once what came before is drawn.
+        entry.cancelImagePaste();
+        stream.flow().runAfter(() => {
+          if (isCurrent()) updateAccountTab(tabId, { held: { kind: 'relaunching' } });
+        });
+        return;
+      }
       if ('detached' in event) {
         detached(tabId, entry, target, stream.link, stream.flow(), event.detached.reason);
         return;
@@ -99,6 +121,10 @@ function handlers(
         ended(entry, stream.flow());
         updateAccountTab(tabId, { phase: 'failed', error: event.error, held: undefined });
         return;
+      }
+      if ('exit' in event || 'error' in event) {
+        // No `claude` followed the one it waited for: the conversation ended.
+        if (isRelaunching(tabId)) updateAccountTab(tabId, { held: undefined });
       }
       handleEvent(tabId, event, updateAccountTab);
       if ('exit' in event || 'error' in event) ended(entry, stream.flow());
@@ -148,7 +174,9 @@ export function startHeldSession(
  * Watches a held session again (`chatHost.attach`): what it kept is replayed into the terminal,
  * each recorded size change only once what came before it is drawn, and at `live` the terminal
  * fits its container. With `after`, the terminal has that much already and goes on from there;
- * without, it starts over clean under a cover. Resolves once live, or once it cannot be.
+ * without, it starts over clean under a cover. After a relaunch the tab keeps its phase (its
+ * chat stays on screen) and only the terminal starts over. Resolves once live, or once it
+ * cannot be.
  */
 export function attachHeld(
   tabId: string,
@@ -156,6 +184,7 @@ export function attachHeld(
   target: SessionTarget,
   host: string,
   after?: number,
+  { isRelaunch = false }: { isRelaunch?: boolean } = {},
 ): Promise<void> {
   const isContinuation = after !== undefined;
   entry.cancelImagePaste();
@@ -163,7 +192,12 @@ export function attachHeld(
   if (!isContinuation) {
     entry.flow?.stop();
     entry.terminal.reset();
-    updateAccountTab(tabId, { phase: 'connecting', held: { kind: 'attaching' }, error: null });
+    updateAccountTab(
+      tabId,
+      isRelaunch
+        ? { held: { kind: 'relaunching' } }
+        : { phase: 'connecting', held: { kind: 'attaching' }, error: null },
+    );
   }
   entry.isReplaying = true;
   const link: HeldLink = { host, position: after ?? 0 };

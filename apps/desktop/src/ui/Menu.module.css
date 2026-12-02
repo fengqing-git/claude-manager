@@ -92,6 +92,17 @@
   margin-inline-start: 16px;
 }
 
+.trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 12px;
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
 .section:not(:first-child) {
   margin-top: 4px;
 }
@@ -118,6 +129,7 @@
 /* Inside a highlighted or destructive item, secondary parts take the item color. */
 .item[data-focused] .icon,
 .item[data-focused] .detail,
+.item[data-focused] .trailing,
 .item[data-focused] .shortcut {
   color: inherit;
 }

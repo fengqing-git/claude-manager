@@ -4,6 +4,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { showChat } from '../chatTestKit';
 import { RequestCard } from '../PermissionCard';
 import { namedIds, ReportRow } from './ReportRow';
 import { SessionRecord } from './SessionRecord';
@@ -154,11 +155,7 @@ describe('a report in the parent', () => {
 
 describe('where the card says it starts', () => {
   it('is where the conversation works now, as a worktree it moved into', async () => {
-    useChatStore.getState().begin(parent);
-    useChatStore.getState().receive(parent, {
-      type: 'event',
-      event: { kind: 'cwd', cwd: '/Users/me/app/.claude/worktrees/fix' },
-    });
+    showChat(parent, { sessionCwd: '/Users/me/app/.claude/worktrees/fix' });
     renderWithProviders(
       <RequestCard
         tabId={parent}

@@ -11,7 +11,7 @@
 use std::path::Path;
 
 use cm_proto::{ChatRecord, UpdateChatHost, ViewerPlace, method};
-use cm_remote::api::{ApiError, BusyReason, ChatStartBlock, Missing};
+use cm_remote::api::{ApiError, BusyReason, Missing};
 use serde_json::{Value, json};
 
 use crate::accounts::{account, app_tab, record, synced};
@@ -434,28 +434,6 @@ async fn what_stands_in_the_way_is_said_before_anyone_types_and_refused_after() 
         .unwrap();
     let stream = opened["subscription"].as_u64().unwrap();
     ends(&computer, &mut phone, stream, 1).await;
-
-    // The engine off at the computer.
-    cm_daemon::testing::prefer_chat_engine(computer.data(), cm_model::ChatEnginePreference::App)
-        .unwrap();
-    let opened = phone
-        .call("chat.open", json!({"chat": chat}))
-        .await
-        .unwrap();
-    assert_eq!(
-        opened["opened"]["status"]["cannotResume"], "engineOff",
-        "{opened}"
-    );
-    let refused = phone
-        .call("chat.resume", resume(&chat, "p-off", "go"))
-        .await
-        .unwrap_err();
-    assert_eq!(
-        ChatStartBlock::of_error(&refused),
-        Some(ChatStartBlock::EngineOff)
-    );
-    cm_daemon::testing::prefer_chat_engine(computer.data(), cm_model::ChatEnginePreference::Daemon)
-        .unwrap();
 
     // The folder it ran in gone.
     let project = computer.served.run.project.path().to_owned();

@@ -85,7 +85,7 @@
     "filter": {
       "label": "筛选对话",
       "showHeadless": "显示后台对话",
-      "headlessHint": "以 claude -p 运行的对话，例如协作任务与脚本",
+      "headlessHint": "以 claude -p 运行的对话，例如脚本",
       "hidden": "当前隐藏 {count, plural, other {# 个}}",
       "onlyHeadless": "这里只有后台对话（{count, plural, other {# 个}}），当前已隐藏。"
     },

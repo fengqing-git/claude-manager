@@ -2,35 +2,24 @@ import { Layers } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { ToggleButton } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { useTeamJobs } from '@/ipc/queries';
 import { Tooltip } from '@/ui/Tooltip';
 import { useChatStore } from '../chatStore';
 import { isShown } from '../kit/isShown';
-import { runningCount } from '../team/panelRows';
-import { useTeamCards } from '../team/teamCardsScope';
-import type { TeamRef } from '../team/teamRefs';
+import { runningCount } from './panelTasks';
 import styles from './TasksButton.module.css';
 import type { BackgroundTask } from './taskModel';
 import { toggleTasksPanel } from './tasksActions';
 import { useTasksPanelStore } from './tasksPanelStore';
 
 const NO_TASKS: readonly BackgroundTask[] = [];
-const NO_REFS: readonly TeamRef[] = [];
 
-/**
- * Opens the tab's background tasks; while any run, it says how many. Ctrl+Shift+B does the same.
- * On the 協作 page a task a member works on counts while it works; a paused one waits for the
- * person.
- */
+/** Opens the tab's background tasks; while any run, it says how many. Ctrl+Shift+B does the same. */
 export function TasksButton({ tabId }: { tabId: string }) {
   const { t } = useTranslation();
   const phase = useChatStore((state) => state.chats[tabId]?.phase);
   const pane = useChatStore((state) => state.chats[tabId]?.pane);
   const tasks = useChatStore((state) => state.chats[tabId]?.tasks ?? NO_TASKS);
-  const teamCards = useTeamCards();
-  const handedOut = useChatStore((state) => state.chats[tabId]?.teamJobs ?? NO_REFS);
-  const { data: jobs } = useTeamJobs();
-  const running = runningCount(tasks, teamCards ? handedOut : NO_REFS, jobs);
+  const running = runningCount(tasks);
   const isPanelOpen = useTasksPanelStore((state) => state.tabs[tabId]?.isOpen === true);
   const button = useRef<HTMLButtonElement>(null);
   const isActive = phase === 'active';

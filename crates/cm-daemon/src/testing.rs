@@ -1,8 +1,10 @@
 //! Hooks for tests of the `fake` build, reaching what only an account's Linux reaches in a real
 //! run. Not in release builds; Unix only, where the stand-in for Linux runs.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
 
 use cm_model::InstanceId;
 use serde_json::Value;
@@ -16,16 +18,41 @@ pub use crate::chat::probe::{
     ProbeStatus, RebuildTiming,
 };
 
+pub use crate::crew::lead::testing::{CrewLeads, FakeCore, FakeGoal, start_crew_leads};
+
 static DAEMONS: Mutex<Vec<Weak<Daemon>>> = Mutex::new(Vec::new());
 
+/// Set with [`script_next_chats`], by data folder.
+static NEXT_CHATS: Mutex<Vec<(PathBuf, ScriptedRunners, [Duration; 2])>> = Mutex::new(Vec::new());
+
 pub(crate) fn register(daemon: &Arc<Daemon>) {
+    let data = daemon.paths.data_dir();
+    let mut next = NEXT_CHATS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(at) = next.iter().position(|(folder, ..)| folder == data) {
+        let (_, runners, [kept, tick]) = next.swap_remove(at);
+        daemon.chat.use_starter(Arc::new(runners));
+        daemon.chat.set_timing(kept, tick);
+    }
+    drop(next);
     let mut daemons = DAEMONS.lock().unwrap_or_else(PoisonError::into_inner);
     daemons.retain(|daemon| daemon.strong_count() > 0);
     daemons.push(Arc::downgrade(daemon));
 }
 
+static IS_MEMORY_UNKNOWN: AtomicBool = AtomicBool::new(false);
+
+/// From now on no daemon of this process can read this computer's memory, so that nothing waits
+/// for what else runs on it.
+pub fn forget_memory() {
+    IS_MEMORY_UNKNOWN.store(true, Ordering::Relaxed);
+}
+
+pub(crate) fn is_memory_unknown() -> bool {
+    IS_MEMORY_UNKNOWN.load(Ordering::Relaxed)
+}
+
 /// The newest daemon on `data`: one that stopped may linger a while after another started.
-fn daemon(data: &Path) -> Option<Arc<Daemon>> {
+pub(crate) fn daemon(data: &Path) -> Option<Arc<Daemon>> {
     DAEMONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -48,6 +75,27 @@ pub fn sub_sessions(data: &Path, instance: InstanceId) -> Option<usize> {
     Some(daemon(data)?.team.sub_session_count(instance))
 }
 
+/// Gives `account` the shared folder `folder` as a task would (`docs/crew.md`〈git〉), named by
+/// its lead's account, its id and its title, on the daemon whose data folder is `data`; why it
+/// could not.
+pub async fn share_for_task(
+    data: &Path,
+    folder: cm_model::FolderId,
+    account: InstanceId,
+    leader: InstanceId,
+    job: &str,
+    label: &str,
+) -> Option<Result<(), String>> {
+    let daemon = daemon(data)?;
+    let task = cm_store::TaskShare {
+        leader,
+        job: job.to_owned(),
+        label: label.to_owned(),
+    };
+    let shared = crate::sharing::share_for_task(&daemon, folder, account, task).await;
+    Some(shared.map(|_| ()))
+}
+
 /// Hands a sign-in's `claude://` link to the open `desktop.open` stream of `instance`, as the
 /// watch of the account's browser does, on the daemon whose data folder is `data`; whether that
 /// stream took it. `None` without such a daemon.
@@ -65,6 +113,29 @@ pub fn desktop_launch(data: &Path, instance: InstanceId) -> Option<Value> {
         crate::runtime::Account::Fake(account) => account.desktop_launch(),
         crate::runtime::Account::Real(_) => None,
     }
+}
+
+/// Claude Desktop's session in an account's Linux; ends when dropped.
+pub struct OpenDesktop {
+    io: crate::runtime::SessionIo,
+}
+
+impl Drop for OpenDesktop {
+    fn drop(&mut self) {
+        self.io.terminate.cancel();
+    }
+}
+
+/// Opens Claude Desktop's session in `instance`'s Linux as `desktop.open` does once it is
+/// installed, on the daemon whose data folder is `data`; `None` without such a daemon or account.
+pub async fn open_desktop(data: &Path, instance: InstanceId) -> Option<OpenDesktop> {
+    let handle = daemon(data)?.instances.get(instance)?;
+    let account = handle.account()?;
+    let io = account
+        .open_desktop(cm_instance::DesktopButtons::Hidden)
+        .await
+        .ok()?;
+    Some(OpenDesktop { io })
 }
 
 /// `tools/list` of the built-in `cm-feedback` server.
@@ -117,82 +188,14 @@ pub async fn share_pages_tool(
     Some(session.call(name.to_owned(), arguments).await)
 }
 
-/// Calls the `team` tool `name` as `leader`'s Claude Code would, working in `cwd` (a path on
-/// this computer) in conversation `session`, on the daemon whose data folder is `data`.
-/// Answers the `tools/call` result, or `None` without such a daemon.
-pub async fn team_tool(
-    data: &Path,
-    leader: InstanceId,
-    cwd: &Path,
-    session: Option<&str>,
-    name: &str,
-    arguments: Value,
-) -> Option<Value> {
-    let daemon = daemon(data)?;
-    Some(
-        daemon
-            .team
-            .call_tool_as(
-                leader,
-                cwd.to_owned(),
-                session.map(str::to_owned),
-                name,
-                arguments,
-            )
-            .await,
-    )
-}
-
-/// Calls the `team` tool `name` as the Claude Code process `pid` (in conversation `session`
-/// when it started, as `CLAUDE_CODE_SESSION_ID` says) would through a connection to `server`,
-/// one of the ids `cm-mcp connect` names the `team` server by (`builtin:team`, or
-/// `builtin:team/desktop` from Claude Manager's plugin for Claude Desktop), working in `cwd`
-/// (a path on this computer), on the daemon whose data folder is `data`. Answers the
-/// `tools/call` result, or `None` without such a daemon or for another server.
-#[allow(clippy::too_many_arguments)]
-pub async fn team_tool_through(
-    data: &Path,
-    leader: InstanceId,
-    server: &str,
-    cwd: &Path,
-    pid: u32,
-    session: Option<&str>,
-    name: &str,
-    arguments: Value,
-) -> Option<Value> {
-    let daemon = daemon(data)?;
-    let caller = crate::mcp::HubCaller {
-        pid,
-        session: session.map(str::to_ascii_lowercase),
-    };
-    daemon
-        .team
-        .call_tool_through(leader, server, cwd.to_owned(), caller, name, arguments)
-        .await
-}
-
-/// The `team` tools as a connection to `server` lists them; `None` for another server.
-pub fn team_tools_through(server: &str) -> Option<Value> {
-    crate::team::Team::tool_definitions_through(server)
-}
-
-/// Has the simulated `instance` say its Claude Code holds these conversations open, given as
-/// the lines Linux's helper prints for `~/.claude/sessions/<pid>.json` (`cmDesktop` marks
-/// Claude Desktop's Code tab), on the daemon whose data folder is `data`. Lines that are no
-/// registration are dropped, as from Linux. `None` without such a daemon or account.
-pub fn open_conversations(data: &Path, instance: InstanceId, lines: &[&str]) -> Option<()> {
+/// Says how the simulated account is signed in to Claude Code from now on.
+pub fn sign_ins(data: &Path, instance: InstanceId, sign_ins: cm_instance::SignIns) -> Option<()> {
     let handle = daemon(data)?.instances.get(instance)?;
-    let open = lines
-        .iter()
-        .filter_map(|line| cm_conversations::registered(line.as_bytes()))
-        .collect();
     match handle.account()? {
-        crate::runtime::Account::Fake(account) => {
-            account.set_open_conversations(open);
-            Some(())
-        }
-        crate::runtime::Account::Real(_) => None,
+        crate::runtime::Account::Fake(account) => account.set_sign_ins(sign_ins),
+        crate::runtime::Account::Real(_) => return None,
     }
+    Some(())
 }
 
 /// Makes the daemon whose data folder is `data` read `open` of `limit` files as this Mac's
@@ -249,6 +252,16 @@ pub fn script_chats(
     daemon.chat.use_starter(Arc::new(runners.clone()));
     daemon.chat.set_timing(kept, tick);
     Some(runners)
+}
+
+/// Like [`script_chats`] for the daemon that starts next on `data`, from its start.
+pub fn script_next_chats(data: &Path, kept: Duration, tick: Duration) -> ScriptedRunners {
+    let runners = ScriptedRunners::default();
+    NEXT_CHATS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push((data.to_owned(), runners.clone(), [kept, tick]));
+    runners
 }
 
 /// From now on `chat.start` on the daemon whose data folder is `data` runs its conversations on
@@ -359,16 +372,6 @@ pub fn ask_to_sign_in(data: &Path, instance: InstanceId) -> Option<bool> {
     )
 }
 
-/// The person's choice of chat engine on the daemon whose data folder is `data`, as the
-/// settings would set it (not saved).
-pub fn prefer_chat_engine(data: &Path, preference: cm_model::ChatEnginePreference) -> Option<()> {
-    let daemon = daemon(data)?;
-    daemon
-        .preferences
-        .send_modify(|preferences| preferences.chat_engine = preference);
-    Some(())
-}
-
 /// A window place watching a conversation in-process, as `chat.watch` would, without reading
 /// what it is pushed until asked: for what a slow viewer gets.
 pub struct ChatWatchProbe(crate::chat::Watch);
@@ -430,121 +433,57 @@ async fn watch_chat_as(
     Some(opened.await.map(ChatWatchProbe))
 }
 
-/// From now on the teams' goals on the daemon whose data folder is `data` go idle after
-/// `idle` without a turn while nobody watches, and are looked over every `tick`.
-pub fn time_leads(data: &Path, idle: std::time::Duration, tick: std::time::Duration) -> Option<()> {
-    daemon(data)?.leads.set_timing(crate::lead::Timing {
-        idle,
-        tick,
-        ready: crate::lead::READY,
-        menu: crate::lead::MENU,
-    });
-    Some(())
-}
-
-/// From now on a menu of Claude Code's own that holds a goal's terminal is told of (the
-/// goal's `menuSince`) once it has for `menu`, on the daemon whose data folder is `data`.
-pub fn time_lead_menus(data: &Path, menu: std::time::Duration) -> Option<()> {
-    let leads = &daemon(data)?.leads;
-    leads.set_timing(crate::lead::Timing {
-        menu,
-        ..leads.timing()
-    });
-    Some(())
-}
-
-/// Whether the daemon whose data folder is `data` lets `instance`'s Linux connect to the lead
-/// `team` server `server` from a Claude Code that started with `session`, and for which goal.
-pub fn admits_lead_server(
+/// A connection to the own server `server` of a run of the crew (`builtin:crew/lead/…` of a
+/// goal's lead, `builtin:task/…` of a task), from `instance`'s Linux, or from a program on this
+/// computer without one, on the daemon whose data folder is `data`: admitted as a real one is.
+pub async fn open_crew_tools(
     data: &Path,
-    instance: InstanceId,
+    instance: Option<InstanceId>,
     server: &str,
-    session: Option<&str>,
-) -> Option<Result<String, String>> {
-    let daemon = daemon(data)?;
-    Some(
-        daemon
-            .team
-            .admits_lead_server(instance, server, session)
-            .map(|admission| admission.caller.goal),
-    )
-}
-
-/// Hands the teams' goals on the daemon whose data folder is `data` a task's news, in place of
-/// the notifications of tasks the scheduler ran (`docs/role-teams.md`〈通知〉).
-pub fn give_lead_news(data: &Path, note: cm_proto::TeamNotification) -> Option<()> {
-    let daemon = daemon(data)?;
-    daemon.leads.give_news(&daemon, note);
-    Some(())
-}
-
-/// The news handed with [`give_lead_news`] that no goal's conversation took yet.
-pub fn lead_news_left(data: &Path) -> Option<Vec<cm_proto::TeamNotification>> {
-    Some(daemon(data)?.leads.news_left())
-}
-
-/// The daemon whose data folder is `data` hears the server say `disabled`, as the update
-/// check's `disabledFeatures` does (`{"chatEngine": {"reason": …}}` turns the daemon's chat
-/// engine off; `None` or `{}` allows it again). Whether that changed anything.
-pub fn hear_disabled_features(data: &Path, disabled: Option<Value>) -> Option<bool> {
-    let daemon = daemon(data)?;
-    let disabled = disabled.unwrap_or_else(|| serde_json::json!({}));
-    Some(
-        daemon
-            .chat
-            .surroundings
-            .switch
-            .heard(Some(&disabled))
-            .is_some(),
-    )
-}
-
-/// A connection to a 監工 conversation's `team` server (`builtin:team/lead/<team>`), as
-/// `instance`'s Claude Code that started with `session` would have through its hub, on the
-/// daemon whose data folder is `data`: admitted as the hub admits it. Why it was refused
-/// otherwise.
-pub async fn open_lead_tools(
-    data: &Path,
-    instance: InstanceId,
-    server: &str,
-    session: Option<&str>,
 ) -> Option<Result<LeadConnection, String>> {
-    use crate::mcp::{GuestPipe, ToGuest};
+    use crate::mcp::Target;
     let daemon = daemon(data)?;
-    let admission = match daemon.team.admits_lead_server(instance, server, session) {
-        Ok(admission) => admission,
+    let target = match instance {
+        Some(instance) => daemon.mcp.target(instance, server, None).await,
+        None => here(&daemon, server),
+    };
+    let target = match target {
+        Ok(target) => target,
         Err(refused) => return Some(Err(refused)),
     };
-    let (to_tools, output) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
-    let (input, from_tools) = tokio::sync::mpsc::channel::<ToGuest>(16);
-    let cancel = tokio_util::sync::CancellationToken::new();
-    tokio::spawn(crate::team::serve_lead(
-        Arc::clone(&daemon.team),
-        instance,
-        admission,
-        GuestPipe { input, output },
-        cancel.clone(),
-    ));
-    let mut connection = LeadConnection {
-        to_tools,
-        from_tools,
-        pending: Vec::new(),
-        next: 1,
-        cancel,
+    let opened = match target {
+        Target::CrewLead { crew, admission } => {
+            LeadConnection::open(|pipe, cancel| {
+                crate::crew::serve_lead(crew, admission, pipe, cancel)
+            })
+            .await
+        }
+        Target::CrewTask { crew, task, token } => {
+            LeadConnection::open(|pipe, cancel| {
+                crate::crew::serve_task(crew, task, token, instance, pipe, cancel)
+            })
+            .await
+        }
+        _ => Err("not a server of the crew".into()),
     };
-    let initialize = serde_json::json!({"protocolVersion": "2025-06-18", "capabilities": {},
-        "clientInfo": {"name": "test", "version": "1"}});
-    if let Err(error) = connection.ask("initialize", initialize).await {
-        return Some(Err(error));
-    }
-    let initialized = serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-    if connection.send(&initialized).await.is_err() {
-        return Some(Err("the lead tools closed".into()));
-    }
-    Some(Ok(connection))
+    Some(opened)
 }
 
-/// See [`open_lead_tools`].
+/// The task tools a program on this computer opens by its run's token.
+fn here(daemon: &Daemon, server: &str) -> Result<crate::mcp::Target, String> {
+    let (task, token) = server
+        .strip_prefix(crate::crew::TASK_SERVER_PREFIX)
+        .and_then(|rest| rest.split_once('/'))
+        .ok_or("no task's server")?;
+    daemon.crew.admits_task_token(task, token)?;
+    Ok(crate::mcp::Target::CrewTask {
+        crew: Arc::clone(&daemon.crew),
+        task: task.to_owned(),
+        token: token.to_owned(),
+    })
+}
+
+/// See [`open_crew_tools`].
 pub struct LeadConnection {
     to_tools: tokio::sync::mpsc::Sender<bytes::Bytes>,
     from_tools: tokio::sync::mpsc::Receiver<crate::mcp::ToGuest>,
@@ -554,6 +493,37 @@ pub struct LeadConnection {
 }
 
 impl LeadConnection {
+    /// Opens it on what `serve` serves.
+    async fn open<F>(
+        serve: impl FnOnce(crate::mcp::GuestPipe, tokio_util::sync::CancellationToken) -> F,
+    ) -> Result<Self, String>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let (to_tools, output) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
+        let (input, from_tools) = tokio::sync::mpsc::channel::<crate::mcp::ToGuest>(16);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        tokio::spawn(serve(
+            crate::mcp::GuestPipe { input, output },
+            cancel.clone(),
+        ));
+        let mut connection = Self {
+            to_tools,
+            from_tools,
+            pending: Vec::new(),
+            next: 1,
+            cancel,
+        };
+        let initialize = serde_json::json!({"protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"}});
+        connection.ask("initialize", initialize).await?;
+        let initialized =
+            serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        let closed = connection.send(&initialized).await;
+        closed.map_err(|()| "the tools closed".to_owned())?;
+        Ok(connection)
+    }
+
     async fn send(&self, line: &Value) -> Result<(), ()> {
         self.to_tools
             .send(bytes::Bytes::from(format!("{line}\n")))
@@ -567,7 +537,7 @@ impl LeadConnection {
         self.next += 1;
         let request =
             serde_json::json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        let closed = || "the lead tools closed".to_owned();
+        let closed = || "the tools closed".to_owned();
         self.send(&request).await.map_err(|()| closed())?;
         loop {
             while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
@@ -599,36 +569,4 @@ impl Drop for LeadConnection {
     fn drop(&mut self) {
         self.cancel.cancel();
     }
-}
-
-/// Calls the lead `team` tool `name` once over a connection [`open_lead_tools`] opens. The
-/// `tools/call` result, or why the connection was refused.
-pub async fn lead_tool(
-    data: &Path,
-    instance: InstanceId,
-    server: &str,
-    session: Option<&str>,
-    name: &str,
-    arguments: Value,
-) -> Option<Result<Value, String>> {
-    let mut connection = match open_lead_tools(data, instance, server, session).await? {
-        Ok(connection) => connection,
-        Err(refused) => return Some(Err(refused)),
-    };
-    Some(connection.call(name, arguments).await)
-}
-
-/// Lets the daemon whose data folder is `data` hand out new work the old way (an account's own
-/// 協作), for tests of the runs it shares with teams; the app never can.
-pub fn allow_old_collaboration(data: &Path) -> Option<()> {
-    daemon(data)?.team.allow_old_work();
-    Some(())
-}
-
-/// Queues task `job`'s accepted work in its goal's integration branch, as part B2's accept does
-/// after each acceptance (`docs/team-dispatch.md`〈佇列〉), on the daemon whose data folder is
-/// `data`; the merge queue goes on by itself.
-pub async fn queue_merge(data: &Path, job: &str) -> Option<()> {
-    daemon(data)?.team.queue_merge(job).await;
-    Some(())
 }

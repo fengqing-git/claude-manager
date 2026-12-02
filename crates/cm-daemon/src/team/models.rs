@@ -3,8 +3,8 @@
 //! of Claude Code's answer only `models` is read (it also names the account). Checking a
 //! choice of model and effort against such a list.
 
-use cm_proto::AgentModel;
-use serde_json::{Value, json};
+use cm_proto::{AgentModel, AgentTier};
+use serde_json::Value;
 
 use super::stream;
 
@@ -13,8 +13,10 @@ const MAX_EFFORTS: usize = 16;
 const MAX_LABEL_CHARS: usize = 80;
 const MAX_DESCRIPTION_CHARS: usize = 200;
 const MAX_EFFORT_CHARS: usize = 20;
+const MAX_TIERS: usize = 8;
+const MAX_TIER_CHARS: usize = 32;
 /// Claude Code's own default, which it takes as no `--model` at all.
-pub(super) const CLAUDE_DEFAULT: &str = "default";
+pub(crate) const CLAUDE_DEFAULT: &str = "default";
 
 /// Codex's `model/list` result: `data[]` with `id`, `displayName`, `description`, `hidden`,
 /// `supportedReasoningEfforts[].reasoningEffort`, `defaultReasoningEffort`, `isDefault`.
@@ -24,14 +26,18 @@ pub(super) fn codex(result: &Value) -> Vec<AgentModel> {
         .filter_map(|item| {
             let efforts = items(item.get("supportedReasoningEfforts"))
                 .filter_map(|effort| effort.get("reasoningEffort").and_then(Value::as_str));
-            model(
+            let found = model(
                 item.get("id")?.as_str()?,
                 text(item, "displayName"),
                 text(item, "description"),
                 efforts,
                 text(item, "defaultReasoningEffort"),
                 item.get("isDefault").and_then(Value::as_bool) == Some(true),
-            )
+            )?;
+            Some(AgentModel {
+                tiers: tiers(item),
+                ..found
+            })
         })
         .take(MAX_MODELS)
         .collect()
@@ -142,8 +148,40 @@ fn model<'a>(
             .filter(|description| !description.is_empty()),
         efforts,
         default_effort,
+        tiers: Vec::new(),
         is_default,
     })
+}
+
+/// The speeds Codex lists for a model, in its order.
+fn tiers(item: &Value) -> Vec<AgentTier> {
+    items(item.get("serviceTiers"))
+        .filter_map(|tier| {
+            let id = text(tier, "id").filter(|id| is_tier(id))?;
+            let label = text(tier, "name")
+                .map(|name| stream::clean(name, MAX_LABEL_CHARS))
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| id.to_owned());
+            let description = text(tier, "description")
+                .map(|description| stream::clean(description, MAX_DESCRIPTION_CHARS))
+                .filter(|description| !description.is_empty());
+            Some(AgentTier {
+                id: id.to_owned(),
+                label,
+                description,
+            })
+        })
+        .take(MAX_TIERS)
+        .collect()
+}
+
+/// Whether `tier` may be passed on as a service tier: a plain word, never an option.
+pub(crate) fn is_tier(tier: &str) -> bool {
+    !tier.is_empty()
+        && tier.len() <= MAX_TIER_CHARS
+        && tier
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 /// Lowercase letters only, as both spell them; never an option.
@@ -196,15 +234,6 @@ pub(super) fn check(
     }
 }
 
-/// An effort that still fits `model`, or `None` (its own default).
-pub(super) fn effort_for(
-    models: &[AgentModel],
-    model: Option<&str>,
-    effort: Option<String>,
-) -> Option<String> {
-    effort.filter(|effort| check(models, model, Some(effort)).is_ok())
-}
-
 fn names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     let listed: Vec<&str> = names.take(MAX_MODELS).collect();
     if listed.is_empty() {
@@ -212,27 +241,6 @@ fn names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     } else {
         listed.join(", ")
     }
-}
-
-/// The models as the `helpers` tool gives them to a main account.
-pub(super) fn listed(models: &[AgentModel]) -> Value {
-    Value::Array(
-        models
-            .iter()
-            .map(|model| {
-                let mut entry = json!({
-                    "id": model.id,
-                    "label": model.label,
-                    "efforts": model.efforts,
-                    "isDefault": model.is_default,
-                });
-                if let Some(effort) = &model.default_effort {
-                    entry["defaultEffort"] = json!(effort);
-                }
-                entry
-            })
-            .collect(),
-    )
 }
 
 #[cfg(test)]

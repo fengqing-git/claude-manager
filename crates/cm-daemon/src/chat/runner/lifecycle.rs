@@ -12,12 +12,17 @@ use super::{RoleLink, RoleSpec, Runner, std_now};
 use crate::chat::launch::{self, random_hex};
 use crate::chat::recovery::Breakage;
 use crate::chat_host::{TapRole, clamp_size};
+use crate::engines::{EngineUse, SessionEngine};
 
 /// A `claude` started without a size of its own, nor one the host had.
 const DEFAULT_SIZE: TtySize = TtySize {
     cols: 120,
     rows: 40,
 };
+
+/// What is kept of a terminal whose `claude` would not start.
+const LAST_WORDS_ROWS: usize = 40;
+const MAX_LAST_WORDS: usize = 2048;
 
 impl Runner {
     pub(super) async fn open_bridge(&mut self) {
@@ -32,7 +37,9 @@ impl Runner {
             env: cm_proto::TerminalEnv::default(),
             clipboard: false,
             sub_session: false,
-            lead_tools: None,
+            server: None,
+            own_env: Vec::new(),
+            engine: SessionEngine::default(),
         };
         match self
             .opener
@@ -119,6 +126,9 @@ impl Runner {
         if let Some(role) = terminal {
             let host = std::sync::Arc::clone(&self.host);
             self.screen.follow(&host, std_now()).await;
+            if role.state == TapRole::Running {
+                self.engine_started();
+            }
             if role.state.is_over() {
                 self.terminal_ended(role.state).await;
             }
@@ -146,13 +156,27 @@ impl Runner {
         if let Some(link) = &mut self.terminal {
             link.is_over = true;
         }
+        self.note_last_words();
         let is_failure = match state {
+            // Its window ended it: that is no failure.
+            _ if self.host.is_closed() => false,
             TapRole::Exited { status } => !matches!(status, None | Some(ExitStatus::Code(0))),
             _ => true,
         };
-        // The engine takes the exit a relaunch asked for as the relaunch's, once, and goes on.
+        // Its sign-in is the person's to mend: starting it again would fail the same way.
+        self.refused = match state {
+            TapRole::Failed { code } if crate::engines::choice::is_refusal(code) => Some(code),
+            _ => None,
+        };
+        // The engine takes the exit a relaunch asked for as the relaunch's, once, and goes on;
+        // a new `claude` that ends before its `hello` is the relaunch's to judge too.
         let relaunch = self.relaunch.take();
-        if relaunch.is_none() && is_failure && self.break_off(Breakage::ClaudeEnded) {
+        let is_relaunching = relaunch.is_some() || self.conversation.is_relaunching();
+        if !is_relaunching
+            && is_failure
+            && self.refused.is_none()
+            && self.break_off(Breakage::ClaudeEnded)
+        {
             return;
         }
         self.feed(Input::Fact(Fact::ProgramExited { is_failure }))
@@ -164,9 +188,34 @@ impl Runner {
         }
     }
 
+    /// The daemon's own `claude` ended before its plugin said `hello`: what its terminal shows is
+    /// why, such as an organization that does not allow its version.
+    fn note_last_words(&mut self) {
+        if self.config.owned.is_none() || self.is_hello {
+            return;
+        }
+        let shown = self
+            .screen
+            .read_tail(LAST_WORDS_ROWS, |_| true)
+            .unwrap_or_default();
+        // Without the rules and frames the CLI draws.
+        let lines: Vec<&str> = shown
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.contains(char::is_alphanumeric))
+            .collect();
+        let words = crate::team::stream::clean_lines(&lines.join("\n"), MAX_LAST_WORDS);
+        self.last_words = (!words.is_empty()).then_some(words);
+    }
+
     /// The engine's `StartClaude`: the bridge is ready.
     pub(crate) async fn start_claude(&mut self, ready: cm_chat::wire::Ready) {
-        let args = launch::claude_args(&ready, &self.config.start, &self.config.launch);
+        let args = launch::claude_args(
+            &ready,
+            &self.config.start,
+            &self.config.launch,
+            self.owned_fallback(),
+        );
         self.taken = launch::taken(&ready, &self.config.start);
         if let LaunchStart::Resume { session } = &self.taken {
             self.own_session = Some(session.clone());
@@ -176,14 +225,20 @@ impl Runner {
     }
 
     async fn open_terminal(&mut self, args: Vec<String>) {
-        let args = match &self.config.lead {
-            Some(lead) => {
-                let mut all = launch::lead_args(lead);
+        if self.host.is_closed() {
+            self.pending
+                .push_back(Input::Fact(Fact::ProgramExited { is_failure: false }));
+            return;
+        }
+        let args = match &self.config.owned {
+            Some(owned) => {
+                let mut all = launch::owned_args(owned);
                 all.extend(args);
                 all
             }
             None => args,
         };
+        let used = EngineUse::default();
         let size = clamp_size(
             self.config
                 .size
@@ -196,7 +251,18 @@ impl Runner {
             env: launch::claude_env(&self.host.app_version),
             clipboard: true,
             sub_session: self.config.is_sub_session,
-            lead_tools: self.config.lead.as_ref().map(|lead| lead.server.clone()),
+            server: self.config.owned.as_ref().map(|owned| owned.server.clone()),
+            own_env: self
+                .config
+                .owned
+                .as_ref()
+                .map(|owned| owned.env.clone())
+                .unwrap_or_default(),
+            engine: SessionEngine::Conversation {
+                choice: self.config.launch.engine,
+                last: self.config.launch.last_engine,
+                used: used.clone(),
+            },
         };
         match self
             .opener
@@ -206,13 +272,17 @@ impl Runner {
             Ok(owned) => {
                 self.screen.begin(std_now(), owned.generation, size);
                 self.terminal = Some(RoleLink::new(owned));
+                self.engine_use = used;
                 if let Some(start) = &mut self.lead_start {
                     start.opened(tokio::time::Instant::now());
                 }
             }
             Err(error) => {
                 tracing::warn!(host = %self.host.id, code = %error.code, "could not start a chat's claude");
-                if self.config.rebuild.is_some() && self.break_off(Breakage::StartFailed) {
+                if self.config.rebuild.is_some()
+                    && !self.conversation.is_relaunching()
+                    && self.break_off(Breakage::StartFailed)
+                {
                     return;
                 }
                 self.pending
@@ -222,8 +292,11 @@ impl Runner {
     }
 
     /// The engine's `Relaunch`: this `claude` ends, and the conversation goes on in a new one
-    /// in `mode`; the chat's log goes on.
+    /// in `mode`; the chat's log goes on, and so does the window watching the terminal.
     pub(crate) async fn relaunch(&mut self, mode: PermissionModeId) {
+        self.engine_relaunched();
+        tracing::info!(host = %self.host.id, ?mode, "starting a chat's claude again");
+        self.host.relaunching();
         match &self.terminal {
             Some(link) if !link.is_over => {
                 self.relaunch = Some(mode);
@@ -242,18 +315,29 @@ impl Runner {
             LaunchStart::Resume { .. } => None,
             _ => self.worktree.launch_again(),
         };
+        // The model and effort a viewer picked go on with the conversation, as in a rebuild.
         let choice = LaunchChoice {
             mode: Some(mode),
-            model: None,
+            model: self.picked_model.clone(),
             effort: self.effort.clone(),
             worktree,
+            engine: self.config.launch.engine,
+            last_engine: self.config.launch.last_engine,
         };
         let ready = cm_chat::wire::Ready {
             claimed: false,
             ..ready
         };
-        let args = launch::claude_args(&ready, &start, &choice);
+        let args = launch::claude_args(&ready, &start, &choice, self.owned_fallback());
         self.open_terminal(args).await;
+    }
+
+    /// The mode of the daemon's own should its organization disable full access.
+    fn owned_fallback(&self) -> Option<PermissionModeId> {
+        self.config
+            .owned
+            .as_ref()
+            .and_then(|owned| owned.fallback_mode)
     }
 
     /// A queue a restart kept goes back to the engine, which sends it once it can, and so does

@@ -16,7 +16,7 @@ const MAX_ANSWER_BYTES: usize = 1024 * 1024;
 const MAX_COMPLAINT_CHARS: usize = 300;
 
 #[derive(Debug, Default)]
-pub(in crate::team) struct Reader {
+pub(crate) struct Reader {
     lines: Lines,
     outstanding: HashSet<String>,
     /// What the model said since its last tool call: its final answer at the end.
@@ -28,21 +28,21 @@ pub(in crate::team) struct Reader {
 }
 
 impl Reader {
-    pub(in crate::team) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) -> Vec<Said> {
         let mut lines = Vec::new();
         self.lines.push(chunk, |line| lines.push(line.to_vec()));
         lines.iter().filter_map(|line| self.read(line)).collect()
     }
 
-    pub(in crate::team) fn is_mid_step(&self) -> bool {
+    pub(crate) fn is_mid_step(&self) -> bool {
         !self.outstanding.is_empty()
     }
 
-    pub(in crate::team) fn complaint(&self) -> Option<&str> {
+    pub(crate) fn complaint(&self) -> Option<&str> {
         self.complaint.as_deref()
     }
 
-    pub(in crate::team) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
+    pub(crate) fn take_items(&mut self) -> Vec<cm_proto::TeamJobItem> {
         std::mem::take(&mut self.transcript)
     }
 
@@ -144,7 +144,7 @@ struct Failure {
 }
 
 /// Gemini CLI's tools by the names Claude Code gives the same ones, so steps read alike.
-pub(in crate::team) fn claude_name(name: &str) -> &str {
+pub(crate) fn claude_name(name: &str) -> &str {
     match name {
         "run_shell_command" => "Bash",
         "replace" | "edit" => "Edit",
@@ -192,7 +192,6 @@ mod tests {
                 },
                 Said::ToolUse {
                     step: "Bash npm test".into(),
-                    host_job: None
                 },
             ]
         );
@@ -211,7 +210,6 @@ mod tests {
             [
                 Said::ToolUse {
                     step: "Edit .../src/app/login.ts".into(),
-                    host_job: None
                 },
                 Said::Finished {
                     text: "## What I did\nFixed it.".into(),

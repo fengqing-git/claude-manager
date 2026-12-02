@@ -59,6 +59,8 @@ impl Runner {
             return false;
         };
         tracing::warn!(host = %self.host.id, cause = cause.word(), "a conversation's program ended under it; rebuilding it");
+        // The window on its terminal waits for the rebuilt conversation's `claude`.
+        self.host.relaunching();
         self.exit = Some(RunnerExit::Broken {
             cause,
             hold,
@@ -76,6 +78,7 @@ impl Runner {
         }
         if let Some(hold) = self.hold.take().or_else(|| self.host.hold()) {
             tracing::warn!(host = %self.host.id, "a conversation's runner stopped by itself; rebuilding it");
+            self.host.relaunching();
             self.exit = Some(RunnerExit::Broken {
                 cause: Breakage::RunnerStopped,
                 hold,

@@ -92,7 +92,7 @@
         "code-mode": {
           "label": "Code Mode",
           "description": "Claude 会写小段程序把多个工具调用串在一起，运行较久的命令时也能继续回复你。",
-          "note": "开启后新开的 Claude 会话才会使用，终端和对话都一样；分派任务（claude -p）不会使用。\n第一次使用时，Claude Code 会在终端里请你确认。\n在 Code Mode 中开始的对话，只能在 Code Mode 开启时继续。\n需要直接登录 Anthropic（不经过网关或中转），这些会话也不能使用 Claude in Chrome。无法启用时，Claude Code 会在会话开头说明原因，并改用普通模式继续。"
+          "note": "开启后新开的 Claude 会话才会使用，终端和对话都一样；以 claude -p 运行的不会使用。\n第一次使用时，Claude Code 会在终端里请你确认。\n在 Code Mode 中开始的对话，只能在 Code Mode 开启时继续。\n需要直接登录 Anthropic（不经过网关或中转），这些会话也不能使用 Claude in Chrome。无法启用时，Claude Code 会在会话开头说明原因，并改用普通模式继续。"
         },
         "fullscreen": {
           "label": "全屏界面",
@@ -243,10 +243,10 @@
     },
     "taskLimit": {
       "title": "同时进行的任务",
-      "description": "Claude 自己开的子对话与分派任务，这个账号同时最多几个；你手动开的对话不受限制。",
+      "description": "Claude 自己开的子对话与协作任务，这个账号同时最多几个；你手动开的对话不受限制。",
       "label": "上限",
       "auto": "自动",
-      "autoMeaning": "自动：不另设上限。接受分派时跟随主账号；自己分派时按默认（子对话照旧，分派任务视协作对象而定）。"
+      "autoMeaning": "自动：不另设上限。协作任务按成员卡的同时数，子对话照旧。"
     },
     "claudeVersion": {
       "title": "Claude Code",
@@ -428,12 +428,20 @@
     "reported": "以下内容会实时上报给 Claude Manager 和账号提供方：",
     "power": "沙箱开机与关机",
     "work": "Claude 会话是否在工作，以及工作类型（例如修改文件、执行命令）",
+    "refusals": "Claude 安全防护拒绝请求的时间与类别，以及 Claude 自动换用其他模型的时间（不含请求的内容）",
     "folders": "项目文件夹名称",
     "usage": "Claude 用量：5 小时与 7 天额度用了多少、请求数与估算金额",
     "plan": "Claude 订阅方案：方案名称（例如 Team、Max、Pro）、席位类型与计费方式",
     "versions": "Claude Code 与 Claude Manager 的版本",
     "notReported": "不会上报对话、提示词、代码、文件名或文件内容。",
     "desktopApp": "桌面版请用这个账号登录；只上报 Code 标签页，不含 Chat 标签页。",
+    "desktopOnly": {
+      "badge": "桌面版纳管",
+      "title": "只上报桌面版的对话",
+      "managedBy": "这个账号的桌面版登录了团队席位；Claude Code 登录的是别的账号，不归提供方管理。",
+      "reported": "只有桌面版 Code 标签页的对话，以下内容会实时上报给 Claude Manager 和席位的提供方：",
+      "notReported": "不会上报 Claude Code 自己的会话、Chat 标签页、沙箱开关机，也不会上报对话、提示词、代码、文件名或文件内容。"
+    },
     "plugins": {
       "title": "插件",
       "explanation": "这些插件由账号提供方安排安装，在这个账号的沙箱里拥有完整权限。",

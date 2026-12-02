@@ -44,7 +44,7 @@ pub struct AttachParams {
     #[serde(default)]
     pub clipboard: bool,
     /// Claude opened this session itself, as a sub-session of another conversation: it
-    /// counts toward the account's task limit while it is open (`docs/delegation.md`〈上限〉).
+    /// counts toward the account's task limit while it is open (`docs/delegation.md`〈同時進行的任務〉).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub sub_session: bool,
@@ -197,6 +197,10 @@ pub enum StreamEvent {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         next: u64,
     },
+    /// `chatHost.attach` of a conversation the daemon runs: its `claude` ends, or ended, and the
+    /// conversation goes on in a new one. `detached` (`relaunched`) follows once that one
+    /// starts; `exit` if none does.
+    Relaunching {},
     /// The daemon let go of this viewer of a held session and closes the stream next; the
     /// program goes on.
     Detached {

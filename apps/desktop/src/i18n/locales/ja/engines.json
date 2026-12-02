@@ -1,0 +1,176 @@
+{
+  "engine": {
+    "title": "会話エンジン",
+    "aboutLabel": "会話エンジンについて",
+    "about": {
+      "what": "会話と協力で、どちらのサインインを使うか。",
+      "auto": "自動：サインイン済みのほうを使い、両方なら CLI を使います。",
+      "desktop": "デスクトップ版のアカウントは、Anthropic のページで一度だけ承認します。デスクトップ版のアカウントを変えたら、もう一度承認します。"
+    },
+    "name": {
+      "auto": "自動",
+      "cli": "CLI",
+      "desktop": "デスクトップ版"
+    },
+    "use": "使うもの",
+    "now": {
+      "cli": "今は CLI を使用",
+      "desktop": "今はデスクトップ版を使用",
+      "nobody": "まだサインインしていません"
+    },
+    "inUse": "使用中",
+    "state": {
+      "ready": "サインイン済み",
+      "authorized": "承認済み",
+      "sameAsCli": "CLI と同じアカウント",
+      "needsAuthorization": "一度の承認が必要",
+      "ended": "サインインの期限切れ",
+      "signedOut": "未サインイン"
+    },
+    "authorizedAs": "{email} を承認済み",
+    "noEmail": "サインイン中のアカウント",
+    "action": {
+      "authorize": "承認",
+      "authorizeNamed": "{name} のデスクトップ版を承認",
+      "signInDesktop": "デスクトップ版でサインイン",
+      "signInCli": "CLI にサインイン",
+      "cancel": "キャンセル",
+      "useCli": "CLI を使う",
+      "useDesktop": "デスクトップ版を使う",
+      "goOnCli": "CLI（{email}）で続ける",
+      "goOnDesktop": "デスクトップ版（{email}）で続ける",
+      "tryAgain": "もう一度試す",
+      "more": "{engine}のその他の操作",
+      "revoke": "承認を取り消す",
+      "signOutCli": "CLI からサインアウト"
+    },
+    "revoke": {
+      "titleDesktop": "{email} の承認を取り消しますか？",
+      "titleCli": "CLI の {email} からサインアウトしますか？",
+      "bodyDesktop": "デスクトップ版を再び使うには、もう一度承認が必要です。デスクトップ版自体のサインインはそのままです。",
+      "bodyCli": "CLI を再び使うには、サインインし直す必要があります。",
+      "needsRunning": "アカウントの実行中のみ可能"
+    },
+    "need": {
+      "region": "会話エンジン",
+      "authorize": "一度承認すると始められます",
+      "changed": "デスクトップ版のアカウントが変わりました。もう一度承認してください",
+      "endedCli": "CLI のサインインの期限が切れました",
+      "endedDesktop": "承認の期限が切れました。もう一度承認してください",
+      "signInCli": "CLI にサインインしていません",
+      "signInDesktop": "デスクトップ版にサインインしていません",
+      "nobody": "このアカウントはまだ Claude にサインインしていません",
+      "blocked": {
+        "key": {
+          "title": "この Linux にはキーが設定されているため、デスクトップ版エンジンは使えません",
+          "body": "settings.json や環境変数の API キー・長期トークンを外して、もう一度お試しください。"
+        },
+        "link": {
+          "title": "この Linux の ~/.claude はリンクのため、デスクトップ版エンジンは使えません",
+          "body": "実際のフォルダに置き換えて、もう一度お試しください。"
+        },
+        "taken": {
+          "title": "この Linux の ~/.claude-desktop は別のもののため、デスクトップ版エンジンは使えません",
+          "body": "名前を変えて、もう一度お試しください。"
+        }
+      },
+      "whose": {
+        "cli": "CLI のアカウント",
+        "desktop": "デスクトップ版のアカウント"
+      },
+      "ways": "サインインの方法",
+      "way": {
+        "desktop": {
+          "name": "デスクトップ版でサインイン",
+          "detail": "サインインして、一度承認します"
+        },
+        "cli": {
+          "name": "CLI でサインイン",
+          "detail": "ブラウザで同意します"
+        }
+      },
+      "waitsForDesktop": "デスクトップ版でサインインすると、ここで承認に進みます。",
+      "aboutAuthorize": "このアカウントのブラウザで Anthropic の承認ページが開きます。メールアドレスは入力済みなので、同意するだけです。Claude Manager がパスワードを見ることはありません。",
+      "aboutLabel": "承認で行われること"
+    },
+    "auth": {
+      "titleDesktop": "デスクトップ版のアカウントを承認",
+      "titleCli": "CLI にサインイン",
+      "steps": "承認の進み具合",
+      "open": "承認ページを開く",
+      "agree": "ブラウザで同意する",
+      "finish": "承認を完了",
+      "openCli": "サインインページを開く",
+      "agreeCli": "ブラウザでサインインして同意する",
+      "finishCli": "サインインを完了",
+      "reopen": "もう一度開く",
+      "code": "認証コード",
+      "codePlaceholder": "ページに表示されたコードを貼り付け",
+      "submit": "送信",
+      "codeRefused": "コードが違います。ページからもう一度コピーしてください。",
+      "codeEmpty": "先にコードを貼り付けてください。",
+      "browserBlocked": "ブラウザを開けません。{hint}",
+      "done": "承認しました",
+      "doneCli": "サインインしました",
+      "wrong": "別のアカウントで同意しました",
+      "wrongBody": "同意したのは {got} ですが、デスクトップ版は {expected} でサインインしています。そのサインインは取り消しました。",
+      "wrongBodyUnknown": "デスクトップ版の {expected} ではなかったため、取り消しました。",
+      "again": "もう一度承認",
+      "againCli": "もう一度サインイン",
+      "switchDesktop": "デスクトップ版で変更",
+      "expired": "承認の時間が切れました",
+      "expiredBody": "ページを開いたまま完了しませんでした。",
+      "failed": "承認できませんでした",
+      "failedCli": "サインインできませんでした"
+    },
+    "picker": {
+      "label": "会話エンジン",
+      "is": "会話エンジン：{engine}",
+      "tip": "{engine} · {email}",
+      "default": "アカウントの既定",
+      "switching": "{engine}に切り替え中…",
+      "confirmCli": "CLI でこの会話を続けますか？",
+      "confirmDesktop": "デスクトップ版でこの会話を続けますか？",
+      "confirmBody": "このターンが終わると、Claude Code が {email} で起動し直し、同じ会話を続けます。",
+      "confirmBodyNoEmail": "このターンが終わると、Claude Code が起動し直し、同じ会話を続けます。",
+      "confirm": "切り替え",
+      "changedCli": "CLI に切り替えました",
+      "changedDesktop": "デスクトップ版に切り替えました",
+      "busy": "まだ切り替え中です。少し待ってからお試しください。",
+      "switchFailed": "別のサインインで Claude Code を起動できなかったため、元のサインインのまま会話を続けています。"
+    },
+    "crew": {
+      "label": "エンジン",
+      "follow": "アカウントに従う",
+      "mark": "エンジン：{engine}"
+    },
+    "row": {
+      "cli": "CLI：{email}",
+      "desktop": "デスクトップ版：{email}"
+    },
+    "dev": {
+      "cases": {
+        "both": "別々のアカウント、両方使える",
+        "bothUnauthorized": "別々のアカウント、デスクトップ版は未承認",
+        "changed": "デスクトップ版のアカウントが変わった",
+        "cliEnded": "CLI のサインインの期限切れ",
+        "cliOnly": "CLI のみ",
+        "desktopEnded": "デスクトップ版の承認の期限切れ",
+        "desktopOnly": "デスクトップ版のみ（未承認）",
+        "desktopReady": "デスクトップ版のみ（承認済み）",
+        "nobody": "どちらも未サインイン",
+        "same": "両方とも同じアカウント"
+      },
+      "end": "承認の結果",
+      "ends": {
+        "browserBlocked": "ブラウザを開けない",
+        "codeRefused": "最初のコードが違う",
+        "done": "成功",
+        "expired": "時間切れ",
+        "failed": "失敗",
+        "wrongAccount": "別のアカウントが同意"
+      },
+      "title": "会話エンジン（Personal）"
+    }
+  }
+}

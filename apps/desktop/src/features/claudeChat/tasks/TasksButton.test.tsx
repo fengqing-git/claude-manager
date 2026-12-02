@@ -8,7 +8,14 @@ import { TasksButton } from './TasksButton';
 import type { BackgroundTask } from './taskModel';
 import { useTasksPanelStore } from './tasksPanelStore';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', async (original) => ({
+  ...(await original<typeof import('../chatRoute')>()),
+  send: vi.fn(),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 vi.mock('../kit/isShown', () => ({ isShown: () => true }));
 
 const TAB = 'tab';

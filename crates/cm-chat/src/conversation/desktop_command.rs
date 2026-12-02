@@ -91,6 +91,7 @@ impl Conversation {
             // The service's own: none waits on the CLI's answer here.
             DesktopAction::ReconnectMcp { .. }
             | DesktopAction::Refresh { .. }
+            | DesktopAction::SetEngine { .. }
             | DesktopAction::AnswerAppRequest { .. } => Err(CommandRefused::NotOffered),
         };
         if let Ok(result) = &outcome {

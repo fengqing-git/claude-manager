@@ -17,6 +17,7 @@ pub mod browser_process;
 mod child;
 #[cfg(any(target_os = "macos", windows))]
 pub mod clipboard_image;
+mod cpu;
 mod daemon_process;
 #[cfg_attr(windows, path = "windows/disk_usage.rs")]
 mod disk_usage;
@@ -86,6 +87,7 @@ pub use browser_key::BrowserEncryptionKey;
 #[cfg(windows)]
 pub use child::{command_prompt, spawn_std_child_with_handles, terminate_child_job};
 pub use child::{spawn_child, spawn_child_allowing_breakaway, spawn_std_child, std_child_output};
+pub use cpu::{CpuTimes, cpu_times};
 pub use daemon_process::{DaemonProcess, Refusal, StopError, Stopped, recorded_daemon_pid};
 pub use disk_usage::{Count, DiskMeter, private_size};
 pub use file_clone::clone_file_into;
@@ -122,11 +124,11 @@ pub use private_file::{
     is_reparse, open_without_links, protect_private_file,
 };
 pub use process::{ProcessIdentity, Termination, child_processes, terminate};
-pub use process_memory::physical_memory_bytes;
 #[cfg(not(windows))]
 pub use process_memory::process_footprint;
 #[cfg(windows)]
 pub use process_memory::{JobProcess, job_processes};
+pub use process_memory::{available_memory_bytes, physical_memory_bytes};
 pub use process_usage::{ProcessUsage, process_usage};
 pub use secrets::{KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore};
 #[cfg(not(windows))]
@@ -139,7 +141,7 @@ pub use shortcut::{
     remove_path_block, runs_program, startup_file,
 };
 #[cfg(windows)]
-pub use windows::elevated::{ElevatedStart, start_elevated};
+pub use windows::elevated::{ElevatedProcess, ElevatedStart, start_elevated};
 #[cfg(windows)]
 pub use windows::hypervisor_setup::{enable_hypervisor_platform, restart_windows};
 #[cfg(windows)]

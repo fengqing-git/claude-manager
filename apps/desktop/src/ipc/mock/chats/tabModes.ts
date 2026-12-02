@@ -1,0 +1,139 @@
+// A chat tab's switches as the preview's daemon makes them: a plain mode, the model and the effort
+// change at once; full access comes only with a launch, so going into it or out of it starts
+// `claude` again (`crates/cm-chat/src/conversation/relaunch.rs`): `switching` says where to while
+// the old one ends and the new one starts in the same host, and a new one that ends before its
+// hello sends the conversation back to the mode it had, with a `mode_switch_failed` notice.
+import type { ChatCommandResult, PermissionModeId } from '@/gen/proto';
+import { apiError, DaemonError } from '../../errors';
+import type { MockRuntime } from '../runtime';
+import type { ChatLog } from './chatLog';
+import { cliModeOf, EFFORTS, MODEL_NAMES, type Relaunch, type TabChat } from './tabChat';
+
+/** What the new `claude` prints when the developer page made it fail. */
+const RELAUNCH_FAILURE = 'Error: could not resume the session: the record is being written';
+
+export interface RelaunchHooks {
+  /** Ends the old `claude`: the window watching its terminal is told so. */
+  begin(tab: TabChat): void;
+  /** Starts the new `claude` in `mode`; `failure` is what it prints before it ends. */
+  start(tab: TabChat, mode: PermissionModeId, failure: string | null): void;
+  /** The new `claude` said hello. */
+  ready(tab: TabChat): void;
+  /** Whatever the turn was doing ends with the old `claude`. */
+  interrupt(tab: TabChat): void;
+}
+
+const busy = (reason: string) =>
+  new DaemonError(apiError('busy', 'the conversation cannot take that now', { reason }));
+
+export class TabModes {
+  private isFailureDue = false;
+
+  constructor(
+    private readonly runtime: MockRuntime,
+    private readonly log: ChatLog,
+    private readonly hooks: RelaunchHooks,
+  ) {}
+
+  /** The next relaunch's `claude` ends before its hello. */
+  failNextRelaunch(): void {
+    this.isFailureDue = true;
+  }
+
+  setMode(tab: TabChat, mode: PermissionModeId, confirmDangerous: boolean): ChatCommandResult {
+    this.checkFree(tab);
+    if (mode === 'bypass' && !confirmDangerous) {
+      throw new DaemonError(apiError('invalid_request', 'full access needs confirmDangerous'));
+    }
+    if (!tab.controls.modes.includes(mode)) {
+      throw new DaemonError(
+        apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
+      );
+    }
+    const from = tab.controls.mode ?? 'default';
+    if (mode === from) return { outcome: 'done' };
+    if (mode === 'bypass' || from === 'bypass') {
+      this.relaunch(tab, { mode, from, isFallback: false });
+      return { outcome: 'done' };
+    }
+    tab.cli.setMode(cliModeOf(mode));
+    this.setControls(tab, { mode });
+    return { outcome: 'done' };
+  }
+
+  setModel(tab: TabChat, model: string): ChatCommandResult {
+    this.checkFree(tab);
+    this.setControls(tab, { model: MODEL_NAMES[model] ?? model, pickedModel: model });
+    return { outcome: 'done' };
+  }
+
+  setEffort(tab: TabChat, level: string): ChatCommandResult {
+    this.checkFree(tab);
+    if (!EFFORTS.includes(level)) {
+      throw new DaemonError(
+        apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
+      );
+    }
+    this.setControls(tab, { effort: level });
+    return { outcome: 'done' };
+  }
+
+  /** `claude` starts again as it is, for another sign-in. */
+  relaunchInPlace(tab: TabChat, onReady: () => void): void {
+    const mode = tab.controls.mode ?? 'default';
+    this.relaunch(tab, { mode, from: mode, isFallback: false, onReady });
+  }
+
+  private checkFree(tab: TabChat): void {
+    if (tab.relaunch) throw busy('switching');
+    if (!tab.isReady) throw busy('notReady');
+  }
+
+  private setControls(tab: TabChat, change: Partial<TabChat['controls']>): void {
+    tab.controls = { ...tab.controls, ...change };
+    this.log.emit(tab, { kind: 'controlsChanged', controls: tab.controls });
+  }
+
+  /** The old `claude` ends, the new one starts in `relaunch.mode`, and says hello or not. */
+  private relaunch(tab: TabChat, relaunch: Relaunch): void {
+    const { live } = this.runtime.options;
+    this.hooks.interrupt(tab);
+    tab.relaunch = relaunch;
+    if (!relaunch.onReady) {
+      const { switching: _before, ...controls } = tab.controls;
+      this.setControls(tab, { ...controls, switching: { mode: relaunch.mode } });
+    }
+    this.hooks.begin(tab);
+    this.runtime.schedule(live ? 900 : 100, () => {
+      if (tab.relaunch !== relaunch || tab.isOver) return;
+      const fails = !relaunch.isFallback && this.isFailureDue;
+      if (fails) this.isFailureDue = false;
+      this.hooks.start(tab, relaunch.mode, fails ? RELAUNCH_FAILURE : null);
+      this.runtime.schedule(live ? 1400 : 400, () => {
+        if (tab.relaunch !== relaunch || tab.isOver) return;
+        if (fails) this.failed(tab, relaunch);
+        else this.relaunched(tab, relaunch);
+      });
+    });
+  }
+
+  /** The new `claude` said hello: the conversation goes on in the mode asked for. */
+  private relaunched(tab: TabChat, relaunch: Relaunch): void {
+    tab.relaunch = null;
+    const { switching: _done, ...controls } = tab.controls;
+    tab.controls = { ...controls, mode: relaunch.mode };
+    this.log.emit(tab, { kind: 'controlsChanged', controls: tab.controls });
+    relaunch.onReady?.();
+    this.hooks.ready(tab);
+  }
+
+  /** It ended before its hello: back to the mode before, once. */
+  private failed(tab: TabChat, relaunch: Relaunch): void {
+    this.log.add(tab, {
+      kind: 'notice',
+      code: 'mode_switch_failed',
+      params: { detail: relaunch.mode },
+    });
+    this.relaunch(tab, { mode: relaunch.from, from: relaunch.from, isFallback: true });
+  }
+}

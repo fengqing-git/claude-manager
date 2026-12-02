@@ -1,14 +1,14 @@
 import { Info } from 'lucide-react';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ToolChild, ToolItem } from './chatModel';
+import type { ToolItem } from './chatModel';
+import { isCrewCall } from './crew/isCrewCall';
 import { FindScopeContext, useOpenOnFind } from './find/findReveal';
 import { formatElapsed } from './format';
 import { DotsSpinner } from './kit/DotsSpinner';
 import { ICON_SM } from './kit/icons';
 import { ThinkingRow } from './ThinkingRow';
 import styles from './ToolGroup.module.css';
-import { teamToolOf } from './team/teamTools';
 import { isRefused, summarizeTools, toolTitle } from './toolActivity';
 import { CallMeta } from './tools/CallMeta';
 import { toolFileDiff } from './tools/diffModel';
@@ -17,23 +17,13 @@ import { RowHead } from './tools/RowHead';
 import { ToolBody } from './tools/ToolBody';
 import { ToolRow } from './tools/ToolRow';
 import { groupIcon, toolIcon } from './tools/toolIcon';
-import { oneLine, type RunPart, splitRun, type ToolEntry } from './tools/toolRuns';
+import { type RunPart, splitRun, type ToolEntry } from './tools/toolRuns';
 import { useNow } from './useNow';
 
 export { ToolRow } from './tools/ToolRow';
 export type { ToolEntry } from './tools/toolRuns';
 
 type Shared = Extract<RunPart, { kind: 'group' }>;
-
-/** How a call is named on its line; live is what runs now. */
-type TitleOf = (item: ToolChild, isLive: boolean) => string;
-
-interface Naming {
-  /** Names each call in place of the usual words, as team steps do with helper names. */
-  titleOf?: TitleOf;
-  /** The closed line of several calls in place of the usual count of them. */
-  summary?: string;
-}
 
 const isRunning = (tool: ToolItem) => tool.state === 'running';
 
@@ -42,7 +32,7 @@ const isRunning = (tool: ToolItem) => tool.state === 'running';
  * single one reads as its own line and opens straight to what it gave back; several open to
  * their list, each call opening to its own.
  */
-function SharedLine({ part, name, summary }: { part: Shared; name: TitleOf; summary?: string }) {
+function SharedLine({ part }: { part: Shared }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const head = useId();
@@ -50,9 +40,9 @@ function SharedLine({ part, name, summary }: { part: Shared; name: TitleOf; summ
   const { tools, entries, isExplained } = part;
   const single = tools.length === 1 ? (tools[0] ?? null) : null;
   const step = tools.findLast(isRunning) ?? null;
-  // Team calls keep no clock of their own: their task cards say how long the work takes.
-  const isTeam = tools.every((tool) => teamToolOf(tool.tool) !== null);
-  const since = step && !single && !isTeam ? tools.find(isRunning)?.startedAt : undefined;
+  // Crew calls keep no clock of their own: their tasks' rows say how long the work takes.
+  const isCrew = tools.every((tool) => isCrewCall(tool.tool));
+  const since = step && !single && !isCrew ? tools.find(isRunning)?.startedAt : undefined;
   const now = useNow(since !== undefined);
   const singleDiff = useMemo(() => (single ? toolFileDiff(single) : null), [single]);
   const ids = useMemo(() => entries.map((entry) => entry.id), [entries]);
@@ -60,8 +50,8 @@ function SharedLine({ part, name, summary }: { part: Shared; name: TitleOf; summ
 
   let title: string;
   if (isExplained) title = summarizeTools(tools, t);
-  else if (single) title = name(single, isRunning(single));
-  else title = step ? name(step, true) : (summary ?? summarizeTools(tools, t));
+  else if (single) title = toolTitle(single, isRunning(single), t);
+  else title = step ? toolTitle(step, true, t) : summarizeTools(tools, t);
 
   let icon: ReactNode;
   if (isExplained) icon = <Info {...ICON_SM} />;
@@ -121,7 +111,7 @@ function SharedLine({ part, name, summary }: { part: Shared; name: TitleOf; summ
                   <ToolRow
                     key={entry.id}
                     item={entry}
-                    title={name(entry, isRunning(entry))}
+                    title={toolTitle(entry, isRunning(entry), t)}
                     isExplained={isExplained}
                   />
                 ),
@@ -136,30 +126,22 @@ function SharedLine({ part, name, summary }: { part: Shared; name: TitleOf; summ
 
 /**
  * Tool calls next to each other: each call that does something on a line of its own (a command
- * shows what it printed, an edit what it changed), calls that only look sharing one line. Given
- * a `summary`, every call shares the one line it closes to.
+ * shows what it printed, an edit what it changed), calls that only look sharing one line.
  */
 export function ToolGroup({
   entries,
-  titleOf,
-  summary,
 }: {
   entries: readonly ToolEntry[];
   /** The calls among `entries`, as the transcript gathered them. */
   tools: readonly ToolItem[];
-} & Naming) {
+}) {
   const { t } = useTranslation();
-  const isOneLine = summary !== undefined;
-  const parts = useMemo(
-    () => (isOneLine ? [oneLine(entries)] : splitRun(entries)),
-    [isOneLine, entries],
-  );
-  const name: TitleOf = titleOf ?? ((item, isLive) => toolTitle(item, isLive, t));
+  const parts = useMemo(() => splitRun(entries), [entries]);
   return (
     <div className={styles.run}>
       {parts.map((part) => {
         if (part.kind === 'group') {
-          return <SharedLine key={part.id} part={part} name={name} summary={summary} />;
+          return <SharedLine key={part.id} part={part} />;
         }
         if (part.kind === 'thinking') {
           return (
@@ -170,7 +152,7 @@ export function ToolGroup({
         }
         return (
           <div key={part.id} className={styles.part}>
-            <ToolRow item={part.tool} title={name(part.tool, isRunning(part.tool))} />
+            <ToolRow item={part.tool} title={toolTitle(part.tool, isRunning(part.tool), t)} />
           </div>
         );
       })}

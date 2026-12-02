@@ -4,7 +4,6 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { type ChatState, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import * as daemon from './viewer/daemonChat';
-import { isDaemonTab } from './viewer/engineSwitch';
 
 export type TabActivity = 'waiting' | 'working' | 'unseen';
 
@@ -38,6 +37,5 @@ export function useTabActivity(tabId: string): TabActivity | null {
 
 /** The person has seen the tab since its last turn ended. */
 export function markSeen(tabId: string): void {
-  if (isDaemonTab(tabId)) daemon.markSeen(tabId);
-  else useChatStore.getState().markSeen(tabId);
+  daemon.markSeen(tabId);
 }

@@ -1,0 +1,234 @@
+//! The crew's side of `lead_port`.
+
+use cm_model::InstanceId;
+use cm_proto::{
+    ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, CrewTaskState,
+    TeamMemberRef,
+};
+use futures::future::BoxFuture;
+use jiff::Timestamp;
+
+use super::Crew;
+use super::goals::Goal;
+use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate};
+
+/// Most tasks the brief names.
+const MAX_BRIEF_TASKS: usize = 40;
+
+fn lead_goal(goal: &Goal) -> LeadGoal {
+    LeadGoal {
+        id: goal.id.clone(),
+        project: goal.project.clone(),
+        title: goal.title.clone(),
+        folder: goal.folder.clone(),
+        session: goal.session.clone(),
+        lead: goal.lead,
+        wanted: goal.wanted.clone(),
+        is_archived: goal.is_archived,
+        lead_changes: goal.lead_changes.clone(),
+    }
+}
+
+impl CrewForLead for Crew {
+    fn goal(&self, goal: &str) -> Option<LeadGoal> {
+        self.state().goals.get(goal).map(lead_goal)
+    }
+
+    fn goals(&self) -> Vec<LeadGoal> {
+        let mut goals: Vec<LeadGoal> = self.state().goals.values().map(lead_goal).collect();
+        goals.sort_by(|left, right| left.id.cmp(&right.id));
+        goals
+    }
+
+    fn is_loaded(&self) -> bool {
+        self.check().is_ok() && self.is_loaded.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn leads(&self, project: &str) -> Vec<CrewMember> {
+        self.state()
+            .project(project)
+            .map(|project| {
+                project
+                    .view
+                    .members
+                    .iter()
+                    .filter(|member| member.is_lead)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn folders(&self, project: &str) -> Vec<String> {
+        self.state()
+            .project(project)
+            .map(|project| project.view.folders.clone())
+            .unwrap_or_default()
+    }
+
+    fn handbook(&self, project: &str) -> String {
+        self.state()
+            .project(project)
+            .map(|project| project.handbook.text.clone())
+            .unwrap_or_default()
+    }
+
+    fn brief(&self, goal: &str) -> String {
+        self.brief_of(goal)
+    }
+
+    fn take_conversion_note(&self, goal: &str) -> Option<String> {
+        self.take_converted(goal)
+    }
+
+    fn news(&self, goal: &str) -> Option<LeadNews> {
+        self.news_for(goal)
+    }
+
+    fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()> {
+        Box::pin(self.news_told(goal, ids))
+    }
+
+    fn person_spoke(&self, goal: &str, at: Timestamp) {
+        self.goal_spoken_to(goal, at);
+    }
+
+    fn is_paused(&self) -> bool {
+        self.state().paused.is_some()
+    }
+
+    fn resting(
+        &self,
+        account: InstanceId,
+        choice: Option<ClaudeEngine>,
+    ) -> Option<Option<Timestamp>> {
+        let state = self.state();
+        let sign_in = state.sign_in_of(&TeamMemberRef::Account(account), choice);
+        self.limit_of(&state, &sign_in, Timestamp::now())
+    }
+
+    fn admit_lead<'a>(
+        &'a self,
+        goal: &'a str,
+        account: InstanceId,
+        is_person: bool,
+    ) -> BoxFuture<'a, Option<CrewShortage>> {
+        Box::pin(self.lead_short_of(goal, account, is_person))
+    }
+
+    fn update<'a>(
+        &'a self,
+        goal: &'a str,
+        update: LeadUpdate,
+    ) -> BoxFuture<'a, Result<CrewGoal, ApiError>> {
+        Box::pin(self.lead_update(goal, update))
+    }
+
+    fn observed(
+        &self,
+        account: InstanceId,
+        choice: Option<ClaudeEngine>,
+        until: Option<Timestamp>,
+        problem: Option<CrewProblem>,
+    ) {
+        self.lead_observed(account, choice, until, problem);
+    }
+
+    fn grant(&self, goal: &str, account: InstanceId, session: &str) -> LeadGrant {
+        self.grants.grant_lead(goal, account, session)
+    }
+}
+
+impl Crew {
+    /// The person had `task` go on.
+    pub(super) fn person_started(&self, task: &str) {
+        let goal = self.state().tasks.get(task).map(|task| task.goal.clone());
+        if let Some(goal) = goal {
+            self.person_acted(&goal);
+        }
+    }
+
+    /// The person started something in `goal`: its lead hears of news again.
+    pub(super) fn person_acted(&self, goal: &str) {
+        if let Some(lead) = self.lead() {
+            lead.acted(goal);
+        }
+    }
+
+    /// Members, capacities and what is under way, in a few lines.
+    fn brief_of(&self, goal: &str) -> String {
+        let state = self.state();
+        let Some(found) = state.goals.get(goal) else {
+            return String::new();
+        };
+        let Some(project) = state.project(&found.project) else {
+            return String::new();
+        };
+        let mut text = String::from("Members (name: worker, seats, note):\n");
+        for member in project.view.members.iter().filter(|member| !member.is_lead) {
+            text.push_str(&format!(
+                "- {}: {}, {} at once{}{}\n",
+                member.name,
+                member.worker_name,
+                member.seats,
+                if member.is_held {
+                    ", held by the person"
+                } else {
+                    ""
+                },
+                member
+                    .note
+                    .as_deref()
+                    .map(|note| format!(". {note}"))
+                    .unwrap_or_default(),
+            ));
+        }
+        if project.view.members.iter().all(|member| member.is_lead) {
+            text.push_str("- none yet: propose a lineup when the goal needs one\n");
+        }
+        if !project.view.capacities.is_empty() {
+            let capacities: Vec<String> = project
+                .view
+                .capacities
+                .iter()
+                .map(|capacity| format!("{} {}", capacity.name, capacity.limit))
+                .collect();
+            text.push_str(&format!("Capacities: {}\n", capacities.join(", ")));
+        }
+        if project.view.ask_before_landing {
+            text.push_str(
+                "The project asks before landing: the user agrees first, then `land` with agreed: true.\n",
+            );
+        }
+        let counts = state.counts(found);
+        text.push_str(&format!(
+            "Tasks: {} working, {} waiting, {} for you, {} waiting for the person, {} closed\n",
+            counts.working, counts.waiting, counts.for_lead, counts.needs_you, counts.closed
+        ));
+        let yours: Vec<String> = state
+            .tasks
+            .values()
+            .filter(|task| {
+                task.goal == goal
+                    && matches!(
+                        task.state,
+                        CrewTaskState::Asking | CrewTaskState::Stopped | CrewTaskState::Done
+                    )
+            })
+            .take(MAX_BRIEF_TASKS)
+            .map(|task| {
+                format!(
+                    "- {} “{}” ({}): {}",
+                    task.id,
+                    task.title,
+                    task.member_name,
+                    super::board::record::word(&task.state)
+                )
+            })
+            .collect();
+        if !yours.is_empty() {
+            text.push_str(&format!("For you now:\n{}\n", yours.join("\n")));
+        }
+        text
+    }
+}

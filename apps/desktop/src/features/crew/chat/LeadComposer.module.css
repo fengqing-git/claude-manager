@@ -1,0 +1,8 @@
+/*
+ * 監工's box is the account chat's own (claudeChat/Composer.module.css). Only what `@` lists of
+ * the project is drawn here: a member's tile, the size of a file's icon (a doubled class outweighs
+ * the tile's own size).
+ */
+.mentionTile.mentionTile[data-size] {
+  --_size: 16px;
+}

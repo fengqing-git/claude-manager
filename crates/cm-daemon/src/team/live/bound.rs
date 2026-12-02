@@ -6,29 +6,29 @@
 use serde_json::{Map, Value};
 
 /// Longest message, thinking or report kept.
-pub(in crate::team) const MAX_TEXT: usize = 64 * 1024;
+pub(crate) const MAX_TEXT: usize = 64 * 1024;
 /// Longest tool result kept.
-pub(in crate::team) const MAX_OUTPUT: usize = 24 * 1024;
+pub(crate) const MAX_OUTPUT: usize = 24 * 1024;
 /// Longest string inside a tool's input, such as a file a `Write` call writes.
-pub(in crate::team) const MAX_INPUT_STRING: usize = 16 * 1024;
+pub(crate) const MAX_INPUT_STRING: usize = 16 * 1024;
 /// Longest line of plain output kept.
-pub(in crate::team) const MAX_LINE: usize = 4 * 1024;
+pub(crate) const MAX_LINE: usize = 4 * 1024;
 /// Most array items or object fields kept at each level of a tool's input.
 const MAX_ITEMS: usize = 200;
 const MAX_DEPTH: usize = 8;
 
 /// `text` without control characters (line breaks and tabs stay), cut to `limit` characters.
-pub(in crate::team) fn text(text: &str, limit: usize) -> String {
+pub(crate) fn text(text: &str, limit: usize) -> String {
     cut(&clean(text, false), limit)
 }
 
 /// Like [`text`], keeping colours for output a terminal would show.
-pub(in crate::team) fn output(text: &str, limit: usize) -> String {
+pub(crate) fn output(text: &str, limit: usize) -> String {
     cut(&clean(text, true), limit)
 }
 
 /// At most `limit` characters: the start and the end, with a marker between them.
-pub(in crate::team) fn cut(text: &str, limit: usize) -> String {
+pub(crate) fn cut(text: &str, limit: usize) -> String {
     let count = text.chars().count();
     if count <= limit {
         return text.to_owned();
@@ -44,7 +44,7 @@ pub(in crate::team) fn cut(text: &str, limit: usize) -> String {
 }
 
 /// A tool's input with every string cleaned and cut, and each level bounded.
-pub(in crate::team) fn value(input: &Value) -> Value {
+pub(crate) fn value(input: &Value) -> Value {
     bounded(input, 0)
 }
 
@@ -72,7 +72,7 @@ fn bounded(value: &Value, depth: usize) -> Value {
 
 /// Without control characters but line breaks and tabs; escape sequences removed whole, all
 /// but colour changes when `keeps_colours`.
-pub(in crate::team) fn clean(text: &str, keeps_colours: bool) -> String {
+pub(crate) fn clean(text: &str, keeps_colours: bool) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut characters = text.chars().peekable();
     while let Some(character) = characters.next() {

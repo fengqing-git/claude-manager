@@ -3,6 +3,7 @@
 import type { EngineInterface, SessionUsage, TurnCompleteInput } from 'claude-code';
 import { call, closeLink, cutText, freshStreak, hasLink, push, retryAfter } from './channel.ts';
 import { switchEffort } from './effort.ts';
+import { noteOwnWords } from './held.ts';
 import { answerMcp, reconnectMcp } from './mcp.ts';
 import { switchModel } from './model.ts';
 import { readModes, setFast, setOutputStyle } from './modes.ts';
@@ -16,6 +17,8 @@ interface BridgeCommand {
   requestId?: string;
   text?: string;
   mode?: string;
+  over?: string;
+  note?: string;
   level?: string;
   model?: string;
   name?: string;
@@ -33,6 +36,26 @@ let costAtStart: number | null = null;
 /** The main loop's turn in flight, which an abort from the view ends. */
 export function setRunningTurn(turn: string | null) {
   runningTurn = turn;
+}
+
+/**
+ * Ends the running turn. Its note waits for the next request, so whoever sends the next prompt,
+ * the view or the CLI itself, the model reads the note once with it and the person never sees it.
+ * A note added as that turn starts would be too late: 2.1.333 carries it on the request after.
+ */
+async function abortTurn($: EngineInterface, turnId: string, note: string | undefined) {
+  try {
+    await $.turn.abort({ turnId });
+  } catch {
+    // The turn had ended by itself: nothing was cut short.
+    return;
+  }
+  if (note === undefined) return;
+  try {
+    await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: note }] } });
+  } catch (error) {
+    $.ui.log(`cm: no note on the abort: ${cutText(String(error), 200)}`, { to: 'debug' });
+  }
 }
 
 function pushUsage(usage: SessionUsage) {
@@ -148,6 +171,28 @@ export function filledAnswer(filled: { isFilled: boolean; refusal?: string }) {
   return { isFilled, refusal: isFilled ? null : (filled.refusal ?? 'unknown') };
 }
 
+/** Its words alone: an image's place in the box, and how the words are spaced, left out. */
+function wordsOf(text: string): string {
+  return text
+    .replace(/\[Image #\d+\]/g, ' ')
+    .split(/\s+/)
+    .filter((word) => word !== '')
+    .join(' ');
+}
+
+/**
+ * The box holds `over`, which the CLI gave back: it stays as it is, ready for Enter, or goes when
+ * `next` is blank.
+ */
+async function keepPrompt($: EngineInterface, over: string, next: string) {
+  const draft = (await $.prompt.read()).text;
+  if (draft.trim() === '') return { isFilled: false, refusal: 'absent' };
+  if (wordsOf(draft) !== wordsOf(over)) return { isFilled: false, refusal: 'draft' };
+  const kept = draft.endsWith(' ') ? draft : `${draft} `;
+  const text = next.trim() === '' ? '' : kept;
+  return filledAnswer(await $.prompt.fill({ text, mode: 'replace' }));
+}
+
 /**
  * Writes a prompt into the terminal's box, for the app to send with Enter: the CLI expands `@`
  * mentions in what is typed there, never in a plugin's own prompt. A replace never goes over
@@ -158,14 +203,19 @@ async function fillPrompt(
   requestId: string,
   text: string,
   mode: 'replace' | 'append',
+  over: string | undefined,
 ) {
   let answer: { isFilled: boolean; refusal: string | null };
   try {
-    const draft = mode === 'replace' ? (await $.prompt.read()).text : '';
-    answer =
-      draft.trim() === ''
-        ? filledAnswer(await $.prompt.fill({ text, mode }))
-        : { isFilled: false, refusal: 'draft' };
+    if (over !== undefined) {
+      answer = await keepPrompt($, over, text);
+    } else {
+      const draft = mode === 'replace' ? (await $.prompt.read()).text : '';
+      answer =
+        draft.trim() === ''
+          ? filledAnswer(await $.prompt.fill({ text, mode }))
+          : { isFilled: false, refusal: 'draft' };
+    }
   } catch {
     answer = { isFilled: false, refusal: 'unknown' };
   }
@@ -178,7 +228,7 @@ async function handle($: EngineInterface, command: BridgeCommand) {
   // The five below wait on the terminal or on an idle session, so none may hold up a later abort.
   if (command.type === 'fill_prompt' && hasRequest && typeof command.text === 'string') {
     if (command.mode === 'replace' || command.mode === 'append') {
-      void fillPrompt($, requestId, command.text, command.mode);
+      void fillPrompt($, requestId, command.text, command.mode, command.over);
     }
   } else if (command.type === 'stop_task' && hasRequest && typeof command.task === 'string') {
     void stopTask($, requestId, command.task);
@@ -207,8 +257,10 @@ async function handle($: EngineInterface, command: BridgeCommand) {
       },
       (error: unknown) => reportSubmitFailed(String(error)),
     );
+  } else if (command.type === 'own_words' && typeof command.text === 'string') {
+    noteOwnWords(command.text);
   } else if (command.type === 'abort' && runningTurn) {
-    void $.turn.abort({ turnId: runningTurn }).catch(() => {});
+    void abortTurn($, runningTurn, command.note);
   } else if (command.type === 'switch_effort' && hasRequest && typeof command.level === 'string') {
     // Waits until the session is idle, so it must not hold up a later abort.
     void switchEffort($, requestId, command.level);

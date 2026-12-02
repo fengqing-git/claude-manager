@@ -12,21 +12,18 @@ const MAX_UNCOMMITTED: usize = 100;
 const MAX_LINE_CHARS: usize = 200;
 
 /// What `uncommitted` found.
-pub(super) struct Left {
+pub(crate) struct Left {
     /// `git status --porcelain` lines, without line-ending-only changes; at most 100.
-    pub(super) lines: Vec<String>,
-    /// Whether git itself sees anything, line endings included: removing the worktree then
-    /// needs `--force` even when nothing real is left.
-    pub(super) is_dirty_to_git: bool,
+    pub(crate) lines: Vec<String>,
 }
 
 impl Git<'_> {
-    pub(super) async fn uncommitted(&self, worktree: &Path) -> Result<Left, String> {
+    pub(crate) async fn uncommitted(&self, worktree: &Path) -> Result<Left, String> {
         self.uncommitted_in(worktree, None).await
     }
 
     /// With `files`, the worktree's files are there (as Linux sees it), not in the worktree.
-    pub(super) async fn uncommitted_in(
+    pub(crate) async fn uncommitted_in(
         &self,
         worktree: &Path,
         files: Option<&str>,
@@ -49,7 +46,6 @@ impl Git<'_> {
         let numstat = (changed.code == Some(0)).then_some(changed.stdout.as_str());
         Ok(Left {
             lines: left(&status.stdout, numstat),
-            is_dirty_to_git: status.stdout.lines().any(|line| !line.trim().is_empty()),
         })
     }
 }

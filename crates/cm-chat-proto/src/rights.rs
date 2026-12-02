@@ -74,9 +74,13 @@ impl StartChat {
         let is_tab = self.host.is_some()
             || self.resume.is_some()
             || self.size.is_some()
-            || self.parent.is_some();
+            || self.parent.is_some()
+            || self.worktree_start.is_some();
         if is_tab {
             require(granted, Capability::Terminal, "host")?;
+        }
+        if self.mode == Some(PermissionModeId::Bypass) {
+            require(granted, Capability::FullAccess, "fullAccess")?;
         }
         check_message_rights(&self.text, &self.images, granted)
     }

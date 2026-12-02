@@ -1,8 +1,8 @@
 import { waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
+import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
 import { ids } from '@/ipc/mock/fixtures';
-import { CWD } from '@/ipc/mock/scripts/chatHarness';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { chatHostOf, resetChatHosts } from './chatHosts';
 import { resetHostRecords } from './hostRecord';

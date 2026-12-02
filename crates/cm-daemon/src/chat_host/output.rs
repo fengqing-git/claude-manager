@@ -86,6 +86,7 @@ impl Host {
         }
         for effect in effects {
             match effect {
+                Effect::Usage(_) if self.is_second_sign_in() => {}
                 Effect::Usage(limits) => self.signals.send(HostSignal::Usage {
                     instance: self.instance,
                     limits,

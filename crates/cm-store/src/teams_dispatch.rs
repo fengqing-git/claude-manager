@@ -1,25 +1,16 @@
-//! Automatic dispatch in role-based teams (`docs/team-dispatch.md`): the person's own worker
+//! Automatic dispatch in role-based teams (old teams, `docs/data-model.md`〈舊協作的資料表〉): the person's own worker
 //! profiles, agents' recent usage limits, what each task said about its work and where it
 //! went, the suggestion cards and the risk of each task. Bodies are JSON the daemon writes and
 //! checks; the store only keeps them.
 
 use cm_model::InstanceId;
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::Store;
 use crate::convert::{millis, optional_timestamp, parsed_optional, timestamp};
 use crate::error::StoreError;
 use crate::teams::{TeamWorkerRecord, require_team};
-
-/// How long an agent's usage limits are kept.
-pub const AGENT_LIMITS_KEPT: SignedDuration = SignedDuration::from_hours(7 * 24);
-/// Most usage limits kept for one agent; the oldest go first.
-pub const MAX_AGENT_LIMITS: usize = 50;
-/// Most suggestion cards one team keeps: decided ones go first, oldest first.
-pub const MAX_STORED_SUGGESTIONS: usize = 200;
-/// Tasks one query of [`Store::team_job_states`] names, well under SQLite's limit.
-const JOBS_PER_QUERY: usize = 500;
 
 /// The person's own profile of a worker; `None` keeps the default.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,16 +21,6 @@ pub struct TeamWorkerProfileRecord {
     /// `low`, `medium` or `high`.
     pub cost: Option<String>,
     pub updated_at: Timestamp,
-}
-
-/// A usage limit an agent's CLI reported.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AgentLimitRecord {
-    pub agent: String,
-    pub at: Timestamp,
-    pub resets_at: Option<Timestamp>,
-    /// `five_hour` or `weekly`, when the agent said.
-    pub window: Option<String>,
 }
 
 /// What a task said about its work and where it went (`TeamWork`, `TeamPlacement` as JSON).
@@ -78,98 +59,6 @@ impl Store {
         Ok(profiles)
     }
 
-    /// Keeps the person's profile of `profile.worker`, which must exist; with neither
-    /// strengths nor cost it removes it.
-    pub fn set_team_worker_profile(
-        &mut self,
-        profile: &TeamWorkerProfileRecord,
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        let (account, agent) = match &profile.worker {
-            TeamWorkerRecord::Account(id) => {
-                crate::team::require_account(&tx, *id)?;
-                (Some(id.to_string()), None)
-            }
-            TeamWorkerRecord::Agent(id) => {
-                crate::team::require_agent(&tx, id)?;
-                (None, Some(id.as_str()))
-            }
-        };
-        tx.execute(
-            "DELETE FROM team_worker_profiles WHERE instance_id = ?1 OR agent_id = ?2",
-            params![account, agent],
-        )?;
-        if profile.strengths.is_some() || profile.cost.is_some() {
-            let strengths = profile
-                .strengths
-                .as_ref()
-                .map(|kinds| serde_json::to_string(kinds).map_err(StoreError::Encode))
-                .transpose()?;
-            tx.execute(
-                "INSERT INTO team_worker_profiles (instance_id, agent_id, strengths, cost, \
-                 updated_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![
-                    account,
-                    agent,
-                    strengths,
-                    profile.cost,
-                    millis(profile.updated_at)
-                ],
-            )?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Keeps a usage limit an agent reported (the same moment twice is kept once) and drops
-    /// that agent's limits older than [`AGENT_LIMITS_KEPT`] or past [`MAX_AGENT_LIMITS`].
-    pub fn record_agent_limit(&mut self, limit: &AgentLimitRecord) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        crate::team::require_agent(&tx, &limit.agent)?;
-        tx.execute(
-            "INSERT OR IGNORE INTO team_agent_limits (agent_id, at, resets_at, quota_window) \
-             VALUES (?1, ?2, ?3, ?4)",
-            params![
-                limit.agent,
-                millis(limit.at),
-                limit.resets_at.map(millis),
-                limit.window
-            ],
-        )?;
-        let oldest = millis(
-            limit
-                .at
-                .checked_sub(AGENT_LIMITS_KEPT)
-                .unwrap_or(Timestamp::MIN),
-        );
-        tx.execute(
-            "DELETE FROM team_agent_limits WHERE agent_id = ?1 AND (at < ?2 OR at NOT IN \
-             (SELECT at FROM team_agent_limits WHERE agent_id = ?1 ORDER BY at DESC LIMIT ?3))",
-            params![limit.agent, oldest, MAX_AGENT_LIMITS as i64],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Every agent's usage limits since `since`, by agent, oldest first.
-    pub fn agent_limits(&self, since: Timestamp) -> Result<Vec<AgentLimitRecord>, StoreError> {
-        let mut statement = self.conn.prepare(
-            "SELECT agent_id, at, resets_at, quota_window FROM team_agent_limits \
-             WHERE at >= ?1 ORDER BY agent_id, at",
-        )?;
-        let limits = statement
-            .query_map([millis(since)], |row| {
-                Ok(AgentLimitRecord {
-                    agent: row.get("agent_id")?,
-                    at: timestamp(row, "at")?,
-                    resets_at: optional_timestamp(row, "resets_at")?,
-                    window: row.get("quota_window")?,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(limits)
-    }
-
     pub fn team_job_dispatch(
         &self,
         job: &str,
@@ -200,32 +89,6 @@ impl Store {
         Ok(rows)
     }
 
-    /// Adds or replaces a task's row; with neither work nor placement it removes it.
-    pub fn save_team_job_dispatch(
-        &mut self,
-        record: &TeamJobDispatchRecord,
-    ) -> Result<(), StoreError> {
-        if record.work.is_none() && record.placement.is_none() {
-            self.conn.execute(
-                "DELETE FROM team_job_dispatch WHERE job_id = ?1",
-                [&record.job],
-            )?;
-            return Ok(());
-        }
-        self.conn.execute(
-            "INSERT INTO team_job_dispatch (job_id, work, placement, updated_at) \
-             VALUES (?1, ?2, ?3, ?4) ON CONFLICT(job_id) DO UPDATE SET work = excluded.work, \
-             placement = excluded.placement, updated_at = excluded.updated_at",
-            params![
-                record.job,
-                record.work,
-                record.placement,
-                millis(record.updated_at)
-            ],
-        )?;
-        Ok(())
-    }
-
     /// The team's open suggestions and those decided since `decided_since`, oldest first.
     pub fn team_suggestions(
         &self,
@@ -244,87 +107,6 @@ impl Store {
         Ok(rows)
     }
 
-    pub fn team_suggestion(&self, id: &str) -> Result<Option<TeamSuggestionRecord>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT id, team_id, goal_id, body, state, created_at, decided_at \
-                 FROM team_suggestions WHERE id = ?1",
-                [id],
-                suggestion_from_row,
-            )
-            .optional()?)
-    }
-
-    /// Adds a suggestion, or replaces the body of one with its id (more tasks waiting on it);
-    /// past [`MAX_STORED_SUGGESTIONS`] the team's oldest decided ones go, then its oldest.
-    pub fn save_team_suggestion(
-        &mut self,
-        suggestion: &TeamSuggestionRecord,
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        require_team(&tx, &suggestion.team)?;
-        tx.execute(
-            "INSERT INTO team_suggestions (id, team_id, goal_id, body, state, created_at, \
-             decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO UPDATE SET \
-             body = excluded.body",
-            params![
-                suggestion.id,
-                suggestion.team,
-                suggestion.goal,
-                suggestion.body,
-                suggestion.state,
-                millis(suggestion.created_at),
-                suggestion.decided_at.map(millis),
-            ],
-        )?;
-        tx.execute(
-            "DELETE FROM team_suggestions WHERE team_id = ?1 AND id NOT IN (SELECT id FROM \
-             team_suggestions WHERE team_id = ?1 ORDER BY state = 'open' DESC, created_at DESC, \
-             id DESC LIMIT ?2)",
-            params![suggestion.team, MAX_STORED_SUGGESTIONS as i64],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// Moves an open suggestion to `state` (`applied`, `dismissed` or `obsolete`) at `at`;
-    /// `None`, and nothing changed, when it is not open (or not there).
-    pub fn decide_team_suggestion(
-        &mut self,
-        id: &str,
-        state: &str,
-        at: Timestamp,
-    ) -> Result<Option<TeamSuggestionRecord>, StoreError> {
-        let changed = self.conn.execute(
-            "UPDATE team_suggestions SET state = ?2, decided_at = ?3 \
-             WHERE id = ?1 AND state = 'open'",
-            params![id, state, millis(at)],
-        )?;
-        if changed == 0 {
-            return Ok(None);
-        }
-        self.team_suggestion(id)
-    }
-
-    /// The state of each of `jobs` that still exists, by task; those gone are left out.
-    pub fn team_job_states(&self, jobs: &[String]) -> Result<Vec<(String, String)>, StoreError> {
-        let mut states = Vec::with_capacity(jobs.len());
-        for chunk in jobs.chunks(JOBS_PER_QUERY) {
-            let marks = vec!["?"; chunk.len()].join(", ");
-            let mut statement = self.conn.prepare(&format!(
-                "SELECT id, state FROM team_jobs WHERE id IN ({marks}) ORDER BY id"
-            ))?;
-            let found = statement
-                .query_map(rusqlite::params_from_iter(chunk), |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })?
-                .collect::<Result<Vec<(String, String)>, _>>()?;
-            states.extend(found);
-        }
-        Ok(states)
-    }
-
     /// Every stated risk (`low`, `medium`, `high`) of tasks that still exist, by task; marks
     /// of tasks gone are dropped.
     pub fn team_job_risk_levels(&mut self) -> Result<Vec<(String, String)>, StoreError> {
@@ -339,21 +121,6 @@ impl Store {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<Result<_, _>>()?;
         Ok(risks)
-    }
-
-    /// Keeps a task's stated risk; `None` (not stated) removes it.
-    pub fn set_team_job_risk(&mut self, job: &str, risk: Option<&str>) -> Result<(), StoreError> {
-        match risk {
-            Some(risk) => self.conn.execute(
-                "INSERT INTO team_job_risks (job_id, risk) VALUES (?1, ?2) \
-                 ON CONFLICT(job_id) DO UPDATE SET risk = excluded.risk",
-                params![job, risk],
-            )?,
-            None => self
-                .conn
-                .execute("DELETE FROM team_job_risks WHERE job_id = ?1", [job])?,
-        };
-        Ok(())
     }
 }
 

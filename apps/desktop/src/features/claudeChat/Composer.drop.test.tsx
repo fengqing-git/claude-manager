@@ -7,21 +7,15 @@ import { queryKeys } from '@/ipc/queryKeys';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { Composer } from './Composer';
-import { useChatStore } from './chatStore';
+import { showChat } from './chatTestKit';
 import { forgetDraft, readDraft } from './draft/draftStore';
 
 vi.mock('@/ui/LiveRegion', () => ({ announce: vi.fn() }));
-vi.mock('./bridgeSession', () => ({
-  fillPrompt: vi.fn(async () => 'filled'),
-  uploadImage: vi.fn(async () => '/cache/x.png'),
-  noteHandover: vi.fn(),
+vi.mock('./chatActions', () => ({
   stopTurn: vi.fn(),
-  chooseModel: vi.fn(),
   refreshUsage: vi.fn(),
   refreshContext: vi.fn(),
   showChatPane: vi.fn(),
-  tabFolder: vi.fn(() => null),
-  requestAnswer: vi.fn(async () => null),
 }));
 vi.mock('./modeControl', () => ({ switchMode: vi.fn(), syncMode: vi.fn() }));
 
@@ -95,8 +89,7 @@ describe('Composer, files dropped on the window', () => {
         },
       },
     }));
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB, { cli: '2.1.325', model: 'claude-opus-5-5', effort: 'high' });
     forgetDraft(TAB);
   });
 

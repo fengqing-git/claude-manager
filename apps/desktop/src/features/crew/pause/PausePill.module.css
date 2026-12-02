@@ -1,0 +1,267 @@
+/*
+ * The header's capsule. At rest it says how many tasks are under way; hovered or focused, the
+ * same capsule shows what pressing it does. Both faces lie in one grid cell, so the capsule is as
+ * wide as the wider of them and the reveal moves nothing around it.
+ */
+.control {
+  display: inline-grid;
+  flex: 0 1 auto;
+  grid-template-columns: minmax(0, max-content);
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--crew-well);
+  color: var(--crew-text-2);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.control[data-arrived] {
+  transform-origin: 100% 50%;
+  animation: var(--motion-pop-in);
+}
+
+.control[data-hovered],
+.control[data-focus-visible] {
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+}
+
+.control[data-pressed] {
+  background: var(--crew-card-2);
+}
+
+.control[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.face {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  transition:
+    opacity var(--duration-short) var(--ease),
+    transform var(--duration-short) var(--ease);
+}
+
+/* Leaving faces go quicker than arriving ones. */
+.face[data-face="action"] {
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(calc(4px * var(--motion-scale, 1)));
+  transition-duration: var(--duration-micro);
+}
+
+.control[data-hovered] .face[data-face="status"],
+.control[data-focus-visible] .face[data-face="status"] {
+  opacity: 0;
+  transform: translateY(calc(-4px * var(--motion-scale, 1)));
+  transition-duration: var(--duration-micro);
+}
+
+.control[data-hovered] .face[data-face="action"],
+.control[data-focus-visible] .face[data-face="action"] {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--duration-short);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--crew-line-3);
+  transition:
+    background-color var(--duration-panel) var(--ease),
+    box-shadow var(--duration-panel) var(--ease);
+}
+
+.dot[data-live] {
+  background: var(--crew-live);
+  box-shadow: 0 0 0 3px var(--crew-live-halo);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+.actionIcon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--crew-rest);
+  fill: currentColor;
+}
+
+/* How many tasks it would pause, in the tone they will take. */
+.count {
+  flex: none;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-control);
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font: 650 10.5px / 17px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Paused: one amber capsule, its words and the way back. */
+.paused {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 3px 0 11px;
+  border-radius: var(--radius-control);
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font: 600 12px / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+.paused[data-arrived] {
+  transform-origin: 100% 50%;
+  animation: var(--motion-pop-in);
+}
+
+.pausedIcon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+
+.pausedText {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+.resume {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  margin: 0;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-rest-ink);
+  font: 650 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    transform var(--duration-micro) var(--ease);
+}
+
+.resume[data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.resume[data-pressed] {
+  transform: scale(calc(1 - 0.04 * var(--motion-scale, 1)));
+}
+
+.resume[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.resumeIcon {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+
+.short {
+  display: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A narrow window keeps the picker and the modes. The capsule loses its words: a dot and how many,
+ * the pause mark in their place on hover; a pause keeps its amber mark and the way back.
+ */
+@container crew-header (width < 860px) {
+  .control[data-static] {
+    display: none;
+  }
+
+  .control {
+    min-width: 28px;
+    padding: 0 10px;
+  }
+
+  .control .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .paused {
+    gap: 6px;
+    padding-inline-start: 9px;
+  }
+
+  .pausedText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container crew-header (width < 700px) {
+  .resume {
+    width: 22px;
+    padding: 0;
+  }
+
+  .resumeLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -537,6 +537,24 @@ class ForwardTest(unittest.TestCase):
             for request in self.REQUESTS:
                 self.assertIsNone(checked_forward({**good, "requestId": request}), (kind, request))
 
+    def test_a_fill_over_given_words_carries_them_or_is_dropped(self):
+        fill = {"type": "fill_prompt", "requestId": "p-4", "text": "Fix it", "mode": "replace"}
+        self.assertEqual(checked_forward({**fill, "over": "Fix it"}), {**fill, "over": "Fix it"})
+        for over in (None, "", 7, ["Fix it"], "x" * 400001):
+            self.assertIsNone(checked_forward({**fill, "over": over}), over)
+
+    def test_an_abort_carries_at_most_a_short_note(self):
+        told = {"type": "abort", "note": "n" * 1000}
+        self.assertEqual(checked_forward(told), told)
+        for note in (None, "", 7, "n" * 1001):
+            self.assertEqual(checked_forward({"type": "abort", "note": note}), {"type": "abort"}, note)
+
+    def test_the_apps_own_words_carry_nothing_else_or_are_dropped(self):
+        told = {"type": "own_words", "text": "[Crew] done"}
+        self.assertEqual(checked_forward({**told, "note": "x"}), told)
+        for text in (None, "", 7, "x" * 400001):
+            self.assertIsNone(checked_forward({"type": "own_words", "text": text}), text)
+
     def test_read_modes_carries_nothing_but_its_type(self):
         self.assertEqual(checked_forward({"type": "read_modes", "requestId": "x", "all": True}), {"type": "read_modes"})
 

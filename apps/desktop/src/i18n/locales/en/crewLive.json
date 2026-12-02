@@ -1,0 +1,75 @@
+{
+  "crewLive": {
+    "failed": "Couldn’t load the activity.",
+    "waiting": "Once {helper} starts working, its activity shows up here as it happens.",
+    "empty": "This task left no activity.",
+    "trimmed": "Earlier activity was trimmed to save space",
+    "capped": "Earlier activity isn’t loaded",
+    "failedTurn": "This turn ended with an error",
+    "run": {
+      "first": "Started working",
+      "again": "Run {number}"
+    },
+    "message": {
+      "you": "You",
+      "image": "Image",
+      "imageSize": "{width} × {height}",
+      "images": "{count, plural, one {# image} other {# images}}",
+      "more": "Show all",
+      "less": "Show less"
+    },
+    "delivery": {
+      "pending": "Sending…",
+      "queued": "Waiting to be delivered",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "failed": "Not delivered",
+      "failedBecause": "Not delivered: {reason}",
+      "held": "{helper} finished before reading it; it goes with your next reply"
+    },
+    "output": {
+      "label": "Program output",
+      "hidden": "{count, plural, one {# earlier line not shown} other {# earlier lines not shown}}"
+    },
+    "subagent": {
+      "title": "Subagent: {title}",
+      "untitled": "Subagent",
+      "steps": "{count, plural, =0 {No steps yet} one {# step} other {# steps}}",
+      "prompt": "Instructions",
+      "result": "Result",
+      "starting": "The subagent is starting…",
+      "nothing": "The subagent left no steps."
+    },
+    "files": {
+      "live": {
+        "add": "Creating {name}",
+        "delete": "Deleting {name}",
+        "update": "Editing {name}"
+      },
+      "done": {
+        "add": "Created {name}",
+        "delete": "Deleted {name}",
+        "update": "Edited {name}"
+      },
+      "liveMany": "{count, plural, one {Changing # file} other {Changing # files}}",
+      "doneMany": "{count, plural, one {Changed # file} other {Changed # files}}",
+      "kind": {
+        "add": "Added",
+        "delete": "Deleted",
+        "update": "Changed"
+      }
+    },
+    "announce": {
+      "finished": "{helper} finished this turn",
+      "failed": "{helper}’s turn ended with an error",
+      "said": "New message from {helper}",
+      "step": "{helper}: {step}",
+      "output": "New output from {helper}",
+      "toLead": "{helper} sent the lead a message"
+    },
+    "working": "Working",
+    "plan": {
+      "summary": "Plan {done}/{total}"
+    }
+  }
+}

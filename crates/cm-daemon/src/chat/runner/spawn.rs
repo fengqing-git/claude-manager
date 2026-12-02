@@ -93,6 +93,10 @@ pub(crate) fn spawn(
             is_resumed: config.start.is_resumed(),
             is_fork,
             request_prefix: request_prefix.clone(),
+            person: config
+                .owned
+                .as_ref()
+                .map_or_else(Default::default, |owned| owned.person),
         },
     );
     let chain = config
@@ -110,6 +114,8 @@ pub(crate) fn spawn(
         host: host.id.clone(),
         is_linked: false,
         stuck: None,
+        last_words: None,
+        is_compacting: false,
         chat,
         chain: Vec::new(),
         epoch: conversation.log().epoch().to_owned(),
@@ -121,6 +127,7 @@ pub(crate) fn spawn(
         is_unseen: config.is_unseen,
         ended: None,
         running: config.launch.clone(),
+        refused: None,
         tasks: conversation.running_tasks(),
         updated_at: Timestamp::now(),
     };
@@ -153,8 +160,9 @@ pub(crate) fn spawn(
         is_bridge_told: false,
         is_account_told: false,
         is_hello: false,
+        last_words: None,
         lead_start: config
-            .lead
+            .owned
             .as_ref()
             .map(|lead| super::lead_start::LeadStart::new(lead.ready_within)),
         ready: None,
@@ -163,6 +171,9 @@ pub(crate) fn spawn(
             LaunchStart::New { .. } | LaunchStart::Fork { .. } => None,
         },
         reported_session: None,
+        engine_use: Default::default(),
+        engine: Default::default(),
+        refused: None,
         relaunch: None,
         images: SendImages::default(),
         questions: Questions::default(),

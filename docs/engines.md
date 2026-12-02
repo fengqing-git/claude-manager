@@ -1,0 +1,77 @@
+# 引擎：對話與協作用誰的登入
+
+使用者 2026-12-02 決定：對話與協作可以選「CLI」或「桌面版」。只登入桌面版的人也要能用我們的對話與協作；App 的對話不用終端機登入。
+
+## 兩個引擎
+
+同一個帳號的 Linux 可以有兩個登入，跑的都是我們自己的 Claude Code：
+
+| 引擎 | 登入 | 放在哪裡 |
+|---|---|---|
+| `cli` | Claude Code 自己的登入（含長期權杖、API 金鑰） | `~/.claude`、`~/.claude.json` |
+| `desktop` | 桌面版（Claude Desktop）登入的帳號，授權給 Claude Code 一次 | 見下 |
+
+桌面版的登入由它自己加密保管，沒有公開的方法交給我們啟動的 Claude Code，也不讀、不搬任何憑證。所以第一次要用桌面版引擎時，帳號瀏覽器打開官方的授權頁，使用者按同意一次，之後就是 Claude Code 自己以那個帳號登入。桌面版的 email 是它的外掛記錄的那一個（`docs/monitoring.md`〈桌面版〉）；記錄被組織設定擋掉時，是沒登入的 Claude Code 抄進 `~/.claude.json` 的那一個。
+
+`desktop` 的登入放在哪裡，依序（`cm_instance::SignIns::engines`）：
+
+1. `~/.claude` 的登入就是桌面版的 email：同一個登入，沒有東西要授權（`isOneSignIn`）。
+2. 第二個資料夾的登入是桌面版的 email：用第二個資料夾。
+3. 都不是：要授權。`~/.claude` 沒有登入時就登入在那裡，否則登入在第二個資料夾。
+
+第二個資料夾是 `~/.claude-desktop`，以官方的 `CLAUDE_CONFIG_DIR` 使用（官方文件：要同時登入多個帳號，就給每個帳號自己的設定資料夾）。桌面版換了帳號就要重新授權；不是桌面版 email 的登入絕不當成桌面版引擎：每次開始前以 `claude auth status` 確認是那個帳號、而且不是金鑰或權杖蓋過它。
+
+### 第二個資料夾裡有什麼（`engine_place/place.py`，Claude Code 2.1.333 離線實測）
+
+- 資料夾 0700，只認自己建的（`.claude-manager` 標記）；已經有別的東西就不碰，回報。
+- 以連結共用 `~/.claude` 的：`projects`（對話與記憶，所以換引擎就是以同一個 id 接續）、`file-history`、`sessions`、`tasks`、`plans`、`history.jsonl`、`settings.json`、`CLAUDE.md`、`agents`、`commands`、`rules`、`output-styles`、`keybindings.json` 等。Claude Code 經連結寫 `settings.json`、`history.jsonl`（目標不存在也會建立），不會把連結換掉。`skills` 一個一個連結，因為 `skills/synced` 是各帳號從 claude.ai 同步的。
+- 外掛以官方的 `CLAUDE_CODE_PLUGIN_CACHE_DIR` 共用 `~/.claude/plugins`（安裝紀錄、marketplace）；`plugins/synced` 仍是各自的。
+- 分開的：`.credentials.json`、`.claude.json`、`backups`、組織的設定與限制（`remote-settings.json`、`policy-limits.json`）、快取、背景工作階段（`daemon`、`jobs`）。
+- 每次開始前從 `~/.claude.json` 帶過去：使用者的 MCP 伺服器（含我們登記的）、工作資料夾與上層的信任與 MCP 設定、介面偏好、已完成初次設定。不帶帳號、費用與任何憑證；`~/.claude.json` 從不改。MCP 伺服器自己的登入要在這裡再登入一次。
+- managed settings、監控 hook、`cm` 與公司的外掛是整個 Linux 的，兩邊都有。
+
+## 選擇
+
+- 帳號的設定 `Instance.engine`：`auto`（預設）、`cli`、`desktop`。`auto`：Claude Code 有登入就用 `cli`（失效的也算：不會自己換到另一個帳號），沒有就用 `desktop`。
+- 每段對話可以自己選（`StartChat.engine`）；換的時候（`setEngine`）等這一輪結束，以同一段對話重新啟動 Claude Code，起不來就換回去（`engine_switch_failed`）。記在 `conversation.json` 與 `conversation_engines`（帳號＋工作階段 id），所以繼續、分岔、子對話、手機接手、背景服務重啟都帶著走。
+- **不自己換帳號**：沒有自己選的對話，繼續、分岔、子對話與背景重開都用上次執行的那一個引擎（`conversation.json` 的 `lastEngine` 與 `conversation_last_engines`，`ClaudeEngines::goes_on_with`）。那一個不能用時照樣拒絕開始，面板給「改用桌面版（x@…）繼續／改用 CLI（x@…）繼續」，由使用者選；帳號的預設改了、CLI 登出都不會把進行中的對話移到另一個帳號。兩邊是同一個 email 時沒有分別，用得了的那一邊。`setEngine` 不帶引擎是明確要跟著帳號，照當時的帳號。沒有紀錄的舊對話當成 CLI（帳號明確設成一個引擎時照設定）。
+- 協作的成員卡與監工卡：`CrewMember.engine`；沒選的，新的任務與目標跟著帳號，已經有對話的任務與目標用上次的那一個，不能用就等使用者。監工套用陣容時不改使用者選的。進行中的任務用開始時的那一個。
+- 終端機的 `cm claude`／`claudeN` 與終端機分頁：照舊用 Claude Code 自己的登入，除非帳號的設定是 `desktop`（還沒授權就回錯誤，不會用別的登入）；`auto` 不影響終端機。
+- 解析只有 `ClaudeEngines::resolve`；開始前在 Linux 裡重新確認（`engines/launch.rs`），只有 Claude Code 自己、上次讀到就緒的登入省掉這一步。
+
+## 狀態與協定
+
+- `InstanceStatus.engines`：兩個引擎各是 `ready`、`needs_authorization`、`ended`、`signed_out`，帶 email；`auto` 現在是哪一個。Linux 停止、背景服務重啟後是最後讀到的（`engine_sign_ins`）。
+- 不能開始時：`engine_not_authorized`、`engine_signed_out`、`engine_sign_in_ended`（`engine`、`account`、有的話 `email`；登入解決不了的另有 `reason`：`key`、`link`、`taken`）。對話在 host 終端機角色的 `failed.error`（`chat.start` 本身照常回答，不會自動重試），`setEngine` 直接回。
+- 協作：`CrewProblem::needs_authorization`，任務照舊等、`next` 是使用者（「需要你」），目標等著時 `CrewGoalWaitReason::needs_authorization`；各說一次，授權好了自己接著做。
+- 兩個登入是不同帳號時，用量上限、休息、失效各算各的（`crew/workers/sign_in.rs`），`CrewWorker.desktop` 是第二個的狀態。帳號的額度讀數（`claude -p /usage`、對話回報）只算 Claude Code 自己的；第二個登入沒有人替它讀，只有它自己的協作成員執行時回報的，對話的用量不算進帳號。
+- `engine.refresh` 重新讀；`engine.signOut` 登出一個引擎（`claude auth logout`，不動桌面版）。
+
+## 授權
+
+`engine.authorize {instance, engine, isSso?}`：需要時啟動 Linux，在看不見的終端機執行 `claude auth login --claudeai [--sso] --email=<email>`（email 是獨立的一個參數，不經 shell）。Claude Code 要開的頁面照登入的做法交給帳號瀏覽器（`docs/desktop.md`〈登入〉）；`engine.submitCode` 把頁面的驗證碼交給 Claude Code，`engine.openPage` 再開一次，`engine.cancel` 放棄，15 分鐘逾時。驗證碼送出後到有結果前不再收第二個。`engine.authorization` 事件與快照的 `authorizations`：`starting` → `waiting`（`isCodeRefused`：驗證碼不完整，再貼一次）→ `checking` → `done`／`wrong_account`／`failed`／`cancelled`／`expired`。`engine: cli` 是登入 Claude Code 自己的，用同一套。
+
+- 只有 App 的視窗可以開始、交驗證碼、取消、登出；排程、監工、手機、Linux 裡的程式都不能。一個帳號一次一個。
+- 這個工作階段只能要求一個頁面：官方網域的 `…/oauth/authorize`，而且 `login_hint` 是這次的 email；其他一律不開。
+- **核對之前不算數**（`engines/unverified.rs`）：桌面版的帳號登入在 `~/.claude` 時，從 Claude Code 開始登入到核對完成，`cli` 都當作沒有登入（狀態、自動、開始對話、協作都一樣），記在 `engine_unverified`，背景服務重新啟動後也是，下一次讀或用之前先核對。驗證碼送出後不管怎麼結束（取消、逾時、失敗、`auth status` 沒回答），都再核對一次，不是桌面版的 email 就登出；問不到就維持不算數。一個帳號的下一次授權等上一次核對完才開始。
+- Linux 設了 API 金鑰或長期權杖（`claude auth status` 說的不是 claude.ai 的登入）時，它排在任何帳號前面：授權不開始、對話拒絕，`engine_not_authorized` 帶 `reason: key`。`~/.claude` 是連結（`link`）、`~/.claude-desktop` 已經是別的東西（`taken`）時同樣說明原因。面板說該改什麼，不給授權按鈕。
+- 完成後以 `claude auth status` 核對：不是桌面版的 email 就執行 `claude auth logout` 再回 `wrong_account`，絕不使用。
+- 驗證碼、頁面的查詢字串、權杖不進記錄、事件與錯誤訊息；Claude Code 的失敗原因只取 `Couldn't log in` 那一行，含驗證碼就不取。
+
+## 監控與副本
+
+- 在第二個資料夾執行的工作階段，hook 與 `cm` 的行以那個資料夾的 email 為準（`session_account.py`、`journal.ts`，同一個 `desktop` 欄位）；讀不出來時是誰都不是的 `unknown@claude-desktop.invalid`，絕不算成 Claude Code 自己的席位。
+- 匯出帳號副本時第二個資料夾和第一個一樣：留登入、去掉對話（準備時移到一旁的 `*.kept-*` 也去掉）；任一個登入是受限的席位就拒絕，匯入的副本也照樣監看（`seat_copies.rs`）。
+
+## 介面（`apps/desktop/src/features/engines`）
+
+沿用現在的視覺風格；文字少，說明放進 ⓘ。「CLI」是終端機圖示、「桌面版」是視窗圖示，各處相同（`engineGlyphs.ts`）。判斷都在 `engineModel.ts`（沒有 React、沒有文字）。
+
+- **帳號設定 › 一般 ›「對話引擎」**（`EngineSettingsGroup`）：自動／CLI／桌面版，自動時寫出現在用哪一個；兩列各是 email、狀態與該做的一件事（授權、登入 CLI、開桌面版登入）。授權與登入在那一列裡展開進行。能用的那一列在 ⋯ 裡：CLI 可再登入一次或登出，桌面版可取消授權（帳號執行中才能做）。
+- **授權的步驟**（`EngineSteps`）：打開授權頁 → 在瀏覽器按同意（貼回驗證碼、再開一次）→ 完成。瀏覽器打不開時寫出原因。結果（`EngineOutcome`）：同意的是另一個帳號（寫出兩個 email，再授權一次或在桌面版換帳號）、逾時、失敗。授權進行中不跳原本「把驗證碼貼回終端機」的提示（`useLoginLinkToasts`）。
+- **對話裡**（`EnginePanel`，`TabContent`）：開始被 `engine_*` 擋下時，在對話的位置說是哪個帳號、給授權或登入，另一個引擎在旁邊；兩邊都沒登入時給兩張卡（桌面版登入、CLI 登入）。好了就自己開始，不用再按。原因從分頁的 `error` 或 host 終端機角色的 `failed.error` 讀（`features/terminal/hostRefusal.ts`）；清單上那段對話的點是「等你」。只有狀態真的從不能變成能，或授權完成，才自動開始，不會重試個不停。
+- **輸入框下方**（`claudeChat/engine/EnginePicker`）：模型旁的小控制項，只在兩個登入可選、或用的不是自動會選的那一個時出現。選了另一個：還沒說過話直接換；說過話先問（這一輪結束後重新啟動、接續同一段）；要授權的先授權再換。選回帳號預設的那個就是跟隨帳號（`setEngine` 不帶引擎）。
+- **帶著走**：分岔、倒回、移到別的資料夾、在 worktree 開始、子對話，新分頁的 `engine` 是原本那段的選擇（`engineOption`），由 `chat.start` 帶去。
+- **協作**：成員卡與監工卡的浮層有「引擎」（跟隨帳號／CLI／桌面版，帳號才有；兩邊是同一個登入時不顯示），卡上只在與帳號不同時多一個小圖示。`workerAs` 以卡片的引擎看 `CrewWorker.desktop`。「要授權一次」是琥珀色（等人，不是故障），按鈕在卡片上、浮層、任務欄那一列的尾端與目標等待的面板；目標授權完就 `crew.openGoal`。
+- **總覽**：兩個登入是不同的人時兩行（`AccountLogin`）。「登入已結束」的提示直接在帳號瀏覽器登入，不用終端機；帳號用桌面版而且能用時不提。
+- **預覽**：`?engines=<情況>` 讓 Personal 一開始就在某個情況、`?engineAuth=<結果>` 決定授權怎麼結束（`ipc/mock/engines.ts`）；開發者頁的「對話引擎（Personal）」也能切換。

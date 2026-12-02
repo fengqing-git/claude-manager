@@ -1,7 +1,6 @@
-// A chat tab on the daemon's engine, as the rest of the chat reaches it (`stage2.md`, 前端): how
-// it starts and is taken up again, its watch, and each of the person's actions. The chat's own
-// modules hand an action here when the tab runs on this engine, and keep doing it themselves
-// when it runs on the app's.
+// A chat tab's conversation, which the daemon runs, as the rest of the chat reaches it
+// (`stage2.md`, 前端): how it starts and is taken up again, its watch, and each of the person's
+// actions.
 import type { ChatPane } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
@@ -15,6 +14,7 @@ export {
   answerWithOption,
   approvePlan,
   canSkipQuestions,
+  setEngine,
   stop,
 } from './daemonCommands';
 export { fetchImage, fillContent } from './daemonContent';
@@ -29,11 +29,11 @@ export {
   switchOutputStyle,
   switchUltracode,
 } from './daemonControls';
-export { forgetDaemonChat, leaveDaemonEngine } from './daemonLeave';
+export { forgetDaemonChat } from './daemonLeave';
 export { discard, sendDraft, sendMessage, sendNow, takeBack, takeBackAll } from './daemonQueue';
-export { isStartable, startDaemonTab, watchDaemonHost } from './daemonStart';
+export { startDaemonTab, watchDaemonHost } from './daemonStart';
+export { isDaemonTab } from './daemonTabs';
 export { showEarlier, watchChat } from './daemonWatch';
-export { isDaemonTab } from './engineSwitch';
 
 /** The person saw how the conversation stands: its "not seen" goes, for every viewer. */
 export function markSeen(tabId: string): void {

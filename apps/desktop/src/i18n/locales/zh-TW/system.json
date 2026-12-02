@@ -25,7 +25,6 @@
     "messageWithTabs": "結束後仍可在終端機使用；這個視窗開著的對話與 Shell 會關閉。",
     "messageWithChats": "結束後仍可在終端機使用，對話也會繼續。",
     "messageWithChatsAndTabs": "結束後仍可在終端機使用，對話也會繼續；這個視窗的其他分頁會關閉。",
-    "waitingMessages": "有 {count, plural, other {# 則訊息}}等著送出。",
     "keepRunning": "繼續執行",
     "stopAll": "全部停止並結束",
     "dontAskAgain": "不要再詢問",
@@ -114,100 +113,6 @@
     "desktopHelperLeft": {
       "title": "沒辦法從這裡關掉桌面版",
       "hint": "它可能是更新前開的舊版本。請在 Dock 上的 Claude 圖示按右鍵選「結束」，再試一次。"
-    },
-    "team": {
-      "handedOutInTeam": {
-        "title": "協作改在團隊裡進行",
-        "hint": "這個帳號的協作已經變成團隊，新的工作請到「協作」頁的團隊派出。"
-      },
-      "noFolder": {
-        "title": "團隊還沒有專案資料夾",
-        "hint": "先在團隊設定 › 專案與資料夾加入一個，監工才能開始。"
-      },
-      "notTeamFolder": {
-        "title": "這個資料夾不在團隊裡",
-        "hint": "請選團隊設定裡的專案資料夾，或先把它加進團隊。"
-      },
-      "leadRole": {
-        "title": "監工角色不能這樣改",
-        "hint": "監工角色固定排在第一個，也不能刪除。"
-      },
-      "agentLead": {
-        "title": "監工只能是帳號",
-        "hint": "本機 Agent 不能擔任監工，請加入帳號。"
-      },
-      "duplicateMember": {
-        "title": "這位成員已經在這個角色裡",
-        "hint": "同一位成員在一個角色裡只能出現一次。"
-      },
-      "tooManyMembers": {
-        "title": "這個角色的成員太多",
-        "hint": "先移出一些成員，再加入新的。"
-      },
-      "roleInUse": {
-        "title": "這個角色還有沒結束的任務",
-        "hint": "等任務結束，或把它們交給其他角色後再刪除。"
-      },
-      "tooManyTeams": {
-        "title": "團隊數量已達上限",
-        "hint": "先刪除不用的團隊，再建立新的。"
-      },
-      "tooManyRoles": {
-        "title": "這個團隊的角色已達上限",
-        "hint": "先刪除不用的角色，再新增。"
-      },
-      "customRoleNeedsText": {
-        "title": "自訂角色需要名稱和職責",
-        "hint": "為這個角色寫上名稱與職責說明後再儲存。"
-      },
-      "taskRunning": {
-        "title": "任務正在進行",
-        "hint": "先暫停或取消這個任務，再交給其他成員。"
-      },
-      "taskNotMovable": {
-        "title": "這個任務現在不能換人",
-        "hint": "只有排隊中、已暫停或失敗的任務能交給其他成員。"
-      },
-      "eligibilityAndTo": {
-        "title": "一次只能用一種方式換人",
-        "hint": "指定一位成員，或改能接手的成員範圍，不能兩個都改。"
-      },
-      "notATeamTask": {
-        "title": "這不是團隊的任務",
-        "hint": "只有團隊的任務能指定交給某位成員。"
-      },
-      "notInRole": {
-        "title": "這位成員不在這個角色裡",
-        "hint": "請選這個任務所屬角色的成員，或先把他加進這個角色。"
-      },
-      "teamDeleted": {
-        "title": "這個任務的團隊已刪除",
-        "hint": "團隊刪除後，它的任務不能再交給別人。"
-      },
-      "roleRemoved": {
-        "title": "這個任務的角色已移除",
-        "hint": "角色已從團隊移除，這個任務不能再換人；可以取消它，再請監工重新派工。"
-      },
-      "memberHeld": {
-        "title": "這位成員已暫停",
-        "hint": "先恢復這位成員，再把任務交給他。"
-      },
-      "memberSignedOut": {
-        "title": "這位成員的登入已失效",
-        "hint": "在他的終端機重新登入 Claude Code 後再交給他。"
-      },
-      "memberLimited": {
-        "title": "這位成員的額度用完了",
-        "hint": "選其他成員，或等他的額度恢復。"
-      },
-      "assignmentFull": {
-        "title": "這位成員在這個角色的名額已滿",
-        "hint": "等他手上這個角色的任務完成，或選其他成員。"
-      },
-      "memberFull": {
-        "title": "這位成員同時做的工作已達上限",
-        "hint": "等他手上的工作完成，或選其他成員。"
-      }
     }
   },
   "hypervisor": {

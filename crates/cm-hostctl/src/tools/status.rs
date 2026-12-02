@@ -10,8 +10,9 @@ use crate::shell::shell_name;
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "status",
-    description: "Describe this computer: operating system, displays, missing permissions, \
-        the shell commands use, the session's working folder and running jobs.",
+    description: "Describe this computer: operating system, displays, whether the screen is \
+        locked, missing permissions, the shell commands use, the session's working folder and \
+        running jobs.",
     schema: empty_schema,
 }];
 
@@ -30,9 +31,16 @@ pub(super) async fn call(name: &str, arguments: &Value, context: &Context) -> Op
 }
 
 async fn status(context: &Context) -> ToolResult {
-    let (system, permissions, displays) = context
+    let (system, permissions, displays, screen) = context
         .desktop
-        .call(|desktop| (desktop.system(), desktop.permissions(), desktop.displays()))
+        .call(|desktop| {
+            (
+                desktop.system(),
+                desktop.permissions(),
+                desktop.displays(),
+                desktop.ensure_screen(),
+            )
+        })
         .await?;
     let mut lines = vec![
         format!("computer: {} ({})", system.os, system.machine),
@@ -43,7 +51,12 @@ async fn status(context: &Context) -> ToolResult {
         lines.push(format!("controlled from Claude Manager account: {account}"));
     }
     match displays {
-        Ok(displays) => lines.push(format!("displays: {}", displays.len())),
+        Ok(displays) => {
+            lines.push(format!("displays: {}", displays.len()));
+            if let Err(error) = screen {
+                lines.push(format!("screen: out of reach ({error})"));
+            }
+        }
         Err(error) => lines.push(format!("displays: unavailable ({error})")),
     }
     for (name, state) in [

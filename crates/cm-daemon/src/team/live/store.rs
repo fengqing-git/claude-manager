@@ -1,4 +1,4 @@
-//! A task's transcript on disk, next to its report in the main account's folder: one event per
+//! A task's transcript on disk, next to its report: one event per
 //! line in `<job>.events.jsonl`, appended. Past [`SEGMENT_BYTES`] that file becomes
 //! `<job>.events.old.jsonl`, replacing the older one, whose events are dropped: a task keeps
 //! about twice that at most, and a restarted daemon reads it back. Blocking throughout.
@@ -11,13 +11,13 @@ use std::path::{Path, PathBuf};
 use cm_proto::TeamJobEvent;
 
 /// Largest file before it is set aside for a new one.
-pub(super) const SEGMENT_BYTES: u64 = 10 * 1024 * 1024;
+pub(crate) const SEGMENT_BYTES: u64 = 10 * 1024 * 1024;
 /// Most bytes of events one page holds; the IPC frame is 16 MiB.
-pub(super) const MAX_PAGE_BYTES: usize = 6 * 1024 * 1024;
+pub(crate) const MAX_PAGE_BYTES: usize = 6 * 1024 * 1024;
 /// How far from the end the last event is looked for.
 const TAIL_BYTES: u64 = 1024 * 1024;
 
-pub(super) fn current(folder: &Path, job: &str) -> PathBuf {
+pub(crate) fn current(folder: &Path, job: &str) -> PathBuf {
     folder.join(format!("{job}.events.jsonl"))
 }
 
@@ -27,7 +27,7 @@ fn older(folder: &Path, job: &str) -> PathBuf {
 
 /// Appends whole lines, setting the current file aside first when they would take it past
 /// its size. Says whether it did.
-pub(super) fn append(folder: &Path, job: &str, lines: &[u8]) -> io::Result<bool> {
+pub(crate) fn append(folder: &Path, job: &str, lines: &[u8]) -> io::Result<bool> {
     fs::create_dir_all(folder)?;
     let path = current(folder, job);
     let size = match fs::symlink_metadata(&path) {
@@ -61,45 +61,32 @@ pub(super) fn append(folder: &Path, job: &str, lines: &[u8]) -> io::Result<bool>
 }
 
 /// The first and the last `seq` kept, read from the edges of the files only.
-pub(super) fn edges(folder: &Path, job: &str) -> (Option<u64>, Option<u64>) {
+pub(crate) fn edges(folder: &Path, job: &str) -> (Option<u64>, Option<u64>) {
     let (older, current) = (older(folder, job), current(folder, job));
     let first = first_seq(&older).or_else(|| first_seq(&current));
     let last = last_seq(&current).or_else(|| last_seq(&older));
     (first, last)
 }
 
-/// Removes both files; nothing to do when they are not there.
-pub(super) fn remove(folder: &Path, job: &str) {
-    for path in [current(folder, job), older(folder, job)] {
-        match fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => {
-                tracing::warn!(job, error = %crate::errors::Chain(&error), "could not remove a task transcript");
-            }
-        }
-    }
-}
-
 /// Which events a page holds.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Page {
-    pub(super) after: Option<u64>,
-    pub(super) before: Option<u64>,
-    pub(super) limit: usize,
+pub(crate) struct Page {
+    pub(crate) after: Option<u64>,
+    pub(crate) before: Option<u64>,
+    pub(crate) limit: usize,
 }
 
 #[derive(Debug, Default)]
-pub(super) struct Paged {
-    pub(super) events: Vec<TeamJobEvent>,
-    pub(super) has_earlier: bool,
-    pub(super) has_later: bool,
+pub(crate) struct Paged {
+    pub(crate) events: Vec<TeamJobEvent>,
+    pub(crate) has_earlier: bool,
+    pub(crate) has_later: bool,
 }
 
 /// The events `page` asks for, oldest first: the first ones after `after`, otherwise the
 /// last ones (before `before`). Unreadable lines, such as one cut short by a crash, are
 /// skipped.
-pub(super) fn page(folder: &Path, job: &str, page: Page) -> io::Result<Paged> {
+pub(crate) fn page(folder: &Path, job: &str, page: Page) -> io::Result<Paged> {
     let mut kept: VecDeque<(u64, Vec<u8>)> = VecDeque::new();
     let (mut has_earlier, mut has_later) = (false, false);
     let mut bytes = 0_usize;
@@ -284,8 +271,6 @@ mod tests {
         .unwrap();
         assert_eq!(all.events.first().map(|event| event.seq), first);
         assert!(all.has_later, "a page stops at its size");
-        remove(dir.path(), "t1");
-        assert_eq!(edges(dir.path(), "t1"), (None, None));
     }
 
     #[test]

@@ -14,6 +14,7 @@ use cm_proto::{
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::config::OwnServer;
 use crate::chat_host::{HeldStart, Host, Owned};
 use crate::daemon::Daemon;
 use crate::handlers::folders;
@@ -29,8 +30,12 @@ pub(crate) struct RoleSpec {
     pub(crate) env: TerminalEnv,
     pub(crate) clipboard: bool,
     pub(crate) sub_session: bool,
-    /// A 監工 main conversation's `team` server (`builtin:team/lead/<team>`).
-    pub(crate) lead_tools: Option<String>,
+    /// The server of a conversation the daemon runs.
+    pub(crate) server: Option<OwnServer>,
+    /// Variables the daemon sets for such a conversation's session.
+    pub(crate) own_env: Vec<(String, String)>,
+    /// Whose sign-in its `claude` works with.
+    pub(crate) engine: crate::engines::SessionEngine,
 }
 
 #[async_trait]
@@ -78,6 +83,11 @@ impl RoleOpener for DaemonOpener {
         let sub_session = spec
             .sub_session
             .then(|| daemon.team.open_sub_session(instance.id));
+        let (lead_tools, task_tools) = match spec.server {
+            Some(OwnServer::Lead(id)) => (Some(id), None),
+            Some(OwnServer::Member(id)) => (None, Some(id)),
+            None => (None, None),
+        };
         let request = SessionRequest {
             program: spec.program,
             cwd,
@@ -88,10 +98,12 @@ impl RoleOpener for DaemonOpener {
             }),
             env: spec.env,
             is_command_line: false,
-            is_team_task: false,
-            task_tools: None,
-            lead_tools: spec.lead_tools,
-            task_env: Vec::new(),
+            // A member's run is a task's: no `team` of its account's, and Linux keeps its memory.
+            is_team_task: task_tools.is_some(),
+            task_tools,
+            lead_tools,
+            task_env: spec.own_env,
+            engine: spec.engine,
         };
         let open = SessionOpen {
             id: SessionId::generate(),

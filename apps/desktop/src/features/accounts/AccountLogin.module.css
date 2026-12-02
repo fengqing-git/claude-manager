@@ -1,0 +1,58 @@
+/* Who an account is signed in as: an icon and an email. */
+.login,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.login {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.login[data-signed-in] {
+  color: var(--color-text-secondary);
+}
+
+/* Two sign-ins as two people: a line each, as tall as the name and the status beside them. */
+.two {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.line {
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.login svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-tertiary);
+}
+
+.line svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Claude Code still names the account, but has to be signed in again. */
+.login[data-sign-in-ended] svg:global(.lucide),
+.line[data-ended] svg:global(.lucide) {
+  color: var(--color-warn);
+}

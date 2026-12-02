@@ -14,8 +14,8 @@ import { setAccountFolders } from '@/features/claudeChat/subSession/accountFolde
 import { forgetStartsAsked } from '@/features/claudeChat/subSession/startLimits';
 import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
 import { ids } from '@/ipc/mock/fixtures';
-import { CWD } from '@/ipc/mock/scripts/chatHarness';
 import type { ChatHost } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { installChatHosting } from './chatHosting';
@@ -261,13 +261,21 @@ export function playHeldChats() {
   };
 }
 
-/** The tab's conversation after a relaunch matches the one before it, row for row, so far. */
+/**
+ * The tab's conversation after a relaunch matches the one before it, row for row, so far: a reply
+ * that was streaming may have gone on meanwhile.
+ */
 export function expectSameStart(before: readonly ChatItem[], after: readonly ChatItem[]): void {
-  const shape = (item: ChatItem) =>
+  const shape = (item: ChatItem, then?: ChatItem) =>
     item.kind === 'request'
       ? { kind: item.kind, id: item.id, state: item.state }
-      : item.kind === 'assistant' || item.kind === 'user'
-        ? { kind: item.kind, text: item.text }
-        : { kind: item.kind };
-  expect(after.slice(0, before.length).map(shape)).toEqual(before.map(shape));
+      : item.kind === 'assistant' && then?.kind === 'assistant' && item.text.startsWith(then.text)
+        ? { kind: item.kind, text: then.text }
+        : item.kind === 'assistant' || item.kind === 'user'
+          ? { kind: item.kind, text: item.text }
+          : { kind: item.kind };
+  const kept = after.slice(0, before.length);
+  expect(kept.map((item, index) => shape(item, before[index]))).toEqual(
+    before.map((item) => shape(item)),
+  );
 }

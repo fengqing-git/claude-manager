@@ -2,12 +2,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
+import { isOver } from '@/features/engines/authorizations';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { openAccountBrowser } from '@/ipc/browser';
 import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
 import { useInstances } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { BrowserStatus, LoginRequest } from '@/ipc/types';
+import type { BrowserStatus, EngineAuthorization, LoginRequest } from '@/ipc/types';
 import { showToast, toastQueue } from '@/ui/Toast';
 
 /** The daemon opens sign-in pages; the interface explains failures and offers explicit retry. */
@@ -28,6 +29,9 @@ export function useLoginLinkToasts(): void {
   );
   const announce = useCallback(
     (request: LoginRequest, status: BrowserStatus | null) => {
+      // An engine's sign-in says all this itself, with the code's own field.
+      const signIns = cache.getQueryData<EngineAuthorization[]>(queryKeys.authorizations) ?? [];
+      if (signIns.some((each) => each.instance === request.instance && !isOver(each.state))) return;
       const view = instances?.find((candidate) => candidate.instance.id === request.instance);
       const blocked = browserIsUnavailable(status);
       const delivered = status?.state === 'running';

@@ -1,12 +1,10 @@
 // The questions the chat asks a session's bridge (files, notes, past sessions, titles, pictures,
-// a task's output, a copy of the session, its worktrees), asked through `chat.ask` for a tab on
-// the daemon's engine. The bridge's lines come back in its own shape, each given the id the asker
-// is waiting on, and go where the app's own bridge sends them, so no asker needs to know which
-// engine runs the tab. A question that cannot be asked is answered as the bridge fails one.
+// a task's output, a copy of the session, its worktrees), asked through the daemon's `chat.ask`.
+// The bridge's lines come back in its own shape, each given the id the asker is waiting on, and go
+// to whoever follows them. A question that cannot be asked is answered as the bridge fails one.
 
 import type { ChatQuestion, ChatRef } from '@/gen/proto';
 import type { ChatCalls } from '@/ipc/chat';
-import { settleAnswer } from '../bridgeAnswers';
 import { receiveHistory } from '../history/historyStore';
 import { type BridgeCommand, type BridgeMessage, parseBridgeLine } from '../protocol';
 import { isTitleAnswer, receiveSessionTitle } from '../sessionTitle';
@@ -82,7 +80,7 @@ function failureOf(command: BridgeCommand): BridgeMessage | null {
   return parseBridgeLine(JSON.stringify({ type, requestId }));
 }
 
-/** Where a line goes, as `bridgeSession.ts` sends the app's own bridge's. */
+/** Where a line goes: the worktree, history and title followers, or the tab's task output. */
 function deliver(tabId: string, port: BridgePort, message: BridgeMessage): void {
   switch (message.type) {
     case 'repo_info':
@@ -93,14 +91,6 @@ function deliver(tabId: string, port: BridgePort, message: BridgeMessage): void 
     case 'worktree_released':
     case 'worktree_failed':
       receiveWorktree(port, message);
-      return;
-    case 'files':
-    case 'files_failed':
-      settleAnswer(tabId, 'list_files', message.requestId, message);
-      return;
-    case 'notes_folder':
-    case 'notes_failed':
-      settleAnswer(tabId, 'notes_folder', message.requestId, message);
       return;
     case 'session_title':
       receiveSessionTitle(tabId, message);

@@ -1,10 +1,12 @@
 import { useRouterState } from '@tanstack/react-router';
-import { Folder, Handshake, LayoutGrid, Plug, Plus, Route, Server } from 'lucide-react';
-import { useId } from 'react';
+import { Folder, Handshake, LayoutGrid, Pause, Plug, Plus, Route, Server } from 'lucide-react';
+import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeliveryProgress } from '@/features/accounts/delivery/DeliveryProgress';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
-import { useUnseenCount } from '@/features/team/attention/useUnseenCount';
+import { useNeedsYouCount } from '@/features/crew/attention/useNeedsYouCount';
+import { useWhen } from '@/features/crew/useWhen';
+import { useCrewPause } from '@/ipc/crewQueries';
 import { isFailing } from '@/ipc/proxyChecks';
 import { useFolders, useInstances, useProxyReports } from '@/ipc/queries';
 import { useListMotion } from '@/lib/motion/useListMotion';
@@ -12,6 +14,7 @@ import { isWindows } from '@/lib/platform';
 import { IconButton } from '@/ui/IconButton';
 import { SidebarItem, SidebarSelection } from '@/ui/SidebarItem';
 import { StatusDot } from '@/ui/StatusDot';
+import { Tooltip } from '@/ui/Tooltip';
 import { AppMark } from './AppMark';
 import { useDialogs } from './dialogs';
 import styles from './Sidebar.module.css';
@@ -26,6 +29,58 @@ function AttentionMark({ label }: { label: string }) {
       <StatusDot tone="warn" size="small" />
       <span className="visually-hidden">{label}</span>
     </>
+  );
+}
+
+/**
+ * 協作: how many tasks wait on the person and, while all work is paused, a quiet amber mark that
+ * says so from any page.
+ */
+function CrewItem({ isCurrent }: { isCurrent: boolean }) {
+  const { t } = useTranslation();
+  const when = useWhen();
+  const needsYou = useNeedsYouCount();
+  const { data: pause } = useCrewPause();
+  const mark = useRef<HTMLSpanElement>(null);
+  const isPaused = pause?.paused === true;
+  const label = isPaused
+    ? needsYou > 0
+      ? t('crew.sidebar.pausedNeedsYou', { count: needsYou })
+      : t('crew.sidebar.paused')
+    : needsYou > 0
+      ? t('crew.sidebar.needsYou', { count: needsYou })
+      : undefined;
+  const trailing =
+    isPaused || needsYou > 0 ? (
+      <>
+        {isPaused && (
+          <span ref={mark} className={styles.paused}>
+            <Pause aria-hidden="true" />
+          </span>
+        )}
+        {needsYou > 0 && <span className={styles.count}>{needsYou}</span>}
+      </>
+    ) : undefined;
+  return (
+    <Tooltip
+      content={
+        pause?.since
+          ? t('crew.sidebar.pausedSince', { time: when.clock(pause.since) })
+          : t('crew.pause.pill.paused')
+      }
+      placement="end"
+      triggerRef={mark}
+      isDisabled={!isPaused}
+    >
+      <SidebarItem
+        href="/team"
+        icon={<Handshake />}
+        label={t('nav.team')}
+        aria-label={label}
+        isCurrent={isCurrent}
+        trailing={trailing}
+      />
+    </Tooltip>
   );
 }
 
@@ -47,7 +102,6 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
   const accountsHeading = useId();
   const manageHeading = useId();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const teamUnseen = useUnseenCount();
   const { data: instances } = useInstances();
   const reports = useProxyReports();
   const { data: folders } = useFolders();
@@ -163,20 +217,7 @@ export function Sidebar({ isHidden, isResizing = false }: SidebarProps) {
                   />
                 </li>
                 <li>
-                  <SidebarItem
-                    href="/team"
-                    icon={<Handshake />}
-                    label={t('nav.team')}
-                    aria-label={
-                      teamUnseen > 0 ? t('nav.teamUnseen', { count: teamUnseen }) : undefined
-                    }
-                    isCurrent={pathname === '/team'}
-                    trailing={
-                      teamUnseen > 0 ? (
-                        <span className={styles.count}>{teamUnseen}</span>
-                      ) : undefined
-                    }
-                  />
+                  <CrewItem isCurrent={pathname === '/team'} />
                 </li>
               </ul>
             </section>

@@ -9,6 +9,7 @@ mod breakage;
 pub(crate) mod config;
 mod desktop;
 pub(crate) mod ended;
+pub(crate) mod engine;
 mod inbox;
 mod lead_start;
 mod lifecycle;
@@ -71,7 +72,9 @@ pub(crate) struct Runner {
     pub(crate) is_bridge_told: bool,
     pub(crate) is_account_told: bool,
     pub(crate) is_hello: bool,
-    /// A 監工's `claude` getting going with nobody at its terminal.
+    /// What the terminal showed as the daemon's own `claude` ended before its `hello`.
+    pub(crate) last_words: Option<String>,
+    /// The daemon's own `claude` getting going with nobody at its terminal.
     pub(crate) lead_start: Option<lead_start::LeadStart>,
     /// What the bridge said once ready, which every `claude` of this conversation starts with.
     pub(crate) ready: Option<Ready>,
@@ -82,6 +85,11 @@ pub(crate) struct Runner {
     pub(crate) own_session: Option<String>,
     /// The session the plugin last said `claude` runs in.
     pub(crate) reported_session: Option<String>,
+    /// The engine `claude` last started with, and a change of it under way.
+    pub(crate) engine_use: crate::engines::EngineUse,
+    pub(crate) engine: engine::EngineState,
+    /// Its `claude` could not start for its engine's sign-in.
+    pub(crate) refused: Option<cm_proto::ErrorCode>,
     /// A relaunch waits for the terminal it stopped to end, then starts `claude` in this mode.
     pub(crate) relaunch: Option<PermissionModeId>,
     pub(crate) images: SendImages,
@@ -180,6 +188,7 @@ impl Runner {
                 }
                 () = sleep_until(lead_due) => self.look_at_lead_start(),
             }
+            self.try_engine().await;
         }
         self.stopped_by_itself();
         self.hand_on_texts();

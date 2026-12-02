@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP as CWD, type OpenedTab, openTab } from '../chats/tabTestKit';
 import { createMockConnection, type MockConnection } from '../index';
 import { rankFiles } from './chatFiles';
-import { CWD, openChat, parsed } from './chatHarness';
 
 let connection: MockConnection;
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
   connection = createMockConnection({ live: false, latency: 0 });
+  await vi.advanceTimersByTimeAsync(0);
 });
 
 afterEach(() => {
@@ -15,20 +16,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type Chat = Awaited<ReturnType<typeof openChat>>;
 const paths = (query: string, limit = 50) => rankFiles(query, limit).map((entry) => entry.path);
 
-let requests = 0;
+/** A tab whose conversation runs, to ask its bridge. */
+const opened = async () => {
+  const tab = await openTab(connection);
+  await vi.advanceTimersByTimeAsync(1000);
+  return tab;
+};
 
-/** Asks for the folder's files; what the bridge answered, once the app's own parser read it. */
-async function listed(chat: Chat, fields: object, milliseconds = 80) {
-  requests += 1;
-  const requestId = `f-${requests}`;
-  chat.send({ type: 'list_files', requestId, ...fields });
-  const answers = (await chat.take(milliseconds)) as { requestId?: string }[];
-  const answer = answers.find((message) => message.requestId === requestId);
-  if (answer) expect(parsed(answer)).toEqual(answer);
-  return answer;
+/** Asks the tab's bridge for the folder's files, through `chat.ask`; its one line of answer. */
+async function listed(tab: OpenedTab, fields: object, milliseconds = 80) {
+  const asked = connection.client.call('chat.ask', {
+    chat: tab.chat,
+    question: { type: 'list_files', ...fields } as never,
+  });
+  await vi.advanceTimersByTimeAsync(milliseconds);
+  return (await asked).replies[0];
 }
 
 describe('the mock bridge’s file list for @', () => {
@@ -67,24 +71,35 @@ describe('the mock bridge’s file list for @', () => {
   });
 
   it('answers after 80 ms with folders ending in a slash, the path with a space among them', async () => {
-    const chat = await openChat(connection);
-    chat.send({ type: 'list_files', requestId: 'f-early', query: 'notes', root: CWD, limit: 12 });
-    expect(await chat.take(79)).toEqual([]);
-    expect(await chat.take(1)).toEqual([
-      {
-        type: 'files',
-        requestId: 'f-early',
-        entries: [
-          { path: 'My Notes/', isDir: true },
-          { path: 'My Notes/todo list.md', isDir: false },
-        ],
-        isPartial: false,
-      },
-    ]);
+    const tab = await opened();
+    let answer: unknown = null;
+    void connection.client
+      .call('chat.ask', {
+        chat: tab.chat,
+        question: { type: 'list_files', query: 'notes', root: CWD, limit: 12 },
+      })
+      .then((asked) => {
+        answer = asked;
+      });
+    await vi.advanceTimersByTimeAsync(79);
+    expect(answer).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toEqual({
+      replies: [
+        {
+          type: 'files',
+          entries: [
+            { path: 'My Notes/', isDir: true },
+            { path: 'My Notes/todo list.md', isDir: false },
+          ],
+          isPartial: false,
+        },
+      ],
+    });
   });
 
   it('gives the first `limit` rows, twelve when it is left out, and works without a root', async () => {
-    const chat = await openChat(connection);
+    const chat = await opened();
     expect(await listed(chat, { query: '', limit: 3 })).toMatchObject({
       entries: [
         { path: 'src/', isDir: true },
@@ -96,8 +111,8 @@ describe('the mock bridge’s file list for @', () => {
     expect(all.entries).toHaveLength(12);
   });
 
-  it('fails a list whose fields are out of bounds, and says nothing without a good id', async () => {
-    const chat = await openChat(connection);
+  it('fails a list whose fields are out of bounds', async () => {
+    const chat = await opened();
     for (const fields of [
       { query: 'x'.repeat(201) },
       { query: 7 },
@@ -109,16 +124,12 @@ describe('the mock bridge’s file list for @', () => {
     ]) {
       expect(await listed(chat, fields), JSON.stringify(fields).slice(0, 80)).toEqual({
         type: 'files_failed',
-        requestId: `f-${requests}`,
       });
     }
-    chat.send({ type: 'list_files', requestId: 'F-1', query: 'a' });
-    chat.send({ type: 'list_files', query: 'a' });
-    expect(await chat.take(1000)).toEqual([]);
   });
 
   it('fails the next list once, and cuts the next one short once, as the developer page asks', async () => {
-    const chat = await openChat(connection);
+    const chat = await opened();
     connection.scenarios.failNextFileList();
     expect(await listed(chat, { query: 'au' })).toMatchObject({ type: 'files_failed' });
     expect(await listed(chat, { query: 'au' })).toMatchObject({ type: 'files', isPartial: false });

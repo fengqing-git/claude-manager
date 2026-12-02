@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { AccountSettingsSection } from '@/features/accounts/accountSettingsSections';
-import type { ApiError, InstanceId, ProxyId, SshServerId } from '@/ipc/types';
+import type { ApiError, ClaudeEngine, InstanceId, ProxyId, SshServerId } from '@/ipc/types';
 
 // Kept apart from the provider, which imports every sheet: editing a sheet during development
 // must not recreate this context, or mounted consumers would lose their provider.
@@ -27,6 +27,8 @@ export type DialogRequest =
   | { kind: 'moveToApplications' }
   /** Windows: turn on Windows Hypervisor Platform, or restart so it takes effect. */
   | { kind: 'hypervisor'; step: 'enable' | 'restart' }
+  /** Signing Claude Code in to one of an account's engines (docs/engines.md). */
+  | { kind: 'engineSignIn'; instanceId: InstanceId; engine: ClaudeEngine; onDone?: () => void }
   /** A stopped account the person starts: 桌面版 or 終端機版. */
   | { kind: 'startChoice'; instanceId: InstanceId }
   /**

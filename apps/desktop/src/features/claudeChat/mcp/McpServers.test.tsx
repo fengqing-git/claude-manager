@@ -1,12 +1,12 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { reconnectMcp, showChatPane } from '../bridgeSession';
-import { useChatStore } from '../chatStore';
+import { reconnectMcp, showChatPane } from '../chatActions';
+import { patchChat, showChat } from '../chatTestKit';
 import { McpServers } from './McpServers';
 import type { McpServerState } from './mcpProtocol';
 
-vi.mock('../bridgeSession', () => ({ reconnectMcp: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatActions', () => ({ reconnectMcp: vi.fn(), showChatPane: vi.fn() }));
 
 const TAB = 'tab';
 const REFUSED =
@@ -26,9 +26,7 @@ const TROUBLE: McpServerState[] = [
 ];
 
 function say(servers: McpServerState[]) {
-  act(() => {
-    useChatStore.getState().receive(TAB, { type: 'event', event: { kind: 'mcp', servers } });
-  });
+  act(() => patchChat(TAB, { mcpServers: servers }));
 }
 
 function draw() {
@@ -41,8 +39,7 @@ describe('the MCP servers in the usage panel', () => {
   beforeEach(() => {
     vi.mocked(reconnectMcp).mockReset();
     vi.mocked(showChatPane).mockReset();
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.327', 'claude-opus-5-5', 'high');
+    showChat(TAB);
   });
 
   it('waits for the plugin before it can be opened', async () => {
@@ -107,12 +104,11 @@ describe('the MCP servers in the usage panel', () => {
     );
   });
 
-  it('reconnects with the CLI’s own command and says what it answered', async () => {
-    type Answer = Awaited<ReturnType<typeof reconnectMcp>>;
-    let answer: (value: Answer) => void = () => {};
+  it('reconnects with the CLI’s own command, busy until the daemon has sent it', async () => {
+    let sent: (value: null) => void = () => {};
     vi.mocked(reconnectMcp).mockReturnValue(
-      new Promise<Answer>((resolve) => {
-        answer = resolve;
+      new Promise<null>((resolve) => {
+        sent = resolve;
       }),
     );
     say(TROUBLE);
@@ -123,28 +119,14 @@ describe('the MCP servers in the usage panel', () => {
     expect(reconnectMcp).toHaveBeenCalledWith(TAB, 'docs-search');
     expect(within(failed).getByRole('button', { name: '正在重新連線…' })).toBeDisabled();
 
-    await act(async () =>
-      answer({
-        kind: 'mcp_reconnect',
-        requestId: 'c-1',
-        server: 'docs-search',
-        text: "Couldn't reconnect to docs-search",
-      }),
-    );
-    expect(within(failed).getByRole('status')).toHaveTextContent(
-      "Couldn't reconnect to docs-search",
-    );
+    await act(async () => sent(null));
     expect(within(failed).getByRole('button', { name: '重新連線' })).toBeEnabled();
   });
 
   it('reconnects every server that failed at once, and says so while a turn runs', async () => {
     vi.mocked(reconnectMcp).mockReturnValue(new Promise(() => {}));
     say(TROUBLE);
-    act(() => {
-      useChatStore
-        .getState()
-        .receive(TAB, { type: 'event', event: { kind: 'turn_start', turn: 't1' } });
-    });
+    act(() => patchChat(TAB, { isRunning: true }));
     const { user } = draw();
 
     await user.click(await screen.findByRole('button', { name: '全部重新連線' }));

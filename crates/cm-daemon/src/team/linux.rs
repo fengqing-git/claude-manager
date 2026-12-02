@@ -5,12 +5,10 @@ use std::path::PathBuf;
 use std::sync::{OnceLock, Weak};
 
 use cm_model::{FolderId, InstanceId, SessionId};
-use cm_proto::{
-    ClientKind, InstanceState, NoticeCode, Program, SessionKind, SetupState, TerminalEnv,
-};
+use cm_proto::{ClientKind, InstanceState, Program, SessionKind, SetupState, TerminalEnv};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::Daemon;
@@ -23,8 +21,6 @@ pub(crate) struct Process {
     pub(crate) input: mpsc::Sender<SessionInput>,
     /// Ends with `Exit`, or closes when the program could not be followed.
     pub(crate) output: mpsc::Receiver<SessionOutput>,
-    /// Fires when the account stops under the program.
-    pub(crate) ending: Option<oneshot::Receiver<NoticeCode>>,
     /// Cancel to end the program; `Exit` follows.
     pub(crate) terminate: CancellationToken,
     pub(crate) _keep: Box<dyn Send>,
@@ -64,15 +60,18 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// (`InstanceStatus::sign_in_ended`): nothing works there until someone signs in again.
     fn is_sign_in_ended(&self, account: InstanceId) -> bool;
 
+    /// What a choice of engine comes to in the account now; `None` where nothing is known of it.
+    fn engine(
+        &self,
+        _account: InstanceId,
+        _choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Option<crate::engines::standing::Standing> {
+        None
+    }
+
     /// The MCP connections the account's conversations hold open now; none while its Linux
     /// does not run.
     fn mcp_connections(&self, account: InstanceId) -> usize;
-
-    /// The role-based teams as the daemon keeps them, with what runs in them; `None` where
-    /// there is no daemon (tests read the store).
-    fn teams(&self) -> Option<std::sync::Arc<crate::teams::Teams>> {
-        None
-    }
 
     /// Has the account read again who Claude Code is signed in as: one of its runs failed
     /// for its sign-in, which may have just ended.
@@ -81,29 +80,9 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// When the account's Linux last became ready; `None` while it does not run.
     fn running_since(&self, account: InstanceId) -> Option<Timestamp>;
 
-    /// The conversations Claude Code has open in the account's Linux, by process; none when
-    /// it does not run or cannot say.
-    fn open_conversations(
-        &self,
-        account: InstanceId,
-    ) -> BoxFuture<'static, Vec<cm_conversations::Registered>>;
-
     /// What `claude -p /usage` (`quota::probe`) prints in the account's Linux, run as the
     /// daemon's own session, never counted as activity; an error unless its Linux is ready.
     fn read_usage(&self, account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>>;
-
-    /// The conversations in the account's transcripts that handed out `jobs` (changed since
-    /// `since_ms`); never starts the account.
-    fn find_delegations(
-        &self,
-        account: InstanceId,
-        jobs: Vec<String>,
-        since_ms: i64,
-    ) -> BoxFuture<'static, Result<Vec<cm_instance::FoundDelegation>, String>>;
-
-    /// Why the shared folder `folder` cannot be given to another account now, said with what
-    /// to do; `Ok` when it can.
-    fn shareable(&self, folder: cm_store::FolderRecord) -> BoxFuture<'static, Result<(), String>>;
 
     /// Lets the account see and change the task's folder: at once while its Linux runs, else
     /// from its next start. Changes nothing for an account that may change it already.
@@ -114,8 +93,11 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// while it does not run or has not answered lately. Never starts it.
     fn read_capacity(&self, account: InstanceId) -> BoxFuture<'static, Option<LinuxCapacity>>;
 
-    /// The last [`Linux::read_capacity`], while recent enough to act on.
-    fn capacity(&self, account: InstanceId) -> Option<LinuxCapacity>;
+    /// This computer's own memory now (`scheduler::host`); `None`, which holds nothing, when it
+    /// cannot be read.
+    fn host_memory(&self) -> Option<super::scheduler::host::HostMemory> {
+        None
+    }
 }
 
 /// Most of `/usage`'s output read, and how long it may take.
@@ -180,11 +162,18 @@ impl Linux for Accounts {
             .is_some_and(|handle| handle.with_status(|status| status.sign_in_ended))
     }
 
-    fn teams(&self) -> Option<std::sync::Arc<crate::teams::Teams>> {
-        self.daemon()
-            .map(|daemon| std::sync::Arc::clone(&daemon.teams))
+    fn engine(
+        &self,
+        account: InstanceId,
+        choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Option<crate::engines::standing::Standing> {
+        Some(
+            self.daemon()?
+                .instances
+                .get(account)?
+                .engine_standing(choice),
+        )
     }
-
     fn mcp_connections(&self, account: InstanceId) -> usize {
         self.daemon()
             .and_then(|daemon| daemon.instances.get(account))
@@ -206,21 +195,6 @@ impl Linux for Accounts {
         }
     }
 
-    fn open_conversations(
-        &self,
-        account: InstanceId,
-    ) -> BoxFuture<'static, Vec<cm_conversations::Registered>> {
-        let handle = self
-            .daemon()
-            .and_then(|daemon| daemon.instances.get(account));
-        Box::pin(async move {
-            match handle.as_ref().and_then(|handle| handle.account()) {
-                Some(account) => account.open_conversations().await,
-                None => Vec::new(),
-            }
-        })
-    }
-
     fn read_usage(&self, account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>> {
         let handle = self
             .daemon()
@@ -233,39 +207,6 @@ impl Linux for Accounts {
             account
                 .service_output(super::quota::usage_command(), USAGE_OUTPUT, USAGE_TIME)
                 .await
-        })
-    }
-
-    fn find_delegations(
-        &self,
-        account: InstanceId,
-        jobs: Vec<String>,
-        since_ms: i64,
-    ) -> BoxFuture<'static, Result<Vec<cm_instance::FoundDelegation>, String>> {
-        let handle = self
-            .daemon()
-            .and_then(|daemon| daemon.instances.get(account));
-        Box::pin(async move {
-            let account = handle
-                .as_ref()
-                .and_then(|handle| handle.account())
-                .ok_or("the account does not run")?;
-            let search = account
-                .find_delegations(&jobs, since_ms)
-                .await
-                .map_err(|error| error.message)?;
-            if search.is_partial {
-                tracing::info!("the search for tasks' conversations stopped before the end");
-            }
-            Ok(search.found)
-        })
-    }
-
-    fn shareable(&self, folder: cm_store::FolderRecord) -> BoxFuture<'static, Result<(), String>> {
-        let daemon = self.daemon();
-        Box::pin(async move {
-            let daemon = daemon.ok_or("Claude Manager is stopping")?;
-            crate::sharing::shareable(&daemon, folder).await
         })
     }
 
@@ -291,12 +232,12 @@ impl Linux for Accounts {
         })
     }
 
-    fn capacity(&self, account: InstanceId) -> Option<LinuxCapacity> {
-        self.daemon()?.meters.last_capacity(account)
+    fn host_memory(&self) -> Option<super::scheduler::host::HostMemory> {
+        super::scheduler::host::HostMemory::read()
     }
 }
 
-async fn prepare(daemon: &Daemon, account: InstanceId) -> Result<(), String> {
+pub(crate) async fn prepare(daemon: &Daemon, account: InstanceId) -> Result<(), String> {
     let instance = daemon
         .store
         .call(move |store| store.instance(account))
@@ -376,6 +317,7 @@ async fn open(
             task_tools: tools,
             lead_tools: None,
             task_env: env,
+            engine: Default::default(),
         },
         kind,
         client: ClientKind::Cli,
@@ -391,7 +333,6 @@ pub(super) async fn start(
 ) -> Result<Process, String> {
     let OpenedSession {
         io,
-        ending,
         activity,
         terminate_on_drop,
         ..
@@ -408,7 +349,6 @@ pub(super) async fn start(
     let process = Process {
         input,
         output,
-        ending: Some(ending),
         terminate,
         _keep: Box::new((activity, terminate_on_drop)),
     };

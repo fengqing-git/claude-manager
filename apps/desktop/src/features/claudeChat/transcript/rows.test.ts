@@ -20,11 +20,11 @@ const read = (id: string): ChatItem => ({
   state: 'done',
   output: '',
 });
-const team = (id: string, tool: string): ChatItem => ({
+const crew = (id: string, tool: string): ChatItem => ({
   kind: 'tool',
   id,
-  tool: `mcp__team__${tool}`,
-  input: { account: 'Lucky', title: id },
+  tool: `mcp__crew__${tool}`,
+  input: { title: id },
   state: 'done',
   output: '',
 });
@@ -110,44 +110,29 @@ describe('what find looks through', () => {
     expect(turnCalls(rows).map((call) => call.id)).toEqual(['r1', 'r2']);
   });
 
-  it('reaches the calls of handed-over tasks and of the team steps between them', () => {
+  it('reaches the calls drawn as cards and the crew steps between them', () => {
     const rows = groupRows(
-      [prompt('p1'), team('d1', 'delegate'), team('w1', 'wait'), team('w2', 'wait'), reply('a')],
+      [prompt('p1'), crew('d1', 'start'), crew('w1', 'tasks'), crew('w2', 'read'), reply('a')],
       true,
     );
-    expect(rows.map((row) => row.kind)).toEqual(['user', 'teamTask', 'teamSteps', 'assistant']);
+    expect(rows.map((row) => row.kind)).toEqual(['user', 'crewCard', 'crewSteps', 'assistant']);
     expect(drawnItems(rows).map((item) => item.id)).toEqual(['p1', 'd1', 'w1', 'w2', 'a']);
     const index = rowIndexOf(rows);
     expect([index.get('d1'), index.get('w1'), index.get('w2')]).toEqual([1, 2, 2]);
     expect(turnCalls(rows).map((call) => call.id)).toEqual(['d1', 'w1', 'w2']);
   });
 
-  it('draws the cards of a conversation from 桌面版, whose plugin names the team server', () => {
-    const fromDesktop = (id: string, tool: string): ChatItem => ({
-      ...(team(id, tool) as ChatItem & { kind: 'tool' }),
-      tool: `mcp__plugin_cm-desktop_team__${tool}`,
+  it('leaves the calls from before crews as tool calls like any other', () => {
+    const past = (id: string, tool: string): ChatItem => ({
+      ...(crew(id, tool) as ChatItem & { kind: 'tool' }),
+      tool: `mcp__team__${tool}`,
     });
-    const rows = groupRows(
-      [
-        prompt('p1'),
-        fromDesktop('d1', 'delegate'),
-        fromDesktop('w1', 'wait'),
-        fromDesktop('c1', 'create_tasks'),
-        reply('a'),
-      ],
-      true,
-    );
-    expect(rows.map((row) => row.kind)).toEqual([
-      'user',
-      'teamTask',
-      'teamSteps',
-      'teamTask',
-      'assistant',
-    ]);
+    const rows = groupRows([prompt('p1'), past('d1', 'delegate'), past('w1', 'wait')], true);
+    expect(rows.map((row) => row.kind)).toEqual(['user', 'tools']);
   });
 
   it('gives what follows a summary a line when Claude handed a task over in it', () => {
-    expect(turns([prompt('p1'), summary('s1'), team('d1', 'delegate')])[1]).toMatchObject({
+    expect(turns([prompt('p1'), summary('s1'), crew('d1', 'start')])[1]).toMatchObject({
       hasLine: true,
     });
   });

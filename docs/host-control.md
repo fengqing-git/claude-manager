@@ -40,7 +40,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 
 | 工具 | 作用 |
 |---|---|
-| `run` | 執行一段指令並等它結束。Mac 用使用者的登入 shell（`-l -c`），Windows 用 `pwsh`（沒有時用 `powershell.exe -NoProfile`）。參數：`command`、`cwd`、`timeout_ms`（預設 2 分鐘、最多 10 分鐘）、`env`、`stdin`。回傳 stdout、stderr（各最多 30,000 字元，超過保留頭尾並註明）、結束碼、耗時。 |
+| `run` | 執行一段指令並等它結束。Mac 用使用者的登入 shell（`-l -c`），Windows 用 `pwsh`（沒有時用 `powershell.exe -NoProfile`）。參數：`command`、`cwd`、`timeout_ms`（預設 2 分鐘、最多 10 分鐘，不含等建置名額的時間）、`env`、`stdin`。回傳 stdout、stderr（各最多 30,000 字元，超過保留頭尾並註明）、結束碼、耗時。 |
 | `job_start` | 在背景執行（開發伺服器、受測 App、長時間測試），立即回傳工作編號。參數同 `run`，另有 `detached`（見〈程序的生命週期〉）。 |
 | `job_read` | 讀背景工作的輸出（從上次讀到的位置，或指定位置），附狀態與結束碼；可等待新輸出最多 `wait_ms`。每個工作保留最後 8 MiB。 |
 | `job_write` | 寫入背景工作的 stdin，可選擇關閉 stdin。 |
@@ -85,14 +85,15 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 - 動作進行中每 5 秒續期，結束時再續一次，之後保留 20 秒。期間其他連線的動作最多等 30 秒，逾時收到「帳號 X 正在使用滑鼠鍵盤」的錯誤。
 - 截圖、介面結構、`ui_act`、`app_quit` 與指令不受影響。
 - 檔案損毀或讀不到內容時視為沒有租約；daemon 每次啟動清空 `run/`。
-- 目的：帳號協作（`docs/delegation.md`）時，多個帳號同時測試也不會點進彼此的操作中途。
+- 目的：協作（`docs/crew.md`）時，多個帳號同時測試也不會點進彼此的操作中途。
 
 **建置排隊與較低優先順序（2026-11-19）**
 - 編譯、測試、安裝套件預設在這台電腦上跑（`docs/host-builds.md`）。哪些指令算「重」由 `cm_model::heavy_command::is_heavy` 判斷（Mac 用 POSIX 語法、Windows 用 PowerShell 語法），規則與 Linux 裡的建置攔截共用 `table.json`。
 - 重的指令以較低優先順序執行（`run` 與 `job_start`，含 `detached`）：Mac 以 `/usr/bin/nice -n 10` 啟動 shell（`nice` 直接 exec，程序編號、程序群組與結束方式不變）；Windows 一般指令啟動後立即設成 `BELOW_NORMAL_PRIORITY_CLASS`（`cm_platform::spawn_child` 會覆蓋建立旗標），脫離的指令直接放在建立旗標。之後啟動的子程序都繼承。輕的指令維持一般優先順序。
 - 所有帳號共用 2 個建置名額：daemon 以 `--build-slots <資料夾>/run/host-builds` 交給每條連線。名額是 `slot-1.lock`、`slot-2.lock` 的獨佔檔案鎖（`try_lock`，每 500 ms 重試），持有的程式結束或當掉時由作業系統釋放；持有者記在 `slot-N.json`（Windows 的鎖會擋住讀取，所以不放在鎖檔裡），讀不到時當成「不明的帳號」。資料夾無法使用時，重的指令回錯誤，不會不排隊就執行。
-- `run`：等名額的時間算在 `timeout_ms` 裡；等過時結果第一行註明等了多久；逾時仍沒有名額就回錯誤，列出正在建置的帳號，建議稍後再試或改用 `job_start`。名額保留到指令結束（逾時則等整個程序群組結束）。
-- `job_start`：重的一般工作最多等 10 分鐘（Claude 取消呼叫時停止等待），名額保留到工作結束、被 `job_signal` 結束或連線結束。`detached: true`、`app_launch`，以及會一直跑的開發伺服器與監看程式（`heavy_command::keeps_running`：`npm run dev`、`cargo watch`、沒有 `build` 的 `vite` 等）不占名額，仍以較低優先順序執行。
+- 等名額另有上限，`run` 與 `job_start` 都最多 10 分鐘（`build_slots::WAIT`），Claude 取消呼叫時停止等待；還是沒有名額就回錯誤，列出正在建置的帳號，說明指令沒有開始。
+- `run`：`timeout_ms` 從拿到名額、開始執行時才算（2026-12-02 起；之前等名額的時間也算在裡面，排很久的建置還沒開始就逾時）；等過時結果第一行註明等了多久、不算在時限裡。名額保留到指令結束（逾時則等整個程序群組結束）。
+- `job_start`：重的一般工作的名額保留到工作結束、被 `job_signal` 結束或連線結束。`detached: true`、`app_launch`，以及會一直跑的開發伺服器與監看程式（`heavy_command::keeps_running`：`npm run dev`、`cargo watch`、沒有 `build` 的 `vite` 等）不占名額，仍以較低優先順序執行。
 - shell 結束就算建置結束：留在程序群組裡的背景程序（例如 Gradle daemon）不占名額，照舊跟著連線結束。
 - 工具說明與 MCP `instructions` 告訴 Claude：建置在這台電腦以較低優先順序執行、所有帳號同時最多兩個、可能要等；長的建置用 `job_start` 加 `job_read`；`cwd` 可以用共用資料夾的 Linux 路徑。
 - 尚未在 Windows 實機執行，只有編譯與 clippy。
@@ -144,7 +145,8 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
   - App 在 MCP 頁的「這台電腦」區塊顯示兩項狀態，並有按鈕開啟對應的系統設定頁（擴充既有的 `open_system_settings`）。狀態由 daemon 執行 `cm-hostctl check` 取得，不由 App 程序自己判斷。
   - `host.status`（頁面開著時每 3 秒一次）每次執行一次檢查，最多等 5 秒。失敗分三種：程式無法啟動（`notStarted`）、逾時（`timedOut`，macOS 的權限查詢偶爾會卡住）、結束時沒有可讀的結果（`unreadable`）。只失敗 1 次時沿用上一次的結果（還沒有結果時是 `null`），畫面不跟著跳動；連續失敗 2 次後，回應帶 `checkProblem` 說明原因，兩項權限是 `null`；成功一次就清除。daemon 只在一連串失敗開始時記一次 warning（原因與錯誤鏈），恢復時記一次 info，不會每 3 秒記一次。
   - 介面只在還沒有任何結果時顯示「檢查中」。有 `checkProblem`，或 `host.status` 本身失敗時，兩項都顯示「無法檢查」，下方說明一次原因與建議（逾時：Mac 可能正在忙碌，會自動重試，持續發生時重新啟動 Mac；無法啟動：重新安裝 Claude Manager；無法辨識：會自動重試，持續發生時更新或重新安裝），並有［重新檢查］。
-  - 系統擋下的情況：密碼欄位開啟安全輸入時無法模擬鍵盤；登入畫面與螢幕鎖定時無法操作。
+  - 系統擋下的情況：密碼欄位開啟安全輸入時無法模擬鍵盤；登入畫面無法操作。
+  - **螢幕鎖定（2026-12-02）**：鎖定時輔助使用只回得出選單列，輸入送不到 App，系統都不會報錯。截圖、`ui_tree`／`ui_find`／`ui_act`（`wait_for` 等元素時也是）、滑鼠鍵盤與 `app_activate` 每次先讀 window server 工作階段的 `CGSSessionScreenIsLocked`：鎖定，或值不是「是／否」時一律拒絕，訊息說明螢幕已鎖定、要有人在這台電腦上解鎖；拿不到工作階段時回「畫面工作階段重新開始過」。`status` 也會說。指令、背景工作、剪貼簿、`app_launch`、`app_quit` 與 `windows`／`displays`／`apps` 清單照常。未在真的鎖定的螢幕上驗證（不能替使用者鎖定他的 Mac）；判斷以可注入的讀取函式測試，未鎖定時沒有這個鍵、讀成未鎖定已在實機確認（`cargo test -p cm-hostctl -- --ignored session`）。
   - **畫面工作階段重新開始過（2026-11-18）**：WindowServer 重新啟動（Mac 當住、userspace watchdog 逾時）後重新登入時，先前的 daemon 還在，屬於舊登入的 audit session；它啟動的 `cm-hostctl` 一碰 AppKit（`NSApplication sharedApplication`）就被 HIServices `_RegisterApplication` abort（SIGABRT）。
     - `check` 不建立桌面、不碰 AppKit：`CGSessionCopyCurrentDictionary` 取不到 window server 的工作階段，或它的 audit session（`kCGSSessionAuditIDKey`）和自己的不同、而自己屬於有畫面的登入時，印 `{"guiSession":"lost"}`；否則印 `{"guiSession":"active","screenRecording":…,"accessibility":…}`（Windows 兩項是 `null`）。背景工作階段（例如 launchd 的 `user/<uid>`）沒有畫面旗標，拿得到 window server 時不算失去。
     - `host.status` 一收到就帶 `isGuiSessionLost: true`（不等第二次），兩項權限是 `null`；daemon 只在開始時記一次 warning。介面兩項顯示「無法檢查」，說明「這台電腦的畫面工作階段重新開始過／背景服務需要重新啟動才能檢查與控制這台電腦」，按鈕「重新啟動背景服務」與「設定 › 關於與診斷」是同一個流程（有帳號在執行時先確認，會停止它們）。

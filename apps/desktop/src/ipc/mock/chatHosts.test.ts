@@ -7,9 +7,9 @@ import {
   RESET_CONFIRMATION,
   type StreamEvent,
 } from '../types';
+import { APP as CWD } from './chats/tabTestKit';
 import { ids } from './fixtures';
 import { createMockConnection, type MockConnection } from './index';
-import { CWD } from './scripts/chatHarness';
 
 let connection: MockConnection;
 

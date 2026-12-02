@@ -16,8 +16,14 @@ export interface UiPreferences {
   conversationsCollapsed: boolean;
   /** Width of the conversation list, where the person dragged it. */
   conversationsWidth: number | null;
-  /** Width of the list on the 協作 page, where the person dragged it; else it follows the page. */
-  boardListWidth: number | null;
+  /** Width of 協作's goals column, where the person dragged it. */
+  crewGoalsWidth: number | null;
+  /** Width of 協作's task rail, where the person dragged it. */
+  crewRailWidth: number | null;
+  /** Width of 協作's side panel while it shows a task's conversation. */
+  crewTaskWidth: number | null;
+  /** Width of the background tasks panel beside a conversation, where the person dragged it. */
+  chatTasksWidth: number | null;
   /** Accounts whose time zone and language follow their proxy's location. */
   followProxyRegion: Record<string, boolean>;
   /** Announcements the person closed, by id, newest last. */
@@ -46,15 +52,23 @@ export const MAX_DISMISSED_ANNOUNCEMENTS = 50;
 export const SIDEBAR_WIDTHS = { min: 180, default: 224, max: 320 } as const;
 /** The same for the conversation list inside an account's page. */
 export const CONVERSATION_WIDTHS = { min: 176, default: 264, max: 400 } as const;
-/** How narrow and wide the 協作 page's list can be dragged; it never hides. */
-export const BOARD_LIST_WIDTHS = { min: 280, max: 640 } as const;
+/** How narrow and wide 協作's goals column and task rail can be dragged; neither hides. */
+export const CREW_GOALS_WIDTHS = { min: 220, default: 260, max: 400 } as const;
+export const CREW_RAIL_WIDTHS = { min: 300, default: 340, max: 520 } as const;
+/** The same for the side panel while it shows a task's conversation. */
+export const CREW_TASK_WIDTHS = { min: 360, default: 500, max: 900 } as const;
+/** The same for the background tasks panel beside a conversation. */
+export const CHAT_TASKS_WIDTHS = { min: 300, default: 380, max: 560 } as const;
 const DEFAULTS: UiPreferences = {
   reduceTransparency: false,
   sidebarCollapsed: false,
   sidebarWidth: null,
   conversationsCollapsed: false,
   conversationsWidth: null,
-  boardListWidth: null,
+  crewGoalsWidth: null,
+  crewRailWidth: null,
+  crewTaskWidth: null,
+  chatTasksWidth: null,
   followProxyRegion: {},
   dismissedAnnouncements: [],
   locationBannerDismissed: false,
@@ -105,8 +119,10 @@ function widthOf(value: unknown, limits: { min: number; max: number }): number |
 function read(): UiPreferences {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<UiPreferences> & {
-      /** Earlier versions kept the same choice under this name. */
+      /** Earlier versions kept the same choices under these names. */
       sidebarHidden?: unknown;
+      teamsGoalsWidth?: unknown;
+      teamsRailWidth?: unknown;
     };
     return {
       reduceTransparency: stored.reduceTransparency === true,
@@ -114,7 +130,10 @@ function read(): UiPreferences {
       sidebarWidth: widthOf(stored.sidebarWidth, SIDEBAR_WIDTHS),
       conversationsCollapsed: stored.conversationsCollapsed === true,
       conversationsWidth: widthOf(stored.conversationsWidth, CONVERSATION_WIDTHS),
-      boardListWidth: widthOf(stored.boardListWidth, BOARD_LIST_WIDTHS),
+      crewGoalsWidth: widthOf(stored.crewGoalsWidth ?? stored.teamsGoalsWidth, CREW_GOALS_WIDTHS),
+      crewRailWidth: widthOf(stored.crewRailWidth ?? stored.teamsRailWidth, CREW_RAIL_WIDTHS),
+      crewTaskWidth: widthOf(stored.crewTaskWidth, CREW_TASK_WIDTHS),
+      chatTasksWidth: widthOf(stored.chatTasksWidth, CHAT_TASKS_WIDTHS),
       followProxyRegion: booleanMap(stored.followProxyRegion),
       dismissedAnnouncements: idList(stored.dismissedAnnouncements),
       locationBannerDismissed: stored.locationBannerDismissed === true,

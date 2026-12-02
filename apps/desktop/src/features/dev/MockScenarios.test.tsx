@@ -40,25 +40,37 @@ it('has a Worktree group on the developer page, each row making its own call', a
   unmount();
 });
 
-it('lists the words a mock chat plays, and runs its two chat switches', async () => {
+it('lists the words a mock chat plays, and runs what its conversation does next', async () => {
   const connection = createMockConnection({ live: false, latency: 0 });
-  const failSubmit = vi.spyOn(connection.scenarios, 'failNextSubmit');
+  const failRelaunch = vi.spyOn(connection.scenarios, 'failNextRelaunch');
+  const past = vi.spyOn(connection.scenarios, 'resumedPast');
   rememberFolderPrefs('work', '/Users/me/Developer/app', { model: 'opus', mode: 'auto' });
   const { user, unmount } = renderWithProviders(<MockScenarios />, { connection });
 
   const group = await screen.findByRole('region', { name: '對話劇本（在模擬的對話裡輸入）' });
-  for (const words of ['「慢」或 slow', '「工具」或 tools', '「權限」或 permission', '「計畫」']) {
-    expect(within(group).getByText((text) => text.startsWith(words))).toBeInTheDocument();
+  const words = [
+    '「慢」或 slow',
+    '「工具」或 tools',
+    '「權限」或 permission',
+    '「問我」',
+    '「計畫」',
+  ];
+  for (const word of words) {
+    expect(within(group).getByText((text) => text.startsWith(word))).toBeInTheDocument();
   }
-  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(2);
+  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(5);
   const press = async (label: string) => {
     const row = within(group).getByText(label).closest<HTMLElement>('[data-layout]');
     if (!row) throw new Error(`no row for ${label}`);
     await user.click(within(row).getByRole('button', { name: '執行' }));
   };
 
-  await press('下一則訊息送出失敗');
-  expect(failSubmit).toHaveBeenCalledTimes(1);
+  await press('讓下一次切換完整訪問權限失敗（退回原本的模式）');
+  expect(failRelaunch).toHaveBeenCalledTimes(1);
+  await press('接續的對話：紀錄一直讀不完');
+  await press('接續的對話：第一次讀取紀錄失敗');
+  await press('接續的對話：約 1 秒讀完紀錄');
+  expect(past.mock.calls).toEqual([['reading'], ['failsOnce'], ['quick']]);
 
   await press('清除各資料夾記住的模型、強度與模式');
   expect(readFolderPrefs('work', '/Users/me/Developer/app')).toEqual({
@@ -70,13 +82,12 @@ it('lists the words a mock chat plays, and runs its two chat switches', async ()
   connection.dispose();
 });
 
-it('has a group for the chat view’s second batch: two words, six runs and five switches', async () => {
+it('has a group of chat switches: five runs and five lasting switches', async () => {
   const connection = createMockConnection({ live: false, latency: 0 });
   const { scenarios } = connection;
   const calls = {
     failFiles: vi.spyOn(scenarios, 'failNextFileList'),
     partialFiles: vi.spyOn(scenarios, 'partialNextFileList'),
-    blockFill: vi.spyOn(scenarios, 'blockNextFill'),
     drop: vi.spyOn(scenarios, 'dropFiles'),
     fast: vi.spyOn(scenarios, 'fastMode'),
     styles: vi.spyOn(scenarios, 'outputStyles'),
@@ -84,10 +95,8 @@ it('has a group for the chat view’s second batch: two words, six runs and five
   };
   const { user, unmount } = renderWithProviders(<MockScenarios />, { connection });
 
-  const group = await screen.findByRole('region', { name: '對話：第二批' });
-  expect(within(group).getByText(/^輸入「尋找」或 find/)).toBeInTheDocument();
-  expect(within(group).getByText(/^輸入「背景」或 background/)).toBeInTheDocument();
-  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(6);
+  const group = await screen.findByRole('region', { name: '對話：開關' });
+  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(5);
   const press = async (label: string) => {
     const row = within(group).getByText(label).closest<HTMLElement>('[data-layout]');
     if (!row) throw new Error(`no row for ${label}`);
@@ -95,13 +104,11 @@ it('has a group for the chat view’s second batch: two words, six runs and five
   };
   await press('下一次 @ 檔案清單失敗');
   await press('下一次 @ 檔案清單只列出一部分');
-  await press('下一則含 @ 的訊息被終端機裡的對話框擋住');
   await press('拖入共用資料夾裡的檔案');
   await press('拖入共用資料夾外的檔案');
   await press('拖入共用資料夾外的圖片（App 只拿得到路徑）');
   expect(calls.failFiles).toHaveBeenCalledTimes(1);
   expect(calls.partialFiles).toHaveBeenCalledTimes(1);
-  expect(calls.blockFill).toHaveBeenCalledTimes(1);
   expect(calls.drop.mock.calls).toEqual([['shared'], ['outside'], ['image']]);
 
   const toggle = (name: string) => within(group).getByRole('switch', { name });
@@ -170,22 +177,5 @@ it('has a phone remote group with every state the mock starts from and what phon
 
   await user.click(within(group).getByRole('switch', { name: '「讓它登出」會失敗' }));
   expect(failing.mock.calls).toEqual([[true]]);
-  unmount();
-});
-
-it('picks what decides the new conversation engine phones need, in the phone remote group', async () => {
-  const connection = createMockConnection({ live: false, latency: 0 });
-  const engine = vi.spyOn(connection.scenarios, 'chatEngine');
-  const { user, unmount } = renderWithProviders(<MockScenarios />, { connection });
-  const group = await screen.findByRole('region', { name: '手機遙控' });
-  const picker = within(group).getByRole('button', { name: /新版對話引擎/ });
-  expect(picker).toHaveTextContent('建置預設關著');
-  await user.click(picker);
-  await user.click(await screen.findByRole('option', { name: '伺服器暫停' }));
-  expect(engine.mock.calls).toEqual([['paused']]);
-  expect(picker).toHaveTextContent('伺服器暫停');
-  expect(
-    (await connection.client.call('chat.hello', { protocol: 1, capabilities: [] })).engine,
-  ).toEqual({ isOn: false, reason: 'server' });
   unmount();
 });

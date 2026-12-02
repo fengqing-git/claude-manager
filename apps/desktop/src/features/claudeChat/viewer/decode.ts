@@ -10,6 +10,7 @@ import type {
   ModelChoice,
   PermissionModeId,
   QueuedMessage,
+  QueuedStage,
   Switching,
 } from '@/gen/proto';
 import { isRecord } from '../wireValues';
@@ -188,7 +189,16 @@ function readQueued(value: unknown): QueuedMessage | null {
     text: str(value.text) ?? '',
     images: readImages(value.images),
     isFailed: value.isFailed === true,
+    ...optional('stage', readStage(value.stage)),
   };
+}
+
+const STAGES = ['waiting', 'handed', 'backgrounding', 'interrupting', 'compacting'] as const;
+
+/** Where a message for Claude's next step is; a word of a newer daemon's is `unknown`. */
+function readStage(value: unknown): QueuedStage | undefined {
+  if (typeof value !== 'string') return undefined;
+  return STAGES.find((stage) => stage === value) ?? 'unknown';
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;

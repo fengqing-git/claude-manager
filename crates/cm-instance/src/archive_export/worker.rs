@@ -27,17 +27,22 @@ struct Identified {
     complete: bool,
     #[serde(default)]
     account: serde_json::Map<String, serde_json::Value>,
+    /// Claude Code's second place, where it is signed in.
+    #[serde(default)]
+    second: serde_json::Map<String, serde_json::Value>,
 }
 
-/// The Claude address in the copier's identify answer, read as the account's own reader
-/// reads it; `Err` when the answer is not a complete one.
-fn signed_in_email(output: &[u8]) -> std::result::Result<Option<String>, ()> {
+/// The Claude addresses in the copier's identify answer (Claude Code's own place and the second
+/// one), read as the account's own reader reads one; `Err` when the answer is not a complete one.
+fn signed_in_emails(output: &[u8]) -> std::result::Result<[Option<String>; 2], ()> {
     let identified: Identified = serde_json::from_slice(output).map_err(|_| ())?;
     if identified.schema != 1 || !identified.complete {
         return Err(());
     }
-    let fields = serde_json::Value::Object(identified.account).to_string();
-    Ok(crate::account::parse(&fields).map(|account| account.email))
+    Ok([identified.account, identified.second].map(|fields| {
+        let fields = serde_json::Value::Object(fields).to_string();
+        crate::account::parse(&fields).map(|account| account.email)
+    }))
 }
 
 /// The copier with its settings on stdin; `identify` only reads who is signed in.
@@ -171,9 +176,9 @@ pub(super) async fn copy(
                 "the isolated worker could not read the sign-in",
             ));
         }
-        let email = signed_in_email(&identified.stdout)
+        let [email, second] = signed_in_emails(&identified.stdout)
             .map_err(|()| super::failed("invalid sign-in answer"))?;
-        if !gate(email.as_deref()) {
+        if !gate(email.as_deref()) || second.is_some_and(|second| !gate(Some(&second))) {
             tracing::info!("the account's Claude sign-in may not be copied; nothing was copied");
             return Err(InstanceError::CopyRestricted);
         }
@@ -218,11 +223,18 @@ mod tests {
 
     #[test]
     fn reads_the_address_from_a_complete_identify_answer_only() {
-        let answer = |value: serde_json::Value| signed_in_email(value.to_string().as_bytes());
+        let answer = |value: serde_json::Value| signed_in_emails(value.to_string().as_bytes());
         assert_eq!(
             answer(serde_json::json!({"schema": 1, "complete": true,
                 "account": {"emailAddress": " Seat@Example.com "}})),
-            Ok(Some("Seat@Example.com".into()))
+            Ok([Some("Seat@Example.com".into()), None])
+        );
+        assert_eq!(
+            answer(
+                serde_json::json!({"schema": 1, "complete": true, "account": {},
+                "second": {"emailAddress": "desk@example.com"}})
+            ),
+            Ok([None, Some("desk@example.com".into())])
         );
         for nobody in [
             serde_json::json!({"schema": 1, "complete": true, "account": {}}),
@@ -230,7 +242,7 @@ mod tests {
             serde_json::json!({"schema": 1, "complete": true,
                 "account": {"emailAddress": "not an address"}}),
         ] {
-            assert_eq!(answer(nobody.clone()), Ok(None), "{nobody}");
+            assert_eq!(answer(nobody.clone()), Ok([None, None]), "{nobody}");
         }
         for broken in [
             serde_json::json!({"schema": 1, "complete": false, "error": "root_required"}),
@@ -239,7 +251,7 @@ mod tests {
         ] {
             assert_eq!(answer(broken.clone()), Err(()), "{broken}");
         }
-        assert_eq!(signed_in_email(b"not json"), Err(()));
+        assert_eq!(signed_in_emails(b"not json"), Err(()));
     }
 
     #[test]

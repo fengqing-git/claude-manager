@@ -1,0 +1,187 @@
+//! The end of a turn: what it was read for, and what comes next. A member that says nothing is
+//! asked once, then stopped (`docs/crew.md`〈失敗〉, 安靜).
+
+use std::sync::Arc;
+
+use cm_proto::{
+    CrewActivityKind, CrewEventKind, CrewOutcome, CrewQuestionTo, CrewSpeaker, CrewStop,
+    CrewStopReason, CrewTaskState,
+};
+
+use super::report::{self, Said};
+use crate::crew::Crew;
+use crate::crew::board::state::Event;
+use crate::crew::board::{Stage, Task};
+use crate::crew::engine::{Input, Message};
+use crate::crew::prompt;
+
+/// Most of a turn's last words kept.
+const MAX_WORDS_BYTES: usize = 8 * 1024;
+
+/// What the end of a turn leads to.
+enum Then {
+    /// Messages it has not read are its next turn.
+    Deliver,
+    /// The run has messages it reads next by itself.
+    Nothing,
+    Settle {
+        outcome: CrewOutcome,
+        is_news: bool,
+    },
+    Nudge,
+    Quiet,
+    /// The task needs nothing more of the run.
+    Rest,
+}
+
+fn then(task: &Task) -> Then {
+    let has = |stage| {
+        task.live
+            .unread
+            .iter()
+            .any(|message| message.stage == stage)
+    };
+    if has(Stage::Held) && task.state != CrewTaskState::Closed {
+        return Then::Deliver;
+    }
+    if has(Stage::Sent) || has(Stage::InPrompt) {
+        return Then::Nothing;
+    }
+    if task.state != CrewTaskState::Working {
+        return Then::Rest;
+    }
+    match task.live.reported {
+        Some(reported) => Then::Settle {
+            outcome: reported.outcome,
+            is_news: reported.is_news,
+        },
+        None if task.live.is_nudged => Then::Quiet,
+        None => Then::Nudge,
+    }
+}
+
+impl Crew {
+    pub(super) async fn turn_ended(self: &Arc<Self>, id: &str, run: u64, text: Option<String>) {
+        self.edit_run(id, run, |run| run.is_in_turn = false);
+        self.worked(id);
+        if let Some(text) = &text {
+            let words = crate::team::live::bound::text(text, MAX_WORDS_BYTES);
+            self.edit(id, |task| task.live.last_words = Some(words));
+        }
+        if let Some(said) = text.as_deref().and_then(report::read) {
+            self.said_in_words(id, said).await;
+        }
+        let Some(then) = self.edit(id, |task| then(task)) else {
+            return;
+        };
+        match then {
+            Then::Deliver => {
+                self.go_on_with_messages(id).await;
+            }
+            Then::Nothing => {}
+            Then::Rest => self.settle_run(id),
+            Then::Settle { outcome, is_news } => self.settle(id, outcome, is_news).await,
+            Then::Nudge => self.nudge(id, run).await,
+            Then::Quiet => {
+                let detail = text.map(|text| crate::team::stream::clean(&text, 300));
+                self.stopped(id, CrewStopReason::Quiet, detail).await;
+                self.tell_to_end(id);
+            }
+        }
+        self.count_changes(id);
+    }
+
+    /// A report or a question in the last words of a turn, unless its tools said it already.
+    async fn said_in_words(self: &Arc<Self>, id: &str, said: Said) {
+        let is_open = self.edit(id, |task| {
+            task.state == CrewTaskState::Working
+                && !task.live.reported.is_some_and(|reported| reported.is_news)
+        });
+        if is_open != Some(true) {
+            return;
+        }
+        match said {
+            Said::Report { outcome, text } => {
+                let _ = self.take_report(id, outcome, None, &text).await;
+            }
+            Said::Ask(question) => {
+                let _ = self
+                    .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead)
+                    .await;
+            }
+        }
+    }
+
+    /// Messages it has not read begin its next turn; a settled task works again.
+    async fn go_on_with_messages(self: &Arc<Self>, id: &str) {
+        let is_working = self.edit(id, |task| task.state == CrewTaskState::Working);
+        if is_working == Some(true) {
+            self.deliver_held(id, true).await;
+        } else {
+            // It waits for its seat like any other, which its run still going on takes.
+            let _ = self.apply(id, Event::Wait).await;
+            self.kick();
+        }
+    }
+
+    pub(in crate::crew) async fn settle(
+        self: &Arc<Self>,
+        id: &str,
+        outcome: CrewOutcome,
+        is_news: bool,
+    ) {
+        if self.apply(id, Event::Report(outcome)).await.is_err() {
+            return;
+        }
+        self.edit(id, |task| task.live.reported = None);
+        self.settle_run(id);
+        self.count_changes(id);
+        if is_news {
+            self.tell_done(id).await;
+        }
+        self.kick();
+    }
+
+    async fn nudge(&self, id: &str, run: u64) {
+        let input = self.edit(id, |task| {
+            task.live.is_nudged = true;
+            task.usable_run().map(|run| run.input.clone())
+        });
+        let Some(Some(input)) = input else { return };
+        let message = Message {
+            id: crate::crew::messages::message_id(),
+            from: CrewSpeaker::Lead,
+            text: prompt::NUDGE.to_owned(),
+            images: Vec::new(),
+        };
+        self.edit_run(id, run, |run| run.is_in_turn = true);
+        let _ = input
+            .send(Input::Message {
+                message,
+                interrupt: false,
+            })
+            .await;
+        self.set_activity(id, CrewActivityKind::Retrying, None);
+        self.note(id, CrewEventKind::Nudged, None, None).await;
+    }
+
+    /// The task stopped by itself: 監工 hears of it.
+    pub(in crate::crew) async fn stopped(
+        self: &Arc<Self>,
+        id: &str,
+        reason: CrewStopReason,
+        detail: Option<String>,
+    ) {
+        let stop = CrewStop {
+            reason,
+            detail: detail.clone().filter(|detail| !detail.is_empty()),
+        };
+        if self.apply(id, Event::Stop(stop)).await.is_err() {
+            return;
+        }
+        self.edit(id, |task| task.live.reported = None);
+        self.note(id, CrewEventKind::Stopped, None, detail).await;
+        self.tell_stopped(id).await;
+        self.kick();
+    }
+}

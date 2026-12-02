@@ -87,6 +87,10 @@ impl NodeTable {
         self.nodes.get_mut(&id)
     }
 
+    pub(super) fn by_inode(&self, key: InodeKey) -> Option<NodeId> {
+        self.by_inode.get(&key).copied()
+    }
+
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.nodes.len()

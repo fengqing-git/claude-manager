@@ -444,7 +444,6 @@ async fn sessions_get_it_with_its_tool_allowed_unless_turned_off() {
                 launcher.as_ref(),
                 &app,
                 "s",
-                false,
                 crate::mcp::SessionTools::default(),
             )
             .await

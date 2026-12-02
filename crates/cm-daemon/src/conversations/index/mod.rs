@@ -275,7 +275,7 @@ async fn build(
     };
     let (open, read) = tokio::join!(state.open.sessions(account.clone(), GUEST_EVERY), read);
     let mut read = read?;
-    // A team's conversations never show in an account's list (`docs/role-teams.md`).
+    // The crew's conversations never show in an account's list (`docs/crew.md`).
     let hidden = daemon.chat.hidden.all();
     read.found.retain(|found| !hidden.contains(&found.session));
     Ok(assemble(Parts {

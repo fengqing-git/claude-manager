@@ -113,6 +113,15 @@ pub enum BridgeEvent {
         reference: String,
         text: String,
     },
+    /// The model reads a prompt from its next request on: one that was folded into the running
+    /// turn, or the turn's own.
+    UserRead {
+        text: String,
+    },
+    /// The CLI compacts the conversation, or has.
+    Compact {
+        is_on: bool,
+    },
     TasksInflight {
         tasks: Vec<InFlightTask>,
     },
@@ -339,6 +348,8 @@ pub enum FillRefusal {
     Dialog,
     NoComposer,
     Draft,
+    /// The box is empty, where it was to hold given words.
+    Absent,
     Unknown,
 }
 

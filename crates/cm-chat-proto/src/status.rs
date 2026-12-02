@@ -129,9 +129,10 @@ pub enum CannotResume {
     NoRecord,
     /// The folder it ran in is gone, or no longer shared with its account in good order.
     FolderGone,
-    /// The new conversation engine is off at the computer.
+    /// The new conversation engine is off at the computer. No longer sent since 0.1.56, where
+    /// it is the only engine.
     EngineOff,
-    /// The server paused the new conversation engine.
+    /// The server paused the new conversation engine. No longer sent since 0.1.56.
     EnginePaused,
     #[serde(other)]
     Unknown,
@@ -216,7 +217,28 @@ pub struct Switching {
     pub effort: Option<String>,
 }
 
-/// A message sent while Claude was busy, waiting for the turn to end.
+/// Where a message sent while Claude works is on its way, in a conversation whose messages do
+/// not wait for the turn's end. Read, it is a row of the conversation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum QueuedStage {
+    /// Not in Claude Code yet: something holds its box.
+    Waiting,
+    /// Claude Code has it, and reads it at its next step; it cannot be taken back.
+    Handed,
+    /// Handed, and what runs is being moved to the background for it.
+    Backgrounding,
+    /// Handed, and the turn is being stopped for it.
+    Interrupting,
+    /// Handed, and Claude Code is compacting the conversation first.
+    Compacting,
+    #[serde(other)]
+    Unknown,
+}
+
+/// A message sent while Claude was busy: waiting for the turn to end, or on its way to Claude's
+/// next step (`stage`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -231,4 +253,7 @@ pub struct QueuedMessage {
     /// Its images could not be attached: it stays first, and nothing after it goes.
     #[serde(default)]
     pub is_failed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stage: Option<QueuedStage>,
 }

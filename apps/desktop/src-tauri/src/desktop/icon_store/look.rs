@@ -1,10 +1,10 @@
-//! The account's name, colour and picture, from the daemon.
+//! The account's name, colour and picture, and whether its icon shows them, from the daemon.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_model::InstanceId;
 use cm_proto::InstanceTarget;
-use cm_proto::method::{InstanceAvatarGet, InstanceGet};
+use cm_proto::method::{InstanceAvatarGet, InstanceGet, PrefsGet};
 
 use crate::desktop::icon::AccountLook;
 use crate::link::DaemonLink;
@@ -18,19 +18,25 @@ pub(super) async fn fetch_look(link: &DaemonLink, instance: InstanceId) -> Optio
         instance: instance.to_string(),
     };
     let view = link.call_typed::<InstanceGet>(target.clone()).await.ok()?;
+    let has_badge = link
+        .call_typed::<PrefsGet>(())
+        .await
+        .ok()?
+        .desktop_icon_avatar;
     let picture = match view.instance.avatar {
-        Some(_) => link
+        Some(_) if has_badge => link
             .call_typed::<InstanceAvatarGet>(target)
             .await
             .ok()
             .flatten()
             .and_then(|avatar| picture_bytes(&avatar.data_url)),
-        None => None,
+        _ => None,
     };
     Some(AccountLook {
         name: view.instance.name.to_string(),
         color: view.instance.color,
         picture,
+        has_badge,
     })
 }
 

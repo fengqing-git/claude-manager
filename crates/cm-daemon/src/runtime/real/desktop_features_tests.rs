@@ -2,9 +2,8 @@ use std::process::{Command, Stdio};
 
 use super::*;
 
-fn offer(has_team: bool, has_ssh: bool, allowed: &[&'static str]) -> DesktopOffer {
+fn offer(has_ssh: bool, allowed: &[&'static str]) -> DesktopOffer {
     DesktopOffer {
-        has_team,
         has_ssh,
         allowed: allowed.to_vec(),
         registered: vec![
@@ -63,73 +62,74 @@ fn matches(matcher: &str, tool: &str) -> bool {
     output.status.success()
 }
 
-#[test]
-fn nothing_to_add_means_no_plugin() {
-    let features = compose(Some(&offer(false, false, &[])), false);
-    assert_eq!(features.preparation.plugin, None);
-    assert!(!features.has_shell_prefix);
-    let unknown = compose(None, false);
-    assert_eq!(unknown.preparation, DesktopPreparation::default());
+/// Only the hook that records Claude Desktop's account.
+fn account_hooks() -> Value {
+    json!({
+        "SessionStart": [{
+            "hooks": [{
+                "type": "command",
+                "command": "/usr/bin/python3 -IS \"${CLAUDE_PLUGIN_ROOT}/hooks/account.py\"",
+                "timeout": 5,
+            }],
+        }],
+    })
+}
+
+/// The build guard's hooks with that one.
+fn guard_hooks() -> Value {
+    let mut hooks = cm_instance::build_guard_settings()["hooks"].clone();
+    let account = account_hooks()["SessionStart"][0].clone();
+    hooks["SessionStart"].as_array_mut().unwrap().push(account);
+    hooks
 }
 
 #[test]
-fn team_and_ssh_come_from_the_plugin_as_in_a_sessions_mcp_config() {
-    for (has_team, has_ssh) in [(true, false), (false, true), (true, true)] {
-        let features = compose(Some(&offer(has_team, has_ssh, &[])), false);
-        let plugin = features.preparation.plugin.unwrap();
-        let servers = file(&plugin, SERVERS).unwrap();
-        let bridged =
-            |id: &str| json!({"type": "stdio", "command": MCP_BRIDGE, "args": ["connect", id]});
+fn the_account_claude_desktop_is_signed_in_with_is_always_recorded() {
+    let none = compose(Some(&offer(false, &[])), false);
+    assert!(!none.has_shell_prefix);
+    let unknown = compose(None, false);
+    assert_eq!(unknown.preparation.chat_servers, None);
+    for features in [&none, &unknown] {
+        let plugin = features.preparation.plugin.as_ref().unwrap();
+        assert_eq!(file(plugin, HOOKS).unwrap()["hooks"], account_hooks());
+        assert_eq!(file(plugin, SERVERS), None);
         assert_eq!(
-            servers["mcpServers"]["team"],
-            if has_team {
-                bridged("builtin:team/desktop")
-            } else {
-                Value::Null
-            }
+            plugin.files().get("hooks/account.py").map(String::as_str),
+            Some(DESKTOP_ACCOUNT_HOOK)
         );
-        assert_eq!(
-            servers["mcpServers"]["ssh"],
-            if has_ssh {
-                bridged("builtin:ssh")
-            } else {
-                Value::Null
-            }
-        );
-        let hooks = file(&plugin, HOOKS);
-        if has_team {
-            let hooks = hooks.unwrap();
-            assert_eq!(
-                hooks["hooks"]
-                    .as_object()
-                    .unwrap()
-                    .keys()
-                    .collect::<Vec<_>>(),
-                ["SessionStart"],
-                "no guard, nothing to allow: only the guide"
-            );
-        } else {
-            assert_eq!(hooks, None, "no guard, nothing to allow");
-        }
-        let manifest = file(&plugin, MANIFEST).unwrap();
-        assert_eq!(manifest["name"], PLUGIN_NAME);
-        assert_eq!(manifest["engines"]["claude-code"], ">=2.1.323");
+        assert_eq!(plugin.files().len(), 3);
     }
 }
 
 #[test]
+fn ssh_comes_from_the_plugin_as_in_a_sessions_mcp_config() {
+    let features = compose(Some(&offer(true, &[])), false);
+    let plugin = features.preparation.plugin.unwrap();
+    let servers = file(&plugin, SERVERS).unwrap();
+    assert_eq!(
+        servers["mcpServers"],
+        json!({"ssh": {"type": "stdio", "command": MCP_BRIDGE, "args": ["connect", "builtin:ssh"]}})
+    );
+    let hooks = file(&plugin, HOOKS).unwrap();
+    assert_eq!(
+        hooks["hooks"],
+        account_hooks(),
+        "no guard, nothing to allow"
+    );
+    let manifest = file(&plugin, MANIFEST).unwrap();
+    assert_eq!(manifest["name"], PLUGIN_NAME);
+    assert_eq!(manifest["engines"]["claude-code"], ">=2.1.323");
+}
+
+#[test]
 fn the_build_guard_brings_the_sessions_three_hooks_and_the_shell() {
-    let features = compose(Some(&offer(false, false, &[])), true);
+    let features = compose(Some(&offer(false, &[])), true);
     assert!(features.has_shell_prefix);
     let plugin = features.preparation.plugin.unwrap();
     let hooks = file(&plugin, HOOKS).unwrap();
-    let guard = cm_instance::build_guard_settings();
-    assert_eq!(
-        hooks["hooks"], guard["hooks"],
-        "the same hooks and commands"
-    );
+    assert_eq!(hooks["hooks"], guard_hooks(), "the same hooks and commands");
     assert_eq!(file(&plugin, SERVERS), None);
-    let without = compose(Some(&offer(true, false, &[])), false);
+    let without = compose(Some(&offer(true, &[])), false);
     let hooks = file(without.preparation.plugin.as_ref().unwrap(), HOOKS).unwrap();
     assert!(
         hooks["hooks"].get("PreToolUse").is_none()
@@ -141,31 +141,31 @@ fn the_build_guard_brings_the_sessions_three_hooks_and_the_shell() {
     let unknown = compose(None, true);
     assert!(unknown.has_shell_prefix);
     let plugin = unknown.preparation.plugin.unwrap();
-    assert_eq!(file(&plugin, HOOKS).unwrap()["hooks"], guard["hooks"]);
+    assert_eq!(file(&plugin, HOOKS).unwrap()["hooks"], guard_hooks());
     assert_eq!(unknown.preparation.chat_servers, None);
 }
 
 #[test]
 fn pre_approves_exactly_what_the_cli_allows_under_the_code_tabs_names() {
-    let allowed = ["mcp__host", "mcp__cm-pages", "mcp__team", "mcp__ssh"];
-    let features = compose(Some(&offer(true, true, &allowed)), true);
+    let allowed = ["mcp__host", "mcp__cm-pages", "mcp__ssh"];
+    let features = compose(Some(&offer(true, &allowed)), true);
     let plugin = features.preparation.plugin.unwrap();
     let group = allow_group(&plugin).unwrap();
     let matcher = group["matcher"].as_str().unwrap();
     assert_eq!(
         matcher,
-        "^(?:mcp__host|mcp__cm-pages|mcp__plugin_cm-desktop_team|mcp__plugin_cm-desktop_ssh)__.+$"
+        "^(?:mcp__host|mcp__cm-pages|mcp__plugin_cm-desktop_ssh)__.+$"
     );
     for tool in [
         "mcp__host__run",
         "mcp__cm-pages__publish_page",
-        "mcp__plugin_cm-desktop_team__delegate",
         "mcp__plugin_cm-desktop_ssh__run",
     ] {
         assert!(matches(matcher, tool), "{tool}");
     }
     for tool in [
-        "mcp__team__delegate",
+        "mcp__plugin_cm-desktop_team__delegate",
+        "mcp__crew__start",
         "mcp__ssh__run",
         "mcp__hostile__run",
         "mcp__cm-feedback__submit_feedback",
@@ -200,8 +200,8 @@ fn pre_approves_exactly_what_the_cli_allows_under_the_code_tabs_names() {
     assert_eq!(hooks["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
     assert_eq!(hooks["hooks"]["PreToolUse"][0]["matcher"], "Bash");
 
-    // A `team` the plugin does not give keeps its registered name.
-    let plain = compose(Some(&offer(false, false, &["mcp__cm-feedback"])), false);
+    // A server the plugin does not give keeps its registered name.
+    let plain = compose(Some(&offer(false, &["mcp__cm-feedback"])), false);
     let plugin = plain.preparation.plugin.unwrap();
     assert_eq!(
         allow_group(&plugin).unwrap()["matcher"],
@@ -210,63 +210,9 @@ fn pre_approves_exactly_what_the_cli_allows_under_the_code_tabs_names() {
     assert_eq!(file(&plugin, SERVERS), None);
 }
 
-/// What a hook command prints, run as Claude Code runs it.
-fn printed(command: &str) -> Value {
-    let output = cm_platform::std_child_output(
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .stdin(Stdio::null()),
-    )
-    .unwrap();
-    assert!(output.status.success());
-    serde_json::from_slice(&output.stdout).unwrap()
-}
-
-#[test]
-fn a_session_with_team_learns_how_collaboration_works_in_claude_desktop() {
-    for has_build_guard in [false, true] {
-        let features = compose(Some(&offer(true, false, &["mcp__team"])), has_build_guard);
-        let plugin = features.preparation.plugin.unwrap();
-        let hooks = file(&plugin, HOOKS).unwrap();
-        let guides = groups_running(&hooks, "SessionStart", "additionalContext");
-        assert_eq!(guides.len(), 1, "{hooks}");
-        assert!(
-            guides[0].get("matcher").is_none(),
-            "every start, resume, /clear and compact"
-        );
-        let said = printed(guides[0]["hooks"][0]["command"].as_str().unwrap());
-        assert_eq!(said["hookSpecificOutput"]["hookEventName"], "SessionStart");
-        let context = said["hookSpecificOutput"]["additionalContext"]
-            .as_str()
-            .unwrap();
-        assert_eq!(context, COLLABORATION_GUIDE);
-        assert!(
-            !COLLABORATION_GUIDE.contains('\''),
-            "quoted as is for the shell"
-        );
-        for words in [
-            "mcp__plugin_cm-desktop_team__",
-            "cannot type",
-            "taskUpdates",
-            "helperMessages",
-            "wait",
-        ] {
-            assert!(context.contains(words), "{words}");
-        }
-        let starts = hooks["hooks"]["SessionStart"].as_array().unwrap();
-        // The guard's own SessionStart stays, before it.
-        assert_eq!(starts.len(), if has_build_guard { 2 } else { 1 });
-    }
-    // Without team, no guide.
-    let features = compose(Some(&offer(false, true, &["mcp__ssh"])), true);
-    let hooks = file(features.preparation.plugin.as_ref().unwrap(), HOOKS).unwrap();
-    assert!(groups_running(&hooks, "SessionStart", "additionalContext").is_empty());
-}
-
 #[test]
 fn the_chat_tab_gets_the_registered_servers_under_our_prefix() {
-    let features = compose(Some(&offer(false, false, &[])), false);
+    let features = compose(Some(&offer(false, &[])), false);
     let servers = features.preparation.chat_servers.unwrap();
     assert_eq!(
         Value::Object(servers),
@@ -278,7 +224,7 @@ fn the_chat_tab_gets_the_registered_servers_under_our_prefix() {
     let none = compose(
         Some(&DesktopOffer {
             registered: Vec::new(),
-            ..offer(false, false, &[])
+            ..offer(false, &[])
         }),
         false,
     );
@@ -291,9 +237,9 @@ fn the_chat_tab_gets_the_registered_servers_under_our_prefix() {
 
 #[test]
 fn the_plugin_changes_its_folder_with_its_content() {
-    let first = compose(Some(&offer(true, false, &["mcp__team"])), false);
-    let again = compose(Some(&offer(true, false, &["mcp__team"])), false);
-    let other = compose(Some(&offer(false, false, &["mcp__team"])), false);
+    let first = compose(Some(&offer(true, &["mcp__ssh"])), false);
+    let again = compose(Some(&offer(true, &["mcp__ssh"])), false);
+    let other = compose(Some(&offer(false, &["mcp__ssh"])), false);
     let name = |features: &DesktopFeatures| {
         features
             .preparation

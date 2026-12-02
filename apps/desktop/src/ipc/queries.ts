@@ -1,14 +1,8 @@
-import {
-  keepPreviousData,
-  useIsFetching,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { keepPreviousData, useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useDaemon } from './DaemonProvider';
 import { toApiError } from './errors';
-import { type DeliveryMap, mergeJobs, type ProgressMap } from './events';
+import type { DeliveryMap, ProgressMap } from './events';
 import type { ProxyReport, ProxyReports } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import type { TrafficReading } from './traffic';
@@ -23,8 +17,6 @@ import type {
   ProxyServer,
   SignInOptions,
   SshServer,
-  TeamJob,
-  TeamSettings,
 } from './types';
 import { readUsage, USAGE_INTERVAL, type UsageReading } from './usage';
 
@@ -241,6 +233,26 @@ export function useInstanceUsage(
     enabled: isWatching,
     staleTime: 0,
     gcTime: 5 * 60_000,
+    refetchInterval: isWatching ? USAGE_INTERVAL : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+}
+
+/**
+ * This computer's memory, processors and agent runs (`host.usage`), asked every two seconds
+ * while `isWatching` (陣容 on screen, its window in front) and never otherwise. The last reading
+ * stays shown while the next one comes; the first after a pause takes about a second.
+ */
+export function useHostUsage(isWatching: boolean) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.hostUsage,
+    queryFn: () => client.call('host.usage', null),
+    enabled: isWatching,
+    staleTime: 0,
+    gcTime: 60_000,
     refetchInterval: isWatching ? USAGE_INTERVAL : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
@@ -481,50 +493,15 @@ export function useConversationIndex(instance: InstanceId | null) {
   });
 }
 
-/** Whom an account may hand tasks to. */
-export function useTeamSettings(instance: InstanceId) {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.team(instance),
-    queryFn: () => client.call('team.get', { instance }),
-  });
-}
-
-/** The same for several accounts at once, in their order; missing ones are not read yet. */
-export function useTeamSettingsOf(instances: readonly InstanceId[]): (TeamSettings | undefined)[] {
-  const client = useDaemon();
-  return useQueries({
-    queries: instances.map((instance) => ({
-      queryKey: queryKeys.team(instance),
-      queryFn: () => client.call('team.get', { instance }),
-    })),
-    combine: (results) => results.map((result) => result.data),
-  });
-}
-
-/** What a helper handed back for `job`, read afresh each time it is shown. */
-export function useTeamReport(job: string, enabled = true) {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.teamReport(job),
-    queryFn: () => client.call('team.report', { job }),
-    enabled,
-    staleTime: 0,
-    refetchOnMount: 'always',
-    retry: false,
-  });
-}
-
-/** Agents on this computer that main accounts may hand tasks to. */
+/** Agents on this computer, for 協作's members. */
 export function useHostAgents() {
   const client = useDaemon();
   return useQuery({
-    queryKey: queryKeys.teamAgents,
+    queryKey: queryKeys.hostAgents,
     queryFn: () => client.call('team.agents', null),
   });
 }
 
-/** Agent programs found on this computer, looked for when asked. */
 /**
  * The models an agent program offers, asked of the program itself through the daemon, which
  * keeps the answer a few minutes; `refresh` asks the program again.
@@ -553,10 +530,11 @@ export function useAgentOptions(kind: HostAgentKind, program: string, enabled: b
   return { ...query, refresh, isRefreshing };
 }
 
+/** Agent programs found on this computer, looked for when asked. */
 export function useDetectedAgents(enabled: boolean) {
   const client = useDaemon();
   return useQuery({
-    queryKey: queryKeys.teamDetected,
+    queryKey: queryKeys.detectedAgents,
     queryFn: () => client.call('team.detectAgents', null),
     enabled,
     staleTime: 0,
@@ -572,46 +550,5 @@ export function useAgentCatalog() {
     queryKey: queryKeys.agentCatalog,
     queryFn: () => client.call('team.agentCatalog', null),
     staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-/** What conversations should hear of their delegated tasks, waiting to be delivered. */
-export function useTeamNotifications() {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.teamNotifications,
-    queryFn: () => client.call('team.notifications', null),
-  });
-}
-
-/** Workers that take no new tasks for now (usage limit, failed starts), and until when. */
-export function useTeamRests() {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.teamRests,
-    queryFn: () => client.call('team.rests', null),
-  });
-}
-
-/** How much of its Claude usage each helper account has left, as its Claude Code last said. */
-export function useTeamQuota() {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.teamQuota,
-    queryFn: () => client.call('team.quota', null),
-    // A daemon that does not know the method yet answers with an error: nothing to show.
-    retry: false,
-  });
-}
-
-/** Tasks handed between accounts, newest first. */
-export function useTeamJobs() {
-  const client = useDaemon();
-  return useQuery({
-    queryKey: queryKeys.teamJobs,
-    queryFn: () => client.call('team.jobs', null),
-    // A list read before an answer or event arrived must not take back the later word on a task.
-    structuralSharing: (cached: unknown, fresh: unknown) =>
-      mergeJobs(cached as TeamJob[] | undefined, fresh as TeamJob[]),
   });
 }

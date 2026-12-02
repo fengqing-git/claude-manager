@@ -270,6 +270,7 @@ impl FuseServer {
         let old_name = Name::new(args.string()?)?;
         let new_name = Name::new(args.last_string()?)?;
         let mode = flags::rename_mode(guest_flags)?;
+        self.tree.require_shown(new_parent)?;
         self.tree.rename(node, old_name, new_parent, new_name, mode)
     }
 
@@ -281,6 +282,7 @@ impl FuseServer {
     ) -> Result<(), Errno> {
         let source = args.u64()?;
         let name = Name::new(args.last_string()?)?;
+        self.tree.require_shown(source)?;
         let entry = self.tree.link(source, node, name)?;
         write_payload(reply, &wire::entry_out(&entry))
     }

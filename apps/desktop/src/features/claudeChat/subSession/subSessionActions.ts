@@ -3,15 +3,18 @@
 // person first unless their own message asked for it (startConsent.ts), hands the brief in once
 // the new session can take it (taskBrief.ts), with the group's shared notes folder named
 // (sessionNotes.ts), and tells the parent each time a sub-session ends a turn.
+
 import { chooseTitle } from '@/features/terminal/conversationLabel';
 import { depthOf } from '@/features/terminal/conversationTree';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { type ChatState, isBusy } from '../chatModel';
 import { answerAppRequest } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { engineOption } from '../engine/engineControl';
 import { guestFolder } from '../fileLinks';
 import type { AppRequestKind, ChatEvent } from '../protocol';
 import { tabActivityOf } from '../tabActivity';
+import { hasEngineFailed } from '../viewer/engineFailure';
 import { carryLaunchChoice } from '../worktree/worktreeLaunch';
 import type { WorktreeLaunch } from '../worktree/worktreeModel';
 import { useWorktreeStore } from '../worktree/worktreeStore';
@@ -116,7 +119,7 @@ const subSessionCount = (count: number) =>
   `${count} ${count === 1 ? 'sub-session' : 'sub-sessions'}`;
 
 const busyWords = ({ limit, load }: TaskLoad) =>
-  `This account runs at most ${limit} of Claude's own sub-sessions and delegated tasks at once, ` +
+  `This account runs at most ${limit} of Claude's own sub-sessions and crew tasks at once, ` +
   `as the person set it, and ${load} ${load === 1 ? 'is' : 'are'} running now. Wait for one to ` +
   'finish before starting another, or ask the person.';
 
@@ -197,7 +200,7 @@ function capsOf(slot: number): SubSessionCaps {
 
 interface TaskLoad {
   limit: number;
-  /** Sub-sessions still running and delegated tasks running, together. */
+  /** Sub-sessions still running and 協作 tasks running, together. */
   load: number;
 }
 
@@ -206,10 +209,10 @@ interface TaskLoad {
  * in it now; null while it is automatic. Tabs the person opened never count.
  */
 function taskLoadOf(slot: number): TaskLoad | null {
-  const { limit, delegated } = accountTasksOf(slot);
+  const { limit, crew } = accountTasksOf(slot);
   if (limit === null) return null;
   const running = accountSubSessions(slot).filter(isRunning);
-  return { limit, load: running.length + delegated };
+  return { limit, load: running.length + crew };
 }
 
 /** Why a start cannot go ahead now, or null. Checked as the card shows and again on Start. */
@@ -255,6 +258,7 @@ function openChild(tabId: string, request: StartRequest): { child: string; folde
     parent: tabId,
     isBackground: true,
     mode: chats()[tabId]?.mode ?? 'default',
+    ...engineOption(tabId),
     ...(worktree ? { worktree } : {}),
   });
   nameSubSession(child, request.title);
@@ -337,16 +341,6 @@ export function takeStartRequest(tabId: string, bridgeId: string, input: unknown
   asked.set(askedKey(tabId, itemIdOf(bridgeId)), { bridgeId, request });
 }
 
-/**
- * A card the app had taken in before it quit, put back after a rejoin: it waits for Start or Skip
- * again. Its request was checked when it came, so it is not checked, nor counted, again.
- */
-export function restoreAsked(tabId: string, itemId: string, input: unknown): void {
-  const request = parseStartRequest(input);
-  if (!request) return;
-  asked.set(askedKey(tabId, itemId), { bridgeId: itemId.replace(/^request-/, ''), request });
-}
-
 /** What a waiting card asks: null once it was answered, stopped or never was. */
 export function askedRequest(tabId: string, itemId: string): StartRequest | null {
   return asked.get(askedKey(tabId, itemId))?.request ?? null;
@@ -379,7 +373,7 @@ export function dropAsked(tabId: string, bridgeId: string): void {
 export function statusOf(tab: TerminalTab, chat: ChatState | undefined): SessionStatus {
   if (tab.phase === 'exited') return 'ended';
   if (tab.phase === 'failed') return 'failed';
-  if (chat?.phase === 'unavailable') return 'plain terminal';
+  if (chat?.phase === 'unavailable') return hasEngineFailed(tab.id) ? 'plain terminal' : 'ended';
   if (tab.phase !== 'ready' || chat?.phase !== 'active') return 'starting';
   const activity = tabActivityOf(chat);
   if (activity === 'waiting') return 'waiting for the person';
@@ -426,7 +420,13 @@ function message(tabId: string, bridgeId: string, input: unknown): void {
     );
     return;
   }
-  if (target.phase === 'exited' || target.phase === 'failed') {
+  // A conversation that ended goes on as a plain terminal only when the daemon could not run it.
+  const isOver = chats()[target.id]?.phase === 'unavailable';
+  if (
+    target.phase === 'exited' ||
+    target.phase === 'failed' ||
+    (isOver && !hasEngineFailed(target.id))
+  ) {
     answer(
       tabId,
       bridgeId,
@@ -437,7 +437,7 @@ function message(tabId: string, bridgeId: string, input: unknown): void {
     );
     return;
   }
-  if (chats()[target.id]?.phase === 'unavailable') {
+  if (isOver) {
     answer(
       tabId,
       bridgeId,

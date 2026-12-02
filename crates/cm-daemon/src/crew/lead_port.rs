@@ -1,0 +1,160 @@
+//! What the goals' 監工 conversations (`crew::lead`) and the crew's core need of each other, and
+//! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
+//! runs a goal, and says what of it a goal shows.
+
+use cm_model::InstanceId;
+use cm_proto::chat::ChatRef;
+use cm_proto::{
+    ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
+    CrewProblem, CrewShortage, CrewWaitingMessage, TeamLeadChange,
+};
+use futures::future::BoxFuture;
+use jiff::Timestamp;
+
+use crate::team::live::images::Image;
+
+/// News of a goal's tasks for its lead, as one text (`crew::news` words it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LeadNews {
+    pub(crate) ids: Vec<u64>,
+    pub(crate) text: String,
+    /// Worth a turn of its own; without, it only goes along once the person speaks.
+    pub(crate) wakes: bool,
+}
+
+/// What a goal's record says to the lead step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LeadGoal {
+    pub(crate) id: String,
+    pub(crate) project: String,
+    pub(crate) title: String,
+    pub(crate) folder: String,
+    pub(crate) session: Option<String>,
+    /// The account that ran it last.
+    pub(crate) lead: Option<InstanceId>,
+    /// The lead card the person asked for.
+    pub(crate) wanted: Option<String>,
+    pub(crate) is_archived: bool,
+    pub(crate) lead_changes: Vec<TeamLeadChange>,
+}
+
+/// What of a goal the lead step keeps current; `None` leaves what it was.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct LeadUpdate {
+    pub(crate) state: Option<CrewGoalState>,
+    pub(crate) waiting: Option<Option<CrewGoalWaiting>>,
+    /// What an answer waits for just now; it is kept nowhere.
+    pub(crate) delay: Option<Option<CrewGoalDelay>>,
+    /// What the person said that is in no conversation; the lead step keeps it, and tells it
+    /// again as the daemon starts.
+    pub(crate) waiting_messages: Option<Vec<CrewWaitingMessage>>,
+    /// Its news waits, since the person stopped it.
+    pub(crate) news_waits: Option<bool>,
+    pub(crate) session: Option<String>,
+    pub(crate) lead: Option<InstanceId>,
+    pub(crate) chat: Option<Option<ChatRef>>,
+    pub(crate) host: Option<Option<String>>,
+    pub(crate) menu_since: Option<Option<Timestamp>>,
+    pub(crate) title: Option<String>,
+    pub(crate) lead_change: Option<TeamLeadChange>,
+}
+
+/// The core's side, which the lead step calls.
+pub(crate) trait CrewForLead: Send + Sync {
+    fn goal(&self, goal: &str) -> Option<LeadGoal>;
+    fn goals(&self) -> Vec<LeadGoal>;
+    /// Whether `goals` are all the store keeps: reading them did not fail.
+    fn is_loaded(&self) -> bool;
+    /// The project's lead cards in order, held ones too.
+    fn leads(&self, project: &str) -> Vec<CrewMember>;
+    /// Folders of the project: one it no longer has is given to nobody.
+    fn folders(&self, project: &str) -> Vec<String>;
+    fn handbook(&self, project: &str) -> String;
+    /// Members, capacities and what is under way, worded for the instructions.
+    fn brief(&self, goal: &str) -> String;
+    /// Told once after the conversion from the old 協作: which tasks stopped.
+    fn take_conversion_note(&self, goal: &str) -> Option<String>;
+    /// News waiting for the goal, oldest first, as one text; the same until `told`.
+    fn news(&self, goal: &str) -> Option<LeadNews>;
+    fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()>;
+    /// The person spoke in the goal's conversation; they sent it at `at`.
+    fn person_spoke(&self, goal: &str, at: Timestamp);
+    fn is_paused(&self) -> bool;
+    /// Until when `account` rests at a usage limit (`None` inside: not known), or `None` when it
+    /// does not: what members met, and what its readings say, count too. `recheck` follows when
+    /// it changes.
+    fn resting(
+        &self,
+        account: InstanceId,
+        choice: Option<ClaudeEngine>,
+    ) -> Option<Option<Timestamp>>;
+    /// What there is too little of for `goal`'s lead on `account` to start now, by the tasks' own
+    /// rules; with `None` it may, and what it takes is counted. The person's own goes before all
+    /// that waits.
+    fn admit_lead<'a>(
+        &'a self,
+        goal: &'a str,
+        account: InstanceId,
+        is_person: bool,
+    ) -> BoxFuture<'a, Option<CrewShortage>>;
+    fn update<'a>(
+        &'a self,
+        goal: &'a str,
+        update: LeadUpdate,
+    ) -> BoxFuture<'a, Result<CrewGoal, ApiError>>;
+    /// A worker of a lead met a limit or a sign-in that ended: the workers view follows.
+    fn observed(
+        &self,
+        account: InstanceId,
+        choice: Option<ClaudeEngine>,
+        until: Option<Timestamp>,
+        problem: Option<CrewProblem>,
+    );
+    /// A run's hold on the lead tools: its server's id (`builtin:crew/lead/<goal>/<token>`).
+    fn grant(&self, goal: &str, account: InstanceId, session: &str) -> LeadGrant;
+}
+
+/// Ends the hold when dropped.
+pub(crate) struct LeadGrant {
+    pub(crate) server: String,
+    pub(crate) _keep: Box<dyn Send + Sync>,
+}
+
+/// The lead step's side, which the core calls.
+pub(crate) trait LeadSteps: Send + Sync {
+    /// News waits for `goal`: told now when its conversation runs (as its next step, also in the
+    /// middle of a turn), else the goal is taken up for it.
+    fn news(&self, goal: &str);
+    /// The goal was made with `text` and `pictures` as its first message: start it.
+    fn start<'a>(
+        &'a self,
+        goal: &'a str,
+        text: String,
+        pictures: Vec<Image>,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
+    /// Make sure a lead runs it; answers once that is decided (at most 20 s).
+    fn open<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>>;
+    /// The person's `text` and `pictures` for the goal (`crew.sendGoal`): into its conversation
+    /// at once when it runs, else as soon as a lead took it up, which starts now. Answers at
+    /// once.
+    fn say<'a>(
+        &'a self,
+        goal: &'a str,
+        key: String,
+        text: String,
+        pictures: Vec<Image>,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
+    /// The person started something in `goal`, or had it go on: news that waited since they
+    /// stopped it is told.
+    fn acted(&self, _goal: &str) {}
+    /// The person stops it: interrupt the turn under way, if any; news waits from now on.
+    fn interrupt<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, ()>;
+    /// Archived: it ends after the turn under way.
+    fn archive(&self, goal: &str);
+    /// Its project goes: end now.
+    fn end<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, ()>;
+    /// Members, holds, sign-ins, limits or the pause changed.
+    fn recheck(&self);
+    /// Goals `account` leads now.
+    fn leading(&self, account: InstanceId) -> Vec<String>;
+}

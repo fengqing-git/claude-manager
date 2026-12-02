@@ -17,6 +17,9 @@ impl Store {
             .collect::<Result<_, _>>()?;
         let mut merged = defaults()?;
         for (key, text) in rows {
+            if RETIRED.contains(&key.as_str()) {
+                continue;
+            }
             let value: Value = match serde_json::from_str(&text) {
                 Ok(value) => value,
                 Err(error) => {
@@ -44,10 +47,10 @@ impl Store {
     }
 }
 
-/// Top-level keys `Preferences` leaves out while they hold their default; a save without one
-/// forgets what an earlier save stored for it.
-// chat:
-const OMITTED_WHILE_DEFAULT: &[&str] = &["chatEngine"];
+/// Keys earlier versions stored that `Preferences` no longer has: loading passes them over,
+/// and every save forgets them. `chatEngine` was the choice between the app's engine and the
+/// daemon's for chat tabs, which since run on the daemon's alone.
+const RETIRED: &[&str] = &["chatEngine"];
 
 pub(crate) fn save(conn: &Connection, preferences: &Preferences) -> Result<(), StoreError> {
     let Value::Object(fields) = serde_json::to_value(preferences).map_err(StoreError::Encode)?
@@ -55,10 +58,8 @@ pub(crate) fn save(conn: &Connection, preferences: &Preferences) -> Result<(), S
         return Err(StoreError::Corrupt("preferences"));
     };
     let mut forget = conn.prepare("DELETE FROM preferences WHERE key = ?1")?;
-    for key in OMITTED_WHILE_DEFAULT {
-        if !fields.contains_key(*key) {
-            forget.execute([key])?;
-        }
+    for key in RETIRED {
+        forget.execute([key])?;
     }
     let mut statement = conn.prepare(
         "INSERT INTO preferences (key, value) VALUES (?1, ?2) \
@@ -102,26 +103,20 @@ mod tests {
         assert_eq!(preferences.language, cm_model::LanguagePreference::System);
     }
 
-    // chat:
     #[test]
-    fn going_back_to_the_default_engine_forgets_the_choice() {
-        use cm_model::ChatEnginePreference;
-
+    fn a_retired_chat_engine_choice_loads_as_nothing_and_the_next_save_forgets_it() {
         let mut store = Store::open_in_memory().unwrap();
-        let chosen = Preferences {
-            chat_engine: ChatEnginePreference::Daemon,
-            ..Preferences::default()
-        };
-        store.save_preferences(&chosen).unwrap();
-        assert_eq!(
-            store.load_preferences().unwrap().chat_engine,
-            ChatEnginePreference::Daemon
-        );
-        store.save_preferences(&Preferences::default()).unwrap();
-        assert_eq!(
-            store.load_preferences().unwrap().chat_engine,
-            ChatEnginePreference::Auto
-        );
+        store
+            .conn
+            .execute_batch(
+                r#"INSERT INTO preferences VALUES
+                     ('chatEngine', '"app"'),
+                     ('menuBar', 'false');"#,
+            )
+            .unwrap();
+        let preferences = store.load_preferences().unwrap();
+        assert!(!preferences.menu_bar, "the others still load");
+        store.save_preferences(&preferences).unwrap();
         let rows: i64 = store
             .conn
             .query_row(
@@ -130,20 +125,17 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(rows, 0, "auto stays out of the saved form");
+        assert_eq!(rows, 0);
+        assert!(!store.load_preferences().unwrap().menu_bar);
     }
 
     #[test]
-    fn every_key_left_out_while_default_is_one_preferences_has() {
-        let chosen = Preferences {
-            chat_engine: cm_model::ChatEnginePreference::App,
-            ..Preferences::default()
-        };
-        let Value::Object(fields) = serde_json::to_value(chosen).unwrap() else {
+    fn no_retired_key_is_one_preferences_still_has() {
+        let Value::Object(fields) = serde_json::to_value(Preferences::default()).unwrap() else {
             panic!("preferences are an object");
         };
-        for key in OMITTED_WHILE_DEFAULT {
-            assert!(fields.contains_key(*key), "{key}");
+        for key in RETIRED {
+            assert!(!fields.contains_key(*key), "{key}");
         }
     }
 }

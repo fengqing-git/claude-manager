@@ -1,0 +1,271 @@
+/*
+ * The middle column: a 56px head, the conversation filling the rest, the box at its foot; or, in
+ * their place, 監工's terminal.
+ */
+.panel {
+  --cc-bg-chat: transparent;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  /* Named so what sits in it can give way when the column is narrow. */
+  container: goal-head / inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 var(--head-end, 22px) 0 var(--head-start, 28px);
+  border-bottom: 1px solid var(--crew-line);
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--crew-text);
+  font: 650 15px / 1.3 var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 99px;
+  font: 600 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+.state[data-tone="run"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.state[data-tone="rest"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.state[data-tone="idle"] {
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+}
+
+.state[data-tone="done"] {
+  background: var(--crew-ok-tint);
+  color: var(--crew-ok-ink);
+}
+
+/*
+ * Who leads: quiet, whole or not there at all. It wraps onto a second line the head clips (an
+ * empty first item as tall as the line lets even the first word go).
+ */
+.leadLine {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 0;
+  height: 16px;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.leadLine::before {
+  content: "";
+  width: 0;
+  height: 16px;
+}
+
+.paneSwitch {
+  margin-left: auto;
+}
+
+.folder {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 400 12px / 1 var(--font-ui);
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.folder:hover {
+  background: color-mix(in srgb, var(--crew-text) 5%, transparent);
+}
+
+.folder:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.more {
+  flex: none;
+  margin-left: auto;
+}
+
+.paneSwitch + .folder,
+.paneSwitch + .more,
+.folder + .more {
+  margin-left: 0;
+}
+
+.folderName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Both views of the goal, one over the other, under the head and the integration panel. */
+.views {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chatView {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.terminalView {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/*
+ * The covered view keeps its size and place (the conversation its scroll), out of sight and out of
+ * reach (inert). Opacity too, as a card's open fold makes itself visible again; the terminal's
+ * content is skipped, so xterm counts itself off screen and stops drawing (terminal/terminalCover).
+ */
+.chatView[data-covered] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.terminalView[data-covered] {
+  visibility: hidden;
+}
+
+.terminalView[data-covered] > * {
+  content-visibility: hidden;
+}
+
+/* The view switched to fades in where the other one stood; the one it covers goes at once. */
+.chatView[data-switched]:not([data-covered]),
+.terminalView[data-switched]:not([data-covered]) {
+  animation: var(--motion-fade-in);
+}
+
+.conversation {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.quiet {
+  margin: auto;
+  padding: 24px;
+  color: var(--crew-text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* What the person said while nothing runs the goal, on the conversation's column. */
+.unread {
+  flex: none;
+  width: 100%;
+  max-width: calc(720px + 88px);
+  margin: 0 auto;
+  padding: 0 60px 16px;
+}
+
+.unread:empty {
+  display: none;
+}
+
+/* The box sits under the conversation's column, as wide as it. */
+.composerSlot {
+  flex: none;
+  width: 100%;
+  max-width: calc(720px + 88px);
+  margin: 0 auto;
+  padding: 0 44px 18px;
+}
+
+/* A narrow head lets the views' names go first, then the folder's; icons and tooltips stay. */
+@container goal-head (width < 720px) {
+  .paneName {
+    display: none;
+  }
+}
+
+@container goal-head (width < 540px) {
+  .folder {
+    width: 28px;
+    padding: 0;
+  }
+
+  .folderName {
+    display: none;
+  }
+}
+
+@container crew-page (width < 820px) {
+  .unread {
+    padding: 0 32px 14px;
+  }
+
+  .composerSlot {
+    padding: 0 16px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state,
+  .folder {
+    transition: none;
+  }
+}

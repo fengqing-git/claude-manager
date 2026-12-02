@@ -1,0 +1,211 @@
+//! What a lead's tools are, as its Claude Code sees them.
+
+use serde_json::{Value, json};
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+        },
+    })
+}
+
+pub(super) fn definitions() -> Value {
+    let text = || json!({"type": "string"});
+    let task = || json!({"type": "string", "description": "A task's id."});
+    Value::Array(vec![
+        tool(
+            "members",
+            "The project's members (who does what, free seats, state, usage left) and its capacities, and the names of the other accounts and agents on this computer, which a lineup could add.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "start",
+            "Hands out 1 to 20 tasks, each to the member you name; nobody else ever takes it. A task gets its own branch and worktree from the goal's branch. spec is all the member knows: what to do, what not to touch, and when it is done. One bad item does not stop the others.",
+            json!({
+                "tasks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "At most 120 characters."},
+                            "spec": {"type": "string", "description": "At most 32 KiB."},
+                            "member": {"type": "string", "description": "A member's name."},
+                            "depends_on": {"type": "array", "items": text(), "description": "Ids of tasks to be merged or closed first; #1 is the first task of this call."},
+                            "uses": {"type": "array", "items": text(), "description": "The project's capacities it takes while it works."},
+                            "workspace": {"type": "string", "enum": ["own", "goal"], "description": "goal: in the goal's worktree, for work that changes nothing (research, review)."},
+                            "model": text(),
+                            "effort": text(),
+                            "tier": {"type": "string", "description": "A speed the member's model lists, or default; instead of the card's."},
+                            "ref": {"type": "string", "description": "The project's own number for it, such as an issue."},
+                            "first": {"type": "boolean", "description": "Ahead of everything that waits."},
+                        },
+                        "required": ["title", "spec", "member"],
+                        "additionalProperties": false,
+                    },
+                },
+            }),
+            &["tasks"],
+        ),
+        tool(
+            "tasks",
+            "The goal's tasks, newest first. Without state: those not closed.",
+            json!({
+                "state": {"type": "array", "items": {"type": "string", "enum": ["waiting", "working", "asking", "stopped", "done", "closed"]}},
+                "member": text(),
+                "text": {"type": "string", "description": "In the title, the summary or the ref."},
+                "ref": text(),
+                "after": {"type": "string", "description": "The next_page of the answer before."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+            }),
+            &[],
+        ),
+        tool(
+            "read",
+            "One task whole: its spec, its report, its question, its last words, the files it changed, its history.",
+            json!({"task": task()}),
+            &["task"],
+        ),
+        tool(
+            "send",
+            "A message to a task in any state: one that works reads it at its next step or turn, one that stopped, is done or closed goes on with it. The answer says exactly when it is read. interrupt ends the turn under way for it.",
+            json!({"task": task(), "text": text(), "interrupt": {"type": "boolean"}}),
+            &["task", "text"],
+        ),
+        tool(
+            "answer",
+            "Answers a task's question; it goes on with the answer.",
+            json!({"task": task(), "answer": text()}),
+            &["task", "answer"],
+        ),
+        tool(
+            "stop",
+            "Stops a task; its conversation, branch and worktree stay.",
+            json!({"task": task()}),
+            &["task"],
+        ),
+        tool(
+            "move",
+            "Gives a task to another member, who goes on from its branch in a new conversation.",
+            json!({"task": task(), "member": text(), "tier": text()}),
+            &["task", "member"],
+        ),
+        tool(
+            "merge",
+            "Takes done (or stopped) tasks into the goal's branch, in the order given; leftovers are committed first. A conflict names the files and changes nothing: send the task back to merge the goal's branch into its own and resolve it.",
+            json!({"tasks": {"type": "array", "items": text(), "minItems": 1, "maxItems": 50}}),
+            &["tasks"],
+        ),
+        tool(
+            "close",
+            "Ends a task without merging: accepted (nothing to merge, such as research), kept (its branch stays) or discarded (its branch goes).",
+            json!({"task": task(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}}),
+            &["task", "how"],
+        ),
+        tool(
+            "update",
+            "Changes what a task that waits (or is stopped) waits for; what is left out stays.",
+            json!({
+                "task": task(),
+                "depends_on": {"type": "array", "items": text(), "description": "All of them; [] for none."},
+                "uses": {"type": "array", "items": text()},
+                "first": {"type": "boolean", "description": "Ahead of everything that waits."},
+            }),
+            &["task"],
+        ),
+        tool(
+            "land",
+            "Puts the goal's branch on the branch its folder is on. Never pushes, never touches what the person has not committed; says what is in the way. Where the person wants to be asked first, ask in this conversation, and give agreed only once their latest message clearly agrees.",
+            json!({"agreed": {"type": "boolean", "description": "The person's latest message, after everything was done, clearly agrees to land it."}}),
+            &[],
+        ),
+        tool(
+            "propose_lineup",
+            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member.",
+            json!({
+                "intro": {"type": "string", "description": "One or two sentences, in the person's language."},
+                "cards": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 24,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "description": "The duty, such as 前端."},
+                            "worker": {"type": "string", "description": "account:<id> or agent:<id>, as members lists them."},
+                            "reason": {"type": "string", "description": "Why, one sentence."},
+                            "lead": {"type": "boolean"},
+                            "model": text(),
+                            "effort": text(),
+                            "tier": text(),
+                            "seats": {"type": "integer", "minimum": 1, "maximum": 256},
+                            "note": {"type": "string", "description": "What to know about it when handing out work."},
+                        },
+                        "required": ["name", "worker", "reason"],
+                        "additionalProperties": false,
+                    },
+                },
+            }),
+            &["intro", "cards"],
+        ),
+        tool(
+            "apply_lineup",
+            "Applies a lineup you proposed, as proposed: only when the person told you to. One that adds an account or agent the project does not have, or changes who leads, is for the person to apply.",
+            json!({"lineup": text()}),
+            &["lineup"],
+        ),
+        tool(
+            "notes",
+            "The project's handbook, which every lead of it reads when it takes a goal up. With text: replaces it (at most 32 KiB, no secrets); the person is told and can take it back.",
+            json!({"text": text()}),
+            &[],
+        ),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NAMES: [&str; 15] = [
+        "members",
+        "start",
+        "tasks",
+        "read",
+        "send",
+        "answer",
+        "stop",
+        "move",
+        "merge",
+        "close",
+        "update",
+        "land",
+        "propose_lineup",
+        "apply_lineup",
+        "notes",
+    ];
+
+    #[test]
+    fn the_tools_are_those_of_the_design_and_small() {
+        let definitions = definitions();
+        let names: Vec<&str> = definitions
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, NAMES);
+        let bytes = definitions.to_string().len();
+        assert!(bytes < 10 * 1024, "{bytes} bytes");
+        let task = super::super::member::definitions().to_string().len();
+        assert!(task < 4 * 1024, "{task} bytes");
+    }
+}

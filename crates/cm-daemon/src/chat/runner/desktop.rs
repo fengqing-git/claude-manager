@@ -41,6 +41,10 @@ impl Runner {
         if self.conversation.is_ended() {
             return Err(CommandRefused::Ended);
         }
+        if let DesktopAction::SetEngine { engine } = command.action {
+            self.set_engine(engine).await;
+            return Ok(ChatCommandResult::Done);
+        }
         if !self.is_hello {
             return Err(CommandRefused::NotReady);
         }
@@ -61,6 +65,7 @@ fn service_command(action: DesktopAction, id: String) -> Option<BridgeCommand> {
         | DesktopAction::SetFast { .. }
         | DesktopAction::SetOutputStyle { .. }
         | DesktopAction::StopTask { .. }
+        | DesktopAction::SetEngine { .. }
         | DesktopAction::CloseMenu => return None,
         DesktopAction::ReconnectMcp { server } => BridgeCommand::ReconnectMcp {
             request_id: id,

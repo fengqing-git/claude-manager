@@ -263,7 +263,13 @@ async fn share_without_hidden_folders_is_served_as_before() {
     assert_eq!(client.rename("/p/.local/bin", "/p/.local/moved").await, 0);
     assert_eq!(client.on_path(15, "/p/.local/moved").await, 0);
     assert_eq!(client.on_path(15, "/p/.local").await, 0);
-    assert_eq!(client.symlink("/p/link", "app").await, 0);
+    let linked = client.symlink("/p/link", "app").await;
+    // Windows lets only some accounts make links.
+    if cfg!(windows) && linked != 0 {
+        assert_eq!(names(&root), ["app"]);
+        return;
+    }
+    assert_eq!(linked, 0);
     assert_eq!(names(&root), ["app", "link"]);
 }
 

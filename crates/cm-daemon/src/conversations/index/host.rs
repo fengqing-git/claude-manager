@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
-use cm_conversations::{Rules, TranscriptScan, session_of};
+use cm_conversations::{Judge, Rules, Standing, TranscriptScan, Verdict, session_of};
 use cm_proto::MAX_INDEXED_CONVERSATIONS;
 use jiff::Timestamp;
 
 use super::super::directory::{Directory, Identity, Kind, Stat};
-use super::super::projects::belongs as folder_belongs;
+use super::super::projects::verdict;
 use super::changes::{FolderChanges, Mark};
 use super::found::{Found, fill_unknown_folders};
 
@@ -68,7 +68,8 @@ impl FileKey {
 #[derive(Debug, Default)]
 pub(super) struct HostMemo {
     transcripts: HashMap<PathBuf, Memoized>,
-    /// Whether each library folder belongs to its shared folder, for the rules in `rules`.
+    /// Whether each library folder belongs to its shared folder, for the rules in `rules`,
+    /// where that lasts as long as the folder is the same.
     folders: HashMap<PathBuf, (FileKey, bool)>,
     rules: Option<Rules>,
     /// The last read, while it may be reused.
@@ -247,6 +248,7 @@ fn read(layout: &HostLayout, memo: &mut HostMemo, listed: Listed, deadline: Inst
     let mut found = Vec::new();
     let mut kept = HashMap::new();
     let mut opened = None;
+    let judge = Judge::new(&layout.rules);
     for candidate in candidates {
         if found.len() >= MAX_INDEXED_CONVERSATIONS {
             gaps.is_partial = true;
@@ -276,16 +278,20 @@ fn read(layout: &HostLayout, memo: &mut HostMemo, listed: Listed, deadline: Inst
             candidate.shared.is_some(),
         );
         kept.insert(candidate.path, read);
-        let Some(conversation) = conversation else {
+        let Some(mut conversation) = conversation else {
             continue;
         };
         // A library folder is shown by a sample of its conversations; one that started
         // elsewhere (a sibling folder with the same code) is not this account's.
         if let Some(shared) = candidate.shared
             && !conversation.cwd.is_empty()
-            && !layout.rules.belongs(shared, &conversation.cwd)
         {
-            continue;
+            match judge.standing(shared, &conversation.cwd) {
+                Standing::Inside => {}
+                // Linux knows the folder by where it is, not by a link on this computer.
+                Standing::Linked(folder) => conversation.cwd = folder,
+                Standing::Outside | Standing::Unresolved => continue,
+            }
         }
         found.push((candidate.folder, conversation));
     }
@@ -327,6 +333,13 @@ fn library(
         gaps.unread();
         return shown;
     };
+    let judge = Judge::new(&layout.rules);
+    let has_own = |name: &str| {
+        sides.private.as_ref().is_some_and(|private| {
+            let found = private.stat_of(name);
+            !matches!(found, Err(error) if error.kind() == io::ErrorKind::NotFound)
+        })
+    };
     for name in names {
         let Some((guest_name, shared)) = layout.rules.shown_name(&name) else {
             continue;
@@ -346,16 +359,20 @@ fn library(
             continue;
         };
         let key = FileKey::of(&stat);
-        let belongs = match memo.folders.get(project.path()) {
-            Some((known, belongs)) if *known == key => *belongs,
+        let is_shown = match memo.folders.get(project.path()) {
+            Some((known, is_shown)) if *known == key => *is_shown,
             _ => {
-                let belongs = folder_belongs(&project, &layout.rules, shared);
-                memo.folders
-                    .insert(project.path().to_owned(), (key, belongs));
-                belongs
+                let verdict = verdict(&project, &judge, shared);
+                let is_shown =
+                    verdict.is_some_and(|verdict| verdict.is_shown(|| has_own(&guest_name)));
+                if verdict.is_none_or(Verdict::is_lasting) {
+                    memo.folders
+                        .insert(project.path().to_owned(), (key, is_shown));
+                }
+                is_shown
             }
         };
-        if belongs {
+        if is_shown {
             shown.insert(guest_name);
             let folder = format!("library/{name}");
             files(

@@ -4,7 +4,7 @@
 
 use cm_chat::conversation::{Checked, ViewerCommand, ViewerDesktopCommand};
 use cm_proto::ApiError;
-use cm_proto::chat::desktop::ChatDesktopCommand;
+use cm_proto::chat::desktop::{ChatDesktopCommand, DesktopAction};
 use cm_proto::chat::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatRef,
     ViewerRequest,
@@ -31,8 +31,19 @@ impl ChatService {
     pub(crate) async fn command_checked(
         &self,
         viewer: &Viewer,
+        command: ChatCommand,
+        checked: Option<Checked>,
+    ) -> Result<ChatCommandResult, ApiError> {
+        self.carry_out(viewer, command, checked, false).await
+    }
+
+    /// `is_next_step`: a `send` of the daemon's own that goes in also while a turn runs.
+    pub(super) async fn carry_out(
+        &self,
+        viewer: &Viewer,
         mut command: ChatCommand,
         checked: Option<Checked>,
+        is_next_step: bool,
     ) -> Result<ChatCommandResult, ApiError> {
         check(command.validate())?;
         check(command.check_rights(&viewer.capabilities))?;
@@ -55,7 +66,11 @@ impl ChatService {
             images: chat_images,
             checked,
         };
-        let outcome = live.runner.command(request, delivered).await;
+        let outcome = if is_next_step {
+            live.runner.next_step(request, delivered).await
+        } else {
+            live.runner.command(request, delivered).await
+        };
         let result = match outcome {
             Ok(Ok(result)) => result,
             Ok(Err(refusal)) => {
@@ -93,6 +108,12 @@ impl ChatService {
         check(command.validate())?;
         check(command.check_rights(&viewer.capabilities))?;
         let live = self.live(&command.chat)?;
+        if let DesktopAction::SetEngine { engine } = command.action {
+            self.surroundings
+                .engines
+                .check(live.host.instance, engine)
+                .await?;
+        }
         let request = ViewerDesktopCommand {
             viewer: viewer.reference(),
             capabilities: viewer.capabilities.clone(),

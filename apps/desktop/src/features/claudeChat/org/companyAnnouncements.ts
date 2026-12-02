@@ -51,21 +51,3 @@ export function parseCompanyAnnouncements(
   }
   return { texts, isFromOrganization: raw.isFromOrganization === true };
 }
-
-function isSame(a: CompanyAnnouncements, b: CompanyAnnouncements): boolean {
-  return (
-    a.isFromOrganization === b.isFromOrganization &&
-    a.texts.length === b.texts.length &&
-    a.texts.every((text, index) => text === b.texts[index])
-  );
-}
-
-/** What a tab shows after the plugin's word; the very same value when nothing changed. */
-export function nextAnnouncements(
-  current: CompanyAnnouncements | null,
-  told: { texts: readonly string[]; isFromOrganization: boolean },
-): CompanyAnnouncements | null {
-  if (told.texts.length === 0) return null;
-  const next = { texts: told.texts, isFromOrganization: told.isFromOrganization };
-  return current && isSame(current, next) ? current : next;
-}

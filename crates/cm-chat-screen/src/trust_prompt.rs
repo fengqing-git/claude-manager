@@ -1,6 +1,6 @@
 //! Claude Code's folder trust prompt, which it shows before anything else in a folder nobody
-//! told it to trust, and where its cursor is. The daemon answers it only for a team's 監工
-//! conversation (`docs/role-teams.md`〈資料夾信任〉); an ordinary chat leaves it to the person.
+//! told it to trust, and where its cursor is. The daemon answers it only for the
+//! conversations the crew runs itself (`docs/crew.md`〈執行〉); an ordinary chat leaves it to the person.
 //!
 //! - 2.1.332 (`TrustDialog`): titled `Accessing workspace:`, asking "Quick safety check: Is this
 //!   a project you created or one you trust? …", its options unnumbered with No first and the

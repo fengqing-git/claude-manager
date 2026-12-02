@@ -23,7 +23,9 @@ impl Runner {
             Request::StartClaude(ready) => self.start_claude(ready).await,
             Request::Relaunch { mode } => self.relaunch(mode).await,
             Request::CloseBridge => {
-                if let Some(bridge) = &self.bridge {
+                if let Some(bridge) = &self.bridge
+                    && !self.host.is_closed()
+                {
                     bridge.stop();
                 }
             }

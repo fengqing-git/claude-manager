@@ -7,6 +7,7 @@ import {
   type ChatState,
   DOCUMENTED_STYLES,
   NO_MODES,
+  type SessionEngine,
   type SessionModes,
   type ToolChild,
   type UltracodeReply,
@@ -37,6 +38,7 @@ export type DesktopFields = Pick<
   | 'attention'
   | 'baseRef'
   | 'streamChars'
+  | 'engine'
 >;
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null {
@@ -186,6 +188,19 @@ function orgOf(value: unknown): OrgStatus {
   };
 }
 
+const ENGINES = ['cli', 'desktop'] as const;
+
+function engineOf(value: unknown): SessionEngine | null {
+  if (!isRecord(value)) return null;
+  const inUse = oneOf(value.engine, ENGINES);
+  if (!inUse) return null;
+  return {
+    choice: oneOf(value.choice, ENGINES),
+    inUse,
+    isSwitching: value.isSwitching === true,
+  };
+}
+
 /** Today's tab knows four reasons; the CLI's other dialogs read as a question to answer there. */
 const ATTENTION = ['question', 'plan', 'permission', 'elicitation'] as const;
 
@@ -221,6 +236,7 @@ export function toDesktopFields(desktop: unknown): DesktopFields {
     },
     baseRef: oneOf(frame.baseRef, ['fresh', 'head'] as const),
     streamChars: count(frame.streamChars) ?? 0,
+    engine: engineOf(frame.engine),
   };
 }
 

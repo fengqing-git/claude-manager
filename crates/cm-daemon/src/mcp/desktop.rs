@@ -13,11 +13,9 @@ use super::{McpHost, allowed_rules, shared_folders};
 /// Claude Manager's MCP servers as one account's Claude Desktop sees them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct DesktopOffer {
-    /// A main account with collaboration on and someone to hand tasks to.
-    pub(crate) has_team: bool,
     /// An account some SSH server is authorized for.
     pub(crate) has_ssh: bool,
-    /// What `--allowedTools` of a session holds (`mcp__host`, `mcp__team`, …), for servers
+    /// What `--allowedTools` of a session holds (`mcp__host`, `mcp__ssh`, …), for servers
     /// whose name is surely theirs in every folder.
     pub(crate) allowed: Vec<&'static str>,
     /// The stdio servers the persistent registration gives Linux's `~/.claude.json`, as
@@ -47,9 +45,8 @@ impl McpHost {
                         .all(|other| other.id == server.id || other.name != server.name)
             })
             .collect();
-        let has_team = self.offers_team(instance).await;
         let has_ssh = self.offers_ssh(instance).await;
-        let allowed = allowed_rules(&surely_ours, has_team, has_ssh, false);
+        let allowed = allowed_rules(&surely_ours, has_ssh, false);
         // As `cm-mcp-sync` registers them: a name Linux's own user settings hold is theirs.
         let registered = globals
             .iter()
@@ -58,7 +55,6 @@ impl McpHost {
             .map(|server| (server.name.clone(), server.id.clone()))
             .collect();
         Ok(DesktopOffer {
-            has_team,
             has_ssh,
             allowed,
             registered,

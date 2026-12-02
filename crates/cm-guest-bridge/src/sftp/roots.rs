@@ -1,6 +1,6 @@
 use super::hidden::{Hidden, Identity, Rules, Tracker, Visibility};
 use super::platform::{self, Directory};
-use super::view::{ConversationView, Side, View};
+use super::view::{ConversationView, Place, Side, View};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
@@ -182,6 +182,17 @@ pub(super) struct Location {
 }
 impl Snapshot {
     pub fn location(&self, path: &str) -> io::Result<Location> {
+        self.locate(path, View::resolve)
+    }
+    /// Where a folder made at `path` goes.
+    pub fn new_folder(&self, path: &str) -> io::Result<Location> {
+        self.locate(path, View::resolve_new)
+    }
+    fn locate(
+        &self,
+        path: &str,
+        resolve: impl Fn(&View, Directory, &str) -> io::Result<Place>,
+    ) -> io::Result<Location> {
         let parts = parts(path)?;
         let key = parts.first().ok_or_else(invalid)?.clone();
         let root = self.roots.get(&key).ok_or_else(not_found)?;
@@ -196,7 +207,10 @@ impl Snapshot {
         if let Some(view) = &root.view {
             side = Side::ViewTop;
             if let Some(first) = relative.first() {
-                let place = view.resolve(directory, first)?;
+                let place = match relative.len() {
+                    1 => resolve(view, directory, first)?,
+                    _ => view.resolve(directory, first)?,
+                };
                 directory = place.directory;
                 names[0] = place.name;
                 side = place.side;

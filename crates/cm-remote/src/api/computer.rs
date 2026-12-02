@@ -64,9 +64,9 @@ pub struct Account {
     /// one the phone keeps. None when the account has none, and from an older computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
-    /// Why the computer cannot start a conversation of this account for a phone now; the tabs
-    /// the computer opens meanwhile run where a phone only views them. None when nothing stands
-    /// in the way, and from an older computer.
+    /// Why the computer cannot start a conversation of this account for a phone now. None when
+    /// nothing stands in the way, and from an older computer; a computer of 0.1.56 or later
+    /// always leaves it out, as every conversation there runs on the engine phones use.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -78,14 +78,16 @@ pub struct Account {
 /// Why a phone cannot start a conversation on this computer now. The same word is the `what` of
 /// [`ApiError::Unsupported`](super::ApiError::Unsupported) when `chat.start` is refused for it;
 /// an older phone reads that as any other refusal. Conversations already running for phones go
-/// on.
+/// on. Both words are kept for computers before 0.1.56; since then the conversation engine
+/// phones use is the only one, and neither is sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ChatStartBlock {
     /// The new conversation engine is off at the computer: its person turns it on there, in
-    /// Settings › Phone or Settings › Advanced.
+    /// Settings › Phone or Settings › Advanced. No longer sent since 0.1.56.
     EngineOff,
-    /// The server paused the new conversation engine for everyone for now.
+    /// The server paused the new conversation engine for everyone for now. No longer sent
+    /// since 0.1.56.
     EnginePaused,
     #[serde(other)]
     Unknown,

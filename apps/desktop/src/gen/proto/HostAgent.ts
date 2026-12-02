@@ -3,7 +3,7 @@ import type { AgentCli } from "./AgentCli";
 import type { HostAgentKind } from "./HostAgentKind";
 
 /**
- * An agent on this computer that main accounts may hand tasks to. It runs as the user,
+ * An agent on this computer that the crew may hand tasks to. It runs as the user,
  * without asking and without a sandbox (`docs/delegation.md`).
  */
 export type HostAgent = { 

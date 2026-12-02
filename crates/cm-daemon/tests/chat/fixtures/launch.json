@@ -337,13 +337,5 @@
         "--worktree"
       ]
     }
-  ],
-  "init": {
-    "token": "abababababababababababababababababababababababababababababababab",
-    "session": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
-    "claim": "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b",
-    "claimedSha256": "dceba78077d0c352e98a4bf40fd95da0ced3d0327f014afc8704476e3d07e86a",
-    "unclaimedSha256": "e3f4cb6cc489939d61d5ee3a9a85fa1ba35aa36a540ec9d1bacc7d4b71f8f94e"
-  },
-  "programSha256": "92953b038e7daffac335f739029b09a15bdc8be50c41f0ccc0bd62b87518602d"
+  ]
 }

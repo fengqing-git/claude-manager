@@ -1,6 +1,5 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { chatEngineFromUrl, MOCK_CHAT_ENGINES, type MockChatEngine } from '@/ipc/mock/chatService';
 import { MOCK_REMOTE_SCENARIOS } from '@/ipc/mock/remote';
 import {
   MOCK_PRESENCE_ANSWERS,
@@ -15,18 +14,15 @@ import { Switch } from '@/ui/Switch';
 
 /**
  * 「手機遙控」 on the developer page: every state the mock can start from, what a phone does
- * next, whether the server signs phones out, what the system's verification answers, and what
- * decides the new conversation engine phones need. Same as `?phoneRemote=`, `?presence=` and
- * `?chatEngine=` in the preview.
+ * next, whether the server signs phones out, and what the system's verification answers. Same
+ * as `?phoneRemote=` and `?presence=` in the preview.
  */
 export function PhoneRemoteScenarios({ scenarios }: { scenarios: MockScenarios }) {
   const { t } = useTranslation();
   const switchId = useId();
   const presenceId = useId();
-  const engineId = useId();
   const [signOutFails, setSignOutFails] = useState(false);
   const [presence, setPresence] = useState<MockPresenceAnswer>(presenceFromUrl);
-  const [engine, setEngine] = useState<MockChatEngine>(chatEngineFromUrl);
   const actions = [
     { label: t('dev.phone.scans'), run: () => scenarios.phoneScans() },
     { label: t('dev.phone.scansAgain'), run: () => scenarios.secondPhoneScans() },
@@ -74,23 +70,6 @@ export function PhoneRemoteScenarios({ scenarios }: { scenarios: MockScenarios }
           {MOCK_PRESENCE_ANSWERS.map((answer) => (
             <SelectItem key={answer} id={answer}>
               {t(`dev.phone.presenceAnswers.${answer}`)}
-            </SelectItem>
-          ))}
-        </Select>
-      </SettingsRow>
-      <SettingsRow label={t('dev.phone.chatEngine')} labelId={engineId}>
-        <Select<MockChatEngine>
-          aria-labelledby={engineId}
-          width="auto"
-          value={engine}
-          onChange={(state) => {
-            scenarios.chatEngine(state);
-            setEngine(state);
-          }}
-        >
-          {MOCK_CHAT_ENGINES.map((state) => (
-            <SelectItem key={state} id={state}>
-              {t(`dev.phone.chatEngines.${state}`)}
             </SelectItem>
           ))}
         </Select>

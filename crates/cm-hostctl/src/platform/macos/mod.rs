@@ -27,6 +27,7 @@ use super::{
     UiAction, UiNode, UiQuery, UiTarget, WindowInfo,
 };
 use accessibility::Accessibility;
+use session::ScreenAccess;
 use windows::ListedWindow;
 
 pub(crate) use guard::run_guard;
@@ -58,6 +59,7 @@ fn session_lost(_: &'static str) -> PlatformError {
 
 pub(crate) struct MacDesktop {
     accessibility: Accessibility,
+    screen: ScreenAccess,
 }
 
 impl MacDesktop {
@@ -68,6 +70,7 @@ impl MacDesktop {
         apps::stay_in_background();
         Self {
             accessibility: Accessibility::new(),
+            screen: ScreenAccess::of_this_login(),
         }
     }
 }
@@ -79,6 +82,10 @@ impl Desktop for MacDesktop {
 
     fn permissions(&mut self) -> Permissions {
         system::permissions()
+    }
+
+    fn ensure_screen(&mut self) -> Result<(), PlatformError> {
+        self.screen.ensure()
     }
 
     fn displays(&mut self) -> Result<Vec<Display>, PlatformError> {
@@ -103,6 +110,7 @@ impl Desktop for MacDesktop {
     }
 
     fn capture(&mut self, target: &CaptureTarget) -> Result<Frame, PlatformError> {
+        self.screen.ensure()?;
         capture::capture(target)
     }
 
@@ -111,6 +119,7 @@ impl Desktop for MacDesktop {
     }
 
     fn owner_at(&mut self, point: Point) -> Result<Option<u32>, PlatformError> {
+        self.screen.ensure()?;
         Ok(system::has_accessibility()
             .then(|| accessibility::owner_at(point))
             .flatten())
@@ -121,6 +130,7 @@ impl Desktop for MacDesktop {
         target: &UiTarget,
         limits: TreeLimits,
     ) -> Result<Vec<UiNode>, PlatformError> {
+        self.screen.ensure()?;
         self.accessibility.tree(target, limits)
     }
 
@@ -130,22 +140,27 @@ impl Desktop for MacDesktop {
         query: &UiQuery,
         limit: usize,
     ) -> Result<Vec<UiNode>, PlatformError> {
+        self.screen.ensure()?;
         self.accessibility.find(target, query, limit)
     }
 
     fn ui_act(&mut self, element: ElementRef, action: &UiAction) -> Result<(), PlatformError> {
+        self.screen.ensure()?;
         self.accessibility.act(element, action)
     }
 
     fn pointer(&mut self, action: &PointerAction) -> Result<(), PlatformError> {
+        self.screen.ensure()?;
         input::pointer(action)
     }
 
     fn type_text(&mut self, text: &str) -> Result<(), PlatformError> {
+        self.screen.ensure()?;
         input::type_text(text)
     }
 
     fn press_keys(&mut self, combo: &KeyCombo, repeat: u32) -> Result<(), PlatformError> {
+        self.screen.ensure()?;
         input::press_keys(combo, repeat)
     }
 
@@ -162,6 +177,7 @@ impl Desktop for MacDesktop {
     }
 
     fn activate(&mut self, target: &AppTarget) -> Result<(), PlatformError> {
+        self.screen.ensure()?;
         apps::activate(target)
     }
 
@@ -184,4 +200,55 @@ fn minimized_windows(listed: &[ListedWindow]) -> HashSet<u32> {
         .into_iter()
         .flat_map(|(pid, windows)| accessibility::minimized_windows(pid, &windows))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::{Key, Modifiers, MouseButton};
+    use session::Screen;
+
+    /// The arguments would do nothing even if a refusal were missing.
+    #[test]
+    fn a_locked_screen_is_neither_read_nor_controlled() {
+        let mut desktop = MacDesktop {
+            accessibility: Accessibility::new(),
+            screen: ScreenAccess::reading(|| Screen::Locked),
+        };
+        let nowhere = Point {
+            x: f64::NAN,
+            y: f64::NAN,
+        };
+        let limits = TreeLimits {
+            max_depth: 1,
+            max_nodes: 1,
+        };
+        let nobody = UiTarget::App(u32::MAX);
+        let drag = PointerAction::Drag {
+            path: Vec::new(),
+            button: MouseButton::Left,
+            duration_ms: 0,
+            modifiers: Modifiers::default(),
+        };
+        let combo = KeyCombo {
+            modifiers: Modifiers::default(),
+            key: Key::Escape,
+        };
+        let refusals = [
+            desktop.ensure_screen().err(),
+            desktop.capture(&CaptureTarget::Window(u64::MAX)).err(),
+            desktop.owner_at(nowhere).err(),
+            desktop.ui_tree(&nobody, limits).err(),
+            desktop.ui_find(&nobody, &UiQuery::default(), 1).err(),
+            desktop.ui_act(ElementRef(0), &UiAction::Press).err(),
+            desktop.pointer(&drag).err(),
+            desktop.type_text("").err(),
+            desktop.press_keys(&combo, 0).err(),
+            desktop.activate(&AppTarget::Pid(u32::MAX)).err(),
+        ];
+        for (index, refusal) in refusals.into_iter().enumerate() {
+            let refusal = refusal.map(|error| error.to_string()).unwrap_or_default();
+            assert!(refusal.contains("screen is locked"), "{index}: {refusal}");
+        }
+    }
 }

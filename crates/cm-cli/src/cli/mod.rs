@@ -80,7 +80,7 @@ pub(crate) enum Command {
         /// Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable.
         #[arg(long = "launch-option", value_name = "ID=on|off")]
         launch_options: Vec<String>,
-        /// How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own (as a helper it follows the main account). Conversations you open yourself do not count.
+        /// How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count.
         #[arg(long, value_name = "auto|N", value_parser = task_limit)]
         task_limit: Option<cm_proto::TaskLimitChange>,
     },
@@ -179,7 +179,7 @@ pub(crate) enum Command {
         /// The account's id or name.
         account: String,
     },
-    /// Carry the MCP connection of a delegated task's agent to its main account. The agent's
+    /// Carry the MCP connection of a task's agent on this computer to Claude Manager. The agent's
     /// own MCP settings run this; Claude Manager writes them.
     #[command(hide = true)]
     TeamTask {

@@ -2,17 +2,17 @@
 //! call) is skipped whole, so memory stays bounded whatever a program prints.
 
 /// Longest line kept.
-pub(super) const MAX_LINE: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_LINE: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Default)]
-pub(super) struct Lines {
+pub(crate) struct Lines {
     line: Vec<u8>,
     is_skipping: bool,
 }
 
 impl Lines {
     /// Calls `each` with every line `chunk` completes, without its line break.
-    pub(super) fn push(&mut self, chunk: &[u8], mut each: impl FnMut(&[u8])) {
+    pub(crate) fn push(&mut self, chunk: &[u8], mut each: impl FnMut(&[u8])) {
         for part in chunk.split_inclusive(|byte| *byte == b'\n') {
             let (text, is_end) = match part.strip_suffix(b"\n") {
                 Some(text) => (text, true),
@@ -37,7 +37,7 @@ impl Lines {
     }
 
     /// What came after the last line break, once nothing more will.
-    pub(super) fn take_rest(&mut self) -> Vec<u8> {
+    pub(crate) fn take_rest(&mut self) -> Vec<u8> {
         let rest = std::mem::take(&mut self.line);
         if std::mem::take(&mut self.is_skipping) {
             return Vec::new();
@@ -46,7 +46,7 @@ impl Lines {
     }
 
     #[cfg(test)]
-    pub(super) fn capacity(&self) -> usize {
+    pub(crate) fn capacity(&self) -> usize {
         self.line.capacity()
     }
 }

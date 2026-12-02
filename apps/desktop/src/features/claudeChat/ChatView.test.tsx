@@ -1,34 +1,25 @@
 import { act, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { ChatView } from './ChatView';
-import { INITIAL_CHAT } from './chatModel';
-import { useChatStore } from './chatStore';
+import type { ChatItem } from './chatModel';
+import { addItems, patchChat, setRunning, showChat } from './chatTestKit';
 import { useOrgNoticeStore } from './org/orgNoticeStore';
-import type { BridgeMessage, ChatEvent } from './protocol';
+import { EMPTY_ORG_STATUS, type OrgStatus } from './org/orgStatus';
 import { updateTasksPanel, useTasksPanelStore } from './tasks/tasksPanelStore';
+import { answerRequest } from './viewer/daemonChat';
+
+vi.mock('./viewer/daemonChat', async (original) => ({
+  ...(await original<typeof import('./viewer/daemonChat')>()),
+  answerRequest: vi.fn(),
+}));
 
 const TAB = 'tab';
 
-const receive = (...messages: BridgeMessage[]) =>
-  act(() => {
-    for (const message of messages) useChatStore.getState().receive(TAB, message);
-  });
-const event = (event: ChatEvent): BridgeMessage => ({ type: 'event', event });
-const hello = (change: Partial<Extract<BridgeMessage, { type: 'hello' }>>): BridgeMessage => ({
-  type: 'hello',
-  protocol: 2,
-  cli: '2.1.325',
-  model: null,
-  effort: null,
-  session: null,
-  plugin: '0.1.3',
-  tier: 'user',
-  managed: null,
-  baseRef: null,
-  ...change,
-});
+const org = (patch: Partial<OrgStatus>) =>
+  patchChat(TAB, { org: { ...EMPTY_ORG_STATUS, ...patch } });
+const said = (text: string): ChatItem => ({ kind: 'user', id: 'user-1', text, images: [] });
 
 async function view() {
   const rendered = renderWithProviders(<ChatView tabId={TAB} folder="app" />);
@@ -38,7 +29,8 @@ async function view() {
 
 beforeEach(() => {
   useOrgNoticeStore.setState({ tabs: {} });
-  useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat' } } });
+  vi.clearAllMocks();
+  showChat(TAB);
 });
 afterEach(() => {
   toastQueue.clear();
@@ -48,10 +40,10 @@ afterEach(() => {
 describe('a prompt that went to the terminal', () => {
   it('shows no card, and the turn still waits on the person', async () => {
     const { chat } = await view();
-    receive(
-      event({ kind: 'turn_start', turn: 't1' }),
-      event({ kind: 'attention', reason: 'question', message: 'Which database?', skipped: false }),
-    );
+    act(() => {
+      setRunning(TAB, true);
+      patchChat(TAB, { attention: { reason: 'question', message: 'Which database?' } });
+    });
     expect(within(chat).queryByRole('region', { name: 'Claude 在終端機問了一個問題' })).toBeNull();
     expect(within(chat).queryByRole('button', { name: '到終端機回答' })).toBeNull();
     expect(
@@ -62,60 +54,27 @@ describe('a prompt that went to the terminal', () => {
 
 describe('an organization that passes the plugin by', () => {
   it('puts no banner above the conversation', async () => {
-    receive(hello({ managed: true }));
+    org({ isManaged: true });
     const { chat } = await view();
     expect(within(chat).queryByRole('note')).toBeNull();
   });
 
   it('says nothing either once a prompt was passed by', async () => {
-    receive(hello({ managed: null }));
+    org({ isManaged: null });
     const { chat } = await view();
-    receive(
-      event({ kind: 'turn_start', turn: 't1' }),
-      event({ kind: 'attention', reason: 'plan', message: '', skipped: true }),
-    );
+    act(() => {
+      setRunning(TAB, true);
+      org({ isManaged: null, hasSkippedPrompt: true });
+      patchChat(TAB, { attention: { reason: 'plan', message: '' } });
+    });
     expect(within(chat).queryByRole('note')).toBeNull();
     expect(within(chat).queryByRole('region', { name: 'Claude 在終端機等你確認計畫' })).toBeNull();
   });
 });
 
-describe('an answer the organization overruled', () => {
-  const approvePlan = () => {
-    receive(event({ kind: 'turn_start', turn: 't1' }), {
-      type: 'permission',
-      id: '7',
-      kind: 'plan',
-      tool: 'ExitPlanMode',
-      input: { plan: '1. first step' },
-      canRemember: false,
-    });
-    act(() => useChatStore.getState().setRequest(TAB, 'request-7', 'allowed'));
-  };
-
-  it('no longer reads as approved, and says nothing of the organization', async () => {
-    const { chat } = await view();
-    approvePlan();
-    const log = within(chat).getByRole('log');
-    expect(within(log).getByRole('button', { name: /^計畫 · 已核准/ })).toBeInTheDocument();
-
-    receive(
-      event({ kind: 'permission_settled', id: '7', outcome: 'denied', reason: 'Not on Fridays.' }),
-    );
-    expect(within(log).queryByText(/已核准/)).toBeNull();
-    expect(within(log).queryByText('Not on Fridays.')).toBeNull();
-    expect(within(log).queryByText(/組織的安全規則/)).toBeNull();
-  });
-});
-
 describe('a plugin folder that was reinstalled', () => {
   it('is mentioned once, however often the view is drawn', async () => {
-    receive({
-      type: 'ready',
-      pluginDir: '/home/u/.cache/cm/plugin-1',
-      rendezvous: 'r',
-      cli: '2.1.325',
-      marketplace: 'repaired',
-    });
+    org({ marketplace: 'repaired' });
     const first = await view();
     expect(await screen.findByText('外掛目錄的內容被改動過，已重新安裝。')).toBeInTheDocument();
     first.unmount();
@@ -129,13 +88,15 @@ describe('a plugin folder that was reinstalled', () => {
 describe('a conversation that starts in a worktree', () => {
   const announce = () =>
     act(() =>
-      useChatStore.getState().announceWorktree(TAB, {
+      addItems(TAB, {
+        kind: 'worktree',
+        id: 'worktree-1',
         change: 'created',
         name: 'fix-login',
         branch: 'worktree-fix-login',
         base: 'fresh',
         defaultBranch: 'main',
-      }),
+      } as ChatItem),
     );
 
   it('keeps its first page while the worktree is all there is to tell', async () => {
@@ -148,10 +109,10 @@ describe('a conversation that starts in a worktree', () => {
   it('opens the conversation with the worktree’s row once something is said', async () => {
     const { chat } = await view();
     announce();
-    receive(
-      event({ kind: 'user', text: '修正登入逾時', origin: 'composer', images: 0 }),
-      event({ kind: 'turn_start', turn: 't1' }),
-    );
+    act(() => {
+      addItems(TAB, said('修正登入逾時'));
+      setRunning(TAB, true);
+    });
     expect(within(chat).queryByRole('heading', { name: '今天要做什麼？' })).toBeNull();
     const log = within(chat).getByRole('log');
     const row = log.querySelector('.row');
@@ -165,28 +126,31 @@ describe('a conversation that starts in a worktree', () => {
   it('shows the conversation as soon as a turn runs, whatever it holds', async () => {
     const { chat } = await view();
     announce();
-    receive(event({ kind: 'turn_start', turn: 't1' }));
+    act(() => setRunning(TAB, true));
     expect(within(chat).getByRole('log')).toBeInTheDocument();
   });
 });
 
 describe('cards waiting on the person', () => {
-  const ask = (id: string, command: string): BridgeMessage => ({
-    type: 'permission',
-    id,
-    kind: 'permission',
-    tool: 'Bash',
-    input: { command },
-    canRemember: false,
-  });
+  const ask = (id: string, command: string): ChatItem =>
+    ({
+      kind: 'request',
+      id: `request-${id}`,
+      request: 'permission',
+      tool: 'Bash',
+      input: { command },
+      canRemember: false,
+      state: 'pending',
+      summary: '',
+      suggestions: [],
+    }) as ChatItem;
 
   it('say where each stands, and Esc anywhere in the view refuses the first', async () => {
     const { chat } = await view();
-    receive(
-      event({ kind: 'turn_start', turn: 't1' }),
-      ask('1', 'npm test'),
-      ask('2', 'npm run build'),
-    );
+    act(() => {
+      setRunning(TAB, true);
+      addItems(TAB, ask('1', 'npm test'), ask('2', 'npm run build'));
+    });
     const first = within(chat).getByRole('region', { name: '允許 Bash：npm test？' });
     const second = within(chat).getByRole('region', { name: '允許 Bash：npm run build？' });
     expect(within(first).getByText('第 1 個，共 2 個')).toBeInTheDocument();
@@ -198,25 +162,16 @@ describe('cards waiting on the person', () => {
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       );
     });
-    expect(within(chat).queryByRole('region', { name: '允許 Bash：npm test？' })).toBeNull();
-    const item = useChatStore
-      .getState()
-      .chats[TAB]?.items.find((entry) => entry.id === 'request-1');
-    expect(item).toMatchObject({ state: 'denied' });
-    // Now alone, the second card says no position, and the turn still runs.
-    expect(within(second).queryByText(/共 2 個/)).toBeNull();
-    expect(useChatStore.getState().chats[TAB]?.isRunning).toBe(true);
+    expect(answerRequest).toHaveBeenCalledWith(TAB, 'request-1', 'deny', undefined);
   });
 
   it('offer the conversation half of a rewind above the box', async () => {
     const { chat } = await view();
-    receive(
-      event({ kind: 'user', text: 'fix it', origin: 'composer', images: 0 }),
-      event({ kind: 'turn_start', turn: 't1' }),
-    );
-    act(() =>
-      useChatStore.getState().setPendingRewind(TAB, { promptId: 'p', ref: 'r', text: 'fix it' }),
-    );
+    act(() => {
+      addItems(TAB, said('fix it'));
+      setRunning(TAB, true);
+      patchChat(TAB, { pendingRewind: { promptId: 'p', ref: 'r', text: 'fix it' } });
+    });
     const followUp = within(chat).getByRole('region', { name: /接著把對話倒回到「fix it」之前/ });
     const box = within(chat).getByRole('textbox');
     expect(followUp.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

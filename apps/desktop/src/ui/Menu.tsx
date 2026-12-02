@@ -40,6 +40,8 @@ export interface MenuItemProps<T> extends Omit<AriaMenuItemProps<T>, 'className'
   shortcut?: string;
   /** Secondary line under the label, such as a folder path. */
   detail?: ReactNode;
+  /** A short quiet figure at the end of the row, such as a count. */
+  trailing?: ReactNode;
   isDestructive?: boolean;
   children: ReactNode;
 }
@@ -48,6 +50,7 @@ export function MenuItem<T extends object>({
   icon,
   shortcut,
   detail,
+  trailing,
   isDestructive,
   children,
   textValue,
@@ -70,6 +73,7 @@ export function MenuItem<T extends object>({
             <span className={styles.label}>{children}</span>
             {detail && <span className={styles.detail}>{detail}</span>}
           </span>
+          {trailing && <span className={styles.trailing}>{trailing}</span>}
           {shortcut && <KeyHint keys={shortcut} className={styles.shortcut} />}
         </>
       )}

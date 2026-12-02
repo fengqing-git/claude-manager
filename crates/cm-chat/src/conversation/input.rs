@@ -19,9 +19,16 @@ pub enum Input {
         message: BridgeMessage,
     },
     Command(ViewerCommand),
+    /// A `send` of the daemon's own that goes into the CLI's box also while a turn runs: the CLI
+    /// queues what is entered then and reads it at its next step. Anything else in it is an
+    /// ordinary command.
+    NextStep(ViewerCommand),
     /// What of a `chat.desktopCommand` the engine carries out itself: Ultracode, fast mode, the
     /// output style, stopping a task and closing a menu. The other actions are the service's own.
     Desktop(ViewerDesktopCommand),
+    /// `claude` starts again on the same conversation, as it runs: another sign-in is under it
+    /// (`docs/engines.md`). Refused while a turn runs.
+    Restart,
     Screen(Observation),
     /// A timer this conversation asked for went off.
     Timer(TimerId),
@@ -172,4 +179,18 @@ pub struct Config {
     /// Starts every id this conversation gives a bridge request, so that a replayed answer is
     /// never taken for a new one: up to 12 of `[0-9a-z]`.
     pub request_prefix: String,
+    pub person: PersonMessages,
+}
+
+/// What becomes of a message a person sends while a turn runs (`reach`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PersonMessages {
+    /// It waits in the queue until the turn ends.
+    #[default]
+    AfterTurn,
+    /// It is entered at once, for the CLI's next step.
+    NextStep,
+    /// Entered at once; unread, what runs goes to the background for it, then the turn is
+    /// stopped.
+    AtOnce,
 }

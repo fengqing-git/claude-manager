@@ -3,4 +3,4 @@
 /**
  * Why the daemon let go of a viewer; the program goes on.
  */
-export type ChatHostDetachReason = "taken_over" | "lagged";
+export type ChatHostDetachReason = "taken_over" | "lagged" | "relaunched";

@@ -161,7 +161,6 @@ impl RealAccount {
         self: &Arc<Self>,
         mut request: cm_instance::SessionRequest,
         session: SessionId,
-        has_team_tools: bool,
         task_tools: Option<String>,
         lead_tools: Option<String>,
     ) -> cm_instance::SessionRequest {
@@ -175,7 +174,6 @@ impl RealAccount {
             &launcher,
             &request.cwd,
             &name,
-            has_team_tools,
             crate::mcp::SessionTools {
                 task: task_tools.as_deref(),
                 lead: lead_tools.as_deref(),

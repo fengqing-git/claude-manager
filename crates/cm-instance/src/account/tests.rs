@@ -59,6 +59,8 @@ fn reads_the_plan_beside_the_address() {
         signed_in,
         SignedInAccount {
             email: "seat@example.com".into(),
+            is_from_desktop: false,
+            desktop: None,
             plan: plan(
                 Some("Team"),
                 Some("team_premium"),
@@ -264,7 +266,7 @@ fn plan_values_lose_hidden_characters_and_blank_ones_go() {
 fn program() -> &'static str {
     let (_, after) = SCRIPT.split_once("-c '").unwrap();
     let (program, _) = after
-        .rsplit_once("' \"$file\" \"$version\" \"$credentials\"")
+        .rsplit_once("' \"$file\" \"$version\" \"$credentials\" \"$desktop\"")
         .unwrap();
     program
 }
@@ -677,4 +679,222 @@ fn the_whole_script_finds_the_files_where_claude_code_keeps_them() {
     let relative = parse(&run_whole_script(home.path(), Some("config"))).unwrap();
     assert_eq!(relative.email, "seat@example.com");
     assert!(relative.has_login_ended);
+}
+
+const DESKTOP: &str = "desktop@example.com";
+
+/// The answer about two sign-ins, as the script prints it.
+fn both(cli: Option<&str>, login: Option<&str>, desktop: &str) -> serde_json::Value {
+    let mut fields = json!({"desktopEmail": desktop, "organizationType": "claude_team"});
+    if let Some(cli) = cli {
+        fields["emailAddress"] = cli.into();
+    }
+    if let Some(login) = login {
+        fields["cliLogin"] = login.into();
+    }
+    fields
+}
+
+#[test]
+fn claude_desktops_account_counts_where_claude_code_has_no_sign_in() {
+    let copied = answer(&both(Some(DESKTOP), None, "  Desktop@Example.com ")).unwrap();
+    assert_eq!(copied.email, "Desktop@Example.com");
+    assert!(copied.is_from_desktop);
+    assert_eq!(
+        copied.plan.name.as_deref(),
+        Some("Team"),
+        "the same account's"
+    );
+    // What Claude Code copied from an account Claude Desktop since left says nothing of this one.
+    let left = answer(&both(Some("earlier@example.com"), None, DESKTOP)).unwrap();
+    assert_eq!((left.email.as_str(), left.is_from_desktop), (DESKTOP, true));
+    assert!(left.plan.is_empty());
+    let never = answer(&both(None, None, DESKTOP)).unwrap();
+    assert_eq!(
+        (never.email.as_str(), never.is_from_desktop),
+        (DESKTOP, true)
+    );
+    assert!(never.plan.is_empty());
+    for counted in [&copied, &left, &never] {
+        assert_eq!(counted.desktop, None, "it is the account itself");
+    }
+
+    for login in ["stored", "configured"] {
+        let own = answer(&both(Some("cli@example.com"), Some(login), DESKTOP)).unwrap();
+        assert_eq!(
+            (own.email.as_str(), own.is_from_desktop),
+            ("cli@example.com", false),
+            "{login}"
+        );
+        assert_eq!(own.plan.name.as_deref(), Some("Team"));
+        assert_eq!(own.desktop.as_deref(), Some(DESKTOP), "named beside it");
+    }
+    assert_eq!(answer(&both(None, Some("configured"), DESKTOP)), None);
+}
+
+#[test]
+fn an_address_claude_desktop_could_not_have_is_no_address() {
+    for odd in [
+        "",
+        "not-an-address",
+        "two@example.com\nlines@example.com",
+        "a@b",
+    ] {
+        assert_eq!(answer(&both(None, None, odd)), None, "{odd:?}");
+        let own = answer(&both(Some("cli@example.com"), None, odd)).unwrap();
+        assert!(!own.is_from_desktop, "{odd:?}");
+    }
+    let mut unknown = both(Some("cli@example.com"), None, DESKTOP);
+    unknown["cliLogin"] = json!({"odd": 1});
+    assert!(answer(&unknown).unwrap().is_from_desktop);
+}
+
+#[test]
+fn only_claude_codes_own_sign_in_can_have_ended() {
+    let mut ended = both(Some("cli@example.com"), Some("stored"), DESKTOP);
+    ended["loginEnded"] = json!(true);
+    let kept = answer(&ended).unwrap();
+    assert!(kept.has_login_ended && !kept.is_from_desktop);
+    let mut copied = both(Some("cli@example.com"), None, DESKTOP);
+    copied["loginEnded"] = json!(true);
+    assert!(!answer(&copied).unwrap().has_login_ended);
+}
+
+/// A home folder with Claude Desktop's record of `email`.
+fn home_with_record(email: &str) -> tempfile::TempDir {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join(".local/state/claude-manager");
+    std::fs::create_dir_all(&folder).unwrap();
+    let record = json!({"v": 1, "email": email, "at": 1_800_000_000_000_i64});
+    std::fs::write(folder.join("desktop-account.json"), format!("{record}\n")).unwrap();
+    home
+}
+
+/// A stand-in for the installed CLI: `auth status` prints `status`, anything else the version.
+fn install_claude(home: &Path, status: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = home.join(".local/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let program = bin.join("claude");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in\n'auth status --json') printf '%s' '{status}' ;;\n\
+             *) echo '2.1.334 (Claude Code)' ;;\nesac\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn the_whole_script_tells_both_sign_ins_where_claude_desktop_recorded_one() {
+    let home = home_with_record(DESKTOP);
+    let script = |home: &Path| run_whole_script(home, None);
+    let parsed = |home: &Path| parse(&script(home));
+
+    // Claude Desktop alone, before Claude Code ever wrote its file.
+    install_claude(home.path(), r#"{"loggedIn": false, "authMethod": "none"}"#);
+    let alone = parsed(home.path()).unwrap();
+    assert_eq!(
+        (alone.email.as_str(), alone.is_from_desktop),
+        (DESKTOP, true)
+    );
+    // No `timeout` on a Mac, so no version there.
+    assert!(matches!(
+        alone.claude_version.as_deref(),
+        None | Some("2.1.334")
+    ));
+
+    // What Claude Code copied from an account before.
+    let file = home.path().join(".claude.json");
+    std::fs::write(
+        &file,
+        claude_json(&json!({"emailAddress": "earlier@example.com"})),
+    )
+    .unwrap();
+    let copied = parsed(home.path()).unwrap();
+    assert_eq!(
+        (copied.email.as_str(), copied.is_from_desktop),
+        (DESKTOP, true)
+    );
+
+    // A long-lived token or an API key: whoever Claude Code names, as before.
+    install_claude(
+        home.path(),
+        r#"{"loggedIn": true, "authMethod": "oauth_token"}"#,
+    );
+    let token = parsed(home.path()).unwrap();
+    assert_eq!(
+        (token.email.as_str(), token.is_from_desktop),
+        ("earlier@example.com", false)
+    );
+    // So is a `claude` that cannot say.
+    install_claude(home.path(), "nonsense");
+    assert!(!parsed(home.path()).unwrap().is_from_desktop);
+
+    // A sign-in of Claude Code's own, one that ended too; nothing of it leaves.
+    install_claude(home.path(), r#"{"loggedIn": false}"#);
+    std::fs::create_dir(home.path().join(".claude")).unwrap();
+    let stored = home.path().join(".claude/.credentials.json");
+    std::fs::write(&stored, credentials(working_login()).to_string()).unwrap();
+    let printed = script(home.path());
+    assert!(!printed.contains(ACCESS) && !printed.contains(REFRESH));
+    assert!(!parse(&printed).unwrap().is_from_desktop);
+    std::fs::write(
+        &stored,
+        credentials(json!({"accessToken": "", "refreshToken": ""})).to_string(),
+    )
+    .unwrap();
+    let ended = parsed(home.path()).unwrap();
+    assert!(ended.has_login_ended && !ended.is_from_desktop);
+    // A credentials file with no sign-in of Claude Code's: other servers' tokens, say.
+    std::fs::write(&stored, json!({"mcpOAuth": {}}).to_string()).unwrap();
+    assert!(parsed(home.path()).unwrap().is_from_desktop);
+    // One that cannot be read says nothing: as before.
+    std::fs::write(&stored, "{not json").unwrap();
+    assert!(!parsed(home.path()).unwrap().is_from_desktop);
+    std::fs::remove_file(&stored).unwrap();
+
+    // `.claude.json` unreadable for a moment names nobody, not Claude Desktop's account.
+    std::fs::write(&file, "{\"oauthAccount").unwrap();
+    assert_eq!(parsed(home.path()), None);
+}
+
+#[test]
+fn without_a_usable_record_the_script_prints_what_it_always_did() {
+    let account = claude_json(&json!({"emailAddress": "seat@example.com"}));
+    let plain = tempfile::tempdir().unwrap();
+    std::fs::write(plain.path().join(".claude.json"), &account).unwrap();
+    let expected = run_whole_script(plain.path(), None);
+    assert_eq!(expected, "{\"emailAddress\": \"seat@example.com\"}\n");
+
+    let home = home_with_record(DESKTOP);
+    // Were it asked, this would be answered as signed out.
+    install_claude(home.path(), r#"{"loggedIn": false}"#);
+    std::fs::remove_file(home.path().join(".local/bin/claude")).unwrap();
+    std::fs::write(home.path().join(".claude.json"), &account).unwrap();
+    let record = home
+        .path()
+        .join(".local/state/claude-manager/desktop-account.json");
+    let long = format!("{}@example.com", "a".repeat(MAX_EMAIL_LEN));
+    for odd in [
+        String::new(),
+        "not json".to_owned(),
+        "[]".to_owned(),
+        json!({"v": 1, "at": 1}).to_string(),
+        json!({"v": 1, "email": 7}).to_string(),
+        json!({"v": 1, "email": ""}).to_string(),
+        json!({"v": 1, "email": long}).to_string(),
+        json!({"v": 1, "email": DESKTOP, "more": "x".repeat(5000)}).to_string(),
+    ] {
+        std::fs::write(&record, &odd).unwrap();
+        assert_eq!(run_whole_script(home.path(), None), expected, "{odd:.60}");
+    }
+    // Links are not followed.
+    let elsewhere = home.path().join("elsewhere.json");
+    std::fs::write(&elsewhere, json!({"v": 1, "email": DESKTOP}).to_string()).unwrap();
+    std::fs::remove_file(&record).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &record).unwrap();
+    assert_eq!(run_whole_script(home.path(), None), expected);
 }

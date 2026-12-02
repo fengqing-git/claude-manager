@@ -103,6 +103,7 @@ impl AccountBridge {
 
     /// How the account's places for connections stand.
     #[cfg(test)]
+    #[cfg(unix)]
     pub(super) fn taken(&self) -> super::limits::Taken {
         self.limits.taken()
     }
@@ -344,8 +345,10 @@ async fn update_registration(
 /// there.
 fn shown(server: &str) -> std::borrow::Cow<'_, str> {
     for prefix in [
-        crate::team::TASK_SERVER_PREFIX,
-        crate::team::LEAD_SERVER_PREFIX,
+        crate::crew::TASK_SERVER_PREFIX,
+        crate::crew::LEAD_SERVER_PREFIX,
+        // What a conversation started before the crew may still ask for, in vain.
+        "builtin:team/lead/",
     ] {
         if let Some((name, _)) = server
             .strip_prefix(prefix)
@@ -406,12 +409,7 @@ fn admit(
         cancel: connections.child_token(),
         _place: place,
     };
-    let (host, instance) = (Arc::clone(host), bridge.instance);
-    tokio::spawn(async move {
-        opening.run().await;
-        // Its place is free again: a task waiting for room may start.
-        host.connection_closed(instance);
-    });
+    tokio::spawn(opening.run());
 }
 
 struct Opening {
@@ -433,19 +431,14 @@ impl Opening {
             nonce,
             server,
             cwd,
-            caller,
+            ..
         } = &self.request;
         let target = tokio::select! {
             biased;
             () = self.cancel.cancelled() => return,
             target = tokio::time::timeout(
                 PREPARE_LIMIT,
-                self.host.target_for(
-                    self.instance,
-                    server,
-                    cwd.as_deref(),
-                    caller.as_ref().and_then(|caller| caller.session.as_deref()),
-                ),
+                self.host.target(self.instance, server, cwd.as_deref()),
             ) => target,
         };
         let target = match target {
@@ -551,42 +544,25 @@ impl Opening {
                     process.finish().await;
                 }
             }
-            Target::Team {
-                team,
-                cwd,
-                is_desktop,
-            } => {
+            Target::CrewTask { crew, task, token } => {
                 let Some(pipe) = self.attach(*conn, nonce).await else {
                     return;
                 };
-                let caller = caller.clone();
-                crate::team::serve(
-                    team,
-                    self.instance,
-                    cwd,
-                    caller,
-                    is_desktop,
+                crate::crew::serve_task(
+                    crew,
+                    task,
+                    token,
+                    Some(self.instance),
                     pipe,
                     self.cancel.clone(),
                 )
                 .await;
             }
-            Target::Task { team, job } => {
-                // The token `target` admitted it with: every call checks it is still its run's.
-                let token = crate::team::task_server_token(server)
-                    .unwrap_or_default()
-                    .to_owned();
+            Target::CrewLead { crew, admission } => {
                 let Some(pipe) = self.attach(*conn, nonce).await else {
                     return;
                 };
-                crate::team::serve_task(team, job, token, pipe, self.cancel.clone()).await;
-            }
-            Target::Lead { team, admission } => {
-                let Some(pipe) = self.attach(*conn, nonce).await else {
-                    return;
-                };
-                crate::team::serve_lead(team, self.instance, admission, pipe, self.cancel.clone())
-                    .await;
+                crate::crew::serve_lead(crew, admission, pipe, self.cancel.clone()).await;
             }
             Target::Ssh { servers, cwd } => {
                 let Some(pipe) = self.attach(*conn, nonce).await else {
@@ -748,6 +724,10 @@ mod tests {
         assert_eq!(
             super::shown("builtin:team/lead/gabc12/l0123"),
             "builtin:team/lead/gabc12/…"
+        );
+        assert_eq!(
+            super::shown("builtin:crew/lead/oabc12/k0123"),
+            "builtin:crew/lead/oabc12/…"
         );
         assert_eq!(
             super::shown("builtin:team/lead/gabc12"),

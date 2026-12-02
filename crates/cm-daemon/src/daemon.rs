@@ -35,6 +35,9 @@ pub(crate) struct Daemon {
     pub(crate) shortcuts: Shortcuts,
     pub(crate) components: Arc<Components>,
     pub(crate) logins: Arc<Logins>,
+    pub(crate) engine_places: Arc<crate::engines::Places>,
+    /// Signing Claude Code in to an engine's account (`crate::engines::authorize`).
+    pub(crate) authorizations: Arc<crate::engines::Authorizations>,
     pub(crate) browsers: crate::browser::Browsers,
     pub(crate) local_services: Arc<crate::browser::local_services::LocalServices>,
     pub(crate) endpoints: Endpoints,
@@ -45,12 +48,12 @@ pub(crate) struct Daemon {
     /// `None` when the git guard could not start.
     pub(crate) guard: Option<Arc<GitGuard>>,
     pub(crate) mcp: Arc<McpHost>,
-    /// Tasks main accounts hand to other accounts.
+    /// The agents on this computer, the accounts' usage, and what the crew runs on.
     pub(crate) team: Arc<crate::team::Team>,
-    /// Role-based teams: their settings, roles, members and memory (`docs/role-teams.md`).
-    pub(crate) teams: Arc<crate::teams::Teams>,
-    /// The teams' 監工 main conversations.
-    pub(crate) leads: Arc<crate::lead::Leads>,
+    /// 協作 (`docs/crew.md`).
+    pub(crate) crew: Arc<crate::crew::Crew>,
+    /// Its goals' conversations, once the daemon is up.
+    pub(crate) crew_leads: std::sync::OnceLock<Arc<crate::crew::lead::Leads>>,
     /// Chat tabs whose programs the daemon keeps running for the app.
     pub(crate) chat_hosts: Arc<crate::chat_host::ChatHosts>,
     /// The member's phones, through the relay server.
@@ -134,6 +137,8 @@ pub(crate) struct DaemonParts {
     pub(crate) shortcuts: Shortcuts,
     pub(crate) components: Arc<Components>,
     pub(crate) logins: Arc<Logins>,
+    pub(crate) engine_places: Arc<crate::engines::Places>,
+    pub(crate) unverified: Arc<crate::engines::Unverified>,
     pub(crate) endpoints: Endpoints,
     pub(crate) auth: Arc<crate::auth::Auth>,
     pub(crate) updates: Arc<crate::update::Updates>,
@@ -185,7 +190,6 @@ fn start_remote(
         crate::remote::computer_name(&name),
     ));
     let conditions = crate::remote::api::resumable::conditions(
-        chat,
         parts.events.subscribe(),
         parts.shutdown.child_token(),
     );
@@ -222,17 +226,6 @@ fn start_remote(
 
 impl Daemon {
     pub(crate) fn new(parts: DaemonParts) -> Arc<Self> {
-        let teams = crate::teams::Teams::new(
-            parts.store.clone(),
-            parts.events.clone(),
-            parts.paths.data_dir(),
-        );
-        teams.follow(parts.shutdown.child_token());
-        crate::teams::profiles::follow(
-            parts.store.clone(),
-            parts.events.clone(),
-            parts.shutdown.child_token(),
-        );
         let accounts = Arc::new(crate::team::Accounts::default());
         let team = crate::team::Team::new(
             parts.store.clone(),
@@ -253,6 +246,20 @@ impl Daemon {
                 })
             },
         );
+        let crew = crate::crew::Crew::new(crate::crew::Setup {
+            store: parts.store.clone(),
+            events: parts.events.clone(),
+            team: Arc::clone(&team),
+            linux: Arc::clone(&accounts) as Arc<dyn crate::team::Linux>,
+            data: parts.paths.data_dir().to_owned(),
+            language: {
+                let preferences = parts.preferences.subscribe();
+                Box::new(move || {
+                    let preference = preferences.borrow().language;
+                    preference.resolve(system_locale().as_deref())
+                })
+            },
+        });
         let ssh_servers = crate::ssh_servers::SshServers::new(
             parts.store.clone(),
             Arc::clone(&parts.secrets),
@@ -270,25 +277,17 @@ impl Daemon {
         );
         chat_hosts.follow(parts.shutdown.child_token());
         let chat_archive = Arc::new(crate::chat::DaemonArchive::default());
+        let chat_engines = crate::engines::conversations::DaemonEngines::new(parts.store.clone());
         let chat = crate::chat::ChatService::new(crate::chat::Surroundings {
             hosts: Arc::clone(&chat_hosts),
             accounts: {
                 let archive = Arc::clone(&chat_archive);
                 Arc::new(move |id| archive.has_account(id))
             },
+            engines: Arc::clone(&chat_engines) as Arc<dyn crate::chat::engines::Engines>,
             archive: Arc::clone(&chat_archive) as Arc<dyn crate::chat::Archive>,
-            switch: Arc::new(crate::chat::engine_switch::EngineSwitch::open(
-                parts.paths.data_dir(),
-                parts.paths.profile(),
-                parts.preferences.subscribe(),
-            )),
         });
-        crate::chat::follow(
-            &chat,
-            parts.events.clone(),
-            parts.updates.features(),
-            parts.shutdown.child_token(),
-        );
+        crate::chat::follow(&chat, parts.events.clone(), parts.shutdown.child_token());
         let (remote, machine, desk_input, remote_accounts) = start_remote(&parts, &chat);
         let closing = CancellationToken::new();
         {
@@ -298,6 +297,11 @@ impl Daemon {
                 cores.stop_all();
             });
         }
+        let authorizations = crate::engines::Authorizations::new(
+            parts.events.clone(),
+            Arc::clone(&parts.logins),
+            parts.unverified,
+        );
         let daemon = Arc::new(Self {
             feedback: crate::feedback::Drafts::new(parts.paths.cache_dir().join("feedback")),
             claude_reports: crate::feedback::ClaudeReports::new(
@@ -310,8 +314,8 @@ impl Daemon {
                 Arc::new(crate::share_pages::AuthServer::new(Arc::clone(&parts.auth))),
             ),
             team,
-            teams,
-            leads: Arc::default(),
+            crew,
+            crew_leads: std::sync::OnceLock::new(),
             chat_hosts,
             remote,
             remote_accounts,
@@ -341,7 +345,9 @@ impl Daemon {
             logs: parts.logs,
             shortcuts: parts.shortcuts,
             components: parts.components,
+            authorizations,
             logins: parts.logins,
+            engine_places: parts.engine_places,
             endpoints: parts.endpoints,
             auth: parts.auth,
             updates: parts.updates,
@@ -381,7 +387,7 @@ impl Daemon {
                 }),
             )));
         accounts.bind(Arc::downgrade(&daemon));
-        daemon.mcp.bind_team(Arc::clone(&daemon.team));
+        daemon.mcp.bind_crew(Arc::clone(&daemon.crew));
         daemon.mcp.bind_ssh(Arc::clone(&daemon.ssh_servers));
         daemon
             .claude_reports
@@ -394,6 +400,7 @@ impl Daemon {
         crate::testing::register(&daemon);
         daemon.ssh_servers.bind_daemon(Arc::downgrade(&daemon));
         daemon.browsers.bind_daemon(Arc::downgrade(&daemon));
+        chat_engines.bind(Arc::downgrade(&daemon));
         machine.bind(&daemon);
         let chat = Arc::downgrade(&daemon.chat);
         tokio::spawn(async move {

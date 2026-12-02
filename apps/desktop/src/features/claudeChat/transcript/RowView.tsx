@@ -1,10 +1,13 @@
 import { memo, type ReactNode } from 'react';
-import { CollaborationNote } from '@/features/team/notify/CollaborationNote';
-import { NotifyCard } from '@/features/team/notify/NotifyCard';
-import { isNotifyMessage } from '@/features/team/notify/notifyMessage';
 import { MessageActions } from '../branch/MessageActions';
 import { ChatImages } from '../ChatImages';
 import styles from '../ChatTranscript.module.css';
+import { CrewCallCard } from '../crew/CrewCallCard';
+import { CrewSteps } from '../crew/CrewSteps';
+import { LeadNoteRow } from '../crew/LeadNoteRow';
+import { hasLeadNote, leadNotesOf } from '../crew/leadNotes';
+import { NewsRow } from '../crew/NewsRow';
+import { isNews } from '../crew/news';
 import type { FileTarget } from '../fileLinks';
 import { FindScopeContext } from '../find/findReveal';
 import { Markdown } from '../Markdown';
@@ -17,12 +20,11 @@ import { ThinkingRow } from '../ThinkingRow';
 import { ToolGroup } from '../ToolGroup';
 import { TaskLine } from '../tasks/TaskLine';
 import { TaskResultRow } from '../tasks/TaskResultRow';
-import { TeamSteps } from '../team/TeamSteps';
-import { TeamTaskCard } from '../team/TeamTaskCard';
-import { useTeamCards } from '../team/teamCardsScope';
 import { WorktreeRow } from '../worktree/WorktreeRow';
 import type { Row } from './rows';
 import { CommandRow, NoticeRow } from './SystemRows';
+
+type UserRow = Extract<Row, { kind: 'user' }>;
 
 /** A row drawn by another part of the view, named after the items it draws for find. */
 function ItemFrame({ ids, children }: { ids: readonly string[]; children: ReactNode }) {
@@ -30,6 +32,27 @@ function ItemFrame({ ids, children }: { ids: readonly string[]; children: ReactN
     <div className={styles.itemFrame} data-item-id={ids.join(' ')}>
       <FindScopeContext.Provider value={ids}>{children}</FindScopeContext.Provider>
     </div>
+  );
+}
+
+/** The daemon's words to 監工 as quiet lines, then the person's own, if any, as `children` draws them. */
+export function LeadNotes({
+  row,
+  children,
+}: {
+  row: UserRow;
+  children: (said: UserRow) => ReactNode;
+}) {
+  const { notes, said } = leadNotesOf(row.text);
+  const isSaid = said !== '' || row.images.length > 0;
+  return (
+    <>
+      {notes.map((kind, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a message's notes never change.
+        <LeadNoteRow key={at} id={isSaid ? undefined : row.id} kind={kind} />
+      ))}
+      {isSaid && children({ ...row, text: said })}
+    </>
   );
 }
 
@@ -59,7 +82,6 @@ export const RowView = memo(function RowView({
   onShowTerminal,
   isOpening = false,
 }: RowViewProps) {
-  const teamCards = useTeamCards();
   switch (row.kind) {
     case 'user':
       // What sub-sessions reported back was not written by the person: no bubble of theirs.
@@ -74,24 +96,23 @@ export const RowView = memo(function RowView({
           />
         );
       }
-      // News of the conversation's tasks is the app's, as reports are; outside the 協作 page
-      // it is only a record of what was said.
-      if (isNotifyMessage(row.text) && !teamCards) {
+      // News of the conversation's tasks is the app's, as reports are.
+      if (isNews(row.text)) return <NewsRow id={row.id} text={row.text} />;
+      if (hasLeadNote(row.text)) {
         return (
-          <ItemFrame ids={[row.id]}>
-            <CollaborationNote text={row.text} />
-          </ItemFrame>
-        );
-      }
-      if (isNotifyMessage(row.text)) {
-        return (
-          <NotifyCard
-            tabId={tabId}
-            itemId={row.id}
-            text={row.text}
-            onLink={openLink}
-            onPath={openPath}
-          />
+          <LeadNotes row={row}>
+            {(said) => (
+              <RowView
+                tabId={tabId}
+                row={said}
+                isStreaming={isStreaming}
+                openLink={openLink}
+                openPath={openPath}
+                copy={copy}
+                onShowTerminal={onShowTerminal}
+              />
+            )}
+          </LeadNotes>
         );
       }
       // A sub-session's first message is the brief the app typed in for Claude.
@@ -152,14 +173,14 @@ export const RowView = memo(function RowView({
           <TaskLine tabId={tabId} tools={row.tools} />
         </ItemFrame>
       );
-    case 'teamTask':
+    case 'crewCard':
       return (
         <ItemFrame ids={[row.tool.id]}>
-          <TeamTaskCard tabId={tabId} tool={row.tool} />
+          <CrewCallCard tool={row.tool} />
         </ItemFrame>
       );
-    case 'teamSteps':
-      return <TeamSteps tabId={tabId} tools={row.tools} />;
+    case 'crewSteps':
+      return <CrewSteps tools={row.tools} />;
     case 'tool':
     case 'turn_summary':
     case 'own':

@@ -2,9 +2,7 @@ use cm_model::{Environment, InstanceName, Locale, Resources, Timezone};
 use pretty_assertions::assert_eq;
 
 use super::*;
-use crate::{
-    HostAgentRecord, NewInstanceRecord, TeamActivityRecord, TeamGoalRecord, TeamHandoffRecord,
-};
+use crate::{HostAgentRecord, NewInstanceRecord};
 
 pub(crate) fn account(store: &mut Store, name: &str) -> InstanceId {
     let id = InstanceId::generate();
@@ -89,6 +87,7 @@ pub(crate) fn team(id: &str, roles: Vec<TeamRoleRecord>) -> TeamRecord {
         five_hour_switches: false,
         failures_switch: true,
         failures_before_switch: 3,
+        ask_before_landing: false,
         factory_running: true,
         roles,
         dispatch: TeamDispatchRecord::default(),
@@ -401,75 +400,6 @@ fn memory_changes_only_at_its_revision() {
 }
 
 #[test]
-fn deleting_a_team_takes_its_tasks_and_what_they_keep() {
-    let mut store = Store::open_in_memory().unwrap();
-    let work = account(&mut store, "Work");
-    store
-        .create_team(&team("gaaaaa", vec![role("lead", vec![])]))
-        .unwrap();
-    store
-        .create_team(&team("gbbbbb", vec![role("lead", vec![])]))
-        .unwrap();
-    for (id, team) in [("t0001", "gaaaaa"), ("t0002", "gbbbbb")] {
-        store
-            .conn
-            .execute(
-                "INSERT INTO team_jobs (id, leader_id, title, state, timeout_minutes, \
-                 created_at, updated_at, number, rank, team_id, role_id) \
-                 VALUES (?1, ?2, 'T', 'queued', 240, 0, 0, 1, 0, ?3, 'coding')",
-                rusqlite::params![id, work.to_string(), team],
-            )
-            .unwrap();
-        store
-            .save_team_handoff(&TeamHandoffRecord {
-                job: id.to_owned(),
-                body: "{}".to_owned(),
-                revision: 1,
-                updated_at: at(3),
-            })
-            .unwrap();
-    }
-    store
-        .save_team_goal(&TeamGoalRecord {
-            id: "oaaaaa".to_owned(),
-            team: "gaaaaa".to_owned(),
-            title: "Ship it".to_owned(),
-            folder: "/Users/a/repo".to_owned(),
-            session: None,
-            lead: Some(work),
-            state: "idle".to_owned(),
-            is_archived: false,
-            lead_changes: "[]".to_owned(),
-            created_at: at(1),
-            updated_at: at(1),
-        })
-        .unwrap();
-    store
-        .set_team_memory("gaaaaa", "notes", 0, "user", at(1))
-        .unwrap();
-    assert_eq!(
-        store.delete_team("gaaaaa").unwrap(),
-        Some(vec!["t0001".to_owned()])
-    );
-    assert_eq!(store.delete_team("gaaaaa").unwrap(), None);
-    assert!(store.team_handoff("t0001").unwrap().is_none());
-    assert!(store.team_handoff("t0002").unwrap().is_some());
-    assert!(store.team_goal("oaaaaa").unwrap().is_none());
-    let jobs: Vec<String> = store
-        .list_team_jobs()
-        .unwrap()
-        .into_iter()
-        .map(|job| job.id)
-        .collect();
-    assert_eq!(jobs, ["t0002"]);
-    assert!(store.delete_team_job("t0002").unwrap());
-    assert!(
-        store.team_handoff("t0002").unwrap().is_none(),
-        "a pack goes with its task"
-    );
-}
-
-#[test]
 fn team_tasks_keep_their_place_and_outlive_their_leader() {
     let mut store = Store::open_in_memory().unwrap();
     let work = account(&mut store, "Work");
@@ -516,158 +446,6 @@ fn team_tasks_keep_their_place_and_outlive_their_leader() {
 }
 
 #[test]
-fn pruning_keeps_team_tasks_apart_from_their_accounts_old_ones() {
-    let mut store = Store::open_in_memory().unwrap();
-    let work = account(&mut store, "Work");
-    let lucky = account(&mut store, "Lucky");
-    store
-        .create_team(&team(
-            "gaaaaa",
-            vec![role("lead", vec![]), role("coding", vec![])],
-        ))
-        .unwrap();
-    let of_team = |id: &str, state: &str, at: i64, is_legacy: bool| crate::TeamJobRecord {
-        team: Some("gaaaaa".to_owned()),
-        role: (!is_legacy).then(|| "coding".to_owned()),
-        is_legacy,
-        ..crate::team::tests::job(id, work, lucky, state, at)
-    };
-    for n in 0..4 {
-        store
-            .save_team_job(&of_team(&format!("tt00{n}"), "done", n, false))
-            .unwrap();
-    }
-    store
-        .save_team_job(&of_team("ttrun", "working", 0, false))
-        .unwrap();
-    for n in 0..3 {
-        store
-            .save_team_job(&of_team(&format!("tl00{n}"), "done", n, true))
-            .unwrap();
-    }
-    store
-        .save_team_job(&crate::team::tests::job("to000", work, lucky, "done", 0))
-        .unwrap();
-    // Work's own (old) tasks: the legacy ones and the one from before teams.
-    let mut removed = store.prune_team_jobs(work, 1).unwrap();
-    removed.sort();
-    assert_eq!(removed, ["tl000", "tl001", "to000"], "never its team tasks");
-    // The team's: the newest two finished stay, running and old ones untouched.
-    let mut removed = store.prune_team_tasks("gaaaaa", 2).unwrap();
-    removed.sort();
-    assert_eq!(removed, ["tt000", "tt001"]);
-    let mut left: Vec<String> = store
-        .list_team_jobs()
-        .unwrap()
-        .into_iter()
-        .map(|job| job.id)
-        .collect();
-    left.sort();
-    assert_eq!(left, ["tl002", "tt002", "tt003", "ttrun"]);
-}
-
-/// A goal's accepted tasks stay while its integration branch still needs them: one not merged
-/// yet always, the others until the person lands the branch (or archives the goal).
-#[test]
-fn pruning_keeps_what_a_goals_integration_branch_still_needs() {
-    let mut store = Store::open_in_memory().unwrap();
-    let work = account(&mut store, "Work");
-    let lucky = account(&mut store, "Lucky");
-    store
-        .create_team(&team(
-            "gaaaaa",
-            vec![role("lead", vec![]), role("coding", vec![])],
-        ))
-        .unwrap();
-    let at = |second: i64| Timestamp::from_second(second).unwrap();
-    store
-        .save_team_goal(&TeamGoalRecord {
-            id: "oaaaaa".to_owned(),
-            team: "gaaaaa".to_owned(),
-            title: "Ship it".to_owned(),
-            folder: "/repo".to_owned(),
-            session: None,
-            lead: Some(work),
-            state: "idle".to_owned(),
-            is_archived: false,
-            lead_changes: "[]".to_owned(),
-            created_at: at(1),
-            updated_at: at(1),
-        })
-        .unwrap();
-    let task = |id: &str, second: i64, goal: Option<&str>| crate::TeamJobRecord {
-        team: Some("gaaaaa".to_owned()),
-        role: Some("coding".to_owned()),
-        goal: goal.map(str::to_owned),
-        folder: "/repo".to_owned(),
-        ..crate::team::tests::job(id, work, lucky, "done", second)
-    };
-    // Oldest first: two of the goal (one merged, one waiting), then two of no goal.
-    for (id, second, goal) in [
-        ("tg000", 1, Some("oaaaaa")),
-        ("tg001", 2, Some("oaaaaa")),
-        ("tn000", 3, None),
-        ("tn001", 4, None),
-    ] {
-        store.save_team_job(&task(id, second, goal)).unwrap();
-    }
-    let mut integration = crate::TeamIntegrationRecord {
-        team: "gaaaaa".to_owned(),
-        goal: "oaaaaa".to_owned(),
-        repository: "/repo".to_owned(),
-        branch: "cm/goal/oaaaaa".to_owned(),
-        base: "b".repeat(40),
-        head: Some("b".repeat(40)),
-        work_branch: Some("main".to_owned()),
-        synced: None,
-        worktree: None,
-        state: "idle".to_owned(),
-        problem: None,
-        note: None,
-        last_check: None,
-        final_rounds: 0,
-        landed: None,
-        created_at: at(1),
-        updated_at: at(1),
-    };
-    store.save_team_integration(&integration).unwrap();
-    for (job, state) in [("tg000", "merged"), ("tg001", "queued")] {
-        store
-            .save_team_merge_item(&crate::TeamMergeItemRecord {
-                job: job.to_owned(),
-                goal: "oaaaaa".to_owned(),
-                repository: "/repo".to_owned(),
-                state: state.to_owned(),
-                commit: "c".repeat(40),
-                queued_at: at(1),
-                at: at(1),
-                conflict_files: Vec::new(),
-                integration_job: None,
-                rounds: 0,
-                merge_commit: None,
-                note: None,
-            })
-            .unwrap();
-    }
-    assert_eq!(
-        store.prune_team_tasks("gaaaaa", 0).unwrap(),
-        ["tn001", "tn000"],
-        "the goal's tasks stay while its branch has not landed"
-    );
-    integration.state = "landed".to_owned();
-    store.save_team_integration(&integration).unwrap();
-    assert_eq!(
-        store.prune_team_tasks("gaaaaa", 0).unwrap(),
-        ["tg000"],
-        "landed: only the one still waiting to be merged stays"
-    );
-    assert_eq!(
-        store.team_merge_item("tg001").unwrap().unwrap().state,
-        "queued"
-    );
-}
-
-#[test]
 fn task_numbers_never_repeat() {
     let mut store = Store::open_in_memory().unwrap();
     store
@@ -676,43 +454,6 @@ fn task_numbers_never_repeat() {
     assert_eq!(store.take_team_task_numbers("gaaaaa", 3).unwrap(), 1);
     assert_eq!(store.take_team_task_numbers("gaaaaa", 1).unwrap(), 4);
     assert!(store.take_team_task_numbers("gnopee", 1).is_err());
-}
-
-#[test]
-fn activity_is_numbered_paged_and_keeps_the_newest() {
-    let mut store = Store::open_in_memory().unwrap();
-    store
-        .create_team(&team("gaaaaa", vec![role("lead", vec![])]))
-        .unwrap();
-    let batch: Vec<(Timestamp, String)> = (0..MAX_TEAM_ACTIVITY + 5)
-        .map(|n| (at(i64::try_from(n).unwrap()), format!("{{\"n\":{n}}}")))
-        .collect();
-    let added = store.append_team_activity("gaaaaa", &batch[..3]).unwrap();
-    assert_eq!(
-        added.iter().map(|entry| entry.seq).collect::<Vec<_>>(),
-        [1, 2, 3]
-    );
-    store.append_team_activity("gaaaaa", &batch[3..]).unwrap();
-    let (page, has_earlier) = store.team_activity("gaaaaa", None, 2).unwrap();
-    assert_eq!(
-        page.iter().map(|entry| entry.seq).collect::<Vec<_>>(),
-        [2004, 2005]
-    );
-    assert!(has_earlier);
-    let (older, _) = store.team_activity("gaaaaa", Some(2004), 1).unwrap();
-    assert_eq!(
-        older,
-        [TeamActivityRecord {
-            team: "gaaaaa".to_owned(),
-            seq: 2003,
-            at: at(2002),
-            body: "{\"n\":2002}".to_owned(),
-        }]
-    );
-    let (all, has_earlier) = store.team_activity("gaaaaa", None, 5000).unwrap();
-    assert_eq!(all.len(), MAX_TEAM_ACTIVITY);
-    assert_eq!(all[0].seq, 6, "the oldest went");
-    assert!(!has_earlier);
 }
 
 #[test]
@@ -734,113 +475,4 @@ fn holds_are_kept_once_and_go_with_their_account() {
     assert_eq!(TeamWorkerRecord::from_key(&held.key()), Some(held));
     assert_eq!(TeamWorkerRecord::from_key("agent:"), None);
     assert_eq!(TeamWorkerRecord::from_key("account:nope"), None);
-}
-
-#[test]
-fn checks_and_review_policy_belong_to_the_team() {
-    let mut store = Store::open_in_memory().unwrap();
-    store
-        .create_team(&team("gaaaaa", vec![role("lead", vec![])]))
-        .unwrap();
-    assert_eq!(
-        store.teams_review_policy("gaaaaa").unwrap(),
-        TeamReviewPolicyRecord::default()
-    );
-    let policy = TeamReviewPolicyRecord {
-        check_rounds: 10,
-        digest_minutes: 1440,
-        digest_tasks: 100,
-    };
-    store.set_teams_review_policy("gaaaaa", &policy).unwrap();
-    assert_eq!(store.teams_review_policy("gaaaaa").unwrap(), policy);
-    assert!(
-        store
-            .set_teams_review_policy(
-                "gaaaaa",
-                &TeamReviewPolicyRecord {
-                    check_rounds: 11,
-                    ..policy
-                }
-            )
-            .is_err()
-    );
-    assert!(store.teams_review_policy("gnopee").is_err());
-    let check = TeamCheckRecord {
-        team: "gaaaaa".to_owned(),
-        folder: "/Users/a/repo".to_owned(),
-        check_command: Some("just test".to_owned()),
-        check_timeout_minutes: 15,
-    };
-    store.set_teams_check(&check).unwrap();
-    assert_eq!(
-        store.teams_check("gaaaaa", "/Users/a/repo").unwrap(),
-        Some(check.clone())
-    );
-    assert_eq!(
-        store.teams_checks("gaaaaa").unwrap(),
-        std::slice::from_ref(&check)
-    );
-    assert!(
-        store
-            .set_teams_check(&TeamCheckRecord {
-                check_timeout_minutes: 121,
-                ..check.clone()
-            })
-            .is_err()
-    );
-    assert!(
-        store
-            .set_teams_check(&TeamCheckRecord {
-                team: "gnopee".to_owned(),
-                ..check
-            })
-            .is_err()
-    );
-}
-
-#[test]
-fn goals_are_listed_newest_first() {
-    let mut store = Store::open_in_memory().unwrap();
-    let work = account(&mut store, "Work");
-    store
-        .create_team(&team("gaaaaa", vec![role("lead", vec![])]))
-        .unwrap();
-    let goal = |id: &str, created: i64| TeamGoalRecord {
-        id: id.to_owned(),
-        team: "gaaaaa".to_owned(),
-        title: "Ship it".to_owned(),
-        folder: "/Users/a/repo".to_owned(),
-        session: Some("0f9c1d6e-7b7a-4c55-9a43-3b2d7c1e8a10".to_owned()),
-        lead: Some(work),
-        state: "running".to_owned(),
-        is_archived: false,
-        lead_changes: "[]".to_owned(),
-        created_at: at(created),
-        updated_at: at(created),
-    };
-    store.save_team_goal(&goal("oaaaaa", 1)).unwrap();
-    store.save_team_goal(&goal("obbbbb", 2)).unwrap();
-    let mut changed = goal("oaaaaa", 1);
-    changed.state = "idle".to_owned();
-    changed.is_archived = true;
-    store.save_team_goal(&changed).unwrap();
-    let ids: Vec<String> = store
-        .team_goals("gaaaaa")
-        .unwrap()
-        .into_iter()
-        .map(|goal| goal.id)
-        .collect();
-    assert_eq!(ids, ["obbbbb", "oaaaaa"]);
-    assert_eq!(store.team_goal("oaaaaa").unwrap(), Some(changed));
-    assert_eq!(store.all_team_goals().unwrap().len(), 2);
-    assert!(
-        store
-            .save_team_goal(&TeamGoalRecord {
-                state: "lost".to_owned(),
-                ..goal("occccc", 3)
-            })
-            .is_err()
-    );
-    store.delete_instance(work, false).unwrap();
-    assert_eq!(store.team_goal("obbbbb").unwrap().unwrap().lead, None);
 }

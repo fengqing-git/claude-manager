@@ -12,7 +12,6 @@
       "sharePages": "分享連結",
       "components": "元件",
       "backup": "備份",
-      "advanced": "進階",
       "about": "關於與診斷"
     },
     "nav": "設定類別",
@@ -49,6 +48,11 @@
       "themeLight": "淺色",
       "themeDark": "深色",
       "reduceTransparency": "降低透明度",
+      "desktopIconAvatar": "桌面版的 Dock 圖示顯示帳號頭像",
+      "desktopIconAvatarDescription": "關閉後只顯示 Claude 圖示",
+      "windows": {
+        "desktopIconAvatar": "桌面版的工作列圖示顯示帳號頭像"
+      },
       "terminal": "終端機",
       "fontSize": "字級",
       "terminalTheme": "配色",
@@ -331,16 +335,6 @@
         }
       },
       "remoteNote": "用手機的 Agent Manager 看與操作這台電腦上的 Claude 對話，全程端對端加密。",
-      "engine": {
-        "off": "要讓手機開新對話、傳訊息，請打開新版對話引擎",
-        "offHint": "打開後，之後開啟的對話分頁才會用它；已經開著的分頁，手機只能看、不能傳訊息。",
-        "offWhere": "這個選項也在「設定 › 進階」。",
-        "turnOn": "打開新版對話引擎",
-        "paused": "伺服器暫停了新版對話引擎",
-        "pausedHint": "暫停期間，手機只能看對話，不能開新對話或傳訊息。",
-        "turnedOn": "已打開新版對話引擎",
-        "turnedOnHint": "手機現在能開新對話，也能在新分頁傳訊息。"
-      },
       "emptyBody": "加入後，就能用手機看與操作這台電腦上的對話。",
       "canAnswerNote": "可以替你核准或拒絕 Claude 的請求、回答提問與計畫，也可以切到「自動接受編輯」。",
       "needs": {
@@ -461,11 +455,6 @@
       "importRow": "匯入帳號環境",
       "importRowDescription": "限相同系統與 CPU 架構",
       "import": "匯入…"
-    },
-    "advanced": {
-      "chatEngine": "新版對話引擎（測試中）",
-      "chatEngineLead": "只套用到之後開啟的對話分頁",
-      "chatEnginePaused": "伺服器已暫停這項功能"
     },
     "about": {
       "app": "Claude Manager",

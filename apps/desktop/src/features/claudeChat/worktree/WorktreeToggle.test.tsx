@@ -46,8 +46,7 @@ vi.mock('./worktreeLaunch', async (original) => ({
   useIsStartingWorktree: vi.fn(() => false),
 }));
 vi.mock('../kit/messageBox', () => ({ focusMessageBox: vi.fn() }));
-vi.mock('../bridgeSession', () => ({
-  chooseModel: vi.fn(),
+vi.mock('../chatActions', () => ({
   refreshContext: vi.fn(),
   refreshUsage: vi.fn(),
 }));

@@ -18,7 +18,7 @@
       "menu": "Menu",
       "after": "Open the folder in Claude Desktop once first. Import again whenever there are new conversations."
     },
-    "seatNotice": "{name} is a company-managed account, but Claude Code in its terminal isn’t signed in to the company account. The company’s usage-reporting plugin is installed only with that sign-in, so with only Claude Desktop signed in, the company’s checks may block your messages. Open the terminal and sign in to the same company account with /login."
+    "seatNotice": "{name} is a company-managed account, but its Claude Code isn’t signed in to the company account. The company’s usage-reporting plugin is installed only after that sign-in, and without it the company’s checks may block your messages. Open the terminal and sign in to the company account with /login. If nobody is signed in there, signing in to it in Claude Desktop and opening a Code conversation works too."
   },
   "startChoice": {
     "title": "Start {name}",

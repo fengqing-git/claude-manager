@@ -85,7 +85,7 @@
     "filter": {
       "label": "会話の絞り込み",
       "showHeadless": "バックグラウンドの会話を表示",
-      "headlessHint": "claude -p で実行された会話（コラボレーションのタスクやスクリプトなど）",
+      "headlessHint": "claude -p で実行した会話（スクリプトなど）",
       "hidden": "{count, plural, other {# 件}}を非表示中",
       "onlyHeadless": "バックグラウンドの会話（{count, plural, other {# 件}}）だけがあり、非表示にしています。"
     },

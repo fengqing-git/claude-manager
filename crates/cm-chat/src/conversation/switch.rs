@@ -75,6 +75,13 @@ impl Conversation {
         }
     }
 
+    /// `Input::Restart`.
+    pub(super) fn restart(&mut self) -> CommandOutcome {
+        self.may_switch()?;
+        self.begin_restart();
+        Ok(ChatCommandResult::Done)
+    }
+
     pub(super) fn set_mode(&mut self, target: PermissionModeId) -> CommandOutcome {
         let launched = self.launched_mode;
         let is_bypass_launch = launched == PermissionModeId::Bypass;

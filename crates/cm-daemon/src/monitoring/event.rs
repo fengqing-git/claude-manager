@@ -44,6 +44,12 @@ pub(crate) enum EventType {
     SessionIdle,
     #[serde(rename = "session.ended")]
     SessionEnded,
+    /// The API's safeguards ended a turn; it carries the category.
+    #[serde(rename = "session.refused")]
+    SessionRefused,
+    /// Claude Code switched the model by itself, as it does after a refusal.
+    #[serde(rename = "session.refusal_suspected")]
+    SessionRefusalSuspected,
     #[serde(rename = "reporting.interrupted")]
     ReportingInterrupted,
     #[serde(rename = "reporting.resumed")]
@@ -82,6 +88,8 @@ pub(crate) struct Report {
     pub(crate) project: Option<String>,
     pub(crate) activity: Option<Activity>,
     pub(crate) reason: Option<Reason>,
+    /// A refusal's category, already in the server's shape; sent on `session.refused` alone.
+    pub(crate) category: Option<String>,
     /// When it happened, if not now.
     pub(crate) at: Option<Timestamp>,
 }
@@ -94,6 +102,7 @@ impl Report {
             project: None,
             activity: None,
             reason: None,
+            category: None,
             at: None,
         }
     }
@@ -113,6 +122,11 @@ impl Report {
 
     pub(crate) fn with_reason(mut self, reason: Reason) -> Self {
         self.reason = Some(reason);
+        self
+    }
+
+    pub(crate) fn with_category(mut self, category: Option<&str>) -> Self {
+        self.category = category.map(str::to_owned);
         self
     }
 
@@ -139,6 +153,14 @@ pub(crate) struct WireEvent {
     pub(crate) project: Option<String>,
     pub(crate) activity: Option<Activity>,
     pub(crate) reason: Option<Reason>,
+    /// `Some` on `session.refused` alone, where `null` means the API gave none; no other type
+    /// has the field, so their JSON is as it always was.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "given"
+    )]
+    pub(crate) category: Option<Option<String>>,
 }
 
 impl WireEvent {
@@ -154,8 +176,25 @@ impl WireEvent {
             project: report.project,
             activity: report.activity,
             reason: report.reason,
+            category: (report.kind == EventType::SessionRefused).then_some(report.category),
         }
     }
+
+    /// As a server from before refusals takes it: it drops a type it doesn't know by itself,
+    /// but refuses the whole request for a field.
+    pub(crate) fn without_category(&self) -> Self {
+        Self {
+            category: None,
+            ..self.clone()
+        }
+    }
+}
+
+/// A field that is there, even as `null`.
+fn given<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 /// How much of Claude's limits a seat used and what a turn cost, as `cm` read it at the end
@@ -338,6 +377,8 @@ pub(crate) struct Batch {
     /// The versions it carries.
     pub(crate) claude: Vec<WireVersion>,
     pub(crate) ids: Vec<Uuid>,
+    /// The refusals among the events.
+    pub(crate) refusals: usize,
     /// The usage readings it carries.
     pub(crate) usage: Vec<Uuid>,
 }
@@ -382,6 +423,10 @@ pub(crate) fn batch<'a>(
     size += USAGE_ENVELOPE;
     let usage = fitting(readings, MAX_USAGE, &mut size);
     let ids = events.iter().map(|event| event.id).collect();
+    let refusals = events
+        .iter()
+        .filter(|event| event.kind == EventType::SessionRefused)
+        .count();
     let usage_ids = usage.iter().map(|reading| reading.id).collect();
     let listed = present.iter().map(|email| (*email).clone()).collect();
     let sent_plans = plans.iter().map(|plan| (*plan).clone()).collect();
@@ -400,6 +445,7 @@ pub(crate) fn batch<'a>(
         plans: sent_plans,
         claude: sent_claude,
         ids,
+        refusals,
         usage: usage_ids,
     }
 }
@@ -485,6 +531,64 @@ mod tests {
             serde_json::to_value(EventType::ClaudeSignedOut).unwrap(),
             "claude.signed_out"
         );
+    }
+
+    fn fixed(report: Report) -> WireEvent {
+        let account: InstanceId = "0190f3a2-7c1e-7b3a-9e44-5c2d1a0b9f80".parse().unwrap();
+        let at = Timestamp::from_millisecond(1_795_334_400_123).unwrap();
+        WireEvent {
+            id: "0b6c1f2e-5d7a-4c1e-9b8a-2f4d6e8a1c3b".parse().unwrap(),
+            ..WireEvent::new(report.at(at), "seat@example.com", account, "device-1")
+        }
+    }
+
+    const HEAD: &str = r#"{"id":"0b6c1f2e-5d7a-4c1e-9b8a-2f4d6e8a1c3b","type":"#;
+    const SEAT: &str = r#""occurredAt":"2026-11-22T08:00:00.123Z","email":"seat@example.com","account":"0190f3a2-7c1e-7b3a-9e44-5c2d1a0b9f80","device":"device-1","session":"s-1","project":"demo""#;
+
+    #[test]
+    fn refusals_have_the_contracts_exact_wire_shape() {
+        let about = |kind| Report::about(kind, Some("s-1"), Some("demo"));
+        let golden = [
+            (
+                about(EventType::SessionRefused).with_category(Some("cyber")),
+                r#""session.refused","#,
+                r#","activity":null,"reason":null,"category":"cyber"}"#,
+            ),
+            (
+                about(EventType::SessionRefused),
+                r#""session.refused","#,
+                r#","activity":null,"reason":null,"category":null}"#,
+            ),
+            (
+                about(EventType::SessionRefusalSuspected).with_category(Some("cyber")),
+                r#""session.refusal_suspected","#,
+                r#","activity":null,"reason":null}"#,
+            ),
+            (
+                about(EventType::SessionWorking)
+                    .with_activity(Activity::Editing)
+                    .with_category(Some("cyber")),
+                r#""session.working","#,
+                r#","activity":"editing","reason":null}"#,
+            ),
+            (
+                about(EventType::SessionIdle),
+                r#""session.idle","#,
+                r#","activity":null,"reason":null}"#,
+            ),
+        ];
+        for (report, kind, tail) in golden {
+            let event = fixed(report);
+            let text = serde_json::to_string(&event).unwrap();
+            assert_eq!(text, format!("{HEAD}{kind}{SEAT}{tail}"));
+            let back: WireEvent = serde_json::from_str(&text).unwrap();
+            assert_eq!(back, event, "kept as saved: {text}");
+        }
+        // An event saved before refusals were reported reads as it was written.
+        let saved = format!(r#"{HEAD}"session.idle",{SEAT},"activity":null,"reason":null}}"#);
+        let event: WireEvent = serde_json::from_str(&saved).unwrap();
+        assert_eq!(event.category, None);
+        assert_eq!(serde_json::to_string(&event).unwrap(), saved);
     }
 
     #[test]
@@ -627,6 +731,7 @@ mod tests {
         let line = UsageLine {
             session: "s-1".into(),
             at_ms: 1,
+            account: cm_instance::SessionAccount::Own,
             limits: vec![
                 limit("five_hour", 42.0, Some("2026-11-15T18:00:00+08:00")),
                 limit("seven_day", 7.25, Some("2026-11-20T10:00:00.5Z")),

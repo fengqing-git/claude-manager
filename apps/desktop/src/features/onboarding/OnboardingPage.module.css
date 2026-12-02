@@ -89,8 +89,7 @@
 
 /* Onward the next step comes from the right; back, from the left. */
 .slot[data-direction] {
-  animation: step-in var(--motion-slow, var(--duration-panel)) var(--ease-enter, var(--ease-out))
-    backwards;
+  animation: step-in var(--duration-panel) var(--ease-out) backwards;
 }
 
 .slot[data-direction="forward"] {

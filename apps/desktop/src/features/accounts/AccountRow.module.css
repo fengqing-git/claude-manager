@@ -83,7 +83,7 @@
 }
 
 .detail {
-  /* Gives way long before the roles badge beside it. */
+  /* Gives way long before the crew badge beside it. */
   flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
@@ -92,7 +92,7 @@
 }
 
 /* Where it serves in the teams: the detail before it gives way first. */
-.roles {
+.seats {
   flex: 0 1 auto;
   min-width: 96px;
   align-self: center;
@@ -111,35 +111,7 @@
 
 .login {
   grid-area: login;
-  display: flex;
-  align-items: center;
-  gap: 7px;
   min-width: 0;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  color: var(--color-text-tertiary);
-}
-
-.login[data-signed-in] {
-  color: var(--color-text-secondary);
-}
-
-.login svg:global(.lucide) {
-  width: 15px;
-  height: 15px;
-  color: var(--color-text-tertiary);
-}
-
-.email {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Claude Code still names the account, but has to be signed in again. */
-.login[data-sign-in-ended] svg:global(.lucide) {
-  color: var(--color-warn);
 }
 
 .actions {

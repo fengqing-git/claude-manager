@@ -12,7 +12,6 @@
       "sharePages": "Share links",
       "components": "Components",
       "backup": "Backup",
-      "advanced": "Advanced",
       "about": "About and diagnostics"
     },
     "nav": "Settings sections",
@@ -49,6 +48,11 @@
       "themeLight": "Light",
       "themeDark": "Dark",
       "reduceTransparency": "Reduce transparency",
+      "desktopIconAvatar": "Show the account’s avatar on Claude Desktop’s Dock icon",
+      "desktopIconAvatarDescription": "Off shows Claude’s icon alone",
+      "windows": {
+        "desktopIconAvatar": "Show the account’s avatar on Claude Desktop’s taskbar icon"
+      },
       "terminal": "Terminal",
       "fontSize": "Font size",
       "terminalTheme": "Colors",
@@ -331,16 +335,6 @@
         }
       },
       "remoteNote": "See and use the Claude conversations on this computer from Agent Manager on your phone, end-to-end encrypted.",
-      "engine": {
-        "off": "To start conversations and send messages from your phone, turn on the new conversation engine",
-        "offHint": "Only chat tabs you open after turning it on will use it. In tabs that are already open, your phone can view but not send messages.",
-        "offWhere": "It’s also in Settings\u00a0›\u00a0Advanced.",
-        "turnOn": "Turn on new conversation engine",
-        "paused": "The server paused the new conversation engine",
-        "pausedHint": "While it’s paused, your phone can view conversations but can’t start new ones or send messages.",
-        "turnedOn": "New conversation engine turned on",
-        "turnedOnHint": "Your phone can start conversations now, and send messages in new chat tabs."
-      },
       "emptyBody": "Once one is added, you can see and use this computer’s conversations from it.",
       "canAnswerNote": "Can approve or deny what Claude asks for, answer its questions and plans, and switch to Accept edits.",
       "needs": {
@@ -461,11 +455,6 @@
       "importRow": "Import an account environment",
       "importRowDescription": "Same operating system and CPU architecture only",
       "import": "Import…"
-    },
-    "advanced": {
-      "chatEngine": "New conversation engine (beta)",
-      "chatEngineLead": "Applies to chat tabs you open from now on",
-      "chatEnginePaused": "Paused by the server"
     },
     "about": {
       "app": "Claude Manager",

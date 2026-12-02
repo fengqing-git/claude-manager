@@ -60,7 +60,14 @@ pub struct InstanceStatus {
     pub sessions: u32,
     /// Settings changed while running; they apply after a restart.
     pub pending_restart: bool,
+    /// The Claude account Linux is signed in with: Claude Code's own, or Claude Desktop's where
+    /// Claude Code has none.
     pub signed_in_as: Option<String>,
+    /// `signed_in_as` is Claude Desktop's sign-in, so Claude Code in a terminal is not signed in;
+    /// only present while true.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub signed_in_from_desktop: bool,
     /// Claude Code in Linux still names `signed_in_as`, but that sign-in has ended (Anthropic
     /// would not renew it), so nothing works there until someone signs in again; only present
     /// while true.
@@ -81,6 +88,12 @@ pub struct InstanceStatus {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub monitored: bool,
+    /// Claude Desktop in Linux is signed in to such a seat while Claude Code there is signed in to
+    /// an account that is none: only Claude Desktop's conversations are reported, and nothing
+    /// else of the account is the provider's; only present while true.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub desktop_monitored: bool,
     /// Packages the seat's provider installs in Linux (see `docs/receiver-plugins.md`); only
     /// present when there are any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -107,6 +120,10 @@ pub struct InstanceStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub claude_code: Option<ClaudeCodeStatus>,
+    /// The account's two sign-ins as last read, Linux stopped or not; absent until first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub engines: Option<Box<crate::engine::ClaudeEngines>>,
 }
 
 /// Which Claude Code runs in the account's Linux, and the release this start holds it to.
@@ -161,17 +178,26 @@ impl InstanceStatus {
             sessions: 0,
             pending_restart: false,
             signed_in_as: None,
+            signed_in_from_desktop: false,
             sign_in_ended: false,
             last_error: None,
             setup: None,
             proxy_health: None,
             monitored: false,
+            desktop_monitored: false,
             receiver_plugins: Vec::new(),
             renewal: None,
             copy_restricted: false,
             copy_blocked: false,
             claude_code: None,
+            engines: None,
         }
+    }
+
+    /// Claude Code in Linux has a sign-in of its own that has not ended, so a session or a task
+    /// can work there.
+    pub fn is_claude_code_signed_in(&self) -> bool {
+        self.signed_in_as.is_some() && !self.signed_in_from_desktop && !self.sign_in_ended
     }
 }
 

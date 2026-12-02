@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { setWorktreeBase } from './worktreeActions';
 import type { WorktreeLaunch } from './worktreeModel';
 import { useWorktreePrefs } from './worktreePrefs';
-import { ANSWER_TIMEOUT_MS } from './worktreeRequests';
 import { STATUS_RETRY_MS } from './worktreeSession';
 import { useWorktreeStore } from './worktreeStore';
 import {
@@ -21,6 +20,7 @@ import {
 } from './worktreeTestBridge';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => '',
 }));
@@ -140,16 +140,12 @@ describe('following the session’s directory', () => {
     const { tabId, bridge } = await openReadyChat();
     cwd(bridge, worktreePath('one'));
     cwd(bridge, worktreePath('two'));
-    const [first, second] = bridge.waiting('worktree_status');
-    bridge.say({
-      ...status(worktreePath('two'), sessionWorktree('two')),
-      requestId: second?.requestId,
+    await bridge.answer('worktree_status', status(worktreePath('two'), sessionWorktree('two')), {
+      path: worktreePath('two'),
     });
-    bridge.say({
-      ...status(worktreePath('one'), sessionWorktree('one')),
-      requestId: first?.requestId,
+    await bridge.answer('worktree_status', status(worktreePath('one'), sessionWorktree('one')), {
+      path: worktreePath('one'),
     });
-    await settled();
     expect(chat(tabId).worktree?.name).toBe('two');
   });
 
@@ -216,7 +212,7 @@ describe('following the session’s directory', () => {
   it('waits its turn behind the two questions asked at hello', async () => {
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     cwd(bridge, worktreePath('one'));
     expect(bridge.sent('worktree_status')).toEqual([]);
     await bridge.answer('repo_info', { type: 'repo_info', ...REPO });
@@ -242,11 +238,6 @@ describe('a tab launched into a worktree the bridge cannot tell of in time', () 
       ahead: null,
     });
     await settled();
-    expect(chat(tabId).items[0]).toMatchObject({
-      change: 'created',
-      name: 'big-check',
-      branch: null,
-    });
     expect(terminal().tabs[tabId]?.worktree?.name).toBe('big-check');
     // The bridge is asked again, and its word takes the guess's place.
     await vi.advanceTimersByTimeAsync(STATUS_RETRY_MS[0] ?? 0);
@@ -280,130 +271,30 @@ describe('a tab launched into a worktree the bridge cannot tell of in time', () 
   });
 });
 
-describe('the row that says a conversation started in a worktree', () => {
+describe('a tab launched into a worktree the CLI names', () => {
   const started = (name: string, over = {}) =>
     status(worktreePath(name), sessionWorktree(name, over));
 
-  it('is added once the session reports its worktree, and fills in the name the CLI picked', async () => {
+  it('takes the name the CLI picked once the session reports its worktree', async () => {
     const { tabId, bridge } = await openReadyChat({ worktree: LAUNCH });
     cwd(bridge, worktreePath('bright-running-fox'));
     await bridge.answer('worktree_status', started('bright-running-fox'));
-    expect(chat(tabId).items).toEqual([
-      {
-        kind: 'worktree',
-        id: 'worktree-start',
-        change: 'created',
-        name: 'bright-running-fox',
-        branch: 'worktree-bright-running-fox',
-        base: 'fresh',
-        defaultBranch: 'main',
-      },
-    ]);
     expect(terminal().tabs[tabId]?.worktree).toEqual({ ...LAUNCH, name: 'bright-running-fox' });
   });
 
-  it('says the worktree was opened when its name was a listed one’s', async () => {
-    const launch = { ...LAUNCH, name: 'fix-login', isExisting: true };
-    const { tabId, bridge } = await openReadyChat({ worktree: launch });
-    cwd(bridge, worktreePath('fix-login'));
-    await bridge.answer('worktree_status', started('fix-login'));
-    expect(chat(tabId).items[0]).toMatchObject({ change: 'opened', name: 'fix-login', base: null });
-    expect(terminal().tabs[tabId]?.worktree).toEqual(launch);
-  });
-
-  it('takes the base from the session’s hello, else from the launch', async () => {
-    const head = openChatTab({ worktree: { ...LAUNCH, base: 'head', setsBase: true } });
-    const bridge = playBridge(head);
-    bridge.hello({ baseRef: 'fresh' });
-    await bridge.answer('repo_info', { type: 'repo_info', ...REPO, defaultBranch: null });
-    cwd(bridge, worktreePath('a'));
-    await bridge.answer('worktree_status', started('a'));
-    expect(chat(head).items[0]).toMatchObject({
-      change: 'created',
-      base: 'fresh',
-      defaultBranch: null,
-    });
-
-    const silent = openChatTab({ worktree: { ...LAUNCH, base: 'head', setsBase: true } });
-    const quiet = playBridge(silent);
-    quiet.hello();
-    await quiet.answer('repo_info', { type: 'repo_info', ...REPO });
-    cwd(quiet, worktreePath('b'));
-    await quiet.answer('worktree_status', started('b'));
-    expect(chat(silent).items[0]).toMatchObject({ base: 'head', defaultBranch: 'main' });
-  });
-
-  it('waits for the repository to answer, for the default branch’s name', async () => {
-    const tabId = openChatTab({ worktree: LAUNCH });
-    const bridge = playBridge(tabId);
-    bridge.hello();
-    cwd(bridge, worktreePath('a'));
-    await bridge.answer('list_worktrees', {
-      type: 'worktree_list',
-      isPartial: false,
-      worktrees: [],
-    });
-    await bridge.answer('worktree_status', started('a'));
-    expect(chat(tabId).worktree?.name).toBe('a');
-    expect(chat(tabId).items).toEqual([]);
-    await bridge.answer('repo_info', { type: 'repo_info', ...REPO, defaultBranch: 'trunk' });
-    expect(chat(tabId).items[0]).toMatchObject({ change: 'created', defaultBranch: 'trunk' });
-  });
-
-  it('is added without a default branch when the repository has not answered in half a minute', async () => {
-    vi.useFakeTimers();
-    const tabId = openChatTab({ worktree: LAUNCH });
-    const bridge = playBridge(tabId);
-    bridge.hello();
-    await bridge.answer('repo_info', { type: 'worktree_failed' });
-    cwd(bridge, worktreePath('a'));
-    await bridge.answer('worktree_status', started('a'));
-    expect(chat(tabId).items).toEqual([]);
-    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
-    expect(chat(tabId).items[0]).toMatchObject({ change: 'created', defaultBranch: null });
-  });
-
-  it('is added once, however the session moves afterwards', async () => {
-    const { tabId, bridge } = await openReadyChat({ worktree: LAUNCH });
-    cwd(bridge, worktreePath('a'));
-    await bridge.answer('worktree_status', started('a'));
-    cwd(bridge, ROOT);
-    cwd(bridge, worktreePath('b'));
-    await bridge.answer('worktree_status', started('b'));
-    expect(chat(tabId).items.map((item) => item.kind)).toEqual(['worktree']);
-    expect(chat(tabId).items[0]).toMatchObject({ name: 'a' });
-    expect(terminal().tabs[tabId]?.worktree?.name).toBe('a');
-  });
-
-  it('is not added to a tab that did not start in a worktree', async () => {
+  it('names nothing for a tab that did not start in a worktree', async () => {
     const { tabId, bridge } = await openReadyChat();
     cwd(bridge, worktreePath('a'));
     await bridge.answer('worktree_status', started('a'));
     expect(chat(tabId).worktree?.name).toBe('a');
-    expect(chat(tabId).items).toEqual([]);
     expect(terminal().tabs[tabId]).not.toHaveProperty('worktree');
-  });
-
-  it('says “opened” when the same tab’s session starts again', async () => {
-    const { tabId, bridge } = await openReadyChat({ worktree: LAUNCH });
-    cwd(bridge, worktreePath('a'));
-    await bridge.answer('worktree_status', started('a'));
-    bridge.end();
-    const again = playBridge(tabId);
-    expect(chat(tabId).items).toEqual([]);
-    await expect(again.args).resolves.toEqual(expect.arrayContaining(['--worktree', 'a']));
-    again.hello();
-    await again.answer('repo_info', { type: 'repo_info', ...REPO });
-    cwd(again, worktreePath('a'));
-    await again.answer('worktree_status', started('a'));
-    expect(chat(tabId).items[0]).toMatchObject({ change: 'opened', name: 'a', base: null });
   });
 
   it('keeps a name that could not be typed out of the tab’s launch', async () => {
     const { tabId, bridge } = await openReadyChat({ worktree: LAUNCH });
     cwd(bridge, worktreePath('feature/login'));
     await bridge.answer('worktree_status', started('feature/login'));
-    expect(chat(tabId).items[0]).toMatchObject({ name: 'feature/login' });
+    expect(chat(tabId).worktree).toMatchObject({ name: 'feature/login' });
     expect(terminal().tabs[tabId]?.worktree?.name).toBeNull();
   });
 });
@@ -412,101 +303,24 @@ describe('what else the follower takes from the session', () => {
   it('starts the base at the session’s own setting, unless the person picked one', async () => {
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello({ baseRef: 'head' });
+    await bridge.hello({ baseRef: 'head' });
     expect(useWorktreeStore.getState().tabs[tabId]?.base).toBe('head');
     setWorktreeBase(tabId, 'fresh');
-    bridge.hello({ baseRef: 'head' });
+    await bridge.hello({ baseRef: 'head' });
     expect(useWorktreeStore.getState().tabs[tabId]?.base).toBe('fresh');
 
     const unset = openChatTab();
-    playBridge(unset).hello();
+    await playBridge(unset).hello();
     expect(useWorktreeStore.getState().tabs[unset]?.base).toBe('fresh');
-  });
-
-  it('asks the bridge for the branch of a subagent’s worktree the plugin could not name', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    bridge.event({ kind: 'tool_start', id: 'call', tool: 'Agent', input: { description: 'Look' } });
-    bridge.event({
-      kind: 'agent_start',
-      tool: 'call',
-      agent: 'a1',
-      description: 'Look',
-      type: 'x',
-    });
-    bridge.event({
-      kind: 'agent_worktree',
-      agent: 'a1',
-      path: worktreePath('agent-a1'),
-      branch: null,
-    });
-    const asked = await bridge.answer(
-      'worktree_status',
-      status(
-        worktreePath('agent-a1'),
-        sessionWorktree('agent-a1', { branch: 'worktree-agent-a1' }),
-      ),
-    );
-    expect(asked.path).toBe(worktreePath('agent-a1'));
-    expect(chat(tabId).tasks[0]?.branch).toBe('worktree-agent-a1');
-    expect(chat(tabId).worktree).toBeNull();
-  });
-
-  it('labels the subagent with the folder’s name when the worktree has no branch', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    bridge.event({ kind: 'tool_start', id: 'call', tool: 'Agent', input: {} });
-    bridge.event({ kind: 'agent_start', tool: 'call', agent: 'a1', description: '', type: '' });
-    bridge.event({
-      kind: 'agent_worktree',
-      agent: 'a1',
-      path: worktreePath('detached'),
-      branch: null,
-    });
-    await bridge.answer(
-      'worktree_status',
-      status(worktreePath('detached'), sessionWorktree('detached', { branch: null })),
-    );
-    expect(chat(tabId).tasks[0]?.branch).toBe('detached');
-  });
-
-  it('leaves a subagent unlabelled when its directory is no worktree, and asks nothing when told', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    bridge.event({ kind: 'tool_start', id: 'call', tool: 'Agent', input: {} });
-    bridge.event({ kind: 'agent_start', tool: 'call', agent: 'a1', description: '', type: '' });
-    bridge.event({ kind: 'agent_worktree', agent: 'a1', path: `${ROOT}/sub`, branch: null });
-    await bridge.answer('worktree_status', status(`${ROOT}/sub`, null));
-    expect(chat(tabId).tasks[0]?.branch).toBeNull();
-    bridge.event({ kind: 'agent_worktree', agent: 'a1', path: worktreePath('x'), branch: 'told' });
-    expect(bridge.sent('worktree_status')).toHaveLength(1);
-    expect(chat(tabId).tasks[0]?.branch).toBe('told');
-  });
-
-  it('leaves a subagent unlabelled when it works in the conversation’s own worktree', async () => {
-    const { tabId, bridge } = await openReadyChat();
-    useChatStore.getState().setWorktree(tabId, sessionWorktree('fix-login'));
-    bridge.event({ kind: 'tool_start', id: 'call', tool: 'Agent', input: {} });
-    bridge.event({ kind: 'agent_start', tool: 'call', agent: 'a1', description: '', type: '' });
-    bridge.event({
-      kind: 'agent_worktree',
-      agent: 'a1',
-      path: `${worktreePath('fix-login')}/src`,
-      branch: null,
-    });
-    await settled();
-    expect(bridge.sent('worktree_status')).toEqual([]);
-
-    // A path that only the bridge can tell lies in the same worktree.
-    bridge.event({ kind: 'agent_worktree', agent: 'a1', path: '/srv/link', branch: null });
-    await bridge.answer('worktree_status', status('/srv/link', sessionWorktree('fix-login')));
-    expect(chat(tabId).tasks[0]?.branch).toBeNull();
   });
 
   it('clears what went wrong with a launch once something is sent from the tab', async () => {
     const { tabId, bridge } = await openReadyChat();
     const { update } = useWorktreeStore.getState();
     update(tabId, (state) => ({ ...state, launchError: { reason: 'x' } }));
-    bridge.event({ kind: 'usage' });
+    bridge.event({ kind: 'turn_start' });
     expect(useWorktreeStore.getState().tabs[tabId]?.launchError).toEqual({ reason: 'x' });
-    bridge.event({ kind: 'turn_start', turn: 't' });
+    bridge.event({ kind: 'user', text: 'go on' });
     expect(useWorktreeStore.getState().tabs[tabId]?.launchError).toBeNull();
   });
 

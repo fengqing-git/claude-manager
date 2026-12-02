@@ -1,0 +1,167 @@
+/*
+ * 監工's terminal where the conversation was: a card in the terminal's own colors, inset from the
+ * column's edges, and a quiet line under it that never lies over the terminal's last row.
+ */
+.pane {
+  --_wait: 320ms;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 16px 0;
+}
+
+.card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--_screen);
+  box-shadow: var(--crew-shadow-card);
+}
+
+/* Over a wallpaper the terminal is a tint as thick as its text needs, on the cards' glass. */
+:root[data-wallpaper] .card {
+  background: var(--color-surface-glass);
+}
+
+/* Its own layer, so none of xterm's ever rises over the cover. */
+.screen {
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* What the card says instead of a live terminal, in the terminal's own ink. */
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px 32px;
+  background: var(--_screen);
+  color: color-mix(in srgb, var(--_ink, var(--crew-text)) 72%, transparent);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  animation: var(--motion-fade-in);
+}
+
+/* A quick attach shows nothing in between: 連線中 only comes once it takes a moment. */
+.cover[data-phase="connecting"] {
+  flex-direction: row;
+  gap: 8px;
+  pointer-events: none;
+  animation-delay: var(--_wait);
+}
+
+.gone {
+  max-width: 36em;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.key {
+  margin-left: 2px;
+  color: inherit;
+  opacity: 0.6;
+}
+
+/*
+ * Over a wallpaper the cover is clear, so the glass shows behind what it says; the terminal under
+ * it fades out instead. Opacity only: the terminal keeps its size and its focus.
+ */
+:root[data-wallpaper] .cover {
+  background: none;
+}
+
+:root[data-wallpaper] .screen {
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+:root[data-wallpaper] .card[data-phase="connecting"] .screen {
+  opacity: 0;
+  transition-delay: var(--_wait);
+}
+
+:root[data-wallpaper] .card[data-phase="gone"] .screen {
+  opacity: 0;
+}
+
+/* Under the card: whether it is live, what typing there does, and the way out of a menu. */
+.foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px;
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--crew-text-3);
+  font: 600 12px / 16px var(--font-ui);
+  white-space: nowrap;
+  transition: color var(--duration-short) var(--ease);
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--crew-text-4);
+  transition:
+    background-color var(--duration-short) var(--ease),
+    box-shadow var(--duration-short) var(--ease);
+}
+
+.state[data-tone="live"] {
+  color: var(--crew-live-ink);
+}
+
+.state[data-tone="live"] .dot {
+  background: var(--crew-live);
+  box-shadow: 0 0 0 3px var(--crew-live-halo);
+}
+
+/* Nothing runs: an empty ring where the light would be. */
+.state[data-tone="off"] .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--crew-text-4);
+}
+
+.note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .state,
+  .dot {
+    transition: none;
+  }
+}

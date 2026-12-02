@@ -26,11 +26,6 @@ export interface RuntimeOptions {
   sampleConversations?: boolean;
   /** A conversation a phone started, run by the background service with no tab (`phoneChats.ts`). */
   phoneChat?: MockPhoneChat;
-  /**
-   * New work handed out the old way (`team.create`, turning an account's 協作 on), as only the
-   * daemon's fake build lets its tests do (`allow_old_collaboration`); refused otherwise.
-   */
-  oldCollaboration?: boolean;
 }
 
 /** Shared plumbing for the mock: state, events, timers, and lookups. */
@@ -170,6 +165,7 @@ export class MockRuntime {
       preferences: this.state.preferences,
       components: this.state.components,
       logins: this.state.logins,
+      authorizations: this.state.authorizations,
       browsers: this.sortedInstances().map((entry) => this.browserStatus(entry.instance.id)),
     });
   }

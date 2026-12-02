@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::build_place::BuildPlace;
+use crate::claude_engine::ClaudeEngineSetting;
 use crate::claude_version::ClaudeVersion;
 use crate::environment::Environment;
 use crate::hardware::HardwareProfile;
@@ -42,9 +43,8 @@ pub struct Instance {
     #[serde(default)]
     pub claude_options: Vec<String>,
     /// Most of Claude's own work that runs at once in this account: the sub-sessions it opens
-    /// and the delegated tasks the account hands out or works on, together
-    /// (`docs/delegation.md`〈上限〉). `None` is automatic: no limit of its own, so as a helper
-    /// it follows the main account that hands it tasks.
+    /// and the delegated tasks it works on, together (`docs/delegation.md`〈同時進行的任務〉).
+    /// `None` is automatic: no limit of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub task_limit: Option<u32>,
@@ -56,6 +56,9 @@ pub struct Instance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub claude_version: Option<ClaudeVersion>,
+    /// Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
+    #[serde(default)]
+    pub engine: ClaudeEngineSetting,
     /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
     /// file, so clients know when to fetch it again. `None` shows its initial on its color.
     #[serde(default)]

@@ -21,10 +21,14 @@ mod claude_launch;
 mod components;
 mod conversation_index;
 mod conversations;
+mod crew;
+mod crew_lineup;
+mod crew_tasks;
 mod delivery;
 mod desktop_app;
 mod disk;
 mod doctor;
+mod engine;
 mod error;
 mod event;
 mod feedback;
@@ -47,23 +51,16 @@ mod ssh_server;
 mod status;
 mod stream;
 mod team;
-mod team_checks;
 mod team_live;
 mod team_notify;
 mod team_orders;
 mod team_questions;
 mod team_quota;
 mod teams;
-mod teams_checks;
-mod teams_dispatch;
 mod teams_goals;
 mod teams_integration;
-mod teams_matrix;
-mod teams_outcomes;
-mod teams_profiles;
-mod teams_review;
-mod teams_suggestions;
-mod teams_work;
+mod teams_lineup;
+mod teams_pause;
 mod traffic;
 mod update;
 mod usage;
@@ -92,9 +89,9 @@ pub use browser_local_service::{
     BrowserLocalService, BrowserLocalServicesQuery, RemoveBrowserLocalService,
     SetBrowserLocalService,
 };
+pub use chat::ClaudeEngine;
 pub use chat::{
-    ChatEngineSwitch, ChatHelloAnswer, ChatWatchEvent, ChatWatching, DesktopViewer,
-    MAX_WINDOW_CHARS, ViewerPlace, WatchChat,
+    ChatWatchEvent, ChatWatching, DesktopViewer, MAX_WINDOW_CHARS, ViewerPlace, WatchChat,
 };
 pub use chat_desktop::{
     ASK_TIMEOUT, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatQuestion, CopySessionMode,
@@ -126,10 +123,40 @@ pub use conversations::{
     ConversationSyncStatus, ConversationTarget, DeleteConversation, MAX_CONVERSATION_TITLE,
     MAX_ORIGIN_QUERY, OpenConversation, PinConversation, RenameConversation,
 };
+pub use crew::{
+    AddCrewMember, CrewCapacity, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalDelayReason,
+    CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaiting, CrewHandbook, CrewLanding,
+    CrewLandingProblem, CrewLandingState, CrewMember, CrewMemberTarget, CrewProblem, CrewProject,
+    CrewProjectTarget, CrewWaitingMessage, CrewWorker, CrewWorkerSignIn, CrewWorkerState,
+    GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_HANDBOOK_BYTES,
+    MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NOTE_CHARS, MAX_CREW_PROJECTS, MAX_CREW_SEATS,
+    MAX_CREW_WAITING_CHARS, MoveCrewMember, NewCrewMember, NewCrewProject, SendCrewGoal,
+    SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal, UpdateCrewMember,
+    UpdateCrewProject, is_crew_member_id, is_crew_project_id,
+};
+pub use crew_lineup::{
+    ApplyCrewLineup, CrewLineup, CrewLineupCard, CrewLineupQuery, CrewLineupTarget,
+    MAX_CREW_LINEUP, MAX_CREW_LINEUP_CHARS,
+};
+pub use crew_tasks::{
+    AnswerCrewTask, CloseCrewTask, CrewActivity, CrewActivityKind, CrewChanges, CrewClosed,
+    CrewClosedHow, CrewDelivery, CrewEvent, CrewEventKind, CrewMerge, CrewMergeResult, CrewNext,
+    CrewOldWorktree, CrewOldWorktrees, CrewOutcome, CrewQuestion, CrewQuestionTo, CrewSent,
+    CrewShortage, CrewSpeaker, CrewStop, CrewStopReason, CrewTask, CrewTaskDetail, CrewTaskPage,
+    CrewTaskState, CrewTaskTarget, CrewTasksQuery, CrewWait, CrewWaitReason, CrewWiderFolder,
+    CrewWorkspace, MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS, MAX_CREW_SPEC_BYTES,
+    MAX_CREW_START, MAX_CREW_TASK_PAGE, MAX_CREW_TITLE_CHARS, MergeCrewTasks, MoveCrewTask,
+    SendCrewTask, is_crew_task_id,
+};
 pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{DesktopAppOpened, DesktopInstallProgress, OpenDesktopApp};
 pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
+pub use engine::{
+    AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, EngineAuthorization,
+    EngineAuthorizationState, EngineAuthorizationTarget, MAX_ENGINE_CODE_CHARS, SignOutEngine,
+    SubmitEngineCode, is_authorization_id,
+};
 pub use error::{ApiError, ErrorCode};
 pub use event::{Event, Notice, NoticeCode, Progress, Removed, SessionClosed, StatusChanged};
 pub use feedback::{
@@ -203,116 +230,33 @@ pub use stream::{
     StreamCommand, StreamEvent, TailLogs, Tailing, TerminalEnv, TtyRequest, TtySize,
 };
 pub use team::{
-    AgentCli, AgentModel, AgentOptions, AgentOptionsQuery, CleanTeamJob, DeleteTeamJobs,
-    DetectedHostAgent, HostAgent, HostAgentKind, HostAgentTarget, MAX_DELETED_JOBS, NewHostAgent,
-    ReplyToTeamJob, SetTeam, TeamChangedFile, TeamDeleteReason, TeamDeleteRefusal, TeamDeleted,
-    TeamJob, TeamJobReport, TeamJobState, TeamJobTarget, TeamNoteKind, TeamSettings, TeamWorkLoss,
-    TeamWorktreeQueue, TeamWorktreeWait, UpdateHostAgent,
-};
-pub use team_checks::{
-    DEFAULT_CHECK_ROUNDS, DEFAULT_CHECK_TIMEOUT_MINUTES, DEFAULT_DIGEST_MINUTES,
-    DEFAULT_DIGEST_TASKS, MAX_CHECK_COMMAND_BYTES, MAX_CHECK_OUTPUT_BYTES, MAX_CHECK_ROUNDS,
-    MAX_CHECK_TIMEOUT_MINUTES, MAX_DIGEST_MINUTES, MAX_DIGEST_TASKS, SetTeamProject,
-    SetTeamReviewPolicy, SetTeamRisk, TeamCheck, TeamCheckAction, TeamCheckOutcome, TeamProject,
-    TeamProjectsQuery, TeamReviewPolicy, TeamRisk,
+    AgentCli, AgentModel, AgentOptions, AgentOptionsQuery, AgentTier, DetectedHostAgent, HostAgent,
+    HostAgentKind, HostAgentTarget, NewHostAgent, STANDARD_TIER, TeamChangedFile, UpdateHostAgent,
 };
 pub use team_live::{
-    AddTeamImage, MAX_STEER_IMAGE_BYTES, MAX_STEER_IMAGES, MAX_TRANSCRIPT_PAGE, SteerTeamJob,
-    TeamDeliveryState, TeamImage, TeamImageAdded, TeamInput, TeamJobEvent, TeamJobEvents,
-    TeamJobItem, TeamOutputStream, TeamSpeaker, TeamSteerWhen, TeamSteered, TeamTodo,
-    TeamTodoStatus, TeamTranscript, TeamTranscriptQuery,
+    AddTeamImage, MAX_STEER_IMAGE_BYTES, MAX_STEER_IMAGES, MAX_TRANSCRIPT_PAGE, TeamDeliveryState,
+    TeamImage, TeamImageAdded, TeamInput, TeamJobEvent, TeamJobEvents, TeamJobItem,
+    TeamOutputStream, TeamSpeaker, TeamTodo, TeamTodoStatus, TeamTranscript, TeamTranscriptQuery,
 };
-pub use team_notify::{
-    AdoptTeamJob, MAX_CONVERSATION_ID, MAX_TEAM_NOTIFICATION_CHARS, MAX_TEAM_NOTIFICATIONS,
-    TeamNotification, TeamNotificationKind, TeamNotified, TeamTaskTools, TeamTaskToolsOpened,
-};
-pub use team_orders::{
-    AcceptTeamTask, CreateTeamTasks, EndTeamRest, MAX_CRITERIA_BYTES, MAX_DEPENDENCIES,
-    MAX_NEW_TASKS, MAX_REVIEW_BYTES, MAX_WATCHED_CONVERSATIONS, MoveTeamTask, ReassignTeamTask,
-    SendBackTeamTask, SetTeamFactory, TeamAcceptance, TeamAcceptanceReason, TeamAcceptanceState,
-    TeamAttempt, TeamAttemptCause, TeamCancelled, TeamCreated, TeamEligibility, TeamHistoryEntry,
-    TeamJobHistory, TeamNewTask, TeamPriority, TeamReassigned, TeamRestReason, TeamRetry,
-    TeamReview, TeamTokens, TeamVerdict, TeamWaitReason, TeamWaiting, TeamWatching, TeamWorker,
-    TeamWorkerKind, TeamWorkerRest, UpdateTeamTask,
-};
-pub use team_questions::{
-    AnswerTeamQuestion, MAX_ANSWER_BYTES, MAX_EVIDENCE_BYTES, MAX_OPTION_CHARS, MAX_QUESTION_BYTES,
-    MAX_QUESTION_OPTIONS, MIN_QUESTION_OPTIONS, TeamAnswer, TeamQuestion, TeamQuestionKind,
-    TeamQuestionTo,
-};
+pub use team_notify::{TeamTaskTools, TeamTaskToolsOpened};
+pub use team_orders::{EndTeamRest, TeamRestReason, TeamWorkerKind};
+pub use team_questions::MAX_ANSWER_BYTES;
 pub use team_quota::{
-    NEARLY_FULL_FIVE_HOUR_PERCENT, NEARLY_FULL_WEEKLY_PERCENT, TeamAccountQuota, TeamHandoverCause,
-    TeamQuotaReading, TeamQuotaState, TeamQuotaWindow,
+    NEARLY_FULL_FIVE_HOUR_PERCENT, NEARLY_FULL_WEEKLY_PERCENT, TeamHandoverCause, TeamQuotaReading,
+    TeamQuotaSource, TeamQuotaState, TeamQuotaWindow,
 };
 pub use teams::{
-    DEFAULT_FAILURES_BEFORE_SWITCH, DeleteTeam, LEAD_ROLE, MAX_FAILURES_BEFORE_SWITCH,
-    MAX_MEMBER_CONCURRENCY, MAX_ROLE_DUTY_BYTES, MAX_ROLE_MEMBERS, MAX_ROLE_MONOGRAM_CHARS,
-    MAX_ROLE_NAME_CHARS, MAX_TEAM_FOLDERS, MAX_TEAM_MEMORY_BYTES, MAX_TEAM_NAME_CHARS,
-    MAX_TEAM_ROLES, MAX_TEAMS, MoveTeamRole, NewTeam, NewTeamRole, SetTeamMembers, SetTeamMemory,
-    SetTeamRoleImage, Team, TeamColor, TeamMember, TeamMemberName, TeamMemberRef,
-    TeamMemberSetting, TeamMemory, TeamMemoryAuthor, TeamRole, TeamRoleAvatar, TeamRoleIcon,
-    TeamRoleImage, TeamRolePreset, TeamRoleRules, TeamRoleTarget, TeamRules, TeamTarget,
-    UpdateTeam, UpdateTeamRole, is_goal_id, is_role_id, is_team_id,
+    MAX_ROLE_MONOGRAM_CHARS, MAX_TEAM_FOLDERS, TeamActor, TeamColor, TeamMemberName, TeamMemberRef,
+    TeamRoleAvatar, TeamRoleIcon, TeamRoleImage, TeamRolePreset, is_goal_id, is_role_id,
+    is_team_id,
 };
-pub use teams_checks::{
-    DEFAULT_CHECK_ID, MAX_CHECK_NAME_CHARS, MAX_PROJECT_CHECKS, SetTeamsProject,
-    SetTeamsReviewPolicy, TeamCheckDef, TeamCheckWhen, TeamsProject, TeamsReviewPolicy,
-    is_check_id,
-};
-pub use teams_dispatch::{
-    CostPreference, CostTier, CrossReview, DEFAULT_LEAD_SELF_MINUTES, MAX_CHECK_ID_CHARS,
-    MAX_DAILY_RUN_HOURS, MAX_ESTIMATE_MINUTES, MAX_GOAL_TASKS, MAX_LEAD_SELF_MINUTES,
-    MAX_MILESTONE_CHARS, MAX_NO_CONFLICT, MAX_PLACEMENT_FACTORS, MAX_TASK_CHECKS, MAX_TEAM_RUNNING,
-    MAX_WORK_AREA_BYTES, MAX_WORK_AREAS, PlaceTeamTask, REROUTE_AFTER_MINUTES,
-    SetTeamDispatchPolicy, SetTeamRoleKinds, TaskPlatform, TaskSize, TeamDispatchPolicy,
-    TeamFallbackStep, TeamPlacement, TeamPlacementFactor, TeamWork, WorkKind, WorkPlatform,
-    WorkerEngine,
-};
-pub use teams_goals::{
-    MAX_ACTIVITY_PAGE, MAX_ACTIVITY_TEXT_CHARS, MAX_GOAL_TEXT_BYTES, MAX_GOAL_TITLE_CHARS,
-    MAX_LEAD_CHANGES, StartTeamGoal, TeamActivity, TeamActivityBatch, TeamActivityPage,
-    TeamActivityQuery, TeamActivityWhat, TeamGoal, TeamGoalState, TeamGoalTarget,
-    TeamGoalWaitCause, TeamGoalWaiting, TeamLeadChange, UpdateTeamGoal,
-};
-pub use teams_integration::{
-    INTEGRATION_BRANCH_PREFIX, LandTeamGoal, MAX_CHECK_RESULT_OUTPUT_BYTES,
-    MAX_CONFLICT_FILE_CHARS, MAX_CONFLICT_FILES, MAX_FINAL_ROUNDS, MAX_INTEGRATION_ROUNDS,
-    MAX_MERGE_NOTE_CHARS, TeamCheckResult, TeamIntegrateCause, TeamIntegrates, TeamIntegration,
-    TeamIntegrationCheck, TeamIntegrationProblem, TeamIntegrationState, TeamLanding, TeamMergeItem,
-    TeamMergeRecord, TeamMergeState, integration_branch,
-};
-pub use teams_matrix::{
-    MAX_MATRIX_CELLS, SetTeamGoalMatrix, TeamGoalMatrix, TeamMatrixCell, TeamMatrixResult,
-};
-pub use teams_outcomes::{
-    CAPABLE_BY_RECORD, MIN_OUTCOME_SAMPLE, OUTCOME_HALF_LIFE_DAYS, OUTCOME_PRIOR_WEIGHT,
-    OUTCOMES_KEPT_DAYS, TeamOutcomeStat, TeamOutcomesQuery,
-};
-pub use teams_profiles::{
-    ClassDefaults, DispatchDefaults, PresetKinds, ProfileClass, RelatedKinds, SetTeamWorkerProfile,
-    TeamProfileCustom, TeamQuotaBasis, TeamQuotaEstimate, TeamWorkerProfile, dispatch_defaults,
-};
-pub use teams_review::{
-    ESCALATE_AFTER_REJECTIONS, MAX_ESCALATION_LEVEL, MAX_FINDING_CHARS, MAX_REVIEW_FINDINGS,
-    MAX_REVIEW_ROUNDS, MAX_REVIEW_SUMMARY_CHARS, REVIEW_SMALL_LINES, TeamCrossReview,
-    TeamCrossReviewOutcome, TeamEscalated, TeamEscalation, TeamJobFlow, TeamReviewFinding,
-    TeamReviewLink, TeamReviewTarget, TeamReviewVerdict, TeamReviewVerdictInput, VERDICT_PREFIX,
-    written_verdict,
-};
-pub use teams_suggestions::{
-    ActOnTeamSuggestion, MAX_SUGGESTION_JOBS, MAX_TEAM_SUGGESTIONS, TeamSuggestion,
-    TeamSuggestionAction, TeamSuggestionState, is_suggestion_id,
-};
-pub use teams_work::{
-    CreateTeamRoleTasks, HoldTeamWorker, MAX_DECISIONS, MAX_HANDOFF_ITEM_CHARS, MAX_OPEN_QUESTIONS,
-    MAX_PACK_REPORT_BYTES, MAX_PROGRESS_ITEMS, MAX_RELATED_TASKS, TeamAssignment, TeamDecision,
-    TeamExecutor, TeamGoalRef, TeamHandoff, TeamHandoffSource, TeamHandoffView, TeamJobPlace,
-    TeamProgressCount, TeamProgressItem, TeamProgressState, TeamRelated, TeamRelatedTask,
-    TeamWorkerState, TeamWorkerView,
-};
+pub use teams_goals::{MAX_GOAL_TEXT_BYTES, MAX_LEAD_CHANGES, TeamLeadChange};
+pub use teams_integration::{MAX_CONFLICT_FILE_CHARS, MAX_CONFLICT_FILES, TeamLanding};
+pub use teams_lineup::{TeamLineupState, is_lineup_id};
+pub use teams_pause::TeamsPauseState;
 pub use traffic::TrafficSample;
 pub use update::{UpdateFile, UpdateRelease, UpdateState, UpdateStatus};
-pub use usage::{InstanceUsage, LINUX_USAGE_PERIOD_SECS, LinuxUsage, UsageQuery};
+pub use usage::{HostUsage, InstanceUsage, LINUX_USAGE_PERIOD_SECS, LinuxUsage, UsageQuery};
 pub use view::{
     FolderCause, FolderCheck, FolderIssue, FolderState, FolderTaskChange, FolderTaskShare,
     FolderView, InstanceView, OsError, RuntimeKind, Snapshot, SystemStatus,

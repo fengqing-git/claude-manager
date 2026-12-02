@@ -2,18 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatHost } from '@/ipc/types';
-import { forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { readDraft, setDraftText } from '../draft/draftStore';
 import { EMPTY_CHAT_RECORD } from '../hosting/chatRecord';
 import { fakeSeam } from '../hosting/hostTestKit';
+import { restoreHost } from '../hosting/restoreChat';
 import { installHostSeam } from '../hostSeam';
-import { restoreHost } from '../rehydrate';
 import { outboxOf } from '../subSession/courier';
 import { readDaemonRecord } from './daemonRecord';
 import { startDaemonTab, watchDaemonHost } from './daemonStart';
-import { FakeChatClient, freshHost, HELLO_ON } from './daemonTestKit';
-import { engineSwitchOf } from './engineSwitch';
+import { FakeChatClient, freshHost, HELLO } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
 import { noteWaitingPutBack } from './waitingPutBack';
 
@@ -26,9 +25,11 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 const PNG = btoa(String.fromCharCode(137, 80, 78, 71, 13, 10, 26, 10));
 const REWIND = { promptId: 'user-3', ref: 'r-3', text: 'go back here' };
 
+/** A record the app's own engine wrote before 0.1.56, with the fields only it read. */
 const v1 = (waiting: unknown[]) => ({
   ...EMPTY_CHAT_RECORD,
   seenSeq: 41,
+  launch: { resume: null, fork: false, claim: chatRef().session, mode: 'default', worktree: null },
   cli: '2.1.330',
   session: chatRef().session,
   pane: 'terminal',
@@ -48,7 +49,7 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   useChatStore.setState({ chats: {}, viewers: {} });
   fake = new FakeChatClient()
-    .answer('chat.hello', () => HELLO_ON)
+    .answer('chat.hello', () => HELLO)
     .answer('chat.start', () => ({ chat: chatRef(), host: 'h1' }))
     .answer('chat.ask', () => ({ replies: [] }))
     .answer('chat.command', () => ({ outcome: 'queued', position: 1 }))
@@ -94,13 +95,7 @@ describe('the record of a tab on the daemon’s engine', () => {
         { id: 'w2', text: 'with a picture', images: ['kept-1'], state: 'waiting' },
       ]),
     );
-    await startDaemonTab(
-      tabId,
-      fake as never,
-      freshHost('h1', INSTANCE),
-      {},
-      engineSwitchOf(HELLO_ON as never),
-    );
+    await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
     await vi.waitFor(() => expect(sends()).toHaveLength(2));
     expect(sends()).toEqual([
       { kind: 'send', text: 'first', images: [], when: 'queue' },
@@ -112,25 +107,13 @@ describe('the record of a tab on the daemon’s engine', () => {
   it('hands nothing on that already went back in the box', async () => {
     side.records.set(tabId, v1([{ id: 'w1', text: 'first', images: [], state: 'waiting' }]));
     noteWaitingPutBack(tabId);
-    await startDaemonTab(
-      tabId,
-      fake as never,
-      freshHost('h1', INSTANCE),
-      {},
-      engineSwitchOf(HELLO_ON as never),
-    );
+    await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(sends()).toEqual([]);
   });
 
   it('is written as version 2: the box, the pane, a rewind half done, what waits to go in', async () => {
-    await startDaemonTab(
-      tabId,
-      fake as never,
-      freshHost('h1', INSTANCE),
-      {},
-      engineSwitchOf(HELLO_ON as never),
-    );
+    await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
     fake.watch.push('opened', new DaemonLog().opened());
     setDraftText(tabId, 'still typing');
     useChatStore.getState().setPendingRewind(tabId, REWIND);
@@ -197,5 +180,29 @@ describe('putting a tab on the daemon’s engine back', () => {
     expect(readDraft(tabId).text).toBe('unsent');
     expect(useChatStore.getState().viewers[tabId]).toBeUndefined();
     expect(fake.watches).toEqual([]);
+  });
+
+  it('puts a tab the app’s own engine ran before the update back to be carried on here', async () => {
+    side.records.set(
+      tabId,
+      v1([{ id: 'w1', text: 'still to send', images: [], state: 'waiting' }]),
+    );
+    const before = {
+      ...freshHost('h1', INSTANCE),
+      state: { kind: 'ended', endedBy: 'daemon_restarted' },
+    } as ChatHost;
+    restoreHost(tabId, before);
+    await vi.waitFor(() => expect(readDraft(tabId).text).toContain('still to send'));
+    expect(readDraft(tabId).text).toContain('half written');
+    expect(useChatStore.getState().viewers[tabId]).toBeUndefined();
+    expect(fake.sent('chat.start')).toEqual([]);
+    // Carried on, it starts on the daemon's engine and takes its session up.
+    await startDaemonTab(tabId, fake as never, freshHost('h2', INSTANCE), {
+      resume: chatRef().session,
+    });
+    expect(fake.sent('chat.start')[0]).toMatchObject({
+      host: 'h2',
+      resume: { session: chatRef().session, isFork: false },
+    });
   });
 });

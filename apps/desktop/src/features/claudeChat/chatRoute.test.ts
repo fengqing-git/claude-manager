@@ -1,27 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatCalls } from '@/ipc/chat';
-import { answerAppRequest, ask, detach, send } from './chatRoute';
+import { answerAppRequest, ask, send } from './chatRoute';
 import { refreshSessions } from './history/historyActions';
 import { useHistoryStore } from './history/historyStore';
 import { dropDaemonPort } from './viewer/daemonAsk';
 import { dropLink, putLink } from './viewer/daemonLink';
 import { FakeChatClient } from './viewer/daemonTestKit';
-import { forgetEngine, noteEngine } from './viewer/engineSwitch';
 import { chatRef } from './viewer/fixtures/daemonLog';
 
-const bridge = vi.hoisted(() => ({
-  send: vi.fn(),
-  askBridge: vi.fn(async () => null),
-  requestAnswer: vi.fn(async () => null),
-  detachBridge: vi.fn(() => null),
-}));
-
-vi.mock('./bridgeSession', async (original) => ({
-  ...(await original<typeof import('./bridgeSession')>()),
-  ...bridge,
-}));
-
-const APP_TAB = 'tab-app';
 const DAEMON_TAB = 'tab-daemon';
 let fake: FakeChatClient;
 
@@ -29,9 +15,7 @@ const questions = () =>
   fake.sent('chat.ask').map((params) => (params as { question: Record<string, unknown> }).question);
 
 beforeEach(() => {
-  for (const mock of Object.values(bridge)) mock.mockClear();
   fake = new FakeChatClient();
-  noteEngine(DAEMON_TAB, 'daemon');
   putLink({
     tabId: DAEMON_TAB,
     calls: chatCalls(fake as never),
@@ -46,32 +30,9 @@ beforeEach(() => {
 afterEach(() => {
   dropDaemonPort(DAEMON_TAB);
   dropLink(DAEMON_TAB);
-  forgetEngine(DAEMON_TAB);
 });
 
-describe('a tab on the app’s own engine', () => {
-  it('goes to its bridge exactly as before', async () => {
-    send(APP_TAB, { type: 'notes_member', group: 'g', session: 's' });
-    await ask(APP_TAB, { type: 'repo_info' });
-    await ask(APP_TAB, { type: 'list_files', query: 'src', limit: 24 }, 5000);
-    answerAppRequest(APP_TAB, 'r1', 'deny', {}, 'not now');
-    detach(APP_TAB);
-    expect(bridge.send.mock.calls).toEqual([
-      [APP_TAB, { type: 'notes_member', group: 'g', session: 's' }],
-      [APP_TAB, { type: 'answer', id: 'r1', decision: 'deny', answers: {}, message: 'not now' }],
-    ]);
-    expect(bridge.askBridge).toHaveBeenCalledWith(APP_TAB, { type: 'repo_info' }, undefined);
-    expect(bridge.requestAnswer).toHaveBeenCalledWith(
-      APP_TAB,
-      { type: 'list_files', query: 'src', limit: 24 },
-      5000,
-    );
-    expect(bridge.detachBridge).toHaveBeenCalledWith(APP_TAB);
-    expect(fake.calls).toEqual([]);
-  });
-});
-
-describe('a tab on the daemon’s engine', () => {
+describe('a tab’s questions to its bridge', () => {
   it('asks its repository through `chat.ask`, and gets the bridge’s answer back', async () => {
     fake.answer('chat.ask', () => ({
       replies: [{ type: 'worktree_status', requestId: 'theirs', path: '/work', worktree: null }],
@@ -79,7 +40,6 @@ describe('a tab on the daemon’s engine', () => {
     const answer = await ask(DAEMON_TAB, { type: 'worktree_status', path: '/work', detail: false });
     expect(questions()).toEqual([{ type: 'worktree_status', path: '/work', detail: false }]);
     expect(answer).toMatchObject({ type: 'worktree_status', path: '/work', worktree: null });
-    expect(bridge.askBridge).not.toHaveBeenCalled();
   });
 
   it('answers a question the view asks, as the bridge would', async () => {
@@ -125,6 +85,5 @@ describe('a tab on the daemon’s engine', () => {
       },
     });
     expect(fake.sent('chat.command')[0]).toMatchObject({ action: { kind: 'stop' } });
-    expect(bridge.send).not.toHaveBeenCalled();
   });
 });

@@ -165,12 +165,3 @@ export function abandonWorktreeRequests(port: BridgePort, isAlive = false): void
     }
   }
 }
-
-/** Resolves once no removal is under way on the bridge; null when none is. */
-export function removalsOn(port: BridgePort): Promise<void> | null {
-  const removals = [...pending.values()].filter(
-    (request) => request.port === port && request.question.type === 'worktree_remove',
-  );
-  if (removals.length === 0) return null;
-  return Promise.all(removals.map((request) => request.done)).then(() => undefined);
-}

@@ -28,6 +28,12 @@ NOTES_LIMIT = 8000
 RELEASE_FIELDS = {"typ", "v", "version", "platform", "file", "size", "sha256", "createdAt"}
 COMPONENTS_FIELDS = {"v", "typ", "platform", "version", "components", "issuedAt"}
 ASSET_LIMIT = 2 << 30
+PATCH_FIELDS = ("from", "file", "size", "sha256")
+PATCH_SUFFIX = {"macos-arm64": "macos-arm64-from-{}.cmpatch", "windows-x64": "windows-x64-from-{}-patch.exe"}
+# The most patches a pointer may list (the app ignores longer lists), and how many of the newest
+# published versions release.sh makes patches from (scripts/release/patches.sh says the same).
+MAX_PATCHES = 5
+PATCH_SOURCES = 3
 IMAGE_LIMIT = 4 << 30
 DISK_ENTRY = "disk.raw"
 
@@ -321,8 +327,65 @@ def languages(path):
     print(", ".join(language for language in LANGUAGES if language in load(path)))
 
 
-def pointer(release_path, notes_path, out):
-    """latest-<platform>.json's payload: the release document as `latest`, with the notes."""
+def patch_file(text, platform, source):
+    return f"Claude-Manager-{text}-{PATCH_SUFFIX[platform].format(source)}"
+
+
+def patch_name(text, platform, source):
+    """The one name the patch from `source` to `text` has on `platform`."""
+    if platform not in PLATFORMS:
+        fail(f"unexpected platform {platform!r}")
+    if not version(source) < version(text):
+        fail(f"a patch to {text} must be from an older version, not {source}")
+    print(patch_file(text, platform, source))
+
+
+def checked_patches(listed, text, platform, limit):
+    """A pointer's patches as the app checks them: 1 to MAX_PATCHES, each from a distinct version
+    older than `text`, named for it on `platform`, at most `limit` bytes."""
+    origin = f"the pointer's patches for {platform}"
+    if platform not in PLATFORMS:
+        fail(f"unexpected platform {platform!r}")
+    if not isinstance(listed, list) or not 1 <= len(listed) <= MAX_PATCHES:
+        fail(f"{origin} must be a list of 1 to {MAX_PATCHES} patches")
+    checked, seen = [], set()
+    for patch in listed:
+        if not isinstance(patch, dict) or set(patch) != set(PATCH_FIELDS):
+            fail(f"{origin} hold an entry with unexpected fields")
+        source = version(patch["from"])
+        if source >= version(text) or source in seen:
+            fail(f"{origin} list {patch['from']!r} twice, or it is not older than {text}")
+        seen.add(source)
+        if patch["file"] != patch_file(text, platform, patch["from"]):
+            fail(f"{origin} name the file {patch['file']!r}")
+        if not is_count(patch["size"]) or patch["size"] > limit:
+            fail(f"{origin} hold the size {patch['size']!r}")
+        if not hex_digest(patch["sha256"], 64):
+            fail(f"{origin} hold an entry without a SHA-256")
+        checked.append({field: patch[field] for field in PATCH_FIELDS})
+    return checked
+
+
+def patch_list(text, platform, lines_path, out):
+    """The patches made for a release, from `<from> <file> <size> <sha256>` lines, as the JSON
+    list `pointer` takes."""
+    version(text)
+    listed = []
+    with open(lines_path, encoding="utf-8") as stream:
+        for line in stream:
+            parts = line.split()
+            if len(parts) != 4 or not re.fullmatch(r"[0-9]{1,12}", parts[2]):
+                fail(f"unreadable patch line {line.strip()!r}")
+            listed.append(dict(zip(PATCH_FIELDS, (parts[0], parts[1], int(parts[2]), parts[3]))))
+    write(out, canonical(checked_patches(listed, text, platform, ASSET_LIMIT)))
+
+
+def pointer(release_path, notes_path, *rest):
+    """latest-<platform>.json's payload: the release document as `latest`, with the notes and the
+    patches. `pointer <release> <notes or -> [<patches or ->] <out>`."""
+    if len(rest) not in (1, 2):
+        fail("pointer takes <release> <notes or -> [<patches or ->] <out>")
+    patches_path, out = rest if len(rest) == 2 else ("-", rest[0])
     release = load(release_path)
     if not isinstance(release, dict) or set(release) != RELEASE_FIELDS or release["typ"] != "release":
         fail(f"{release_path} is not a release document")
@@ -331,13 +394,17 @@ def pointer(release_path, notes_path, out):
         document[field] = release[field]
     if notes_path != "-":
         document["notes"] = checked_notes(load(notes_path), notes_path)
+    if patches_path != "-":
+        document["patches"] = checked_patches(load(patches_path), release["version"], release["platform"],
+                                              min(ASSET_LIMIT, release["size"]))
     write(out, canonical(document))
 
 
-def pointer_facts(path, platform, notes_path=None):
-    """Checks a pointer's payload the way the app does; prints version, file, size and sha256."""
+def checked_pointer(path, platform):
+    """A pointer's payload, checked the way the app checks it."""
     document = load(path)
-    if not isinstance(document, dict) or not RELEASE_FIELDS <= set(document) <= RELEASE_FIELDS | {"notes"}:
+    if (not isinstance(document, dict)
+            or not RELEASE_FIELDS <= set(document) <= RELEASE_FIELDS | {"notes", "patches"}):
         fail(f"the pointer for {platform} has unexpected fields")
     if document["v"] != 1 or type(document["v"]) is not int or document["typ"] != "latest":
         fail(f"the pointer for {platform} is not a v1 latest document")
@@ -354,11 +421,55 @@ def pointer_facts(path, platform, notes_path=None):
         fail(f"the pointer for {platform} has no RFC 3339 createdAt")
     if "notes" in document:
         checked_notes(document["notes"], f"the pointer's notes for {platform}")
+    if "patches" in document:
+        # The app ignores every patch when one is larger than the whole release.
+        checked_patches(document["patches"], document["version"], platform, document["size"])
+    return document
+
+
+def pointer_facts(path, platform, notes_path=None):
+    """Checks a pointer's payload the way the app does; prints version, file, size and sha256."""
+    document = checked_pointer(path, platform)
     if notes_path is not None:
         wanted = None if notes_path == "-" else checked_notes(load(notes_path), notes_path)
         if document.get("notes") != wanted:
             fail(f"the pointer for {platform} carries other notes")
     print(document["version"], document["file"], document["size"], document["sha256"])
+
+
+def pointer_patches(path, platform):
+    """Checks a pointer's payload like pointer-facts; prints `<from> <file> <size> <sha256>` for
+    each of its patches."""
+    for patch in checked_pointer(path, platform).get("patches", []):
+        print(patch["from"], patch["file"], patch["size"], patch["sha256"])
+
+
+def patch_tags(since, text, *tags):
+    """The app releases' tags v<version> from `since` (- for none) up to, not including, `text`;
+    newest first. Other tags are left out."""
+    top = version(text)
+    if since == "-":
+        return
+    bottom, found = version(since), {}
+    for tag in tags:
+        match = SEMVER.fullmatch(tag[1:]) if tag.startswith("v") else None
+        if match:
+            found[tuple(int(part) for part in match.groups())] = tag
+    for item in sorted(found, reverse=True):
+        if bottom <= item < top:
+            print(found[item])
+
+
+def patch_sources(since, text, *candidates):
+    """The newest PATCH_SOURCES distinct versions among `candidates` from `since` (- for none) up
+    to, not including, `text`; newest first."""
+    top = version(text)
+    if since == "-":
+        return
+    bottom = version(since)
+    found = sorted({version(candidate) for candidate in candidates}, reverse=True)
+    for item in [item for item in found if bottom <= item < top][:PATCH_SOURCES]:
+        print(".".join(map(str, item)))
 
 
 def body(notes_path, text, out):
@@ -561,6 +672,8 @@ COMMANDS = {
     "private-file": private_file, "envelope": envelope, "unpack": unpack, "public-der": public_der,
     "signer": signer, "payload": payload, "check-payload": check_payload, "notes": notes,
     "languages": languages, "pointer": pointer, "pointer-facts": pointer_facts, "body": body,
+    "pointer-patches": pointer_patches, "patch-name": patch_name, "patch-list": patch_list,
+    "patch-tags": patch_tags, "patch-sources": patch_sources,
     "file-facts": file_facts, "release-state": release_state, "check-release": check_release,
     "pin": pin, "sums": sums, "digests": file_digests, "raw-sha512": raw_sha512,
     "components": components, "check-components": check_components,

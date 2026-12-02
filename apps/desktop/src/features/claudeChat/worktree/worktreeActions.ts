@@ -1,7 +1,7 @@
 import { closeTab } from '@/features/terminal/tabActions';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { showChatPane } from '../bridgeSession';
+import { showChatPane } from '../chatActions';
 import { ask } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { tabHolding } from '../history/historyActions';

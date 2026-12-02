@@ -2,7 +2,7 @@
  * The message box and the row under it. The box is one rounded field, a line tall until there is
  * more to say: ＋ at its start, Send at its end, what waits and the photos above the text. The
  * row under it (PromptFooter) sits on the page itself, its edges in line with the box's controls.
- * A task's box (team/steer/TaskComposer) is built from these same classes: markup changed here
+ * A task's box (features/crew/task/TaskComposer) is built from these same classes: markup changed here
  * goes there too.
  */
 .frame {

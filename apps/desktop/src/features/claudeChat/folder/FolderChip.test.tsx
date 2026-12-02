@@ -10,6 +10,7 @@ import { toastQueue } from '@/ui/Toast';
 import { peekHandover } from '../branch/handover';
 import { INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { addItems, showChat } from '../chatTestKit';
 import { type FooterPanel, PromptFooter } from '../PromptFooter';
 import { useWorktreeStore } from '../worktree/worktreeStore';
 
@@ -21,8 +22,7 @@ vi.mock('@/features/terminal/tabActions', async (original) => {
   };
 });
 vi.mock('@/ui/LiveRegion', () => ({ announce: vi.fn() }));
-vi.mock('../bridgeSession', () => ({
-  chooseModel: vi.fn(),
+vi.mock('../chatActions', () => ({
   refreshContext: vi.fn(),
   refreshUsage: vi.fn(),
 }));
@@ -75,12 +75,7 @@ async function openMenu(user: Awaited<ReturnType<typeof row>>['user']) {
 }
 
 function sayHello() {
-  act(() =>
-    useChatStore.getState().receive(TAB, {
-      type: 'event',
-      event: { kind: 'user', text: 'hello', origin: 'composer', images: 0 },
-    }),
-  );
+  act(() => addItems(TAB, { kind: 'user', id: 'user-1', text: 'hello', images: [] }));
 }
 
 beforeEach(() => {
@@ -197,8 +192,7 @@ describe('the folder chip before the first message', () => {
 
 describe('the folder chip once something was said', () => {
   it('only says where the conversation runs, the whole path in its tooltip', async () => {
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB, { cli: '2.1.325', model: 'claude-opus-5-5', effort: 'high' });
     sayHello();
     const { user } = await row();
     const label = screen.getByRole('img', { name: '資料夾：~/Developer/app' });

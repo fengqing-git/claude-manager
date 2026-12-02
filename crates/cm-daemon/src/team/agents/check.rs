@@ -19,9 +19,9 @@ const VERSION: &[&str] = &["--version"];
 
 /// What one check found.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Checked {
-    pub(super) version: Option<String>,
-    pub(super) problem: Option<Problem>,
+pub(crate) struct Checked {
+    pub(crate) version: Option<String>,
+    pub(crate) problem: Option<Problem>,
 }
 
 /// An agent program to look for on `PATH`.
@@ -33,7 +33,7 @@ struct Wanted {
 
 impl Computer {
     /// A custom program is never run to check it: it might start working on an empty task.
-    pub(super) async fn check_agent(&self, agent: &Agent) -> Checked {
+    pub(crate) async fn check_agent(&self, agent: &Agent) -> Checked {
         let program = agent.program.clone();
         let missing = tokio::task::spawn_blocking(move || program::problem(&program))
             .await
@@ -104,7 +104,7 @@ impl Computer {
     /// Codex, Claude Code, Gemini CLI, Antigravity CLI and the catalog's CLIs on the login
     /// shell's `PATH`, with their versions. A CLI whose name other tools share is listed only
     /// when it says it is that CLI.
-    pub(super) async fn detect(&self) -> Vec<DetectedHostAgent> {
+    pub(crate) async fn detect(&self) -> Vec<DetectedHostAgent> {
         let environment = self.environment().await;
         let get = |name: &str| {
             environment

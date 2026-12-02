@@ -89,8 +89,11 @@ class ArchiveCopyTests(unittest.TestCase):
             self.assertEqual(kind, self.parse(table)["parts"][0]["type"])
 
     def test_home_parameters_are_bounded_and_exact(self):
-        self.assertEqual("/Users/example", MODULE.parameters(b'{"home":"/Users/example"}'))
+        self.assertEqual(("/Users/example", False), MODULE.parameters(b'{"home":"/Users/example"}'))
+        self.assertEqual(("/Users/example", True),
+                         MODULE.parameters(b'{"home":"/Users/example","identify":true}'))
         for value in [{"home": "/"}, {"home": "/Users/../root"}, {"home": "relative"},
+                      {"home": "/Users/name", "identify": False},
                       {"home": "/Users/name/"}, {"home": "/Users/name\n"},
                       {"home": "/Users/name", "source": "/dev/sda"}, []]:
             with self.subTest(value=value), self.assertRaises(MODULE.Refused):
@@ -139,6 +142,36 @@ class ArchiveCopyTests(unittest.TestCase):
                                 for name in names))
             self.assertIn("./root/.claude/.credentials.json", names)
             self.assertIn("./Users/example/.claude/settings.json", names)
+
+    def test_the_second_place_keeps_its_sign_in_and_no_conversations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "root"
+            home = "Users/example"
+            self.fixture(root, home + "/.claude/projects/-work/" + SID + ".jsonl", b"private")
+            second = root / home / ".claude-desktop"
+            self.fixture(root, home + "/.claude-desktop/.credentials.json")
+            self.fixture(root, home + "/.claude-desktop/.claude.json")
+            self.fixture(root, home + "/.claude-desktop/skills/synced/SKILL.md")
+            (second / "projects").symlink_to("/" + home + "/.claude/projects")
+            # Claude Code's own history was never written.
+            (second / "history.jsonl").symlink_to("/" + home + "/.claude/history.jsonl")
+            self.fixture(root, home + "/.claude-desktop/tasks/kept", b"private")
+            self.fixture(root, home + "/.claude-desktop/projects.kept-0a1b2c3d/-work/" + SID + ".jsonl")
+            names, _ = self.list_names(root)
+            for kept in (".credentials.json", ".claude.json", "skills/synced/SKILL.md"):
+                self.assertIn("./" + home + "/.claude-desktop/" + kept, names)
+            for left in ("projects", "projects.kept-0a1b2c3d", "history.jsonl", "tasks/kept"):
+                self.assertNotIn("./" + home + "/.claude-desktop/" + left, names)
+            self.assertFalse(any(SID in name for name in names))
+
+    def test_identifies_the_second_places_account_too(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "root"
+            record = json.dumps({"oauthAccount": {"emailAddress": "desk@example.com"}}).encode()
+            self.fixture(root, "Users/example/.claude-desktop/.claude.json", record)
+            self.assertEqual({}, MODULE.claude_account(root, "/Users/example"))
+            self.assertEqual({"emailAddress": "desk@example.com"}, MODULE.claude_account(
+                root, "/Users/example", (MODULE.SECOND_PLACE,)))
 
     def test_discovers_custom_config_path_from_native_transcripts(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -271,13 +304,15 @@ class ArchiveCopyTests(unittest.TestCase):
                     self.assertRaisesRegex(MODULE.Refused, "copied_hardlinks_changed"):
                 MODULE.verify_tree(source, target, listing, "ext4")
 
-    def invoke_main(self, output, result=None, error=None):
-        stdin = SimpleNamespace(buffer=io.BytesIO(b'{"home":"/Users/example"}'))
+    def invoke_main(self, output, result=None, error=None, identify=False):
+        request = {"home": "/Users/example"}
+        if identify:
+            request["identify"] = True
+        stdin = SimpleNamespace(buffer=io.BytesIO(json.dumps(request).encode()))
         stdout = io.StringIO()
         with mock.patch.object(MODULE, "DESTINATION", output / "disk.img"), \
-                mock.patch.object(MODULE, "LAST_TOOL", "sfdisk"), \
-                mock.patch.object(MODULE, "FAILED_TOOL", None), \
-                mock.patch.object(MODULE, "run", return_value=result, side_effect=error), \
+                mock.patch.object(MODULE, "identify" if identify else "run",
+                                  return_value=result, side_effect=error), \
                 mock.patch.object(MODULE.sys, "stdin", stdin), \
                 mock.patch.object(MODULE.sys, "stdout", stdout):
             status = MODULE.main()
@@ -298,8 +333,24 @@ class ArchiveCopyTests(unittest.TestCase):
             root = Path(temporary)
             status, output = self.invoke_main(root, error=RuntimeError("private transcript data"))
             self.assertEqual(1, status)
-            self.assertEqual({"schema": 1, "complete": False, "error": "archive_copy_failed", "tool": "sfdisk"}, output)
+            self.assertEqual({"schema": 1, "complete": False, "error": "archive_copy_failed"}, output)
             self.assertNotIn("private transcript", (root / "report.json").read_text())
+        for tool, named in [("sfdisk", {"tool": "sfdisk"}), ("private transcript", {})]:
+            with self.subTest(tool=tool), tempfile.TemporaryDirectory() as temporary:
+                error = MODULE.Refused("unsupported_gpt", tool)
+                status, output = self.invoke_main(Path(temporary), error=error)
+                self.assertEqual(1, status)
+                self.assertEqual({"schema": 1, "complete": False, "error": "unsupported_gpt", **named},
+                                 output)
+
+    def test_identifying_leaves_no_sidecar(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            answer = {"schema": 1, "complete": True, "account": {}}
+            self.assertEqual((0, answer), self.invoke_main(root, result=answer, identify=True))
+            status, output = self.invoke_main(root, error=MODULE.Refused("unsupported_gpt"), identify=True)
+            self.assertEqual((1, "unsupported_gpt"), (status, output["error"]))
+            self.assertEqual([], list(root.iterdir()))
 
     def test_existing_sidecar_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as temporary:

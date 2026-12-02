@@ -1,0 +1,341 @@
+// What the person says to 監工 is read at once, and where each message is shows until it is
+// (docs/crew.md, 規則 8).
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
+import { apiError, DaemonError } from '@/ipc/errors';
+import type { MockCrew } from '@/ipc/mock/crew';
+import { goalIds } from '@/ipc/mock/crew';
+import { leadChatsOf } from '@/ipc/mock/crew/leadChats';
+import type { Busy } from '@/ipc/mock/crew/leadReach';
+import type { CrewGoal } from '@/ipc/types';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
+import { CrewPage } from './CrewPage';
+import { clearSaid } from './chat/outbox';
+import { leadChatKey } from './chat/watchedChat';
+import { crewMock, findLead } from './crewTestKit';
+
+let dispose: (() => void) | null = null;
+
+beforeEach(() => localStorage.removeItem('cm:crew-place'));
+afterEach(() => {
+  for (const toast of toastQueue.visibleToasts) toastQueue.close(toast.key);
+  clearSaid(goalIds.signIn);
+  forgetDraft(leadChatKey(goalIds.signIn));
+  dispose?.();
+  dispose = null;
+});
+
+async function open(prepare?: (crew: MockCrew, goal: CrewGoal) => void) {
+  const { connection, crew } = crewMock();
+  dispose = connection.dispose;
+  prepare?.(crew, crew.goal(goalIds.signIn));
+  const rendered = renderWithProviders(<CrewPage />, {
+    path: `/team?goal=${goalIds.signIn}`,
+    route: '/team',
+    connection,
+  });
+  const lead = await findLead();
+  const box = await within(lead).findByRole('textbox', { name: /^跟監工說話/ });
+  const say = (text: string) => rendered.user.type(box, `${text}{Enter}`);
+  return { ...rendered, client: rendered.connection.client, crew, lead, box, say };
+}
+
+const busy = (what: Busy) => (crew: MockCrew, goal: CrewGoal) =>
+  leadChatsOf(crew.runtime).keepBusy(goal.session ?? '', what);
+const unread = (lead: HTMLElement) => within(lead).findByRole('region', { name: '還沒讀的訊息' });
+const button = (lead: HTMLElement, name: string) => within(lead).queryByRole('button', { name });
+const row = async (lead: HTMLElement, text: string) =>
+  within(await within(lead).findByRole('log')).findByText(text);
+const isRead = (lead: HTMLElement) =>
+  waitFor(() => expect(within(lead).queryByRole('region', { name: '還沒讀的訊息' })).toBeNull());
+
+describe('a message to 監工', () => {
+  it('goes in at once when nothing runs', async () => {
+    const { lead, box, say } = await open();
+    await say('再補一個測試');
+    expect(box).toHaveValue('');
+    await row(lead, '再補一個測試');
+    await isRead(lead);
+    expect(lead).not.toHaveTextContent('排隊中');
+  });
+
+  it('has the running command moved to the background, and says so', async () => {
+    const { lead, say } = await open(busy('command'));
+    await say('先回我');
+    const queue = await unread(lead);
+    await within(queue).findByText('已送達，下一步就讀');
+    expect(button(lead, '撤回')).toBeNull();
+    await within(queue).findByText('正在把手上的指令移到背景');
+    expect(button(lead, '撤回')).toBeNull();
+    await isRead(lead);
+    await row(lead, '先回我');
+    expect(lead).toHaveTextContent('已讀');
+  });
+
+  it('stops a turn that does not read it', async () => {
+    const { lead, say } = await open(busy('thinking'));
+    await say('先回我');
+    const queue = await unread(lead);
+    await within(queue).findByText('正在打斷，先回你');
+    expect(button(lead, '撤回')).toBeNull();
+    expect(button(lead, '立刻打斷')).toBeNull();
+    await isRead(lead);
+    await row(lead, '先回我');
+  });
+
+  it('stops the turn right away when the person says so', async () => {
+    const { lead, say, user, client, box } = await open(busy('command'));
+    await say('停，先回我');
+    const queue = await unread(lead);
+    await within(queue).findByText('已送達，下一步就讀');
+    const call = vi.spyOn(client, 'call');
+    await user.click(within(queue).getByRole('button', { name: '立刻打斷' }));
+    await within(queue).findByText('正在打斷，先回你');
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(call).toHaveBeenCalledWith(
+      'chat.command',
+      expect.objectContaining({ action: { kind: 'stop' } }),
+    );
+    await isRead(lead);
+  });
+
+  it('waits while the conversation is compacted, which nothing cuts short', async () => {
+    const { lead, say } = await open(busy('compacting'));
+    await say('先回我');
+    const queue = await unread(lead);
+    await within(queue).findByText('正在整理對話，整理完就讀');
+    expect(button(lead, '撤回')).toBeNull();
+    expect(button(lead, '立刻打斷')).toBeNull();
+    await isRead(lead);
+  });
+
+  it('goes back into the box until it is handed to Claude', async () => {
+    const { lead, say, user, box } = await open((crew, goal) => crew.delays.begin(goal, 'claude'));
+    await say('先修登入');
+    const queue = await unread(lead);
+    expect(queue).toHaveTextContent('排隊中');
+    await user.click(await within(queue).findByRole('button', { name: '撤回' }));
+    await waitFor(() => expect(box).toHaveValue('先修登入'));
+    await isRead(lead);
+  });
+
+  it('is never told to wait for the turn’s end', async () => {
+    const { lead, say, user, box } = await open(busy('thinking'));
+    await user.type(box, '先');
+    expect(within(lead).getByRole('button', { name: '傳送' })).toBeEnabled();
+    expect(button(lead, '排入等待')).toBeNull();
+    await say('回我');
+    await isRead(lead);
+    expect(document.body).not.toHaveTextContent(/這一輪之後|這一輪結束/);
+  });
+
+  it('wakes an idle goal', async () => {
+    const { lead, say, crew } = await open((each) =>
+      each.changeGoal(goalIds.signIn, { state: 'idle', chat: undefined }),
+    );
+    act(() => {
+      crew.changeGoal(goalIds.signIn, { state: 'idle', chat: undefined });
+    });
+    await say('接著做');
+    await row(lead, '接著做');
+    expect(crew.goal(goalIds.signIn).state).toBe('running');
+    await isRead(lead);
+  });
+
+  it('is kept while no lead can take the goal, and the reason stands', async () => {
+    const { lead, say, box, client } = await open((crew) =>
+      crew.changeGoal(goalIds.signIn, {
+        state: 'waiting',
+        chat: undefined,
+        waiting: { reason: 'signed_out', worker: { worker: { account: '1' }, name: 'Work' } },
+      }),
+    );
+    expect(box).toBeEnabled();
+    const call = vi.spyOn(client, 'call');
+    await say('好了叫我');
+    const queue = await unread(lead);
+    expect(queue).toHaveTextContent('好了叫我');
+    expect(queue).toHaveTextContent('排隊中');
+    expect(lead).toHaveTextContent(/Work.*登入/);
+    expect(call).toHaveBeenCalledWith(
+      'crew.sendGoal',
+      expect.objectContaining({ goal: goalIds.signIn, text: '好了叫我' }),
+    );
+    // Commands and pictures go into a conversation that runs.
+    await say('/compact');
+    expect(await screen.findByText('監工的對話開著才能用指令')).toBeInTheDocument();
+    expect(box).toHaveValue('/compact');
+  });
+
+  it.each([
+    ['refused', apiError('invalid_request', 'too many', { reason: 'queue_full' })],
+    ['cut off', apiError('disconnected', 'the connection was lost')],
+  ] as const)(
+    'comes back into the box when %s, and goes again as the same one',
+    async (_, error) => {
+      const { lead, say, user, box, client } = await open();
+      const real = client.call.bind(client);
+      const call = vi.spyOn(client, 'call');
+      let isFirst = true;
+      call.mockImplementation((method, ...params) => {
+        if (method !== 'crew.sendGoal' || !isFirst) return real(method, ...params);
+        isFirst = false;
+        return Promise.reject(new DaemonError(error));
+      });
+      await say('再補一個測試');
+      await waitFor(() => expect(box).toHaveValue('再補一個測試'));
+      await isRead(lead);
+      await user.type(box, '{Enter}');
+      await row(lead, '再補一個測試');
+      const keys = call.mock.calls
+        .filter(([method]) => method === 'crew.sendGoal')
+        .map(([, params]) => (params as { key: string }).key);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(keys[1]);
+    },
+  );
+
+  it('that waits with the goal shows once, from whichever window, until the conversation has it', async () => {
+    const { lead, crew, say } = await open((each, goal) => {
+      each.delays.wait(goal);
+      each.delays.keep(goal, 'elsewhere', '忘記密碼改用簡訊');
+    });
+    const queue = await unread(lead);
+    expect(within(queue).getAllByText('忘記密碼改用簡訊')).toHaveLength(1);
+    // What this window says the goal holds too, under the same key.
+    await say('登出也補一個測試');
+    await waitFor(() => expect(crew.goal(goalIds.signIn).waitingMessages).toHaveLength(2));
+    expect(within(queue).getAllByRole('listitem')).toHaveLength(2);
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.resume(goal);
+      crew.changedGoal(goal);
+    });
+    await row(lead, '忘記密碼改用簡訊');
+    await row(lead, '登出也補一個測試');
+    await isRead(lead);
+    for (const text of ['忘記密碼改用簡訊', '登出也補一個測試']) {
+      expect(within(lead).getAllByText(text)).toHaveLength(1);
+    }
+  });
+});
+
+describe('the daemon’s own words to 監工', () => {
+  const NOTE =
+    '[Claude Manager] 協作 was rewritten with this update. You have new tools (server crew): members. No task of this goal was under way.';
+  const quiet = (lead: HTMLElement) =>
+    within(lead).findByRole('button', { name: '已換成新的協作' });
+
+  it('are a quiet line that says what it means, never the person’s bubble', async () => {
+    const { lead, crew, user } = await open();
+    act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', NOTE));
+    await user.click(await quiet(lead));
+    expect(lead).toHaveTextContent('這個目標與對話都留著');
+    expect(lead).not.toHaveTextContent('was rewritten');
+  });
+
+  it('leave the person’s words that went in with them', async () => {
+    const { lead, crew } = await open();
+    const session = crew.goal(goalIds.signIn).session ?? '';
+    act(() => leadChatsOf(crew.runtime).hear(session, `${NOTE}\n\n先修登入`));
+    await quiet(lead);
+    await row(lead, '先修登入');
+    expect(lead).not.toHaveTextContent('was rewritten');
+  });
+
+  it('are no message of the person’s while they wait either', async () => {
+    const { lead, crew } = await open((each, goal) => each.delays.begin(goal, 'claude'));
+    act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', NOTE));
+    const queue = await unread(lead);
+    await quiet(queue);
+    expect(queue).not.toHaveTextContent('排隊中');
+    expect(button(lead, '撤回')).toBeNull();
+  });
+});
+
+describe('what an answer waits for', () => {
+  it.each([
+    ['linux', 'Personal 的 Linux 正在開機…'],
+    ['claude', 'Claude Code 正在啟動…'],
+    ['handover', 'Work 5 小時額度用完，正在換 Personal 接手…'],
+    ['compacting', '正在整理對話，整理完就回你…'],
+  ] as const)('says %s in words, under the box and in the list', async (reason, words) => {
+    const { lead, crew } = await open((each) =>
+      // Nothing of the goal needs the person, which its line would say first.
+      each.changeTask('t00001', { state: 'working', next: 'member' }),
+    );
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.begin(goal, reason);
+      crew.changedGoal(goal);
+    });
+    expect(await within(lead).findByText(words)).toBeInTheDocument();
+    const list = screen.getByRole('navigation', { name: '目標' });
+    expect(list).toHaveTextContent(words);
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.end(goal);
+      crew.changedGoal(goal);
+    });
+    await waitFor(() => expect(within(lead).queryByText(words)).toBeNull());
+  });
+
+  it.each([
+    ['computer', '這台電腦記憶體不夠，空出來就開始'],
+    ['linux', 'Personal 的記憶體不夠，可在帳號設定調高'],
+    ['connections', 'Personal 的 MCP 連線滿了，空出來就開始'],
+  ] as const)('says what is short (%s) when no lead can start for it', async (short, words) => {
+    const { lead } = await open((crew, goal) => crew.delays.shortOf(goal, short));
+    expect(await within(lead).findByRole('heading', { name: words })).toBeInTheDocument();
+  });
+
+  it('says in one quiet line that news waits for the person’s word', async () => {
+    const { lead, crew } = await open();
+    const words = '有新消息，等你說一聲';
+    expect(lead).not.toHaveTextContent(words);
+    act(() => void crew.changeGoal(goalIds.signIn, { newsWaits: true }));
+    const line = await within(lead).findByText(words);
+    expect(line).toHaveAttribute('role', 'status');
+    // An answer under way comes first.
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.begin(goal, 'compacting');
+      crew.changedGoal(goal);
+    });
+    await within(lead).findByText('正在整理對話，整理完就回你…');
+    expect(within(lead).queryByText(words)).toBeNull();
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.end(goal);
+      crew.changeGoal(goal.id, { newsWaits: false });
+    });
+    await waitFor(() => expect(lead).not.toHaveTextContent('正在整理對話'));
+    await waitFor(() => expect(within(lead).queryByText(words)).toBeNull());
+  });
+
+  it('counts the seconds once it took a while', async () => {
+    const { lead } = await open((crew, goal) => {
+      crew.delays.begin(goal, 'linux');
+      if (goal.delay) goal.delay.since = new Date(Date.now() - 12_000).toISOString();
+    });
+    await within(lead).findByText('Personal 的 Linux 正在開機…');
+    expect(lead).toHaveTextContent(/1[2-9] 秒/);
+  });
+});
+
+describe('a message to a member whose turn runs', () => {
+  it('says the same words, and its turn is left alone', async () => {
+    const { crew, user } = await open();
+    const session = crew.task('t00002').session ?? '';
+    act(() => leadChatsOf(crew.runtime).keepBusy(session, 'command'));
+    await user.click(await screen.findByRole('button', { name: /^登入頁表單樣式/ }));
+    const view = await screen.findByRole('region', { name: '任務：登入頁表單樣式' });
+    act(() => leadChatsOf(crew.runtime).hear(session, '邊框再淡一點'));
+    await within(view).findByText('已送達，下一步就讀');
+    expect(within(view).queryByRole('button', { name: '立刻打斷' })).toBeNull();
+    await waitFor(() => expect(view).not.toHaveTextContent('已送達，下一步就讀'));
+    expect(view).not.toHaveTextContent('移到背景');
+  });
+});

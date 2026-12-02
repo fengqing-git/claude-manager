@@ -5,7 +5,7 @@
 ## 1. 目標與不做的事
 
 - 使用者看得到的只有兩件：對話列表直接標出每段開著的對話「工作中／需要你／需要到電腦上處理／完成未看」，同步開著時不開分頁、不開 Linux 也能讀已結束的對話；同一段對話可以有多位檢視者（現在是分頁與列表的預覽，之後是手機），卡片以第一個回答為準。其餘行為和今天一樣，macOS 與 Windows 都不能退步。
-- 可以單獨發布：同一份 App 依開關，每段對話以舊方式（第 1 階段）或新方式跑（〈遷移與回退〉）。
+- ~~可以單獨發布：同一份 App 依開關，每段對話以舊方式（第 1 階段）或新方式跑~~：0.1.56 起只剩新方式（〈遷移與回退〉）。
 - 留在前端、改呼叫 daemon：子對話的規則與轉送、worktree 流程、倒回與分岔、斜線指令的路由、@ 提及、草稿、資料夾記住的模型／強度／模式、在對話中尋找、背景任務面板、桌面通知。
 - 不做：手機與中繼；Shell 與純終端機分頁；撐過 daemon 重啟（VM 一定停）；強迫 CLI 整頁重畫（沒有公開介面，這項不做）；改用 `$.prompt.submit` 送訊息（`protocol.md` 已決定 1）。
 
@@ -30,10 +30,16 @@
 | `Type` | 寫進 terminal 角色的輸入佇列（和終端機窗格的打字同一個佇列）。寫前再驗一次：只能是內容沒有控制字元的 `bracketed_paste`，或 `ENTER` `ESCAPE` `SHIFT_TAB` `CONFIRM`；其他記錯誤、丟掉 |
 | `SaveImage` | 從圖片庫讀出，以 bridge `image` 送進 Linux |
 | `StartClaude(ready)` | `chat/launch.rs` 組參數（移植 `cc/bridgeSession.ts:105-168` 與 `cc/worktree/worktreeLaunch.ts`：`--plugin-dir`、含 `CM_RENDEZVOUS` 的 `--settings`、`--session-id`／`--resume [--fork-session]`、`--permission-mode`、`--model`、`--effort`、`--worktree`），以 `chat.start` 帶的尺寸（沒有時用 host 記的或 120×40）開 terminal 角色 |
-| `Relaunch{mode}` | 結束 terminal 角色，以 `--resume <id>` 與新模式再開；log 不中斷 |
+| `Relaunch{mode}` | 結束 terminal 角色，以 `--resume <id>`、新模式與檢視者選的模型、強度再開；log 不中斷，終端機窗格跟到新的 `claude`（〈換 `claude`〉） |
 | `CloseBridge` | 結束 bridge 角色 |
 
-**由 daemon 開 bridge。** `chat/guest.rs` 以 `include_str!` 內建 `guest/` 的 bridge 程式與外掛檔（清單同 `cc/guestFiles.ts`，測試對資料夾比對；舊方式仍由前端送同一份）。`chat.start` → 經 `chat_host::opening` 的新入口在行程內開 bridge 角色（`python3 -I -c BRIDGE_LOADER`，沒有 tty、不需要用戶端）→ 寫程式與 `init`（daemon 產生的 token，以 `secrecy` 包著；`claim`）→ `Fact::BridgeOpened` → `ready` 時引擎要 `StartClaude` → `hello` 後送 `view: chat`。這種 host 拒絕 `terminal.attach {host}`；`chatHost.attach` 只給 `terminal` 角色（終端機窗格）。
+**換 `claude`（完整訪問權限，2026-11-30）。** 完整訪問權限只能在啟動時給，所以切進或切出它時，引擎要 `Relaunch{mode}`：執行者停掉這個 `claude`，等它結束，再以 `--resume` 在同一個 host 開新的；引擎把舊的結束當成換的一部分，新的說 `hello` 時以新模式接著走（`cm-chat` `conversation/relaunch.rs`）。
+- 換的期間 `ChatControls.switching.mode` 是目標模式，`setMode`、`setModel`、`setEffort` 回 `busy`（`reason: switching`）；送出的訊息照樣排隊，`hello` 後送出。電腦的模式選單顯示「正在切換到…」並暫停操作。
+- 新的 `claude` 在 `hello` 前結束（開不起來、立刻離開），或 60 秒內沒有 `hello`：在時間線加一則 `mode_switch_failed`（`detail` 是沒切成的模式），再以原本的模式重開一次（還卡著的先停掉）；這次也失敗才以 `failed` 結束對話。換的期間 `claude` 結束不算意外，不觸發〈執行者當掉後的重建〉。
+- 終端機窗格：daemon 執行的 host 裡，`claude` 結束時 `terminal` 的觀看者先留著（`chat_host/handover.rs`），不送 `exit`；執行者要換 `claude`（換模式或重建）時送 `relaunching`，新的佔到角色時送 `detached`（`relaunched`），桌面不帶 `after` 重新接上、清掉舊畫面（`features/terminal/heldTerminal.ts`），分頁一直開著，終端機窗格上蓋著「切換中」。沒有新的 `claude` 接上、host 結束時才送最後的 `exit`。協作頁監工的終端機走同一條路。
+- 測試：`cm-chat` `tests/conversation_relaunch.rs`（交接、切換中、退回原模式、兩次都失敗才結束）、`cm-daemon` `chat_host/handover_tests.rs` 與 `tests/chat_runner/relaunch.rs`（真的執行者與假 `claude`：窗格收到 `relaunching`、`relaunched` 而不是 `exit`；切進切出、切換中拒絕第二次、新 `claude` 立刻結束時退回原模式）、前端 `heldTerminal.test.ts`、`viewer/daemonActions.test.ts`。
+
+**由 daemon 開 bridge。** `chat/guest.rs` 以 `include_str!` 內建 `guest/` 的 bridge 程式與外掛檔（清單同 `cc/guestFiles.ts`，測試對資料夾比對；0.1.56 以前舊方式由前端送同一份）。`chat.start` → 經 `chat_host::opening` 的新入口在行程內開 bridge 角色（`python3 -I -c BRIDGE_LOADER`，沒有 tty、不需要用戶端）→ 寫程式與 `init`（daemon 產生的 token，以 `secrecy` 包著；`claim`）→ `Fact::BridgeOpened` → `ready` 時引擎要 `StartClaude` → `hello` 後送 `view: chat`。這種 host 拒絕 `terminal.attach {host}`；`chatHost.attach` 只給 `terminal` 角色（終端機窗格）。
 
 **檢視者與卡片。**
 - `chat/viewers.rs`：`Viewer{id, kind: Desktop{connection, stream} | Phone{phone}, capabilities}`，開啟時登記、串流結束或斷線時取消；`HostState::has_viewer` 也算聊天檢視者（閒置規則）。每位一個佇列：約 100 ms 一批，同一項目連續的 `TextAppended` 先合併，桌面每批 256 KiB；落後 4 MiB 只給 `next`，以 `after` 重開。
@@ -71,7 +77,7 @@
 
 **執行者當掉後的重建**（`chat/supervisor.rs`、`chat/recovery.rs`、`chat/runner/breakage.rs`、`chat/answered.rs`，2026-11-21）。daemon 還活著、但一段對話底下的東西意外結束時，由服務自己重建那一段，使用者與手機不必做任何事，其他對話不受影響。
 - **算意外的**：執行者工作 panic；執行者工作自己結束、卻沒有人放掉它；bridge 結束而沒有人要它結束；`claude` 以失敗結束（訊號或非 0），而不是換模式的重開。另外，重建出來的那一段在 `hello` 前開不起 bridge 或 `claude`，也算（`startFailed`）。
-- **不算、照舊結束的**：對話已經結束、帳號正在停、host 正在結束或已移除（閒置、`chatHost.end`）、`claude` 以 0 結束（使用者自己離開）、第一次開始時在 `hello` 之前就失敗（照 §5 的開始失敗），以及引擎自己判定的失敗（bridge 回 `failed`、等不到 `ready`、CLI 版本不支援）：這些照舊送出 `ended`，桌面照舊退回終端機。
+- **不算、照舊結束的**：對話已經結束、帳號正在停、host 正在結束或已移除（閒置、`chatHost.end`）、`claude` 以 0 結束（使用者自己離開）、視窗送 `close` 結束它（下面的〈關分頁〉）、第一次開始時在 `hello` 之前就失敗（照 §5 的開始失敗），以及引擎自己判定的失敗（bridge 回 `failed`、等不到 `ready`、CLI 版本不支援）：這些照舊送出 `ended`，桌面照舊退回終端機。
 - **怎麼重建**：`RunnerHandle` 背後是一個監督工作，一次一個執行者。意外時執行者不把事實交給引擎（交了就會 `ended`），先以 `HostHold` 留住 host（沒有角色在跑也不結束、不算閒置），再停掉剩下的程式、等它們結束（最多 10 秒）；監督讀 host 自己的 `conversation.json`，以 `resume_config()` 開下一個執行者（和［繼續］同一條路：`--resume` 自己的 session、佇列連圖片、`isUnseen`、id 鏈；圖片本來就在同一個 host），模式、檢視者指定的模型與強度用當時正在用的；完整訪問權限不自動恢復，改回預設模式。還沒說過話的分岔沿用原來的代用名再分岔一次。新的執行者以 `adopt_again` 接回 host、清掉舊 bridge 留下的忙碌狀態，延遲到點才開 bridge；開好後放掉 hold。狀態（`RunnerStatus`）是同一份，每個執行者輪流寫。
 - **檢視者看到的**：串流不斷（直接續上）：舊執行者的事件廣播一關，每位檢視者的 feed 就向下一個執行者重開，送新 `epoch` 的快照（`opened`，接著讀紀錄的 `earlier`），舊執行者留下、給桌面的子對話請求一律以 `isWithdrawn` 收回；重建中的呼叫等新的執行者，只讀的呼叫在新的執行者上重問。桌面另從 `ChatHost.recovery` 看到 `rebuilding`（原因、第幾次），新 `claude` 說 `hello` 就拿掉；對話檢視在輸入框上方以一列不擋操作的說明顯示，`stopped` 時底部狀態列說明原因並給［繼續］（`docs/ux/screens.md`〈終端機〉）。手機目前只看得到串流換成新的快照（見待決定 6）。
 - **不會掉、也不會重做**：排隊的訊息與圖片、未讀照 `conversation.json` 回來；等待中的卡片隨舊的 `claude` 作廢（新的快照裡沒有，Claude Code 續接後不會再問）。舊執行者答過的 `key`，重送時回當時的結果、不交給新的引擎；送出後執行者還沒回答就沒了的 `key`，重送時回和第一次一樣的「已結束」，不做第二次。
@@ -85,6 +91,7 @@
 - **App 的入口**（`claudeChat/chatStart.ts`、`viewer/daemonJoin.ts`）：列表點選／Return／選單「接續對話」、「仍要接手」、歷史的「繼續這段對話」、worktree 的「接回對話」、協作通知，以及分頁的［繼續］［重試］，最後都經 `startTab`／`restartTab`。要接續的 session 有 daemon 的執行者在跑（`chatHost.list` 裡 `engine: daemon`、`live`、`chat` 相符、`claude` 在跑或重建中、同一個帳號）時，分頁直接接上那個 host：寫入自己的 `record`、以 `chat.watch` 看同一段對話、終端機窗格以 `chatHost.attach {role: terminal}` 接上同一個 `claude`；不建新 host、不送 `chat.start`、不跑 bridge，引擎開關開著關著都一樣。這個視窗已有分頁接著它時，切到那個分頁並收掉新開的。`conversations.inUse` 會因執行者的 `claude` 而說它開在帳號的 Linux 裡，所以這時不問「仍要接手」（`useContinueSession.ts` 的 `openPlaces`）。`chat.start` 回 `conversation_in_use` 時一律不退回 App 引擎：找得到執行者就接上，否則分頁停在「無法開啟這個分頁」（「這段對話還開著」）並可［重試］。
 - **手機開的對話**：host 的 `record` 是 `{"madeFor": "phone"}`。分頁接上時寫成 App 的 `record`，另加 `"origin": "phone"`，之後就是一般的分頁（重新開 App 照常放回）。關分頁時它的 `claude` 還在跑，`record` 改回 `{"madeFor": "phone"}`（交還給背景服務，`terminal/phoneHandBack.ts`），對話繼續，手機照常用；通知「對話仍在手機上進行」附［結束對話］（`chatHost.end`）。`claude` 已結束的照一般關分頁。電腦分頁開的對話關分頁照舊結束（見待決定 9）。
 - **列表**：沒有分頁、由 daemon 跑著的對話，以 `chatHost.list` 加 `chat.list` 的 `live`（`chat.listChanged` 跟上）顯示為執行中與分頁的記號（等你回答、進行中、完成未看；要到終端機處理時讀作「在電腦的終端機等你」），手機開的另有手機徽章（`sidebar/useBackgroundRuns.ts`）。
+- **關分頁（2026-12-01）**：分頁的終端機只是檢視者，關分頁時送 `detach`，`claude` 隨 `chatHost.end` 結束；手機開的對話交還給手機時它一路沒停過（以前送 `close` 會先停掉 `claude`，再被當成中斷重建）。只有要移除或放開 worktree 時送 `close`：移除要等 `claude` 結束，所以 daemon 記下這是使用者自己結束的（`chat_host/engine.rs` `close_claude`），不重建、以 `exited` 結束這段對話，橋接留著回答 `worktree_remove`／`worktree_release`，答完 App 才 `chatHost.end`（record 先寫 `isClosing`，中途重開 App 不會把分頁放回來）。測試：`tests/chat_runner/recovery_served.rs` `a_claude_its_window_closed_…`、`terminal/heldTerminal.test.ts`、`terminal/hostEnd.test.ts`。
 - **結束讓每位檢視者知道**：host 被移除（`chatHost.end`、刪帳號）時，執行者先讓引擎以 `ended {exited}` 結束這段對話再停，手機與其他檢視者立刻看到它結束，而不是停在最後的樣子（`runner/lifecycle.rs`）。
 - 測試：`tests/chat_runner/one_claude_served.rs`（兩邊把關、分岔照開、另一邊結束後可接續）、`tests/remote_chats/joined.rs`（電腦接上手機開的對話：兩邊送訊息與回答、先答為準、同一個終端機、交還；只有終端機能回應的詢問；Claude Code 準備好之前的對話框）、`tests/remote_chats/together.rs`（電腦分頁開的對話：App 不在時手機照用、App 回來看得到、關分頁手機立刻看到結束）；前端 `viewer/daemonJoin.test.ts`、`history/openPlaces.test.ts`、`terminal/hostEnd.test.ts`、`sidebar/ConversationSidebar.test.tsx`。
 
@@ -101,12 +108,12 @@
 - 每段：log 4,096 則／4 MiB、項目 2,000 加所有待答卡片、全文 8 MiB、key 1,024、佇列 20（`cm-chat-proto` 的 `limits`、`engine/src/conversation/items.rs`）；即時畫面最大 400×200、捲動區 200 列，約 7.7 MiB（120×40 約 1 MiB），信任副本另計。host 最多 32 個；已結束的對話沒有檢視者 10 分鐘就丟。B 包加 `approx_bytes()`，E 包以 32 段滿載量測，一段超過 24 MiB 時先丟沒有檢視者的對話的全文（`itemText` 改讀紀錄，見〈放掉的全文〉；讀紀錄的索引另有 4 份、32 MiB 的上限）。
 - `chat.ask` 每段同時 4 個、逾時 30 秒（移除 worktree 180 秒，Windows 大型儲存庫見 B14）；沒有請求 id 的 `read_mcp`、`read_task_output` 由執行者把接著來的 `mcp`、同一個 task 的 `task_output` 事件交給發問者，`notes_member` 沒有回答、不等；`chat.addImage` 用 `protocol.md` 的上限，id 10 分鐘、用一次。log 一律不記內容。
 
-**團隊的主對話（2026-11-27，`docs/role-teams.md`〈監工主對話〉）。**
-- daemon 自己開始的第四種對話（`chat/team_chats.rs`）：`start_for_team` 在監工帳號建一個專用 host（`record` 是 `{"madeFor": "team", "team", "goal"}`，`chat_host/team_owned.rs`），以 `RunnerConfig.lead` 開執行者；不經 `chat.start`，不看新版引擎的開關（協作頁只能走 daemon 的引擎）。結束時 `end_for_team` 關掉執行者、移除 host；daemon 啟動時移除上一次留下的這種 host。
-- `RunnerConfig.lead`（只在記憶體，不進 `conversation.json`，重建時沿用）：`--append-system-prompt` 放監工說明；監工的 `team` 伺服器 id（`builtin:team/lead/<team>`，不含秘密）經 `RoleSpec.lead_tools` → `SessionRequest.lead_tools` 進這段工作階段自己的 MCP 設定，取代帳號自己的 `builtin:team`。`LeadLaunch` 的 `Debug` 不印內容。
-- daemon 自己送的訊息（第一則、換監工、`[Collaboration update]`）以 `Viewer::daemon()`（只有 `queue` 能力）的 `Send{when: queue}` 進去，和人打的字同一條路。
-- 這種 host 不出現在 `chatHost.list`，也不送 `chatHost.changed`／`chatHost.removed`；它的 session 與團隊任務的 session 記在 `ChatService.hidden`（`chat/hidden.rs`，由 `crate::lead` 維護），`chat.list`（live 與 recent）、`chat.listChanged`、`chat.runningTasks`／`chat.tasks`、手機的清單與推播（`ChatService::tell` 不送）、`conversations.index`、`conversations.origins` 都略過；`chat.watch`、`chat.command` 照常。
-- 測試：`tests/team_leads.rs`（劇本式執行者）；劇本式的對話多了 `lead_server()`、`typed()`，`ScriptedRunners::find(chat)`。
+**daemon 自己跑的對話（監工與成員，`docs/crew.md`）。**
+- daemon 自己開始的第四種對話（`chat/team_chats.rs`）：`start_for_team` 在監工帳號建一個專用 host（`chat_host/team_owned.rs`），以 `RunnerConfig.owned` 開執行者（2026-12-02 起監工與協作成員共用：`start_owned(OwnedStart)`，成員的 `record` 另有 `task`，見 `docs/crew.md`〈執行〉）；不經 `chat.start`，不看新版引擎的開關（協作頁只能走 daemon 的引擎）。結束時 `end_for_team` 關掉執行者、移除 host；daemon 啟動時移除上一次留下的這種 host。
+- `RunnerConfig.owned`（`OwnedLaunch`，只在記憶體，不進 `conversation.json`，重建時沿用）：`--append-system-prompt` 放監工說明；監工的伺服器 id（`builtin:crew/lead/<目標>/<token>`）經 `RoleSpec.server`（`OwnServer::Lead`）→ `SessionRequest.lead_tools` 進這段工作階段自己的 MCP 設定。成員是 `OwnServer::Member`（`builtin:task/<task>/<token>`）→ `SessionRequest.task_tools`，另帶 `env`（git 身分）；成員不重建（`max_rebuilds` 0，結束由協作決定）。`OwnedLaunch`、`OwnServer` 的 `Debug` 不印內容。在 `hello` 前結束的 `claude` 把終端機最後的畫面放進 `RunnerStatus.last_words`（組織不允許這個版本之類）。
+- daemon 自己送的訊息（第一則、換監工、`[Crew update]`）以 `Viewer::daemon()`（只有 `queue`、`images` 能力，不能送斜線指令）的 `Send{when: queue}` 進去，和人打的字同一條路。`tell_as_daemon`（引擎的 `Input::NextStep`，合約不變）則是給下一步的：回合中也立刻填進終端機的框再按 Enter，由 CLI 自己排隊、在下一步讀；排在等回合結束的訊息前面，不和它們併成一則；框裡有草稿就每 5 秒再試，對話框或卡片佔著時等它離開。`interrupt_as_daemon` 停下這一回合。
+- 這種 host 不出現在 `chatHost.list`，也不送 `chatHost.changed`／`chatHost.removed`；它的 session 與協作任務的 session 記在 `ChatService.hidden`（`chat/hidden.rs`，由 `crate::crew` 維護），`chat.list`（live 與 recent）、`chat.listChanged`、`chat.runningTasks`／`chat.tasks`、手機的清單與推播（`ChatService::tell` 不送）、`conversations.index`、`conversations.origins` 都略過；`chat.watch`、`chat.command` 照常。
+- 測試：`tests/crew_leads.rs`（劇本式執行者）；劇本式的對話多了 `lead_server()`、`typed()`，`ScriptedRunners::find(chat)`。
 
 ## 3. 本機協定
 
@@ -114,7 +121,7 @@
 
 | 方法 | 參數 → 結果 |
 |---|---|
-| `chat.hello` | `ChatHello` → `ChatHelloReply`，加可省略的 `engine {isOn, reason?}`（開關的結果） |
+| `chat.hello` | `ChatHello` → `ChatHelloReply`（2026-11-30 起不再帶開關的 `engine`） |
 | `chat.list`、`chat.items`、`chat.itemText`、`chat.image` | `ChatListQuery`→`ChatListPage`、`ChatItemsQuery`→`ChatItemsPage`、`ItemTextQuery`→`ItemTextPage`、`ChatImageQuery`→`ChatImageChunk` |
 | `chat.addImage` | `AddChatImage`，加可省略的 `upload` `offset` `total`（給第 3 階段分段）→ `ChatImageAdded` |
 | `chat.start` | `StartChat`，加 `host`、`resume {session, isFork}`、`size`、`parent`，桌面的 `text` 可以空 → `ChatStarted`（加 `host`） |
@@ -125,19 +132,20 @@
 
 - **串流** `chat.watch {chat, epoch?, after?, viewer: {window, place: tab|preview}}` ★：不經 `forward.rs`，`shell/streams/` 加一種、`cm-client` 加 `watch_chat`。daemon → 用戶端：`{"opened": ChatOpened}`，之後 `{"events": ChatEventBatch}`、`{"desktop": ChatDesktop}`（變了才送，每秒最多 4 次）、`{"appRequest": …}`、`{"followed": {chat}}`、`{"lagged": {next}}`（之後關閉）。一條串流＝一位檢視者：殼只有一條 daemon 連線，事件匯流排會送給所有視窗也沒有背壓，串流則隨視窗重新載入而結束、背壓同 `chatHost.attach`。`protocol.md` 的 `chat.open`／`chat.events`／`chat.close` 留給行程內介面與手機。
 - **事件**：`chat.listChanged`（`ChatListChanged`）走既有的事件訂閱；`recent` 照舊看 `conversations.indexChanged`。
-- **與 `chatHost.*` 並存**：兩種方式的分頁都用 `chatHost.create/update/end/list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格；只有舊方式用 `terminal.attach {host}` 開角色與 `chatHost.attach {role: bridge}`，舊方式刪除時一起拿掉。`docs/protocol.md` 的方法表與〈串流連線〉由 A 包補上。
+- **與 `chatHost.*` 並存**：兩種方式的分頁都用 `chatHost.create/update/end/list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格；只有舊方式用 `terminal.attach {host}` 開角色與 `chatHost.attach {role: bridge}`。0.1.56 舊方式刪除後 App 不再呼叫這兩個；daemon 端暫時留著（〈遷移與回退〉的「daemon 端保留的」）。`docs/protocol.md` 的方法表與〈串流連線〉由 A 包補上。
 
 ## 4. 前端
 
 - 新的 `cc/viewer/`：`chatViewer.ts`（約 300 行：載入快照、依 `seq` 套用、`TextAppended` 只吃比手上新的、解不開的照樣推進、`hasLater`／`lagged` 以 `after` 重開、`earlier` 分頁）、`toChatState.ts`（約 250 行：合約狀態轉成今天的 `ChatState`，`ChatView`、`Composer`、`ChatTranscript` 與各卡片兩種方式都不用改）、`daemonChat.ts`（約 250 行：開分頁、串流生命週期、每個動作一個 key、`chat.ask`）、`engineSwitch.ts`（約 60 行）、`viewState.ts`（約 120 行：只屬畫面的 `phase` `pane` `hasDraft` 等）。`chatStore.ts` 的 `receive` 依 host 的 `engine` 走舊 reducer 或檢視者。
 - 子對話、worktree、倒回、斜線指令與 @ 提及在過渡期間兩種方式都能用：它們只經一組同名函式（`ask`、`send`、`answerAppRequest`、`startTab`）呼叫，依分頁的 `engine` 分派到 `daemonChat.ts` 或 `bridgeSession.ts`，模組本身不必知道。
+- **0.1.56（2026-11-30）**：舊方式刪除。`engineSwitch.ts`、`bridgeSession.ts`、`knownDifferences.ts` 與舊 reducer 都已刪除；`chatStore.ts` 只剩檢視者投影出的 `chats`，同名函式直接呼叫 `viewer/`。
 - 實作（G 包，2026-11-21）：檔案在 `features/claudeChat/viewer/`（`chatViewer.ts`、`toChatState.ts`、`daemon*.ts`、`engineSwitch.ts`）與 `chatRoute.ts`、`chatStart.ts`，怎麼接上見 `docs/desktop.md`〈對話的檢視者〉。合約補上的欄位（`ref`、`cli`、`ChatDesktop.cards`／`outcomes`／`isClearing`、各種 `endedAt`、worktree 的 `base`／`defaultBranch`、`label`、`isSkipped` 等）都直接讀產生的型別；倒回與分岔、Edit 的對照圖、略過問題在新方式下照舊可用。和舊方式仍不同的地方逐條寫在 `viewer/knownDifferences.ts`。
 
 | 模組（非測試行數） | 新方式下 |
 |---|---|
-| `protocol.ts` `wireValues.ts` `toolDetail.ts` `permission/suggestions.ts` `mcp/mcpProtocol.ts`（1,500） | 只給舊方式，隨它刪除 |
-| `chatModel.ts`（1,135） | 舊方式的 reducer；只屬畫面的部分移到 `viewer/viewState.ts` |
-| `bridgeSession.ts` `guestFiles.ts` `relaunch.ts` `worktree/worktreeSession.ts`（1,140） | 由執行者、`launch.rs`、`guest.rs`、`worktree.rs` 取代 |
+| `protocol.ts` `wireValues.ts` `toolDetail.ts` `permission/suggestions.ts` `mcp/mcpProtocol.ts`（1,500） | 只給舊方式，隨它刪除；0.1.56 留下型別與檢查 `chat.ask` 回答的部分 |
+| `chatModel.ts`（1,135） | 舊方式的 reducer；只屬畫面的部分移到 `viewer/viewState.ts`；0.1.56 起只剩型別 |
+| `bridgeSession.ts` `guestFiles.ts` `relaunch.ts` `worktree/worktreeSession.ts`（1,140） | 由執行者、`launch.rs`、`guest.rs`、`worktree.rs` 取代；0.1.56 刪除，`worktreeSession.ts` 只留 daemon 路徑用的部分 |
 | `composerSend.ts` `queue/waitingQueue.ts`（330） | `Send`（`queue`／`now`）；`WaitingList.tsx` 畫 `queue`，收回與刪除是 `Unqueue{isBackToBox}` |
 | `modeControl.ts` `modeFooter.ts` `plan/planFollowUp.ts`（225） | `SetMode`、`Answer Plan{approve{then}}` |
 | `modelDialog.ts` `modelSwitch.ts` `effortSwitch.ts` `terminalConfirm.ts`（375） | `SetModel`、`SetEffort`；`modelCatalog.ts` 留給標籤 |
@@ -150,13 +158,16 @@
 | `mention/` `slashRoutes.ts` `draft/` `toolSummary.ts` `turnSummary.ts` `tabActivity.ts`（1,030） | 留著；檔案清單走 `chat.ask list_files`；分頁記號讀 `ChatStatus` 與 `isUnseen` |
 
 - **模擬 daemon**（`mock/chat/`，新）：在既有的腳本 bridge（`mock/scripts/chatBridge.ts`）與模擬 CLI（`mock/scripts/claude.ts`）上實作 `chat.*` 與 `chat.watch`；引擎用 `crates/cm-chat-wasm`（新：`cm-chat` 與 `cm-chat-screen` 編成 WASM，JSON 進出，待決定 4），效果照執行者的表在 TS 裡做。開發用頁面加「新分頁走新方式（切換）」「模擬 daemon 重新啟動」「在列表預覽這段對話」「錄下這段對話」（給差分測試）。
+  - **實際（2026-11-30）**：模擬 daemon 以 TS 寫在 `mock/chats/`（`tabChats.ts` 回答 `chat.*`，與監工共用事件紀錄、串流與腳本化的 `claude`），沒有編 WASM；舊的腳本 bridge（`mock/scripts/chatBridge.ts` 與它的 `chat*` 腳本、`chatHarness.ts`）已刪。開發用頁面的對話腳本在 `features/dev/ChatScenarios.tsx`（例如「讓下一次切換完整訪問權限失敗」、接續時讀過去的快慢與失敗）。
 
 ## 5. 遷移與回退
 
-- **每段對話開始時決定**：前端開分頁時看 `chat.hello` 的 `engine.isOn`，是就 `chat.start`，否則照第 1 階段；結果記在 `ChatHost.engine`（存在 host 的 `record.json`），重新載入、重開 App、daemon 重新啟動都照原路接回。完整訪問權限，以及沒有名稱或自選起點的 worktree，`chat.start` 說不出來（合約的 `worktree` 只有名稱），一律照第 1 階段。中途不換路（兩邊狀態接不起來）；daemon 重啟後的［繼續］重新決定。`chat.start` 回 `unsupported` 或內部錯誤時，那段改走舊方式；開始後引擎失敗，照今天的 `Unsupported`／`failed` 退回終端機，並給［以舊方式重新開啟］（結束後 `--resume`）。
-- **開關**（daemon 算出 `engine.isOn`，依序）：本機偏好 `chatEngine: auto|app|daemon`（`cm-model` 的 `Preferences`，設定 › 進階「新版對話引擎（測試中）」）→ 伺服器旗標 → 建置預設（開發版 `daemon`，正式版見待決定 1）。
-- **不發新版就關掉**：daemon 本來就定時檢查更新（`GET /v1/updates`，`docs/membership.md`〈什麼時候跟伺服器說話〉）；後端在這個回應加了 `disabledFeatures`（後端 `docs/api.md` §4.19，例如 `{"chatEngine": {"reason": "…"}}`，沒有功能被關時整欄不出現）。daemon 認得的名稱（`chatEngine`）出現就算關掉、不管它的值，不認得的略過；只能關、不能開，也不改寫使用者自己的偏好。檢查失敗或回應形狀不對時沿用上一次的狀態（存在 `<資料>/server-features.json`，重新啟動後照用），既不算關、也不算開。只影響之後開始的對話。
-- **刪除舊方式**：預設改成新方式後連續兩個正式版、至少 4 週沒用到伺服器旗標，且清單 B 在兩個平台都過，才在下一版刪除（上表標「只給舊方式」與「取代」的約 5,700 行，加它們的測試）。更新一定會停掉所有對話，所以那一版沒有進行中的舊方式對話要搬，只要讀 v1 的 `record`。
+**只剩 daemon 的引擎（2026-11-30，產品負責人決定）。** 「設定 › 進階」的「新版對話引擎（測試中）」開關、它的偏好 `chatEngine` 與第 1 階段的 App 引擎都已刪除：每個對話分頁（新對話、接續、分岔、worktree、完整訪問權限、子對話、協作頁的監工）都由 daemon 執行，App 只是檢視者。
+- **開始**：`chat.start` 一律帶分頁的 host。完整訪問權限以 `confirmDangerous: true` 開（選單已問過，分頁記著它的選擇）；worktree 以 `worktreeStart {name?, base?, setsBase?, isExisting?}` 開（沒有名稱時 CLI 取名、自選起點時帶 `base`），所以不再有「合約說不出來、改走舊方式」的開法。daemon 拒絕開始（host 用完、帳號停了、`invalid_request` 等）時，分頁停在「無法開啟這個分頁」並可［重試］，不會換到別的引擎。開始後引擎失敗，照舊退回終端機，終端機窗格上方給［重新開啟對話］：結束這個 host、在新的 host 以 `--resume` 接續同一段。
+- **舊的分頁**：0.1.56 之前以 App 引擎開的分頁，更新時隨 daemon 重新啟動而結束（更新一定停掉所有對話）。放回時讀它 v1 的 `record`：草稿、等著送出的訊息（連同圖片）放回輸入框，子對話待送的回報放回待送區，分頁顯示「已中斷」與［繼續］；［繼續］以分頁記著的 session（說過話之後就是它自己的那段）`chat.start {resume}`，在 daemon 的引擎上接續同一段，紀錄裡的過去照〈列表與歷史〉讀回。v1 `record` 只讀不寫：之後寫的一律是 v2。`ChatHost.engine` 的 `app` 只剩兩種意思：還沒有執行者接手的 host，或舊版開的 host。
+- **偏好**：資料庫裡留著的 `chatEngine` 列讀的時候略過，下一次存偏好時刪掉；沒有其他影響。
+- **伺服器的緊急關閉拿掉**：更新檢查的 `disabledFeatures` 不再讀（後端照送也無妨），`<資料>/server-features.json` 不再讀寫。理由：已經沒有舊引擎可以退回，「暫停」只會讓所有對話、手機遙控與協作的監工一起停擺；出事時改以修正版加上「必須更新」（`cmb-server release require`）處理。手機協定裡的 `engineOff`／`enginePaused`（`CannotResume`、`chatStartBlocked`）保留在型別裡以免舊手機解不開，但電腦不再送出；同一版起手機以 `confirmDangerous` 開完整訪問權限的新對話也照合約接受（手機要有完整訪問權限的開關）。
+- **daemon 端保留的**：第 1 階段保管分頁的入口（帶 `host` 的 `terminal.attach`、`chatHost.attach {role: bridge}`、`chat/claims.rs` 檢查 App 引擎的那一半、`chat_host/turns.rs`）仍在：它們和 daemon 引擎共用保管層，測試也靠它們驗保管層；App 已不再呼叫。
 
 ## 6. 測試
 
@@ -164,8 +175,8 @@
 - **cm-chat**：`Input::Desktop`、`screen_interest`、續接的 `earlier` 邊界、`approx_bytes`；`watch/` 以錄好的終端機磁帶（`screen/tests/fixtures/tapes` 加新錄的）驗證送出的 `Observation` 序列；`never_panics` 涵蓋新輸入；同一份錄音重播兩次事件完全相同。**cm-chat-screen**：`fresh_tail` 跑全部磁帶（〈畫面信任〉）。
 - **cm-daemon 單元**：`Type` 只放行允許的形狀；`launch.rs` 的參數與 `init` 行對 TS 輸出（同一組輸入，Vitest 產生對照檔）；`guest.rs` 的清單對資料夾；`conversation.json` 原子寫入；跟行、跟位元組的落後與補讀；計時器用 `tokio::time::pause()`。
 - **cm-daemon 整合**（`cargo test -p cm-daemon --features fake --test chat --test chat_runner`，同 `chat_host` 只在 Mac；`chat` 用劇本式的執行者，`chat_runner` 的 `*_served.rs` 從 `chat.start` 經真的執行者、劇本式的假 bridge 與假 `claude` 走完整條路）：假 runtime 跑劇本式的假 bridge（依收到的指令吐出錄好的行）與假 `claude`（印錄好的磁帶；Shift+Tab 換頁尾、Enter 開始一輪、貼上回顯）。驗：到 `hello` 的參數與打進 PTY 的位元組、事件連號、兩位檢視者先答為準、`after` 重開不漏不重、`/clear` 同串流接班、`lagged`、帳號停止、閒置規則算聊天檢視者、重啟後 `conversation.json` 的佇列、`chat.list` 的 live 與 recent、記憶體接紀錄的分頁、`addImage` → `SaveImage` → bridge `image`、`chatHost.end` 刪掉 `conversation.json`、32 段滿載的記憶體、50 MiB 輸出的 CPU、放掉的全文從紀錄逐字讀回（續接、分岔、`/clear` 兩邊、重新啟動後、紀錄沒有時的錯誤、1 MiB 回覆的耗時；`tests/chat/replies*.rs`）。重建（`recovery_served.rs`、`recovery_load.rs`；假程式以自己的 pid 結束自己，執行者以 `testing::break_chat` 弄壞）：執行者 panic、自己結束、bridge 被結束、`claude` 被結束各重建一次，串流沒有 `ended`、接著收到新 `epoch` 的快照，佇列與圖片回來、`hello` 後照順序各送一次，舊的 `key` 不重做；引擎回 `failed` 不重建；連續超過上限就 `stopped`、host 結束、［繼續］帶回佇列；另一段對話的事件照樣連號；32 段裡同時弄壞 8 段時其餘 24 段的回應時間與記憶體。Windows 跑單元測試與實機清單。
-- **前端**（Vitest）：檢視者 reducer（重複、跳號、未知種類、快照、`after`）；同一份 fixture 經 `toChatState` 與舊 reducer 得到相同的 `ChatState`；`engineSwitch` 與開始失敗退回；`WaitingList` 吃 `queue`；子對話與 worktree 經分派函式。
-- **差分測試**（`just chat-diff`）：錄音 `*.chatrec.jsonl` 依時間記下橋接行、終端機輸出與尺寸、使用者動作（合約的 `ChatCommand`）。Rust 端 `cargo run -p cm-chat --example replay` 餵給引擎與 `watch/`、寫出事件；TS 端（`apps/desktop/src/test/chatDiff/`）把同一份錄音餵給舊邏輯（`applyBridgeMessage`、`composerSend` 等；`readTerminalTail` 改讀以 `@xterm/headless` 重播的同一份輸出；假時鐘），再把 Rust 的事件餵給新的檢視者 reducer。每個檢查點兩邊投影成同一種「檢視者看到的」（項目種類與文字、工具名稱／狀態／目標、卡片種類與狀態、notice 代碼、狀態與需要、模式／模型／強度、佇列文字、分頁記號），另比對寫給 bridge 的指令與打進 PTY 的位元組；允許的差異附原因列在 `known-differences.json`。錄音來自模擬 App 的腳本情境，以及只用合成提示的測試帳號在開發版錄的工作階段（提交前清掉路徑與帳號資訊）。沒有未解釋的差異是改預設的條件之一。
+- **前端**（Vitest）：檢視者 reducer（重複、跳號、未知種類、快照、`after`）；~~同一份 fixture 經 `toChatState` 與舊 reducer 得到相同的 `ChatState`；`engineSwitch` 與開始失敗退回~~（0.1.56 隨舊方式刪除；開始失敗改測分頁停在「無法開啟」並可重試，舊分頁的 v1 `record` 改測放回與［繼續］）；`WaitingList` 吃 `queue`；子對話與 worktree 經分派函式。
+- **差分測試**（`just chat-diff`；沒有做，0.1.56 舊方式刪除後也沒有對照的對象）：錄音 `*.chatrec.jsonl` 依時間記下橋接行、終端機輸出與尺寸、使用者動作（合約的 `ChatCommand`）。Rust 端 `cargo run -p cm-chat --example replay` 餵給引擎與 `watch/`、寫出事件；TS 端（`apps/desktop/src/test/chatDiff/`）把同一份錄音餵給舊邏輯（`applyBridgeMessage`、`composerSend` 等；`readTerminalTail` 改讀以 `@xterm/headless` 重播的同一份輸出；假時鐘），再把 Rust 的事件餵給新的檢視者 reducer。每個檢查點兩邊投影成同一種「檢視者看到的」（項目種類與文字、工具名稱／狀態／目標、卡片種類與狀態、notice 代碼、狀態與需要、模式／模型／強度、佇列文字、分頁記號），另比對寫給 bridge 的指令與打進 PTY 的位元組；允許的差異附原因列在 `known-differences.json`。錄音來自模擬 App 的腳本情境，以及只用合成提示的測試帳號在開發版錄的工作階段（提交前清掉路徑與帳號資訊）。沒有未解釋的差異是改預設的條件之一。
 - **清單 `docs/checklists/chat-redesign.md`**：A 在模擬 App 以新方式重跑 A1 30–36、45–46，A2 52–61、65–67、71–76、80–83、87–89，A3 95–101、111–115、119–121、125–129、133–134，A5 143–144。B 以真實帳號在 macOS 與 Windows 各跑一次：B1 158、160–163、165–167、169，B2 177–179，B3 183–186，B4 190–192，B5 196–197，B6 201，B7 205–206，B9 217，B10 221，B11 225、227–228，B12 232，B13 236–237，B15 248–249；Windows 另跑 B14 241–244。H 包新增 C 段：分頁與列表預覽同看、一邊回答後另一邊的卡片收起；回合中結束 App 再開；App 沒開時排隊的訊息（依待決定 2）；更新後［繼續］帶回佇列；切模式、附圖、讀 `/model` 時拖動視窗；不開分頁就在列表看到「需要你」；同步開著、Linux 停著時讀已結束的對話；`/clear` 後列表與分頁跟上；本機偏好與伺服器旗標關掉後新分頁走舊方式。
 
 ## 7. 工作分包
@@ -191,10 +202,10 @@
 
 產品負責人同意全部照推薦的做法：
 
-1. 開放方式：**A**。第一個正式版預設舊方式，「設定 › 進階」可開「新版對話引擎（測試中）」，開發版預設新方式；差分測試與清單都過了的下一版才改預設。連帶：手機遙控只能用在以新引擎開的對話上，手機版上線時使用者要先在電腦上打開開關（已告知）。
+1. 開放方式：**A**。第一個正式版預設舊方式，「設定 › 進階」可開「新版對話引擎（測試中）」，開發版預設新方式；差分測試與清單都過了的下一版才改預設。連帶：手機遙控只能用在以新引擎開的對話上，手機版上線時使用者要先在電腦上打開開關（已告知）。**2026-11-30 改為只剩新方式**，開關與舊方式刪除（〈遷移與回退〉）。
 2. App 沒開時等待中的訊息：**B**。一輪結束就送，不管 App 開沒開；結束對話框不再提示「有 N 則訊息等著送出」。（取代 `hosting.md` 已決定 3 的過渡做法。）
-3. 緊急關閉：**A**。本機偏好加伺服器旗標（只能關、不能替使用者開）；後端趕不上時先只靠本機偏好發布。
-4. 模擬 App：**A**。把 `cm-chat` 編成 WASM，模擬環境跑真的引擎。
+3. 緊急關閉：**A**。本機偏好加伺服器旗標（只能關、不能替使用者開）；後端趕不上時先只靠本機偏好發布。**2026-11-30 兩者都拿掉**：沒有舊方式可退，出事以必須更新處理（〈遷移與回退〉）。
+4. 模擬 App：**A**。把 `cm-chat` 編成 WASM，模擬環境跑真的引擎。**實際（2026-11-30）**：以 TS 寫在 `mock/chats/`，沒有編 WASM（〈前端〉的模擬 daemon）。
 5. 列表點選：**A**。有分頁就跳過去；沒有分頁就在側欄預覽，可以回答卡片、不能打字，［開成分頁］接手。
 
 | 風險 | 早期發現 |

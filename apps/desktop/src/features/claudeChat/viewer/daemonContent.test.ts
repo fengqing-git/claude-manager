@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ItemBody } from '@/gen/proto';
-import { forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { sendDraft } from '../composerSend';
 import { addDraftImages, readDraft } from '../draft/draftStore';
 import { takeBack } from '../queue/waitingQueue';
 import { startDaemonTab } from './daemonStart';
-import { FakeChatClient, freshHost, HELLO_ON } from './daemonTestKit';
-import { engineSwitchOf } from './engineSwitch';
+import { FakeChatClient, freshHost } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
 import { toolBody, userBody } from './fixtures/messages';
 
@@ -35,13 +34,7 @@ beforeEach(async () => {
     .answer('chat.start', () => ({ chat: chatRef(), host: 'h1' }))
     .answer('chat.ask', () => ({ replies: [] }));
   tabId = useTerminalStore.getState().openTab(6, 'claude', '/work', { chat: true });
-  await startDaemonTab(
-    tabId,
-    fake as never,
-    freshHost('h1', INSTANCE),
-    {},
-    engineSwitchOf(HELLO_ON as never),
-  );
+  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
   log = new DaemonLog();
 });
 

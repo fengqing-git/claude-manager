@@ -24,30 +24,18 @@ fn an_account_never_read_has_room() {
 }
 
 #[test]
-fn a_reached_five_hour_limit_waits_and_a_weekly_one_hands_over() {
+fn a_reached_limit_lasts_until_its_reset() {
     let mut book = QuotaBook::default();
     let (tim, ultra) = (InstanceId::generate(), InstanceId::generate());
     book.observe(tim, "five_hour", used(100, 2 * HOUR, 0));
     book.observe(ultra, "seven_day", used(100, 3 * 24 * HOUR, 0));
     let tim = book.standing(tim, at(1));
     assert_eq!(tim.limited, Some((TeamQuotaWindow::FiveHour, at(2 * HOUR))));
-    assert!(!tim.hands_over(at(1)));
     let ultra = book.standing(ultra, at(1));
     assert_eq!(
         ultra.limited,
         Some((TeamQuotaWindow::Weekly, at(3 * 24 * HOUR)))
     );
-    assert!(ultra.hands_over(at(1)));
-}
-
-#[test]
-fn a_weekly_limit_about_to_reset_waits() {
-    let mut book = QuotaBook::default();
-    let ultra = InstanceId::generate();
-    book.observe(ultra, "seven_day_opus", used(100, 40 * 60, 0));
-    let standing = book.standing(ultra, at(0));
-    assert_eq!(standing.state(), TeamQuotaState::Limited);
-    assert!(!standing.hands_over(at(0)));
 }
 
 #[test]
@@ -118,17 +106,65 @@ fn a_newer_reading_replaces_an_older_one_and_not_the_other_way() {
 }
 
 #[test]
-fn one_models_weekly_limit_is_not_cleared_by_the_all_models_window() {
+fn one_models_weekly_limit_is_listed_and_holds_nothing_else_back() {
     let mut book = QuotaBook::default();
     let ultra = InstanceId::generate();
     book.observe(ultra, "seven_day_opus", used(100, 3 * 24 * HOUR, 0));
     book.observe(ultra, "seven_day", used(70, 3 * 24 * HOUR, 10));
+    book.observe(ultra, "five_hour", used(20, HOUR, 10));
     let standing = book.standing(ultra, at(20));
+    type Listed<'a> = (TeamQuotaWindow, Option<&'a str>, Option<u32>, Option<u8>);
+    let listed: Vec<Listed<'_>> = standing
+        .windows
+        .iter()
+        .map(|reading| {
+            (
+                reading.window,
+                reading.name.as_deref(),
+                reading.minutes,
+                reading.used_percent,
+            )
+        })
+        .collect();
     assert_eq!(
-        standing.limited.map(|(window, _)| window),
-        Some(TeamQuotaWindow::Weekly)
+        listed,
+        [
+            (TeamQuotaWindow::FiveHour, None, Some(300), Some(20)),
+            (TeamQuotaWindow::Weekly, None, Some(10_080), Some(70)),
+            (
+                TeamQuotaWindow::Weekly,
+                Some("Opus"),
+                Some(10_080),
+                Some(100)
+            ),
+        ],
+        "the model's own window after the others"
     );
-    assert_eq!(standing.windows[0].used_percent, Some(100));
+    assert_eq!(standing.state(), TeamQuotaState::Available);
+    // A window of every model stays one, whatever its suffix.
+    book.observe(ultra, "seven_day_oauth_apps", used(100, 3 * 24 * HOUR, 30));
+    assert_eq!(
+        book.standing(ultra, at(40)).state(),
+        TeamQuotaState::Limited
+    );
+}
+
+#[test]
+fn usage_names_a_models_window_as_its_report_does() {
+    let mut book = QuotaBook::default();
+    let ultra = InstanceId::generate();
+    book.observe(ultra, "seven_day_sonnet", used(30, 3 * 24 * HOUR, 0));
+    assert_eq!(
+        book.standing(ultra, at(1)).windows[0].name.as_deref(),
+        Some("Sonnet")
+    );
+    book.name(ultra, "seven_day_sonnet", "Sonnet only");
+    assert_eq!(
+        book.standing(ultra, at(1)).windows[0].name.as_deref(),
+        Some("Sonnet only")
+    );
+    book.forget(ultra);
+    assert!(book.standing(ultra, at(1)).windows.is_empty());
 }
 
 #[test]
@@ -165,16 +201,6 @@ fn a_limit_without_a_reset_time_lasts_half_an_hour() {
         book.standing(ultra, at(30 * 60)).state(),
         TeamQuotaState::Available
     );
-}
-
-#[test]
-fn the_next_change_is_the_first_reset_that_matters() {
-    let mut book = QuotaBook::default();
-    let (a, b) = (InstanceId::generate(), InstanceId::generate());
-    book.observe(a, "five_hour", used(20, HOUR, 0));
-    book.observe(b, "five_hour", used(100, 3 * HOUR, 0));
-    book.observe(b, "seven_day", used(96, 2 * HOUR, 0));
-    assert_eq!(book.next_change(at(0)), Some(at(2 * HOUR)));
 }
 
 #[test]

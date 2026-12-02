@@ -584,7 +584,7 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
 - xattr 只有 `user.` 前綴，對應到 macOS 去掉前綴的名稱；`com.apple.*` 碰不到。Linux 新建的檔案不帶 quarantine，和其他 Mac 上建立的檔案一樣。
 - Linux 的開檔旗標、`SEEK_DATA／HOLE`、errno 都有對照表，數值和 macOS 不同。
 - FUSE 協商：`max_write` 1 MiB、attr 與 entry timeout 1 秒、`AUTO_INVAL_DATA`（Mac 上的修改約 1 秒內看得到）。不開 `WRITEBACK_CACHE`、`POSIX_LOCKS`。
-- 查不到的名稱照舊回 `ENOENT`，不回 nodeid 0 的負向快取（2026-11-25 評估，使用者回報）：git 建檔用 `O_CREAT|O_EXCL`，Linux 核心對這種開檔一律重新 LOOKUP、不信負向快取，所以 checkout 一個請求都省不下；反而 Mac 上剛建的檔案（以及剛加上的共用資料夾，掛載腳本每 50 ms 查一次 `/mnt/cm/<key>`）在 Linux 查過一次之後最多 1 秒看不到。建 worktree 的速度改由平行 checkout 處理（`docs/delegation.md`〈建立 worktree〉）。
+- 查不到的名稱照舊回 `ENOENT`，不回 nodeid 0 的負向快取（2026-11-25 評估，使用者回報）：git 建檔用 `O_CREAT|O_EXCL`，Linux 核心對這種開檔一律重新 LOOKUP、不信負向快取，所以 checkout 一個請求都省不下；反而 Mac 上剛建的檔案（以及剛加上的共用資料夾，掛載腳本每 50 ms 查一次 `/mnt/cm/<key>`）在 Linux 查過一次之後最多 1 秒看不到。建 worktree 的速度改由平行 checkout 處理（`docs/delegation.md`〈建立與清理 worktree〉）。
 - 名稱上限 1024 bytes（核心的 `FUSE_NAME_MAX`），因為 APFS 的 255 是字元數，中文檔名會超過 255 bytes。
 
 和 VZ 的差別：
@@ -616,6 +616,16 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
   - 目標重複、key 格式不符。
 - 支援含空白與中文的路徑。
 - `mounts::apply(client, desired)` 讀取 mountinfo、規劃、以 sudo 執行；每次 VM 就緒時都要重新套用。
+
+### Windows：共用資料夾裡的 git（`cm_instance::shared_git`）
+
+- 問題（2026-11-24 的回報）：Git for Windows 寫進 index 的 inode、擁有者是 0，change time 是建立時間；Linux 經 sshfs 看到的是 FUSE 的 inode、VM 使用者、等於修改時間的 change time。git 依預設比對這些欄位，所以在 Linux 裡每個追蹤中的檔案都被當成「可能改過」，要經 SFTP 整個讀一次再比雜湊。會寫回 index 的 `git status` 只慢第一次，但 Claude Code 與橋接程式用的是不寫回的（`--no-optional-locks`），Windows 上的 git 一動又寫回 Windows 的值，所以每次都重讀。大型專案（例如含 LFS 素材的遊戲專案）因此每段新對話的第一則訊息要等很久（推測：Claude Code 在每段對話開始時取一份 `git status` 快照放進系統提示，第一則訊息等它跑完或逾時；Claude Code 的這部分沒有驗證）。
+- 做法：每次開機（`Preparing`，只在 Windows）以 root 執行 `shared_git/install.py`（首次開機裝好 git 之後再跑一次）：寫 `/etc/cm/shared-folders.gitconfig`（`core.checkStat = minimal`、`core.trustCtime = false`），並在 `/etc/gitconfig` 加一段 `[includeIf "gitdir:/mnt/cm-host/"] path = /etc/cm/shared-folders.gitconfig`。之後 Linux 的 git 對共用資料夾裡的儲存庫只比對檔案大小與修改時間的整數秒（SFTP 傳的就是這兩項），不再重讀內容。
+- 只寫不同的部分；`/etc/gitconfig` 由 `git config --file … --add` 加入，原有內容不動，已有同一行就不再加；它是連結或不是一般檔案時不動並發警告。Linux 沒有 git 時只寫設定檔（首次佈建裝好 git 後補上）。失敗只發警告，不擋開機。
+- 範圍：只有 `/mnt/cm-host/` 底下的儲存庫（含 Claude Code 與協作的 worktree，git 資料夾都在儲存庫裡）；Linux 自己磁碟上的照舊。協作在帳號的 Linux 裡跑的 git 也適用：它自己的 `-c` 只設 `core.hooksPath` 這類，不動這兩項。使用者自己的 `~/.gitconfig` 或儲存庫的 `.git/config` 設了這兩項時以它們為準（system 設定最先讀）。
+- 取捨：大小不變、在同一秒內又改過的檔案，git 可能看不出改過（git 對比 index 還新的檔案仍會比對內容）；這是 git 為跨系統共用資料夾提供的設定。
+- 驗證：`shared_git/tests.rs` 以真的 git 重現（index 在檔案有別的 inode 與 change time 時寫成，`--no-optional-locks` 的 status 每次都把 40 個檔案全部重讀），裝上之後共用資料夾裡的儲存庫重讀 0 個，Linux 自己磁碟上的仍是 40 個；共用儲存庫的 linked worktree 也讀到這兩項設定。真的 Windows 帳號與大型儲存庫尚未實測。
+- 沒處理的：每個檔案仍要一次 SFTP 往返（sshfs 不快取、SFTP 伺服器逐一處理請求），檔案很多的儲存庫第一則訊息仍會慢一些，但不必再讀內容。
 
 ## 首次佈建需要再確認的事項（給 `cm-instance`）
 

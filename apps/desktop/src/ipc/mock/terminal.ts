@@ -1,19 +1,15 @@
 import type { TerminalHandlers, TerminalSession } from '../client';
 import { apiError, toApiError } from '../errors';
 import type { AttachParams, BootPhase, SessionInfo, StreamEvent } from '../types';
-import type { MockChatSwitches } from './chatSwitches';
 import { readClaudeLaunch } from './claudeLaunch';
-import { type MockCli, readLaunchMode } from './cli';
+import { MockCliSession, readLaunchMode } from './cli';
 import type { MockInstance } from './fixtures';
 import { sharedFolderFor } from './folderHandlers';
 import type { Lifecycle } from './lifecycle';
-import type { MockOrganization } from './organization';
 import type { MockRuntime } from './runtime';
-import { createChatBridgeProgram, isChatBridge } from './scripts/chatBridge';
 import { createClaudeProgram } from './scripts/claude';
 import type { ProgramContext, ScriptProgram } from './scripts/program';
 import { createShellProgram } from './scripts/shell';
-import { teamOf } from './team';
 import type { MockLaunch, MockProcess, MockWorktrees } from './worktrees';
 
 /**
@@ -25,10 +21,7 @@ const MAX_PENDING_INPUT = 64 * 1024;
 export function attachTerminal(
   runtime: MockRuntime,
   lifecycle: Lifecycle,
-  organization: MockOrganization,
   worktrees: MockWorktrees,
-  cli: MockCli,
-  switches: MockChatSwitches,
   params: AttachParams,
   handlers: TerminalHandlers,
 ): TerminalSession {
@@ -44,11 +37,10 @@ export function attachTerminal(
   let stopListening: (() => void) | null = null;
   const args = 'claude' in params.program ? params.program.claude.args : null;
   const asked = args ? readClaudeLaunch(args) : null;
-  // A starting `claude` is told to the mock's git now, so its bridge knows before it says hello.
+  // A starting `claude` is told to the mock's git now: the worktree it starts in, or resumes in.
   const launch: MockLaunch | null = asked ? worktrees.launch(params.cwd, asked) : null;
   /** The program as the mock's git sees it: something with its directory in a folder. */
-  const running: MockProcess | null =
-    launch ?? (isChatBridge(params) ? null : worktrees.run(params.cwd));
+  const running: MockProcess = launch ?? worktrees.run(params.cwd);
 
   const emit = (event: StreamEvent) => {
     if (!closed) handlers.onEvent(event);
@@ -58,7 +50,7 @@ export function attachTerminal(
     closed = true;
     program?.dispose();
     stopListening?.();
-    running?.end();
+    running.end();
   };
 
   const removeSession = () => {
@@ -101,7 +93,6 @@ export function attachTerminal(
         proxyName: proxy?.proxy.name ?? null,
         exitIp: proxy?.behavior.exitIp ?? null,
       },
-      team: teamOf(runtime).toolsFor(entry.instance.id),
     };
   }
 
@@ -132,13 +123,11 @@ export function attachTerminal(
     emit({ ready: {} });
     const context = contextFor(entry);
     if (launch && args && asked) {
-      const shared = cli.join(asked.rendezvous);
+      const shared = new MockCliSession();
       shared.launch(readLaunchMode(args));
       program = createClaudeProgram({ ...context, cwd: launch.cwd }, launch.failure, shared);
     } else {
-      program = isChatBridge(params)
-        ? createChatBridgeProgram(context, organization, worktrees, cli, switches)
-        : createShellProgram(context);
+      program = createShellProgram(context);
     }
     program.start();
     if (pending) {
@@ -255,7 +244,7 @@ export function attachTerminal(
       closed = true;
       program?.dispose();
       stopListening?.();
-      running?.end();
+      running.end();
       removeSession();
     },
   };

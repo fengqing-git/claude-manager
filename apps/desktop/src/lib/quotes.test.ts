@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nestQuotes, tightenPunctuation, wrapperIn } from './quotes';
+import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from './quotes';
 
 describe('quotes', () => {
   it('turn a title’s corner quotes into the inner ones only inside 「」', () => {
@@ -30,5 +30,12 @@ describe('quotes', () => {
     expect(tightenPunctuation(' 2 個任務已經開始')).toBe('2 個任務已經開始');
     expect(tightenPunctuation('等  3 個任務')).toBe('等 3 個任務');
     expect(tightenPunctuation('「報表」、 2 個任務')).toBe('「報表」、2 個任務');
+  });
+
+  it('set a Latin name apart from the characters around it, and no other', () => {
+    const said = (name: string) => tightenPunctuation(`等${spacedName(name)}有空`);
+    expect(said('前端')).toBe('等前端有空');
+    expect(said('Codex')).toBe('等 Codex 有空');
+    expect(tightenPunctuation(`${spacedName('Codex')}，好`)).toBe('Codex，好');
   });
 });

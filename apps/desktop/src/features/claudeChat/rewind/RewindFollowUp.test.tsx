@@ -4,6 +4,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { type ChatState, INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { actAsViewer } from '../chatTestKit';
 import type { BackgroundTask } from '../tasks/taskModel';
 import { RewindFollowUp } from './RewindFollowUp';
 import { cancelRewind, finishRewind, type RewindPoint } from './rewindActions';
@@ -38,6 +39,7 @@ const NAME = '檔案還原好了嗎？接著把對話倒回到「fix the login t
 const region = () => screen.queryByRole('region', { name: NAME });
 
 beforeEach(() => {
+  actAsViewer();
   vi.mocked(finishRewind).mockClear();
   vi.mocked(cancelRewind).mockClear();
 });

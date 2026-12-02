@@ -138,7 +138,7 @@ pub(super) fn concurrency(count: u32) -> Result<u32, String> {
 }
 
 /// Why the program cannot run now, or `None`. Blocking.
-pub(in crate::team) fn problem(path: &Path) -> Option<Problem> {
+pub(crate) fn problem(path: &Path) -> Option<Problem> {
     let Ok(metadata) = std::fs::metadata(path) else {
         return Some(Problem::NotFound);
     };

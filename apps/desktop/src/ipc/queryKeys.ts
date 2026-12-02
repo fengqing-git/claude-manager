@@ -60,6 +60,7 @@ export const queryKeys = {
   shortcuts: ['shortcuts'] as const,
   components: ['components'] as const,
   logins: ['logins'] as const,
+  authorizations: ['authorizations'] as const,
   diskUsage: ['diskUsage'] as const,
   guard: ['guard'] as const,
   /** Read afresh on every visit: Claude Code's settings change outside the app, with no event. */
@@ -69,6 +70,8 @@ export const queryKeys = {
   /** The launch options catalog is fixed for as long as the daemon runs. */
   claudeLaunchOptions: ['claudeLaunchOptions'] as const,
   host: ['host'] as const,
+  /** What this computer has for agents now, read every 2 s while 陣容 shows it. */
+  hostUsage: ['hostUsage'] as const,
   doctor: ['doctor'] as const,
   /** Who is signed in; `auth.changed` keeps it current. */
   auth: ['auth'] as const,
@@ -85,57 +88,29 @@ export const queryKeys = {
   update: ['update'] as const,
   /** Where the app runs from on disk, asked of the shell once per launch. */
   appLocation: ['appLocation'] as const,
-  /** Whom an account may hand tasks to; `team.changed` keeps it current. */
-  teamRoot: ['team'] as const,
-  team: (instance: InstanceId) => ['team', instance] as const,
-  /** Tasks handed between accounts, newest first; `team.job` keeps them current. */
-  teamJobs: ['teamJobs'] as const,
-  teamNotifications: ['teamNotifications'] as const,
-  /** Workers resting for now; the `team.rests` event carries the whole list. */
-  teamRests: ['teamRests'] as const,
-  /** Each helper account's usage; the `team.quota` event carries the whole list. */
-  teamQuota: ['teamQuota'] as const,
-  /** A finished task's full report; read when opened, as the branch may move on. */
-  teamReport: (job: string) => ['teamReport', job] as const,
   /** Agents on this computer; `team.agents` keeps the list current. */
-  teamAgents: ['teamAgents'] as const,
-  /** Role-based teams (docs/role-teams.md); `teams.changed` and `teams.removed` keep it. */
-  teams: ['teams'] as const,
-  /** A team's goals; `teams.goal` keeps them current. */
-  teamGoals: (team: string) => ['teamGoals', team] as const,
-  teamMemory: (team: string) => ['teamMemory', team] as const,
-  /** Every member of every team; the `teams.workers` event carries the whole list. */
-  teamWorkers: ['teamWorkers'] as const,
-  /** The latest page of a team's activity feed; `teams.activity` appends to it. */
-  teamActivity: (team: string) => ['teamActivity', team] as const,
-  teamJobActivity: (team: string, job: string) => ['teamJobActivity', team, job] as const,
-  teamHandoff: (job: string) => ['teamHandoff', job] as const,
-  teamJobHistory: (job: string) => ['teamJobHistory', job] as const,
-  teamRelated: (job: string) => ['teamRelated', job] as const,
-  teamRoleImage: (team: string, role: string, version: string) =>
-    ['teamRoleImage', team, role, version] as const,
-  /** Every account's and agent's strengths and cost; the `teams.profiles` event replaces it. */
-  teamProfiles: ['teamProfiles'] as const,
-  /** A team's open suggestion cards and those decided lately; `teams.suggestion` keeps them. */
-  teamSuggestions: (team: string) => ['teamSuggestions', team] as const,
-  /** A team's projects with their checks, and how often its 監工 is woken for review. */
-  teamsProjects: (team: string) => ['teamsProjects', team] as const,
-  teamsReviewPolicy: (team: string) => ['teamsReviewPolicy', team] as const,
-  /**
-   * A team's goals' integration branches with their merge queues; `teams.integration` keeps each
-   * current. Null where the daemon predates them (docs/team-dispatch.md, phase 2).
-   */
-  teamIntegrations: (team: string) => ['teamIntegrations', team] as const,
-  /**
-   * A team's goals' acceptance matrices with their latest results; `teams.goalMatrix` keeps each
-   * current. Null where the daemon predates them (docs/team-dispatch.md, phase 3).
-   */
-  teamGoalMatrices: (team: string) => ['teamGoalMatrices', team] as const,
-  /** A team's members' records (成績), read when a member's popover opens and after a task ends. */
-  teamOutcomes: (team: string) => ['teamOutcomes', team] as const,
+  hostAgents: ['hostAgents'] as const,
+  /** 協作's projects with their members (docs/crew.md); `crew.project` keeps them current. */
+  crewProjects: ['crewProjects'] as const,
+  /** Every account and agent as it is now; the `crew.workers` event carries the whole list. */
+  crewWorkers: ['crewWorkers'] as const,
+  crewGoals: (project: string) => ['crewGoals', project] as const,
+  /** A project's tasks that are not closed; `crew.task` keeps them current. */
+  crewOpenTasks: (project: string) => ['crewOpenTasks', project] as const,
+  /** The closed ones of a project or a goal that match a search, by pages. */
+  crewClosedTasks: (project: string, goal: string | null, text: string) =>
+    ['crewClosedTasks', project, goal, text] as const,
+  crewClosedTitles: (project: string) => ['crewClosedTitles', project] as const,
+  crewTask: (task: string) => ['crewTask', task] as const,
+  crewMemberImage: (project: string, member: string, version: string) =>
+    ['crewMemberImage', project, member, version] as const,
+  crewOldWorktrees: (project: string) => ['crewOldWorktrees', project] as const,
+  crewHandbook: (project: string) => ['crewHandbook', project] as const,
+  crewLineups: (project: string) => ['crewLineups', project] as const,
+  crewPause: ['crewPause'] as const,
   agentOptions: (kind: string, program: string) => ['agentOptions', kind, program] as const,
   /** Agent programs on PATH, looked for afresh each time the add sheet opens. */
-  teamDetected: ['teamDetected'] as const,
+  detectedAgents: ['detectedAgents'] as const,
   /** The agent CLIs the daemon can run; fixed for as long as the daemon runs. */
   agentCatalog: ['agentCatalog'] as const,
 };

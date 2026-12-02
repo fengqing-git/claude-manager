@@ -223,6 +223,18 @@
     "title": "The sign-in for “{account}” has expired",
     "hint": "Sign in again."
   },
+  "engine_not_authorized": {
+    "title": "Claude Code isn't authorized for the desktop account of “{account}” yet",
+    "hint": "Authorize it once: after you agree in the browser, it runs with the desktop account."
+  },
+  "engine_signed_out": {
+    "title": "“{account}” isn't signed in to this engine",
+    "hint": "Sign in first, or switch to the other engine."
+  },
+  "engine_sign_in_ended": {
+    "title": "The sign-in for “{account}” has ended",
+    "hint": "Sign in or authorize again, or switch to the other engine."
+  },
   "login_callback_failed": {
     "title": "Couldn't finish signing in to “{account}”",
     "hint": "Try again. If it keeps failing, sign in with a code instead."
@@ -324,11 +336,11 @@
     "hint": "Sign in instead."
   },
   "email_not_registered": {
-    "title": "This email isn’t registered",
+    "title": "This email isn't registered",
     "hint": "Register first."
   },
   "email_code_invalid": {
-    "title": "The code isn’t right",
+    "title": "The code isn't right",
     "hint": "Check the 6-digit code in the email."
   },
   "email_code_expired": {
@@ -356,7 +368,7 @@
     "hint": "This version is no longer supported. Install version {minimumVersion} or newer."
   },
   "update_invalid": {
-    "title": "The downloaded update isn’t genuine",
+    "title": "The downloaded update isn't genuine",
     "hint": "It didn’t match the signed release, so it was discarded. Try again later."
   },
   "update_failed": {

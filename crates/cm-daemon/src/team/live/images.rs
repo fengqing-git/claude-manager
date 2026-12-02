@@ -18,7 +18,7 @@ use tokio::time::Instant;
 use crate::image_decode::{self, Bounds, Refused};
 
 /// Largest image sent inside a message: its base64 stays under the 5 MB Claude accepts.
-pub(in crate::team) const MAX_INLINE_BYTES: usize = 3_750_000;
+pub(crate) const MAX_INLINE_BYTES: usize = 3_750_000;
 /// Longer edges are scaled down to this.
 const MAX_EDGE: u32 = 2000;
 const THUMBNAIL_WIDTH: u32 = 320;
@@ -31,11 +31,11 @@ static WORKERS: Semaphore = Semaphore::const_new(2);
 
 /// An image ready to send.
 #[derive(Clone)]
-pub(in crate::team) struct Image {
-    pub(in crate::team) media_type: &'static str,
-    pub(in crate::team) extension: &'static str,
-    pub(in crate::team) bytes: Arc<Vec<u8>>,
-    pub(in crate::team) view: TeamImage,
+pub(crate) struct Image {
+    pub(crate) media_type: &'static str,
+    pub(crate) extension: &'static str,
+    pub(crate) bytes: Arc<Vec<u8>>,
+    pub(crate) view: TeamImage,
 }
 
 impl std::fmt::Debug for Image {
@@ -49,14 +49,14 @@ impl std::fmt::Debug for Image {
 }
 
 impl Image {
-    pub(in crate::team) fn base64(&self) -> String {
+    pub(crate) fn base64(&self) -> String {
         STANDARD.encode(self.bytes.as_slice())
     }
 }
 
 /// Images waiting for their message, by the task they were added to.
 #[derive(Default)]
-pub(in crate::team) struct Held {
+pub(crate) struct Held {
     images: Mutex<Vec<HeldImage>>,
 }
 
@@ -68,14 +68,14 @@ struct HeldImage {
 }
 
 impl Held {
-    pub(in crate::team) fn hold(&self, job: &str, image: Image) -> String {
+    pub(crate) fn hold(&self, job: &str, image: Image) -> String {
         let id = super::token("i");
         self.insert(&id, job, image);
         id
     }
 
     /// Holds images taken for a message again, under the same ids: the message did not go.
-    pub(in crate::team) fn put_back(&self, job: &str, ids: &[String], images: Vec<Image>) {
+    pub(crate) fn put_back(&self, job: &str, ids: &[String], images: Vec<Image>) {
         for (id, image) in ids.iter().zip(images) {
             self.insert(id, job, image);
         }
@@ -108,16 +108,8 @@ impl Held {
         });
     }
 
-    /// Drops a task's images.
-    pub(in crate::team) fn forget(&self, job: &str) {
-        self.images
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|held| held.job != job);
-    }
-
     /// The images for a message, in order, taken out; none unless all are there.
-    pub(in crate::team) fn take(&self, job: &str, ids: &[String]) -> Result<Vec<Image>, String> {
+    pub(crate) fn take(&self, job: &str, ids: &[String]) -> Result<Vec<Image>, String> {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
         images.retain(|held| held.at.elapsed() < KEPT_FOR);
         let mut positions = Vec::with_capacity(ids.len());
@@ -145,7 +137,7 @@ impl Held {
 }
 
 /// Checks and prepares base64 the app read from an image.
-pub(in crate::team) async fn prepare(data: &str) -> Result<Image, ApiError> {
+pub(crate) async fn prepare(data: &str) -> Result<Image, ApiError> {
     let data = data
         .split_once(";base64,")
         .filter(|(head, _)| head.starts_with("data:"))

@@ -65,6 +65,10 @@
       "preparing": "正在準備更新…",
       "elevating": "正在啟動安裝程式…",
       "elevatingDetail": "Windows 詢問是否允許變更時，請選「是」。",
+      "applying": "正在準備新版本的檔案…",
+      "applyingDetail": "只下載了變動的部分，正在核對後放到原本的檔案旁邊。",
+      "downloadingWhole": "正在下載完整的更新…",
+      "downloadingWholeDetail": "這次的更新檔不適用於目前安裝的版本，改用完整的安裝程式，原本的版本沒有變動。",
       "stopping": "正在停止帳號…",
       "stoppingDetail": "Claude Manager 會先關閉，更新完成後自動重新開啟。",
       "noReopenDetail": "這次 Claude Manager 無法自動重新開啟，更新完成後請自己再開啟它。"
@@ -86,6 +90,7 @@
         "webview2": "無法安裝 Microsoft Edge WebView2，請檢查網路連線後再試一次。",
         "timeout": "安裝程式超過 30 分鐘還沒有結束。",
         "interrupted": "安裝程式沒有完成就結束了。",
+        "patch": "這次的更新檔不適用於目前安裝的版本，再更新一次會改用完整的安裝程式。",
         "other": "安裝程式沒有完成。"
       }
     }

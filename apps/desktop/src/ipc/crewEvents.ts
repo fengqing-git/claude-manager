@@ -1,0 +1,169 @@
+// 協作's events in the query cache (docs/crew.md). Each carries a whole entity, so a repeated
+// one changes nothing. A list not read yet is read afresh, and a read in flight is dropped
+// rather than let it land over what an event just said.
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import { removeBy, upsertBy } from './events';
+import { queryKeys } from './queryKeys';
+import type {
+  CrewGoal,
+  CrewLineup,
+  CrewProject,
+  CrewTask,
+  CrewTaskDetail,
+  CrewTaskPage,
+  DaemonEvent,
+} from './types';
+
+export type CrewEventName =
+  | 'crew.project'
+  | 'crew.projectRemoved'
+  | 'crew.handbook'
+  | 'crew.workers'
+  | 'crew.goal'
+  | 'crew.task'
+  | 'crew.lineup'
+  | 'crew.pauseState';
+
+export type CrewDaemonEvent = Extract<DaemonEvent, { event: CrewEventName }>;
+
+/** Every crew cache, each read again after a reconnect: an event may have been missed. */
+const CREW_ROOTS: readonly QueryKey[] = [
+  queryKeys.crewProjects,
+  queryKeys.crewWorkers,
+  ['crewGoals'],
+  ['crewOpenTasks'],
+  ['crewClosedTasks'],
+  ['crewClosedTitles'],
+  ['crewTask'],
+  ['crewOldWorktrees'],
+  ['crewHandbook'],
+  ['crewLineups'],
+  queryKeys.crewPause,
+];
+
+export function invalidateCrew(client: QueryClient): void {
+  for (const queryKey of CREW_ROOTS) void client.invalidateQueries({ queryKey });
+}
+
+function changeList<T>(client: QueryClient, key: QueryKey, change: (list: T[]) => T[]): void {
+  if (client.getQueryData(key) === undefined) {
+    void client.invalidateQueries({ queryKey: key });
+    return;
+  }
+  void client.cancelQueries({ queryKey: key }, { revert: false });
+  client.setQueryData<T[]>(key, (list) => (list ? change(list) : list));
+}
+
+function replace(client: QueryClient, key: QueryKey, data: unknown): void {
+  void client.cancelQueries({ queryKey: key }, { revert: false });
+  client.setQueryData(key, data);
+}
+
+const byId = (item: { id: string }) => item.id;
+
+/** Newest first, whatever order its events came in. */
+function inOrder(tasks: CrewTask[]): CrewTask[] {
+  return tasks.toSorted(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+  );
+}
+
+/** A task left or joined the closed ones, or changed while closed. */
+function changeClosed(client: QueryClient, task: CrewTask): void {
+  for (const [key, data] of client.getQueriesData<InfiniteData<CrewTaskPage>>({
+    queryKey: ['crewClosedTasks', task.project],
+  })) {
+    if (!data) continue;
+    const isShown = data.pages.some((page) => page.tasks.some((each) => each.id === task.id));
+    if (isShown && task.state === 'closed') {
+      client.setQueryData<InfiniteData<CrewTaskPage>>(key, {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          tasks: page.tasks.map((each) => (each.id === task.id ? task : each)),
+        })),
+      });
+      continue;
+    }
+    if (isShown || task.state === 'closed') void client.invalidateQueries({ queryKey: key });
+  }
+}
+
+function applyTask(client: QueryClient, task: CrewTask): void {
+  const isOpen = task.state !== 'closed';
+  changeList<CrewTask>(client, queryKeys.crewOpenTasks(task.project), (list) =>
+    isOpen
+      ? list.some((each) => each.id === task.id)
+        ? upsertBy(list, task, byId)
+        : inOrder([...list, task])
+      : (removeBy(list, task.id, byId) ?? list),
+  );
+  changeClosed(client, task);
+  // One of before the rewrite, whose folder may have gone.
+  if (!isOpen && task.id.length < 6) {
+    void client.invalidateQueries({ queryKey: queryKeys.crewOldWorktrees(task.project) });
+  }
+  const key = queryKeys.crewTask(task.id);
+  const detail = client.getQueryData<CrewTaskDetail>(key);
+  if (!detail) return;
+  client.setQueryData<CrewTaskDetail>(key, { ...detail, task });
+  const isSame =
+    detail.task.state === task.state &&
+    detail.task.summary === task.summary &&
+    detail.task.changes?.files === task.changes?.files &&
+    detail.task.member === task.member;
+  if (!isSame) void client.invalidateQueries({ queryKey: key });
+}
+
+function forgetProject(client: QueryClient, project: string): void {
+  for (const key of [
+    queryKeys.crewGoals(project),
+    queryKeys.crewOpenTasks(project),
+    ['crewClosedTasks', project],
+    queryKeys.crewOldWorktrees(project),
+    queryKeys.crewHandbook(project),
+    queryKeys.crewLineups(project),
+  ]) {
+    client.removeQueries({ queryKey: key });
+  }
+}
+
+export function applyCrewEvent(client: QueryClient, event: CrewDaemonEvent): void {
+  switch (event.event) {
+    case 'crew.project':
+      changeList<CrewProject>(client, queryKeys.crewProjects, (list) =>
+        upsertBy(list, event.data, byId),
+      );
+      return;
+    case 'crew.projectRemoved':
+      changeList<CrewProject>(
+        client,
+        queryKeys.crewProjects,
+        (list) => removeBy(list, event.data.id, byId) ?? list,
+      );
+      forgetProject(client, event.data.id);
+      return;
+    case 'crew.handbook':
+      replace(client, queryKeys.crewHandbook(event.data.project), event.data);
+      return;
+    case 'crew.workers':
+      replace(client, queryKeys.crewWorkers, event.data);
+      return;
+    case 'crew.goal':
+      changeList<CrewGoal>(client, queryKeys.crewGoals(event.data.project), (list) =>
+        upsertBy(list, event.data, byId),
+      );
+      return;
+    case 'crew.task':
+      applyTask(client, event.data);
+      return;
+    case 'crew.lineup':
+      changeList<CrewLineup>(client, queryKeys.crewLineups(event.data.project), (list) =>
+        upsertBy(list, event.data, byId),
+      );
+      return;
+    case 'crew.pauseState':
+      replace(client, queryKeys.crewPause, event.data);
+      return;
+  }
+}

@@ -1,0 +1,390 @@
+{
+  "crewLineup": {
+    "join": "，",
+    "leads": "監工",
+    "members": "成員",
+    "add": "加入成員",
+    "empty": "監工會依專案建議成員",
+    "undo": "復原",
+    "removed": "已移除「{name}」",
+    "stillWorking": "「{name}」還在做事，先停下它的任務",
+    "needsLead": "至少留一位監工",
+    "place": {
+      "mac": "這台 Mac",
+      "windows": {
+        "mac": "這台電腦"
+      }
+    },
+    "about": {
+      "label": "卡片怎麼看",
+      "ready": "有空",
+      "working": "正在做，亮幾格就是幾個",
+      "resting": "用量到了，休息中",
+      "unavailable": "現在不能用",
+      "held": "已暫停",
+      "seats": "右邊的數字是正在做／最多同時幾個。",
+      "order": "拖曳卡片可以換位置。"
+    },
+    "line": {
+      "more": "+{count}",
+      "waiting": "{count, plural, other {# 個等著}}",
+      "stillRunning": "{count, plural, other {做完手上 # 個}}"
+    },
+    "card": {
+      "label": "{name}，由 {worker} 做",
+      "leadLabel": "{name}，監工，由 {worker} 做",
+      "seats": "{running}／{seats}",
+      "more": "「{name}」的動作",
+      "hold": "暫停",
+      "resume": "恢復",
+      "lead": "設為監工",
+      "unlead": "不再當監工",
+      "remove": "移除",
+      "moved": "{name}，第 {position} 張，共 {total} 張",
+      "hint": "按 Option 加方向鍵換位置",
+      "windows": {
+        "hint": "按 Alt 加方向鍵換位置"
+      }
+    },
+    "seats": {
+      "of": "「{name}」同時幾個任務",
+      "leadOf": "「{name}」同時幾個目標",
+      "less": "減少一個",
+      "more": "增加一個"
+    },
+    "preset": {
+      "frontend": {
+        "name": "前端",
+        "tip": "畫面與互動"
+      },
+      "backend": {
+        "name": "後端",
+        "tip": "服務、資料與介面"
+      },
+      "design": {
+        "name": "介面設計",
+        "tip": "版面、視覺與動態"
+      },
+      "test": {
+        "name": "測試",
+        "tip": "寫測試、跑驗證"
+      },
+      "research": {
+        "name": "調研",
+        "tip": "查資料、比方案"
+      },
+      "review": {
+        "name": "審查",
+        "tip": "看改動、挑問題"
+      },
+      "debug": {
+        "name": "除錯",
+        "tip": "重現問題、找原因"
+      },
+      "docs": {
+        "name": "文件",
+        "tip": "說明與更新紀錄"
+      },
+      "operations": {
+        "name": "維運",
+        "tip": "建置、發布、監控"
+      },
+      "product": {
+        "name": "產品",
+        "tip": "需求與優先順序"
+      },
+      "architecture": {
+        "name": "架構",
+        "tip": "模組、資料與取捨"
+      },
+      "custom": {
+        "name": "自訂",
+        "tip": "自己取名"
+      }
+    },
+    "name": {
+      "empty": "取個名字吧",
+      "long": "名字最多 {max} 個字",
+      "taken": "「{name}」已經有了，換個名字吧"
+    },
+    "editor": {
+      "label": "「{name}」的設定",
+      "name": "名稱",
+      "look": "換頭像",
+      "who": "由誰做",
+      "whoIs": "由誰做：{name}",
+      "back": "返回",
+      "accounts": "帳號",
+      "newAgent": "新增 agent",
+      "model": "模型",
+      "effort": "強度",
+      "tier": "速度",
+      "default": "預設",
+      "reading": "正在讀取模型…",
+      "note": "給監工的備註",
+      "notePlaceholder": "擅長什麼、別交給它什麼",
+      "seats": "同時幾個",
+      "lead": "擔任監工",
+      "hold": "暫停",
+      "tryNow": "現在試試",
+      "openAccount": "開啟帳號"
+    },
+    "speed": {
+      "follow": "跟隨 Codex",
+      "standard": "標準",
+      "is": "速度：{tier}",
+      "usesMore": "額度會用得比較快",
+      "fellBack": "這個模型沒有 {tier}，改為跟隨 Codex"
+    },
+    "look": {
+      "icons": "圖示",
+      "colors": "顏色",
+      "text": "1–2 個字",
+      "picture": "圖片…",
+      "otherPicture": "換圖片…",
+      "icon": {
+        "lead": "旗子",
+        "research": "放大鏡",
+        "product": "清單",
+        "architecture": "圖層",
+        "design": "畫筆",
+        "code": "程式碼",
+        "review": "眼睛",
+        "test": "燒瓶",
+        "debug": "蟲",
+        "acceptance": "打勾",
+        "operations": "伺服器",
+        "docs": "文件",
+        "security": "盾牌",
+        "performance": "儀表",
+        "data": "圖表",
+        "translate": "翻譯",
+        "writing": "書本",
+        "marketing": "擴音器"
+      },
+      "color": {
+        "slate": "石墨",
+        "red": "紅",
+        "orange": "橘",
+        "amber": "琥珀",
+        "green": "綠",
+        "teal": "青",
+        "blue": "藍",
+        "indigo": "靛藍",
+        "violet": "紫羅蘭",
+        "pink": "粉紅"
+      },
+      "problem": {
+        "empty": "這個檔案是空的，請換一張圖片。",
+        "tooLarge": "圖片超過 10 MB，請換一張小一點的。",
+        "unsupported": "這不是支援的圖片。請用 PNG、JPEG、WebP 或 GIF。",
+        "unreadable": "讀不到這個檔案，請再試一次。",
+        "undecodable": "這張圖片打不開，可能已經損毀。請換一張試試。",
+        "refused": "背景服務沒有收下這張圖片。"
+      }
+    },
+    "host": {
+      "unreadable": "暫時讀不到",
+      "memory": "記憶體",
+      "available": "可用 {size}",
+      "cpu": "處理器",
+      "agents": "執行中",
+      "waiting": "等記憶體",
+      "about": "用量：{place}",
+      "total": "共 {total}，其中 {reserve} 留給系統與你。",
+      "why": "記憶體不夠時，新的任務會先等，空出來就自動開始。",
+      "memoryMeter": "記憶體可用 {available}，共 {total}，其中 {reserve} 保留給系統與你",
+      "cpuMeter": "處理器使用率 {percent}%",
+      "cpuUnknown": "讀不到處理器使用率"
+    },
+    "quota": {
+      "nearlyFull": "快用完了",
+      "read": "{time}讀取",
+      "about": "額度從哪裡來",
+      "none": "還沒有額度讀數",
+      "vendor": "用 {name} 自己的登入向廠商查詢，Claude Manager 不另外保存這份登入。",
+      "qoder": "Qoder 的登入存在瀏覽器裡，讀取用量時 macOS 可能跳出鑰匙圈視窗詢問；拒絕的話就沒有讀數。",
+      "span": {
+        "five_hour": "5 小時",
+        "day": "每日",
+        "week": "每週",
+        "month": "每月",
+        "credits": "點數",
+        "hours": "{count} 小時",
+        "days": "{count} 天",
+        "minutes": "{count} 分鐘"
+      },
+      "named": "{name} {span}",
+      "percent": "{percent}%",
+      "full": "已滿",
+      "unknown": "—",
+      "reset": {
+        "passed": "已恢復",
+        "soon": "即將恢復",
+        "minutes": "{minutes} 分後恢復",
+        "hours": "{hours}:{minutes} 後恢復",
+        "at": "{time} 恢復"
+      },
+      "resetLong": {
+        "passed": "已恢復，等下一次讀數",
+        "soon": "1 分鐘內恢復",
+        "minutes": "{minutes} 分鐘後恢復",
+        "hours": "{hours} 小時 {minutes} 分後恢復",
+        "hoursOnly": "{hours} 小時後恢復",
+        "at": "{time} 恢復"
+      },
+      "meter": "{label}額度已用 {percent}%",
+      "meterFull": "{label}額度已用完",
+      "meterOpen": "{label}額度還沒用完",
+      "meterReset": "{label}額度已恢復，等下一次讀數",
+      "stale": "這是 {time}的讀數",
+      "source": {
+        "claude_code": "Claude Code 回報",
+        "codex_records": "Codex 紀錄",
+        "agent_command": "agent 指令",
+        "vendor": "廠商查詢"
+      },
+      "staleNote": "有讀數超過 1 小時沒更新，實際用量可能更多。"
+    },
+    "project": {
+      "name": "名稱",
+      "folders": "資料夾",
+      "foldersAbout": "目標從第一個資料夾開始；還沒共用的會先共用給監工的帳號。",
+      "foldersRefused": "沒有更新資料夾",
+      "addFolder": "加入資料夾…",
+      "folderRemoved": "已移出「{name}」",
+      "main": "主要",
+      "makeMain": "把「{name}」設為主要",
+      "removeFolder": "移出「{name}」",
+      "capacities": "資源名額",
+      "capacitiesAbout": "同時只夠幾個任務用的東西，例如「建置 3」；用到它的任務超過就先等。",
+      "addCapacity": "加入名額",
+      "capacity": "名額",
+      "capacityName": "名額的名稱",
+      "capacityPlaceholder": "例如：建置",
+      "capacityTaken": "已經有了",
+      "capacityLimit": "「{name}」同時幾個",
+      "removeCapacity": "移除「{name}」",
+      "ask": "合併前問我",
+      "askAbout": "監工把目標合進工作分支之前，先等你同意。一律不會推送。",
+      "handbook": "手冊",
+      "handbookAbout": "監工每次接手都會先讀。寫做法與慣例，不放密碼或金鑰。",
+      "handbookPlaceholder": "改動前先讀哪些文件、怎麼建置、哪些別碰…",
+      "handbookUnread": "讀不到手冊",
+      "handbookRefused": "沒有存下手冊",
+      "handbookChanged": "監工剛改過手冊",
+      "handbookByLead": "監工改過這份手冊",
+      "handbookBack": "回到我的版本",
+      "takeTheirs": "用它的",
+      "keepMine": "用我的",
+      "saved": "已存好",
+      "secretLine": "第 {line} 行看起來像密碼或金鑰，沒有存下",
+      "showLine": "前往",
+      "title": "專案設定",
+      "agents": "本機 agent",
+      "editAgent": "編輯「{name}」",
+      "delete": "刪除專案…",
+      "deleteAsk": "刪除「{name}」？",
+      "deleteBody": "成員、名額與手冊會刪除，無法復原。分支、對話與還沒收掉的任務的 worktree 會留著，已收掉的會清掉。",
+      "deleteBusy": "{count, plural, other {還有 # 個任務在做，先停下再刪除。}}",
+      "deleteConfirm": "刪除",
+      "deleteRefused": "沒有刪除",
+      "deleted": "已刪除「{name}」"
+    },
+    "newProject": {
+      "title": "新專案",
+      "folder": "選擇資料夾…",
+      "otherFolder": "資料夾：{name}，換一個",
+      "lead": "誰來當監工",
+      "create": "建立"
+    },
+    "lineup": {
+      "title": "陣容建議",
+      "apply": "套用",
+      "dismiss": "先不要",
+      "show": "查看",
+      "change": "調整",
+      "was": "原本由 {name} 做",
+      "who": "{name}由誰做：{worker}",
+      "whoMenu": "{name}由誰做",
+      "gone": "已不在這台電腦",
+      "remove": "拿掉「{name}」",
+      "applied": "已套用陣容",
+      "dismissed": "沒有套用這個陣容",
+      "superseded": "陣容建議，已有新的",
+      "appliedLine": "{count, plural, other {已套用 # 位成員}}",
+      "byLead": "監工依你的回覆套用",
+      "newer": "看新的"
+    },
+    "agent": {
+      "addTitle": "新增 agent",
+      "editTitle": "編輯「{name}」",
+      "detected": "在這台電腦找到",
+      "detecting": "正在尋找…",
+      "noneDetected": "沒有在 PATH 找到任何 agent CLI，可以在下方手動登記。",
+      "cliHint": "以它自己的無人值守模式和模型執行；它輸出的最新一行會顯示為目前步驟。",
+      "addDetected": "加入",
+      "added": "已加入",
+      "manual": "手動登記",
+      "kind": "類型",
+      "name": "名稱",
+      "program": "程式路徑",
+      "programHint": "程式的完整路徑",
+      "args": "固定引數",
+      "argsHint": "任務文字一律從標準輸入傳入",
+      "model": "模型",
+      "nameRequired": "替它取個名稱。",
+      "programAbsolute": "請填程式的完整路徑。",
+      "argsQuote": "有引號沒有結束。",
+      "save": "儲存",
+      "addButton": "新增",
+      "effort": "推理強度",
+      "effortDefault": "預設",
+      "effortDefaultHint": "使用 agent 自己的預設",
+      "effortValue": "傳給 agent 的值：{value}",
+      "refused": "背景服務沒有接受這些設定",
+      "modelLoading": "正在向 agent 讀取模型…",
+      "modelFromAgent": "清單由 agent 本身提供",
+      "defaultNamed": "預設（{label}）",
+      "refreshModels": "重新向 agent 讀取模型清單",
+      "optionsProblem": "讀不到這個 agent 的模型清單：{problem}",
+      "optionsFailed": "背景服務沒有回應",
+      "effortNone": "這個模型不分推理強度",
+      "effortReset": "這個模型不支援「{effort}」，已改回預設",
+      "hint": "agent 以你的身分在這台電腦上執行，可以讀寫你能存取的檔案，執行時不會再詢問。",
+      "check": "重新檢查",
+      "checkOk": "「{name}」可以用",
+      "checkProblem": "「{name}」還不能用",
+      "remove": "移除「{name}」",
+      "removeTitle": "移除「{name}」？",
+      "removeBody": "用它的成員會變成不能用，換人做就好。任務與分支都會留著。",
+      "removeConfirm": "移除",
+      "removeRefused": "沒有移除"
+    },
+    "agentKind": {
+      "codex": "Codex",
+      "claude_code": "Claude Code",
+      "gemini": "Gemini CLI",
+      "antigravity": "Antigravity CLI",
+      "custom": "自訂指令",
+      "cli": "agent CLI"
+    },
+    "agentName": {
+      "codex": "Codex",
+      "claude_code": "Claude Code（本機）",
+      "gemini": "Gemini",
+      "antigravity": "Antigravity",
+      "custom": "自訂 agent",
+      "cli": "agent CLI"
+    },
+    "effort": {
+      "minimal": "最少",
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "xhigh": "極高",
+      "max": "最高",
+      "ultra": "極致"
+    }
+  }
+}

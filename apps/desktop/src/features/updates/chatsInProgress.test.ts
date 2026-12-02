@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { useChatStore } from '@/features/claudeChat/chatStore';
+import { patchChat } from '@/features/claudeChat/chatTestKit';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { hasQueuedMessages, readChatsInProgress } from './chatsInProgress';
 import { asking, END, forgetChats, openChat, START } from './updateTestKit';
@@ -37,13 +37,9 @@ describe('the chats an update would interrupt', () => {
   it('knows a tab with messages waiting to go after its turn', () => {
     const tabId = openChat(1, '排隊', START);
     expect(hasQueuedMessages(tabId)).toBe(false);
-    useChatStore
-      .getState()
-      .updateWaiting(tabId, () => [{ id: 'w1', text: '然後提交', images: [], state: 'waiting' }]);
+    patchChat(tabId, { waiting: [{ id: 'w1', text: '然後提交', images: [], state: 'waiting' }] });
     expect(hasQueuedMessages(tabId)).toBe(true);
-    useChatStore
-      .getState()
-      .updateWaiting(tabId, (waiting) => waiting.map((entry) => ({ ...entry, state: 'failed' })));
+    patchChat(tabId, { waiting: [{ id: 'w1', text: '然後提交', images: [], state: 'failed' }] });
     expect(hasQueuedMessages(tabId)).toBe(false);
   });
 });

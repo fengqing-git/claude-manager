@@ -49,6 +49,20 @@ impl Identity {
         }
     }
 
+    /// As [`Self::of`], for an open file. On Windows a file made anew under the name of one just
+    /// removed gets its time too (file system tunneling), so the volume's own number for it counts.
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    pub(crate) fn of_file(file: &File, metadata: &Metadata) -> Self {
+        #[cfg(windows)]
+        if let Ok(information) = winapi_util::file::information(file) {
+            return Self {
+                device: information.volume_serial_number(),
+                inode: information.file_index(),
+            };
+        }
+        Self::of(metadata)
+    }
+
     /// A number for cursors: the same while the file is the same.
     pub(crate) fn mark(&self) -> u64 {
         self.device.rotate_left(32) ^ self.inode

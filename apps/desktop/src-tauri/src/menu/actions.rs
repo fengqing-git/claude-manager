@@ -56,7 +56,7 @@ pub(crate) enum MenuCommand {
     OpenPhoneSettings,
     /// Its row about a new phone signed in to the member: 「設定 › 手機」 as well.
     OpenPhoneNotice,
-    /// Its row of collaboration's unseen results, while the Dock icon is hidden: 「協作」.
+    /// Its row of the tasks that need the person, while the Dock icon is hidden: 「協作」.
     OpenTeam,
     OpenApp,
     StopAll,

@@ -50,6 +50,14 @@ describe('a message the terminal did not take', () => {
   });
 });
 
+it('says quietly that a turn was cut short only to answer the person', async () => {
+  renderWithProviders(
+    <NoticeRow item={notice('turn_stopped_for_person', '')} onShowTerminal={() => {}} />,
+  );
+  expect(await screen.findByText('先回你，再接著做')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 describe('a switch that lets the prompt cache go', () => {
   it.each([
     [

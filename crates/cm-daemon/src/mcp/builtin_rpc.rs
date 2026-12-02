@@ -1,4 +1,4 @@
-//! The MCP servers the daemon answers itself (`team`, `ssh`), over the connection an account's
+//! The MCP servers the daemon answers itself (`crew`, `task`, `ssh`), over the connection an account's
 //! hub handed over: newline-delimited JSON-RPC 2.0 with the methods a tools server needs.
 //! Each `tools/call` runs on its own task, so slow tools never hold up the others.
 

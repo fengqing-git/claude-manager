@@ -2,9 +2,9 @@ import { Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AccountMenuItems } from '@/features/accounts/AccountMenuItems';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
-import { MonitoredMark } from '@/features/accounts/MonitoredBadge';
-import { TeamRolesMark } from '@/features/accounts/teamRoles/TeamRolesBadge';
-import { useAccountRoles } from '@/features/accounts/teamRoles/useAccountRoles';
+import { CrewSeatsMark } from '@/features/accounts/crewSeats/CrewSeatsBadge';
+import { useCrewSeats } from '@/features/accounts/crewSeats/useCrewSeats';
+import { MonitoredMark, monitoredScope } from '@/features/accounts/MonitoredBadge';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
 import type { InstanceView } from '@/ipc/types';
@@ -22,7 +22,7 @@ export function SidebarAccountItem({
 }) {
   const { t } = useTranslation();
   const status = useAccountStatus(view);
-  const roles = useAccountRoles(view.instance.id);
+  const seats = useCrewSeats(view.instance.id);
   const actions = useAccountActions(view);
   const { triggerProps, state } = useContextMenu();
   const { name } = view.instance;
@@ -35,12 +35,12 @@ export function SidebarAccountItem({
   ) : status.tone === 'off' ? undefined : (
     <StatusDot tone={status.tone} className={styles.statusDot} />
   );
-  const monitored = view.status.monitored === true;
+  const monitored = monitoredScope(view.status);
   const trailing =
-    roles.text || monitored ? (
+    seats.text || monitored ? (
       <>
         {monitored && <MonitoredMark />}
-        {roles.text && <TeamRolesMark title={roles.text} />}
+        {seats.text && <CrewSeatsMark title={seats.text} />}
         {dot}
       </>
     ) : (
@@ -48,8 +48,9 @@ export function SidebarAccountItem({
     );
   const label = [
     status.accessibleName,
-    ...(roles.text ? [roles.text] : []),
-    ...(monitored ? [t('monitoring.title')] : []),
+    ...(seats.text ? [seats.text] : []),
+    ...(monitored === 'account' ? [t('monitoring.title')] : []),
+    ...(monitored === 'desktop' ? [t('monitoring.desktopOnly.title')] : []),
   ].join(t('common.listSeparator'));
   return (
     <>

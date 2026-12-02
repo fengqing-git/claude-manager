@@ -36,7 +36,16 @@ pub enum BridgeCommand {
     View {
         view: View,
     },
-    Abort,
+    /// Ends the running turn. `note`: what the model reads beside the next turn's prompt, and
+    /// the person does not see.
+    Abort {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    /// The app's own words, entered while a turn ran: after a stop they start no turn.
+    OwnWords {
+        text: String,
+    },
     Answer {
         id: String,
         decision: Decision,
@@ -149,11 +158,14 @@ pub enum BridgeCommand {
         group: String,
         session: String,
     },
-    /// Writes the terminal's box, as the person would type it.
+    /// Writes the terminal's box, as the person would type it. `over`: only when the box holds
+    /// these words, which stay as they are there.
     FillPrompt {
         request_id: String,
         text: String,
         mode: FillMode,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        over: Option<String>,
     },
     StopTask {
         request_id: String,

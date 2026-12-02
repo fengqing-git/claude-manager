@@ -38,7 +38,7 @@ impl FolderRecord {
 /// (`docs/delegation.md`〈自動共用資料夾〉).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskShare {
-    /// The main account that handed out the task.
+    /// The account of the goal's lead when an account leads it, else the account itself.
     pub leader: InstanceId,
     /// The task's id, and its title then: people never read its number. Shares recorded
     /// before titles were kept hold the number (`T-0012`) instead.

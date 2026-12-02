@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::card::CardAnswer;
+use crate::desktop::DesktopWorktreeBase;
+use crate::engine::ClaudeEngine;
 use crate::id::{ChatRef, InstanceId};
 use crate::item::{ChatImage, ChatItem};
 use crate::status::PermissionModeId;
@@ -81,8 +83,8 @@ pub enum SendWhen {
 /// `chat.start`: a new conversation in `folder`, its first message `text`. The key is the
 /// account's, not a conversation's.
 ///
-/// `host`, `resume`, `size` and `parent` are the desktop's, for a tab (they need `terminal`);
-/// with `host` the first message may be empty, and the tab waits for one.
+/// `host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they
+/// need `terminal`); with `host` the first message may be empty, and the tab waits for one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -94,9 +96,13 @@ pub struct StartChat {
     pub text: String,
     #[serde(default)]
     pub images: Vec<String>,
+    /// Full access (`bypass`) needs `confirmDangerous`, as `setMode` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub mode: Option<PermissionModeId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub confirm_dangerous: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub model: Option<String>,
@@ -107,6 +113,11 @@ pub struct StartChat {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worktree: Option<String>,
+    /// A worktree as a desktop tab starts in it, in place of `worktree`: one the CLI names, a
+    /// base the person chose, or one that is there already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub worktree_start: Option<WorktreeStart>,
     /// The chat host (`chatHost.create`) whose tab this conversation runs in; the daemon
     /// records it there and marks the host as its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -126,6 +137,35 @@ pub struct StartChat {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub parent: Option<String>,
+    /// Whose sign-in it works with; the account's own choice without it. A conversation taken up
+    /// in its tab again, and one Claude opens itself, keep what they had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub engine: Option<ClaudeEngine>,
+}
+
+/// The worktree a desktop tab's `claude` starts in (`--worktree`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeStart {
+    /// Left out, the CLI names a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub name: Option<String>,
+    /// What a new worktree starts from, as the conversation says it started; the CLI's own
+    /// default (`fresh`) when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub base: Option<DesktopWorktreeBase>,
+    /// Hands `base` to the CLI (`worktree.baseRef`): the person chose it over the session's own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub sets_base: bool,
+    /// `name` is a worktree that is there already: the conversation opened it, not made it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_existing: bool,
 }
 
 /// A saved conversation to go on with, by Claude Code's session id.

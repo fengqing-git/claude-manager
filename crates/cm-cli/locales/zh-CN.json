@@ -188,7 +188,7 @@
   "notice.browser_memory_warning": "这个账号的浏览器正在占用大量内存。如果继续增长，Claude Manager 会停止最占内存的网页，必要时关闭浏览器。",
   "notice.browser_memory_page_stopped": "这个账号的浏览器占用内存过多，Claude Manager 已停止最占内存的网页。重新加载即可继续。",
   "notice.browser_memory_closed": "这个账号的浏览器占用内存过多，为保护电脑，Claude Manager 已将其关闭。数据都已保留，可以再次打开。",
-  "notice.open_files_low": "这台 Mac 能同时打开的文件快用完了，Claude Manager 暂时不在这台 Mac 上启动新的派工 agent，降下来后会自动继续。建议先停掉几个派工任务。",
+  "notice.open_files_low": "这台 Mac 能同时打开的文件快用完了，Claude Manager 暂时不在这台 Mac 上启动新的 agent，降下来后会自动继续。建议先停掉几个任务。",
   "guard.none": "Claude Manager 还没有从共享仓库中移出任何内容。",
   "guard.kind.config": "移出了 git 配置 {details}",
   "guard.kind.hook": "移走了 git hook {details}",

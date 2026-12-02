@@ -21,9 +21,9 @@ mod conversation_files;
 mod conversation_list;
 mod conversation_status;
 mod create;
-mod delegations;
 mod desktop;
 mod disk_identity;
+mod engine_place;
 mod environment;
 mod error;
 mod exit_ip;
@@ -56,6 +56,7 @@ mod provision;
 mod receiver_plugins;
 mod runtime;
 mod session;
+mod shared_git;
 mod shares;
 mod spec;
 mod state;
@@ -65,7 +66,10 @@ pub mod testing;
 mod upkeep;
 mod usage;
 
-pub use account::{ClaudePlan, SignedInAccount};
+pub use account::{
+    ClaudePlan, CliLogin, EnginePlace, EngineStanding, Engines, PlaceSignIn, SignIns,
+    SignedInAccount,
+};
 pub use account_copy::{preserve_copied_network_identity, recorded_network_mac};
 pub use activity::{ActivityCounts, ActivityGuard};
 pub use archive_export::{
@@ -88,13 +92,13 @@ pub use conversation_status::{
     ConversationLayout, ConversationMount, ConversationStatus, MigrationReport, MountProblem,
     MountProblemKind,
 };
-pub use delegations::{DelegationSearch, FoundDelegation, MAX_DELEGATION_JOBS, is_job_id};
 pub use desktop::{
-    ChatConfigState, DESKTOP_CHAT_PREFIX, DesktopAssets, DesktopButtons, DesktopError,
-    DesktopPlugin, DesktopPreparation, DesktopPrepared, DesktopProgress, DesktopSession,
-    PluginProblem,
+    ChatConfigState, DESKTOP_ACCOUNT_HOOK, DESKTOP_CHAT_PREFIX, DesktopAssets, DesktopButtons,
+    DesktopError, DesktopPlugin, DesktopPreparation, DesktopPrepared, DesktopProgress,
+    DesktopSession, PluginProblem,
 };
 pub use disk_identity::initialize_disk_identity;
+pub use engine_place::{OWN_IS_A_LINK, ReadyPlace, SignedInPlace, TAKEN};
 pub use error::InstanceError;
 pub use exit_ip::{
     ExitIp, ExitIpError, ExitIpService, ExitIpSource, check_exit_ip, check_exit_ip_with,
@@ -112,7 +116,8 @@ pub use local_ssh_keys::{
 };
 pub use monitor_hooks::{
     ClaudeSignIn, FollowOutput, FollowPosition, HookEvent, HookKind, HookLine, LineSource,
-    MonitorHooksStatus, MonitorHooksVersion, MonitorLine, RootFile, UsageLimit, UsageLine,
+    MonitorHooksStatus, MonitorHooksVersion, MonitorLine, RefusalLine, RefusalSignal, RootFile,
+    SessionAccount, UsageLimit, UsageLine,
 };
 pub use packages::{OfflinePackages, PackagesError};
 pub use project_path::Rejection;

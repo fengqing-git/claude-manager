@@ -7,7 +7,9 @@ its marketplace folder. A root-owned marker tells `cm` the seat is monitored. Th
 answers on stdout:
 
   status   (user)  one JSON line: each root file's state, the marketplace folder's digest (null
-                   unless it is just what an install leaves) and who Claude Code is signed in as
+                   unless it is just what an install leaves) and who Claude Code is signed in as;
+                   where Claude Desktop recorded an account, that one too and what Claude Code
+                   itself signs in with
   install  (root)  reads {"hook", "settings", "marketplace"} on stdin; brings the marketplace
                    folder up to date, then writes the marker and both files atomically
   remove   (root)  deletes the marker and both files, and their folders once empty; the
@@ -57,6 +59,8 @@ EVENTS_NAME = "monitor-events.jsonl"
 FOLLOWER_NAME = "monitor-follower"
 FOLLOWER_LOCK = "monitor-follower.lock"
 RENEWAL_NAME = "renewal.json"
+# Claude Desktop's account (`desktop/account_hook.py`); not monitoring's, so `clear` leaves it.
+DESKTOP_ACCOUNT_NAME = "desktop-account.json"
 MAX_RENEWAL = 64 << 10
 MAX_ROOT_FILE = 1 << 20
 MAX_REQUEST = 1 << 20
@@ -173,12 +177,26 @@ def marketplace_digest():
     return None if entries is None else entries_digest(entries)
 
 
+def desktop_account():
+    """The account Claude Desktop recorded and what Claude Code itself signs in with, as the
+    daemon's reader of the sign-in tells them; empty without a record."""
+    folder = home()
+    email = desktop_email(os.path.join(folder, *EVENTS_FOLDER, DESKTOP_ACCOUNT_NAME))
+    if email is None:
+        return {}
+    credentials = os.path.join(folder, ".claude", ".credentials.json")
+    login = cli_login(credentials, os.path.join(folder, ".local", "bin", "claude"))
+    found = {"desktopEmail": email}
+    return found if login is None else {**found, "cliLogin": login}
+
+
 def status():
     answer(
         hook=state_of(HOOK),
         settings=state_of(SETTINGS),
         marketplace=marketplace_digest(),
         account=account(),
+        **desktop_account(),
     )
 
 

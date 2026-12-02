@@ -683,6 +683,22 @@ fn hook_line(session: &str, event: &str, kind: Option<&str>, step: i64) -> Strin
     .to_string()
 }
 
+/// A line as `cm` writes it; `category` only on a `Refusal`.
+fn cm_line(session: &str, event: &str, category: Option<Value>, step: i64) -> String {
+    let mut line = json!({
+        "v": 1,
+        "src": "cm",
+        "event": event,
+        "session": session,
+        "project": "my-app",
+        "at": jiff::Timestamp::now().as_millisecond() + step,
+    });
+    if let Some(category) = category {
+        line["category"] = category;
+    }
+    line.to_string()
+}
+
 /// `(type, activity or reason)` of the events about `account`.
 fn story(events: &[Value], account: &str) -> Vec<(String, Option<String>)> {
     events
@@ -852,7 +868,18 @@ async fn a_seat_is_reported_through_the_real_server_to_its_receiver() {
             hook_line(session, "SessionEnd", None, 8),
         ]
     };
-    first.write_hook_lines(0, session_lines(SESSION));
+    // What only `cm` writes: refusals by the safeguards and Claude Code's own switch of the model,
+    // before the turn's Stop as the plugin writes them.
+    let mut seat_lines = session_lines(SESSION);
+    seat_lines.splice(
+        7..7,
+        [
+            cm_line(SESSION, "Refusal", Some(json!("cyber")), 6),
+            cm_line(SESSION, "AutoModelSwitch", None, 6),
+            cm_line(SESSION, "Refusal", Some(Value::Null), 6),
+        ],
+    );
+    first.write_hook_lines(0, seat_lines);
     // Nobody reads the other account's event file; it stays as written.
     first.write_hook_lines(1, session_lines(SECOND_SESSION));
     until("the seat's session to end on the server", || async {
@@ -885,12 +912,21 @@ async fn a_seat_is_reported_through_the_real_server_to_its_receiver() {
             step("session.working", Some("running")),
             step("session.waiting", Some("permission")),
             step("session.working", Some("running")),
+            step("session.refused", None),
+            step("session.refusal_suspected", None),
+            step("session.refused", None),
             step("session.idle", None),
             step("session.ended", None),
             step("vm.stopped", None),
         ],
         "the seat's events as stored: {stored:#?}"
     );
+    let categories: Vec<&Value> = stored
+        .iter()
+        .filter(|event| event["type"] == "session.refused")
+        .map(|event| &event["category"])
+        .collect();
+    assert_eq!(categories, [&json!("cyber"), &Value::Null], "{stored:#?}");
     assert!(
         stored
             .iter()
@@ -923,6 +959,8 @@ async fn a_seat_is_reported_through_the_real_server_to_its_receiver() {
     assert_eq!(summary["vm"]["type"], "vm.stopped");
     assert_eq!(summary["session"]["type"], "session.ended");
     assert_eq!(summary["session"]["project"], "my-app");
+    assert_eq!(summary["refusals"]["refused"], 2, "{summary}");
+    assert_eq!(summary["refusals"]["suspected"], 1, "{summary}");
     {
         let os = first.linux[1].os.lock().unwrap();
         for operation in ["status", "install", "remove", "clear", "follow"] {
@@ -1100,8 +1138,17 @@ async fn a_seat_is_reported_through_the_real_server_to_its_receiver() {
     assert!(times.is_sorted(), "pushed in order: {times:?}");
     for event in &pushed {
         assert_eq!(event["email"], SEAT);
-        assert_eq!(event.as_object().unwrap().len(), 10, "{event}");
+        assert_eq!(event.as_object().unwrap().len(), 11, "{event}");
+        if event["type"] != "session.refused" {
+            assert!(event["category"].is_null(), "{event}");
+        }
     }
+    let pushed_categories: Vec<&Value> = pushed
+        .iter()
+        .filter(|event| event["type"] == "session.refused")
+        .map(|event| &event["category"])
+        .collect();
+    assert_eq!(pushed_categories, [&json!("cyber"), &Value::Null]);
     println!(
         "receiver: {} pushes, {} events; sample: {}",
         deliveries.len(),

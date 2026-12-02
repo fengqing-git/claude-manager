@@ -1,54 +1,17 @@
 //! The local `chat.*` protocol: how this computer's app watches and drives the conversations
 //! the daemon runs (`docs/daemon-chat/stage2.md`, 本機協定). The chat contract
 //! (`cm-chat-proto`) is re-exported here whole; this module adds what only the local app uses:
-//! the engine switch in the answer to `chat.hello`, and `chat.watch`, the stream that makes one
-//! window place a viewer of one conversation. The desktop's own methods are in
-//! [`crate::chat_desktop`].
+//! `chat.watch`, the stream that makes one window place a viewer of one conversation. The
+//! desktop's own methods are in [`crate::chat_desktop`].
 
 pub use cm_chat_proto::*;
 
-use cm_model::{ChatEngine, ChatEngineChoice, ChatEngineReason};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
 
 /// Longest window label a viewer names.
 pub const MAX_WINDOW_CHARS: usize = 128;
-
-/// The answer to the local `chat.hello`: the contract's, and which engine the tabs that start
-/// now run on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct ChatHelloAnswer {
-    #[serde(flatten)]
-    #[cfg_attr(feature = "ts", ts(flatten))]
-    pub hello: ChatHelloReply,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub engine: Option<ChatEngineSwitch>,
-}
-
-/// Whether a tab that starts now runs on the daemon's engine (`chat.start`) or on the app's
-/// own, as in stage 1. A tab keeps the engine it started on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct ChatEngineSwitch {
-    pub is_on: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub reason: Option<ChatEngineReason>,
-}
-
-impl From<ChatEngineChoice> for ChatEngineSwitch {
-    fn from(choice: ChatEngineChoice) -> Self {
-        Self {
-            is_on: choice.engine == ChatEngine::Daemon,
-            reason: Some(choice.reason),
-        }
-    }
-}
 
 /// Parameters of `chat.watch`: the events of `chat` after `after` while the daemon still has
 /// them in `epoch`, else its snapshot, then everything new, for as long as the stream lasts.
@@ -175,46 +138,6 @@ mod tests {
 
     fn chat_json() -> serde_json::Value {
         json!({"instance": INSTANCE, "session": SESSION})
-    }
-
-    #[test]
-    fn the_hello_answer_is_the_contracts_with_the_engine_beside_it() {
-        let answer = ChatHelloAnswer {
-            hello: ChatHelloReply {
-                protocol: CHAT_PROTOCOL,
-                min_protocol: MIN_CHAT_PROTOCOL,
-                capabilities: vec![Capability::Images, Capability::Terminal],
-                viewer: None,
-            },
-            engine: Some(ChatEngineSwitch::from(ChatEngineChoice {
-                engine: ChatEngine::Daemon,
-                reason: ChatEngineReason::Build,
-            })),
-        };
-        let wire = serde_json::to_value(&answer).unwrap();
-        assert_eq!(
-            wire,
-            json!({
-                "protocol": 1,
-                "minProtocol": 1,
-                "capabilities": ["images", "terminal"],
-                "engine": {"isOn": true, "reason": "build"},
-            })
-        );
-        assert_eq!(
-            serde_json::from_value::<ChatHelloAnswer>(wire.clone()).unwrap(),
-            answer
-        );
-        let reply: ChatHelloReply = serde_json::from_value(wire).unwrap();
-        assert_eq!(reply, answer.hello);
-        let off = ChatEngineSwitch::from(ChatEngineChoice {
-            engine: ChatEngine::App,
-            reason: ChatEngineReason::Server,
-        });
-        assert_eq!(
-            serde_json::to_value(off).unwrap(),
-            json!({"isOn": false, "reason": "server"})
-        );
     }
 
     #[test]

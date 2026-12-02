@@ -1,5 +1,5 @@
-//! What an account's Linux has left for more Claude Code sessions, for the team's scheduler and
-//! its `helpers` tool (`docs/delegation.md`〈帳號暫不接單〉). Read only when they ask, from the
+//! What an account's Linux has left for more Claude Code sessions, for the crew's scheduler
+//! (`docs/delegation.md`〈帳號暫不接單〉). Read only when it asks, from the
 //! same reading as the usage meters, at most every [`CAPACITY_PERIOD`] per account; never
 //! starts Linux or counts as its activity. Nothing polls it. A reading goes by when Linux
 //! gave it, so one that stopped answering soon says nothing rather than its last answer; and

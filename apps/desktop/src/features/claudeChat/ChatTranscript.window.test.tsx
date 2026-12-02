@@ -4,7 +4,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatTranscript } from './ChatTranscript';
 import { type ChatItem, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
-import type { ChatEvent } from './protocol';
+import { addItems, patchChat, setRunning } from './chatTestKit';
 import { longChatItems } from './transcript/fixtures/longChat';
 
 const drawnReplies = vi.hoisted(() => [] as string[]);
@@ -28,10 +28,13 @@ function seed(items: readonly ChatItem[]) {
   });
 }
 
-const receive = (...events: ChatEvent[]) =>
+/** The reply streaming so far, as the daemon's projection replaces its last row. */
+function streamed(text: string) {
   act(() => {
-    for (const event of events) useChatStore.getState().receive(TAB, { type: 'event', event });
+    const items = useChatStore.getState().chats[TAB]?.items ?? [];
+    patchChat(TAB, { items: [...items.slice(0, -1), { kind: 'assistant', id: 'live-0', text }] });
   });
+}
 
 /** The transcript as the chat view draws it: running while the store says a turn runs. */
 function Live() {
@@ -59,14 +62,19 @@ describe('a long conversation that streams', () => {
     renderWithProviders(<Live />);
     await screen.findByRole('log');
     expect(drawnReplies.length).toBeGreaterThan(40);
-    receive(
-      { kind: 'user', text: 'Keep going.', origin: 'chat', images: 0 },
-      { kind: 'turn_start', turn: 'live' },
-      { kind: 'text', turn: 'live', block: '0', text: 'First ' },
-    );
+    act(() => {
+      addItems(
+        TAB,
+        { kind: 'user', id: 'user-live', text: 'Keep going.', images: [] },
+        { kind: 'assistant', id: 'live-0', text: 'First ' },
+      );
+      setRunning(TAB, true);
+    });
     drawnReplies.length = 0;
+    let text = 'First ';
     for (const word of ['words ', 'of ', 'the ', 'reply ', 'stream']) {
-      receive({ kind: 'text', turn: 'live', block: '0', text: word });
+      text += word;
+      streamed(text);
     }
     expect(drawnReplies).toEqual([
       'First words ',

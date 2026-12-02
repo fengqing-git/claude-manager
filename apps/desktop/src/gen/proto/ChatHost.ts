@@ -35,9 +35,10 @@ appVersion: string, state: ChatHostState,
  */
 terminal: ChatHostRoleStatus | null, bridge: ChatHostRoleStatus | null, 
 /**
- * Which engine runs the tab's conversation, decided when it started: `app` (stage 1, the
- * app holds the logic and both roles) until a `chat.start` with this `host` made it the
- * daemon's. A tab never changes engine on the way.
+ * Which engine runs the tab's conversation: `app` until a `chat.start` with this `host`
+ * made it the daemon's, and for a host an earlier version ran on the app's own engine
+ * (stage 1, the app holding the logic and both roles). A tab never changes engine on the
+ * way.
  */
 engine: ChatEngine, 
 /**

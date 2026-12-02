@@ -4,29 +4,27 @@ import type { BrowserStatus, ConversationSyncProblem, ErrorCode } from '../types
 import type { MockArchives } from './accountArchives';
 import type { MockAuth, MockAuthScenario } from './auth/mockAuth';
 import type { MockChatHosts } from './chatHosts';
-import type { MockChatEngine, MockChatEngineSwitch } from './chatService';
 import type {
   MockChatSwitches,
   MockChatSwitchState,
   MockFastMode,
   MockStyleList,
 } from './chatSwitches';
+import type { MockTabChats } from './chats/tabChats';
+import type { MockPastReading } from './chats/tabPast';
 import { claudeReportsOf } from './claudeReports';
-import type { MockCli } from './cli';
 import { setConversationSyncProblem } from './conversations';
 import { blockCopy, type MockSeatArchive, restrictCopies } from './copyRestriction';
 import type { MockDeliveries } from './deliveries';
+import type { MockAuthorizationEnd, MockEngineCase, MockEngines } from './engines';
 import { HOME, type MockInstance } from './fixtures';
 import type { MockHost } from './host';
 import type { Lifecycle } from './lifecycle';
-import type { MockOrganization, MockOrganizationMode } from './organization';
 import { reportProxyHealth } from './proxyChecks';
 import type { MockRemote, MockRemoteScenario } from './remote';
 import type { MockPresenceAnswer } from './remotePresence';
 import type { MockRuntime } from './runtime';
 import type { MockSharePages } from './sharePages';
-import { quotaOf, sampleQuota } from './teamQuota';
-import { restsOf, sampleRests } from './teamRests';
 import type { MockTraffic } from './traffic';
 import type { MockUpdateScenario, MockUpdates } from './updates';
 import type { MockWorktreeFolder, MockWorktrees } from './worktrees';
@@ -113,6 +111,13 @@ export interface MockScenarios {
    * account is no longer monitored (it stays company-managed), or signs in to it again.
    */
   seatSignedOut(slot: number, isSignedOut: boolean): void;
+  /** The seat is signed in to in the account's Claude Desktop alone. */
+  seatFromDesktop(slot: number): void;
+  /**
+   * Claude Code is signed in to an account of the person's own and Claude Desktop to the seat, so
+   * only Claude Desktop's conversations are reported.
+   */
+  desktopOnlySeat(slot: number): void;
   /** The account stops after being idle, with the notice the daemon sends. */
   idleStop(slot: number): void;
   /** The account's Claude sends a bug report by itself with `cm-feedback`. */
@@ -164,11 +169,6 @@ export interface MockScenarios {
   seatArchive(at: MockSeatArchive): void;
   /** Starts over as a first launch: onboarding, no Linux image, no commands. */
   resetToFirstLaunch(): void;
-  /**
-   * Personal nearly fills its 5-hour window, Research reaches its weekly limit, Aider's starts
-   * fail and Goose runs out of its own usage: all four rest, and each account's usage comes in.
-   */
-  restWorkers(): void;
   /** As after upgrading: the one-time word that conversations now follow the person. */
   introduceConversationSync(): void;
   /** The account's conversation sync runs into a problem, or is well again with `null`. */
@@ -192,6 +192,13 @@ export interface MockScenarios {
    * work for about a minute and a half (「很慢」); one alone works. Returns how many there are.
    */
   chatsInProgress(): number;
+  /**
+   * The next switch into or out of full access fails: the new `claude` ends before its hello,
+   * and the conversation goes back to the mode it had, saying so.
+   */
+  failNextRelaunch(): void;
+  /** How a conversation a tab takes up reads its past: in about a second, never, or not at first. */
+  resumedPast(reading: MockPastReading): void;
   /** The running account moves megabytes a second, or goes back to its usual traffic. */
   heavyTraffic(slot: number, isHeavy: boolean): void;
   /**
@@ -199,17 +206,6 @@ export interface MockScenarios {
    * packages, then Claude Code crawls in, with the account's traffic to match.
    */
   slowSetup(slot: number): void;
-  /**
-   * Chat tabs opened from now on are those of an organization's account. `userTier`: its
-   * administrator has not set the chat plugin up, so questions, plans and permission requests wait
-   * in the terminal. `seated`: the organization enabled the plugin and may overrule what the person
-   * allows. `none`: an account without an organization.
-   */
-  organization(mode: MockOrganizationMode): void;
-  /** The next chat tab to open finds its plugin directory in Linux changed, and reinstalls it. */
-  repairNextMarketplace(): void;
-  /** The person answers, in the terminal, what Claude Code asked there instead of in the chat. */
-  answerInTerminal(): void;
   /**
    * What every shared folder is to git, from now on. `repository`: a repository, 「app」 with its
    * three worktrees again. `empty`: a repository without a worktree. `notIgnored`: as `repository`,
@@ -222,18 +218,10 @@ export interface MockScenarios {
   worktreeWork(leavesWork: boolean): void;
   /** The next removal of a worktree is refused: a program still uses it. */
   failNextWorktreeRemoval(): void;
-  /**
-   * The next prompt a chat tab sends is dropped by Claude Code and no turn starts. Entered in the
-   * terminal's box, as the tab sends every message, it is not reported at all, so the tab waits out
-   * its hand-over; one the plugin submits is answered with `submit_failed`.
-   */
-  failNextSubmit(): void;
   /** The bridge fails the next `@` file list a chat tab asks for. */
   failNextFileList(): void;
   /** The bridge cuts the next `@` file list short: it listed only part of the folder. */
   partialNextFileList(): void;
-  /** A dialog in the terminal keeps the next message with a mention out of Claude Code's box. */
-  blockNextFill(): void;
   /**
    * Files from this computer are dropped on the window, path only. With the developer page in
    * front, the drop lands in the message box of the chat tab one goes back to.
@@ -273,11 +261,10 @@ export interface MockScenarios {
    * verified, cancelled, failed, timed out, or nothing to verify with.
    */
   presenceAnswers(answer: MockPresenceAnswer): void;
-  /**
-   * What decides the new conversation engine while the person's choice is 「自動」: the build's
-   * default off or on, or the server pausing it. Pages ask `chat.hello` again when they show.
-   */
-  chatEngine(state: MockChatEngine): void;
+  /** How the account's two sign-ins stand (docs/engines.md). */
+  engines(slot: number, which: MockEngineCase): void;
+  /** How authorizations go from now on. */
+  authorizationEnds(end: MockAuthorizationEnd): void;
 }
 
 export function createScenarios(
@@ -287,9 +274,7 @@ export function createScenarios(
   auth: MockAuth,
   updates: MockUpdates,
   traffic: MockTraffic,
-  organization: MockOrganization,
   worktrees: MockWorktrees,
-  cli: MockCli,
   chat: MockChatSwitches,
   deliveries: MockDeliveries,
   archives: MockArchives,
@@ -297,7 +282,8 @@ export function createScenarios(
   sharePages: MockSharePages,
   remote: MockRemote,
   chatHosts: MockChatHosts,
-  chatEngine: MockChatEngineSwitch,
+  tabChats: MockTabChats,
+  engines: MockEngines,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -449,9 +435,43 @@ export function createScenarios(
       runtime.setStatus(
         entry,
         isSignedOut
-          ? { signedInAs: null, monitored: undefined, receiverPlugins: undefined }
-          : { signedInAs: 'me@example.com', monitored: true },
+          ? {
+              signedInAs: null,
+              signedInFromDesktop: undefined,
+              desktopMonitored: undefined,
+              monitored: undefined,
+              receiverPlugins: undefined,
+            }
+          : {
+              signedInAs: 'me@example.com',
+              signedInFromDesktop: undefined,
+              desktopMonitored: undefined,
+              monitored: true,
+            },
       );
+    },
+    seatFromDesktop(slot) {
+      const entry = bySlot(slot);
+      if (!entry) return;
+      runtime.setStatus(entry, {
+        signedInAs: 'me@example.com',
+        signedInFromDesktop: true,
+        signInEnded: undefined,
+        desktopMonitored: undefined,
+        monitored: true,
+      });
+    },
+    desktopOnlySeat(slot) {
+      const entry = bySlot(slot);
+      if (!entry) return;
+      runtime.setStatus(entry, {
+        signedInAs: 'me@home.example',
+        signedInFromDesktop: undefined,
+        signInEnded: undefined,
+        monitored: undefined,
+        receiverPlugins: undefined,
+        desktopMonitored: true,
+      });
     },
     idleStop(slot) {
       const entry = bySlot(slot);
@@ -558,10 +578,6 @@ export function createScenarios(
     seatArchive(at) {
       archives.seatArchive = at;
     },
-    restWorkers() {
-      quotaOf(runtime).set(sampleQuota(runtime.now()));
-      restsOf(runtime).set(sampleRests(runtime.now()));
-    },
     resetToFirstLaunch() {
       const { state } = runtime;
       state.preferences = {
@@ -659,13 +675,15 @@ export function createScenarios(
       updates.scenario(scenario);
     },
     chatsInProgress() {
-      const sessions = cli.openSessions();
-      sessions.forEach((session, index) => {
-        const asks = sessions.length > 1 && index === sessions.length - 1;
-        session.typed({ text: asks ? '權限' : '很慢', images: 0 });
-      });
+      const count = tabChats.playInProgress();
       updates.scenario('ready');
-      return sessions.length;
+      return count;
+    },
+    failNextRelaunch() {
+      tabChats.failNextRelaunch();
+    },
+    resumedPast(reading) {
+      tabChats.past.set(reading);
     },
     heavyTraffic(slot, isHeavy) {
       const entry = bySlot(slot);
@@ -677,15 +695,6 @@ export function createScenarios(
       lifecycle.slowDownSetup(entry.instance.id);
       entry.provisioned = false;
       void lifecycle.restart(entry);
-    },
-    organization(mode) {
-      organization.mode = mode;
-    },
-    repairNextMarketplace() {
-      organization.repairNext();
-    },
-    answerInTerminal() {
-      organization.answerInTerminal();
     },
     worktreeFolder(folder) {
       worktrees.setFolder(folder);
@@ -699,17 +708,11 @@ export function createScenarios(
     failNextWorktreeRemoval() {
       worktrees.failNextRemoval();
     },
-    failNextSubmit() {
-      cli.failNextSubmit();
-    },
     failNextFileList() {
       chat.failNextFileList();
     },
     partialNextFileList() {
       chat.partialNextFileList();
-    },
-    blockNextFill() {
-      chat.blockNextFill();
     },
     dropFiles(kind) {
       host.simulateFileDrop([droppedAt(DROPS[kind])]);
@@ -753,8 +756,11 @@ export function createScenarios(
     presenceAnswers(answer) {
       remote.presenceAnswers(answer);
     },
-    chatEngine(state) {
-      chatEngine.state = state;
+    engines(slot, which) {
+      engines.play(slot, which);
+    },
+    authorizationEnds(end) {
+      engines.authorizationEnds(end);
     },
   };
 }

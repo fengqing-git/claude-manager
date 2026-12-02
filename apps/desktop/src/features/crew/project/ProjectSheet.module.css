@@ -1,0 +1,275 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.old {
+  padding-left: 2px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding-left: 2px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--color-separator);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 5px 9px 5px 13px;
+}
+
+.rowIcon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-text-tertiary);
+}
+
+.rowText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowName,
+.rowSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowName {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.rowSub {
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.rowSub[data-problem] {
+  color: var(--color-danger);
+}
+
+/* What acts on a row comes with the pointer or the focus, in room of its own. */
+.rowActions {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.row:hover .rowActions,
+.row:has(:focus-visible) .rowActions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .rowActions {
+    opacity: 1;
+  }
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+}
+
+.mark svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.capacityName {
+  flex: 1;
+  min-width: 0;
+}
+
+.capacityInput {
+  width: 100%;
+  height: 30px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.capacityInput::placeholder {
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
+.capacityInput[data-hovered] {
+  background: var(--color-control);
+}
+
+.capacityInput[data-focused] {
+  background: var(--color-field);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.capacityInput[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.capacityProblem {
+  flex: none;
+  color: var(--color-danger);
+  font-size: 11.5px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  padding: 0 9px 0 13px;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+}
+
+.switch {
+  flex: 1;
+  min-height: 46px;
+}
+
+.size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.size[data-over] {
+  color: var(--color-danger);
+}
+
+.saved {
+  width: 13px;
+  height: 13px;
+  color: var(--color-ok);
+  stroke-width: 2.4;
+  animation: var(--motion-pop-in);
+}
+
+.handbook {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  max-height: 40vh;
+  field-sizing: content;
+  padding: 11px 13px;
+  border: none;
+  border-radius: var(--radius-list);
+  outline: none;
+  background: var(--color-sheet-group);
+  color: var(--color-text);
+  font: 12.5px / 1.6 var(--font-ui);
+  resize: none;
+  transition: box-shadow var(--duration-micro) var(--ease);
+}
+
+.handbook::placeholder {
+  color: var(--color-text-tertiary);
+  opacity: 1;
+}
+
+.handbook[data-focused] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+.handbook[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 13px;
+  border-radius: var(--radius-field);
+  background: var(--color-tint-warn);
+  font-size: var(--text-secondary);
+  animation: var(--motion-drop-in);
+}
+
+.notice > :first-child {
+  flex: 1;
+  min-width: 160px;
+}
+
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-secondary);
+}
+
+.delete {
+  display: flex;
+  margin: -6px 0 -4px -10px;
+}
+
+@media (prefers-contrast: more) {
+  .list,
+  .switchRow,
+  .handbook {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

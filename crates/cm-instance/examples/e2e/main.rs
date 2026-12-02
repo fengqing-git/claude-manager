@@ -20,7 +20,7 @@
 //! minute) the readings behind the usage meters and `export` (a few minutes, on a fresh account)
 //! the Linux disk export after a forced and after a clean stop, and `claude-version` (a fresh
 //! account, the time of two Claude Code installs) the release an account is held to, each on its
-//! own.
+//! own. `engines` (after `provision`, with made-up identities) Claude Code's two places.
 //! `E2E_SOCKS_ARGS` passes test-only shaping to the dev proxy (e.g. `--stall-once
 //! downloads.claude.ai`, `--bandwidth 2000000`).
 //! Results go to stdout and `$CM_HOME/e2e-report.txt`; guest logs to
@@ -34,6 +34,7 @@ mod charge;
 mod claude_version;
 mod desktop;
 mod desktop_install;
+mod engines;
 mod env;
 mod export;
 mod footprint;
@@ -109,6 +110,7 @@ async fn run(env: &mut Env, step: &str) -> anyhow::Result<()> {
         "footprint" => with_vm(env, footprint::footprint).await,
         "periodic" => with_vm(env, periodic::periodic).await,
         "usage" => with_vm(env, usage::usage).await,
+        "engines" => with_vm(env, engines::engines).await,
         "export" => export::export(env).await,
         "claude-version" => claude_version::claude_version(env).await,
         "idle" => power::idle(env).await,

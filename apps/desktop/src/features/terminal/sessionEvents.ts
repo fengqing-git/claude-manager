@@ -1,5 +1,5 @@
-import { closeChatBridge } from '@/features/claudeChat/bridgeSession';
 import { logChatTab } from '@/features/claudeChat/sessionLog';
+import { forgetCloseAsk } from '@/features/claudeChat/worktree/worktreeClose';
 import { worktreeLaunchEnded } from '@/features/claudeChat/worktree/worktreeLaunch';
 import type { Signal, StreamEvent } from '@/ipc/types';
 import { entries } from './terminalEntries';
@@ -50,7 +50,8 @@ export function handleEvent(
     const exitCode = 'code' in exit ? exit.code : 128 + SIGNAL_NUMBERS[exit.signal];
     if (isChatTab(tabId)) logChatTab(tabId, "a chat tab's claude ended", { code: exitCode });
     updateTab(tabId, { phase: 'exited', exitCode });
-    closeChatBridge(tabId);
+    // A question about closing the tab was about the session that just ended.
+    forgetCloseAsk(tabId);
     // A `claude` that could not start in its worktree gives the tab's first message back.
     worktreeLaunchEnded(tabId);
     entries.get(tabId)?.terminal.blur();
@@ -59,6 +60,6 @@ export function handleEvent(
       logChatTab(tabId, "a chat tab's claude failed", { error: event.error.code });
     }
     updateTab(tabId, { phase: 'failed', error: event.error });
-    closeChatBridge(tabId);
+    forgetCloseAsk(tabId);
   }
 }

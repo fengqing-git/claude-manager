@@ -1,0 +1,38 @@
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--crew-text);
+}
+
+.item [data-badge] {
+  right: -4px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+}
+
+.item [data-badge] svg {
+  width: 8px;
+  height: 8px;
+}
+
+.tile {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--crew-line-2);
+}
+
+.note {
+  margin: 3px 0 0;
+  color: var(--crew-text-3);
+}

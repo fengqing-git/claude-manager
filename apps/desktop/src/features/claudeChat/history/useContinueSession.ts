@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from '@/ipc/client';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import type { OpenConversation } from '@/ipc/types';
-import { folders } from '../bridgeRegistry';
+import { folderOf } from '../chatTabs';
 import { runningHostOf } from '../viewer/daemonJoin';
 import { continueSession, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
@@ -61,7 +61,7 @@ export function useContinueSession(tabId: string, session: SessionSummary) {
       return;
     }
     setChecking(true);
-    const open = await openPlaces(client, session.id, folders.get(tabId)?.instance);
+    const open = await openPlaces(client, session.id, folderOf(tabId)?.instance);
     setChecking(false);
     if (shown.current !== session.id) return;
     if (open.length === 0) continueSession(tabId, session);

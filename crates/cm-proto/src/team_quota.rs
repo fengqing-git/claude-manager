@@ -1,14 +1,12 @@
-//! How much of their Claude usage the accounts that take tasks have left, as their Claude Code
-//! last said (`docs/delegation.md`〈額度與自動調度〉): the scheduler gives new tasks only to
-//! accounts with room, waits for a 5-hour limit and hands work over on a weekly one.
+//! How much of their usage the accounts and the agents on this computer have left, as they last
+//! said (`docs/delegation.md`〈額度〉).
 
-use cm_model::InstanceId;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-/// From this share of the 5-hour window used, an account takes no new tasks.
+/// From this share of the 5-hour window used, an account is close to its limit.
 pub const NEARLY_FULL_FIVE_HOUR_PERCENT: u8 = 90;
-/// From this share of the weekly window used, an account takes no new tasks.
+/// From this share of the weekly window used, an account is close to its limit.
 pub const NEARLY_FULL_WEEKLY_PERCENT: u8 = 95;
 
 /// One of the usage windows a Claude subscription has.
@@ -16,18 +14,47 @@ pub const NEARLY_FULL_WEEKLY_PERCENT: u8 = 95;
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamQuotaWindow {
-    /// The 5-hour session window: it resets within hours, so its tasks wait for it.
+    /// The 5-hour session window: it resets within hours.
     FiveHour,
-    /// A weekly window (all models, or one model's): its tasks go to someone else.
+    /// A weekly window (all models, or one model's).
     Weekly,
 }
 
-/// What an account's Claude Code last said about one window.
+/// Where a usage reading came from (`docs/delegation.md`〈本機 agent 的額度〉).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum TeamQuotaSource {
+    /// A Claude Code's own report: its runs' `rate_limit_event` lines, or `/usage`.
+    ClaudeCode,
+    /// Codex's own session records on this computer.
+    CodexRecords,
+    /// The agent's own command or protocol: `codex app-server`, `agy -p /usage`.
+    AgentCommand,
+    /// The agent's vendor, asked with the sign-in the agent keeps on this computer.
+    Vendor,
+}
+
+/// What an account's Claude Code, or an agent, last said about one window.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TeamQuotaReading {
+    /// A window of a day or less counts as a 5-hour one; a longer one (a week, a month, a pool of
+    /// credits) as a weekly one.
     pub window: TeamQuotaWindow,
+    /// The window's length in minutes (300, 1440, 10080, 43200…), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub minutes: Option<u32>,
+    /// What the window covers when it is not all of the usage: a model or model family
+    /// (`Fable`, `Opus`, `Pro`, `Flash`), as the vendor names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub source: Option<TeamQuotaSource>,
     /// Share used, 0–100; absent when only "reached" or "not reached" was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -39,71 +66,49 @@ pub struct TeamQuotaReading {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_limited: bool,
+    /// An agent's window of a week or longer at its limit, read over an hour ago, that its
+    /// source failed to read again since (a sign-in that ended, say): still shown, with its
+    /// `observedAt`, but it no longer keeps the agent from tasks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_stale: bool,
     pub observed_at: Timestamp,
 }
 
-/// Whether an account takes tasks, for its usage.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "snake_case")]
+/// What an account's or agent's readings mean together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum TeamQuotaState {
     /// Room left, or nothing known yet.
     #[default]
     Available,
-    /// Close to a limit: it finishes what it has but takes nothing new.
+    /// Close to a limit.
     NearlyFull,
-    /// A limit is reached until `until`.
+    /// A limit is reached.
     Limited,
 }
 
-/// The usage of one account that some main account lists: `team.quota` and its event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase")]
-pub struct TeamAccountQuota {
-    pub helper: InstanceId,
-    pub name: String,
-    /// The 5-hour window first, then the weekly one; a window never read is left out.
-    #[serde(default)]
-    pub windows: Vec<TeamQuotaReading>,
-    #[serde(default)]
-    pub state: TeamQuotaState,
-    /// With `limited` or `nearly_full`: the window that decides it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub window: Option<TeamQuotaWindow>,
-    /// With `limited`: when it may work again; with `nearly_full`: when that window resets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub until: Option<Timestamp>,
-}
-
-/// Why a task went from one worker to another (`TeamReassigned::cause`).
+/// Why a goal went from one lead to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamHandoverCause {
-    /// Its worker reached a weekly limit, so the scheduler gave the work to someone with room.
+    /// Its lead reached a weekly limit.
     WeeklyLimit,
-    /// Its worker reached a 5-hour limit and the team (or role) switches on those too; 監工
-    /// always does.
+    /// Its lead reached a 5-hour limit.
     FiveHourLimit,
-    /// Runs on its worker failed `failures_before_switch` times in a row (network, Linux).
+    /// Runs on it kept failing (network, Linux).
     Failures,
-    /// Its worker's Claude Code sign-in ended, or the account was turned off or removed.
+    /// Its Claude Code sign-in ended, or the account was turned off or removed.
     SignInEnded,
-    /// The person paused its worker (`teams.holdWorker`).
+    /// The person paused its card.
     MemberHeld,
-    /// Its worker left the role (`teams.setMembers`).
+    /// Its card was removed.
     MemberRemoved,
-    /// Its worker cannot run now: its Linux does not start, or the agent's program is gone.
+    /// It cannot run now: its Linux does not start.
     Unavailable,
-    /// Its role had no member that could take it (none at all, none that fits it, or for a
-    /// borrowed task none that can do its kind) for a while, so it was routed again
-    /// (`docs/team-dispatch.md`).
+    /// Only in goals of before the crew.
     Rerouted,
-    /// Its member was sent back twice: it went to another member of the role (escalation
-    /// level 2).
+    /// Only in goals of before the crew.
     Escalated,
 }
 
@@ -112,27 +117,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quota_round_trips_in_camel_case() {
-        let quota = TeamAccountQuota {
-            helper: InstanceId::generate(),
-            name: "Ultra".to_owned(),
-            windows: vec![TeamQuotaReading {
-                window: TeamQuotaWindow::Weekly,
-                used_percent: Some(100),
-                resets_at: Some(Timestamp::from_second(1_800_000_000).unwrap()),
-                is_limited: true,
-                observed_at: Timestamp::from_second(1_799_000_000).unwrap(),
-            }],
-            state: TeamQuotaState::Limited,
-            window: Some(TeamQuotaWindow::Weekly),
-            until: Some(Timestamp::from_second(1_800_000_000).unwrap()),
+    fn a_reading_round_trips_in_camel_case() {
+        let reading = TeamQuotaReading {
+            window: TeamQuotaWindow::Weekly,
+            minutes: Some(10_080),
+            name: None,
+            source: Some(TeamQuotaSource::ClaudeCode),
+            used_percent: Some(100),
+            resets_at: Some(Timestamp::from_second(1_800_000_000).unwrap()),
+            is_limited: true,
+            is_stale: false,
+            observed_at: Timestamp::from_second(1_799_000_000).unwrap(),
         };
-        let value = serde_json::to_value(&quota).unwrap();
-        assert_eq!(value["state"], "limited");
+        let value = serde_json::to_value(&reading).unwrap();
         assert_eq!(value["window"], "weekly");
-        assert_eq!(value["windows"][0]["usedPercent"], 100);
-        assert_eq!(value["windows"][0]["isLimited"], true);
-        let back: TeamAccountQuota = serde_json::from_value(value).unwrap();
-        assert_eq!(back, quota);
+        assert_eq!(value["usedPercent"], 100);
+        assert_eq!(value["isLimited"], true);
+        assert_eq!(value["source"], "claude_code");
+        assert!(value.get("name").is_none());
+        assert!(value.get("isStale").is_none(), "left out unless stale");
+        let back: TeamQuotaReading = serde_json::from_value(value).unwrap();
+        assert_eq!(back, reading);
+    }
+}
+
+#[cfg(test)]
+mod reading_tests {
+    use super::*;
+
+    #[test]
+    fn a_reading_from_before_minutes_names_and_sources_still_reads() {
+        let old = serde_json::json!({
+            "window": "five_hour",
+            "usedPercent": 40,
+            "observedAt": "2027-01-15T10:00:00Z",
+        });
+        let reading: TeamQuotaReading = serde_json::from_value(old).unwrap();
+        assert!(!reading.is_stale);
+        assert_eq!(reading.minutes, None);
+        assert_eq!(reading.name, None);
+        assert_eq!(reading.source, None);
+        let named = serde_json::json!({
+            "window": "five_hour",
+            "minutes": 1440,
+            "name": "Pro",
+            "source": "vendor",
+            "usedPercent": 12,
+            "observedAt": "2027-01-15T10:00:00Z",
+        });
+        let reading: TeamQuotaReading = serde_json::from_value(named).unwrap();
+        assert_eq!(reading.source, Some(TeamQuotaSource::Vendor));
+        assert_eq!(reading.name.as_deref(), Some("Pro"));
     }
 }

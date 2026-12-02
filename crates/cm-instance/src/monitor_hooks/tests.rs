@@ -221,6 +221,22 @@ fn hook_lines_are_checked_strictly() {
     assert_eq!(line.project.as_deref(), Some("my-app"));
     assert_eq!(line.kind, Some(HookKind::Editing));
     assert_eq!(line.at_ms, 1_800_000_000_000);
+    assert_eq!(
+        line.account,
+        SessionAccount::Unsaid,
+        "an earlier version's line"
+    );
+    let own = hook(
+        r#"{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":null}"#,
+    );
+    assert_eq!(own.account, SessionAccount::Own);
+    let desktop = hook(
+        r#"{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":"a@example.com"}"#,
+    );
+    assert_eq!(
+        desktop.account,
+        SessionAccount::Desktop("a@example.com".into())
+    );
     let long_session = "a".repeat(65);
     let odd =
         hook(r#"{"v":1,"event":"Stop","session":"a","project":"a/b\u0007\\","kind":null,"at":1}"#);
@@ -235,7 +251,18 @@ fn hook_lines_are_checked_strictly() {
     );
     assert_eq!(hook(&huge).project, None);
     for bad in [
-        r#"{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1}"#.to_owned(),
+        r#"{"v":3,"event":"Stop","session":"a","project":null,"kind":null,"at":1}"#.to_owned(),
+        r#"{"v":0,"event":"Stop","session":"a","project":null,"kind":null,"at":1}"#.to_owned(),
+        r#"{"v":1,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":"a@example.com"}"#
+            .to_owned(),
+        r#"{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":"nobody"}"#
+            .to_owned(),
+        r#"{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":7}"#
+            .to_owned(),
+        format!(
+            r#"{{"v":2,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"desktop":"{}@example.com"}}"#,
+            "a".repeat(250)
+        ),
         r#"{"v":1,"event":"Stop","session":"a","project":null,"kind":null,"at":1,"prompt":"x"}"#
             .to_owned(),
         r#"{"v":1,"event":"Nope","session":"a","project":null,"kind":null,"at":1}"#.to_owned(),
@@ -277,6 +304,21 @@ fn cm_writes_hook_lines_marked_as_its_own() {
     let parsed = parse_line(r#"{"v":1,"src":"cm","event":"Stop","session":"s","at":9}"#).unwrap();
     assert_eq!(parsed.source(), LineSource::Cm);
     assert_eq!((parsed.session(), parsed.at_ms()), ("s", 9));
+    assert_eq!(parsed.account(), &SessionAccount::Unsaid);
+    for (version, desktop, account) in [
+        (2, "null", SessionAccount::Own),
+        (
+            2,
+            r#""a@example.com""#,
+            SessionAccount::Desktop("a@example.com".into()),
+        ),
+    ] {
+        let text = USAGE.replace(
+            r#"{"v":1,"#,
+            &format!(r#"{{"v":{version},"desktop":{desktop},"#),
+        );
+        assert_eq!(usage(&text).account, account);
+    }
 }
 
 #[test]
@@ -287,6 +329,7 @@ fn usage_lines_become_typed_values() {
         UsageLine {
             session: "s-1".into(),
             at_ms: 1_800_000_000_000,
+            account: SessionAccount::Unsaid,
             limits: vec![
                 UsageLimit {
                     kind: "five_hour".into(),
@@ -344,8 +387,9 @@ fn the_largest_usage_line_cm_can_write_fits() {
         })
         .collect();
     let text = serde_json::json!({
-        "v": 1, "src": "cm", "event": "Usage", "session": "s".repeat(64), "at": 1_800_000_000_000_i64,
+        "v": 2, "src": "cm", "event": "Usage", "session": "s".repeat(64), "at": 1_800_000_000_000_i64,
         "limits": limits, "requests": 100, "costUsd": 99_999.999_999,
+        "desktop": format!("{}@example.com", "a".repeat(242)),
     })
     .to_string();
     assert!(text.len() <= 2048, "{}", text.len());
@@ -365,7 +409,9 @@ fn usage_lines_are_checked_strictly() {
         USAGE.replace(r#""src":"cm","#, ""),
         USAGE.replace(r#""src":"cm""#, r#""src":"hook""#),
         USAGE.replace(r#""event":"Usage""#, r#""event":"Stop""#),
-        USAGE.replace(r#""v":1"#, r#""v":2"#),
+        USAGE.replace(r#""v":1"#, r#""v":3"#),
+        USAGE.replace(r#""v":1"#, r#""v":1,"desktop":"a@example.com""#),
+        USAGE.replace(r#""v":1"#, r#""v":2,"desktop":"nobody""#),
         USAGE.replace(r#""at":1800000000000"#, r#""at":0"#),
         USAGE.replace(r#""session":"s-1""#, r#""session":"s 1""#),
         USAGE.replace(r#""requests":1"#, r#""requests":1,"project":"my-app""#),
@@ -465,6 +511,184 @@ fn a_limit_that_breaks_a_rule_costs_only_itself() {
         kinds(&line(&limits)),
         ["k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"]
     );
+}
+
+fn refusal(text: &str) -> RefusalLine {
+    match parse_line(text) {
+        Some(MonitorLine::Refusal(line)) => line,
+        other => panic!("{text}: {other:?}"),
+    }
+}
+
+const REFUSED: &str = r#"{"v":2,"src":"cm","event":"Refusal","session":"s-1","project":"shop","category":"cyber","at":1800000000000,"desktop":null}"#;
+const SWITCHED: &str = r#"{"v":2,"src":"cm","event":"AutoModelSwitch","session":"s-1","project":"shop","at":1800000000000,"desktop":null}"#;
+
+#[test]
+fn refusal_lines_become_typed_values() {
+    assert_eq!(
+        refusal(REFUSED),
+        RefusalLine {
+            session: "s-1".into(),
+            project: Some("shop".into()),
+            signal: RefusalSignal::Refused {
+                category: Some("cyber".into()),
+            },
+            at_ms: 1_800_000_000_000,
+            account: SessionAccount::Own,
+        }
+    );
+    let parsed = parse_line(REFUSED).unwrap();
+    assert_eq!(parsed.source(), LineSource::Cm);
+    assert_eq!(
+        (parsed.session(), parsed.at_ms()),
+        ("s-1", 1_800_000_000_000)
+    );
+    assert_eq!(
+        refusal(SWITCHED),
+        RefusalLine {
+            session: "s-1".into(),
+            project: Some("shop".into()),
+            signal: RefusalSignal::Suspected,
+            at_ms: 1_800_000_000_000,
+            account: SessionAccount::Own,
+        }
+    );
+    let home = refusal(&REFUSED.replace(r#""shop""#, "null"));
+    assert_eq!(home.project, None);
+    let huge = REFUSED.replace("shop", &"p".repeat(1025));
+    assert_eq!(refusal(&huge).project, None, "costs the name, not the line");
+    let none = refusal(&REFUSED.replace(r#""cyber""#, "null"));
+    assert_eq!(none.signal, RefusalSignal::Refused { category: None });
+    let longest = format!("{}{}", "c".repeat(63), "9");
+    for kept in ["cyber", "0", "a.b_c-d", "bio_2", longest.as_str()] {
+        let text = REFUSED.replace("cyber", kept);
+        assert_eq!(
+            refusal(&text).signal,
+            RefusalSignal::Refused {
+                category: Some(kept.to_owned())
+            },
+            "{kept}"
+        );
+    }
+    let too_long = "c".repeat(65);
+    for odd in [
+        "",
+        "Cyber",
+        "cyber ",
+        " cyber",
+        "_cyber",
+        "-cyber",
+        ".cyber",
+        "cy ber",
+        "cyber/x",
+        "cyber\\n",
+        "cyber\\u0000",
+        "c\\u00e9",
+        too_long.as_str(),
+    ] {
+        let text = REFUSED.replace("cyber", odd);
+        assert_eq!(
+            refusal(&text).signal,
+            RefusalSignal::Refused { category: None },
+            "only the category goes: {odd:?}"
+        );
+    }
+}
+
+#[test]
+fn refusal_lines_say_whose_session_they_are_about_as_any_line_does() {
+    for line in [REFUSED, SWITCHED] {
+        assert_eq!(parse_line(line).unwrap().account(), &SessionAccount::Own);
+        let desktop = line.replace(r#""desktop":null"#, r#""desktop":"a@example.com""#);
+        assert_eq!(
+            parse_line(&desktop).unwrap().account(),
+            &SessionAccount::Desktop("a@example.com".into())
+        );
+        let unsaid = line
+            .replace(r#""v":2"#, r#""v":1"#)
+            .replace(r#","desktop":null"#, "");
+        assert_eq!(
+            parse_line(&unsaid).unwrap().account(),
+            &SessionAccount::Unsaid
+        );
+        let one_naming = desktop.replace(r#""v":2"#, r#""v":1"#);
+        assert_eq!(parse_line(&one_naming), None, "version 1 never says");
+        for odd in [r#""nobody""#, r#""two words@example.com""#, "7"] {
+            let text = line.replace(r#""desktop":null"#, &format!(r#""desktop":{odd}"#));
+            assert_eq!(parse_line(&text), None, "{text}");
+        }
+    }
+}
+
+#[test]
+fn refusal_lines_are_checked_strictly() {
+    let bad = vec![
+        REFUSED.replace(r#""src":"cm","#, ""),
+        REFUSED.replace(r#""src":"cm""#, r#""src":"hook""#),
+        REFUSED.replace(r#""v":2"#, r#""v":3"#),
+        REFUSED.replace(r#""at":1800000000000"#, r#""at":0"#),
+        REFUSED.replace(r#""session":"s-1""#, r#""session":"s 1""#),
+        REFUSED.replace(r#""session":"s-1""#, r#""session":"""#),
+        REFUSED.replace(r#""event":"Refusal""#, r#""event":"Refused""#),
+        REFUSED.replace(r#""event":"Refusal""#, r#""event":"refusal""#),
+        // The API's explanation, or anything else, has no place in a line.
+        REFUSED.replace(
+            r#""category""#,
+            r#""explanation":"Asked for malware.","category""#,
+        ),
+        REFUSED.replace(r#""category":"cyber""#, r#""category":"cyber","kind":null"#),
+        REFUSED.replace(
+            r#""category":"cyber""#,
+            r#""category":"cyber","category":"bio""#,
+        ),
+        REFUSED.replace(r#""category":"cyber","#, ""),
+        REFUSED.replace(r#""cyber""#, "42"),
+        REFUSED.replace(r#""cyber""#, r#"["cyber"]"#),
+        REFUSED.replace(r#""cyber""#, r#"{"name":"cyber"}"#),
+        REFUSED.replace(r#""shop""#, "7"),
+        SWITCHED.replace(r#""at""#, r#""category":null,"at""#),
+        SWITCHED.replace(r#""at""#, r#""category":"cyber","at""#),
+        SWITCHED.replace(r#""at""#, r#""source":"auto","at""#),
+        SWITCHED.replace(r#""src":"cm","#, ""),
+        SWITCHED.replace(
+            r#""event":"AutoModelSwitch""#,
+            r#""event":"PostModelSwitch""#,
+        ),
+        format!("{}{}", REFUSED, " ".repeat(2049 - REFUSED.len())),
+    ];
+    for text in &bad {
+        assert_eq!(parse_line(text), None, "{text}");
+    }
+    let Some(FollowOutput::Line { line, .. }) = parse_output(&format!("L 3 400 {REFUSED}")) else {
+        panic!("a line");
+    };
+    assert_eq!(line, Some(MonitorLine::Refusal(refusal(REFUSED))));
+}
+
+#[test]
+fn the_largest_refusal_line_cm_can_write_fits() {
+    let text = serde_json::json!({
+        "v": 2, "src": "cm", "event": "Refusal", "session": "s".repeat(64),
+        // `cm` writes a folder name of 128 characters at most, each at most `\uXXXX\uXXXX`.
+        "project": "\u{1F600}".repeat(128), "category": "c".repeat(64), "at": 1_800_000_000_000_i64,
+        "desktop": "d".repeat(242) + "@example.com",
+    });
+    // As `cm` spells what isn't ASCII: each UTF-16 unit as `\uXXXX`.
+    let escaped: String = '\u{1F600}'
+        .encode_utf16(&mut [0; 2])
+        .iter()
+        .map(|unit| format!("\\u{unit:04x}"))
+        .collect();
+    let ascii = serde_json::to_string(&text)
+        .unwrap()
+        .replace('\u{1F600}', &escaped);
+    assert!(ascii.is_ascii() && ascii.len() <= 2048, "{}", ascii.len());
+    let line = refusal(&ascii);
+    assert_eq!(line.project.map(|name| name.chars().count()), Some(128));
+    assert!(matches!(
+        line.signal,
+        RefusalSignal::Refused { category: Some(_) }
+    ));
 }
 
 /// The helper with its root paths moved into `folder/root` and its files given to this user.
@@ -601,6 +825,76 @@ print(json.dumps([answers, run('status')[1]]))
     let status: MonitorHooksStatus = serde_json::from_str(whole.trim()).unwrap();
     assert!(status.has_current_plugin());
     assert_eq!(status.account, ClaudeSignIn::SignedOut);
+    assert!(
+        !whole.contains("desktopEmail"),
+        "Claude Desktop recorded nothing"
+    );
+}
+
+/// What the helper's `status` answers with these files in the home folder, and the CLI's
+/// `auth status` saying `is_signed_in`.
+fn status_of(
+    claude_json: Option<&str>,
+    credentials: Option<&str>,
+    desktop: Option<&str>,
+    is_signed_in: bool,
+) -> ClaudeSignIn {
+    let files = serde_json::json!({
+        ".claude.json": claude_json,
+        ".claude/.credentials.json": credentials,
+        ".local/state/claude-manager/desktop-account.json": desktop,
+        ".local/bin/claude": format!(
+            "#!/bin/sh\n[ \"$*\" = 'auth status --json' ] || exit 1\n\
+             echo '{{\"loggedIn\": {is_signed_in}}}'\n"
+        ),
+    });
+    let output = helper_in_folder(&format!(
+        "module.home = lambda: folder\n\
+         for path, text in json.loads({:?}).items():\n\
+         \x20   if text is not None:\n\
+         \x20       path = os.path.join(folder, path)\n\
+         \x20       os.makedirs(os.path.dirname(path), exist_ok=True)\n\
+         \x20       open(path, 'w').write(text)\n\
+         \x20       os.chmod(path, 0o755)\n\
+         print(run('status')[1], end='')",
+        files.to_string()
+    ));
+    serde_json::from_str::<MonitorHooksStatus>(output.trim())
+        .unwrap()
+        .account
+}
+
+#[test]
+fn the_status_names_claude_desktops_account_where_claude_code_has_no_sign_in() {
+    let named = |email: &str| ClaudeSignIn::SignedIn {
+        email: email.to_owned(),
+    };
+    let account = r#"{"oauthAccount": {"emailAddress": "cli@example.com"}}"#;
+    let stored = r#"{"claudeAiOauth": {"accessToken": "x", "refreshToken": "y"}}"#;
+    let desktop = r#"{"v": 1, "email": "desktop@example.com", "at": 1}"#;
+    let (cli, seat) = (named("cli@example.com"), named("desktop@example.com"));
+    for (claude_json, credentials, record, is_signed_in, expected) in [
+        (Some(account), None, None, false, cli.clone()),
+        (None, None, None, false, ClaudeSignIn::SignedOut),
+        (
+            Some(account),
+            Some(stored),
+            Some(desktop),
+            false,
+            cli.clone(),
+        ),
+        (Some(account), None, Some(desktop), true, cli),
+        (Some(account), None, Some(desktop), false, seat.clone()),
+        (None, None, Some(desktop), false, seat),
+        (Some("{"), None, Some(desktop), false, ClaudeSignIn::Unknown),
+        (Some("{}"), None, Some("{}"), false, ClaudeSignIn::SignedOut),
+    ] {
+        assert_eq!(
+            status_of(claude_json, credentials, record, is_signed_in),
+            expected,
+            "{claude_json:?} {credentials:?} {record:?} {is_signed_in}"
+        );
+    }
 }
 
 #[test]
@@ -800,8 +1094,12 @@ fn the_hook_keeps_only_the_event_session_folder_kind_and_time() {
             let value: serde_json::Value = serde_json::from_str(text).unwrap();
             let mut keys: Vec<&String> = value.as_object().unwrap().keys().collect();
             keys.sort();
-            assert_eq!(keys, ["at", "event", "kind", "project", "session", "v"]);
+            assert_eq!(
+                keys,
+                ["at", "desktop", "event", "kind", "project", "session", "v"]
+            );
             let line = hook(text);
+            assert_eq!(line.account, SessionAccount::Own);
             assert_eq!(line.source, LineSource::Hook);
             assert_eq!(line.project.as_deref(), Some("src"));
             assert_eq!(line.session, "0f6c2a8e-3b1d-4c47-9a63-1e5c0b7d2f90");
@@ -829,6 +1127,39 @@ fn the_hook_keeps_only_the_event_session_folder_kind_and_time() {
     .map(|(event, kind)| (event.to_owned(), kind.map(str::to_owned)))
     .collect();
     assert_eq!(kinds, expected);
+}
+
+#[test]
+fn the_hook_says_whose_a_session_of_claude_desktop_is() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    python(
+        MONITOR_HOOK,
+        folder.path(),
+        "home = os.path.join(folder, 'home')\n\
+         event = lambda name, cwd: json.dumps({'hook_event_name': name, 'session_id': 's', 'cwd': cwd}).encode()\n\
+         module.run(event('Stop', '/srv/app'), False, home, 5, 'desktop@example.com')\n\
+         # The widest folder name and address together still make one line.\n\
+         wide = chr(0x1F600) * 128\n\
+         module.run(event('Stop', '/srv/' + wide), False, home, 6, chr(0xE9) * 121 + '@example.com')\n\
+         module.run(event('Stop', '/srv/' + wide), False, home, 7)",
+    );
+    let text =
+        std::fs::read_to_string(home.join(".local/state/claude-manager/monitor-events.jsonl"))
+            .unwrap();
+    let lines: Vec<HookLine> = text.lines().map(hook).collect();
+    assert_eq!(
+        lines[0].account,
+        SessionAccount::Desktop("desktop@example.com".into())
+    );
+    assert_eq!(lines[0].project.as_deref(), Some("app"));
+    assert!(matches!(&lines[1].account, SessionAccount::Desktop(_)));
+    assert_eq!(lines[1].project, None, "the address matters more");
+    assert_eq!(
+        lines[2].project.as_deref().map(|name| name.chars().count()),
+        Some(128)
+    );
 }
 
 #[test]

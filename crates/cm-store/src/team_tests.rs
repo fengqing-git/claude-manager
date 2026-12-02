@@ -3,7 +3,7 @@ use cm_model::{Environment, InstanceName, Locale, Resources, Timezone};
 use super::*;
 use crate::{HostAgentRecord, NewInstanceRecord};
 
-fn account(store: &mut Store, name: &str) -> InstanceId {
+pub(crate) fn account(store: &mut Store, name: &str) -> InstanceId {
     let id = InstanceId::generate();
     store
         .create_instance(NewInstanceRecord {
@@ -87,100 +87,6 @@ pub(crate) fn job(
 }
 
 #[test]
-fn settings_start_off_and_keep_the_order_of_helpers() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let first = account(&mut store, "First");
-    let second = account(&mut store, "Second");
-    let unset = store.team_settings(main).unwrap();
-    assert!(!unset.enabled);
-    assert!(unset.helpers.is_empty());
-
-    let settings = TeamSettingsRecord {
-        instance: main,
-        enabled: true,
-        helpers: vec![second, first],
-        agents: Vec::new(),
-        factory_running: true,
-    };
-    store.set_team_settings(&settings).unwrap();
-    assert_eq!(store.team_settings(main).unwrap(), settings);
-
-    let fewer = TeamSettingsRecord {
-        instance: main,
-        enabled: false,
-        helpers: vec![first],
-        agents: Vec::new(),
-        factory_running: true,
-    };
-    store.set_team_settings(&fewer).unwrap();
-    assert_eq!(store.team_settings(main).unwrap(), fewer);
-}
-
-#[test]
-fn refuses_unknown_accounts_and_an_account_listing_itself() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let unknown = TeamSettingsRecord {
-        instance: main,
-        enabled: true,
-        helpers: vec![InstanceId::generate()],
-        agents: Vec::new(),
-        factory_running: true,
-    };
-    assert!(matches!(
-        store.set_team_settings(&unknown),
-        Err(StoreError::NotFound { .. })
-    ));
-    let itself = TeamSettingsRecord {
-        instance: main,
-        enabled: true,
-        helpers: vec![main],
-        agents: Vec::new(),
-        factory_running: true,
-    };
-    assert!(store.set_team_settings(&itself).is_err());
-    assert!(!store.team_settings(main).unwrap().enabled);
-}
-
-#[test]
-fn deleting_an_account_removes_its_settings_listings_and_tasks() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let helper = account(&mut store, "Helper");
-    let other = account(&mut store, "Other");
-    store
-        .set_team_settings(&TeamSettingsRecord {
-            instance: main,
-            enabled: true,
-            helpers: vec![helper, other],
-            agents: Vec::new(),
-            factory_running: true,
-        })
-        .unwrap();
-    store
-        .save_team_job(&job("t0001", main, helper, "working", 1))
-        .unwrap();
-    store
-        .save_team_job(&job("t0002", main, other, "done", 2))
-        .unwrap();
-
-    store.delete_instance(helper, false).unwrap();
-    assert_eq!(store.team_settings(main).unwrap().helpers, [other]);
-    let left: Vec<String> = store
-        .list_team_jobs()
-        .unwrap()
-        .into_iter()
-        .map(|job| job.id)
-        .collect();
-    assert_eq!(left, ["t0002"]);
-
-    store.delete_instance(main, false).unwrap();
-    assert!(store.list_team_jobs().unwrap().is_empty());
-    assert!(store.team_settings(main).unwrap().helpers.is_empty());
-}
-
-#[test]
 fn saves_tasks_whole_and_lists_the_newest_first() {
     let mut store = Store::open_in_memory().unwrap();
     let main = account(&mut store, "Main");
@@ -211,58 +117,6 @@ fn saves_tasks_whole_and_lists_the_newest_first() {
     );
 }
 
-#[test]
-fn pruning_keeps_the_newest_finished_tasks_and_every_unfinished_one() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let other = account(&mut store, "Other");
-    let helper = account(&mut store, "Helper");
-    for n in 0..5 {
-        store
-            .save_team_job(&job(&format!("t000{n}"), main, helper, "done", n))
-            .unwrap();
-    }
-    store
-        .save_team_job(&job("tp000", main, helper, "paused", 0))
-        .unwrap();
-    store
-        .save_team_job(&job("to000", other, helper, "failed", 0))
-        .unwrap();
-    let mut removed = store.prune_team_jobs(main, 2).unwrap();
-    removed.sort();
-    assert_eq!(removed, ["t0000", "t0001", "t0002"]);
-    let mut left: Vec<String> = store
-        .list_team_jobs()
-        .unwrap()
-        .into_iter()
-        .map(|job| job.id)
-        .collect();
-    left.sort();
-    assert_eq!(left, ["t0003", "t0004", "to000", "tp000"]);
-}
-
-#[test]
-fn deleting_a_task_removes_only_its_row() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let helper = account(&mut store, "Helper");
-    store
-        .save_team_job(&job("t0001", main, helper, "done", 1))
-        .unwrap();
-    store
-        .save_team_job(&job("t0002", main, helper, "working", 2))
-        .unwrap();
-    assert!(store.delete_team_job("t0001").unwrap());
-    assert!(!store.delete_team_job("t0001").unwrap(), "gone already");
-    let left: Vec<String> = store
-        .list_team_jobs()
-        .unwrap()
-        .into_iter()
-        .map(|job| job.id)
-        .collect();
-    assert_eq!(left, ["t0002"]);
-}
-
 fn agent(store: &mut Store, id: &str, name: &str) {
     store
         .add_host_agent(&HostAgentRecord {
@@ -279,57 +133,6 @@ fn agent(store: &mut Store, id: &str, name: &str) {
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
-}
-
-#[test]
-fn main_accounts_list_agents_in_order_and_lose_removed_ones() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    let other = account(&mut store, "Other");
-    agent(&mut store, "a0001", "Codex");
-    agent(&mut store, "a0002", "Codex fast");
-    for instance in [main, other] {
-        store
-            .set_team_settings(&TeamSettingsRecord {
-                instance,
-                enabled: true,
-                helpers: Vec::new(),
-                agents: vec!["a0002".into(), "a0001".into()],
-                factory_running: true,
-            })
-            .unwrap();
-    }
-    assert_eq!(
-        store.team_settings(main).unwrap().agents,
-        ["a0002", "a0001"]
-    );
-    let unknown = TeamSettingsRecord {
-        instance: main,
-        enabled: true,
-        helpers: Vec::new(),
-        agents: vec!["a9999".into()],
-        factory_running: true,
-    };
-    assert!(matches!(
-        store.set_team_settings(&unknown),
-        Err(StoreError::NotFound { what: "agent", .. })
-    ));
-
-    let mut leaders = store.remove_host_agent("a0002").unwrap();
-    leaders.sort();
-    let mut expected = vec![main, other];
-    expected.sort();
-    assert_eq!(leaders, expected);
-    assert_eq!(store.team_settings(main).unwrap().agents, ["a0001"]);
-    assert_eq!(store.team_settings(other).unwrap().agents, ["a0001"]);
-
-    store.delete_instance(main, false).unwrap();
-    assert!(store.team_settings(main).unwrap().agents.is_empty());
-    assert_eq!(
-        store.list_host_agents().unwrap().len(),
-        1,
-        "agents outlive accounts"
-    );
 }
 
 #[test]
@@ -371,27 +174,4 @@ fn a_reset_removes_every_agent() {
     agent(&mut store, "a0001", "Codex");
     store.erase(&[], &[]).unwrap();
     assert!(store.list_host_agents().unwrap().is_empty());
-}
-
-#[test]
-fn an_accounts_model_list_is_kept_and_goes_with_it() {
-    let mut store = Store::open_in_memory().unwrap();
-    let main = account(&mut store, "Main");
-    assert_eq!(store.account_models(main).unwrap(), None);
-    let at = Timestamp::from_millisecond(7).unwrap();
-    store.set_account_models(main, "[]", at).unwrap();
-    store
-        .set_account_models(main, r#"[{"id":"opus"}]"#, at)
-        .unwrap();
-    assert_eq!(
-        store.account_models(main).unwrap(),
-        Some((r#"[{"id":"opus"}]"#.to_owned(), at))
-    );
-    assert!(
-        store
-            .set_account_models(InstanceId::generate(), "[]", at)
-            .is_err()
-    );
-    store.delete_instance(main, false).unwrap();
-    assert_eq!(store.account_models(main).unwrap(), None);
 }

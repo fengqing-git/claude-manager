@@ -85,7 +85,7 @@
     "filter": {
       "label": "篩選對話",
       "showHeadless": "顯示背景對話",
-      "headlessHint": "以 claude -p 執行的對話，例如協作任務與腳本",
+      "headlessHint": "以 claude -p 執行的對話，例如腳本",
       "hidden": "目前隱藏 {count, plural, other {# 段}}",
       "onlyHeadless": "這裡只有背景對話（{count, plural, other {# 段}}），目前隱藏。"
     },

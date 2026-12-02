@@ -2,14 +2,15 @@
 //! settings that run it for every session in Linux, and the user's event file it appends to.
 //!
 //! Claude Code runs the hook for the events in [`settings`]; the hook (`hook.py`) keeps only
-//! the event's name, the session id, the name of the session's folder, the kind of tool and
-//! the time. Both files are root's (`helper.py install` with sudo), so the user can't change
+//! the event's name, the session id, the name of the session's folder, the kind of tool, the
+//! time and, in Claude Desktop's sessions, whose they are. Both files are root's (`helper.py install` with sudo), so the user can't change
 //! them without it showing in [`MonitorHooksStatus`]. `helper.py follow` reads the event file
 //! back over SSH, one follower at a time; see `docs/monitoring.md`.
 //!
 //! The same install marks the seat as monitored and puts the chat plugin `cm` in its
-//! marketplace folder, which the settings enable: `cm` then appends its own lines (and usage)
-//! to the event file in every session (`docs/monitoring-usage.md`).
+//! marketplace folder, which the settings enable: `cm` then appends its own lines (and usage,
+//! and what it sees of the API's safeguards) to the event file in every session
+//! (`docs/monitoring-usage.md`, `docs/monitoring.md`).
 
 mod line;
 mod marketplace;
@@ -25,15 +26,23 @@ use tokio::sync::mpsc;
 
 pub use self::line::{
     FollowOutput, FollowPosition, HookEvent, HookKind, HookLine, LineSource, MonitorLine,
-    UsageLimit, UsageLine,
+    RefusalLine, RefusalSignal, SessionAccount, UsageLimit, UsageLine,
 };
 use self::marketplace::MarketplaceState;
+use crate::account::{self, CliLogin, effective};
 use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 
 /// The hook, as installed.
-pub(crate) const MONITOR_HOOK: &str = include_str!("hook.py");
-const HELPER: &str = include_str!("helper.py");
+pub(crate) const MONITOR_HOOK: &str = concat!(
+    "#!/usr/bin/python3 -IS\n",
+    include_str!("../desktop/session_account.py"),
+    include_str!("hook.py")
+);
+const HELPER: &str = concat!(
+    include_str!("../account/identity.py"),
+    include_str!("helper.py")
+);
 /// Runs the hook, which lives with Claude Manager's other helpers (`helper.py` writes it).
 const COMMAND: &str = "/usr/bin/python3 -IS /usr/local/libexec/cm/monitor-hook";
 /// Seconds Claude Code waits for the hooks it runs in step; the rest run in the background.
@@ -57,7 +66,8 @@ pub enum RootFile {
     },
 }
 
-/// Who Claude Code in Linux is signed in as, from `~/.claude.json`.
+/// Who the account's use of Claude counts as: Claude Code in Linux, from `~/.claude.json`, or
+/// else Claude Desktop (`account::effective`).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ClaudeSignIn {
@@ -69,15 +79,59 @@ pub enum ClaudeSignIn {
     Unknown,
 }
 
+impl ClaudeSignIn {
+    /// Told who `.claude.json` names; Claude Desktop's account counts where it does by the rule.
+    fn decide(self, login: CliLogin, desktop: Option<String>) -> Self {
+        let cli = match self {
+            Self::SignedIn { email } => Some(email),
+            Self::SignedOut => None,
+            Self::Unknown => return Self::Unknown,
+        };
+        match effective(cli, login, desktop) {
+            Some(identity) => Self::SignedIn {
+                email: identity.email,
+            },
+            None => Self::SignedOut,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(from = "StatusAnswer")]
 pub struct MonitorHooksStatus {
     pub hook: RootFile,
     pub settings: RootFile,
     /// The chat plugin's marketplace folder by its digest; `None` when it is missing or not
     /// just what an install leaves.
-    #[serde(default)]
     pub marketplace: Option<String>,
     pub account: ClaudeSignIn,
+}
+
+/// What `helper.py status` answers.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusAnswer {
+    hook: RootFile,
+    settings: RootFile,
+    #[serde(default)]
+    marketplace: Option<String>,
+    account: ClaudeSignIn,
+    #[serde(default)]
+    desktop_email: Option<String>,
+    #[serde(default)]
+    cli_login: CliLogin,
+}
+
+impl From<StatusAnswer> for MonitorHooksStatus {
+    fn from(answer: StatusAnswer) -> Self {
+        let desktop = answer.desktop_email.as_deref().and_then(account::email);
+        Self {
+            hook: answer.hook,
+            settings: answer.settings,
+            marketplace: answer.marketplace,
+            account: answer.account.decide(answer.cli_login, desktop),
+        }
+    }
 }
 
 /// The two root files as one version of Claude Manager writes them, by their SHA-256.

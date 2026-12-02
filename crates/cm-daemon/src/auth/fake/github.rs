@@ -196,6 +196,39 @@ impl FakeGitHub {
         self.publish_pointer(version, platform, &payload, FakeSigner::Release);
     }
 
+    /// The file name of a patch to `version` from `from` on `platform`.
+    pub fn patch_file_name(version: &str, platform: &str, from: &str) -> String {
+        if platform.starts_with("windows") {
+            format!("Claude-Manager-{version}-{platform}-from-{from}-patch.exe")
+        } else {
+            format!("Claude-Manager-{version}-{platform}-from-{from}.cmpatch")
+        }
+    }
+
+    /// Publishes release `v<version>` as [`Self::publish_app`] does, with `patch` as its patch
+    /// from `from`, listed in the signed pointer.
+    pub fn publish_app_with_patch(
+        &self,
+        platform: &str,
+        version: &str,
+        bytes: Vec<u8>,
+        from: &str,
+        patch: Vec<u8>,
+    ) {
+        let tag = format!("v{version}");
+        let name = Self::patch_file_name(version, platform, from);
+        let mut payload = Self::pointer_payload(platform, version, &bytes);
+        payload["patches"] = json!([{
+            "from": from,
+            "file": name,
+            "size": patch.len(),
+            "sha256": hex(&Sha256::digest(&patch)),
+        }]);
+        self.upload(&tag, &Self::app_file_name(version, platform), bytes);
+        self.upload(&tag, &name, patch);
+        self.publish_pointer(version, platform, &payload, FakeSigner::Release);
+    }
+
     /// The pointer the release pipeline writes for `bytes`; tests change it before publishing.
     pub fn pointer_payload(platform: &str, version: &str, bytes: &[u8]) -> Value {
         json!({

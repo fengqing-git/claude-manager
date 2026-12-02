@@ -51,7 +51,7 @@ use super::answered::Answer;
 use super::runner::Message;
 #[allow(unused_imports)]
 pub(crate) use super::runner::config::{
-    LaunchChoice, LaunchStart, LeadLaunch, RunnerConfig, SavedMessage, WorktreeLaunch,
+    LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig, SavedMessage, WorktreeLaunch,
 };
 pub(crate) use super::runner::ended::EndedChat;
 #[allow(unused_imports)]
@@ -96,11 +96,13 @@ pub(crate) enum RunnerEvent {
     AppRequest(ChatAppRequest),
 }
 
-/// Why a 監工's `claude` could not get going by itself.
+/// Why the `claude` of a conversation the daemon runs could not get going by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClaudeStuck {
     /// Its folder trust prompt could not be answered.
     TrustPrompt,
+    /// It asks whether to turn on Code Mode, which is the person's to answer.
+    CodeMode,
     /// Its plugin did not say `hello` in time after its terminal opened.
     NotReady,
 }
@@ -111,8 +113,13 @@ pub(crate) struct RunnerStatus {
     pub(crate) host: String,
     /// Its plugin said `hello`: its `claude` got going.
     pub(crate) is_linked: bool,
-    /// A 監工's `claude` that could not get going by itself (`runner::lead_start`).
+    /// The daemon's own `claude` that could not get going by itself (`runner::lead_start`).
     pub(crate) stuck: Option<ClaudeStuck>,
+    /// What its terminal last showed, when the daemon's own `claude` ended before its plugin said
+    /// `hello`: why it would not start.
+    pub(crate) last_words: Option<String>,
+    /// Its Claude Code compacts the conversation.
+    pub(crate) is_compacting: bool,
     /// The conversation now, the latest after a `/clear`.
     pub(crate) chat: ChatRef,
     /// The conversations this host ran before `chat`, oldest first.
@@ -129,6 +136,8 @@ pub(crate) struct RunnerStatus {
     pub(crate) ended: Option<ChatEndReason>,
     /// The mode, the model a viewer named and the effort `claude` runs with now, as far as the
     /// log said: what a rebuild starts it with.
+    /// Its `claude` could not start for its engine's sign-in (`crate::engines`).
+    pub(crate) refused: Option<cm_proto::ErrorCode>,
     pub(crate) running: LaunchChoice,
     /// The tasks still running, for the sidebar (`chat.tasks`). A change of these alone leaves
     /// `updated_at` as it was: the list entry is the same.
@@ -275,10 +284,30 @@ impl RunnerHandle {
         command: ViewerCommand,
         images: Vec<DeliveredImage>,
     ) -> Result<CommandOutcome, RunnerGone> {
+        self.send_command(command, images, false).await
+    }
+
+    /// A `send` of the daemon's own that goes in also while a turn runs, for Claude Code's next
+    /// step.
+    pub(crate) async fn next_step(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+    ) -> Result<CommandOutcome, RunnerGone> {
+        self.send_command(command, images, true).await
+    }
+
+    async fn send_command(
+        &self,
+        command: ViewerCommand,
+        images: Vec<DeliveredImage>,
+        is_next_step: bool,
+    ) -> Result<CommandOutcome, RunnerGone> {
         let key = command.command.key.clone();
         self.keyed(false, &key, |reply| Message::Command {
             command: Box::new(command.clone()),
             images: images.clone(),
+            is_next_step,
             reply,
         })
         .await

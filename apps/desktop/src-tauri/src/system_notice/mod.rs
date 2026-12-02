@@ -1,6 +1,6 @@
 //! System notifications for what the person should hear of even while the window is closed:
-//! this Mac running short of files it can have open at once (a daemon notice), and a failed
-//! collaboration task while the app has no Dock icon to bounce (`docs/desktop.md`〈系統通知〉).
+//! this Mac running short of files it can have open at once (a daemon notice), and what needs
+//! them in 協作 while the app has no Dock icon to bounce (`docs/desktop.md`〈系統通知〉).
 //! The text follows the interface language. Only the installed app on macOS shows them; the
 //! daemon never sends such a notice on Windows.
 
@@ -19,10 +19,10 @@ pub(crate) struct SystemNote {
     pub(crate) body: String,
 }
 
-/// A collaboration task failed: `headline` is the window's reminder that names it.
+/// Something of 協作 needs the person: `headline` is the window's reminder that names it.
 #[cfg(target_os = "macos")]
-pub(crate) fn task_failed(task: &str, headline: &str, language: Language) -> SystemNote {
-    text::task_failed(task, headline, language)
+pub(crate) fn needs_you(about: &str, headline: &str, language: Language) -> SystemNote {
+    text::needs_you(about, headline, language)
 }
 
 /// What `event` asks to tell the person, if anything.
@@ -48,8 +48,8 @@ pub(crate) fn show(note: SystemNote) {
     drop(note);
 }
 
-/// Clicking a notification brings the main window up, on 「協作」 for a failed task. Before the
-/// page first paints it does nothing: the first paint shows the window anyway, and the page
+/// Clicking a notification brings the main window up, on 「協作」 for what needs the person there.
+/// Before the page first paints it does nothing: the first paint shows the window anyway, and the page
 /// would not hear where to go yet.
 #[cfg(target_os = "macos")]
 pub(crate) fn reveal_on_click<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
@@ -58,7 +58,7 @@ pub(crate) fn reveal_on_click<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         if !crate::lifecycle::has_painted(&app) {
             return;
         }
-        if id.starts_with(text::TASK_FAILED_PREFIX) {
+        if id.starts_with(text::NEEDS_YOU_PREFIX) {
             crate::menu::open_team(&app);
         } else {
             crate::window::reveal(&app);

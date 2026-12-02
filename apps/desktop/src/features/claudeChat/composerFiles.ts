@@ -21,9 +21,3 @@ export interface PendingImage {
 export function imageExtension(type: string): string | null {
   return EXTENSIONS[type] ?? null;
 }
-
-/** The text a person could type: no control characters, so it can't leave the bracketed paste. */
-export function sanitizeForPaste(text: string): string {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are the target.
-  return text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
-}

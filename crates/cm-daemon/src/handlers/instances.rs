@@ -273,6 +273,9 @@ async fn patched(
     if let Some(lan_access) = patch.lan_access {
         updated.lan_access = lan_access;
     }
+    if let Some(engine) = patch.engine {
+        updated.engine = engine;
+    }
     if let Some(place) = patch.build_place {
         updated.build_place = place;
     }
@@ -358,16 +361,16 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
         .get(id)
         .ok_or_else(|| ApiError::not_found("account", id))?;
     handle.begin_delete().await?;
-    crate::teams::account::before_delete(daemon, instance.id, instance.name.as_str()).await;
     match remove_account(daemon, &instance, params.delete_proxy).await {
         Ok(()) => {
             daemon.local_services.forget(id).await?;
-            daemon.team.forget_account(id).await;
+            daemon.team.forget_quota(id);
             daemon.chat_hosts.forget_account(id).await;
             daemon.ssh_servers.account_removed(id).await;
             crate::streams::desktop::forget_keyring(&daemon.secrets, id).await;
             handle.finish_delete(true);
             daemon.instances.remove(id);
+            daemon.authorizations.forget(id);
             daemon.browsers.remove(id).await?;
             daemon.auth.remove_account(id).await;
             tracing::info!(instance = %id, "deleted an account");
@@ -415,6 +418,7 @@ async fn remove_account(
             .then_some(proxy),
         None => None,
     };
+    daemon.crew.account_goes(id, instance.name.as_str()).await;
     // A hidden proxy always goes with its account.
     let deleted = daemon
         .store

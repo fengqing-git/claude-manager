@@ -55,9 +55,10 @@ pub struct ChatHost {
     /// `null` until the role's first session starts, and after the daemon restarted.
     pub terminal: Option<ChatHostRoleStatus>,
     pub bridge: Option<ChatHostRoleStatus>,
-    /// Which engine runs the tab's conversation, decided when it started: `app` (stage 1, the
-    /// app holds the logic and both roles) until a `chat.start` with this `host` made it the
-    /// daemon's. A tab never changes engine on the way.
+    /// Which engine runs the tab's conversation: `app` until a `chat.start` with this `host`
+    /// made it the daemon's, and for a host an earlier version ran on the app's own engine
+    /// (stage 1, the app holding the logic and both roles). A tab never changes engine on the
+    /// way.
     #[serde(default = "app_engine")]
     pub engine: ChatEngine,
     /// The conversation the daemon runs in it, the latest after a `/clear`; `null` on the

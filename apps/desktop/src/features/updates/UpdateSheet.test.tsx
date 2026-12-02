@@ -100,6 +100,19 @@ describe('installing on Windows', () => {
     unmount();
   });
 
+  it('says when a patch stages its files and when the whole update downloads instead', async () => {
+    const { connection, sheet, user, unmount } = await readySheet();
+    vi.spyOn(connection.host, 'installUpdate').mockImplementation(() => new Promise(() => {}));
+    await user.click(within(sheet).getByRole('button', { name: '安裝並重新開啟' }));
+    act(() => connection.host.simulateInstallStage('applying'));
+    expect(await within(sheet).findByText('正在準備新版本的檔案…')).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('只下載了變動的部分');
+    act(() => connection.host.simulateInstallStage('downloadingWhole'));
+    expect(await within(sheet).findByText('正在下載完整的更新…')).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('原本的版本沒有變動');
+    unmount();
+  });
+
   it('says when the app won’t reopen by itself', async () => {
     const { connection, sheet, user, unmount } = await readySheet();
     vi.spyOn(connection.host, 'installUpdate').mockImplementation(() => new Promise(() => {}));

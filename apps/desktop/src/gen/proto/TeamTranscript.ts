@@ -3,7 +3,7 @@ import type { TeamInput } from "./TeamInput";
 import type { TeamJobEvent } from "./TeamJobEvent";
 
 /**
- * Result of `team.transcript`: a run of events in `seq` order.
+ * Result of `crew.transcript`: a run of events in `seq` order.
  */
 export type TeamTranscript = { job: string, events: Array<TeamJobEvent>, 
 /**

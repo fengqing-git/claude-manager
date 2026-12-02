@@ -20,3 +20,7 @@ pub(crate) fn download(daemon: &Daemon) -> Result<UpdateStatus, ApiError> {
 pub(crate) async fn file(daemon: &Daemon) -> Result<UpdateFile, ApiError> {
     daemon.updates.file().await
 }
+
+pub(crate) fn without_patch(daemon: &Daemon) -> Result<UpdateStatus, ApiError> {
+    daemon.updates.without_patch()
+}

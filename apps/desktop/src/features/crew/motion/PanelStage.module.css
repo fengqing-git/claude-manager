@@ -1,0 +1,44 @@
+.panel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage[data-entering] {
+  animation: panel-in var(--duration-panel) var(--ease-out) backwards;
+}
+
+/* Out at once toward the other side: the two never read through each other. */
+.stage[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  animation: panel-out var(--duration-micro) var(--ease-in) both;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--_from-x, 0px) * var(--motion-scale, 1)));
+  }
+}
+
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--_to-x, 0px) * var(--motion-scale, 1)));
+  }
+}

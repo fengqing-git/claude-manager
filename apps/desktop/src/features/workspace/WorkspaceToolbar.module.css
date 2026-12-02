@@ -90,7 +90,7 @@
 }
 
 .detail {
-  /* Gives way long before the roles badge beside it. */
+  /* Gives way long before the crew badge beside it. */
   flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
@@ -99,7 +99,7 @@
 }
 
 /* Where it serves in the teams: the detail gives way before it does. */
-.roles {
+.seats {
   flex: 0 1 auto;
   min-width: 96px;
   align-self: center;

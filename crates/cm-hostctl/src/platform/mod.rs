@@ -33,6 +33,8 @@ pub(crate) use windows::lower_priority;
 pub(crate) trait Desktop {
     fn system(&mut self) -> SystemInfo;
     fn permissions(&mut self) -> Permissions;
+    /// Whether the screen can be seen and controlled right now; the error says why not.
+    fn ensure_screen(&mut self) -> Result<(), PlatformError>;
     fn displays(&mut self) -> Result<Vec<Display>, PlatformError>;
     /// Normal application windows, front to back.
     fn windows(&mut self) -> Result<Vec<WindowInfo>, PlatformError>;

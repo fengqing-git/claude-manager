@@ -386,10 +386,16 @@ fn windows_project_names_are_translated_both_ways() {
     assert_eq!(origins[0].project, "C--Users-me-app");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_new_project_folder_is_created_in_the_library() {
-    let mut fixture = Fixture::new(mac(&[APP]));
-    let name = format!("{APP_KEY}-src");
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(base.join("app/src")).unwrap();
+    let app = base.join("app").to_str().unwrap().to_owned();
+    let key = cm_conversations::project_key(&app);
+    let mut fixture = Fixture::new(mac(&[&app]));
+    let name = format!("{key}-src");
     assert_eq!(fixture.mkdir(&view(&name)), 0);
     assert!(fixture.library.join(&name).is_dir());
     assert!(!fixture.private.join(&name).exists());
@@ -399,7 +405,9 @@ fn a_new_project_folder_is_created_in_the_library() {
 
     assert_eq!(fixture.mkdir(&view("-tmp-scratch")), 0);
     assert!(fixture.private.join("-tmp-scratch").is_dir());
-    assert_eq!(fixture.create(&view(&format!("{APP_KEY}-file")), b"x"), 3);
+    assert_eq!(fixture.create(&view(&format!("{key}-file")), b"x"), 3);
+    assert_eq!(fixture.mkdir(&view(&name)), 4);
+    assert!(!fixture.private.join(&name).exists());
 }
 
 #[test]
@@ -416,7 +424,11 @@ fn conversation_records_in_the_library_cannot_be_removed_or_replaced() {
     fs::write(project.join(SESSION).join("custom-title.json"), b"{}").unwrap();
     fs::create_dir_all(project.join("memory")).unwrap();
     fs::write(project.join("memory/MEMORY.md"), b"notes").unwrap();
-    fs::create_dir(fixture.library.join(format!("{APP_KEY}-empty"))).unwrap();
+    transcript(
+        &fixture.library.join(format!("{APP_KEY}-other")),
+        &format!("{SESSION}.jsonl"),
+        &format!("{APP}/other"),
+    );
     let record = view(&format!("{APP_KEY}/{SESSION}.jsonl"));
     let other = view(&format!("{APP_KEY}/{OTHER_SESSION}.jsonl"));
 
@@ -436,7 +448,7 @@ fn conversation_records_in_the_library_cannot_be_removed_or_replaced() {
         fixture.rename(&view(&format!("{APP_KEY}/memory/MEMORY.md")), &record, true),
         3
     );
-    assert_eq!(fixture.rmdir(&view(&format!("{APP_KEY}-empty"))), 3);
+    assert_eq!(fixture.rmdir(&view(&format!("{APP_KEY}-other"))), 3);
     assert_eq!(fixture.remove(&view(APP_KEY)), 3);
     assert_eq!(
         fixture.rename(&view(APP_KEY), &view("-tmp-taken"), false),
@@ -444,7 +456,7 @@ fn conversation_records_in_the_library_cannot_be_removed_or_replaced() {
     );
     assert!(project.join(format!("{SESSION}.jsonl")).is_file());
     assert!(project.join(format!("{OTHER_SESSION}.jsonl")).is_file());
-    assert!(fixture.library.join(format!("{APP_KEY}-empty")).is_dir());
+    assert!(fixture.library.join(format!("{APP_KEY}-other")).is_dir());
 
     let link = fields(&[view(&format!("{APP_KEY}/link")).as_bytes(), b"memory"]);
     assert_eq!(Fixture::status(&fixture.call(20, link)), 3);
@@ -605,4 +617,118 @@ fn a_rules_change_keeps_handles_and_takes_unshared_folders_out_of_the_library() 
     moved.conversations.as_mut().unwrap().library = fixture.private.clone();
     fixture.roots.replace(vec![moved]).unwrap();
     assert_eq!(fixture.read(&kept), Err(3), "a new library is a new share");
+}
+
+/// The library on real disks: `work/app` is shared, and `link` leads to `work`.
+#[cfg(target_os = "macos")]
+mod links {
+    use std::os::unix::fs::symlink;
+
+    use cm_conversations::project_key;
+
+    use super::*;
+
+    struct Disk {
+        fixture: Fixture,
+        base: PathBuf,
+        _temp: tempfile::TempDir,
+    }
+
+    impl Disk {
+        fn new() -> Self {
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            for folder in ["work/app/src", "work/app-old"] {
+                fs::create_dir_all(base.join(folder)).unwrap();
+            }
+            symlink(base.join("work"), base.join("link")).unwrap();
+            let shared = base.join("work/app");
+            Self {
+                fixture: Fixture::new(mac(&[shared.to_str().unwrap()])),
+                base,
+                _temp: temp,
+            }
+        }
+
+        fn path(&self, at: &str) -> String {
+            self.base.join(at).to_str().unwrap().to_owned()
+        }
+
+        fn project(&self, named: &str, cwd: &str) -> String {
+            let project = project_key(&self.path(named));
+            let folder = self.fixture.library.join(&project);
+            transcript(&folder, &format!("{SESSION}.jsonl"), &self.path(cwd));
+            project
+        }
+
+        fn is_shown(&mut self, project: &str) -> bool {
+            let record = format!("/conversations/{project}/{SESSION}.jsonl");
+            self.fixture.open(&record, 1).is_ok()
+        }
+    }
+
+    #[test]
+    fn a_conversation_started_through_a_link_is_shown_unless_the_account_has_the_folder() {
+        let mut disk = Disk::new();
+        let whole = disk.project("work/app", "link/app");
+        let part = disk.project("work/app/src", "link/app/src");
+        fs::create_dir(disk.fixture.private.join(&part)).unwrap();
+        assert!(disk.is_shown(&whole));
+        assert!(!disk.is_shown(&part), "its own folder stays");
+        fs::remove_dir(disk.fixture.private.join(&part)).unwrap();
+        assert!(disk.is_shown(&part));
+    }
+
+    /// `work/app-old` and `work/app/old` make the same code.
+    #[test]
+    fn a_folder_that_may_be_someone_elses_is_the_accounts_own() {
+        let mut disk = Disk::new();
+        let code = project_key(&disk.path("work/app-old"));
+        assert_eq!(disk.fixture.mkdir(&view(&code)), 0);
+        assert!(disk.fixture.private.join(&code).is_dir());
+        assert!(!disk.fixture.library.join(&code).exists());
+        // Nor is one the library has shown before its conversations say whose it is.
+        fs::remove_dir(disk.fixture.private.join(&code)).unwrap();
+        fs::create_dir_all(disk.fixture.library.join(&code).join("memory")).unwrap();
+        let told = project_key(&disk.path("work/app/src"));
+        fs::create_dir_all(disk.fixture.library.join(&told).join("memory")).unwrap();
+        assert_eq!(disk.fixture.list("/conversations"), vec![told]);
+        assert_eq!(disk.fixture.mkdir(&view(&code)), 0);
+        assert!(disk.fixture.private.join(&code).is_dir());
+    }
+
+    #[test]
+    fn every_record_counts_and_handles_go_with_the_folder() {
+        let mut disk = Disk::new();
+        let code = disk.project("work/app/src", "work/app/src");
+        let folder = disk.fixture.library.join(&code);
+        for index in 0..40 {
+            let record = format!("{index:08x}-4f50-4a6b-8c7d-9e0f1a2b3c4d.jsonl");
+            transcript(&folder, &record, &disk.path("work/app/src"));
+        }
+        let mine = format!("/conversations/{code}/note");
+        assert_eq!(disk.fixture.create(&mine, b"mine"), 0);
+        let held = disk.fixture.open(&mine, 1 | 2).unwrap();
+        assert_eq!(disk.fixture.read(&held).unwrap(), b"mine");
+
+        let late = format!("{OTHER_SESSION}.jsonl");
+        transcript(&folder, &late, &disk.path("work/app-src"));
+        fs::create_dir(disk.base.join("work/app-src")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert_eq!(disk.fixture.read(&held), Err(3));
+        assert_eq!(disk.fixture.write(&held, b"x"), 3);
+        assert!(!disk.is_shown(&code));
+        assert!(disk.fixture.list("/conversations").is_empty());
+    }
+
+    #[test]
+    fn what_is_elsewhere_or_away_stays_hidden() {
+        let mut disk = Disk::new();
+        let old = disk.project("work/app-old", "work/app-old");
+        let through = disk.project("work/app/x", "link/app-old");
+        let away = disk.project("work/app/y", "volume/app");
+        for project in [&old, &through, &away] {
+            assert!(!disk.is_shown(project), "{project}");
+        }
+    }
 }

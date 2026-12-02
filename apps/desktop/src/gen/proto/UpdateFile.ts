@@ -9,10 +9,15 @@ export type UpdateFile = { version: string,
  */
 platform: string, 
 /**
- * Absolute path of the zip (macOS) or the setup program (Windows).
+ * Absolute path of the zip (macOS) or the setup program (Windows), or of the patch.
  */
 path: string, 
 /**
  * Lowercase hex.
  */
-sha256: string, };
+sha256: string, 
+/**
+ * A patch (`.cmpatch`) for this version, not the whole release: what it applies to. When
+ * it doesn't apply, `update.withoutPatch` downloads the whole release instead.
+ */
+patchFrom?: string, };

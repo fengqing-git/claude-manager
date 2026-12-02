@@ -761,6 +761,35 @@ async fn announcements_come_with_the_status() {
 }
 
 #[tokio::test]
+async fn announcements_for_who_is_signed_in_go_with_the_sign_in() {
+    let Setup {
+        server,
+        daemon,
+        client,
+    } = setup().await;
+    let announcement = |id: &str| cm_proto::Announcement {
+        id: id.into(),
+        level: cm_proto::AnnouncementLevel::Info,
+        title: id.into(),
+        body: "x".into(),
+        starts_at: None,
+        ends_at: None,
+    };
+    server.set_announcements(vec![announcement("all")]);
+    server.set_seat_announcements(vec![announcement("seats")]);
+    let shown = async || -> Vec<String> {
+        let listed = auth_status(&client).await.announcements;
+        listed.into_iter().map(|item| item.id).collect()
+    };
+    eventually(|| async { shown().await == ["all"] }).await;
+    membership::sign_in(&client, &server, EMAIL).await;
+    eventually(|| async { shown().await == ["all", "seats"] }).await;
+    client.call::<method::AuthLogout>(()).await.unwrap();
+    eventually(|| async { shown().await == ["all"] }).await;
+    daemon.stop().await;
+}
+
+#[tokio::test]
 async fn without_a_manifest_nothing_downloads() {
     let Setup {
         daemon,

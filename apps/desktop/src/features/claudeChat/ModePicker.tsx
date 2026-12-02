@@ -3,14 +3,14 @@ import { type ReactNode, useState } from 'react';
 import { Button, Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '@/lib/platform';
+import { Spinner } from '@/ui/Spinner';
 import { showToast } from '@/ui/Toast';
-import type { Draft } from './branch/branchActions';
 import type { ChatMode } from './chatModel';
 import { useChatStore } from './chatStore';
 import { ChatMenuItem, ChatPopover, menuClass } from './kit/ChatMenu';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ConfirmDialog } from './kit/ConfirmDialog';
-import { switchMode, syncMode } from './modeControl';
+import { switchMode } from './modeControl';
 import styles from './PromptFooter.module.css';
 
 const ORDER: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
@@ -35,22 +35,30 @@ export function ModePicker({
   tabId,
   isOpen,
   onOpenChange,
-  readDraft,
 }: {
   tabId: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  /** What waits in the box, carried along when full access starts the tab again. */
-  readDraft: () => Draft | null;
 }) {
   const { t } = useTranslation();
   const mode = useChatStore((state) => state.chats[tabId]?.mode ?? 'default');
+  // Into or out of full access a new `claude` starts: the picker waits for it.
+  const switching = useChatStore((state) => state.chats[tabId]?.switchingMode ?? null);
+  const shown = switching ?? mode;
+  const label = switching
+    ? t('chat.mode.switching', { mode: t(`chat.mode.${switching}`) })
+    : t(`chat.mode.${mode}`);
   const [confirmsBypass, setConfirmsBypass] = useState(false);
 
   const apply = async (target: ChatMode) => {
-    const result = await switchMode(tabId, target, readDraft());
+    const result = await switchMode(tabId, target);
     if (result === 'busy') showToast({ title: t('chat.mode.busy'), tone: 'warn' });
-    else if (result === 'failed') showToast({ title: t('chat.mode.failed'), tone: 'warn' });
+    else if (result === 'switching') {
+      showToast({ title: t('chat.mode.stillSwitching'), tone: 'warn' });
+    } else if (result === 'failed' && target !== 'bypass' && mode !== 'bypass') {
+      // A relaunch that failed says so in the conversation itself.
+      showToast({ title: t('chat.mode.failed'), tone: 'warn' });
+    }
   };
   const pick = (target: ChatMode) => {
     if (target === mode) return;
@@ -60,21 +68,20 @@ export function ModePicker({
 
   return (
     <>
-      <MenuTrigger
-        isOpen={isOpen}
-        onOpenChange={(open) => {
-          if (open) syncMode(tabId);
-          onOpenChange(open);
-        }}
-      >
+      <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
         <ChatTooltip content={t('chat.mode.label')} keys={shortcutLabel('⇧⌘M')} isDisabled={isOpen}>
           <Button
             className={styles.control}
-            aria-label={t(`chat.mode.${mode}`)}
-            data-danger={mode === 'bypass' || undefined}
+            aria-label={label}
+            aria-busy={switching !== null || undefined}
+            isDisabled={switching !== null}
+            data-danger={shown === 'bypass' || undefined}
+            data-switching={switching !== null || undefined}
           >
-            <span className={styles.modeIcon}>{ICONS[mode]}</span>
-            <span className={styles.modeLabel}>{t(`chat.mode.${mode}`)}</span>
+            <span className={styles.modeIcon}>
+              {switching ? <Spinner size="small" /> : ICONS[mode]}
+            </span>
+            <span className={styles.modeLabel}>{label}</span>
           </Button>
         </ChatTooltip>
         <ChatPopover placement="top end" offset={4} width={280}>

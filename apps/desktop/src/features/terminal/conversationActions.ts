@@ -1,6 +1,7 @@
 // What a conversation row's menu does beyond the tab itself: taking an ended conversation up
 // again, duplicating one into a new conversation, and forgetting what the app kept of one that
 // was deleted.
+import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
 import { descendantsOf } from './conversationTree';
@@ -35,6 +36,7 @@ export function resumeConversation(tabId: string, session: string): string | nul
     after: tabId,
     ...(tab.parent ? { parent: tab.parent } : {}),
     ...(tab.mode ? { mode: tab.mode } : {}),
+    ...engineOption(tabId),
   });
   closeTab(tabId);
   requestTerminalFocus(id, origin);

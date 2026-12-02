@@ -377,6 +377,81 @@ fn checks_what_a_tab_names() {
     }
 }
 
+#[test]
+fn takes_full_access_at_the_start_only_confirmed_and_from_a_viewer_given_it() {
+    assert!(matches!(
+        parse::<StartChat>(&start(json!({ "mode": "bypass" }))),
+        Err(RequestError::Unconfirmed)
+    ));
+    assert!(matches!(
+        parse::<StartChat>(&start(
+            json!({ "mode": "bypass", "confirmDangerous": false })
+        )),
+        Err(RequestError::Unconfirmed)
+    ));
+    let confirmed: StartChat = parse(&start(
+        json!({ "mode": "bypass", "confirmDangerous": true }),
+    ))
+    .expect("confirmed");
+    assert!(confirmed.check_rights(Capability::V1).is_ok());
+    let without = [Capability::Images, Capability::Queue, Capability::PlanModes];
+    assert!(matches!(
+        confirmed.check_rights(&without),
+        Err(RequestError::Unsupported("fullAccess"))
+    ));
+    let calm: StartChat = parse(&start(json!({ "mode": "plan", "confirmDangerous": true })))
+        .expect("a confirmation nothing needs is harmless");
+    assert!(calm.check_rights(&without).is_ok());
+    assert!(matches!(
+        parse::<StartChat>(&start(json!({ "mode": "turbo", "confirmDangerous": true }))),
+        Err(RequestError::Unsupported("mode"))
+    ));
+}
+
+#[test]
+fn checks_how_a_tab_starts_in_a_worktree() {
+    let tab = |worktree: Value| start(json!({ "host": "h1", "worktreeStart": worktree }));
+    for worktree in [
+        json!({}),
+        json!({ "base": "head", "setsBase": true }),
+        json!({ "base": "fresh" }),
+        json!({ "name": "fix-1", "isExisting": true }),
+        json!({ "name": "fix-1", "base": "fresh", "setsBase": true }),
+    ] {
+        let parsed: StartChat = parse(&tab(worktree.clone())).expect("a sound worktree");
+        assert!(matches!(
+            parsed.check_rights(Capability::V1),
+            Err(RequestError::Unsupported("host"))
+        ));
+        assert!(parsed.check_rights(&desktop()).is_ok(), "{worktree}");
+    }
+    for (worktree, field) in [
+        (json!({ "name": "--force" }), "worktreeStart.name"),
+        (json!({ "name": "" }), "worktreeStart.name"),
+        (json!({ "isExisting": true }), "worktreeStart.isExisting"),
+        (json!({ "setsBase": true }), "worktreeStart.setsBase"),
+    ] {
+        let error = parse::<StartChat>(&tab(worktree.clone())).expect_err("refused");
+        assert!(
+            matches!(error, RequestError::Invalid(name) if name == field),
+            "{worktree}: {error:?}"
+        );
+    }
+    assert!(matches!(
+        parse::<StartChat>(&tab(json!({ "base": "main", "setsBase": true }))),
+        Err(RequestError::Unsupported("worktreeStart.base"))
+    ));
+    assert!(matches!(
+        parse::<StartChat>(&tab(json!({ "name": "fix-1", "branch": "x" }))),
+        Err(RequestError::Malformed(_))
+    ));
+    let both = start(json!({ "host": "h1", "worktree": "fix-1", "worktreeStart": {} }));
+    assert!(matches!(
+        parse::<StartChat>(&both),
+        Err(RequestError::Invalid("worktreeStart"))
+    ));
+}
+
 fn image(extra: Value) -> Value {
     let mut image = json!({ "instance": INSTANCE, "data": "iVBORw0KGgo=" });
     if let (Some(image), Some(extra)) = (image.as_object_mut(), extra.as_object()) {

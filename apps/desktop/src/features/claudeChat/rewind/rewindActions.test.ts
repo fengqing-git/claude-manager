@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { takeHandover } from '../branch/handover';
-import { forgetChat } from '../bridgeSession';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import {
   openChatTab,
   type PlayedBridge,
   playBridge,
-  SESSION_ID,
   settled,
 } from '../worktree/worktreeTestBridge';
 import {
@@ -20,15 +19,10 @@ import {
   rewindPointAt,
 } from './rewindActions';
 
-const terminal = vi.hoisted(() => ({ typed: [] as string[], isTyping: true }));
-
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => '',
-  inputTerminal: (_id: string, data: string) => {
-    if (!terminal.isTyping) throw new Error('the terminal is gone');
-    terminal.typed.push(data);
-  },
 }));
 vi.mock('../modelDialog', () => ({ dialogClosed: () => Promise.resolve() }));
 
@@ -48,11 +42,11 @@ let bridge: PlayedBridge;
 const chat = () => useChatStore.getState().chats[TAB];
 const tabs = () => useTerminalStore.getState().order[1] ?? [];
 
+const typed = () => bridge.commands('send').map((action) => action.text);
+
 function answerCopy() {
-  const command = bridge.sent('copy_session').at(-1);
-  bridge.say({
+  return bridge.answer('copy_session', {
     type: 'session_copied',
-    requestId: command?.requestId,
     id: COPY,
     prompt: 'fix the login',
     images: 0,
@@ -60,11 +54,9 @@ function answerCopy() {
 }
 
 beforeEach(async () => {
-  terminal.typed.length = 0;
-  terminal.isTyping = true;
   TAB = openChatTab({}, '/work/rewind');
   bridge = playBridge(TAB);
-  bridge.hello({ session: SESSION_ID });
+  await bridge.hello();
   await settled();
 });
 
@@ -99,20 +91,19 @@ describe('rewind', () => {
     const done = rewind(TAB, POINT, 'conversation', { text: 'draft', images: [] });
     await vi.waitFor(() => expect(bridge.sent('copy_session')).toHaveLength(1));
     expect(bridge.sent('copy_session')[0]).toMatchObject({ at: REF, mode: 'before' });
-    answerCopy();
+    await answerCopy();
     expect(await done).toBe('done');
     expect(tabs()).not.toContain(TAB);
     const opened = tabs()[0] ?? '';
     expect(useTerminalStore.getState().tabs[opened]).toMatchObject({ resume: COPY });
     expect(takeHandover(opened)?.text).toBe('fix the login\n\ndraft');
-    expect(terminal.typed).toEqual([]);
+    expect(typed()).toEqual([]);
   });
 
   it('hands the files to the terminal’s /rewind and shows it, touching nothing else', async () => {
     expect(await rewind(TAB, POINT, 'files', null)).toBe('handed_over');
-    expect(terminal.typed).toEqual(['\u001b[200~/rewind\u001b[201~', '\r']);
+    expect(typed()).toEqual(['/rewind']);
     expect(chat()?.pane).toBe('terminal');
-    expect(bridge.sent('view').at(-1)).toMatchObject({ view: 'terminal' });
     expect(chat()?.pendingRewind).toBeNull();
     expect(bridge.sent('copy_session')).toEqual([]);
   });
@@ -123,7 +114,7 @@ describe('rewind', () => {
     const done = finishRewind(TAB, null);
     expect(chat()?.pendingRewind ?? null).toBeNull();
     await vi.waitFor(() => expect(bridge.sent('copy_session')).toHaveLength(1));
-    answerCopy();
+    await answerCopy();
     expect(await done).toBe('done');
   });
 
@@ -134,9 +125,9 @@ describe('rewind', () => {
     expect(await finishRewind(TAB, null)).toBe('failed');
   });
 
-  it('clears the offer when a new turn starts', async () => {
+  it('clears the offer once a new prompt is in the conversation', async () => {
     await rewind(TAB, POINT, 'both', null);
-    bridge.event({ kind: 'turn_start', turn: 't9' });
+    bridge.event({ kind: 'user', text: 'something else' });
     expect(chat()?.pendingRewind).toBeNull();
   });
 
@@ -144,20 +135,20 @@ describe('rewind', () => {
     const unsaved = { ...POINT, ref: undefined };
     expect(await rewind(TAB, unsaved, 'conversation', null)).toBe('failed');
     expect(await rewind(TAB, unsaved, 'both', null)).toBe('failed');
-    expect(terminal.typed).toEqual([]);
+    expect(typed()).toEqual([]);
     expect(await rewind(TAB, unsaved, 'files', null)).toBe('handed_over');
   });
 
   it('waits while Claude is busy', async () => {
-    bridge.event({ kind: 'turn_start', turn: 't1' });
+    bridge.event({ kind: 'turn_start' });
     for (const kind of ['both', 'conversation', 'files'] as const) {
       expect(await rewind(TAB, POINT, kind, null)).toBe('busy');
     }
-    expect(terminal.typed).toEqual([]);
+    expect(typed()).toEqual([]);
   });
 
   it('stays in the chat view when the menu could not be opened', async () => {
-    terminal.isTyping = false;
+    bridge.refuseCommands();
     expect(await rewind(TAB, POINT, 'both', null)).toBe('failed');
     expect(chat()?.pane).toBe('chat');
     expect(chat()?.pendingRewind).toBeNull();

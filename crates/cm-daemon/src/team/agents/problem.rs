@@ -1,10 +1,10 @@
-//! Why an agent cannot run now, in plain words in the user's language; the main account's
-//! Claude Code reads English.
+//! Why an agent cannot run now, in plain words in the user's language; the lead
+//! reads English.
 
 use cm_model::Language;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::team) enum Problem {
+pub(crate) enum Problem {
     NotFound,
     NotExecutable,
     /// `--version` failed; what it said, or why it could not run.
@@ -19,7 +19,7 @@ pub(in crate::team) enum Problem {
 }
 
 impl Problem {
-    pub(in crate::team) fn text(&self, language: Language) -> String {
+    pub(crate) fn text(&self, language: Language) -> String {
         match (self, language) {
             (Self::NotFound, Language::En) => {
                 "The program was not found. It may have been moved or uninstalled; choose it again."
@@ -95,9 +95,8 @@ impl Problem {
         }
     }
 
-    /// A task can still start; the agent may say why it fails then.
-    pub(in crate::team) fn is_blocking(&self) -> bool {
-        matches!(self, Self::NotFound | Self::NotExecutable)
+    pub(crate) fn is_sign_in(&self) -> bool {
+        matches!(self, Self::SignedOut)
     }
 }
 
@@ -122,7 +121,5 @@ mod tests {
                 .text(Language::Ja)
                 .ends_with("：exit code 1")
         );
-        assert!(Problem::NotExecutable.is_blocking());
-        assert!(!Problem::SignedOut.is_blocking());
     }
 }

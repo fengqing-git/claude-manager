@@ -1,25 +1,31 @@
 //! An account's conversation view (`docs/conversation-sync.md`): one share whose first-level
 //! project folders live either in the account's own folder or in this computer's conversation
 //! library, where the account may not delete conversation records.
+mod records;
+
+use self::records::LibraryFolder;
 use super::codec::Attrs;
 use super::hidden::Visibility;
 use super::operations::{attributes, entries};
 use super::platform::Directory;
 use super::roots::{self, Location};
-use cm_conversations::{Origin, Route, Rules, is_protected, session_of, transcript_cwd};
-use std::collections::{BTreeMap, HashMap};
+use cm_conversations::{
+    Hidden, Judge, Origin, Project, Route, Rules, Verdict, is_protected, session_of,
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Conversations read to decide whether a library project folder belongs to a shared folder.
-const SAMPLED: usize = 3;
-/// Entries tried for those samples, so odd entries named `*.jsonl` cannot make it unbounded.
-const ATTEMPTS: usize = 16;
-const SAMPLE_BYTES: u64 = 64 * 1024;
-const VERDICTS: usize = 4096;
+/// Past this many folders, or records in them, what is known of them is forgotten.
+const MAX_PROJECTS: usize = 4096;
+const MAX_RECORDS: usize = 1 << 17;
+/// How long requests on an open handle rest on the last look at its project folder.
+const FRESH_FOR: Duration = Duration::from_millis(100);
+/// Hidden folders the log names; an account's Linux may make any number.
+const MAX_NOTED: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationView {
@@ -51,54 +57,113 @@ pub(super) struct Place {
 
 enum Presence {
     Missing,
-    Belongs,
+    /// The library has it, and whose it is.
+    There(Verdict),
     Foreign,
 }
 
 pub(super) struct View {
     settings: ConversationView,
-    verdicts: Mutex<HashMap<(usize, String), bool>>,
+    projects: Mutex<HashMap<(usize, String), Known>>,
+    /// The hidden folders the log has named, and why.
+    noted: Mutex<HashSet<(String, Hidden)>>,
+}
+
+#[derive(Clone, Default)]
+struct Known {
+    /// Under its own lock, so that one that takes long holds up only those asking for the same.
+    project: Arc<Mutex<Project>>,
+    /// How many records it keeps in memory.
+    records: usize,
+    /// The last verdict, and when it was reached or confirmed.
+    latest: Option<(Verdict, Instant)>,
 }
 
 impl View {
     pub fn new(settings: ConversationView) -> Self {
         Self {
             settings,
-            verdicts: Mutex::new(HashMap::new()),
+            projects: Mutex::new(HashMap::new()),
+            noted: Mutex::new(HashSet::new()),
         }
     }
 
-    /// Whether the rules still send `guest_name` to the library's `host_name`.
-    pub fn routes_to_library(&self, guest_name: &str, host_name: &str) -> bool {
-        matches!(
-            self.settings.rules.route(guest_name),
-            Route::Library { host_name: name, .. } if name == host_name
-        )
+    /// Whether the rules still send `guest_name` to the library's `host_name`, and that is not
+    /// someone else's. Looks at the folder again at most every moment.
+    pub fn still_shows(&self, guest_name: &str, host_name: &str) -> bool {
+        let Route::Library {
+            host_name: name,
+            folder,
+        } = self.settings.rules.route(guest_name)
+        else {
+            return false;
+        };
+        if name != host_name {
+            return false;
+        }
+        let known = self.known(&(folder, name));
+        if let Some((verdict, at)) = known.latest
+            && at.elapsed() < FRESH_FOR
+        {
+            return !matches!(verdict, Verdict::Hidden(_));
+        }
+        let presence = Directory::root(&self.settings.library)
+            .and_then(|library| self.presence(&library, host_name, folder));
+        match presence {
+            Ok(Presence::There(verdict)) => !matches!(verdict, Verdict::Hidden(_)),
+            // A folder removed on this computer answers for itself.
+            Ok(Presence::Missing) => true,
+            Ok(Presence::Foreign) | Err(_) => false,
+        }
+    }
+
+    /// Whether a library folder `host_name` may be made for a project of shared folder `folder`:
+    /// anyone who has a project by that code gets what is put in it.
+    pub fn may_make(&self, host_name: &str, folder: usize) -> bool {
+        let may = Judge::new(&self.settings.rules).is_told_by_code(folder, host_name);
+        if !may {
+            self.note_hidden(host_name, folder, Hidden::Unproven);
+        }
+        may
     }
 
     /// Where the first-level name `name` lives; `private` is the account's own folder.
     pub fn resolve(&self, private: Directory, name: &str) -> io::Result<Place> {
+        let place = self.library_place(&private, name)?;
+        Ok(place.unwrap_or_else(|| Place::private(private, name)))
+    }
+
+    /// Where a folder made under the first-level name `name` goes: to the library only as
+    /// [`View::may_make`] says.
+    pub fn resolve_new(&self, private: Directory, name: &str) -> io::Result<Place> {
+        let place = self.library_place(&private, name)?.filter(|place| {
+            let Side::Library { project, folder } = &place.side else {
+                return true;
+            };
+            exists(&place.directory, project) || self.may_make(project, *folder)
+        });
+        Ok(place.unwrap_or_else(|| Place::private(private, name)))
+    }
+
+    fn library_place(&self, private: &Directory, name: &str) -> io::Result<Option<Place>> {
         let Route::Library { host_name, folder } = self.settings.rules.route(name) else {
-            return Ok(Place::private(private, name));
+            return Ok(None);
         };
         let library = Directory::root(&self.settings.library)?;
         let is_library = match self.presence(&library, &host_name, folder)? {
-            Presence::Belongs => true,
+            Presence::There(verdict) => verdict.is_shown(|| exists(private, name)),
             Presence::Foreign => false,
             // A new project folder goes to the library unless the account has its own already.
-            Presence::Missing => !exists(&private, name),
+            Presence::Missing => !exists(private, name),
         };
-        if !is_library {
-            return Ok(Place::private(private, name));
-        }
-        Ok(Place {
+        Ok(is_library.then(|| Place {
             directory: library,
             name: host_name.clone(),
             side: Side::Library {
                 project: host_name,
                 folder,
             },
-        })
+        }))
     }
 
     /// The account's own project folders and the library's that belong, the library's winning
@@ -119,7 +184,8 @@ impl View {
                     let Ok(host_name) = host_name.into_string() else {
                         continue;
                     };
-                    if let Some((guest_name, attrs)) = self.shown(&library, &host_name) {
+                    let own = |name: &str| exists(private, name);
+                    if let Some((guest_name, attrs)) = self.shown(&library, &host_name, own) {
                         merged.insert(guest_name, attrs);
                     }
                 }
@@ -132,19 +198,26 @@ impl View {
         Ok(merged.into_iter().collect())
     }
 
-    /// The guest name and attributes of a library project folder the account may see.
-    fn shown(&self, library: &Directory, host_name: &str) -> Option<(String, Attrs)> {
+    /// The guest name and attributes of a library project folder the account may see, which may
+    /// have a folder of its own by that name.
+    fn shown(
+        &self,
+        library: &Directory,
+        host_name: &str,
+        has_own: impl FnOnce(&str) -> bool,
+    ) -> Option<(String, Attrs)> {
         let (guest_name, folder) = self.settings.rules.guest_name(host_name)?;
         let route = Route::Library {
             host_name: host_name.to_owned(),
             folder,
         };
-        if self.settings.rules.route(&guest_name) != route
-            || !matches!(
-                self.presence(library, host_name, folder),
-                Ok(Presence::Belongs)
-            )
-        {
+        if self.settings.rules.route(&guest_name) != route {
+            return None;
+        }
+        let Ok(Presence::There(verdict)) = self.presence(library, host_name, folder) else {
+            return None;
+        };
+        if !verdict.is_shown(|| has_own(&guest_name)) {
             return None;
         }
         let attrs = attributes(&library.metadata(OsStr::new(host_name)).ok()?);
@@ -152,7 +225,8 @@ impl View {
     }
 
     /// Project codes collide (`/a/b-c` and `/a/b/c`), so a library folder is shown only when its
-    /// conversations say they started inside the shared folder.
+    /// conversations say they started inside the shared folder, or before they do, when its code
+    /// can be of nothing else.
     fn presence(
         &self,
         library: &Directory,
@@ -163,7 +237,7 @@ impl View {
         let project = match library.child(OsStr::new(host_name)) {
             Ok(project) => project,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                self.verdicts().remove(&key);
+                self.projects().remove(&key);
                 return Ok(Presence::Missing);
             }
             Err(_) if is_not_plain_directory(library, host_name) => {
@@ -171,68 +245,57 @@ impl View {
             }
             Err(error) => return Err(error),
         };
-        if let Some(&belongs) = self.verdicts().get(&key) {
-            return Ok(Presence::from(belongs));
+        let known = self.known(&key);
+        let now = Instant::now();
+        let (verdict, records) = {
+            let mut judged = known.project.lock().unwrap_or_else(PoisonError::into_inner);
+            let source = LibraryFolder(&project);
+            let rules = (&self.settings.rules, 0);
+            let verdict = judged.verdict(&source, rules, (folder, host_name), now)?;
+            (verdict, judged.records())
+        };
+        if let Verdict::Hidden(why) = verdict {
+            self.note_hidden(host_name, folder, why);
         }
-        match self.judge(&project, folder)? {
-            Some(belongs) => {
-                self.remember(key, belongs);
-                Ok(Presence::from(belongs))
-            }
-            // Not cached: a conversation may still arrive that says otherwise.
-            None => Ok(Presence::Belongs),
+        if let Some(known) = self.projects().get_mut(&key) {
+            known.latest = Some((verdict, now));
+            known.records = records;
         }
+        Ok(Presence::There(verdict))
     }
 
-    /// Whether the sampled conversations all started inside the folder; `None` without any.
-    fn judge(&self, project: &Directory, folder: usize) -> io::Result<Option<bool>> {
-        let mut names: Vec<String> = project
-            .names()?
-            .into_iter()
-            .filter_map(|name| name.into_string().ok())
-            .filter(|name| is_protected(name))
-            .collect();
-        names.sort_unstable();
-        let mut verdict = None;
-        let mut sampled = 0;
-        for name in names.iter().take(ATTEMPTS) {
-            // Directories and links named like records are not records.
-            let Ok(file) = project.open(OsStr::new(name), 1) else {
-                continue;
-            };
-            if let Some(cwd) = transcript_cwd(file, SAMPLE_BYTES) {
-                if !self.settings.rules.belongs(folder, &cwd) {
-                    return Ok(Some(false));
-                }
-                verdict = Some(true);
-            }
-            sampled += 1;
-            if sampled == SAMPLED {
-                break;
+    fn known(&self, key: &(usize, String)) -> Known {
+        let mut projects = self.projects();
+        if !projects.contains_key(key) {
+            let records: usize = projects.values().map(|known| known.records).sum();
+            if projects.len() >= MAX_PROJECTS || records >= MAX_RECORDS {
+                projects.clear();
             }
         }
-        Ok(verdict)
+        projects.entry(key.clone()).or_default().clone()
     }
 
-    fn verdicts(&self) -> std::sync::MutexGuard<'_, HashMap<(usize, String), bool>> {
-        self.verdicts.lock().unwrap_or_else(PoisonError::into_inner)
+    fn projects(&self) -> std::sync::MutexGuard<'_, HashMap<(usize, String), Known>> {
+        self.projects.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn remember(&self, key: (usize, String), belongs: bool) {
-        let mut verdicts = self.verdicts();
-        if verdicts.len() >= VERDICTS {
-            verdicts.clear();
+    /// Names the project folder as the part of its name past the shared folder's, so that the
+    /// rest (which spells the home folder) is cleaned from reports as any path is.
+    fn note_hidden(&self, host_name: &str, folder: usize, why: Hidden) {
+        let Some(shared) = self.settings.rules.folders.get(folder) else {
+            return;
+        };
+        let mut noted = self.noted.lock().unwrap_or_else(PoisonError::into_inner);
+        if noted.len() >= MAX_NOTED || !noted.insert((host_name.to_owned(), why)) {
+            return;
         }
-        verdicts.insert(key, belongs);
-    }
-
-    /// The account just created this library project folder, so it is the account's.
-    pub fn created(&self, location: &Location) {
-        if let Side::Library { project, folder } = &location.side
-            && location.relative.len() == 1
-        {
-            self.remember((*folder, project.clone()), true);
-        }
+        let project = host_name.strip_prefix(&shared.host_key).unwrap_or_default();
+        tracing::info!(
+            shared_folder = %shared.host_path,
+            ?project,
+            why = why.as_str(),
+            "a project's conversations stay hidden from Linux"
+        );
     }
 
     /// Appends where a conversation started; never fails the request that created it.
@@ -252,16 +315,6 @@ impl View {
                 kind = ?error.kind(),
                 "could not record where a conversation started"
             );
-        }
-    }
-}
-
-impl Presence {
-    fn from(belongs: bool) -> Self {
-        if belongs {
-            Self::Belongs
-        } else {
-            Self::Foreign
         }
     }
 }

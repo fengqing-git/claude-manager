@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 use super::images::{Image, MAX_INLINE_BYTES};
 
 /// In the worktree; ignored by git through its own `.gitignore`.
-pub(in crate::team) const FOLDER: &str = ".cm-attachments";
+pub(crate) const FOLDER: &str = ".cm-attachments";
 
 /// One stream-json user message for Claude Code (`--input-format stream-json`), as a line.
-pub(in crate::team) fn claude_message(text: &str, inline: &[&Image]) -> String {
+pub(crate) fn claude_message(text: &str, inline: &[&Image]) -> String {
     let mut content: Vec<Value> = inline
         .iter()
         .map(|image| {
@@ -34,12 +34,12 @@ pub(in crate::team) fn claude_message(text: &str, inline: &[&Image]) -> String {
 }
 
 /// Whether Claude Code can take the image inside the message.
-pub(in crate::team) fn is_inline(image: &Image) -> bool {
+pub(crate) fn is_inline(image: &Image) -> bool {
     image.bytes.len() <= MAX_INLINE_BYTES
 }
 
 /// `text`, naming the image files for a helper that opens them itself.
-pub(in crate::team) fn naming_files(text: &str, paths: &[String]) -> String {
+pub(crate) fn naming_files(text: &str, paths: &[String]) -> String {
     if paths.is_empty() {
         return text.to_owned();
     }
@@ -58,11 +58,7 @@ pub(in crate::team) fn naming_files(text: &str, paths: &[String]) -> String {
 
 /// Writes the images into the worktree as `<message>-<n>.<extension>`; their paths on this
 /// computer.
-pub(in crate::team) fn save(
-    worktree: &Path,
-    message: &str,
-    images: &[&Image],
-) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn save(worktree: &Path, message: &str, images: &[&Image]) -> io::Result<Vec<PathBuf>> {
     if images.is_empty() {
         return Ok(Vec::new());
     }
@@ -107,7 +103,7 @@ pub(in crate::team) fn save(
 }
 
 /// Removes the attachments folder of a worktree, never following a link.
-pub(in crate::team) fn remove(worktree: &Path) {
+pub(crate) fn remove(worktree: &Path) {
     let folder = worktree.join(FOLDER);
     match fs::symlink_metadata(&folder) {
         Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {

@@ -120,11 +120,6 @@ impl Known {
             .store
             .call(|store| Ok((store.list_workspaces()?, store.folder_task_shares()?)))
             .await?;
-        let titles = if shares.is_empty() {
-            BTreeMap::new()
-        } else {
-            daemon.team.titles()
-        };
         let mut tasks: BTreeMap<FolderId, Vec<FolderTaskShare>> = BTreeMap::new();
         for share in shares {
             tasks
@@ -137,7 +132,7 @@ impl Known {
                         TaskChange::MadeWritable => FolderTaskChange::MadeWritable,
                     },
                     leader: share.task.leader,
-                    label: task_label(&share.task, &titles),
+                    label: task_label(&share.task),
                     job: share.task.job,
                     at: share.at,
                 });
@@ -153,13 +148,9 @@ impl Known {
     }
 }
 
-/// How the folder settings name the task that changed an account's access: by its title as it
-/// is now, else as it was. A share recorded before titles were kept names the task's number,
-/// which people never see.
-fn task_label(task: &TaskShare, titles: &BTreeMap<String, String>) -> String {
-    if let Some(title) = titles.get(&task.job) {
-        return title.clone();
-    }
+/// How the folder settings name the task that changed an account's access: by the title it had.
+/// A share recorded before titles were kept names the task's number, which people never see.
+fn task_label(task: &TaskShare) -> String {
     let is_number = task.label.strip_prefix("T-").is_some_and(|digits| {
         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
     });
@@ -247,6 +238,12 @@ pub(crate) async fn snapshot(
         components: crate::handlers::components::current(daemon),
         logins,
         browsers,
+        authorizations: daemon
+            .authorizations
+            .views()
+            .into_iter()
+            .filter(|authorization| only.is_none_or(|id| authorization.instance == id))
+            .collect(),
     })
 }
 
@@ -264,19 +261,8 @@ mod tests {
 
     #[test]
     fn a_folder_names_the_task_that_shared_it_by_title_never_by_number() {
-        let titles = BTreeMap::from([("t7k2a".to_owned(), "Login page".to_owned())]);
-        // The title as it is now, also for a share recorded with the task's number.
-        assert_eq!(task_label(&share("t7k2a", "T-0012"), &titles), "Login page");
-        assert_eq!(
-            task_label(&share("t7k2a", "Old title"), &titles),
-            "Login page"
-        );
-        // A task no longer listed: the title it had, never a number.
-        assert_eq!(task_label(&share("tgone", "Report"), &titles), "Report");
-        assert_eq!(task_label(&share("tgone", "T-0012"), &titles), "");
-        assert_eq!(
-            task_label(&share("tgone", "T-12 notes"), &titles),
-            "T-12 notes"
-        );
+        assert_eq!(task_label(&share("t7k2a", "Report")), "Report");
+        assert_eq!(task_label(&share("t7k2a", "T-0012")), "");
+        assert_eq!(task_label(&share("t7k2a", "T-12 notes")), "T-12 notes");
     }
 }

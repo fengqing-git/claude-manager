@@ -1,6 +1,6 @@
 //! What Claude Desktop gets of the MCP servers is what a session the daemon starts gets: the
-//! same `team` and `ssh` decisions and the same pre-approved tools, and the stdio servers the
-//! persistent registration gives every session.
+//! same `ssh` decision and the same pre-approved tools, and the stdio servers the persistent
+//! registration gives every session.
 #![cfg(unix)]
 
 use std::sync::Arc;
@@ -8,7 +8,6 @@ use std::sync::Arc;
 use bytes::Bytes;
 use cm_platform::MemoryStore;
 use cm_proto::{NewSshServer, SshAuthInput, SshRoute, SshSecret};
-use cm_store::TeamSettingsRecord;
 use tokio::sync::mpsc;
 
 use super::tests::{FakeLinux, Fixture, fixture};
@@ -18,7 +17,6 @@ use crate::feedback::ClaudeReports;
 use crate::share_pages::SharePages;
 use crate::share_pages::stand_in::StandIn;
 use crate::ssh_servers::SshServers;
-use crate::team::testing::FakeLinux as FakeHelper;
 
 /// The `--allowedTools` rules of a session `instance`'s main conversation would start with.
 async fn session_rules(fixture: &Fixture, instance: InstanceId) -> Vec<&'static str> {
@@ -43,7 +41,6 @@ async fn session_rules(fixture: &Fixture, instance: InstanceId) -> Vec<&'static 
             launcher.as_ref(),
             &fixture.repo.join("app"),
             "s",
-            true,
             crate::mcp::SessionTools::default(),
         )
         .await
@@ -63,15 +60,6 @@ async fn everything_bound(fixture: &Fixture) -> (tempfile::TempDir, Arc<SshServe
         EventBus::new(),
         Arc::new(StandIn::new(1024)),
     ));
-    let (linux, _claudes) = FakeHelper::new();
-    fixture.host.bind_team(crate::team::Team::new(
-        fixture.store.clone(),
-        EventBus::new(),
-        fixture.home.join("instances"),
-        linux,
-        crate::team::testing::computer(&fixture.home),
-        Box::new(|| cm_model::Language::En),
-    ));
     let servers = SshServers::new(
         fixture.store.clone(),
         Arc::new(MemoryStore::new()),
@@ -81,22 +69,6 @@ async fn everything_bound(fixture: &Fixture) -> (tempfile::TempDir, Arc<SshServe
     );
     fixture.host.bind_ssh(Arc::clone(&servers));
     (ledger, servers)
-}
-
-async fn lead(fixture: &Fixture, leader: InstanceId, helper: InstanceId, enabled: bool) {
-    fixture
-        .store
-        .call(move |store| {
-            store.set_team_settings(&TeamSettingsRecord {
-                instance: leader,
-                enabled,
-                helpers: vec![helper],
-                agents: Vec::new(),
-                factory_running: true,
-            })
-        })
-        .await
-        .unwrap();
 }
 
 async fn authorize_ssh(servers: &SshServers, accounts: Vec<InstanceId>) {
@@ -131,7 +103,7 @@ async fn the_desktop_gets_the_sessions_decisions_and_pre_approvals() {
 
     // Nothing on: only the built-ins every session has.
     let offer = fixture.host.desktop_offer(work).await.unwrap();
-    assert!(!offer.has_team && !offer.has_ssh);
+    assert!(!offer.has_ssh);
     assert_eq!(
         sorted(offer.allowed.clone()),
         ["mcp__cm-feedback", "mcp__cm-pages"]
@@ -141,8 +113,7 @@ async fn the_desktop_gets_the_sessions_decisions_and_pre_approvals() {
         sorted(session_rules(&fixture, work).await)
     );
 
-    // Collaboration and an SSH server, and `cm-feedback` turned off for the main account.
-    lead(&fixture, work, spare, true).await;
+    // An SSH server, and `cm-feedback` turned off for the account.
     authorize_ssh(&servers, vec![work]).await;
     fixture
         .host
@@ -150,31 +121,19 @@ async fn the_desktop_gets_the_sessions_decisions_and_pre_approvals() {
         .await
         .unwrap();
     let offer = fixture.host.desktop_offer(work).await.unwrap();
-    assert!(offer.has_team && offer.has_ssh);
-    assert_eq!(
-        sorted(offer.allowed.clone()),
-        ["mcp__cm-pages", "mcp__ssh", "mcp__team"]
-    );
+    assert!(offer.has_ssh);
+    assert_eq!(sorted(offer.allowed.clone()), ["mcp__cm-pages", "mcp__ssh"]);
     assert_eq!(
         sorted(offer.allowed.clone()),
         sorted(session_rules(&fixture, work).await),
         "the same list as the CLI's --allowedTools"
     );
     let other = fixture.host.desktop_offer(spare).await.unwrap();
-    assert!(
-        !other.has_team && !other.has_ssh,
-        "neither leads nor has a server"
-    );
+    assert!(!other.has_ssh, "it has no server");
     assert_eq!(
         sorted(other.allowed.clone()),
         sorted(session_rules(&fixture, spare).await)
     );
-
-    // Collaboration off again.
-    lead(&fixture, work, spare, false).await;
-    let offer = fixture.host.desktop_offer(work).await.unwrap();
-    assert!(!offer.has_team);
-    assert!(!offer.allowed.contains(&crate::team::ALLOW_RULE));
 }
 
 #[tokio::test(start_paused = true)]

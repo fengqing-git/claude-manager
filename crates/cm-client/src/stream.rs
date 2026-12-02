@@ -65,6 +65,7 @@ impl Incoming for SessionEvent {
             StreamEvent::Replay(_)
             | StreamEvent::Resize(_)
             | StreamEvent::Live { .. }
+            | StreamEvent::Relaunching {}
             | StreamEvent::DesktopInstalling(_)
             | StreamEvent::DesktopOpenUri { .. } => {
                 return None;

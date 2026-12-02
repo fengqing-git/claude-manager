@@ -75,6 +75,10 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0060_team_dispatch.sql")),
     M::up(include_str!("../migrations/0061_team_integration.sql")),
     M::up(include_str!("../migrations/0062_team_outcomes.sql")),
+    M::up(include_str!("../migrations/0063_team_lineups_pause.sql")),
+    M::up(include_str!("../migrations/0064_crew.sql")),
+    M::up(include_str!("../migrations/0065_engines.sql")),
+    M::up(include_str!("../migrations/0066_engine_last.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -174,6 +178,10 @@ mod integration_migration_tests;
 #[cfg(test)]
 #[path = "outcomes_migration_tests.rs"]
 mod outcomes_migration_tests;
+
+#[cfg(test)]
+#[path = "crew_migration_tests.rs"]
+mod crew_migration_tests;
 
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
@@ -349,6 +357,10 @@ mod tests {
         M::up(include_str!("../migrations/0060_team_dispatch.sql")),
         M::up(include_str!("../migrations/0061_team_integration.sql")),
         M::up(include_str!("../migrations/0062_team_outcomes.sql")),
+        M::up(include_str!("../migrations/0063_team_lineups_pause.sql")),
+        M::up(include_str!("../migrations/0064_crew.sql")),
+        M::up(include_str!("../migrations/0065_engines.sql")),
+        M::up(include_str!("../migrations/0066_engine_last.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

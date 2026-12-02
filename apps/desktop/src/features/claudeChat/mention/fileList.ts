@@ -1,9 +1,9 @@
 // The files `@` offers: the bridge lists the session's folder (`files.py`); nothing it says is
 // trusted, and a listed path only ever becomes text in the draft.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { tabFolder } from '../bridgeSession';
 import { ask } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { folderOf as tabFolder } from '../chatTabs';
 import { guestFolder, guestPath } from '../fileLinks';
 import { isMentionSafe } from './mentions';
 

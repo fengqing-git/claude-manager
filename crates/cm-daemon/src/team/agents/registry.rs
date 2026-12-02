@@ -1,21 +1,16 @@
 //! The agents the user registered: listing and checking them, adding, changing and removing
-//! them (`team.agents`, `team.addAgent`, …), and which of them a main account may use.
+//! them (`team.agents`, `team.addAgent`, …).
 
 use std::collections::HashSet;
 use std::sync::PoisonError;
 
-use cm_model::InstanceId;
-use cm_proto::{
-    ApiError, ErrorCode, Event, HostAgent, NewHostAgent, TeamSettings, UpdateHostAgent,
-};
+use cm_proto::{ApiError, ErrorCode, Event, HostAgent, NewHostAgent, UpdateHostAgent};
 use jiff::Timestamp;
 
 use super::catalog::Cli;
 use super::check::Checked;
-use super::{Agent, Problem, program};
+use super::{Agent, program};
 use crate::team::Team;
-use crate::team::board::Wish;
-use crate::team::scheduler::plan::WorkerKey;
 
 /// More agents than anyone registers.
 const MAX_AGENTS: usize = 32;
@@ -172,44 +167,17 @@ impl Team {
         Ok(self.agent_view(&agent))
     }
 
-    /// Refused while one of its tasks runs; main accounts stop listing it, and its finished
-    /// and paused tasks stay.
+    /// The crew hears of it from `team.agents`.
     pub(crate) async fn remove_agent(&self, id: &str) -> Result<(), ApiError> {
         self.stored_agent(id).await?;
-        if self.board().active_for_agent(id) > 0 {
-            return Err(ApiError::invalid_request(
-                "the agent is working on a task; pause, cancel or wait for it first",
-            )
-            .with_param("agent", id));
-        }
         let owned = id.to_owned();
-        let leaders = self
-            .store
+        self.store
             .call(move |store| store.remove_host_agent(&owned))
             .await?;
         self.agent_problems
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(id);
-        // A task started meanwhile stops at once: its agent is gone.
-        for entry in self.board().entries() {
-            if entry.job.agent.as_deref() == Some(id)
-                && let Some(wish) = &entry.wish
-            {
-                wish.send_replace(Wish::Cancel);
-            }
-        }
-        for leader in leaders {
-            if let Ok(settings) = self.settings(leader).await {
-                self.events.publish(Event::TeamChanged(TeamSettings {
-                    instance: settings.instance,
-                    enabled: settings.enabled,
-                    helpers: settings.helpers,
-                    agents: settings.agents,
-                    factory_running: settings.factory_running,
-                }));
-            }
-        }
         tracing::info!(agent = id, "removed an agent on this computer");
         self.publish_agents().await;
         Ok(())
@@ -233,7 +201,7 @@ impl Team {
         self.remember(&mut agent, checked).await;
         self.publish_agents().await;
         if can_run {
-            self.end_rest(&WorkerKey::Agent(agent.id.clone())).await;
+            self.lift_agent_limit(&agent.id);
         }
         Ok(self.agent_view(&agent))
     }
@@ -265,86 +233,6 @@ impl Team {
             .await?
             .and_then(Agent::from_record)
             .ok_or_else(|| ApiError::not_found("agent", crate::team::stream::clean(id, 40)))
-    }
-
-    /// One of the agents `leader` may hand tasks to, by name (any ASCII case) or id, and
-    /// able to run now.
-    pub(in crate::team) async fn permitted_agent(
-        &self,
-        leader: InstanceId,
-        reference: &str,
-    ) -> Result<Agent, String> {
-        if reference.len() > 200 {
-            return Err("agent is too long".into());
-        }
-        let settings = self.settings(leader).await?;
-        let agents = self
-            .stored_agents()
-            .await
-            .map_err(|_| "Claude Manager could not read its agents".to_owned())?;
-        let agent = agents
-            .into_iter()
-            .filter(|agent| settings.agents.contains(&agent.id))
-            .find(|agent| agent.id == reference || agent.name.eq_ignore_ascii_case(reference))
-            .ok_or_else(|| {
-                format!(
-                    "{} is not one of the agents this account may hand tasks to; the helpers tool lists them",
-                    crate::team::stream::clean(reference, 60)
-                )
-            })?;
-        let program = agent.program.clone();
-        let problem = tokio::task::spawn_blocking(move || program::problem(&program))
-            .await
-            .unwrap_or(Some(Problem::NotFound));
-        match problem {
-            Some(problem) if problem.is_blocking() => Err(format!(
-                "{} cannot run now: {}",
-                agent.name,
-                problem.text(cm_model::Language::En)
-            )),
-            _ => Ok(agent),
-        }
-    }
-
-    /// The agents `leader` may use, with whether each can run now, for the `helpers` tool.
-    pub(in crate::team) async fn listed_agents(
-        &self,
-        leader: InstanceId,
-    ) -> Vec<(Agent, Option<Problem>)> {
-        let Ok(settings) = self.settings(leader).await else {
-            return Vec::new();
-        };
-        self.checked_agents(&settings.agents).await
-    }
-
-    /// The registered agents among `ids`, in that order, each with what blocks it if
-    /// anything: its program missing, or what its last check found.
-    pub(in crate::team) async fn checked_agents(
-        &self,
-        ids: &[String],
-    ) -> Vec<(Agent, Option<Problem>)> {
-        let Ok(agents) = self.stored_agents().await else {
-            return Vec::new();
-        };
-        let mut listed = Vec::new();
-        for id in ids {
-            let Some(agent) = agents.iter().find(|agent| agent.id == *id) else {
-                continue;
-            };
-            let program = agent.program.clone();
-            let missing = tokio::task::spawn_blocking(move || program::problem(&program))
-                .await
-                .unwrap_or(Some(Problem::NotFound));
-            let checked = self
-                .agent_problems
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(id)
-                .cloned()
-                .flatten();
-            listed.push((agent.clone(), missing.or(checked)));
-        }
-        listed
     }
 }
 

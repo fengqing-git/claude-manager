@@ -24,6 +24,8 @@ platforms=(macos-arm64 windows-x64)
 source "$root/scripts/release/lib.sh"
 # shellcheck source=scripts/release/production.sh
 source "$root/scripts/release/production.sh"
+# shellcheck source=scripts/release/patches.sh
+source "$root/scripts/release/patches.sh"
 
 usage() {
     cat <<'EOF'
@@ -126,9 +128,10 @@ production_server "$root/justfile" ||
 trusted_keys="$(trusted_release_keys)"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/cm-release.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; patch_cleanup' EXIT
 : >"$tmp/expected"
 use_download_base
+use_patch_overrides
 
 # Stand-in artifacts let a dry run exercise the pointers and the GitHub steps (tests).
 fake=0
@@ -435,16 +438,25 @@ for target in "${targets[@]}"; do
     verify "$target"
 done
 
+# ---- update patches ----
+
+# From the newest published versions that apply patches to this one (scripts/release/patches.sh).
+for target in "${targets[@]}"; do
+    release_patches "$target"
+done
+patch_cleanup
+
 # ---- update pointers ----
 
 # latest-<target>.json, which the app reads from the latest release: the release document as a
 # `latest` document with the notes, signed with the same key.
 make_pointer() {
-    local target=$1 name work
+    local target=$1 name work patches=-
     name="$(artifact_name "$target")"
     work="$(mktemp -d "$tmp/pointer.XXXXXX")"
     open_document "$out/$name.release.json" "$work" >/dev/null
-    py pointer "$work/payload.json" "$notes_file" "$work/latest.json"
+    [[ ! -f $tmp/patches-$target.json ]] || patches="$tmp/patches-$target.json"
+    py pointer "$work/payload.json" "$notes_file" "$patches" "$work/latest.json"
     sign_document "$work/latest.json" "$out/latest-$target.json"
 }
 
@@ -457,12 +469,28 @@ pointer_facts() {
     py pointer-facts "$work/payload.json" "$2" "${@:3}"
 }
 
+# The patches the pointer <file> for <platform> lists, checked as the app checks them: a line
+# "<from> <file> <size> <sha256>" each.
+pointer_patches() {
+    local work
+    work="$(mktemp -d "$tmp/check.XXXXXX")"
+    open_document "$1" "$work" >/dev/null
+    py pointer-patches "$work/payload.json" "$2"
+}
+
+# The patches made for <target>, as pointer_patches prints them.
+made_patches() {
+    [[ ! -f $tmp/patches-$1.txt ]] || cat "$tmp/patches-$1.txt"
+}
+
 rm -f "$out"/latest-*.json
 for target in "${targets[@]}"; do
     make_pointer "$target"
     read -r size digest _ <"$tmp/checked-$target"
     [[ $(pointer_facts "$out/latest-$target.json" "$target" "$notes_file") == "$version $(artifact_name "$target") $size $digest" ]] ||
         die "latest-$target.json does not describe $(artifact_name "$target")"
+    [[ $(pointer_patches "$out/latest-$target.json" "$target") == "$(made_patches "$target")" ]] ||
+        die "latest-$target.json does not list the patches made for $target"
 done
 
 # Every release carries a pointer per platform. The newest release so far must be older than this
@@ -499,6 +527,11 @@ for target in "${targets[@]}"; do
     name="$(artifact_name "$target")"
     add_asset "$out/$name"
     add_asset "$out/$name.release.json"
+    if [[ -f $tmp/patches-$target.txt ]]; then
+        while read -r _ name _ _ <&3; do
+            add_asset "$out/$name"
+        done 3<"$tmp/patches-$target.txt"
+    fi
 done
 for platform in "${platforms[@]}"; do
     if [[ -f $out/latest-$platform.json ]]; then
@@ -521,6 +554,13 @@ say "Release $version ($out)"
 for target in "${targets[@]}"; do
     read -r size digest id <"$tmp/checked-$target"
     say "  $target  $(artifact_name "$target")  $(human "$size")  sha256 $digest  signed by $id"
+    if [[ -s $tmp/patches-$target.txt ]]; then
+        while read -r from name size digest <&3; do
+            say "    patch from $from  $name  $(human "$size")  sha256 $digest"
+        done 3<"$tmp/patches-$target.txt"
+    elif [[ -f $tmp/patches-$target.txt ]]; then
+        say "    no patches"
+    fi
 done
 for entry in ${carried[@]+"${carried[@]}"}; do
     read -r platform previous_version <<<"$entry"
@@ -561,6 +601,12 @@ check_served() {
         url="$download_base/download/$tag/$(artifact_name "$target")"
         served="$(served_size "$url")"
         [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
+        [[ -f $tmp/patches-$target.txt ]] || continue
+        while read -r _ name size _ <&3; do
+            url="$download_base/download/$tag/$name"
+            served="$(served_size "$url")"
+            [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
+        done 3<"$tmp/patches-$target.txt"
     done
     for name in "$qemu_source_name" "$licenses_name"; do
         size="$(wc -c <"$out/$name" | tr -d ' ')"
@@ -568,7 +614,7 @@ check_served() {
         served="$(served_size "$url")"
         [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
     done
-    say "  the pointers, artifacts, QEMU source and license texts are served from $download_base"
+    say "  the pointers, artifacts, patches, QEMU source and license texts are served from $download_base"
 }
 
 say ""

@@ -1,0 +1,611 @@
+{
+  "crew": {
+    "title": "Collaboration",
+    "loading": "Loading projects",
+    "loadFailed": "Couldn’t load the projects",
+    "retry": "Try again",
+    "empty": {
+      "title": "No projects yet",
+      "body": "Pick a folder and a lead to start.",
+      "action": "New project"
+    },
+    "project": {
+      "switcher": "Switch project, now {name}",
+      "list": "Projects",
+      "new": "New project…",
+      "settings": "Project settings",
+      "fromAccount": "{account}’s project",
+      "unnamed": "Untitled project"
+    },
+    "modes": {
+      "label": "View",
+      "chat": "Conversation",
+      "lineup": "Lineup"
+    },
+    "columns": {
+      "goals": "Resize the goals column",
+      "panel": "Resize the right column"
+    },
+    "when": {
+      "now": "just now",
+      "minutes": "{count} min ago",
+      "hours": "{count} h ago",
+      "short": {
+        "now": "now",
+        "minutes": "{count}m",
+        "hours": "{count}h",
+        "days": "{count}d"
+      },
+      "span": {
+        "now": "less than a minute",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "days": "{count, plural, one {# day} other {# days}}"
+      }
+    },
+    "sidebar": {
+      "paused": "Collaboration, paused",
+      "needsYou": "{count, plural, one {Collaboration, # task needs you} other {Collaboration, # tasks need you}}",
+      "pausedNeedsYou": "{count, plural, one {Collaboration, paused, # task needs you} other {Collaboration, paused, # tasks need you}}",
+      "pausedSince": "All work paused since {time}"
+    },
+    "pause": {
+      "pill": {
+        "action": "Pause all",
+        "actionLabel": "{count, plural, =0 {Pause all} one {Pause all, # task at work} other {Pause all, # tasks at work}}",
+        "actionTip": "Pause every project",
+        "paused": "All work paused",
+        "pausedCount": "{count, plural, one {All work paused · # task} other {All work paused · # tasks}}",
+        "resume": "Resume all",
+        "running": "{count, plural, one {# at work} other {# at work}}",
+        "idle": "Nothing at work"
+      },
+      "banner": {
+        "since": "Paused at {time}",
+        "note": "Progress is kept; work picks up where it stopped"
+      },
+      "toast": {
+        "paused": "Paused all work",
+        "undo": "Undo"
+      },
+      "announce": {
+        "resumed": "All work resumed"
+      }
+    },
+    "goals": {
+      "label": "Goals",
+      "show": "Goals",
+      "new": "New goal",
+      "count": "{count, plural, one {# goal} other {# goals}}",
+      "loading": "Loading goals",
+      "loadFailed": "Couldn’t load this project’s goals",
+      "none": "No goals yet. Choose New goal and tell the lead what to do.",
+      "untitled": "Untitled goal",
+      "more": "Goal options",
+      "archive": "Archive this goal",
+      "groups": {
+        "running": "In progress",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "starting": "The lead is getting ready",
+      "empty": "No tasks yet",
+      "allDone": "Every task is done",
+      "menu": "The terminal is stuck on a menu",
+      "progress": "{count, plural, one {# task: {parts}} other {# tasks: {parts}}}",
+      "parts": {
+        "closed": "{count, plural, other {# done}}",
+        "working": "{count, plural, other {# in progress}}",
+        "forLead": "{count, plural, one {# for the lead} other {# for the lead}}",
+        "needsYou": "{count, plural, one {# needs you} other {# need you}}",
+        "waiting": "{count, plural, other {# waiting}}"
+      },
+      "landing": {
+        "dirty": "Can’t land: uncommitted changes in the folder",
+        "branch_changed": "Can’t land: the folder is on another branch",
+        "conflict": "Merge conflict",
+        "ask_first": "Ready, waiting for your OK to land",
+        "git": "Can’t land: git failed"
+      },
+      "newsWaits": "News waits for your word",
+      "changed": "Last changed {time}"
+    },
+    "goalWait": {
+      "no_lead": "There is no lead yet",
+      "seats_full": "Every lead is busy; it starts when one is free",
+      "folder_not_shared": "The folder isn’t shared with {name}",
+      "claude_not_ready": "{name}’s Claude Code wasn’t ready",
+      "paused": "All work is paused",
+      "plain": "Waiting for a lead",
+      "lineup": "Open the lineup",
+      "folders": "Project folders"
+    },
+    "old": {
+      "line": "{count, plural, one {# old task still has its work folder} other {# old tasks still have their work folders}}",
+      "view": "View",
+      "title": "Old tasks’ work folders",
+      "about": "Left by tasks from before the update. Cleaning up first commits what is uncommitted to each task’s branch and keeps every branch that was not merged; folders with secrets stay; files git ignores (databases, build output) are deleted.",
+      "ask": "{count, plural, one {# folder; nothing happens until you clean up.} other {# folders; nothing happens until you clean up.}}",
+      "agreed": "{count, plural, one {# left, cleaned up in the background while the Linux of a project account runs.} other {# left, cleaned up one by one in the background while the Linux of a project account runs.}}",
+      "none": "All cleaned up.",
+      "clean": "Clean up",
+      "again": "Try again",
+      "kept": "Stays: {reason}",
+      "more": "{count, plural, one {# more not listed.} other {# more not listed.}}"
+    },
+    "folder": {
+      "about": "The project is inside “{path}”, which is wider than the project, so it’s given only if you agree. {name} can then read and change every file in it.",
+      "give": "Let {name} use “{folder}”"
+    },
+    "short": {
+      "computer": "This computer is short of memory; it starts once there is room",
+      "linux": "{name} is short of memory; its account’s settings can raise it",
+      "connections": "{name}’s MCP connections are full; it starts once some close",
+      "files": "This computer is close to its limit of open files; it starts once fewer are open",
+      "plain": "Short of memory; it starts once there is room"
+    },
+    "lead": {
+      "name": "Lead",
+      "panel": "Lead conversation: {title}",
+      "transcript": "Conversation with the lead: {title}",
+      "loading": "Loading the conversation",
+      "folder": "Folder {name}, open in project settings",
+      "news": "News of the tasks",
+      "state": {
+        "running": "In progress",
+        "starting": "Getting ready",
+        "waiting": "Waiting",
+        "idle": "Standing by",
+        "done": "Done"
+      },
+      "took": "{to} is the lead · {time}",
+      "changed": "{from} {cause}; {to} leads now and the conversation goes on · {time}",
+      "changedFresh": "{from} {cause}; {to} leads now, starting afresh · {time}",
+      "opening": "Asking a lead to take this conversation up…",
+      "note": {
+        "converted": "Moved to the new collaboration",
+        "convertedBody": "This goal and its conversation are kept. The lead hands out work the new way; tasks that were not finished are stopped with their branches and conversations kept, and the lead decides whether to go on, merge or close them.",
+        "goesOn": "The lead goes on",
+        "goesOnBody": "After a change of leads or a pause, the lead goes on in the same conversation from where it stopped.",
+        "brief": "The lead starts from a brief",
+        "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand."
+      }
+    },
+    "cause": {
+      "weekly_limit": "reached its weekly limit",
+      "five_hour_limit": "reached its 5-hour limit",
+      "failures": "failed several times in a row",
+      "sign_in_ended": "was signed out",
+      "member_held": "was put on hold",
+      "member_removed": "left the project",
+      "unavailable": "is unavailable",
+      "rerouted": "handed it on",
+      "escalated": "handed it on",
+      "other": "handed it on"
+    },
+    "terminal": {
+      "label": "The lead’s terminal for “{title}”",
+      "taskLabel": "The terminal of “{title}”",
+      "live": "Live",
+      "connecting": "Connecting",
+      "ended": "Not running",
+      "gone": "This conversation isn’t running now.",
+      "note": "The terminal {name} works in: what you type goes straight in",
+      "back": "Back to the conversation"
+    },
+    "menu": {
+      "title": "{name}’s terminal is stuck on a menu",
+      "body": "Nothing goes in since {time}. Close the menu and what waited goes in."
+    },
+    "queue": {
+      "label": "Messages not read yet",
+      "withdraw": "Take back",
+      "failed": "Not sent",
+      "interrupt": "Interrupt now"
+    },
+    "composer": {
+      "label": "Talk to the lead",
+      "startLabel": "Tell the lead a new goal",
+      "placeholder": "Tell the lead…",
+      "startPlaceholder": "Tell the lead what to do",
+      "members": "Members",
+      "files": "Files",
+      "mentionAdd": "Mention a member or file",
+      "mentionAddMember": "Mention a member",
+      "mentionEmpty": "No matching member or file",
+      "mentionEmptyMember": "No matching member",
+      "sent": "Sent to {name}",
+      "queueFull": "Too many unread messages. Send again once the lead has read them.",
+      "notSent": "Not sent. Your message is still in the box.",
+      "unsupported": "Only PNG, JPEG, GIF or WebP pictures can be attached",
+      "stopHint": "Stops this turn and answers the unread messages first",
+      "needsChat": "Commands need the lead’s conversation to be running"
+    },
+    "newGoal": {
+      "title": "New goal",
+      "body": "Tell the lead what to do. It splits the work, hands it out and brings it together.",
+      "leadOnly": "There is only a lead. Tell it what to do and it suggests a lineup, or add members first.",
+      "noLead": "Add a lead first.",
+      "noLeadShort": "Add a lead in the lineup first",
+      "noFolder": "Add a project folder first, so the lead knows where to work.",
+      "noFolderShort": "Add a project folder first",
+      "addLead": "Add a lead",
+      "addFolder": "Add a folder",
+      "addMembers": "Add members"
+    },
+    "landing": {
+      "open": "{count, plural, one {# commit not on {into} yet} other {# commits not on {into} yet}}",
+      "land": "Land on {into}",
+      "landing": "Landing on {into}…",
+      "landed": "Landed on {into}",
+      "landedAt": "Landed on {into} · {time}",
+      "files": "{file} and more ({count} files)",
+      "dirty": "You have uncommitted changes in {files}: commit or put them away first",
+      "dirtyBare": "You have uncommitted changes on {into}: commit or put them away first",
+      "branch_changed": "The folder isn’t on {into} now: switch back first",
+      "conflict": "Conflicts with {into}: {files}. Tell the lead what to do",
+      "conflictBare": "Conflicts with {into}. Tell the lead what to do",
+      "ask_first": "{count, plural, one {# commit is ready. Land on {into}?} other {# commits are ready. Land on {into}?}}",
+      "git": "git failed; couldn’t land on {into}",
+      "retry": "Try again"
+    },
+    "rail": {
+      "title": "Tasks",
+      "show": "Tasks",
+      "showWithCount": "{count, plural, one {Tasks, # needs you} other {Tasks, # need you}}",
+      "count": "{count, plural, one {# task} other {# tasks}}",
+      "loading": "Loading tasks",
+      "loadFailed": "Couldn’t load the tasks",
+      "scope": "Which tasks",
+      "scopeGoal": "This goal",
+      "scopeAll": "All",
+      "members": "Only one member",
+      "memberChip": "{name}, {count} tasks",
+      "groups": {
+        "you": "Needs you",
+        "working": "In progress",
+        "lead": "For the lead",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "fold": "{count, plural, one {# task} other {# tasks}}",
+      "more": "{count, plural, one {Show more, # left} other {Show more, # left}}",
+      "moreClosed": "Show more",
+      "search": "Search finished tasks",
+      "clearSearch": "Clear the search",
+      "noMatch": "No matching tasks",
+      "empty": "No tasks yet. Tell the lead what to do and they show up here.",
+      "allDone": "Every task is done",
+      "tellLead": "Tell the lead",
+      "unseen": "new result",
+      "unread": "{count, plural, one {# message not read yet} other {# messages not read yet}}",
+      "time": {
+        "working": "Started {time}, at it for {span}",
+        "asking": "Asked {time}, waiting for {span}",
+        "waiting": "Waiting for {span}",
+        "stopped": "Stopped {time}",
+        "done": "Done {time}",
+        "closed": "Closed {time}"
+      }
+    },
+    "line": {
+      "forYou": "{text}; it needs you",
+      "working": {
+        "starting": "Getting ready",
+        "thinking": "Thinking",
+        "command": "Running {text}",
+        "commandBare": "Running a command",
+        "tool": "Working on {text}",
+        "toolBare": "Using a tool",
+        "retrying": "Hit an error, trying again",
+        "pausing": "Pausing after this step",
+        "plain": "In progress"
+      },
+      "wait": {
+        "dependency": "Waiting for “{title}”",
+        "dependencyMany": "Waiting for “{title}” ({count} tasks)",
+        "dependencyUnknown": "{count, plural, one {Waiting for # earlier task} other {Waiting for # earlier tasks}}",
+        "dependencyStuck": "“{title}” stopped; the lead handles it",
+        "seat": "Waiting for {member} to be free",
+        "capacity": "Waiting for a “{name}” slot",
+        "capacityBare": "Waiting for a slot",
+        "paused": "All work is paused",
+        "folder": "{name} can’t use the project’s folder yet",
+        "plain": "In line"
+      },
+      "asking": {
+        "you": "Asks you: {text}",
+        "lead": "Asks the lead: {text}",
+        "leadBare": "Waiting for the lead’s answer"
+      },
+      "stopped": {
+        "quiet": "Stopped without a report",
+        "exited": "Its program ended by itself",
+        "error": "Stopped after repeated errors",
+        "refused": "The provider refused the request",
+        "cannot_start": "Couldn’t start",
+        "by_lead": "Stopped by the lead",
+        "by_you": "Stopped by you",
+        "update": "Stopped by an update",
+        "plain": "Stopped"
+      },
+      "done": {
+        "plain": "Done, for the lead to take in",
+        "forYou": "Done, waiting for you",
+        "failed": "Didn’t work out: {text}",
+        "failedBare": "Didn’t work out"
+      },
+      "closed": {
+        "merged": "Merged",
+        "accepted": "Accepted",
+        "kept": "Closed, branch kept",
+        "discarded": "Discarded",
+        "plain": "Closed"
+      }
+    },
+    "task": {
+      "panel": "Task: {title}",
+      "transcript": "Conversation of “{title}”",
+      "speed": "Speed",
+      "recent": "Recently viewed",
+      "more": "More",
+      "actions": "Task actions",
+      "enlarge": "Open in the middle",
+      "shrink": "Move to the side",
+      "backToLead": "Lead: {title}",
+      "copyBranch": "Copy branch name",
+      "branchCopied": "Branch name copied",
+      "openFolder": "Open the folder",
+      "kept": "Its work folder stays: {reason}",
+      "stop": "Stop",
+      "goOn": "Go on",
+      "goOnMessage": "Go on from where you stopped.",
+      "merge": "Merge",
+      "accept": "Accept",
+      "close": "Close",
+      "move": "Hand over",
+      "moved": "Handed to {member}",
+      "brief": "What it was asked",
+      "noRecord": "This conversation is kept in {name}’s Linux and can be read while the account runs."
+    },
+    "close": {
+      "accepted": "Accept",
+      "acceptedHint": "Nothing to merge, or merged some other way",
+      "kept": "Keep the branch",
+      "keptHint": "Not merged; the branch stays",
+      "discarded": "Discard",
+      "discardedHint": "Deletes its branch and changes",
+      "confirmTitle": "Discard “{title}”?",
+      "confirmBody": "Its branch and changes are deleted for good."
+    },
+    "merge": {
+      "merged": "Merged “{title}”",
+      "accepted": "“{title}” had nothing to merge; accepted",
+      "conflict": "Merge conflict",
+      "conflictHint": "Undone; nothing went in. Ask it to resolve this, or tell the lead.",
+      "refused": "Not merged",
+      "note": {
+        "secrets": "{more, plural, =0 {Files that look like secrets were not committed and stay in place: {files}} other {Files that look like secrets were not committed and stay in place: {files} and # more}}",
+        "committed": "Uncommitted changes were committed on {branch}, which stays",
+        "unmerged": "{branch} has commits that were not merged; it stays",
+        "goesOn": "A message came meanwhile; the task goes on with it"
+      }
+    },
+    "report": {
+      "done": "Done",
+      "failed": "Didn’t work out",
+      "files": "Changed files",
+      "binary": "binary",
+      "changes": "{files} files, {added} added, {removed} removed"
+    },
+    "question": {
+      "you": "Waiting for your answer",
+      "lead": "Waiting for the lead’s answer",
+      "options": "Suggested answers",
+      "stepIn": "Answer it myself",
+      "placeholder": "Answer {name}…",
+      "label": "Answer {name}’s question",
+      "send": "Send the answer",
+      "hint": "It goes on with your answer"
+    },
+    "box": {
+      "placeholder": "Tell {name}…",
+      "label": "Message {name}",
+      "moreWays": "Other ways to send",
+      "interrupt": "Interrupt now",
+      "interruptHint": "It stops what it does and reads this",
+      "tooLong": "Too long: shorten it or use a file",
+      "unreadable": "A file couldn’t be read; attach it as a picture instead"
+    },
+    "hint": {
+      "next_step": "Read at its next step",
+      "interrupts": "Read at once",
+      "turn_end": "Read when this turn ends",
+      "resumes": "It goes on with this",
+      "with_start": "Given to it when it starts"
+    },
+    "receipt": {
+      "next_step": "Sent; {name} reads it at the next step",
+      "interrupts": "Interrupted; {name} reads it now",
+      "turn_end": "Sent; read when this turn ends",
+      "resumes": "{name} goes on with it now",
+      "with_start": "Kept; {name} gets it at the start",
+      "failed": "It didn’t get there"
+    },
+    "stopAll": {
+      "label": "{count, plural, one {Stop with # task} other {Stop with # tasks}}",
+      "tip": "Stops the lead’s turn and this goal’s tasks",
+      "done": "{count, plural, one {Stopped the lead and # task} other {Stopped the lead and # tasks}}"
+    },
+    "notice": {
+      "asks": "{name} has a question on “{title}”",
+      "needs": "“{title}” needs you",
+      "handbook": "The lead changed the handbook of “{project}”",
+      "handbookPlain": "The lead changed the handbook",
+      "undo": "Undo",
+      "restored": "The handbook is back to what you wrote",
+      "view": "View"
+    },
+    "call": {
+      "task": "“{title}”",
+      "someTask": "a task",
+      "open": "Open “{title}”",
+      "refused": "Didn’t go through: {what}",
+      "startedSome": "Handed out {count} tasks, {problems} not",
+      "conflict": "Merge conflict",
+      "notMerged": "Not merged",
+      "moreFiles": "{count, plural, one {# more file} other {# more files}}",
+      "landedInto": "Landed on {into}",
+      "notLanded": "Not landed yet",
+      "answering": "Answering a question",
+      "answered": "Answered a question",
+      "live": {
+        "members": "Looking at the members",
+        "tasks": "Looking at the tasks",
+        "land": "Landing the goal",
+        "notes": "Looking at the handbook",
+        "unknown": "Arranging the work",
+        "send": "Messaging {task}",
+        "answer": "Answering {task}",
+        "stop": "Stopping {task}",
+        "close": "Closing {task}",
+        "read": "Reading {task}",
+        "move": "Handing {task} to {member}",
+        "start": "{count, plural, one {Handing out # task} other {Handing out # tasks}}",
+        "merge": "{count, plural, one {Taking in # task} other {Taking in # tasks}}",
+        "propose_lineup": "Thinking about the lineup",
+        "apply_lineup": "Applying the lineup",
+        "update": "Changing what {task} waits for"
+      },
+      "done": {
+        "members": "Looked at the members",
+        "tasks": "Looked at the tasks",
+        "land": "Landed the goal",
+        "notes": "Looked at the handbook",
+        "unknown": "Arranged the work",
+        "send": "Messaged {task}",
+        "answer": "Answered {task}",
+        "stop": "Stopped {task}",
+        "close": "Closed {task}",
+        "read": "Read {task}",
+        "move": "Handed {task} to {member}",
+        "start": "{count, plural, one {Handed out # task} other {Handed out # tasks}}",
+        "merge": "{count, plural, one {Took in and merged # task} other {Took in and merged # tasks}}",
+        "propose_lineup": "{count, plural, =0 {Suggested a lineup} one {Suggested a lineup of # member} other {Suggested a lineup of # members}}",
+        "apply_lineup": "Applied the lineup",
+        "update": "Changed what {task} waits for"
+      },
+      "what": {
+        "members": "looking at the members",
+        "start": "handing out tasks",
+        "tasks": "looking at the tasks",
+        "read": "reading a task",
+        "send": "a message",
+        "answer": "answering a question",
+        "stop": "stopping a task",
+        "move": "handing a task over",
+        "merge": "merging",
+        "close": "closing a task",
+        "land": "landing the goal",
+        "propose_lineup": "suggesting a lineup",
+        "apply_lineup": "applying a lineup",
+        "notes": "the handbook",
+        "unknown": "arranging the work",
+        "update": "changing what a task waits for"
+      },
+      "repeated": "{text} ({count}×)",
+      "updating": "Changing what a task waits for",
+      "updated": "Changed what a task waits for",
+      "waits": {
+        "none": "Waits for no other task",
+        "tasks": "Waits for {tasks}",
+        "many": "{count, plural, one {Waits for # task} other {Waits for # tasks}}",
+        "noUses": "Takes no slot",
+        "uses": "Takes a slot of {names}",
+        "first": "Goes first",
+        "inOrder": "Goes in order",
+        "join": "; "
+      }
+    },
+    "past": {
+      "delegate": "Handed “{title}” to {helper}",
+      "create": "{count, plural, =0 {Created tasks} one {Created # task} other {Created # tasks}}",
+      "wait": "Waited for tasks"
+    },
+    "seats": {
+      "text": "{count, plural, one {In # project as {names}} other {In # projects as {names}}}",
+      "open": "show in Collaboration"
+    },
+    "state": {
+      "ready": "Free",
+      "busy": "{count, plural, one {On # task} other {On # tasks}}",
+      "busyOf": "On {running}/{seats}",
+      "asking": "Waiting for your answer",
+      "held": "Paused",
+      "heldNamed": "{name} is paused",
+      "resting": "Resting",
+      "restingNamed": "{name} is resting",
+      "restingUntil": "Resting until {time}",
+      "restingUntilNamed": "{name} is resting until {time}",
+      "problem": {
+        "signed_out": "Needs to sign in again",
+        "needs_authorization": "Not authorized yet",
+        "program_missing": "Program not found",
+        "version_not_allowed": "Version not allowed by its organization",
+        "cannot_start": "Can’t start",
+        "plain": "Not available now",
+        "gone": "No longer on {place}"
+      },
+      "problemNamed": {
+        "signed_out": "{name} needs to sign in again",
+        "needs_authorization": "{name} isn’t authorized yet",
+        "program_missing": "{name}’s program is not found",
+        "version_not_allowed": "{name}’s organization doesn’t allow this version",
+        "cannot_start": "{name} can’t start",
+        "plain": "{name} isn’t available now"
+      }
+    },
+    "refused": {
+      "name": "That name is taken; try another",
+      "working": "It is still working; stop its tasks first",
+      "secret": "That looks like a password or key, so it wasn’t saved",
+      "decided": "This suggestion was already decided",
+      "paused": "All work is paused; resume it first",
+      "nothing_to_land": "Nothing to land",
+      "git": "git failed; nothing was landed",
+      "answered": "That question was answered already",
+      "worker_gone": "Who does it is gone; pick someone else",
+      "not_now": "Not possible right now",
+      "queue_full": "Too many unread messages. Send again once the lead has read them.",
+      "archived": "This goal is archived and takes no messages",
+      "command": "Commands need the lead’s conversation to be running",
+      "crew_unreadable": "The collaboration data can’t be read. Nothing was changed."
+    },
+    "stage": {
+      "waiting": "Waiting",
+      "handed": "Delivered, read at its next step",
+      "backgrounding": "Moving the running command to the background",
+      "interrupting": "Interrupting to answer you first",
+      "compacting": "Compacting the conversation, then reads it",
+      "read": "Read",
+      "seconds": "{count}s",
+      "minutes": "{minutes}m {seconds}s"
+    },
+    "delay": {
+      "linux": "{name}’s Linux is starting…",
+      "claude": "Claude Code is starting…",
+      "compacting": "Compacting the conversation, then answers you…",
+      "handover": {
+        "to": "{from} {cause}; {to} is taking over…",
+        "from": "{from} {cause}; another lead is taking over…",
+        "plain": "Another lead is taking over…"
+      }
+    },
+    "unreadable": {
+      "title": "Collaboration couldn’t read its data this time",
+      "body": "Your projects, goals and tasks are untouched: nothing was changed or deleted. No task runs until the data can be read.",
+      "tell": "Report the problem…",
+      "again": "The background service tries again by itself when it starts next."
+    }
+  }
+}

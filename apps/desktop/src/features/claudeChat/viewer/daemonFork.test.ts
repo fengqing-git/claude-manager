@@ -2,19 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { DaemonError } from '@/ipc/errors';
-import { answerRequest, forgetChat, stopTurn } from '../bridgeSession';
+import { answerRequest, stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
 import { holdOwnSession } from '../ownSession';
 import { switchFast } from '../sessionModes';
 import { stopTask } from '../tasks/taskStop';
+import { DESKTOP_CAPABILITIES, SKIP_QUESTIONS } from './chatContract';
 import { canSkipQuestions } from './daemonCommands';
 import { linkOf } from './daemonLink';
 import { startDaemonTab } from './daemonStart';
-import { FakeChatClient, freshHost, HELLO_ON, settle } from './daemonTestKit';
-import { DESKTOP_CAPABILITIES, engineSwitchOf, SKIP_QUESTIONS } from './engineSwitch';
+import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
+import { DESKTOP } from './fixtures/desktopFrame';
 import { userBody } from './fixtures/messages';
-import { DESKTOP } from './fixtures/parity';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -44,9 +45,8 @@ beforeEach(async () => {
   tabId = useTerminalStore
     .getState()
     .openTab(4, 'claude', '/work', { chat: true, resume: ORIGIN, fork: true });
-  const engine = engineSwitchOf(HELLO_ON as never);
   const launch = { resume: ORIGIN, fork: true };
-  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), launch, engine);
+  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), launch);
 });
 
 afterEach(() => {
@@ -163,18 +163,13 @@ describe('the desktop’s own commands', () => {
     expect(canSkipQuestions(tabId)).toBe(false);
     const other = useTerminalStore.getState().openTab(4, 'claude', '/work', { chat: true });
     try {
-      const hello = { ...HELLO_ON, capabilities: [...HELLO_ON.capabilities, SKIP_QUESTIONS] };
+      const hello = { ...HELLO, capabilities: [...HELLO.capabilities, SKIP_QUESTIONS] };
       const skipping = new FakeChatClient()
         .answer('chat.start', () => ({ chat: OWN, host: 'h2' }))
         .answer('chat.ask', () => ({ replies: [] }))
         .answer('chat.command', () => ({ outcome: 'done' }));
-      await startDaemonTab(
-        other,
-        skipping as never,
-        freshHost('h2', INSTANCE),
-        {},
-        engineSwitchOf(hello as never),
-      );
+      skipping.answer('chat.hello', () => hello);
+      await startDaemonTab(other, skipping as never, freshHost('h2', INSTANCE), {});
       const log = new DaemonLog(OWN);
       log.add('request-q1', {
         kind: 'card',

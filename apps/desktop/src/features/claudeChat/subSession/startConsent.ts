@@ -3,7 +3,8 @@
 // sub-session wrote) or from elsewhere (a schedule, another session), so the app keeps its own
 // count: each message the person sent in a conversation lets one start of that message's turn go
 // without a card. Any other message lets none, and a turn's end takes back what was not used.
-import { isNotifyMessage } from '@/features/team/notify/notifyMessage';
+import { hasLeadNote } from '../crew/leadNotes';
+import { isNews } from '../crew/news';
 import { REPORT_HEAD } from './subSessionModel';
 
 /**
@@ -52,7 +53,9 @@ export function notePrompt(tabId: string, text: string, origin: string, now = Da
     else relays.delete(tabId);
   }
   // The app's own words read the same however they came back.
-  if (text.trimStart().startsWith(REPORT_HEAD) || isNotifyMessage(text)) isPerson = false;
+  if (text.trimStart().startsWith(REPORT_HEAD) || isNews(text) || hasLeadNote(text)) {
+    isPerson = false;
+  }
   if (!isPerson) {
     granted.delete(tabId);
     return;

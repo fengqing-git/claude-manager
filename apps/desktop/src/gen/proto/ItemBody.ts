@@ -19,6 +19,10 @@ export type ItemBody = { "kind": "user", text: string, textTotal?: number, image
  */
 fromQueue: boolean, 
 /**
+ * Nobody's words: a scheduled wake-up, another session's message.
+ */
+isAutomatic?: boolean, 
+/**
  * Its id in Claude Code's session file, once it is there: what going back to it and
  * branching from it name. Only a viewer with `terminal` gets it
  * ([`ChatItem::redact_for`]).

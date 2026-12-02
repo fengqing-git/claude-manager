@@ -1,0 +1,608 @@
+//! Goals: each one 監工 conversation with its branch and tasks. The conversation itself is the
+//! lead step's (`lead_port`); what a goal shows of it is kept here.
+
+use std::sync::Arc;
+
+use cm_proto::chat::ChatRef;
+use cm_proto::{
+    ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewLanding,
+    CrewLandingState, CrewNext, CrewTaskState, CrewWaitingMessage, Event, MAX_STEER_IMAGES,
+    SendCrewGoal, StartCrewGoal, TeamLeadChange, TeamMemberName, TeamMemberRef, UpdateCrewGoal,
+};
+use cm_store::CrewGoalRecord;
+use jiff::Timestamp;
+
+use super::board::record::{from_json, from_word, json, word};
+use super::directory::validate::{self, invalid};
+use super::lead_port::LeadUpdate;
+use super::{Crew, ids};
+use crate::team::live::images::Image;
+
+const MAX_TITLE_CHARS: usize = 80;
+/// Longest first message of a goal, in bytes.
+const MAX_TEXT_BYTES: usize = 64 * 1024;
+const MAX_LEAD_CHANGES: usize = 20;
+/// Most goals of one project that are not archived.
+const MAX_OPEN_GOALS: usize = 500;
+
+#[derive(Debug, Clone)]
+pub(super) struct Goal {
+    pub(super) id: String,
+    pub(super) project: String,
+    pub(super) title: String,
+    pub(super) folder: String,
+    pub(super) state: CrewGoalState,
+    pub(super) session: Option<String>,
+    pub(super) lead: Option<cm_model::InstanceId>,
+    pub(super) lead_changes: Vec<TeamLeadChange>,
+    pub(super) repository: Option<String>,
+    pub(super) branch: Option<String>,
+    pub(super) base: Option<String>,
+    pub(super) work_branch: Option<String>,
+    pub(super) worktree: Option<String>,
+    pub(super) landing: Option<CrewLanding>,
+    pub(super) is_archived: bool,
+    pub(super) created_at: Timestamp,
+    pub(super) updated_at: Timestamp,
+    /// Only while the daemon lives.
+    pub(super) waiting: Option<CrewGoalWaiting>,
+    pub(super) delay: Option<CrewGoalDelay>,
+    pub(super) waiting_messages: Vec<CrewWaitingMessage>,
+    pub(super) news_waits: bool,
+    pub(super) chat: Option<ChatRef>,
+    pub(super) host: Option<String>,
+    pub(super) menu_since: Option<Timestamp>,
+    /// The lead card the person asked for.
+    pub(super) wanted: Option<String>,
+    /// When the person last spoke to it, while the daemon knows.
+    pub(super) spoke_at: Option<Timestamp>,
+    pub(super) closed: u32,
+    /// Its counts as last told.
+    pub(super) told: CrewCounts,
+}
+
+impl Goal {
+    pub(super) fn from_record(record: CrewGoalRecord) -> Self {
+        Self {
+            state: from_word(&record.state).unwrap_or(CrewGoalState::Idle),
+            lead_changes: from_json(&record.lead_changes).unwrap_or_default(),
+            landing: record.landing.as_deref().and_then(from_json),
+            id: record.id,
+            project: record.project,
+            title: record.title,
+            folder: record.folder,
+            session: record.session,
+            lead: record.lead,
+            repository: record.repository,
+            branch: record.branch,
+            base: record.base,
+            work_branch: record.work_branch,
+            worktree: record.worktree,
+            is_archived: record.is_archived,
+            created_at: record.created_at,
+            updated_at: record.updated_at,
+            waiting: None,
+            delay: None,
+            waiting_messages: Vec::new(),
+            news_waits: false,
+            chat: None,
+            host: None,
+            menu_since: None,
+            wanted: None,
+            spoke_at: None,
+            closed: 0,
+            told: CrewCounts::default(),
+        }
+    }
+
+    /// What landed it is not there any more; git says how far it got.
+    pub(super) fn landing_ended(&mut self) {
+        if let Some(landing) = &mut self.landing
+            && landing.state == CrewLandingState::Landing
+        {
+            landing.state = CrewLandingState::Open;
+        }
+    }
+
+    pub(super) fn record(&self) -> CrewGoalRecord {
+        CrewGoalRecord {
+            id: self.id.clone(),
+            project: self.project.clone(),
+            title: self.title.clone(),
+            folder: self.folder.clone(),
+            session: self.session.clone(),
+            lead: self.lead,
+            state: word(&self.state),
+            lead_changes: json(&self.lead_changes),
+            repository: self.repository.clone(),
+            branch: self.branch.clone(),
+            base: self.base.clone(),
+            work_branch: self.work_branch.clone(),
+            worktree: self.worktree.clone(),
+            landing: self.landing.as_ref().map(json),
+            is_archived: self.is_archived,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+pub(super) fn goal_not_found(goal: &str) -> ApiError {
+    ApiError::not_found("goal", goal)
+}
+
+/// How a goal's tasks stand: those that wait for the person, whatever their state, apart.
+pub(super) fn counts(
+    tasks: impl Iterator<Item = (CrewTaskState, CrewNext)>,
+    closed: u32,
+) -> CrewCounts {
+    let mut counts = CrewCounts {
+        closed,
+        ..CrewCounts::default()
+    };
+    for (state, next) in tasks {
+        match (state, next) {
+            (CrewTaskState::Closed, _) => {}
+            (_, CrewNext::You) => counts.needs_you += 1,
+            (CrewTaskState::Waiting, _) => counts.waiting += 1,
+            (CrewTaskState::Working, _) => counts.working += 1,
+            (CrewTaskState::Asking | CrewTaskState::Stopped | CrewTaskState::Done, _) => {
+                counts.for_lead += 1;
+            }
+        }
+    }
+    counts
+}
+
+impl super::State {
+    pub(super) fn goal_view(&self, goal: &Goal) -> CrewGoal {
+        CrewGoal {
+            id: goal.id.clone(),
+            project: goal.project.clone(),
+            title: goal.title.clone(),
+            folder: goal.folder.clone(),
+            state: goal.state,
+            waiting: goal
+                .waiting
+                .clone()
+                .filter(|_| goal.state == CrewGoalState::Waiting),
+            delay: goal.delay.clone(),
+            waiting_messages: goal.waiting_messages.clone(),
+            news_waits: goal.news_waits,
+            session: goal.session.clone(),
+            lead: goal.lead.map(|account| TeamMemberName {
+                worker: TeamMemberRef::Account(account),
+                name: self
+                    .worker_name(&TeamMemberRef::Account(account))
+                    .unwrap_or_default(),
+            }),
+            chat: goal.chat.clone(),
+            host: goal.host.clone(),
+            menu_since: goal.menu_since,
+            lead_changes: goal.lead_changes.clone(),
+            branch: goal.branch.clone(),
+            landing: goal.landing.clone(),
+            counts: self.counts(goal),
+            is_archived: goal.is_archived,
+            created_at: goal.created_at,
+            updated_at: goal.updated_at,
+        }
+    }
+
+    pub(super) fn counts(&self, goal: &Goal) -> CrewCounts {
+        let tasks = self
+            .tasks
+            .values()
+            .filter(|task| task.goal == goal.id)
+            .map(|task| (task.state, task.next(self.about(task, false))));
+        let mut counts = counts(tasks, goal.closed);
+        let needs_authorization = goal.state == CrewGoalState::Waiting
+            && goal.waiting.as_ref().is_some_and(|waiting| {
+                waiting.reason == cm_proto::CrewGoalWaitReason::NeedsAuthorization
+            });
+        if needs_authorization {
+            counts.needs_you += 1;
+        }
+        counts
+    }
+}
+
+impl Crew {
+    pub(crate) fn goals(&self, project: &str) -> Result<Vec<CrewGoal>, ApiError> {
+        self.project(project)?;
+        let state = self.state();
+        let mut goals: Vec<CrewGoal> = state
+            .goals
+            .values()
+            .filter(|goal| goal.project == project)
+            .map(|goal| state.goal_view(goal))
+            .collect();
+        goals.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        Ok(goals)
+    }
+
+    pub(crate) fn goal_view(&self, goal: &str) -> Result<CrewGoal, ApiError> {
+        let state = self.state();
+        state
+            .goals
+            .get(goal)
+            .map(|found| state.goal_view(found))
+            .ok_or_else(|| goal_not_found(goal))
+    }
+
+    /// Changes a goal, keeps it and tells everyone.
+    pub(super) async fn change_goal(
+        &self,
+        goal: &str,
+        edit: impl FnOnce(&mut Goal) + Send,
+    ) -> Result<CrewGoal, ApiError> {
+        {
+            let mut state = self.state();
+            let found = state
+                .goals
+                .get_mut(goal)
+                .ok_or_else(|| goal_not_found(goal))?;
+            edit(found);
+            found.updated_at = Timestamp::now();
+        }
+        self.keep_goal(goal).await?;
+        self.publish_goal(goal);
+        self.goal_view(goal)
+    }
+
+    /// Writes a goal as it is now; later writes win.
+    pub(super) async fn keep_goal(&self, goal: &str) -> Result<(), ApiError> {
+        let _saving = self.saving.lock().await;
+        let Some(record) = self.state().goals.get(goal).map(Goal::record) else {
+            return Ok(());
+        };
+        self.store
+            .call(move |store| store.save_crew_goal(&record))
+            .await
+    }
+
+    pub(super) fn publish_goal(&self, goal: &str) {
+        let view = {
+            let mut state = self.state();
+            let Some(view) = state.goals.get(goal).map(|found| state.goal_view(found)) else {
+                return;
+            };
+            if let Some(found) = state.goals.get_mut(goal) {
+                found.told = view.counts;
+            }
+            view
+        };
+        self.events.publish(Event::CrewGoal(Box::new(view)));
+    }
+
+    /// Tells of a goal whose counts changed.
+    pub(super) fn publish_counts(&self, goal: &str) {
+        let has_changed = {
+            let state = self.state();
+            state
+                .goals
+                .get(goal)
+                .is_some_and(|found| state.counts(found) != found.told)
+        };
+        if has_changed {
+            self.publish_goal(goal);
+        }
+    }
+
+    /// Makes the goal and has the lead step start it. Without one, the goal waits.
+    pub(crate) async fn start_goal(
+        self: &Arc<Self>,
+        params: StartCrewGoal,
+    ) -> Result<CrewGoal, ApiError> {
+        let project = self.project(&params.project)?;
+        let text = validate::text("text", &params.text, MAX_TEXT_BYTES)?;
+        if text.is_empty() && params.images.is_empty() {
+            return Err(invalid(
+                "text",
+                "empty",
+                "the goal's first message is empty",
+            ));
+        }
+        let folder = Self::goal_folder(&project, params.folder.as_deref())?;
+        if let Some(lead) = &params.lead
+            && !project.member(lead).is_some_and(|member| member.is_lead)
+        {
+            return Err(super::directory::member_not_found(lead));
+        }
+        let open = {
+            let state = self.state();
+            state
+                .goals
+                .values()
+                .filter(|goal| goal.project == params.project && !goal.is_archived)
+                .count()
+        };
+        if open >= MAX_OPEN_GOALS {
+            return Err(invalid(
+                "project",
+                "too_many_goals",
+                format!("a project has at most {MAX_OPEN_GOALS} goals; archive some first"),
+            ));
+        }
+        let taken = self.store.call(|store| store.crew_ids()).await?;
+        let id = ids::short(b'o', |id| taken.contains(id))?;
+        let pictures = self.take_pictures(&params.project, &params.images)?;
+        let now = Timestamp::now();
+        let goal = Goal {
+            wanted: params.lead,
+            ..Goal::from_record(CrewGoalRecord {
+                id: id.clone(),
+                project: params.project.clone(),
+                title: title_of(&text),
+                folder,
+                session: None,
+                lead: None,
+                state: word(&CrewGoalState::Starting),
+                lead_changes: "[]".into(),
+                repository: None,
+                branch: None,
+                base: None,
+                work_branch: None,
+                worktree: None,
+                landing: None,
+                is_archived: false,
+                created_at: now,
+                updated_at: now,
+            })
+        };
+        self.state().goals.insert(id.clone(), goal);
+        if let Err(error) = self.keep_goal(&id).await {
+            self.state().goals.remove(&id);
+            self.images
+                .put_back(&params.project, &params.images, pictures);
+            return Err(error);
+        }
+        self.publish_goal(&id);
+        tracing::info!(goal = %id, "made a goal of the crew");
+        match self.lead() {
+            Some(lead) => lead.start(&id, text, pictures).await?,
+            None => {
+                self.change_goal(&id, |goal| goal.state = CrewGoalState::Waiting)
+                    .await?;
+            }
+        }
+        self.goal_view(&id)
+    }
+
+    pub(crate) async fn open_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
+        self.goal_view(goal)?;
+        if let Some(lead) = self.lead() {
+            lead.open(goal).await?;
+        }
+        self.goal_view(goal)
+    }
+
+    /// `crew.sendGoal`: the person's words to 監工, at once or as soon as a lead took it up.
+    pub(crate) async fn send_goal(
+        self: &Arc<Self>,
+        params: SendCrewGoal,
+    ) -> Result<CrewGoal, ApiError> {
+        self.goal_view(&params.goal)?;
+        let is_key = (1..=64).contains(&params.key.len())
+            && params
+                .key
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+        if !is_key {
+            return Err(invalid(
+                "key",
+                "invalid",
+                "key is 1 to 64 letters, digits, - or _",
+            ));
+        }
+        let lead = self.lead().ok_or_else(|| {
+            ApiError::invalid_request("the goals' conversations are not up yet; try again shortly")
+        })?;
+        let pictures = self.take_pictures(&params.goal, &params.images)?;
+        let sent_at = Timestamp::now();
+        let said = lead.say(&params.goal, params.key, params.text, pictures.clone());
+        if let Err(error) = said.await {
+            self.images.put_back(&params.goal, &params.images, pictures);
+            return Err(error);
+        }
+        self.goal_spoken_to(&params.goal, sent_at);
+        self.goal_view(&params.goal)
+    }
+
+    /// The pictures of a message to 監工, held for `owner`, taken out.
+    fn take_pictures(&self, owner: &str, ids: &[String]) -> Result<Vec<Image>, ApiError> {
+        if ids.len() > MAX_STEER_IMAGES {
+            return Err(invalid(
+                "images",
+                "too_many",
+                format!("at most {MAX_STEER_IMAGES} pictures in a message"),
+            ));
+        }
+        self.images
+            .take(owner, ids)
+            .map_err(|reason| invalid("images", "gone", reason))
+    }
+
+    /// The person said something to the goal, there or in its conversation, sent at `at`.
+    pub(super) fn goal_spoken_to(&self, goal: &str, at: Timestamp) {
+        if let Some(goal) = self.state().goals.get_mut(goal) {
+            goal.spoke_at = goal.spoke_at.max(Some(at));
+        }
+    }
+
+    /// Whether the person's latest words came after everything of the goal was done: they may
+    /// have agreed to land it.
+    pub(super) async fn may_have_agreed(&self, goal: &str) -> Result<bool, ApiError> {
+        let spoke_at = {
+            let state = self.state();
+            let is_under_way = state.tasks.values().any(|task| {
+                task.goal == goal
+                    && matches!(
+                        task.state,
+                        CrewTaskState::Waiting | CrewTaskState::Working | CrewTaskState::Asking
+                    )
+            });
+            if is_under_way {
+                return Ok(false);
+            }
+            state.goals.get(goal).and_then(|goal| goal.spoke_at)
+        };
+        let Some(spoke_at) = spoke_at else {
+            return Ok(false);
+        };
+        let wanted = goal.to_owned();
+        let done_at = self
+            .store
+            .call(move |store| store.crew_goal_settled_at(&wanted))
+            .await?;
+        Ok(done_at.is_none_or(|done_at| done_at < spoke_at))
+    }
+
+    pub(crate) async fn update_goal(
+        self: &Arc<Self>,
+        params: UpdateCrewGoal,
+    ) -> Result<CrewGoal, ApiError> {
+        let title = params
+            .title
+            .as_deref()
+            .map(|title| validate::line("title", title, MAX_TITLE_CHARS))
+            .transpose()?;
+        let is_archiving = params.is_archived == Some(true);
+        let view = self
+            .change_goal(&params.goal, |goal| {
+                if let Some(title) = title {
+                    goal.title = title;
+                }
+                if let Some(is_archived) = params.is_archived {
+                    goal.is_archived = is_archived;
+                }
+            })
+            .await?;
+        if is_archiving {
+            if let Some(lead) = self.lead() {
+                lead.archive(&params.goal);
+            }
+            self.sweeps.wake.notify_one();
+        }
+        Ok(view)
+    }
+
+    /// Interrupts 監工's turn and stops every task of the goal that works or waits.
+    pub(crate) async fn stop_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
+        self.goal_view(goal)?;
+        let _stopped = self.stops.stop(goal).await;
+        if let Some(lead) = self.lead() {
+            lead.interrupt(goal).await;
+        }
+        let tasks: Vec<String> = {
+            let state = self.state();
+            state
+                .tasks
+                .values()
+                .filter(|task| {
+                    task.goal == goal
+                        && matches!(
+                            task.state,
+                            CrewTaskState::Waiting | CrewTaskState::Working | CrewTaskState::Asking
+                        )
+                })
+                .map(|task| task.id.clone())
+                .collect()
+        };
+        for task in tasks {
+            // 監工 was stopped with them: it is not woken for each.
+            let _ = self
+                .stop_task_by(&task, super::actions::By::YouQuietly)
+                .await;
+        }
+        self.goal_view(goal)
+    }
+
+    /// See [`super::lead_port::CrewForLead::update`].
+    pub(super) async fn lead_update(
+        &self,
+        goal: &str,
+        update: LeadUpdate,
+    ) -> Result<CrewGoal, ApiError> {
+        let is_kept = update.state.is_some()
+            || update.session.is_some()
+            || update.lead.is_some()
+            || update.title.is_some()
+            || update.lead_change.is_some();
+        {
+            let mut state = self.state();
+            let found = state
+                .goals
+                .get_mut(goal)
+                .ok_or_else(|| goal_not_found(goal))?;
+            if let Some(next) = update.state {
+                found.state = next;
+            }
+            if let Some(waiting) = update.waiting {
+                found.waiting = waiting;
+            }
+            if let Some(delay) = update.delay {
+                found.delay = delay;
+            }
+            if let Some(waiting) = update.waiting_messages {
+                found.waiting_messages = waiting;
+            }
+            if let Some(waits) = update.news_waits {
+                found.news_waits = waits;
+            }
+            if let Some(session) = update.session {
+                found.session = Some(session);
+            }
+            if let Some(lead) = update.lead {
+                found.lead = Some(lead);
+            }
+            if let Some(chat) = update.chat {
+                found.chat = chat;
+            }
+            if let Some(host) = update.host {
+                found.host = host;
+            }
+            if let Some(menu_since) = update.menu_since {
+                found.menu_since = menu_since;
+            }
+            if let Some(title) = update.title {
+                found.title = title.chars().take(MAX_TITLE_CHARS).collect();
+            }
+            if let Some(change) = update.lead_change {
+                found.lead_changes.push(change);
+                let extra = found.lead_changes.len().saturating_sub(MAX_LEAD_CHANGES);
+                found.lead_changes.drain(..extra);
+            }
+            found.updated_at = Timestamp::now();
+        }
+        if is_kept {
+            self.keep_goal(goal).await?;
+        }
+        self.publish_goal(goal);
+        self.tell_workers();
+        self.goal_view(goal)
+    }
+}
+
+/// The first line of the first message, cut; none for pictures alone.
+fn title_of(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    let line = crate::team::stream::clean(line, MAX_TITLE_CHARS);
+    if line.is_empty() {
+        "…".to_owned()
+    } else {
+        line
+    }
+}

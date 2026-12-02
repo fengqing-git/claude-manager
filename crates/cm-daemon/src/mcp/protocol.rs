@@ -220,13 +220,13 @@ mod tests {
         let session = "D8641674-88EF-48A8-93F1-7C297B30E7F4";
         assert_eq!(
             FromHub::parse(
-                format!(r#"{{"open":5,"nonce":"{NONCE}","server":"builtin:team","cwd":"/a","caller":{{"pid":4242,"session":"{session}"}}}}"#)
+                format!(r#"{{"open":5,"nonce":"{NONCE}","server":"builtin:ssh","cwd":"/a","caller":{{"pid":4242,"session":"{session}"}}}}"#)
                     .as_bytes()
             ),
             Some(FromHub::Open {
                 conn: 5,
                 nonce: NONCE.into(),
-                server: "builtin:team".into(),
+                server: "builtin:ssh".into(),
                 cwd: Some("/a".into()),
                 caller: Some(HubCaller {
                     pid: 4242,

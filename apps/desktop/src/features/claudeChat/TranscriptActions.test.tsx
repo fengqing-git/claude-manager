@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { groupRows, lastPromptBefore, segmentRows, TranscriptFrame } from './ChatTranscript';
 import type { ChatItem } from './chatModel';
-import { TeamCardsScope } from './team/teamCardsScope';
+import { CrewCardsScope } from './crew/crewCardsScope';
 
 const prompt = (id: string, text = id): ChatItem => ({ kind: 'user', id, text, images: [] });
 const reply = (id: string, text = id): ChatItem => ({ kind: 'assistant', id, text });
@@ -16,17 +16,17 @@ const tool = (id: string): ChatItem => ({
   output: '',
 });
 
-function frame(items: readonly ChatItem[], isRunning: boolean, teamCards = false) {
+function frame(items: readonly ChatItem[], isRunning: boolean, crewCards = false) {
   const view = (
     <TranscriptFrame
       tabId="tab"
-      rows={groupRows(items, teamCards)}
+      rows={groupRows(items, crewCards)}
       isRunning={isRunning}
       isLive
       onShowTerminal={() => {}}
     />
   );
-  return renderWithProviders(teamCards ? <TeamCardsScope>{view}</TeamCardsScope> : view);
+  return renderWithProviders(crewCards ? <CrewCardsScope>{view}</CrewCardsScope> : view);
 }
 
 describe('segmentRows', () => {
@@ -200,33 +200,55 @@ describe('rows this round adds', () => {
   });
 });
 
-describe('tasks handed to other accounts', () => {
-  const team = (id: string, name: string, input: unknown, state: 'running' | 'done'): ChatItem => ({
+describe('監工’s crew calls', () => {
+  const crew = (id: string, name: string, input: unknown): ChatItem => ({
     kind: 'tool',
     id,
-    tool: `mcp__team__${name}`,
+    tool: `mcp__crew__${name}`,
     input,
-    state,
+    state: 'done',
     output: '',
   });
 
-  it('draw a card named after its call, the other team calls as one line, and the turn’s actions', async () => {
+  it('draw a card, the smaller calls as one line, and the turn’s actions', async () => {
     frame(
       [
         prompt('p1', 'split it'),
-        team('d1', 'delegate', { account: 'Personal', title: '修正登入頁' }, 'running'),
-        team('w1', 'wait', {}, 'done'),
-        team('w2', 'wait', {}, 'done'),
+        crew('d1', 'start', { tasks: [{ title: '修正登入頁', member: '前端' }] }),
+        crew('w1', 'members', {}),
+        crew('w2', 'members', {}),
         reply('a', 'both done'),
       ],
       false,
       true,
     );
     const log = await screen.findByRole('log');
-    const card = await within(log).findByRole('article', { name: /派工給 Personal：修正登入頁/ });
+    const card = await within(log).findByText('已派出 1 個任務');
     expect(card.closest('[data-item-id]')?.getAttribute('data-item-id')).toBe('d1');
     expect(within(log).getAllByText(/（2 次）/)).toHaveLength(1);
     // The prompt's own row and the turn's.
     expect(within(log).getAllByRole('button', { name: '複製' })).toHaveLength(2);
+  });
+
+  it('from before crews read in plain words, and their news as the app’s', async () => {
+    frame(
+      [
+        prompt('p1', 'split it'),
+        {
+          ...crew('d1', 'x', {}),
+          tool: 'mcp__team__delegate',
+          input: { account: 'Lucky', title: '登入頁' },
+        } as ChatItem,
+        prompt('n1', '[Collaboration update]\n\nTask t7k2a "登入頁" — Lucky finished.'),
+        reply('a', 'done'),
+      ],
+      false,
+    );
+    const log = await screen.findByRole('log');
+    expect(
+      await within(log).findByRole('button', { name: /把「登入頁」交給 Lucky/ }),
+    ).toBeVisible();
+    expect(within(log).getByRole('button', { name: '任務有新消息' })).toBeVisible();
+    expect(within(log).queryByText(/Collaboration update/)).toBeNull();
   });
 });

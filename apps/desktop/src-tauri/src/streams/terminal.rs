@@ -260,6 +260,11 @@ async fn pump(
                 continue;
             }
             Some(HeldEvent::Notice(notice)) => (StreamEvent::Notice(notice), false),
+            // Its `claude` ends: images wait for the next one, which is attached anew.
+            Some(HeldEvent::Relaunching) => {
+                ready = false;
+                (StreamEvent::Relaunching {}, false)
+            }
             // The window writes it through `clipboard_write`, which caps it like the daemon.
             Some(HeldEvent::Clipboard(text)) => (StreamEvent::Clipboard { text }, false),
             Some(HeldEvent::Detached(reason)) => (StreamEvent::Detached { reason }, true),

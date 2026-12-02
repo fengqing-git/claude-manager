@@ -191,6 +191,47 @@ async fn an_image_goes_to_linux_then_its_words_then_enter() {
     run.stop().await;
 }
 
+/// A conversation's first message waits for `/model` to be read after it left the queue, and a
+/// message's second image is asked for only once the first is in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_images_of_a_message_that_waited_go_to_linux_all_the_same() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let probe = run
+        .chat(&host.id, ProbeLaunch::Resume(SESSION.into()))
+        .await;
+    let bridge = run.bridge(&host.id);
+    file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+    let mut command = send_image(&probe.status().chat, "k1", "what are these");
+    let ChatAction::Send { images, .. } = &mut command.action else {
+        unreachable!()
+    };
+    images.push("img-2".into());
+    let mut second = image();
+    second.id = "img-2".into();
+    let sent = probe
+        .command(
+            command,
+            vec![(image(), PNG.to_vec()), (second, PNG.to_vec())],
+        )
+        .await;
+    assert_eq!(sent, Ok(ChatCommandResult::Queued { position: 1 }));
+    run.say(&host.id, &[hello(SESSION)]);
+    for id in ["img-1", "img-2"] {
+        let commands = commands_until(&bridge, |command| {
+            command["type"] == "image" && command["id"] == id
+        })
+        .await;
+        let saved = commands.last().unwrap();
+        assert_eq!(
+            STANDARD.decode(saved["data"].as_str().unwrap()).unwrap(),
+            PNG,
+            "{id}"
+        );
+    }
+    run.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unseen_end_is_kept_and_handed_back_to_the_engine() {
     let run = Run::start().await;

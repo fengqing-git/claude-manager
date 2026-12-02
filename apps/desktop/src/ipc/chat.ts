@@ -1,5 +1,4 @@
 import type { ChatWatch, ChatWatchHandlers, DaemonClient } from './client';
-import { toApiError } from './errors';
 import type {
   AddChatImage,
   AskChat,
@@ -10,7 +9,7 @@ import type {
   ChatDesktopCommand,
   ChatDesktopQuery,
   ChatHello,
-  ChatHelloAnswer,
+  ChatHelloReply,
   ChatImageAdded,
   ChatImageChunk,
   ChatImageQuery,
@@ -31,7 +30,7 @@ import type {
  * `chat.*` method. Failures are `DaemonError`s, as with `call`.
  */
 export interface ChatCalls {
-  hello(params: ChatHello): Promise<ChatHelloAnswer>;
+  hello(params: ChatHello): Promise<ChatHelloReply>;
   list(params: ChatListQuery): Promise<ChatListPage>;
   items(params: ChatItemsQuery): Promise<ChatItemsPage>;
   itemText(params: ItemTextQuery): Promise<ItemTextPage>;
@@ -67,30 +66,4 @@ export function chatCalls(client: DaemonClient): ChatCalls {
     ask: (params) => client.call('chat.ask', params),
     watch: (params, handlers) => client.watchChat(params, handlers),
   };
-}
-
-/**
- * Why `chat.start` was turned away with the new engine off: by the person's choice or the build
- * (`engineOff`), or by the server for everyone (`enginePaused`).
- */
-export type ChatEngineRefusal = 'engineOff' | 'enginePaused';
-
-export function engineRefusalOf(error: unknown): ChatEngineRefusal | null {
-  const apiError = toApiError(error);
-  if (apiError.code !== 'invalid_request') return null;
-  const reason = apiError.params?.reason;
-  return reason === 'engineOff' || reason === 'enginePaused' ? reason : null;
-}
-
-/**
- * Whether the background service turned a `chat.*` request or watch away as something it does
- * not take: an older one, one whose chat service isn't in yet, or one whose new engine is off or
- * paused. The tab then runs as in stage 1.
- */
-export function isChatUnsupported(error: unknown): boolean {
-  const apiError = toApiError(error);
-  return (
-    apiError.code === 'invalid_request' &&
-    (apiError.params?.reason === 'unsupported' || engineRefusalOf(apiError) !== null)
-  );
 }

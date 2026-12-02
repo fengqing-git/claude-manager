@@ -28,7 +28,7 @@ export interface ChatViewState {
   /** The linked worktree the session's directory is in, as `chat.ask worktree_status` said. */
   worktree: SessionWorktree | null;
   sentImages: Readonly<Record<string, SentImage>>;
-  /** Tasks and team jobs the person cleared from the panel, by id. */
+  /** Tasks the person cleared from the panel, by id. */
   clearedTasks: readonly string[];
   /** The suggested prompt the person dismissed, hidden while the daemon still offers it. */
   dismissedSuggestion: string | null;

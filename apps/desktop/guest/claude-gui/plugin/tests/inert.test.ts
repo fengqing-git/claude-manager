@@ -20,6 +20,7 @@ const CALLS = [
   'prompt.fill',
   'prompt.read',
   'prompt.submit',
+  'session.append',
   'session.cwd',
   'session.id',
   'session.messages',

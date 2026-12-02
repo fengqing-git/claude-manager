@@ -25,68 +25,6 @@ function tabImages(tabId: string, host: string): TabImages {
   return fresh;
 }
 
-function toBase64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-    reader.readAsDataURL(file);
-  });
-}
-
-/** The host's id for a picture: a string once kept, null while it goes up, `lost` if it could not. */
-export function hostImageOf(tabId: string, imageId: string): string | null | 'lost' {
-  return tabs.get(tabId)?.kept.get(imageId) ?? null;
-}
-
-/**
- * Sends the host each of `images` it does not keep yet. `done` hears each that settled, kept or
- * not, so the record names it; the promise settles once those this call sent have.
- */
-export function keepImages(
-  tabId: string,
-  host: string,
-  client: ImageClient,
-  images: readonly PendingImage[],
-  done: () => void,
-): Promise<void> {
-  const own = tabImages(tabId, host);
-  const sent: Promise<void>[] = [];
-  for (const image of images) {
-    if (own.kept.has(image.id)) continue;
-    own.kept.set(image.id, null);
-    sent.push(keepOne(tabId, own, client, image, done));
-  }
-  return Promise.all(sent).then(() => {});
-}
-
-async function keepOne(
-  tabId: string,
-  own: TabImages,
-  client: ImageClient,
-  image: PendingImage,
-  done: () => void,
-): Promise<void> {
-  const { host } = own;
-  let kept: string | 'lost' = 'lost';
-  try {
-    const added = await client.call('chatHost.putImage', {
-      host,
-      data: await toBase64(image.file),
-    });
-    kept = added.id;
-  } catch {
-    // Over the host's limits, or the host is gone: the message is kept without it.
-  }
-  if (tabs.get(tabId) !== own || !own.kept.has(image.id)) {
-    if (kept !== 'lost')
-      void client.call('chatHost.dropImage', { host, image: kept }).catch(() => {});
-    return;
-  }
-  own.kept.set(image.id, kept);
-  done();
-}
-
 /** Takes off the host what no waiting message holds any more. */
 export function dropUnheld(tabId: string, client: ImageClient, held: ReadonlySet<string>): void {
   const own = tabs.get(tabId);

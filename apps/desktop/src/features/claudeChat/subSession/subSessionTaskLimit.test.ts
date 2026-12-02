@@ -1,82 +1,62 @@
-// The account's limit of Claude's own work at once, played on the mock through the app's own
-// flows: the sub-sessions Claude started that still run and the delegated tasks the account hands
-// out or works on share one limit the person set, which also caps the sub-sessions open in a
+// The account's limit of Claude's own work at once, played on a stand-in for the daemon through
+// the app's own flows: the sub-sessions Claude started that still run and the 協作 tasks that run in
+// the account share one limit the person set, which also caps the sub-sessions open in a
 // conversation and in the account and sets how fast starts may come; tabs the person opened never
 // count, a lower limit closes nothing, and automatic leaves the old caps alone.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SUB_SESSION_WORDS } from '@/ipc/mock/scripts/chatSubSessions';
-import type { TeamJob, TeamJobState } from '@/ipc/types';
+import type { CrewWorker } from '@/ipc/types';
 import { ids, sampleInstance } from '@/test/fixtures';
-import { forgetChat } from '../bridgeSession';
+import { forgetChat } from '../chatTabs';
 import { accountTasksOf, noteAccountTasks, setAccountTasks } from './accountTasks';
 import { askedRequest, startAsked, takeStartRequest } from './subSessionActions';
 import { MAX_STARTS } from './subSessionModel';
 import { useSubSessionStore } from './subSessionStore';
 import {
   CWD,
-  type PlayedTerminal,
+  childrenOf,
   pass,
   playSubSessions,
-  replies,
   SLOT,
   startCard,
   terminal,
 } from './subSessionTestPlay';
 
-const terminals = vi.hoisted(() => new Map<string, PlayedTerminal>());
-
 vi.mock('@/features/terminal/terminalRegistry', () => ({
-  disposeTerminal(tabId: string) {
-    forgetChat(tabId);
-    const entry = terminals.get(tabId);
-    terminals.delete(tabId);
-    entry?.close();
-  },
-  readTerminalTail: (tabId: string, rows: number) =>
-    (terminals.get(tabId)?.output ?? '').split('\n').slice(-rows).join('\n'),
-  inputTerminal: (tabId: string, data: string) => terminals.get(tabId)?.write(data),
+  disposeTerminal: (tabId: string) => forgetChat(tabId),
+  readTerminalTail: () => '',
+  inputTerminal: vi.fn(),
+  terminalSizeOf: () => null,
 }));
 
-const play = playSubSessions(terminals);
-const { openParent, say } = play;
+const play = playSubSessions();
+const { openParent, say, askStart, endTurn } = play;
 
-const AT = '2026-11-17T09:00:00Z';
 const CARDED = { title: 'Split', prompt: 'Split it off.', worktree: false, folder: null };
 const work = sampleInstance('work');
 
-function job(id: string, state: TeamJobState, leader: string, helper: string): TeamJob {
+function worker(account: string, running: readonly string[]): CrewWorker {
   return {
-    id,
-    leader,
-    number: 1,
-    priority: 'normal',
-    rank: 0,
-    folder: '/Users/me/app',
-    helper,
-    helperName: 'Helper',
-    title: id,
-    state,
-    branch: `cm/helper/${id}`,
-    worktree: `${CWD}/.claude/worktrees/cm-helper-${id}`,
-    createdAt: AT,
-    updatedAt: AT,
+    worker: { account },
+    name: 'Worker',
+    kind: 'account',
+    state: running.length > 0 ? 'working' : 'ready',
+    running: [...running],
+    isLive: true,
   };
 }
 
 /** The lists as the daemon would give them, with Work's limit set (or automatic). */
-function limitWork(taskLimit: number | null, jobs: TeamJob[] = []): void {
+function limitWork(taskLimit: number | null, tasks: readonly string[] = []): void {
   const { taskLimit: _automatic, ...instance } = work.instance;
   noteAccountTasks(
     [
       { ...work, instance: taskLimit === null ? instance : { ...instance, taskLimit } },
       sampleInstance('personal'),
     ],
-    jobs,
+    [worker(ids.work, tasks), worker(ids.personal, ['tother'])],
   );
 }
 
-const childrenOf = (tabId: string) =>
-  Object.values(terminal().tabs).filter((tab) => tab.parent === tabId);
 const refusalOf = (tabId: string) =>
   useSubSessionStore.getState().records[`${tabId}/${startCard(tabId)?.id ?? ''}`]?.refusal ?? null;
 const recordedRefusal = (tabId: string, itemId: string) =>
@@ -101,10 +81,23 @@ function askCarded(parent: string, from: number, count: number): boolean {
   return isAllLet;
 }
 
-/** The person asks the conversation for a sub-session, and its turn ends. */
+/** What Claude was last told of a start. */
+const replies = (tabId: string) => play.answers(tabId).at(-1)?.message ?? '';
+
+/** The person asks the conversation for a sub-session, Claude asks to start one, its turn ends. */
 async function ask(parent: string): Promise<void> {
-  await say(parent, SUB_SESSION_WORDS.asked);
-  await pass(4000);
+  await play.idle(parent);
+  await say(parent, 'Split this off into a sub-session.');
+  await askStart(parent, { ...CARDED, isAsked: true });
+  await pass(400);
+  await endTurn(parent);
+}
+
+/** Claude asks to start one the person did not ask for: it waits on a card. */
+async function askCard(parent: string): Promise<void> {
+  await play.idle(parent);
+  await say(parent, 'Go on.');
+  await askStart(parent, { ...CARDED, isAsked: false });
 }
 
 beforeEach(() => play.setUp());
@@ -115,7 +108,7 @@ afterEach(async () => {
 
 describe('a limit the person set', () => {
   it('refuses the start past it, telling Claude the numbers', async () => {
-    limitWork(2, [job('lead', 'working', ids.work, ids.personal)]);
+    limitWork(2, ['t00001']);
     const parent = await openParent();
     await ask(parent);
     expect(childrenOf(parent)).toHaveLength(1);
@@ -125,7 +118,7 @@ describe('a limit the person set', () => {
     expect(refusalOf(parent)).toBe('busy');
     expect(childrenOf(parent)).toHaveLength(1);
     expect(replies(parent)).toContain(
-      "This account runs at most 2 of Claude's own sub-sessions and delegated tasks at once, " +
+      "This account runs at most 2 of Claude's own sub-sessions and crew tasks at once, " +
         'as the person set it, and 2 are running now.',
     );
   });
@@ -175,7 +168,7 @@ describe('a limit the person set', () => {
     limitWork(20);
     const parent = await openParent();
     expect(askCarded(parent, 0, 20)).toBe(true);
-    await say(parent, SUB_SESSION_WORDS.card);
+    await askCard(parent);
     expect(startCard(parent)?.state).toBe('denied');
     expect(refusalOf(parent)).toBe('rate');
     expect(replies(parent)).toContain('at most 20 may be asked for in 10 minutes');
@@ -189,16 +182,9 @@ describe('a limit the person set', () => {
     expect(recordedRefusal(parent, 'request-flood')).toBe('rate');
   });
 
-  it('counts the delegated tasks running as leader and as helper, not paused or ended ones', async () => {
-    limitWork(3, [
-      job('lead', 'working', ids.work, ids.personal),
-      job('help', 'pausing', ids.clientA, ids.work),
-      job('soon', 'starting', ids.personal, ids.research),
-      job('rest', 'paused', ids.work, ids.research),
-      job('done', 'done', ids.clientA, ids.work),
-      job('gone', 'cancelled', ids.work, ids.personal),
-    ]);
-    expect(accountTasksOf(SLOT)).toEqual({ limit: 3, delegated: 2 });
+  it('counts the 協作 tasks that run in the account, and no other’s', async () => {
+    limitWork(3, ['t00001', 't00002']);
+    expect(accountTasksOf(SLOT)).toEqual({ limit: 3, crew: 2 });
     const parent = await openParent();
     await ask(parent);
     expect(childrenOf(parent)).toHaveLength(1);
@@ -210,7 +196,7 @@ describe('a limit the person set', () => {
   });
 
   it('frees a place in what runs when a sub-session ends, though its tab stays open', async () => {
-    limitWork(2, [job('lead', 'working', ids.work, ids.personal)]);
+    limitWork(2, ['t00001']);
     const parent = await openParent();
     await ask(parent);
     const [first] = childrenOf(parent);
@@ -253,11 +239,11 @@ describe('a limit the person set', () => {
   it('is checked again when the person presses Start', async () => {
     limitWork(null);
     const parent = await openParent();
-    await say(parent, SUB_SESSION_WORDS.card);
+    await askCard(parent);
     const card = startCard(parent);
     expect(card?.state).toBe('pending');
 
-    limitWork(1, [job('lead', 'working', ids.work, ids.personal)]);
+    limitWork(1, ['t00001']);
     startAsked(parent, card?.id ?? '');
     expect(startCard(parent)?.state).toBe('denied');
     expect(refusalOf(parent)).toBe('busy');
@@ -276,12 +262,9 @@ describe('a limit the person set', () => {
 });
 
 describe('automatic', () => {
-  it('leaves starts to the old caps, whatever delegated tasks run', async () => {
-    limitWork(
-      null,
-      ['a', 'b', 'c', 'd'].map((id) => job(id, 'working', ids.work, ids.personal)),
-    );
-    expect(accountTasksOf(SLOT)).toEqual({ limit: null, delegated: 4 });
+  it('leaves starts to the old caps, whatever 協作 tasks run', async () => {
+    limitWork(null, ['a', 'b', 'c', 'd']);
+    expect(accountTasksOf(SLOT)).toEqual({ limit: null, crew: 4 });
     const parent = await openParent();
     await ask(parent);
     await ask(parent);
@@ -292,7 +275,7 @@ describe('automatic', () => {
     limitWork(null);
     const parent = await openParent();
     expect(askCarded(parent, 0, MAX_STARTS)).toBe(true);
-    await say(parent, SUB_SESSION_WORDS.card);
+    await askCard(parent);
     expect(refusalOf(parent)).toBe('rate');
     expect(replies(parent)).toContain('at most 8 may be asked for in 10 minutes');
   });
@@ -313,8 +296,8 @@ describe('automatic', () => {
 
   it('is what an account not read yet gets', () => {
     setAccountTasks(SLOT, null);
-    expect(accountTasksOf(SLOT)).toEqual({ limit: null, delegated: 0 });
+    expect(accountTasksOf(SLOT)).toEqual({ limit: null, crew: 0 });
     noteAccountTasks([sampleInstance('personal')], undefined);
-    expect(accountTasksOf(SLOT)).toEqual({ limit: null, delegated: 0 });
+    expect(accountTasksOf(SLOT)).toEqual({ limit: null, crew: 0 });
   });
 });

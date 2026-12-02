@@ -2,7 +2,8 @@
 //! badge (`icon`). Linux's icon is kept in the cache folder (`desktop-icons/<account>.png`,
 //! decoded and checked before it is written) so the next launch shows it at once; until Linux
 //! first sends it, a fallback drawn here stands in. The account's name, colour and picture come
-//! from the daemon, and again whenever the account changes.
+//! from the daemon, and again whenever the account changes; whether the badge shows at all is a
+//! preference (`desktopIconAvatar`).
 //!
 //! macOS: the desktop helper's Dock icon (a composed PNG kept as `<account>-dock.png`).
 //! Windows: each of the account's windows (`native::taskbar`), and an `.ico` for a pinned
@@ -32,6 +33,8 @@ const DOCK_SIDE: u32 = 512;
 #[derive(Default)]
 pub(crate) struct DesktopIcons {
     known: Mutex<HashMap<InstanceId, Known>>,
+    /// Whether icons show the avatar, as last heard.
+    has_badge: Mutex<Option<bool>>,
 }
 
 #[derive(Clone)]
@@ -50,6 +53,17 @@ impl DesktopIcons {
 
     fn set(&self, instance: InstanceId, known: Known) {
         self.lock().insert(instance, known);
+    }
+
+    /// Whether what was last heard of the preference changed with `has_badge`.
+    fn badge_changed(&self, has_badge: bool) -> bool {
+        let mut heard = self
+            .has_badge
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        heard
+            .replace(has_badge)
+            .is_some_and(|before| before != has_badge)
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<InstanceId, Known>> {
@@ -131,8 +145,9 @@ pub(crate) fn prepare(app: &AppHandle, instance: InstanceId) {
     }
 }
 
-/// Follows the daemon: icons drawn while it was away, and accounts renamed, recoloured or
-/// given another picture, are drawn again. Add before the link starts.
+/// Follows the daemon: icons drawn while it was away, accounts renamed, recoloured or given
+/// another picture, and all of them once the avatar goes off or on, are drawn again. Add before
+/// the link starts.
 pub(crate) fn follow(app: &AppHandle, link: &DaemonLink) {
     let app = app.clone();
     link.add_listener(move |event| {
@@ -146,12 +161,49 @@ pub(crate) fn follow(app: &AppHandle, link: &DaemonLink) {
                 .filter(|icons| icons.get(view.instance.id).is_some())
                 .map(|_| vec![view.instance.id])
                 .unwrap_or_default(),
+            LinkEvent::Daemon(Event::Snapshot(snapshot)) => {
+                badge_heard(&app, snapshot.preferences.desktop_icon_avatar)
+            }
+            LinkEvent::Daemon(Event::PrefsChanged(preferences)) => {
+                badge_heard(&app, preferences.desktop_icon_avatar)
+            }
             _ => Vec::new(),
         };
         for instance in changed {
             refresh(&app, instance);
         }
     });
+}
+
+/// The icons to draw again as `has_badge` came from the daemon: every one known here once it
+/// differs. The Dock icons kept for the next launch show what it was, so they go.
+fn badge_heard(app: &AppHandle, has_badge: bool) -> Vec<InstanceId> {
+    let Some(icons) = app.try_state::<DesktopIcons>() else {
+        return Vec::new();
+    };
+    if !icons.badge_changed(has_badge) {
+        return Vec::new();
+    }
+    #[cfg(target_os = "macos")]
+    forget_dock_icons();
+    icons.lock().keys().copied().collect()
+}
+
+/// Removes every account's kept Dock icon.
+#[cfg(target_os = "macos")]
+fn forget_dock_icons() {
+    let Some(entries) = folder().and_then(|folder| std::fs::read_dir(folder).ok()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.ends_with("-dock.png"))
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 fn known(app: &AppHandle, instance: InstanceId) -> Option<Known> {
@@ -175,6 +227,7 @@ async fn update(app: &AppHandle, instance: InstanceId, base: Option<Arc<RgbaImag
                 name: String::new(),
                 color: cm_model::Color::Graphite,
                 picture: None,
+                has_badge: true,
             }),
         },
     };
@@ -267,8 +320,13 @@ async fn cached_base(instance: InstanceId) -> Option<RgbaImage> {
     .flatten()
 }
 
-/// `<cache>/desktop-icons/<account><suffix>`, the folder made private first.
+/// `<cache>/desktop-icons/<account><suffix>`.
 fn file(instance: InstanceId, suffix: &str) -> Option<PathBuf> {
+    Some(folder()?.join(format!("{}{suffix}", instance.as_uuid().simple())))
+}
+
+/// `<cache>/desktop-icons`, made private first.
+fn folder() -> Option<PathBuf> {
     let folder = cm_client::Paths::from_env()
         .ok()?
         .cache_dir()
@@ -277,7 +335,7 @@ fn file(instance: InstanceId, suffix: &str) -> Option<PathBuf> {
         tracing::debug!(%error, "no folder for desktop icons");
         return None;
     }
-    Some(folder.join(format!("{}{suffix}", instance.as_uuid().simple())))
+    Some(folder)
 }
 
 /// Replaces `path` whole through a temporary file beside it.

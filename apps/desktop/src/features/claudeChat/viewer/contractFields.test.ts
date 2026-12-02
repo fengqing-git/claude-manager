@@ -4,7 +4,7 @@ import { applyViewerInput } from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
 import { createDaemonChat, type DaemonChatState } from './daemonState';
 import { chatRef, DaemonLog, iso, START_MS } from './fixtures/daemonLog';
-import { DESKTOP, WORDS } from './fixtures/parity';
+import { DESKTOP, WORDS } from './fixtures/desktopFrame';
 import { outcomeOf } from './toDesktopState';
 import { activateView, INITIAL_VIEW } from './viewState';
 

@@ -38,6 +38,5 @@ export async function reopenChatTab(
     await reattachTerminal(tab.id, target, host.id);
     return;
   }
-  // It starts again on the engine the switch picks now.
   await restartTab(tab, target, program);
 }

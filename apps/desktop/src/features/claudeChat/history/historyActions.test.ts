@@ -1,12 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { send } from '../bridgeSession';
+import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { addItems, patchChat, showChat } from '../chatTestKit';
 import { closePreview, continueSession, previewSession, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
 import { forgetHistory, NO_HISTORY, useHistoryStore } from './historyStore';
 
-vi.mock('../bridgeSession', () => ({ send: vi.fn(), showChatPane: vi.fn() }));
+vi.mock('../chatRoute', () => ({
+  send: vi.fn(),
+  ask: vi.fn(async () => null),
+  answerAppRequest: vi.fn(),
+  detach: vi.fn(() => null),
+}));
+vi.mock('../chatActions', async (original) => ({
+  ...(await original<typeof import('../chatActions')>()),
+  showChatPane: vi.fn(),
+}));
 vi.mock('@/features/terminal/tabActions', () => ({
   closeTab: (id: string) => useTerminalStore.getState().closeTab(id),
 }));
@@ -21,7 +31,7 @@ const sent = () => vi.mocked(send).mock.calls.map(([, command]) => command);
 function openChat(): string {
   const id = terminal().openTab(1, 'claude', '/work', { chat: true });
   terminal().updateTab(id, { phase: 'ready' });
-  useChatStore.getState().begin(id);
+  showChat(id, { sessionId: null });
   return id;
 }
 
@@ -50,7 +60,7 @@ describe('previewSession', () => {
 
   it('goes back to the conversation for the session this tab already holds', () => {
     const tab = openChat();
-    useChatStore.getState().activate(tab, '2.1.325', null, null, ID);
+    patchChat(tab, { sessionId: ID });
     previewSession(tab, { ...SESSION, id: 'other' });
     previewSession(tab, SESSION);
     expect(history(tab).preview).toBeNull();
@@ -60,7 +70,7 @@ describe('previewSession', () => {
 describe('tabHolding', () => {
   it('finds a session by what the tab reports, or what it was opened to resume', () => {
     const live = openChat();
-    useChatStore.getState().activate(live, '2.1.325', null, null, ID);
+    patchChat(live, { sessionId: ID });
     expect(tabHolding(live, ID)).toBe(live);
     const other = 'aaaaaaaa-2222-4333-8444-555555555555';
     const resumed = terminal().openTab(1, 'claude', '/work', { chat: true, resume: other });
@@ -74,14 +84,13 @@ describe('tabHolding', () => {
     expect(tabHolding(here, ID)).toBeNull();
     // Once its own `claude` says which session it is, that one is held.
     const forked = 'cccccccc-2222-4333-8444-555555555555';
-    useChatStore.getState().begin(fork);
-    useChatStore.getState().activate(fork, '2.1.318', null, null, forked);
+    showChat(fork, { cli: '2.1.318', model: null, effort: null, sessionId: forked });
     expect(tabHolding(here, forked)).toBe(fork);
   });
 
   it('skips tabs that have ended, and other accounts', () => {
     const ended = openChat();
-    useChatStore.getState().activate(ended, '2.1.325', null, null, ID);
+    patchChat(ended, { sessionId: ID });
     terminal().updateTab(ended, { phase: 'exited' });
     const here = openChat();
     expect(tabHolding(here, ID)).toBeNull();
@@ -94,7 +103,7 @@ describe('tabHolding', () => {
 describe('continueSession', () => {
   it('replaces a tab where nothing has been said', () => {
     const tab = openChat();
-    useChatStore.getState().activate(tab, '2.1.325', null, null, null);
+    patchChat(tab, { sessionId: null });
     previewSession(tab, SESSION);
     continueSession(tab, SESSION);
     const tabs = Object.values(terminal().tabs);
@@ -105,12 +114,12 @@ describe('continueSession', () => {
 
   it('leaves a tab that has a conversation, or a draft, in place', () => {
     const talking = openChat();
-    useChatStore.getState().addPrompt(talking, 'hello');
+    addItems(talking, { kind: 'user', id: 'user-1', text: 'hello', images: [] });
     continueSession(talking, SESSION);
     expect(terminal().tabs[talking]).toBeDefined();
 
     const drafting = openChat();
-    useChatStore.getState().setHasDraft(drafting, true);
+    patchChat(drafting, { hasDraft: true });
     continueSession(drafting, { ...SESSION, id: 'bbbbbbbb-2222-4333-8444-555555555555' });
     expect(terminal().tabs[drafting]).toBeDefined();
     expect(Object.keys(terminal().tabs)).toHaveLength(4);
@@ -131,7 +140,7 @@ describe('continueSession', () => {
     const holder = terminal().openTab(1, 'claude', '/work', { chat: true, resume: ID });
     terminal().updateTab(holder, { phase: 'ready' });
     const tab = openChat();
-    useChatStore.getState().addPrompt(tab, 'hello');
+    addItems(tab, { kind: 'user', id: 'user-1', text: 'hello', images: [] });
     continueSession(tab, SESSION, { fork: true });
     const opened = Object.values(terminal().tabs).find(
       (candidate) => candidate.id !== holder && candidate.id !== tab,
@@ -142,7 +151,7 @@ describe('continueSession', () => {
 
   it('closes the preview it came from', () => {
     const tab = openChat();
-    useChatStore.getState().addPrompt(tab, 'hello');
+    addItems(tab, { kind: 'user', id: 'user-1', text: 'hello', images: [] });
     previewSession(tab, SESSION);
     continueSession(tab, SESSION);
     expect(history(tab)).toMatchObject({ preview: null });

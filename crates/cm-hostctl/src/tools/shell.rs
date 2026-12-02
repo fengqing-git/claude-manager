@@ -1,12 +1,12 @@
 //! `run` and the `job_*` tools.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::builds::{self, JOB_ADVICE, JOB_WAIT, RUN_ADVICE};
+use super::builds;
 use super::{Tool, ToolError, ToolResult, object, parse, text, within};
 use crate::context::Context;
 use crate::paths::resolve_folder;
@@ -23,8 +23,8 @@ pub(super) const TOOLS: &[Tool] = &[
             Linux) and wait for it. macOS uses the user's login shell; Windows uses PowerShell. \
             Returns stdout, stderr and the exit code; long output keeps its start and end. \
             Builds, test suites and package installs run at lower priority, and at most two \
-            run at once across all Claude Manager accounts, so one may first wait for its \
-            turn within `timeout_ms`. Use job_start for long builds, servers, apps and \
+            run at once across all Claude Manager accounts, so one may first wait up to 10 \
+            minutes for its turn, which `timeout_ms` does not count. Use job_start for long builds, servers, apps and \
             anything that keeps running.",
         schema: run_schema,
     },
@@ -211,20 +211,15 @@ async fn run_tool(arguments: Result<RunArguments, ToolError>, context: &Context)
     let cwd =
         resolve_folder(arguments.cwd.as_deref(), context.folder()).map_err(ToolError::Invalid)?;
     let env = environment(arguments.env)?;
-    let started = Instant::now();
-    let limit = Duration::from_millis(timeout);
     let priority = builds::priority_of(&script);
-    // Waiting for a turn counts toward the time limit; the command gets what is left.
-    let slot = builds::slot_for(priority, limit, RUN_ADVICE, context).await?;
+    let slot = builds::slot_for(priority, context).await?;
     let outcome = run(
         RunRequest {
             script,
             cwd,
             env,
             stdin: arguments.stdin,
-            timeout: limit
-                .saturating_sub(started.elapsed())
-                .max(Duration::from_millis(1)),
+            timeout: Duration::from_millis(timeout),
             priority,
         },
         &context.processes,
@@ -273,7 +268,7 @@ async fn job_start(
     let slot = if arguments.detached || builds::keeps_running(&script) {
         None
     } else {
-        builds::slot_for(priority, JOB_WAIT, JOB_ADVICE, context).await?
+        builds::slot_for(priority, context).await?
     };
     let note = builds::job_note(slot.as_ref());
     let job = context

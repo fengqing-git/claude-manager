@@ -4,11 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pretendPlatform } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { useChatStore } from './chatStore';
+import { showChat } from './chatTestKit';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 
-vi.mock('./bridgeSession', () => ({
-  chooseModel: vi.fn(),
+vi.mock('./chatActions', () => ({
   refreshContext: vi.fn(),
   refreshUsage: vi.fn(),
 }));
@@ -40,8 +39,7 @@ function press(chord: string) {
 
 describe('the keys of the footer’s menus', () => {
   beforeEach(() => {
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB, { cli: '2.1.325', model: 'claude-opus-5-5', effort: 'high' });
   });
 
   it.each([

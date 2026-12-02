@@ -34,6 +34,7 @@ fn view(state: InstanceState) -> InstanceView {
             claude_options: Vec::new(),
             task_limit: None,
             build_place: Default::default(),
+            engine: Default::default(),
             claude_version: None,
             avatar: None,
             sort_order: 0,
@@ -57,7 +58,6 @@ fn facts<'a>(view: &'a InstanceView, windows: &'a [UsageWindow]) -> Facts<'a> {
             waiting: 1,
         },
         start_blocked: None,
-        chat_start_blocked: None,
         is_asking_to_sign_in: false,
         language: Language::ZhTw,
     }
@@ -231,16 +231,12 @@ fn the_phones_language_picks_the_sentences() {
 }
 
 #[test]
-fn a_row_carries_the_pictures_version_and_why_phones_cannot_start_conversations() {
+fn a_row_carries_the_pictures_version_and_nothing_in_the_way_of_conversations() {
     let mut pictured = view(InstanceState::Running);
     pictured.instance.avatar = Some("0123456789abcdef".to_owned());
-    let windows = [];
-    let shown = summary_of(&Facts {
-        chat_start_blocked: Some(ChatStartBlock::EnginePaused),
-        ..facts(&pictured, &windows)
-    });
+    let shown = summary_of(&facts(&pictured, &[]));
     assert_eq!(shown.avatar.as_deref(), Some("0123456789abcdef"));
-    assert_eq!(shown.chat_start_blocked, Some(ChatStartBlock::EnginePaused));
+    assert!(shown.chat_start_blocked.is_none());
     let bare = summary_of(&facts(&view(InstanceState::Stopped), &[]));
     assert!(bare.avatar.is_none() && bare.chat_start_blocked.is_none());
 }

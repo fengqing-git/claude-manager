@@ -1,0 +1,49 @@
+/*
+ * One goal's conversation filling the middle; the one that just left lies over it a moment. The
+ * new one settles in from the side the goals column implies (--_from-y), the old one steps away
+ * the other way (--_to-y), both scaled by --motion-scale, which less motion sets to 0.
+ */
+.stage {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage[data-entering] {
+  animation: goal-stage-in var(--duration-panel) var(--ease-out) backwards;
+}
+
+/* Once the leaving one has nearly gone, so the two never read through each other. */
+.stage[data-entering="after"] {
+  animation-delay: 80ms;
+}
+
+/* Out quickly: what was open gives way at once to what the person asked for. */
+.stage[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  animation: goal-stage-out var(--duration-micro) var(--ease-in) both;
+}
+
+@keyframes goal-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--_from-y, 0px) * var(--motion-scale, 1)));
+  }
+}
+
+@keyframes goal-stage-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--_to-y, 0px) * var(--motion-scale, 1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-entering="after"] {
+    animation-delay: 0ms;
+  }
+}

@@ -1,6 +1,6 @@
 // The line that closes a turn: files changed, time, tokens and cost. The CLI reports the numbers
 // with the turn's end; which files changed only shows in the calls this view saw.
-import type { ChatItem, ChatState, ToolChild } from './chatModel';
+import type { ChatItem, ToolChild } from './chatModel';
 import type { ChatUsage } from './protocol';
 
 export interface TurnTokens {
@@ -44,43 +44,4 @@ export function changedFiles(calls: readonly ToolChild[]): number {
 /** A session billed by usage: its latest reading has no rate-limit window. */
 export function showsCost(usage: ChatUsage | null): boolean {
   return usage !== null && usage.rateLimits.length === 0;
-}
-
-/**
- * The calls of the turn that is ending: the main loop's since its prompt or the last summary, and
- * the steps of the subagents its own Agent calls started.
- */
-function turnCalls(state: ChatState): ToolChild[] {
-  const calls: ToolChild[] = [];
-  for (let index = state.items.length - 1; index >= 0; index -= 1) {
-    const item = state.items[index];
-    if (!item || item.kind === 'user' || item.kind === 'turn_summary') break;
-    if (item.kind !== 'tool') continue;
-    calls.push(item);
-    const agent = state.tasks.find((task) => task.kind === 'agent' && task.id === item.id);
-    if (agent) calls.push(...agent.steps);
-  }
-  return calls;
-}
-
-/** The row for a turn that ends now; `state` is the chat as the turn ran, before its end. */
-export function summarizeTurn(
-  state: ChatState,
-  end: TurnNumbers,
-  id: string,
-  now: number,
-): TurnSummaryItem {
-  const startedAt = state.turnStartedAt;
-  return {
-    kind: 'turn_summary',
-    id,
-    files: changedFiles(turnCalls(state)),
-    durationMs: end.durationMs ?? (startedAt === null ? null : Math.max(0, now - startedAt)),
-    tokens:
-      end.usage ??
-      (state.turnTokens > 0
-        ? { input: 0, output: state.turnTokens, cacheRead: 0, cacheWrite: 0 }
-        : null),
-    costUsd: end.costUsd ?? null,
-  };
 }

@@ -356,8 +356,8 @@ async fn claude_reports_like_the_form_and_the_person_sees_what_went() {
         "{answer}"
     );
 
-    // Three an hour from one account.
-    for summary in ["Second problem", "Third problem"] {
+    // Three an hour from one account, and each answer says how many are left.
+    for (summary, left) in [("Second problem", 1), ("Third problem", 0)] {
         let (is_error, answer) = submit(
             daemon,
             work,
@@ -366,6 +366,18 @@ async fn claude_reports_like_the_form_and_the_person_sees_what_went() {
         )
         .await;
         assert!(!is_error, "{answer}");
+        assert_eq!(answer["left"]["thisAccount"]["reports"], left, "{answer}");
+        assert_eq!(
+            answer["left"]["allAccounts"]["reports"],
+            left + 2,
+            "{answer}"
+        );
+        assert!(answer["left"]["thisAccount"]["oneMoreAfter"].is_string());
+        let message = answer["message"].as_str().unwrap();
+        assert!(
+            message.contains(&format!("Reports left now: {left} (one more after ")),
+            "{message}"
+        );
     }
     let (is_error, answer) = submit(
         daemon,

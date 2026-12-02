@@ -7,6 +7,7 @@ import type {
   CardAnswer,
   ChatAction,
   ChatCommandResult,
+  ClaudeEngine,
   DesktopAction,
   PermissionModeId,
 } from '@/gen/proto';
@@ -16,10 +17,10 @@ import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
 import type { PermissionOption } from '../permission/suggestions';
 import type { PlanFollowMode } from '../plan/planFollowUp';
+import { SKIP_QUESTIONS } from './chatContract';
 import { actionKey, linkOf, onCurrentChat } from './daemonLink';
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
-import { SKIP_QUESTIONS } from './engineSwitch';
 import { questionAnswersOf } from './questionAnswers';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
@@ -228,4 +229,9 @@ export async function setModel(tabId: string, model: string): Promise<boolean> {
 
 export async function setEffort(tabId: string, level: string): Promise<boolean> {
   return (await command(tabId, 'effort', { kind: 'setEffort', level })) !== null;
+}
+
+/** Goes on with another sign-in, or with the account's own again; refused as a start would be. */
+export function setEngine(tabId: string, engine: ClaudeEngine | null) {
+  return tryDesktop(tabId, 'engine', { kind: 'setEngine', ...(engine ? { engine } : {}) });
 }

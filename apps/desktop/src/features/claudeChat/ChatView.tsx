@@ -5,10 +5,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useHost } from '@/ipc/DaemonProvider';
 import { joinDraft, takeHandover, useHandoverSerial } from './branch/handover';
 import { BranchContext } from './branch/MessageActions';
-import { showChatPane } from './bridgeSession';
 import { ChatTranscript } from './ChatTranscript';
 import styles from './ChatView.module.css';
 import { Composer, type ComposerHandle } from './Composer';
+import { showChatPane } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { useChatStore } from './chatStore';
 import { EmptyChat } from './EmptyChat';
@@ -21,8 +21,6 @@ import {
 } from './history/SessionPreview';
 import { savedImage } from './history/useSavedImages';
 import { isShown } from './kit/isShown';
-import { syncMode } from './modeControl';
-import { readModelChoices } from './modelDialog';
 import { useRepairNotice } from './org/useRepairNotice';
 import { RequestCard, type RequestItem } from './PermissionCard';
 import { RecoveryNote } from './recovery/RecoveryNote';
@@ -92,12 +90,6 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   useRepairNotice(tabId);
   useChatEscape(tabId, root);
 
-  // A turn can change the mode (leaving plan mode), and so can the terminal's own keys.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each turn's end is the moment to look.
-  useEffect(() => {
-    syncMode(tabId);
-  }, [tabId, isRunning]);
-
   // A tab opened to go back to a message starts with it in the box, images and all.
   const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
   const handoverSerial = useHandoverSerial((state) => state.serial[tabId] ?? 0);
@@ -125,11 +117,6 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   }, [isActive, tabId, handoverSerial]);
 
   const branching = useMemo(() => ({ readDraft: () => composer.current?.read() ?? null }), []);
-
-  const needsModels = useChatStore((state) => state.chats[tabId]?.modelRead === 'none');
-  useEffect(() => {
-    if (needsModels) void readModelChoices(tabId);
-  }, [tabId, needsModels]);
 
   // Typing anywhere in the view goes to the message box.
   useEffect(() => {

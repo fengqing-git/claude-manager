@@ -3,7 +3,7 @@
 // reaches `claude` only while the pane is on screen, and settled (`stage2.md`, 畫面信任): every
 // resize leaves the CLI's screen less readable to the daemon. App-engine tabs resize as before.
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import { isDaemonTab } from '@/features/claudeChat/viewer/engineSwitch';
+import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
 import { chatHostOf, onHeldHostChange, watchChatHost } from './chatHosts';
 import type { Entry } from './terminalEntries';
 import { entries } from './terminalEntries';

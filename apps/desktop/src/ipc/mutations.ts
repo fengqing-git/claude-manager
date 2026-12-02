@@ -1,6 +1,6 @@
 import { type UseMutationOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
-import { upsertBy, upsertInstance, upsertJob } from './events';
+import { upsertBy, upsertInstance } from './events';
 import type { MethodName, ParamsOf, ResultOf } from './methods';
 import { queryKeys } from './queryKeys';
 import type {
@@ -15,8 +15,6 @@ import type {
   ProxyServer,
   SetMcpEnabled,
   SshServer,
-  TeamJob,
-  TeamWorkerRest,
 } from './types';
 
 type Options<M extends MethodName> = Omit<
@@ -212,23 +210,6 @@ export function useStopHost(options: Options<'host.stop'> = {}) {
   });
 }
 
-/** Pauses, resumes or cancels a task; the answer replaces it in the list at once. */
-export function useTeamJobAction<
-  M extends 'team.pause' | 'team.resume' | 'team.cancel' | 'team.reply' | 'team.clean',
->(method: M, options: Options<M> = {}) {
-  const queryClient = useQueryClient();
-  return useDaemonMutation(method, {
-    ...options,
-    onSuccess(result, ...rest) {
-      queryClient.setQueryData<TeamJob[]>(
-        queryKeys.teamJobs,
-        (list) => list && upsertJob(list, result as TeamJob),
-      );
-      return options.onSuccess?.(result, ...rest);
-    },
-  });
-}
-
 /** Adds, changes or checks an agent; the answer replaces it in the list at once. */
 export function useAgentMutation<
   M extends 'team.addAgent' | 'team.updateAgent' | 'team.checkAgent',
@@ -237,7 +218,7 @@ export function useAgentMutation<
   return useDaemonMutation(method, {
     ...options,
     onSuccess(result, ...rest) {
-      queryClient.setQueryData<HostAgent[]>(queryKeys.teamAgents, (list) =>
+      queryClient.setQueryData<HostAgent[]>(queryKeys.hostAgents, (list) =>
         upsertBy(list, result as HostAgent, (agent) => agent.id),
       );
       return options.onSuccess?.(result, ...rest);
@@ -250,25 +231,10 @@ export function useRemoveAgent(options: Options<'team.removeAgent'> = {}) {
   return useDaemonMutation('team.removeAgent', {
     ...options,
     onSuccess(result, params, ...rest) {
-      queryClient.setQueryData<HostAgent[]>(queryKeys.teamAgents, (list) =>
+      queryClient.setQueryData<HostAgent[]>(queryKeys.hostAgents, (list) =>
         list?.filter((agent) => agent.id !== params.agent),
       );
       return options.onSuccess?.(result, params, ...rest);
-    },
-  });
-}
-
-/**
- * Ends a worker's usage-limit or failed-start rest now; the answer, who rests now, replaces the
- * list at once. An account's lifted limit comes with the `team.quota` event.
- */
-export function useEndRest(options: Options<'team.endRest'> = {}) {
-  const queryClient = useQueryClient();
-  return useDaemonMutation('team.endRest', {
-    ...options,
-    onSuccess(result, ...rest) {
-      queryClient.setQueryData<TeamWorkerRest[]>(queryKeys.teamRests, result);
-      return options.onSuccess?.(result, ...rest);
     },
   });
 }

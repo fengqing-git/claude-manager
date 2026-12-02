@@ -28,6 +28,7 @@ function defaultPreferences(): Preferences {
     quitBehavior: 'ask',
     menuBar: true,
     hideIconInBackground: false,
+    desktopIconAvatar: true,
     terminal: { fontSize: 12, theme: 'system', screenReader: false },
     defaultResources: { cpus: 4, memoryMib: 4096, diskGib: 32 },
     shareWithMac: false,
@@ -48,8 +49,6 @@ function isWhole(value: number, min: number, max: number): boolean {
 
 function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Preferences {
   const current = runtime.state.preferences;
-  // Left out while it is `auto`, as the daemon saves it.
-  const chatEngine = patch.chatEngine ?? current.chatEngine ?? 'auto';
   const next: Preferences = {
     language: patch.language ?? current.language,
     appearance: patch.appearance ?? current.appearance,
@@ -57,6 +56,7 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     quitBehavior: patch.quitBehavior ?? current.quitBehavior,
     menuBar: patch.menuBar ?? current.menuBar,
     hideIconInBackground: patch.hideIconInBackground ?? current.hideIconInBackground,
+    desktopIconAvatar: patch.desktopIconAvatar ?? current.desktopIconAvatar,
     terminal: {
       fontSize: patch.terminal?.fontSize ?? current.terminal.fontSize,
       theme: patch.terminal?.theme ?? current.terminal.theme,
@@ -85,7 +85,6 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     shortcuts: current.shortcuts,
     // Only remote.setEnabled changes this.
     phoneRemote: current.phoneRemote,
-    ...(chatEngine === 'auto' ? {} : { chatEngine }),
   };
   // As the daemon: the menu bar icon is the way back while the Dock icon is hidden.
   if (patch.menuBar === false) next.hideIconInBackground = false;

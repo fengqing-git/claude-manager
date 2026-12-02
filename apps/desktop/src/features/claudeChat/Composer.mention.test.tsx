@@ -5,6 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { Composer } from './Composer';
 import { useChatStore } from './chatStore';
+import { setRunning, showChat } from './chatTestKit';
 import { forgetDraft } from './draft/draftStore';
 import type { FileEntry, FileList } from './mention/fileList';
 import { useChatEscape } from './useChatEscape';
@@ -16,17 +17,16 @@ const mocks = vi.hoisted(() => ({
       isPartial: false,
     }),
   ),
-  fillPrompt: vi.fn(async (..._args: unknown[]) => 'filled' as const),
+  tryCommand: vi.fn(async (..._args: unknown[]) => ({ result: { outcome: 'sent' } })),
   escapeChat: vi.fn(() => true),
   stopTurn: vi.fn(),
   announce: vi.fn(),
 }));
 
 vi.mock('@/ui/LiveRegion', () => ({ announce: mocks.announce }));
-vi.mock('@/features/terminal/terminalRegistry', async (original) => ({
-  ...(await original<typeof import('@/features/terminal/terminalRegistry')>()),
-  inputTerminal: vi.fn(),
-  readTerminalTail: vi.fn(() => ''),
+vi.mock('./viewer/daemonCommands', async (original) => ({
+  ...(await original<typeof import('./viewer/daemonCommands')>()),
+  tryCommand: mocks.tryCommand,
 }));
 vi.mock('./mention/fileList', async (original) => ({
   ...(await original<typeof import('./mention/fileList')>()),
@@ -40,17 +40,12 @@ vi.mock('./worktree/worktreeActions', async (original) => ({
   ...(await original<typeof import('./worktree/worktreeActions')>()),
   dismissLaunchError: vi.fn(),
 }));
-vi.mock('./bridgeSession', () => ({
-  fillPrompt: mocks.fillPrompt,
-  uploadImage: vi.fn(async () => '/cache/x.png'),
-  noteHandover: vi.fn(),
+vi.mock('./chatActions', () => ({
   stopTurn: mocks.stopTurn,
   escapeChat: mocks.escapeChat,
-  chooseModel: vi.fn(),
   refreshUsage: vi.fn(),
   refreshContext: vi.fn(),
   showChatPane: vi.fn(),
-  tabFolder: vi.fn(() => null),
 }));
 vi.mock('./modeControl', () => ({ switchMode: vi.fn(), syncMode: vi.fn() }));
 
@@ -94,8 +89,7 @@ describe('Composer, mentioning files with @', () => {
     vi.clearAllMocks();
     toastQueue.clear();
     answer(ROWS);
-    useChatStore.getState().begin(TAB);
-    useChatStore.getState().activate(TAB, '2.1.325', 'claude-opus-5-5', 'high');
+    showChat(TAB, { cli: '2.1.325', model: 'claude-opus-5-5', effort: 'high' });
     useChatStore.getState().showPane(TAB, 'chat');
     forgetDraft(TAB);
   });
@@ -148,7 +142,7 @@ describe('Composer, mentioning files with @', () => {
     expect(mocks.announce).toHaveBeenCalledWith('沒有符合的檔案');
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() => expect(field()).toHaveValue(''));
-    expect(mocks.fillPrompt).toHaveBeenCalledTimes(1);
+    expect(mocks.tryCommand).toHaveBeenCalledTimes(1);
   });
 
   it('says when the folder could not be listed', async () => {
@@ -186,7 +180,7 @@ describe('Composer, mentioning files with @', () => {
     expect(field()).toHaveValue('look at @src/auth.rs ');
     expect(field().selectionStart).toBe('look at @src/auth.rs '.length);
     await waitFor(() => expect(list()).toBeNull());
-    expect(mocks.fillPrompt).not.toHaveBeenCalled();
+    expect(mocks.tryCommand).not.toHaveBeenCalled();
   });
 
   it('takes the highlighted row on Tab, and a row on a click', async () => {
@@ -215,12 +209,7 @@ describe('Composer, mentioning files with @', () => {
   });
 
   it('closes on Esc without stopping the turn, until the mention changes', async () => {
-    act(() =>
-      useChatStore.getState().receive(TAB, {
-        type: 'event',
-        event: { kind: 'turn_start', turn: 't' },
-      }),
-    );
+    act(() => setRunning(TAB, true));
     await mount();
     await typed('@src');
     await screen.findByRole('listbox');

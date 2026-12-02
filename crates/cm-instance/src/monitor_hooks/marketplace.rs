@@ -41,9 +41,8 @@ macro_rules! plugin_files {
     };
 }
 
-/// The plugin as the app ships it: `PLUGIN_FILES` in `guestFiles.ts`, which the tests hold
-/// this to.
-pub(crate) const PLUGIN_FILES: [(&str, &str); 23] = plugin_files![
+/// The plugin as the app ships it, every file a session runs: a test holds this to the folder.
+pub(crate) const PLUGIN_FILES: [(&str, &str); 24] = plugin_files![
     ".claude-plugin/plugin.json",
     "hooks/announcements.ts",
     "hooks/approvals.ts",
@@ -53,6 +52,7 @@ pub(crate) const PLUGIN_FILES: [(&str, &str); 23] = plugin_files![
     "hooks/details.ts",
     "hooks/effort.ts",
     "hooks/expiry.ts",
+    "hooks/held.ts",
     "hooks/hello.ts",
     "hooks/hooks.json",
     "hooks/journal.ts",

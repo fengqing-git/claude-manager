@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { forgetChat } from '../bridgeSession';
 import { useChatStore } from '../chatStore';
+import { forgetChat } from '../chatTabs';
+import { showChat } from '../chatTestKit';
 import {
   addToIgnore,
   dismissLaunchError,
@@ -30,16 +31,19 @@ import {
   REPO,
   ROOT,
   row,
-  SESSION_ID,
   sessionWorktree,
   settled,
   worktreePath,
 } from './worktreeTestBridge';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => '',
 }));
+
+/** The session a worktree's row names: another than the one the tab under test holds. */
+const ROW_SESSION = '22222222-2222-4333-8444-555555555555';
 
 const terminal = () => useTerminalStore.getState();
 const worktrees = (tabId: string) => {
@@ -61,18 +65,18 @@ afterEach(async () => {
 });
 
 describe('reading the repository', () => {
-  it('asks for the repository and its worktrees as soon as the plugin is up', () => {
+  it('asks for the repository and its worktrees as soon as the plugin is up', async () => {
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
     expect(bridge.sent('repo_info')).toEqual([]);
-    bridge.hello();
+    await bridge.hello();
     expect(bridge.sent('repo_info')).toHaveLength(1);
     expect(bridge.sent('list_worktrees')).toMatchObject([{ detail: false }]);
     expect(worktrees(tabId)).toMatchObject({ repoState: 'loading', listState: 'loading' });
   });
 
   it('keeps what the bridge answered', async () => {
-    const rows = [row('fix-login', { session: SESSION_ID })];
+    const rows = [row('fix-login', { session: ROW_SESSION })];
     const { tabId } = await openReadyChat({}, rows);
     expect(worktrees(tabId)).toMatchObject({
       repo: REPO,
@@ -88,7 +92,7 @@ describe('reading the repository', () => {
     vi.useFakeTimers();
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     await bridge.answer('repo_info', { type: 'worktree_failed' });
     expect(worktrees(tabId)).toMatchObject({ repo: null, repoState: 'loading' });
     expect(bridge.waiting('repo_info')).toEqual([]);
@@ -101,7 +105,7 @@ describe('reading the repository', () => {
     vi.useFakeTimers();
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     const total = REPO_RETRY_MS.reduce((sum, delay) => sum + delay, 0);
     expect(total).toBeGreaterThanOrEqual(4 * 60_000);
     for (const delay of REPO_RETRY_MS) {
@@ -118,7 +122,7 @@ describe('reading the repository', () => {
     vi.useFakeTimers();
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     await bridge.answer('list_worktrees', { ...LIST, worktrees: [] });
     await bridge.answer('repo_info', { type: 'worktree_failed' });
     refreshRepo(tabId);
@@ -131,7 +135,7 @@ describe('reading the repository', () => {
   it('gives up on a list the bridge says nothing of in half a minute', async () => {
     const tabId = openChatTab();
     const bridge = playBridge(tabId);
-    bridge.hello();
+    await bridge.hello();
     expect(worktrees(tabId).listState).toBe('loading');
     vi.useFakeTimers();
     refreshRepo(tabId);
@@ -279,7 +283,7 @@ describe('the ignore reminder’s answers', () => {
 describe('opening a worktree’s conversation', () => {
   it('resumes its latest session in a new tab of this folder, in place of an unused tab', async () => {
     const { tabId } = await openReadyChat();
-    resumeWorktree(tabId, row('fix-login', { session: SESSION_ID }));
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }));
     await settled();
     const [opened] = tabIds();
     expect(tabIds()).toHaveLength(1);
@@ -288,15 +292,15 @@ describe('opening a worktree’s conversation', () => {
       kind: 'claude',
       cwd: ROOT,
       chat: true,
-      resume: SESSION_ID,
+      resume: ROW_SESSION,
     });
     expect(terminal().tabs[opened ?? '']).not.toHaveProperty('worktree');
   });
 
   it('keeps a tab that has something in it', async () => {
-    const { tabId } = await openReadyChat();
-    useChatStore.getState().addPrompt(tabId, 'hello');
-    resumeWorktree(tabId, row('fix-login', { session: SESSION_ID }));
+    const { tabId, bridge } = await openReadyChat();
+    bridge.event({ kind: 'user', text: 'hello' });
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }));
     await settled();
     expect(tabIds()).toHaveLength(2);
     expect(tabIds()[0]).toBe(tabId);
@@ -304,9 +308,9 @@ describe('opening a worktree’s conversation', () => {
 
   it('goes to the tab that already holds the session', async () => {
     const { tabId } = await openReadyChat();
-    const holder = openChatTab({ resume: SESSION_ID });
+    const holder = openChatTab({ resume: ROW_SESSION });
     terminal().activateTab(1, tabId);
-    resumeWorktree(tabId, row('fix-login', { session: SESSION_ID }));
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }));
     expect(terminal().active[1]).toBe(holder);
     expect(tabIds()).toHaveLength(2);
   });
@@ -389,8 +393,7 @@ describe('removing a worktree from the list', () => {
   it('never asks to remove a worktree a tab’s session is in', async () => {
     const { tabId, bridge } = await openReadyChat();
     const user = openChatTab();
-    useChatStore.getState().begin(user);
-    useChatStore.getState().setWorktree(user, sessionWorktree('fix-login'));
+    showChat(user, { worktree: sessionWorktree('fix-login') });
     await expect(removeWorktree(tabId, row('fix-login'), true)).resolves.toEqual({
       ok: false,
       reason: 'busy',
@@ -478,8 +481,8 @@ describe('opening tabs from the "+" menu', () => {
   });
 
   it('opens a new tab for the list otherwise', async () => {
-    const { tabId } = await openReadyChat();
-    useChatStore.getState().addPrompt(tabId, 'hello');
+    const { tabId, bridge } = await openReadyChat();
+    bridge.event({ kind: 'user', text: 'hello' });
     showWorktreeList(1, ROOT);
     showWorktreeList(1, '/work/other');
     const [, sameFolder, otherFolder] = tabIds();

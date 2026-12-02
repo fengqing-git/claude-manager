@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
+import { EngineSettingsGroup } from '@/features/engines/EngineSettingsGroup';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { ApiError, InstanceView } from '@/ipc/types';
@@ -92,6 +93,7 @@ export function GeneralSection({ view }: { view: InstanceView }) {
         </SettingsRow>
       </SettingsGroup>
       {pictureProblem && <PictureProblem error={pictureProblem} instanceId={view.instance.id} />}
+      <EngineSettingsGroup view={view} />
       <StartWithGroup view={view} />
       <LaunchOptionsGroup
         view={view}

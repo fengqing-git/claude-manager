@@ -5,6 +5,7 @@
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatPhase } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { hasEngineFailed } from '../viewer/engineFailure';
 import { forgetOutbox, post, waitingFor } from './courier';
 import { noteMember } from './sessionNotes';
 import { conversationTitle } from './subSessionActions';
@@ -116,9 +117,10 @@ export function followSubSessions(): void {
     for (const [tabId, chat] of Object.entries(state.chats)) {
       const was = seenChatPhases.get(tabId);
       seenChatPhases.set(tabId, chat.phase);
-      if (chat.phase === 'unavailable' && was !== undefined && was !== 'unavailable') {
-        noteFellBack(tabId);
-      }
+      // Only a conversation the daemon could not run goes on as a plain terminal; one that
+      // simply ended is told when its tab does.
+      const isFallBack = chat.phase === 'unavailable' && hasEngineFailed(tabId);
+      if (isFallBack && was !== undefined && was !== 'unavailable') noteFellBack(tabId);
       const session = chat.sessionId;
       const previous = seenSessions.get(tabId) ?? null;
       if (previous === session) continue;

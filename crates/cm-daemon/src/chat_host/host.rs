@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
+use super::handover::Parked;
 use super::images::StoredImage;
 use super::roles::Role;
 use super::signals::Signals;
@@ -55,6 +56,13 @@ pub(crate) struct HostState {
     /// The session the app's own engine started `claude` to take up (`--resume`,
     /// `--session-id`), known before its plugin names one.
     pub(crate) launched: Option<String>,
+    /// The window that watched the terminal of the daemon's conversation, kept past its
+    /// `claude` for the one that follows (`handover.rs`).
+    pub(crate) parked: Option<Parked>,
+    /// The daemon starts the conversation's `claude` again.
+    pub(crate) is_relaunching: bool,
+    /// The person ended the `claude` of the daemon's conversation from its window (`engine.rs`).
+    pub(crate) is_closed: bool,
 }
 
 impl HostState {
@@ -85,7 +93,12 @@ impl HostState {
     }
 
     pub(crate) fn has_viewer(&self) -> bool {
-        self.chat_viewers > 0 || self.roles().any(|role| role.viewer.is_some())
+        self.chat_viewers > 0 || self.has_window()
+    }
+
+    /// Whether a window of the app watches the terminal.
+    pub(crate) fn has_window(&self) -> bool {
+        self.parked.is_some() || self.roles().any(|role| role.viewer.is_some())
     }
 
     pub(crate) fn is_daemons(&self) -> bool {
@@ -142,6 +155,9 @@ pub(crate) struct Host {
     pub(crate) tap: Tap,
     /// The usage and the work it tells the rest of the daemon of.
     pub(crate) signals: Signals,
+    /// Its `claude` works with the account's second sign-in (`docs/engines.md`), whose usage is
+    /// not what the account's readings say.
+    is_second_sign_in: std::sync::atomic::AtomicBool,
 }
 
 /// Where a host's files are, and what it tells.
@@ -196,6 +212,9 @@ impl Host {
             holds: 0,
             recovery: None,
             launched: None,
+            parked: None,
+            is_relaunching: false,
+            is_closed: false,
         };
         state.refresh_idle();
         Self {
@@ -213,12 +232,23 @@ impl Host {
             changed: Notify::new(),
             tap: Tap::default(),
             signals: surroundings.signals,
+            is_second_sign_in: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, HostState> {
         // Every change leaves the state whole before anything could panic.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set_second_sign_in(&self, is_second: bool) {
+        self.is_second_sign_in
+            .store(is_second, std::sync::atomic::Ordering::Release);
+    }
+
+    pub(crate) fn is_second_sign_in(&self) -> bool {
+        self.is_second_sign_in
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub(crate) fn view(&self) -> ChatHost {

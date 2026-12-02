@@ -2,7 +2,7 @@
 //! bracketed paste of text a person could type, or one of the keys the chat presses.
 
 use cm_chat_proto::limits::MAX_SEND_CHARS;
-use cm_chat_screen::input::{self, CONFIRM, ENTER, ESCAPE, SHIFT_TAB};
+use cm_chat_screen::input::{self, BACKGROUND, CONFIRM, ENTER, ESCAPE, SHIFT_TAB};
 
 const PASTE_START: &str = "\u{1b}[200~";
 const PASTE_END: &str = "\u{1b}[201~";
@@ -20,7 +20,7 @@ pub enum TypeRefused {
 /// What to write to the terminal for `text`, as the engine asked; refused when it is anything
 /// else, so a fault upstream cannot type a control sequence.
 pub fn typed_bytes(text: &str) -> Result<Vec<u8>, TypeRefused> {
-    for key in [ENTER, ESCAPE, SHIFT_TAB, CONFIRM] {
+    for key in [ENTER, ESCAPE, SHIFT_TAB, CONFIRM, BACKGROUND] {
         if text.as_bytes() == key {
             return Ok(key.to_vec());
         }
@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn types_the_keys_the_chat_presses_as_they_are() {
-        for key in ["\r", "\u{1b}", "\u{1b}[Z", "1"] {
+        for key in ["\r", "\u{1b}", "\u{1b}[Z", "1", "\u{2}"] {
             assert_eq!(typed_bytes(key).as_deref(), Ok(key.as_bytes()));
         }
     }

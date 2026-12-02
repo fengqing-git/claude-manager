@@ -1,0 +1,52 @@
+/*
+ * The role palette (`TeamColor`): each color as a glyph ink, a word ink that meets AA on the
+ * page and on its tint, and the tint a role's tile sits on. Light and dark follow the theme.
+ */
+:root {
+  --member-slate-ink: light-dark(#3a4556, #aab4c3);
+  --member-slate-text: light-dark(#3a4556, #b7c0cd);
+  --member-slate-tint: light-dark(#eceef2, rgba(170, 180, 195, 0.16));
+
+  --member-red-ink: light-dark(#d93a40, #ff8a8a);
+  --member-red-text: light-dark(#b42328, #ff9a9a);
+  --member-red-tint: light-dark(#fdeeee, rgba(255, 110, 110, 0.16));
+
+  --member-orange-ink: light-dark(#e5793a, #ffa266);
+  --member-orange-text: light-dark(#b0531a, #ffb07a);
+  --member-orange-tint: light-dark(#fdf0e7, rgba(255, 150, 90, 0.16));
+
+  --member-amber-ink: light-dark(#c08a00, #f5c03d);
+  --member-amber-text: light-dark(#8f6400, #f7c95a);
+  --member-amber-tint: light-dark(#fbf4e2, rgba(245, 192, 61, 0.16));
+
+  --member-green-ink: light-dark(#1f9d55, #4fd387);
+  --member-green-text: light-dark(#1a7a43, #62d993);
+  --member-green-tint: light-dark(#e7f6ed, rgba(79, 211, 135, 0.15));
+
+  --member-teal-ink: light-dark(#0e9f9f, #3fd0d0);
+  --member-teal-text: light-dark(#0b7474, #5ad6d6);
+  --member-teal-tint: light-dark(#e4f5f5, rgba(63, 208, 208, 0.15));
+
+  --member-blue-ink: light-dark(#2f6bff, #6f9bff);
+  --member-blue-text: light-dark(#2457d6, #86abff);
+  --member-blue-tint: light-dark(#e5efff, rgba(111, 155, 255, 0.18));
+
+  --member-indigo-ink: light-dark(#3e63dd, #8ea4ff);
+  --member-indigo-text: light-dark(#3451b8, #9db0ff);
+  --member-indigo-tint: light-dark(#e9edfc, rgba(142, 164, 255, 0.17));
+
+  --member-violet-ink: light-dark(#6e56cf, #a995ff);
+  --member-violet-text: light-dark(#5a43b8, #b6a6ff);
+  --member-violet-tint: light-dark(#efebfb, rgba(169, 149, 255, 0.17));
+
+  --member-pink-ink: light-dark(#d6409f, #f57dc4);
+  --member-pink-text: light-dark(#b02a80, #f78fcd);
+  --member-pink-tint: light-dark(#fdebf4, rgba(245, 125, 196, 0.16));
+}
+
+/* Increased contrast: tiles get an edge, so a pale tint never melts into the page. */
+@media (prefers-contrast: more) {
+  :root {
+    --member-edge: inset 0 0 0 1px var(--color-border);
+  }
+}

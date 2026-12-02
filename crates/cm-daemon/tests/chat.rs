@@ -30,8 +30,6 @@ mod replies_across;
 mod requests;
 #[path = "chat/support.rs"]
 mod support;
-#[path = "chat/switch.rs"]
-mod switch;
 #[path = "chat/tasks.rs"]
 mod tasks;
 #[path = "chat/texts.rs"]

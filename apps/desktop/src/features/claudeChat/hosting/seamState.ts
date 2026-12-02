@@ -11,8 +11,3 @@ export function currentSeam(): HostSeam | null {
 export function setSeam(seam: HostSeam | null): void {
   installed = seam;
 }
-
-/** The host that holds the tab's programs; null with no seam, or while the tab has none. */
-export function heldHostOf(tabId: string): string | null {
-  return installed?.hostOf(tabId) ?? null;
-}

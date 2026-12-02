@@ -1,0 +1,52 @@
+/*
+ * The top bar on the window buttons' line, clear of them on either side: the project picker, the
+ * modes centred whatever the two ends hold, then the live pulse (pause/PausePill) and the
+ * settings.
+ */
+.header {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding-inline: max(16px, calc(var(--leading-reserve) + var(--window-inset)))
+    max(14px, calc(var(--caption-width) + var(--window-inset)));
+  border-bottom: 1px solid var(--crew-line);
+  container: crew-header / inline-size;
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings {
+  flex: none;
+}
+
+.settings[aria-expanded="true"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}

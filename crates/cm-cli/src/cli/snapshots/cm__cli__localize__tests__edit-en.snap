@@ -53,7 +53,7 @@ Options:
           Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable
 
       --task-limit <auto|N>
-          How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own (as a helper it follows the main account). Conversations you open yourself do not count
+          How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count
 
   -h, --help
           Print help

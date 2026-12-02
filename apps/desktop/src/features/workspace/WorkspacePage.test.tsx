@@ -5,6 +5,7 @@ import { SHORTCUTS, triggerShortcut } from '@/app/shortcuts';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { type ChatPane, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { actAsViewer } from '@/features/claudeChat/chatTestKit';
 import { useFindStore } from '@/features/claudeChat/find/findStore';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { InstanceView } from '@/ipc/types';
@@ -42,6 +43,7 @@ async function pressFind() {
 }
 
 beforeEach(() => {
+  actAsViewer();
   pretendPlatform('mac');
   useChatStore.setState({ chats: {} });
   useFindStore.setState({ finds: {} });

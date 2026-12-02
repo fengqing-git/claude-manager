@@ -55,25 +55,50 @@ impl Actor {
                     self.publish_status();
                 }
             }
+            RuntimeUpdate::Engines(engines) => {
+                self.context
+                    .auth
+                    .copies()
+                    .observe_second(self.instance.id, engines.second_email.as_deref());
+                let is_same = self.status.borrow().engines.as_deref() == Some(&engines);
+                if !is_same {
+                    self.status
+                        .send_modify(|status| status.engines = Some(Box::new(engines)));
+                    self.publish_status();
+                }
+            }
             RuntimeUpdate::ProxyLost(error) => self.proxy_lost(error),
             RuntimeUpdate::ProxyRestored => self.proxy_restored(),
-            RuntimeUpdate::SignedIn { email, has_ended } => {
+            RuntimeUpdate::SignedIn {
+                email,
+                is_from_desktop,
+                has_ended,
+            } => {
                 // Before anyone hears of it: a copy of a seat must not start again meanwhile.
                 self.context
                     .auth
                     .copies()
                     .observe(self.instance.id, email.as_deref());
                 let has_ended = has_ended && email.is_some();
-                let (was_named, was_ended) = {
+                let is_from_desktop = is_from_desktop && email.is_some();
+                let (was_named, was_from_desktop, was_ended) = {
                     let status = self.status.borrow();
-                    (status.signed_in_as.clone(), status.sign_in_ended)
+                    (
+                        status.signed_in_as.clone(),
+                        status.signed_in_from_desktop,
+                        status.sign_in_ended,
+                    )
                 };
-                if was_named != email || was_ended != has_ended {
+                if was_named != email
+                    || was_from_desktop != is_from_desktop
+                    || was_ended != has_ended
+                {
                     if has_ended != was_ended {
                         tracing::info!(instance = %self.instance.id, has_ended, "the sign-in of Claude Code changed");
                     }
                     self.status.send_modify(|status| {
                         status.signed_in_as = email;
+                        status.signed_in_from_desktop = is_from_desktop;
                         status.sign_in_ended = has_ended;
                     });
                     self.publish_status();
@@ -261,6 +286,7 @@ mod tests {
             claude_options: Vec::new(),
             task_limit: None,
             build_place: Default::default(),
+            engine: Default::default(),
             claude_version: None,
             avatar: None,
             sort_order: 0,
@@ -291,6 +317,7 @@ mod tests {
             commands: receiver,
             myself: commands.downgrade(),
             running_stop: Default::default(),
+            engine_setting: Default::default(),
         });
         tokio::spawn(actor.run());
         Running {
@@ -353,6 +380,7 @@ mod tests {
             .commands
             .send(Command::Runtime(RuntimeUpdate::SignedIn {
                 email: email.map(str::to_owned),
+                is_from_desktop: false,
                 has_ended,
             }))
             .unwrap();

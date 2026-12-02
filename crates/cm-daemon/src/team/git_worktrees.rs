@@ -10,21 +10,34 @@ use super::{Git, Unran, failed};
 /// sooner: measured on a throwaway Linux (4 processors) with a 7,288-file repository, 3.7 s with
 /// one, 2.3 s with 4, 1.7 s with 8, 1.6 s with 16. Eight leave room for a second worktree
 /// made at once (`worktrees::MAX_MAKING`) within the 16 workers of the shared-folder device.
-pub(in crate::team) const CHECKOUT_WORKERS: u32 = 8;
+pub(crate) const CHECKOUT_WORKERS: u32 = 8;
+
+/// No hook of the repository's runs (`post-checkout`).
+pub(crate) const NO_HOOKS: &str = "core.hooksPath=/dev/null";
 
 /// A worktree as `git worktree list --porcelain` lists it.
 #[derive(Debug, PartialEq, Eq)]
-pub(in crate::team) struct Listed {
-    pub(in crate::team) branch: Option<String>,
-    /// Git locks a worktree while `worktree add` makes it; one still locked was never
-    /// finished (Claude Manager never locks a task's worktree itself).
-    pub(in crate::team) is_locked: bool,
+pub(crate) struct Listed {
+    pub(crate) branch: Option<String>,
+    /// Why it is locked, when it is. Git locks a worktree while `worktree add` makes it
+    /// (`initializing`); Claude Manager never locks a task's worktree itself.
+    pub(crate) lock: Option<String>,
+    /// Where its HEAD is.
+    pub(crate) head: Option<String>,
+    /// Git finds nothing there any more.
+    pub(crate) is_prunable: bool,
+}
+
+/// What makes git say things as they are read back, whatever the Linux speaks: its reason for
+/// the lock on a worktree it makes is one of them.
+pub(crate) fn plain() -> Vec<(String, String)> {
+    vec![("LC_ALL".to_owned(), "C".to_owned())]
 }
 
 impl Git<'_> {
     /// `git worktree add`, given at most `limit`: through a shared folder a large repository
     /// takes minutes.
-    pub(in crate::team) async fn add_worktree(
+    pub(crate) async fn add_worktree(
         &self,
         repository: &Path,
         branch: &str,
@@ -34,9 +47,12 @@ impl Git<'_> {
     ) -> Result<(), Unran> {
         let workers = format!("checkout.workers={CHECKOUT_WORKERS}");
         let argv = [
-            "git", "-c", &workers, "worktree", "add", "--quiet", "-b", branch, worktree, commit,
+            "git", "-c", &workers, "-c", NO_HOOKS, "worktree", "add", "--quiet", "-b", branch,
+            worktree, commit,
         ];
-        let ran = self.exec_within(repository, &argv, limit).await?;
+        let ran = self
+            .exec_env_within(repository, &argv, plain(), limit)
+            .await?;
         if ran.code == Some(0) {
             Ok(())
         } else {
@@ -48,7 +64,7 @@ impl Git<'_> {
     /// and its branch while it still points at `commit` (it holds no work then). What is
     /// already gone is fine; only taking too long is said. Never `git worktree prune`: Linux
     /// does not see the user's own worktrees outside the shared folders, and would drop them.
-    pub(in crate::team) async fn remove_unfinished(
+    pub(crate) async fn remove_unfinished(
         &self,
         repository: &Path,
         branch: &str,
@@ -68,17 +84,35 @@ impl Git<'_> {
     }
 
     /// The worktree git has at `worktree` (a Linux path), if it has one there.
-    pub(in crate::team) async fn listed_worktree(
+    pub(crate) async fn find_worktree(
         &self,
         repository: &Path,
         worktree: &str,
-    ) -> Option<Listed> {
+    ) -> Result<Option<Listed>, String> {
+        let listing = self.worktree_listing(repository).await?;
+        Ok(listed_at(&listing, worktree))
+    }
+
+    /// Every worktree git has for `repository`, whole.
+    pub(crate) async fn worktree_listing(&self, repository: &Path) -> Result<String, String> {
+        let argv = ["git", "worktree", "list", "--porcelain"];
         let ran = self
-            .run(repository, &["worktree", "list", "--porcelain"])
+            .exec_bounded(
+                repository,
+                &argv,
+                Vec::new(),
+                super::LIMIT,
+                super::MAX_LISTING,
+            )
             .await
-            .ok()
-            .filter(|ran| ran.code == Some(0))?;
-        listed_at(&ran.stdout, worktree)
+            .map_err(Unran::into_text)?;
+        if ran.code != Some(0) {
+            return Err(failed("git worktree list", &ran));
+        }
+        if ran.stdout.len() >= super::MAX_LISTING {
+            return Err("the repository has too many worktrees to list".into());
+        }
+        Ok(ran.stdout)
     }
 }
 
@@ -92,13 +126,19 @@ fn listed_at(listing: &str, worktree: &str) -> Option<Listed> {
         }
         let mut listed = Listed {
             branch: None,
-            is_locked: false,
+            lock: None,
+            head: None,
+            is_prunable: false,
         };
         for line in lines {
-            if let Some(branch) = line.strip_prefix("branch refs/heads/") {
+            if let Some(head) = line.strip_prefix("HEAD ") {
+                listed.head = Some(head.to_owned());
+            } else if line.starts_with("prunable") {
+                listed.is_prunable = true;
+            } else if let Some(branch) = line.strip_prefix("branch refs/heads/") {
                 listed.branch = Some(branch.to_owned());
-            } else if line == "locked" || line.starts_with("locked ") {
-                listed.is_locked = true;
+            } else if let Some(reason) = line.strip_prefix("locked") {
+                listed.lock = Some(reason.trim().to_owned());
             }
         }
         Some(listed)

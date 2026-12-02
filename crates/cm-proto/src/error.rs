@@ -100,6 +100,13 @@ error_codes! {
     KeychainDenied = "keychain_denied",
     KeychainFailed = "keychain_failed",
     LoginExpired = "login_expired",
+    /// The engine's account (`engine`, `email`) needs the person to authorize Claude Code once
+    /// (`engine.authorize`); nothing was started.
+    EngineNotAuthorized = "engine_not_authorized",
+    /// Nobody is signed in to the engine (`engine`).
+    EngineSignedOut = "engine_signed_out",
+    /// The engine's sign-in (`engine`, `email`) ended.
+    EngineSignInEnded = "engine_sign_in_ended",
     LoginCallbackFailed = "login_callback_failed",
     GuiUnavailable = "gui_unavailable",
     BackupWrongPassword = "backup_wrong_password",

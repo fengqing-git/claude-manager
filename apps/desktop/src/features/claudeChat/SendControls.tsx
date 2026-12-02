@@ -2,7 +2,7 @@ import { ArrowUp, Square } from 'lucide-react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '@/lib/platform';
-import { stopTurn } from './bridgeSession';
+import { stopTurn } from './chatActions';
 import { ChatTooltip } from './kit/ChatTooltip';
 import styles from './SendControls.module.css';
 
@@ -10,9 +10,10 @@ const SEND_NOW_KEYS = '⌘↩';
 
 /**
  * The one button at the end of the message box. While Claude works and nothing is typed it stops
- * the turn; anything typed makes it Send again, which then waits its turn. It stays the same
- * button throughout, so focus stays on it while it changes. Right after a send it stays Send
- * (`isHolding`), so the second click of a double click never stops the turn.
+ * the turn; anything typed makes it Send again, which then waits its turn (or goes at once, with
+ * `atOnce`). It stays the same button throughout, so focus stays on it while it changes. Right
+ * after a send it stays Send (`isHolding`), so the second click of a double click never stops the
+ * turn.
  */
 export function SendControls({
   tabId,
@@ -22,6 +23,7 @@ export function SendControls({
   waiting,
   isFull,
   canSend,
+  atOnce,
   onSend,
 }: {
   tabId: string;
@@ -34,20 +36,19 @@ export function SendControls({
   waiting: number;
   isFull: boolean;
   canSend: boolean;
+  /** A conversation whose messages never wait their turn, and what Stop does with unread ones. */
+  atOnce?: { stopHint: string };
   onSend: () => void;
 }) {
   const { t } = useTranslation();
   const isStop = isWorking && !hasDraft && !isHolding;
-  const name = isStop ? t('chat.stop') : isWorking ? t('chat.queueSend') : t('chat.send');
-  const description = isStop
-    ? waiting > 0
-      ? t('chat.stopHint')
-      : undefined
-    : isFull
-      ? t('chat.queue.full')
-      : isWorking
-        ? t('chat.queueSendHint', { keys: shortcutLabel(SEND_NOW_KEYS) })
-        : t('chat.sendHint');
+  const isQueued = isWorking && !atOnce;
+  const name = isStop ? t('chat.stop') : isQueued ? t('chat.queueSend') : t('chat.send');
+  let description: string | undefined;
+  if (isStop) description = waiting > 0 ? (atOnce?.stopHint ?? t('chat.stopHint')) : undefined;
+  else if (isFull) description = t('chat.queue.full');
+  else if (isQueued) description = t('chat.queueSendHint', { keys: shortcutLabel(SEND_NOW_KEYS) });
+  else description = t('chat.sendHint');
   return (
     <ChatTooltip content={name} description={description} keys={isStop ? 'esc' : undefined}>
       <Button

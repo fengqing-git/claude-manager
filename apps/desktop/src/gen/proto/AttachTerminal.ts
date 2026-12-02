@@ -24,6 +24,6 @@ tty: TtyRequest | null, env: TerminalEnv, origin: string,
 clipboard: boolean, 
 /**
  * Claude opened this session itself, as a sub-session of another conversation: it
- * counts toward the account's task limit while it is open (`docs/delegation.md`〈上限〉).
+ * counts toward the account's task limit while it is open (`docs/delegation.md`〈同時進行的任務〉).
  */
 subSession?: boolean, };

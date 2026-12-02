@@ -184,7 +184,6 @@ async fn fields_new_to_the_desktop_need_the_terminal_capability() {
         .await
         .unwrap();
     let granted: Vec<Value> = answer
-        .hello
         .capabilities
         .iter()
         .map(|capability| serde_json::to_value(capability).unwrap())
@@ -194,7 +193,6 @@ async fn fields_new_to_the_desktop_need_the_terminal_capability() {
         [json!("images"), json!("queue")],
         "only what it may have"
     );
-    assert!(answer.engine.is_some_and(|engine| engine.is_on));
     let named = json!({"chat": started.chat, "key": "v1", "action": {"kind": "stop"}, "viewer": "main:tab"});
     let refused = chats
         .cli

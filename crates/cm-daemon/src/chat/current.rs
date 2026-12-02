@@ -222,6 +222,7 @@ mod tests {
     #[test]
     fn the_queue_comes_whole_by_key() {
         let shown = |id: &str, key: &str, text: &str| QueuedMessage {
+            stage: None,
             id: id.into(),
             key: key.into(),
             text: text.into(),

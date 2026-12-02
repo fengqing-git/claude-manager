@@ -61,7 +61,7 @@ pub enum ChatEventBody {
     ItemAdded { item: ChatItem }, ItemChanged { item: ChatItem },        // whole item, replaced by id
     TextAppended { id: String, text: String },                           // a streamed piece
     StatusChanged { status: ChatStatus }, ControlsChanged { controls: ChatControls },
-    QueueChanged { queue: Vec<QueuedMessage> },                          // { id, key, text, images, isFailed }
+    QueueChanged { queue: Vec<QueuedMessage> },                          // { id, key, text, images, isFailed, stage? }
     Cleared { next: ChatRef },                                           // `/clear`: the claude goes on as `next`
     Ended { reason: ChatEndReason },
     #[serde(other)] Unknown,
@@ -138,7 +138,9 @@ pub enum CardAnswer {
     SubSession { is_started: bool }, Terminal,                           // desktop
 }
 pub struct StartChat { pub instance: InstanceId, pub folder: String, pub key: String, pub text: String, pub images: Vec<String>,
-    pub mode: Option<PermissionModeId>, pub model: Option<String>, pub effort: Option<String>, pub worktree: Option<String> }
+    pub mode: Option<PermissionModeId>, pub confirm_dangerous: Option<bool>, pub model: Option<String>, pub effort: Option<String>,
+    pub worktree: Option<String>, pub worktree_start: Option<WorktreeStart> }   // + host, resume, size, parent (desktop, stage2.md §3)
+pub struct WorktreeStart { pub name: Option<String>, pub base: Option<DesktopWorktreeBase>, pub sets_base: Option<bool>, pub is_existing: Option<bool> }
 pub struct AddChatImage { pub instance: InstanceId, pub data: String }  // base64 → { id, image: ChatImage }
 pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { item: ChatItem } }  // tag = "outcome"
 ```
@@ -147,7 +149,8 @@ pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { it
 - 第一個回答為準：第一則 `Answer` 遇到 `Pending` 才送給 bridge，卡片改成 `Answered {by}` 並推送 `ItemChanged`，其他檢視者的卡片隨即收起；之後的回答得到 `AlreadyAnswered` 與目前的卡片，不算錯誤。bridge 本來就只收第一個（`guest/bridge.py:223`），但不會告訴第二個人。`option` 必須是卡片列出的索引（bridge 再查一次，224-226），`note` 最多 2,000 字。
 - 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送。
 - 對沒開著的對話 `Send`：daemon 以 `--resume` 啟動 claude（必要時開機）；正開在這台電腦或別的帳號時回 `conversation_in_use`；CLI 正在終端等對話框時回 `busy`（`reason: inTerminal`）。
-- 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；`/` 開頭的文字只收宣告 `slashCommands` 的本機桌面；`bypass` 要 `confirmDangerous`；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
+- `StartChat` 的 `confirmDangerous` 與 `worktreeStart`（2026-11-30，0.1.56）：以 `bypass` 開始一定要帶 `confirmDangerous: true`，而且只給有 `fullAccess` 的檢視者（同 `SetMode`）；桌面分頁的完整訪問權限與手機確認過的完整訪問權限都這樣開。`worktreeStart` 只給桌面分頁（要 `terminal`，不能和 `worktree` 一起給）：省略 `name` 時 CLI 取名，`base` 是人選的起點（`setsBase` 時交給 CLI 的 `worktree.baseRef`），`isExisting` 表示打開已有的 worktree；daemon 照它組 `--worktree` 與開始那一列，和以前 App 自己開的一樣。
+- 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；`/` 開頭的文字只收宣告 `slashCommands` 的本機桌面；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
 
 ## 對話列表與歷史
 
@@ -245,7 +248,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `Answer` 計畫 | 核准：`answer allow`，計畫呼叫結束後 `SetMode(then)`；繼續規劃：deny＋note | ⚠ 核准後切模式要 |
 | `SetMode` 一般／進出 `bypass` | Shift+Tab 直到頁尾顯示目標／等這一輪結束，以 `--resume` 重新啟動 claude，log 不中斷 | ⚠ 要／不用 |
 | `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；模型名稱讀 `/model` 畫面一次；強度確認框按 1 | ⚠ 要 |
-| `StartChat` | 起 bridge 與 claude（`--session-id` `--permission-mode` `--model` `--effort` `--worktree`），`hello` 後 `Send` | 同 `Send` |
+| `StartChat` | 起 bridge 與 claude（`--session-id` `--permission-mode`（`bypass` 是 `--dangerously-skip-permissions`，要 `confirmDangerous`）`--model` `--effort` `--worktree`，桌面分頁照 `worktreeStart`），`hello` 後 `Send` | 同 `Send` |
 | `Answer Terminal`（桌面） | 交給 CLI 的對話框 | 要 |
 
 ## 手機第一版用到的部分

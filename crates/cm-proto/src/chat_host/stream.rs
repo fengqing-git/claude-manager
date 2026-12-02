@@ -87,6 +87,9 @@ pub enum ChatHostDetachReason {
     TakenOver,
     /// The viewer fell too far behind; attaching again with `after` catches up.
     Lagged,
+    /// The conversation the daemon runs went on in a new `claude` (full access on or off, a
+    /// rebuild): the host's terminal is that one's now, and attaching again watches it.
+    Relaunched,
 }
 
 #[cfg(test)]
@@ -194,6 +197,16 @@ mod tests {
                     reason: ChatHostDetachReason::Lagged,
                 }),
                 json!({"detached": {"reason": "lagged"}}),
+            ),
+            (
+                serde_json::to_value(StreamEvent::Detached {
+                    reason: ChatHostDetachReason::Relaunched,
+                }),
+                json!({"detached": {"reason": "relaunched"}}),
+            ),
+            (
+                serde_json::to_value(StreamEvent::Relaunching {}),
+                json!({"relaunching": {}}),
             ),
             (
                 serde_json::to_value(StreamCommand::Detach {}),

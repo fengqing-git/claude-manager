@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn counts_the_files_a_diff_changed() {
-    let stat = " src/a.rs | 2 +-\n src/b.rs | 9 +++++++++\n 2 files changed, 10 insertions(+), 1 deletion(-)\n";
-    assert_eq!(changed_files(stat), Some(2));
-    assert_eq!(
-        changed_files(" a | 1 +\n 1 file changed, 1 insertion(+)\n"),
-        Some(1)
-    );
-    assert_eq!(changed_files(""), Some(0));
-    assert_eq!(changed_files("garbage"), None);
-}
-
-#[test]
 fn numstat_lists_each_file_with_its_lines() {
     let listed = files("3\t1\tsrc/a.rs\n-\t-\tlogo.png\nbad line\n");
     assert_eq!(
@@ -36,11 +24,9 @@ fn numstat_lists_each_file_with_its_lines() {
 #[test]
 fn keeps_output_within_its_limit() {
     let mut buffer = Vec::new();
-    keep(&mut buffer, &vec![b'a'; MAX_OUTPUT - 1]);
-    keep(&mut buffer, b"bcd");
+    keep(&mut buffer, &vec![b'a'; MAX_OUTPUT - 1], MAX_OUTPUT);
+    keep(&mut buffer, b"bcd", MAX_OUTPUT);
     assert_eq!(buffer.len(), MAX_OUTPUT);
-    assert_eq!(lines("x\n\n y \n", 5), ["x", "y"]);
-    assert_eq!(lines(&"z\n".repeat(10), 3).len(), 3);
 }
 
 #[test]

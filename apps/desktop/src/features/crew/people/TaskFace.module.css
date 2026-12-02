@@ -1,0 +1,53 @@
+/* A member's tile with its worker at the corner, cut out of the tile by the row's own color. */
+.face {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 9px;
+}
+
+.worker.worker {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  border-radius: 5px;
+  background: var(--crew-ring-gap, var(--color-content));
+  box-shadow: 0 0 0 1.5px var(--crew-ring-gap, var(--color-content));
+}
+
+/* At work: a soft ring that breathes; the person's move: an amber one, still. */
+.face::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1.5px var(--_ring, transparent);
+  opacity: 0;
+  transition: opacity var(--duration-panel) var(--ease);
+  pointer-events: none;
+}
+
+.face[data-tone="live"]::before {
+  --_ring: var(--crew-live);
+  opacity: 1;
+  animation: task-breathe 2.6s ease-in-out infinite;
+  animation-play-state: var(--endless-play);
+}
+
+.face[data-tone="you"]::before {
+  --_ring: var(--crew-rest);
+  opacity: 1;
+}
+
+@keyframes task-breathe {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face::before {
+    animation: none;
+    transition: none;
+  }
+}

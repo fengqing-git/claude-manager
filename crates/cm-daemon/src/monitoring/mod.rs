@@ -4,7 +4,8 @@
 //! that the seat is used in Claude Manager. For an account whose Linux is signed in with a
 //! listed address, the daemon reports its Linux starting and stopping and, through a hook in
 //! Linux, its Claude sessions' state, kind of work and folder name, never what is said or
-//! done in them. Accounts signed in with any other address are left alone entirely.
+//! done in them. A Claude Desktop session signed in to another account counts for that one's
+//! seat, or for nobody's (`owners.rs`). Accounts signed in with any other address are left alone entirely.
 //!
 //! One loop owns all of it: it follows the accounts' statuses and sessions, the sign-in, the
 //! list, the hook's lines, and sends the events (kept on disk until the server has them).
@@ -16,6 +17,7 @@ mod event;
 mod guest;
 mod list;
 mod offers;
+mod owners;
 mod plans;
 pub(crate) mod plugins;
 mod renewals;

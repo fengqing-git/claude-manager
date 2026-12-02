@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetChat } from '../bridgeSession';
+import { forgetChat } from '../chatTabs';
 import {
   openChatTab,
   type PlayedBridge,
@@ -9,6 +9,7 @@ import {
 import { listFiles, sessionFolder } from './fileList';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
+  terminalSizeOf: () => null,
   disposeTerminal: (id: string) => forgetChat(id),
   readTerminalTail: () => '',
   inputTerminal: () => {},
@@ -16,10 +17,10 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 
 let TAB = '';
 
-function open(cwd = '/work/app'): PlayedBridge {
+async function open(cwd = '/work/app'): Promise<PlayedBridge> {
   TAB = openChatTab({}, cwd);
   const bridge = playBridge(TAB);
-  bridge.hello();
+  await bridge.hello();
   return bridge;
 }
 
@@ -30,7 +31,7 @@ afterEach(() => {
 
 describe('listFiles', () => {
   it('asks the bridge for 24 in the session’s folder and keeps the first 12 a mention can carry', async () => {
-    const bridge = open();
+    const bridge = await open();
     const listed = listFiles(TAB, 'src/au');
     const entries = [
       { path: 'My Notes/', isDir: true },
@@ -45,7 +46,7 @@ describe('listFiles', () => {
   });
 
   it('lists the folder the session last reported once it moved', async () => {
-    const bridge = open();
+    const bridge = await open();
     bridge.event({ kind: 'cwd', cwd: '/work/app/.claude/worktrees/fix' });
     await settled();
     expect(sessionFolder(TAB)).toBe('/work/app/.claude/worktrees/fix');
@@ -56,7 +57,7 @@ describe('listFiles', () => {
   });
 
   it('leaves the root to the bridge when the tab’s folder has no Linux path', async () => {
-    const bridge = open('\\\\server\\share\\app');
+    const bridge = await open('\\\\server\\share\\app');
     expect(sessionFolder(TAB)).toBeNull();
     void listFiles(TAB, 'a');
     await settled();
@@ -64,7 +65,7 @@ describe('listFiles', () => {
   });
 
   it('is null when the bridge could not list', async () => {
-    const bridge = open();
+    const bridge = await open();
     const listed = listFiles(TAB, 'x');
     await bridge.answer('list_files', { type: 'files_failed' });
     expect(await listed).toBeNull();
@@ -72,7 +73,7 @@ describe('listFiles', () => {
 
   it('is null when no answer comes in 5 s', async () => {
     vi.useFakeTimers();
-    open();
+    await open();
     const listed = listFiles(TAB, 'x');
     await vi.advanceTimersByTimeAsync(5000);
     expect(await listed).toBeNull();

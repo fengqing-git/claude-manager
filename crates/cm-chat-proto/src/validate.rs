@@ -3,7 +3,8 @@
 use serde_json::Value;
 
 use crate::card::{CardAnswer, PermissionDecision, PlanDecision};
-use crate::command::{ChatAction, ChatCommand, StartChat};
+use crate::command::{ChatAction, ChatCommand, StartChat, WorktreeStart};
+use crate::desktop::DesktopWorktreeBase;
 use crate::event::{CloseChat, OpenChat};
 use crate::id::{ChatRef, is_session_id};
 use crate::limits;
@@ -134,7 +135,7 @@ fn check_level(level: &str) -> Result<(), RequestError> {
     }
 }
 
-fn check_worktree(name: &str) -> Result<(), RequestError> {
+fn check_worktree(field: &'static str, name: &str) -> Result<(), RequestError> {
     let mut chars = name.chars();
     let is_sound = chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
@@ -142,7 +143,21 @@ fn check_worktree(name: &str) -> Result<(), RequestError> {
     if is_sound {
         Ok(())
     } else {
-        Err(RequestError::Invalid("worktree"))
+        Err(RequestError::Invalid(field))
+    }
+}
+
+/// A worktree that is there already has a name, and a base handed to the CLI is named.
+fn check_worktree_start(start: &WorktreeStart) -> Result<(), RequestError> {
+    match &start.name {
+        Some(name) => check_worktree("worktreeStart.name", name)?,
+        None if start.is_existing => return Err(RequestError::Invalid("worktreeStart.isExisting")),
+        None => {}
+    }
+    match start.base {
+        Some(DesktopWorktreeBase::Unknown) => Err(RequestError::Unsupported("worktreeStart.base")),
+        None if start.sets_base => Err(RequestError::Invalid("worktreeStart.setsBase")),
+        _ => Ok(()),
     }
 }
 
@@ -280,6 +295,12 @@ fn check_tab(start: &StartChat) -> Result<(), RequestError> {
     if let Some(parent) = &start.parent {
         check_session("parent", parent)?;
     }
+    if let Some(worktree) = &start.worktree_start {
+        if start.worktree.is_some() {
+            return Err(RequestError::Invalid("worktreeStart"));
+        }
+        check_worktree_start(worktree)?;
+    }
     match start.size {
         Some(size) if size.cols == 0 || size.rows == 0 => Err(RequestError::Invalid("size")),
         _ => Ok(()),
@@ -302,13 +323,17 @@ impl ViewerRequest for StartChat {
             check_message(&self.text, &self.images)?;
         }
         match self.mode {
-            Some(PermissionModeId::Bypass) => return Err(RequestError::Unconfirmed),
+            Some(PermissionModeId::Bypass) if !self.confirm_dangerous => {
+                return Err(RequestError::Unconfirmed);
+            }
             Some(mode) => check_mode("mode", mode)?,
             None => {}
         }
         self.model.as_deref().map_or(Ok(()), check_model)?;
         self.effort.as_deref().map_or(Ok(()), check_level)?;
-        self.worktree.as_deref().map_or(Ok(()), check_worktree)
+        self.worktree
+            .as_deref()
+            .map_or(Ok(()), |name| check_worktree("worktree", name))
     }
 }
 

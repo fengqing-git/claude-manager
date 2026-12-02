@@ -1,0 +1,268 @@
+//! Why a goal waits for a lead, and that it says so with whom and until when.
+
+use cm_proto::{CrewGoalState, CrewGoalWaitReason, CrewGoalWaiting};
+
+use crate::common::{project_dir, share};
+use crate::support::{
+    Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, WORK_CARD, answered, entered, failed,
+    failed_end, hello, settle,
+};
+
+fn alone() -> Setup {
+    Setup {
+        has_personal: false,
+        ..Setup::default()
+    }
+}
+
+async fn why(crew: &Crew, id: &str) -> CrewGoalWaiting {
+    let goal = crew.until_waiting(id).await;
+    assert!(goal.chat.is_none() && goal.host.is_none(), "{goal:?}");
+    goal.waiting.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_without_a_lead_waits_for_one() {
+    let crew = Crew::start(alone()).await;
+    crew.core.remove_card(WORK_CARD);
+    crew.start_goal(GOAL, "Fix the login page").await;
+    assert_eq!(why(&crew, GOAL).await.reason, CrewGoalWaitReason::NoLead);
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_with_no_other_lead_waits_until_it_resets() {
+    let crew = Crew::start(alone()).await;
+    let (_, work) = crew.running(GOAL).await;
+    work.lines(failed("t1", "Fix the login page", LIMIT));
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::Resting);
+    assert_eq!(waiting.worker.unwrap().name, "Work");
+    assert!(waiting.until.is_some());
+    assert!(work.is_closed());
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_that_ended_is_said_and_told_to_the_core() {
+    let crew = Crew::start(alone()).await;
+    let (_, work) = crew.mid_turn(GOAL).await;
+    work.line(failed_end("t1", "Invalid API key · Please run /login"));
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::SignedOut);
+    assert_eq!(waiting.worker.unwrap().name, "Work");
+    assert_eq!(crew.core.observed(), [(crew.work, true)]);
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_card_and_a_full_one_say_so_and_give_way_once_free() {
+    let crew = Crew::start(Setup {
+        seats: 1,
+        ..alone()
+    })
+    .await;
+    crew.core.edit_card(WORK_CARD, |card| card.is_held = true);
+    crew.start_goal(GOAL, "Fix the login page").await;
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::Held);
+    crew.core.edit_card(WORK_CARD, |card| card.is_held = false);
+    crew.leads.recheck();
+    let goal = crew.until_on(GOAL, crew.work).await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.lines(hello());
+    entered(&work, "Fix the login page").await;
+    work.lines(answered("t1", "Fix the login page", "On it."));
+    crew.start_goal(OTHER, "Write the release notes").await;
+    let waiting = why(&crew, OTHER).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::SeatsFull);
+    assert_eq!(waiting.worker.unwrap().name, "Work");
+    crew.leads.archive(GOAL);
+    crew.until_on(OTHER, crew.work).await;
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_is_not_given_a_folder_wider_than_the_project() {
+    let crew = Crew::start(Setup {
+        is_personal_shared: false,
+        ..Setup::default()
+    })
+    .await;
+    // The project is a folder inside the one shared with Work.
+    let wide = crew.folder();
+    let inner = format!("{wide}/app");
+    std::fs::create_dir(&inner).unwrap();
+    let cards = [crate::support::card(
+        PERSONAL_CARD,
+        "監工 2",
+        crew.personal,
+        "Personal",
+        2,
+    )];
+    crew.core.set_project(cards.to_vec(), vec![inner.clone()]);
+    crew.core
+        .add_goal(GOAL, crate::support::PROJECT, "Fix it", &inner);
+    crew.leads.start(GOAL, "Fix it").await.unwrap();
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::FolderNotShared);
+    let wider = waiting.wider.unwrap();
+    assert_eq!(
+        (wider.path.as_str(), wider.account),
+        (&*wide, crew.personal)
+    );
+    assert_eq!(wider.name, "Personal");
+    let folders = || async {
+        crew.cli
+            .call::<cm_proto::method::FolderList>(())
+            .await
+            .unwrap()
+    };
+    let given = |folders: &[cm_proto::FolderView]| {
+        folders
+            .iter()
+            .any(|folder| folder.path == wide && folder.instances.contains(&crew.personal))
+    };
+    assert!(!given(&folders().await));
+
+    // Once the person gives it, the goal goes on.
+    share(&crew.cli, crew.project.path(), crew.personal).await;
+    crew.leads.recheck();
+    crew.until_on(GOAL, crew.personal).await;
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_the_project_no_longer_has_is_given_to_nobody() {
+    let crew = Crew::start(Setup {
+        is_personal_shared: false,
+        ..Setup::default()
+    })
+    .await;
+    let (_, work) = crew.running(GOAL).await;
+    let other = project_dir();
+    share(&crew.cli, other.path(), crew.work).await;
+    let cards = [
+        crate::support::card(WORK_CARD, "監工", crew.work, "Work", 2),
+        crate::support::card(PERSONAL_CARD, "監工 2", crew.personal, "Personal", 2),
+    ];
+    crew.core
+        .set_project(cards.to_vec(), vec!["/elsewhere".into()]);
+    work.lines(failed("t1", "Fix the login page", LIMIT));
+    let waiting = why(&crew, GOAL).await;
+    // Work will be back; the detail of whoever comes first is said.
+    assert_eq!(waiting.reason, CrewGoalWaitReason::Resting);
+    crew.core.remove_card(WORK_CARD);
+    crew.leads.recheck();
+    let goal = crew
+        .until(GOAL, "told why Personal cannot", |goal| {
+            goal.waiting
+                .as_ref()
+                .is_some_and(|waiting| waiting.reason == CrewGoalWaitReason::FolderNotShared)
+        })
+        .await;
+    let waiting = goal.waiting.unwrap();
+    assert_eq!(waiting.worker.unwrap().name, "Personal");
+    assert!(waiting.detail.unwrap().contains("add it to the project"));
+    let folders = crew
+        .cli
+        .call::<cm_proto::method::FolderList>(())
+        .await
+        .unwrap();
+    let project = crew.folder();
+    let folder = folders
+        .iter()
+        .find(|folder| folder.path == project)
+        .unwrap();
+    assert!(!folder.instances.contains(&crew.personal));
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_whose_claude_code_cannot_get_going_waits_until_opened_again() {
+    let crew = Crew::start(Setup::default()).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    // The bridge is ready and `claude` started, but its plugin never says `hello`.
+    let [ready, _] = cm_daemon::testing::ready_and_hello();
+    work.line(ready);
+    settle().await;
+    assert_eq!(
+        crew.goal(GOAL).state,
+        CrewGoalState::Starting,
+        "not running before its Claude Code got going"
+    );
+    work.claude_stuck();
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    assert_eq!(waiting.worker.unwrap().name, "Work");
+    assert!(
+        waiting
+            .detail
+            .unwrap()
+            .contains("open the goal to try again")
+    );
+    assert_eq!(crew.goal(GOAL).lead, Some(crew.work), "it stays");
+    assert!(work.is_closed());
+    // Rechecks and news do not start it again to stall once more.
+    crew.core.add_news(GOAL, 1, "[Crew] a task is done");
+    crew.leads.news(GOAL);
+    crew.leads.recheck();
+    settle().await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+    // Opening it does, and the first message that waited goes in.
+    crew.leads.open(GOAL).await.unwrap();
+    let chat = crew.goal(GOAL).chat.unwrap();
+    assert_eq!(chat.instance, Crew::instance(crew.work));
+    let again = crew.conversation(&chat).await;
+    again.lines(hello());
+    crew.until_running(GOAL).await;
+    entered(&again, "Fix the login page").await;
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_code_that_ends_before_it_got_going_gives_way_to_the_next_lead() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.ended();
+    let moved = crew.until_on(GOAL, crew.personal).await;
+    let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
+    personal.lines(hello());
+    entered(&personal, "Fix the login page").await;
+    crew.stop().await;
+}
+
+/// The program of a run that ended in a turn, its account still up: the goal waits idle on the
+/// same lead.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_code_that_ends_during_a_turn_leaves_the_goal_on_its_lead() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    let (_, work) = crew.mid_turn(GOAL).await;
+    work.ended();
+    let idle = crew.until_idle(GOAL).await;
+    assert_eq!(idle.lead, Some(crew.work));
+    assert!(idle.lead_changes.is_empty());
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
+    let crew = Crew::start(Setup::default()).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.stuck_on_trust();
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    let detail = waiting.detail.unwrap();
+    assert!(detail.contains("trust the goal's folder"), "{detail}");
+    // Closed by the person meanwhile, it is taken up no more.
+    crew.core.edit_goal(GOAL, |goal| goal.is_archived = true);
+    crew.leads.archive(GOAL);
+    crew.until_idle(GOAL).await;
+    assert!(crew.goal(GOAL).waiting.is_none());
+    crew.stop().await;
+}

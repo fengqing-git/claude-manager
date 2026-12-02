@@ -149,16 +149,6 @@
   /* Fades survive reduced motion; every movement is multiplied by this factor. */
   --duration-fade: 100ms;
   --motion-scale: 1;
-  /*
-   * Role names for the same scale, for code that thinks in fast / base / slow and enter / exit.
-   * They follow the tokens above, reduced motion included.
-   */
-  --motion-fast: var(--duration-micro);
-  --motion-base: var(--duration-short);
-  --motion-slow: var(--duration-panel);
-  --ease-standard: var(--ease);
-  --ease-enter: var(--ease-out);
-  --ease-exit: var(--ease-in);
 
   /* Layers */
   --z-banner: 10;

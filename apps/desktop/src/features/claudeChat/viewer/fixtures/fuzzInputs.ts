@@ -1,8 +1,8 @@
 // Inputs of every kind and shape for the viewer, the daemon's well-formed ones among them.
 import type { ChatViewer, ViewerInput } from '../chatViewer';
 import { chatRef, NEXT_SESSION } from './daemonLog';
+import { DESKTOP } from './desktopFrame';
 import { IDS, item, maybe, odd, type Random } from './fuzzItems';
-import { DESKTOP } from './parity';
 
 export { random } from './fuzzItems';
 

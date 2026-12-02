@@ -1,0 +1,49 @@
+/* A quiet line across the conversation, hairlines either side of its words. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.line[data-arrived] {
+  animation: var(--motion-row-in);
+}
+
+.line::before,
+.line::after {
+  content: "";
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  background: var(--crew-line);
+}
+
+/*
+ * The words as one centred block, the icon leading its first line: a line that wraps reads as a
+ * short paragraph between the rules, which stay centred against the whole of it.
+ */
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: center;
+  text-wrap: balance;
+  /* Chinese and Japanese break at their punctuation, not inside a phrase. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  display: inline-block;
+  margin: 0 7px 0 0;
+  vertical-align: -2.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line[data-arrived] {
+    animation: none;
+  }
+}

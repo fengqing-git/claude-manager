@@ -209,7 +209,7 @@ class QemuPackageContract(unittest.TestCase):
 
     def test_installs_prune_after_the_swap_and_uninstalls_remove_the_release_folders(self):
         script = Path(__file__).with_name("installer.nsi").read_text()
-        install = script[script.index('Section "Claude Manager" Main'):script.index('Section "Uninstall"')]
+        install = script[script.index('!else\nSection "Claude Manager" Main'):script.index('Section "Uninstall"')]
         prune = install.index('--prune-install "$INSTDIR"')
         self.assertLess(install.index('!include "${PAYLOAD}"'), prune)
         self.assertLess(install.index("!insertmacro Fail swap"), prune)
@@ -221,7 +221,7 @@ class QemuPackageContract(unittest.TestCase):
 
     def test_only_uninstalls_remove_the_linux_helper_accounts_once_the_service_is_gone(self):
         script = Path(__file__).with_name("installer.nsi").read_text()
-        install = script[script.index('Section "Claude Manager" Main'):script.index('Section "Uninstall"')]
+        install = script[script.index('!else\nSection "Claude Manager" Main'):script.index('Section "Uninstall"')]
         self.assertNotIn("--remove-linux-helpers", install)
         uninstall = script[script.index('Section "Uninstall"'):]
         helpers = uninstall.index('"$INSTDIR\\cm-runtime-service.exe" --remove-linux-helpers')
@@ -626,7 +626,7 @@ class InstallerTextContract(unittest.TestCase):
 
     def test_the_refusal_code_is_kept_before_a_repair_is_offered(self):
         script = self.SCRIPT.read_text(encoding="utf-8")
-        install = script[script.index('Section "Claude Manager" Main'):script.index('Section "Uninstall"')]
+        install = script[script.index('!else\nSection "Claude Manager" Main'):script.index('Section "Uninstall"')]
         prepare = install.index('--prepare-install "$INSTDIR"')
         self.assertLess(prepare, install.index("StrCpy $FolderCode $0"))
         self.assertLess(install.index("StrCpy $FolderCode $0"), install.index("Call OfferRepair"))

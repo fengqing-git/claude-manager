@@ -113,6 +113,7 @@ fn queued() -> QueuedMessage {
         text: "and then lint".to_owned(),
         images: Vec::new(),
         is_failed: false,
+        stage: None,
     }
 }
 

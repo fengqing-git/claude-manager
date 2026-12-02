@@ -1,0 +1,102 @@
+/*
+ * The whole content area, to the window's own edges so its hairlines meet them: the header line,
+ * then the view filling the rest of the window.
+ */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--window-inset)) calc(-1 * var(--window-inset));
+  container: crew-page / inline-size;
+}
+
+/* Where the modes take turns: the one leaving lies under the one arriving for a moment. */
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  animation: var(--motion-fade-in);
+}
+
+/*
+ * A mode takes the stage from the side it sits on (--_from-x/--_from-y); the one it replaces is
+ * gone within the first frames, toward the other side, so nothing shows through the new one.
+ */
+.body[data-entering] {
+  animation: stage-in var(--duration-panel) var(--ease-out) backwards;
+}
+
+.body[data-leaving] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: stage-out var(--duration-micro) var(--ease) both;
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: translate(
+      calc(var(--_from-x, 0px) * var(--motion-scale, 1)),
+      calc(var(--_from-y, 0px) * var(--motion-scale, 1))
+    );
+  }
+}
+
+@keyframes stage-out {
+  to {
+    opacity: 0;
+    transform: translate(
+      calc(var(--_to-x, 0px) * var(--motion-scale, 1)),
+      calc(var(--_to-y, 0px) * var(--motion-scale, 1))
+    );
+  }
+}
+
+.center {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-24);
+}
+
+.emptyHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 56px;
+  padding-inline: max(24px, calc(var(--leading-reserve) + var(--window-inset)))
+    max(24px, calc(var(--caption-width) + var(--window-inset)));
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--color-text);
+  font:
+    var(--weight-semibold) var(--text-page-title) / var(--leading-page-title) var(--font-display);
+  letter-spacing: -0.012em;
+}
+
+.emptyTitle:focus {
+  outline: none;
+}
+
+/* Where the page moves the focus itself it draws no ring. */
+.page :global([tabindex="-1"]:focus) {
+  outline: none;
+}

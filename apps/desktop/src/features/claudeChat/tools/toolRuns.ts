@@ -43,18 +43,6 @@ function thinkingOf(entry: ThinkingEntry): RunPart {
   return { kind: 'thinking', id: entry.id, entry };
 }
 
-/** A run told on one line, whatever its calls do. */
-export function oneLine(entries: readonly ToolEntry[]): RunPart {
-  const tools = entries.filter((entry): entry is ToolItem => entry.kind === 'tool');
-  return {
-    kind: 'group',
-    id: tools[0]?.id ?? entries[0]?.id ?? '',
-    entries,
-    tools,
-    isExplained: isAllRefused(tools),
-  };
-}
-
 /**
  * The rows of a run: every call that does something has its own; calls that only look share one
  * line, and so do calls that were refused. Thinking between two calls of one line stays in it, as

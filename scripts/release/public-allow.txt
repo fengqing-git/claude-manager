@@ -2,7 +2,6 @@
 # finding matches> TAB <reason>. Keep each entry as narrow as the fixture.
 
 # Fake secrets and key headers in tests, placeholders and the code that recognizes them
-apps/desktop/src/features/teams/teamfile/MemoryPart.test.tsx	^(-----BEGIN OPENSSH PRIVATE KEY-----|AKIAABCDEFGHIJKLMNOP)$	fake secrets the memory editor must flag
 apps/desktop/src/i18n/locales/*/sshServers.json	^-----BEGIN OPENSSH PRIVATE KEY-----$	placeholder of the paste-a-key field
 crates/cm-daemon/src/ssh_access/keys.rs	^-----BEGIN OPENSSH PRIVATE KEY-----$	test that a generated key is OpenSSH PEM
 crates/cm-daemon/tests/ssh_access.rs	^-----BEGIN OPENSSH PRIVATE KEY-----$	test that a generated key is OpenSSH PEM

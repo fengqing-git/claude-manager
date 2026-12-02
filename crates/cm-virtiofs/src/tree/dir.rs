@@ -288,7 +288,7 @@ impl SharedTree {
             } => {
                 let limit = self.limits.snapshot_bytes;
                 let (mut items, own_bytes) = scan(own, *dev, *ino, limit)?;
-                let (shown, library_bytes) = scan_library(library, root, limit - own_bytes)?;
+                let (shown, library_bytes) = self.scan_library(library, root, limit - own_bytes)?;
                 // The library wins a clash.
                 let names: HashSet<&[u8]> = shown.iter().map(|item| &*item.name).collect();
                 items.retain(|item| !names.contains(&*item.name));
@@ -306,6 +306,49 @@ impl SharedTree {
             bytes,
             budget: self.snapshot_bytes.clone(),
         })
+    }
+
+    /// The library folders a view shows, under the names it shows them by. A folder that cannot be
+    /// judged is left out rather than failing the whole listing.
+    fn scan_library(
+        &self,
+        dir: &mut Dir,
+        root: &ViewRoot,
+        byte_limit: usize,
+    ) -> FsResult<(Vec<SnapshotItem>, usize)> {
+        let mut items = Vec::new();
+        let mut bytes = 0;
+        for entry in dir.iter() {
+            let entry = entry?;
+            if !matches!(entry.file_type(), Some(Type::Directory) | None) {
+                continue;
+            }
+            let Ok(host_name) = entry.file_name().to_str() else {
+                continue;
+            };
+            if host_name == "." || host_name == ".." {
+                continue;
+            }
+            let Some((name, folder)) = root.view.guest_name(host_name) else {
+                continue;
+            };
+            if !self
+                .shows(root, name.as_bytes(), host_name, folder)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            bytes += snapshot_cost(name.as_bytes());
+            if bytes > byte_limit {
+                return Err(Errno::ENOMEM);
+            }
+            items.push(SnapshotItem {
+                name: name.into_bytes().into(),
+                ino: reported_ino(root.library.root_dev, entry.ino()),
+                kind: DT_DIR,
+            });
+        }
+        Ok((items, bytes))
     }
 
     /// Stats one listed name and counts a lookup on it. `.` and `..` get no node, which is what
@@ -340,50 +383,6 @@ impl SharedTree {
             (Source::Union { .. }, _) => self.lookup(parent, name).map(Some),
         }
     }
-}
-
-/// The library folders a view shows, under the names it shows them by. A folder that cannot be
-/// judged is left out rather than failing the whole listing.
-fn scan_library(
-    dir: &mut Dir,
-    root: &ViewRoot,
-    byte_limit: usize,
-) -> FsResult<(Vec<SnapshotItem>, usize)> {
-    let mut items = Vec::new();
-    let mut bytes = 0;
-    for entry in dir.iter() {
-        let entry = entry?;
-        if !matches!(entry.file_type(), Some(Type::Directory) | None) {
-            continue;
-        }
-        let Ok(host_name) = entry.file_name().to_str() else {
-            continue;
-        };
-        if host_name == "." || host_name == ".." {
-            continue;
-        }
-        let Some((name, folder)) = root.view.guest_name(host_name) else {
-            continue;
-        };
-        let library = &root.library.root_fd;
-        if !root
-            .view
-            .belongs(library, host_name, folder)
-            .unwrap_or(false)
-        {
-            continue;
-        }
-        bytes += snapshot_cost(name.as_bytes());
-        if bytes > byte_limit {
-            return Err(Errno::ENOMEM);
-        }
-        items.push(SnapshotItem {
-            name: name.into_bytes().into(),
-            ino: reported_ino(root.library.root_dev, entry.ino()),
-            kind: DT_DIR,
-        });
-    }
-    Ok((items, bytes))
 }
 
 /// Leaves Claude Manager's hidden folders out of a listing, and says how many snapshot bytes

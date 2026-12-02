@@ -172,6 +172,7 @@ pub fn user_body(text: &str, images: Vec<ChatImage>, from_queue: bool) -> ItemBo
         text_total: bounded.total,
         images,
         from_queue,
+        is_automatic: false,
         reference: None,
     }
 }

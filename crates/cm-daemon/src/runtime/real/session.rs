@@ -15,6 +15,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use super::{RealAccount, mapping};
+use crate::engines::SessionEngine;
 use crate::login::Logins;
 use crate::runtime::{SessionInput, SessionIo, SessionOutput, SessionRequest};
 
@@ -41,7 +42,10 @@ pub(super) fn spawn(
     let terminate = CancellationToken::new();
     let is_claude = matches!(request.program, Program::Claude { .. });
     let opening = Opening {
-        has_team_tools: !request.is_team_task,
+        engine: request.engine.clone(),
+        is_session: matches!(&request.program, Program::Claude { args }
+            if crate::claude_launch::is_session(args)),
+        account_settings: instance.clone(),
         task_tools: request.task_tools.clone(),
         lead_tools: request.lead_tools.clone(),
         account: Arc::clone(account),
@@ -70,7 +74,9 @@ pub(super) fn spawn(
 }
 
 struct Opening {
-    has_team_tools: bool,
+    engine: SessionEngine,
+    is_session: bool,
+    account_settings: Instance,
     task_tools: Option<String>,
     lead_tools: Option<String>,
     account: Arc<RealAccount>,
@@ -91,7 +97,9 @@ async fn run(
     is_claude: bool,
 ) {
     let Opening {
-        has_team_tools,
+        engine,
+        is_session,
+        account_settings,
         task_tools,
         lead_tools,
         account,
@@ -102,14 +110,44 @@ async fn run(
         session,
         logins,
     } = opening;
+    let placing = account.services.engine_places.begin(session);
     let result = tokio::select! {
         result = async {
+            let mut request = request;
             if is_claude {
-                account.runtime.ensure_ready().await?;
+                account
+                    .runtime
+                    .ensure_ready()
+                    .await
+                    .map_err(|error| mapping::instance_error(error, &command))?;
+                let launch = crate::engines::launch::decide(
+                    &account.runtime,
+                    account.sign_ins(),
+                    &account_settings,
+                    &engine,
+                    is_session,
+                    cm_instance::guest_path(&request.cwd).as_deref(),
+                    account.last_engines().as_ref(),
+                    account.is_unverified(),
+                )
+                .await;
+                let launch = match launch {
+                    Ok(launch) => launch,
+                    Err(error) => {
+                        let _ = account.read_engines().await;
+                        return Err(error);
+                    }
+                };
+                if let Some(seen) = launch.seen {
+                    account.saw_engines(seen);
+                }
+                // Before its hooks can say anything.
+                placing.decided(!launch.env.is_empty());
+                request.env.extend(launch.env);
             }
             // `claude` gets this computer's MCP servers; other sessions pass through.
             let request = account
-                .with_mcp(request, session, has_team_tools, task_tools, lead_tools)
+                .with_mcp(request, session, task_tools, lead_tools)
                 .await;
             // Known once Linux is up, which a `claude` session waited for above.
             let request = if account.runtime.has_build_guard() {
@@ -117,7 +155,11 @@ async fn run(
             } else {
                 request
             };
-            account.runtime.open_session(request).await
+            account
+                .runtime
+                .open_session(request)
+                .await
+                .map_err(|error| mapping::instance_error(error, &command))
         } => result,
         () = terminate.cancelled() => {
             let _ = opened.send(Err(ApiError::new(ErrorCode::Cancelled, "the session ended before it opened")));
@@ -128,7 +170,7 @@ async fn run(
     let handle = match result {
         Ok(handle) => handle,
         Err(error) => {
-            let _ = opened.send(Err(mapping::instance_error(error, &command)));
+            let _ = opened.send(Err(error));
             return;
         }
     };
@@ -150,6 +192,31 @@ async fn run(
     // A sign-in may have happened in this session, with or without the app's help.
     if is_claude && let Some(account) = refresher.upgrade() {
         account.refresh_signed_in(1);
+    }
+}
+
+/// A session that signs Claude Code in, already open.
+pub(super) fn follow_sign_in(
+    account: &Arc<RealAccount>,
+    handle: SessionHandle,
+    id: SessionId,
+) -> SessionIo {
+    let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
+    let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
+    let terminate = CancellationToken::new();
+    let (logins, instance) = (Arc::clone(&account.services.logins), account.id);
+    let ended = terminate.clone();
+    tokio::spawn(async move {
+        let open_url = |url: &url::Url| {
+            logins.opened(instance, id, url);
+        };
+        pump(handle, input_queue, output_queue, ended, &open_url).await;
+    });
+    SessionIo {
+        input,
+        output,
+        terminate,
+        ready: None,
     }
 }
 
@@ -352,6 +419,7 @@ mod tests {
             task_tools: None,
             lead_tools: None,
             task_env: vec![("GIT_AUTHOR_NAME".into(), "Helper".into())],
+            engine: Default::default(),
         };
         let guest = guest_request(&request, &[]);
         assert_eq!(guest.cwd, PathBuf::from("/Users/me/my project"));
@@ -409,6 +477,7 @@ mod tests {
             task_tools: None,
             lead_tools: None,
             task_env: Vec::new(),
+            engine: Default::default(),
         };
         let options = ["chrome".to_owned(), "skip-permissions".to_owned()];
         assert_eq!(
@@ -452,6 +521,7 @@ mod tests {
             task_tools: None,
             lead_tools: None,
             task_env: Vec::new(),
+            engine: Default::default(),
         };
         assert_eq!(
             guest_request(&terminal, &options).env,
@@ -526,6 +596,7 @@ mod tests {
             task_tools: None,
             lead_tools: None,
             task_env: Vec::new(),
+            engine: Default::default(),
         };
         let guest = guest_request(&request, &options);
         assert_eq!(guest.command, SessionCommand::Claude(Vec::new()));
@@ -539,6 +610,7 @@ mod tests {
 
         let explicit = SessionRequest {
             task_env: vec![(code_mode.0.clone(), "0".to_owned())],
+            engine: Default::default(),
             ..request.clone()
         };
         assert_eq!(
@@ -576,6 +648,7 @@ mod tests {
             task_tools: None,
             lead_tools: None,
             task_env: Vec::new(),
+            engine: Default::default(),
         };
         let is_task = |request: &SessionRequest| guest_request(request, &[]).is_task;
         assert!(is_task(&claude(&["-p", "hi"])));

@@ -5,7 +5,7 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
-import { sampleJobs } from '@/ipc/mock/teamSamples';
+import { sampleTasks } from '@/ipc/mock/crew/samples';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -25,16 +25,14 @@ afterEach(() => {
   toastQueue.clear();
 });
 
-describe('collaboration in the account sidebar', () => {
-  it('lists none of the tasks the account handed out or works on, only its conversations', async () => {
+describe('協作 in the account sidebar', () => {
+  it('lists no task, only the account’s conversations', async () => {
     const connection = createMockConnection({ live: false, latency: 0, sampleConversations: true });
     const { unmount } = renderWithProviders(<TerminalArea view={work} />, { connection });
     const tree = await screen.findByRole('treegrid', { name: '對話列表' });
     await waitFor(() => expect(within(tree).getAllByRole('row').length).toBeGreaterThan(1));
 
-    const titles = sampleJobs(Date.now())
-      .filter((job) => job.leader === work.instance.id || job.helper === work.instance.id)
-      .map((job) => job.title);
+    const titles = sampleTasks(Date.now()).map((task) => task.title);
     expect(titles.length).toBeGreaterThan(0);
     const names = within(tree)
       .getAllByRole('row')

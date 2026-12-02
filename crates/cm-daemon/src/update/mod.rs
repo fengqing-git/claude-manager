@@ -1,14 +1,18 @@
 //! Updates of the app: reading the signed pointer to the newest release on the release site
 //! (when the daemon starts, every six hours, and on demand), downloading it into
 //! `<data>/updates`, and verifying it with the release keys built into the app. The app shell
-//! installs it.
+//! installs it. When the release lists a patch from this version, the patch is downloaded
+//! instead; if it fails to download, or the shell can't apply it (`update.withoutPatch`), the
+//! whole release follows (`choice`).
 //!
 //! The account server's `/v1/updates` is asked at the same time, for the minimum version and
 //! the features it turned off only; its own idea of the newest release is not used, and an
 //! unreachable server stops nothing. Its `update_required` (from `/v1/updates` or any other
 //! request) makes the status `required`; accounts then can't start until the app is updated.
 
+mod choice;
 mod download;
+mod files;
 mod release;
 pub(crate) mod version;
 
@@ -19,11 +23,12 @@ use std::time::{Duration, Instant};
 use cm_model::{Language, Preferences};
 use cm_proto::{ApiError, ErrorCode, Event, UpdateFile, UpdateRelease, UpdateState, UpdateStatus};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use self::download::{Download, DownloadError, file_sha256};
+use self::choice::{Wanted, choose};
+use self::download::file_sha256;
+use self::files::Downloaded;
 use self::release::VerifiedRelease;
 use self::version::Version;
 use crate::auth::Auth;
@@ -51,8 +56,6 @@ pub(crate) struct Updates {
     state: Mutex<State>,
     downloading: Mutex<Option<CancellationToken>>,
     interval: Duration,
-    /// Each answer's `disabledFeatures`, for the chat engine's switch.
-    features: tokio::sync::watch::Sender<crate::chat::engine_switch::FeatureWord>,
 }
 
 #[derive(Default)]
@@ -63,6 +66,20 @@ struct State {
     checked_at: Option<Timestamp>,
     last_progress: Option<Instant>,
     published: Option<UpdateStatus>,
+    /// The release whose patch failed: its whole file is what downloads now.
+    without_patch: Option<Version>,
+}
+
+impl State {
+    /// The file of `release` this app downloads (and, once ready, installs).
+    fn wanted(&self, release: &VerifiedRelease) -> Wanted {
+        choose(
+            release,
+            Version::current(),
+            crate::auth::device::manifest_platform(),
+            self.without_patch == Some(release.version),
+        )
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -75,17 +92,6 @@ enum Phase {
     },
     Ready,
     Failed(ApiError),
-}
-
-/// What `verified.json` keeps next to a finished download.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Record {
-    version: String,
-    platform: String,
-    file: String,
-    size: u64,
-    sha256: String,
 }
 
 impl Updates {
@@ -113,15 +119,7 @@ impl Updates {
             state: Mutex::new(State::default()),
             downloading: Mutex::new(None),
             interval,
-            features: tokio::sync::watch::channel(Default::default()).0,
         })
-    }
-
-    /// The `disabledFeatures` of every answer from now on; failed checks send nothing.
-    pub(crate) fn features(
-        &self,
-    ) -> tokio::sync::watch::Receiver<crate::chat::engine_switch::FeatureWord> {
-        self.features.subscribe()
     }
 
     pub(crate) fn status(&self) -> UpdateStatus {
@@ -260,25 +258,26 @@ impl Updates {
 
     /// The verified download, checked once more, for the app shell to install.
     pub(crate) async fn file(&self) -> Result<UpdateFile, ApiError> {
-        let release = {
+        let (release, wanted) = {
             let state = self.lock();
             match (&state.phase, &state.latest) {
-                (Phase::Ready, Some(release)) => release.clone(),
+                (Phase::Ready, Some(release)) => (release.clone(), state.wanted(release)),
                 _ => return Err(ApiError::new(ErrorCode::NotFound, "no update is ready")),
             }
         };
-        let path = self.target(&release);
+        let path = self.target(&release, &wanted.file);
         let checked = path.clone();
         let digest = tokio::task::spawn_blocking(move || file_sha256(&checked))
             .await
             .map_err(crate::errors::api)?;
         match digest {
-            Ok((sha256, size)) if sha256 == release.sha256 && size == release.size => {
+            Ok((sha256, size)) if sha256 == wanted.file.sha256 && size == wanted.file.size => {
                 Ok(UpdateFile {
                     version: release.version.to_string(),
                     platform: crate::auth::device::manifest_platform().to_owned(),
                     path: path.to_string_lossy().into_owned(),
-                    sha256: release.sha256_hex(),
+                    sha256: wanted.file.sha256_hex(),
+                    patch_from: wanted.patch_from.map(|from| from.to_string()),
                 })
             }
             _ => {
@@ -293,12 +292,29 @@ impl Updates {
         }
     }
 
-    /// The account server's minimum version and the features it turned off.
+    /// The app shell could not apply the patch that is ready: the whole release downloads
+    /// instead, and is what `update.file` gives once ready.
+    pub(crate) fn without_patch(self: &Arc<Self>) -> Result<UpdateStatus, ApiError> {
+        {
+            let mut state = self.lock();
+            let version = state
+                .latest
+                .as_ref()
+                .filter(|release| {
+                    matches!(state.phase, Phase::Ready)
+                        && state.wanted(release).patch_from.is_some()
+                })
+                .map(|release| release.version)
+                .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no patch is ready"))?;
+            tracing::warn!(%version, "the app could not apply the patch; downloading the whole update");
+            state.without_patch = Some(version);
+            state.phase = Phase::Idle;
+        }
+        self.download()
+    }
+
+    /// The account server's minimum version.
     fn heard_from_server(&self, answer: crate::auth::wire::UpdatesAnswer) {
-        self.features.send_modify(|word| {
-            word.serial += 1;
-            word.disabled.clone_from(&answer.disabled_features);
-        });
         self.auth
             .set_minimum(answer.minimum_version.clone().filter(|_| answer.required));
         self.lock().minimum = answer.minimum_version;
@@ -307,8 +323,11 @@ impl Updates {
     /// The release site answered: `latest` is newer than this version, or there is nothing.
     async fn found(&self, latest: Option<VerifiedRelease>, platform: &str) {
         let ready = match &latest {
-            Some(release) => self.is_downloaded(release, platform).await,
-            None => false,
+            Some(release) => {
+                let wanted = self.lock().wanted(release);
+                self.downloaded(release, &wanted, platform).await
+            }
+            None => None,
         };
         if latest.is_none() {
             self.forget_downloads(None).await;
@@ -316,8 +335,12 @@ impl Updates {
         let mut state = self.lock();
         let is_same = state.latest == latest;
         state.checked_at = Some(Timestamp::now());
+        if let (Some(release), Some(Downloaded::Whole)) = (&latest, ready) {
+            // The whole release is here already (a patch failed before): it is what installs.
+            state.without_patch = Some(release.version);
+        }
         state.phase = match &latest {
-            Some(_) if ready => Phase::Ready,
+            Some(_) if ready.is_some() => Phase::Ready,
             Some(_) if is_same && matches!(state.phase, Phase::Downloading { .. }) => {
                 state.phase.clone()
             }
@@ -347,45 +370,6 @@ impl Updates {
         }
     }
 
-    async fn fetch(&self, release: &VerifiedRelease, platform: &str) -> Result<(), ApiError> {
-        self.forget_downloads(Some(&release.version)).await;
-        let folder = self.folder.join(release.version.to_string());
-        let creating = folder.clone();
-        tokio::task::spawn_blocking(move || cm_platform::create_private_dir(&creating))
-            .await
-            .map_err(crate::errors::api)?
-            .map_err(|error| failed(&crate::errors::Chain(&error).to_string()))?;
-        let client = self
-            .releases
-            .client()
-            .map_err(|error| failed(&error.to_string()))?;
-        let download = Download {
-            client: client.http(),
-            url: release.url.clone(),
-            target: self.target(release),
-            size: release.size,
-            sha256: release.sha256,
-        };
-        let progress = |received: u64| self.progressed(received);
-        match download.run(&progress).await {
-            Ok(()) => {}
-            Err(DownloadError::Mismatch(what)) => {
-                return Err(invalid(&format!("the download's {what} differs")));
-            }
-            Err(error) => return Err(failed(&error.to_string())),
-        }
-        let record = Record {
-            version: release.version.to_string(),
-            platform: platform.to_owned(),
-            file: release.file.clone(),
-            size: release.size,
-            sha256: release.sha256_hex(),
-        };
-        let bytes = serde_json::to_vec(&record).map_err(crate::errors::api)?;
-        crate::auth::write_private(&folder.join(RECORD), &bytes)
-            .map_err(|error| failed(&error.to_string()))
-    }
-
     fn progressed(&self, received: u64) {
         let is_due = {
             let mut state = self.lock();
@@ -406,60 +390,6 @@ impl Updates {
         }
     }
 
-    /// Whether this release is already downloaded and was verified.
-    async fn is_downloaded(&self, release: &VerifiedRelease, platform: &str) -> bool {
-        let folder = self.folder.join(release.version.to_string());
-        let target = self.target(release);
-        let expected = Record {
-            version: release.version.to_string(),
-            platform: platform.to_owned(),
-            file: release.file.clone(),
-            size: release.size,
-            sha256: release.sha256_hex(),
-        };
-        tokio::task::spawn_blocking(move || {
-            let Ok(Some(bytes)) = crate::auth::read_private(&folder.join(RECORD), 4096) else {
-                return false;
-            };
-            serde_json::from_slice::<Record>(&bytes).is_ok_and(|record| record == expected)
-                && std::fs::symlink_metadata(&target)
-                    .is_ok_and(|metadata| metadata.is_file() && metadata.len() == expected.size)
-        })
-        .await
-        .unwrap_or(false)
-    }
-
-    /// Removes downloads of every version but `keep`.
-    async fn forget_downloads(&self, keep: Option<&Version>) {
-        let folder = self.folder.clone();
-        let keep = keep.map(ToString::to_string);
-        let _ = tokio::task::spawn_blocking(move || {
-            let Ok(entries) = std::fs::read_dir(&folder) else {
-                return;
-            };
-            for entry in entries.flatten() {
-                if keep.as_deref() == entry.file_name().to_str() {
-                    continue;
-                }
-                let path = entry.path();
-                let removed = match entry.file_type() {
-                    Ok(kind) if kind.is_dir() => std::fs::remove_dir_all(&path),
-                    _ => std::fs::remove_file(&path),
-                };
-                if let Err(error) = removed {
-                    tracing::warn!(path = %path.display(), %error, "could not remove an old update");
-                }
-            }
-        })
-        .await;
-    }
-
-    fn target(&self, release: &VerifiedRelease) -> PathBuf {
-        self.folder
-            .join(release.version.to_string())
-            .join(&release.file)
-    }
-
     fn describe(&self, state: &State) -> UpdateStatus {
         let required = self.auth.required_minimum();
         UpdateStatus {
@@ -468,7 +398,8 @@ impl Updates {
                 version: release.version.to_string(),
                 notes: release.notes.pick(self.language()),
                 published_at: Some(release.published_at),
-                size: release.size,
+                // What downloads: a patch is far smaller than the whole release.
+                size: state.wanted(release).file.size,
             }),
             required: required.is_some(),
             minimum_version: required.or_else(|| state.minimum.clone()),
@@ -478,7 +409,10 @@ impl Updates {
                 Phase::Checking => UpdateState::Checking,
                 Phase::Downloading { received } => UpdateState::Downloading {
                     received: *received,
-                    total: state.latest.as_ref().map_or(0, |release| release.size),
+                    total: state
+                        .latest
+                        .as_ref()
+                        .map_or(0, |release| state.wanted(release).file.size),
                 },
                 Phase::Ready => UpdateState::Ready,
                 Phase::Failed(error) => UpdateState::Failed {

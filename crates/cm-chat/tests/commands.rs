@@ -58,7 +58,16 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
             },
             json!({ "type": "view", "view": "terminal" }),
         ),
-        (BridgeCommand::Abort, json!({ "type": "abort" })),
+        (
+            BridgeCommand::Abort { note: None },
+            json!({ "type": "abort" }),
+        ),
+        (
+            BridgeCommand::Abort {
+                note: Some("Answer first.".to_owned()),
+            },
+            json!({ "type": "abort", "note": "Answer first." }),
+        ),
         (
             BridgeCommand::Answer {
                 id: "7".to_owned(),
@@ -224,6 +233,7 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
                 request_id: id(),
                 text: "line 1\nline 2".to_owned(),
                 mode: FillMode::Replace,
+                over: None,
             },
             json!({ "type": "fill_prompt", "requestId": "m-1", "text": "line 1\nline 2", "mode": "replace" }),
         ),
@@ -279,6 +289,7 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
         request_id: id(),
         text: "x".to_owned(),
         mode: FillMode::Append,
+        over: None,
     };
     assert_eq!(line(&append)["mode"], "append");
     for (decision, word) in [

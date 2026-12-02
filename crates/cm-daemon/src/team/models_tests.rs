@@ -47,6 +47,33 @@ fn claude_answer() -> Value {
 }
 
 #[test]
+fn reads_the_speeds_codex_lists_for_a_model() {
+    let found = codex(&json!({"data": [
+        {"id": "gpt-6-astra", "displayName": "GPT-6-Astra", "serviceTiers": [
+            {"id": "priority", "name": "Fast", "description": "Faster answers."},
+            {"id": "ultrafast", "name": "Ultrafast",
+             "description": "The fastest available responses for latency-sensitive work."},
+            {"id": "--yolo", "name": "Bad"}, {"name": "No id"}, {"id": "flex", "name": ""}
+        ]},
+        {"id": "gpt-6-luna", "displayName": "GPT-6-Luna", "serviceTiers": []}
+    ]}));
+    let listed: Vec<(&str, &str)> = found[0]
+        .tiers
+        .iter()
+        .map(|tier| (tier.id.as_str(), tier.label.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("priority", "Fast"),
+            ("ultrafast", "Ultrafast"),
+            ("flex", "flex")
+        ]
+    );
+    assert!(found[1].tiers.is_empty());
+}
+
+#[test]
 fn reads_codexs_model_list() {
     let models = codex(&codex_result());
     let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
@@ -88,12 +115,8 @@ fn reads_claude_codes_models_and_nothing_else() {
     );
     assert!(models[2].efforts.is_empty(), "no effort for that one");
     assert_eq!(models[3].efforts, ["low", "medium", "high", "max"]);
-    let listed = listed(&models).to_string();
-    assert!(!listed.contains("never-read"), "{listed}");
-    assert!(
-        !listed.contains("description"),
-        "kept short for the main account"
-    );
+    let shown = serde_json::to_string(&models).unwrap();
+    assert!(!shown.contains("never-read"), "{shown}");
 }
 
 #[test]
@@ -125,15 +148,6 @@ fn choices_must_be_on_the_list() {
     assert!(
         check(&[], None, Some("low")).is_err(),
         "an empty list takes nothing"
-    );
-    assert_eq!(
-        effort_for(&models, Some("gpt-6-luna"), Some("ultra".into())),
-        None,
-        "an agent's default effort that the task's model does not take"
-    );
-    assert_eq!(
-        effort_for(&models, Some("gpt-6-luna"), Some("high".into())).as_deref(),
-        Some("high")
     );
 }
 

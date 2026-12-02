@@ -2,7 +2,7 @@
 import type { InstanceId } from "./InstanceId";
 
 /**
- * One worker a role may hand its tasks to: an account (Claude Code in its Linux) or an agent
+ * One worker: an account (Claude Code in its Linux) or an agent
  * on this computer (`HostAgent::id`). On the wire `{"account": "<uuid>"}` or
  * `{"agent": "a7k2"}`.
  */

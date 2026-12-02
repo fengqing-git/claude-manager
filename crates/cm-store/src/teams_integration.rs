@@ -1,4 +1,4 @@
-//! Automatic dispatch, phase 2 (`docs/team-dispatch.md`〈第 2 階段〉): each goal's integration
+//! Automatic dispatch, phase 2 (old teams, `docs/data-model.md`〈舊協作的資料表〉): each goal's integration
 //! branch and its merge queue, each project's list of checks, and what a team task carries of
 //! its cross review, escalation and integration. Bodies are JSON the daemon writes and checks;
 //! the store only keeps them.
@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
-use rusqlite::{OptionalExtension, Row, Transaction, params};
+use rusqlite::{OptionalExtension, Row, params};
 
 use crate::Store;
 use crate::convert::{millis, timestamp};
@@ -15,8 +15,6 @@ use crate::teams::require_team;
 
 /// The id the old check command of a project has in its list.
 pub const DEFAULT_CHECK_DEF: &str = "default";
-/// The old check command's time limit when a project has none yet.
-const DEFAULT_TIMEOUT_MINUTES: u32 = 10;
 
 /// One goal's integration branch in one repository (`TeamIntegration` without its items).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,14 +89,7 @@ pub struct TeamJobLinksRecord {
     pub updated_at: Timestamp,
 }
 
-impl TeamJobLinksRecord {
-    fn is_empty(&self) -> bool {
-        self.review.is_none()
-            && self.reviews.is_none()
-            && self.escalation.is_none()
-            && self.integrates.is_none()
-    }
-}
+impl TeamJobLinksRecord {}
 
 const INTEGRATION_COLUMNS: &str = "team_id, goal_id, repository, branch, base, head, work_branch, \
     synced, worktree, state, problem, note, last_check, final_rounds, landed, created_at, \
@@ -134,24 +125,6 @@ impl Store {
             .query_map([], integration_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(rows)
-    }
-
-    pub fn team_integration(
-        &self,
-        goal: &str,
-        repository: &str,
-    ) -> Result<Option<TeamIntegrationRecord>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                &format!(
-                    "SELECT {INTEGRATION_COLUMNS} FROM team_integrations \
-                     WHERE goal_id = ?1 AND repository = ?2"
-                ),
-                params![goal, repository],
-                integration_from_row,
-            )
-            .optional()?)
     }
 
     /// Adds an integration branch or replaces what one says (its team and creation time stay);
@@ -209,22 +182,6 @@ impl Store {
         Ok(())
     }
 
-    /// The merge queue of one integration branch, in its order: accepted first, first.
-    pub fn team_merge_items(
-        &self,
-        goal: &str,
-        repository: &str,
-    ) -> Result<Vec<TeamMergeItemRecord>, StoreError> {
-        let mut statement = self.conn.prepare(&format!(
-            "SELECT {ITEM_COLUMNS} FROM team_merge_queue WHERE goal_id = ?1 AND repository = ?2 \
-             ORDER BY queued_at, job_id"
-        ))?;
-        let rows = statement
-            .query_map(params![goal, repository], item_from_row)?
-            .collect::<Result<_, _>>()?;
-        Ok(rows)
-    }
-
     /// Every merge item of tasks that still exist, by integration branch and order; rows of
     /// tasks gone are dropped.
     pub fn all_team_merge_items(&mut self) -> Result<Vec<TeamMergeItemRecord>, StoreError> {
@@ -240,17 +197,6 @@ impl Store {
             .query_map([], item_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(rows)
-    }
-
-    pub fn team_merge_item(&self, job: &str) -> Result<Option<TeamMergeItemRecord>, StoreError> {
-        Ok(self
-            .conn
-            .query_row(
-                &format!("SELECT {ITEM_COLUMNS} FROM team_merge_queue WHERE job_id = ?1"),
-                [job],
-                item_from_row,
-            )
-            .optional()?)
     }
 
     /// Adds or replaces a task's merge item; its integration branch must exist.
@@ -287,14 +233,6 @@ impl Store {
             ],
         )?;
         Ok(())
-    }
-
-    /// Takes a task out of its goal's merge queue; whether it was there.
-    pub fn delete_team_merge_item(&mut self, job: &str) -> Result<bool, StoreError> {
-        Ok(self
-            .conn
-            .execute("DELETE FROM team_merge_queue WHERE job_id = ?1", [job])?
-            > 0)
     }
 
     /// One project's checks, in order.
@@ -334,42 +272,6 @@ impl Store {
         Ok(lists)
     }
 
-    /// Replaces a project's list of checks (empty removes them all); the team must exist. The
-    /// project's old check command follows the check [`DEFAULT_CHECK_DEF`], so that older
-    /// daemons and apps see the same.
-    pub fn set_team_check_defs(
-        &mut self,
-        team: &str,
-        folder: &str,
-        defs: &[TeamCheckDefRecord],
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        require_team(&tx, team)?;
-        tx.execute(
-            "DELETE FROM team_check_defs WHERE team_id = ?1 AND folder = ?2",
-            params![team, folder],
-        )?;
-        for (position, def) in defs.iter().enumerate() {
-            insert_def(&tx, team, folder, def, position)?;
-        }
-        let default = defs.iter().find(|def| def.id == DEFAULT_CHECK_DEF);
-        tx.execute(
-            "INSERT INTO team_checks (team_id, folder, check_command, check_timeout_minutes) \
-             VALUES (?1, ?2, ?3, ?4) ON CONFLICT(team_id, folder) DO UPDATE SET \
-             check_command = excluded.check_command, \
-             check_timeout_minutes = CASE WHEN excluded.check_command IS NULL \
-             THEN team_checks.check_timeout_minutes ELSE excluded.check_timeout_minutes END",
-            params![
-                team,
-                folder,
-                default.map(|def| def.command.as_str()),
-                default.map_or(DEFAULT_TIMEOUT_MINUTES, |def| def.timeout_minutes),
-            ],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
     pub fn team_job_links(&self, job: &str) -> Result<Option<TeamJobLinksRecord>, StoreError> {
         Ok(self
             .conn
@@ -397,106 +299,6 @@ impl Store {
             .collect::<Result<_, _>>()?;
         Ok(rows)
     }
-
-    /// Adds or replaces a task's links; with none at all it removes them.
-    pub fn save_team_job_links(&mut self, record: &TeamJobLinksRecord) -> Result<(), StoreError> {
-        if record.is_empty() {
-            self.conn.execute(
-                "DELETE FROM team_job_links WHERE job_id = ?1",
-                [&record.job],
-            )?;
-            return Ok(());
-        }
-        self.conn.execute(
-            "INSERT INTO team_job_links (job_id, review, reviews, escalation, integrates, \
-             updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(job_id) DO UPDATE SET \
-             review = excluded.review, reviews = excluded.reviews, \
-             escalation = excluded.escalation, integrates = excluded.integrates, \
-             updated_at = excluded.updated_at",
-            params![
-                record.job,
-                record.review,
-                record.reviews,
-                record.escalation,
-                record.integrates,
-                millis(record.updated_at)
-            ],
-        )?;
-        Ok(())
-    }
-}
-
-/// The project's check [`DEFAULT_CHECK_DEF`] follows its old check command, in `tx` with the
-/// change of `team_checks`: set it (keeping its name, platform, `when` and place in the list),
-/// or remove it.
-pub(crate) fn follow_check_command(
-    tx: &Transaction<'_>,
-    team: &str,
-    folder: &str,
-    command: Option<&str>,
-    timeout_minutes: u32,
-) -> Result<(), StoreError> {
-    let command = command.map(str::trim).filter(|command| !command.is_empty());
-    let Some(command) = command else {
-        tx.execute(
-            "DELETE FROM team_check_defs WHERE team_id = ?1 AND folder = ?2 AND id = ?3",
-            params![team, folder, DEFAULT_CHECK_DEF],
-        )?;
-        return Ok(());
-    };
-    let changed = tx.execute(
-        "UPDATE team_check_defs SET command = ?4, timeout_minutes = ?5 \
-         WHERE team_id = ?1 AND folder = ?2 AND id = ?3",
-        params![team, folder, DEFAULT_CHECK_DEF, command, timeout_minutes],
-    )?;
-    if changed == 0 {
-        let last: Option<i64> = tx.query_row(
-            "SELECT MAX(position) FROM team_check_defs WHERE team_id = ?1 AND folder = ?2",
-            params![team, folder],
-            |row| row.get(0),
-        )?;
-        let def = TeamCheckDefRecord {
-            id: DEFAULT_CHECK_DEF.to_owned(),
-            name: None,
-            command: command.to_owned(),
-            timeout_minutes,
-            platform: None,
-            on_task: true,
-            on_merge: false,
-            on_final: false,
-        };
-        let position = last.map_or(0, |last| usize::try_from(last + 1).unwrap_or(0));
-        insert_def(tx, team, folder, &def, position)?;
-    }
-    Ok(())
-}
-
-fn insert_def(
-    tx: &Transaction<'_>,
-    team: &str,
-    folder: &str,
-    def: &TeamCheckDefRecord,
-    position: usize,
-) -> Result<(), StoreError> {
-    tx.execute(
-        "INSERT INTO team_check_defs (team_id, folder, id, name, command, timeout_minutes, \
-         platform, on_task, on_merge, on_final, position) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![
-            team,
-            folder,
-            def.id,
-            def.name,
-            def.command,
-            def.timeout_minutes,
-            def.platform,
-            def.on_task,
-            def.on_merge,
-            def.on_final,
-            i64::try_from(position).unwrap_or(i64::MAX),
-        ],
-    )?;
-    Ok(())
 }
 
 fn integration_from_row(row: &Row<'_>) -> rusqlite::Result<TeamIntegrationRecord> {

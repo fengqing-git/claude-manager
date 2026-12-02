@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 
 /// Heavy commands that may run at once across every account.
 pub(crate) const SLOTS: usize = 2;
+/// How long a command waits for its turn, apart from its own time limit.
+const WAIT: Duration = Duration::from_secs(10 * 60);
 const POLL: Duration = Duration::from_millis(500);
 /// Longest note read; anything larger counts as unknown.
 const MAX_NOTE: u64 = 4096;
@@ -28,6 +30,7 @@ pub(crate) struct BuildSlots {
     account: String,
     /// This connection: tells this session's own builds apart from another session's.
     owner: String,
+    wait: Duration,
     poll: Duration,
 }
 
@@ -84,12 +87,20 @@ impl BuildSlots {
             folder,
             account,
             owner,
+            wait: WAIT,
             poll: POLL,
         }
     }
 
-    /// Takes a free slot, waiting up to `wait` for one; dropping the future stops waiting.
-    pub(crate) async fn take(&self, wait: Duration) -> Result<Slot, SlotError> {
+    #[cfg(test)]
+    pub(crate) fn waiting(mut self, wait: Duration) -> Self {
+        self.wait = wait;
+        self
+    }
+
+    /// Takes a free slot, waiting its turn; dropping the future stops waiting.
+    pub(crate) async fn take(&self) -> Result<Slot, SlotError> {
+        let wait = self.wait;
         let started = tokio::time::Instant::now();
         let deadline = started + wait;
         let folder = self.folder.clone();
@@ -253,6 +264,7 @@ mod tests {
             folder: dir.to_owned(),
             account: account.to_owned(),
             owner: owner.to_owned(),
+            wait: Duration::ZERO,
             poll: Duration::from_millis(20),
         }
     }
@@ -390,21 +402,16 @@ mod tests {
     #[tokio::test]
     async fn waits_for_a_slot_to_free_and_says_how_long_it_waited() {
         let dir = tempfile::tempdir().unwrap();
-        let first = slots(dir.path(), "A", "A#1")
-            .take(Duration::ZERO)
-            .await
-            .unwrap();
+        let first = slots(dir.path(), "A", "A#1").take().await.unwrap();
         assert_eq!(first.waited(), None);
-        let _second = slots(dir.path(), "B", "B#2")
-            .take(Duration::ZERO)
-            .await
-            .unwrap();
+        let _second = slots(dir.path(), "B", "B#2").take().await.unwrap();
         let release = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(300)).await;
             drop(first);
         });
         let third = slots(dir.path(), "C", "C#3")
-            .take(Duration::from_secs(10))
+            .waiting(Duration::from_secs(10))
+            .take()
             .await
             .unwrap();
         assert!(
@@ -421,16 +428,11 @@ mod tests {
     async fn gives_up_after_the_wait_naming_the_holders() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("run").join("host-builds");
-        let _first = slots(&nested, "A", "A#1")
-            .take(Duration::ZERO)
-            .await
-            .unwrap();
-        let _second = slots(&nested, "B", "B#2")
-            .take(Duration::ZERO)
-            .await
-            .unwrap();
+        let _first = slots(&nested, "A", "A#1").take().await.unwrap();
+        let _second = slots(&nested, "B", "B#2").take().await.unwrap();
         let refused = slots(&nested, "C", "C#3")
-            .take(Duration::from_millis(200))
+            .waiting(Duration::from_millis(200))
+            .take()
             .await
             .unwrap_err();
         assert!(matches!(&refused, SlotError::Busy { holders, .. } if holders.len() == 2));

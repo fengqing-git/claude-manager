@@ -38,8 +38,8 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
   // to hold, are filled in later, and must not start it over.
   const latestWorktree = useRef(tab.worktree);
   latestWorktree.current = tab.worktree;
-  const latestResume = useRef({ resume: tab.resume, fork: tab.fork, newSession: tab.newSession });
-  latestResume.current = { resume: tab.resume, fork: tab.fork, newSession: tab.newSession };
+  const latestResume = useRef({ resume: tab.resume, fork: tab.fork });
+  latestResume.current = { resume: tab.resume, fork: tab.fork };
 
   useLayoutEffect(() => {
     const element = container.current;
@@ -70,12 +70,11 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
       imageError,
     };
     if (tab.chat) {
-      const { resume, fork, newSession } = latestResume.current;
+      const { resume, fork } = latestResume.current;
       const opened = { id: tab.id, kind: tab.kind, cwd: tab.cwd, mode: tab.mode };
       void startChatTab(opened, target, {
         resume,
         fork,
-        newSession,
         worktree: latestWorktree.current,
       });
     } else {

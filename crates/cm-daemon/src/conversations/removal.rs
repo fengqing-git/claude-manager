@@ -9,11 +9,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cm_conversations::{Rules, transcript_cwd};
+use cm_conversations::{Judge, Standing, Verdict, transcript_cwd};
 use cm_instance::ConversationLayout;
 
-use super::directory::open_record;
+use super::directory::{Directory, open_record};
 use super::is_session;
+use super::projects::verdict;
 
 /// Entries read from each side of the view.
 const MAX_FOLDERS: usize = 10_000;
@@ -40,9 +41,10 @@ pub(super) fn remove(places: &HostPlaces, session: &str) -> io::Result<u32> {
     let mut projects = Vec::new();
     if let Some(layout) = &places.layout {
         projects.extend(own_projects(&layout.private)?);
-        for (project, folder) in library_projects(&layout.library, &layout.rules)? {
-            if belongs(&project, session, &layout.rules, folder) {
-                projects.push(project);
+        let judge = Judge::new(&layout.rules);
+        for project in library_projects(layout)? {
+            if is_seen(&project, session, &judge) {
+                projects.push(project.path);
             }
         }
     }
@@ -68,13 +70,26 @@ fn own_projects(private: &Path) -> io::Result<Vec<PathBuf>> {
     folders(private).map(|found| found.into_iter().map(|(path, _)| path).collect())
 }
 
-/// The library's project folders the view could show this account, with their shared folder.
-fn library_projects(library: &Path, rules: &Rules) -> io::Result<Vec<(PathBuf, usize)>> {
-    Ok(folders(library)?
+/// One of the library's project folders the view could show the account.
+struct Project {
+    path: PathBuf,
+    /// Its shared folder.
+    folder: usize,
+    /// The account has a folder of its own by the name this one would be shown under.
+    has_own: bool,
+}
+
+fn library_projects(layout: &ConversationLayout) -> io::Result<Vec<Project>> {
+    Ok(folders(&layout.library)?
         .into_iter()
         .filter_map(|(path, name)| {
-            let (_, folder) = rules.shown_name(&name)?;
-            Some((path, folder))
+            let (shown, folder) = layout.rules.shown_name(&name)?;
+            let own = fs::symlink_metadata(layout.private.join(shown));
+            Some(Project {
+                path,
+                folder,
+                has_own: !matches!(own, Err(error) if error.kind() == io::ErrorKind::NotFound),
+            })
         })
         .collect())
 }
@@ -96,12 +111,25 @@ fn folders(parent: &Path) -> io::Result<Vec<(PathBuf, String)>> {
 
 /// Whether the library's copy of the conversation is one the account sees: it started inside
 /// the shared folder, as the view checks. A record that names no folder, or none at all (only
-/// its folder is left), goes by the project folder's name.
-fn belongs(project: &Path, session: &str, rules: &Rules, folder: usize) -> bool {
-    let Some(record) = open_record(&project.join(format!("{session}.jsonl"))) else {
-        return true;
-    };
-    transcript_cwd(record, RECORD_BYTES_READ).is_none_or(|cwd| rules.belongs(folder, &cwd))
+/// its folder is left), goes by the project folder's name. A copy the account's own folder
+/// stays instead of (`Verdict::Linked`) is not seen: what it deletes is its own.
+fn is_seen(project: &Project, session: &str, judge: &Judge<'_>) -> bool {
+    let record = open_record(&project.path.join(format!("{session}.jsonl")));
+    let standing = record
+        .and_then(|record| transcript_cwd(record, RECORD_BYTES_READ))
+        .map(|cwd| judge.standing(project.folder, &cwd));
+    match standing {
+        None | Some(Standing::Inside) => !project.has_own || !is_linked(project, judge),
+        Some(Standing::Linked(_)) => !project.has_own,
+        Some(Standing::Outside | Standing::Unresolved) => false,
+    }
+}
+
+fn is_linked(project: &Project, judge: &Judge<'_>) -> bool {
+    Directory::open(&project.path)
+        .ok()
+        .and_then(|folder| verdict(&folder, judge, project.folder))
+        == Some(Verdict::Linked)
 }
 
 /// 1 when something was removed, 0 when nothing was there. A link goes, not what it names.

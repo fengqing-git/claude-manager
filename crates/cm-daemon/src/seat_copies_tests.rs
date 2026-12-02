@@ -121,6 +121,30 @@ fn a_watched_copy_is_blocked_whenever_it_is_seen_with_a_restricted_seat() {
 }
 
 #[test]
+fn a_second_sign_in_restricts_and_blocks_as_the_first_does() {
+    let copies = SeatCopies::default();
+    let id = InstanceId::generate();
+    copies.load(vec![watching(id, Some(OWN))], None);
+    copies.set_restricted(listing(&[SEAT]));
+    copies.observe(id, Some(OWN));
+    assert!(!copies.is_account_restricted(id));
+    copies.observe_second(id, Some(SEAT));
+    assert!(copies.is_account_restricted(id));
+    assert!(copies.is_blocked(id));
+    assert_eq!(save(&copies), [blocked(id, SEAT)]);
+
+    let later = InstanceId::generate();
+    let copies = SeatCopies::default();
+    copies.load(vec![watching(later, Some(OWN))], None);
+    copies.observe_second(later, Some(SEAT));
+    assert!(!copies.is_blocked(later), "no list yet");
+    copies.set_restricted(listing(&[SEAT]));
+    assert!(copies.is_blocked(later), "a list restricts it too");
+    copies.observe_second(later, None);
+    assert!(copies.is_blocked(later), "only a list lifts it");
+}
+
+#[test]
 fn a_watched_copy_signed_out_in_linux_is_not_blocked_by_a_list() {
     let copies = SeatCopies::default();
     let id = InstanceId::generate();

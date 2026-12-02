@@ -65,10 +65,17 @@ impl Host {
         }
         let generation = state.next_generation;
         state.next_generation += 1;
+        // The daemon's conversation goes on in the new terminal: its window follows.
+        let is_handed_over =
+            reservation.role == ChatHostRole::Terminal && state.keeps_terminal_viewer();
         let slot = state.slot(reservation.role);
         if let Some(mut previous) = slot.take() {
             previous.stop();
-            previous.release_viewer(Item::Detached(ChatHostDetachReason::TakenOver));
+            previous.release_viewer(Item::Detached(if is_handed_over {
+                ChatHostDetachReason::Relaunched
+            } else {
+                ChatHostDetachReason::TakenOver
+            }));
             if let Some(file) = previous.log.drop_kept() {
                 tokio::task::spawn_blocking(move || file.remove());
             }
@@ -131,6 +138,9 @@ impl Host {
             is_tty,
             accepts_images: reservation.accepts_images,
         });
+        if is_handed_over {
+            state.hand_over();
+        }
         state.terminal_exited_at = None;
         state.refresh_idle();
         self.tap
@@ -193,6 +203,8 @@ impl Host {
             state.ending.get_or_insert(ended_by(code));
         }
         let is_watched = state.has_viewer();
+        // A conversation the daemon runs may go on in another `claude`: its window waits.
+        let keeps_viewer = role == ChatHostRole::Terminal && state.keeps_terminal_viewer();
         let Some(filled) = state.session(role, generation) else {
             return;
         };
@@ -206,17 +218,30 @@ impl Host {
                     TapRole::Exited { status },
                 )
             }
-            Outcome::Failed(error) => (
-                ChatHostRoleState::Failed {
-                    error: error.clone(),
-                },
-                Item::Error(error),
-                TapRole::Failed,
-            ),
+            Outcome::Failed(error) => {
+                let tapped = TapRole::Failed { code: error.code };
+                (
+                    ChatHostRoleState::Failed {
+                        error: error.clone(),
+                    },
+                    Item::Error(error),
+                    tapped,
+                )
+            }
         };
         self.tap.role_state(role, generation, tapped);
         filled.state = role_state;
-        filled.release_viewer(last);
+        let kept = match filled.viewer.take() {
+            Some(viewer) if keeps_viewer => Some((viewer, last)),
+            viewer => {
+                filled.viewer = viewer;
+                filled.release_viewer(last);
+                None
+            }
+        };
+        if let Some((viewer, last)) = kept {
+            state.park(viewer, last);
+        }
         let is_bridge_running = state.bridge.as_ref().is_some_and(Role::is_active);
         if role == ChatHostRole::Terminal
             && state.ending.is_none()
@@ -252,6 +277,7 @@ impl Host {
 
     /// Lets every viewer go and drops what the roles kept, giving back the bridge's files.
     fn let_go(&self, state: &mut HostState) -> Vec<BridgeFile> {
+        state.let_go_parked();
         state
             .roles_mut()
             .filter_map(|filled| {
@@ -289,6 +315,7 @@ impl Host {
         }
         state.terminal_exited_at = None;
         if state.is_live()
+            && !state.is_closed
             && !state.has_viewer()
             && let Some(bridge) = &state.bridge
         {

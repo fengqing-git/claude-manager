@@ -15,7 +15,6 @@ import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { Spinner } from '@/ui/Spinner';
 import styles from './AddPhoneSheet.module.css';
-import { PairedEngineNote } from './EngineNote';
 import { PhoneGlyph } from './PhoneGlyph';
 import { PresenceNote } from './PresenceNote';
 import { formatCheck, formatCountdown, platformName, spokenCheck } from './phoneText';
@@ -207,7 +206,6 @@ export function OutcomePanel({ stage }: { stage: PairingStage }) {
               className={styles.presence}
             />
           )}
-          <PairedEngineNote className={styles.engine} />
         </Outcome>
       );
     case 'timedOut':

@@ -117,42 +117,6 @@ describe('加入手機', () => {
     unmount();
   });
 
-  it('says on the same page that phones wait for the new engine, and turns it on from there', async () => {
-    const { user, connection, unmount } = setup('connected');
-    connection.scenarios.chatEngine('off');
-    const sheet = await scanned({ user, connection });
-    await user.click(await within(sheet).findByRole('button', { name: '允許' }));
-    expect(await within(sheet).findByText('已加入「Zoe 的 Pixel」')).toBeInTheDocument();
-    const title = await within(sheet).findByText('要讓手機開新對話、傳訊息，請打開新版對話引擎');
-    expect(title.nextElementSibling).toHaveTextContent(
-      '打開後，之後開啟的對話分頁才會用它；已經開著的分頁，手機只能看、不能傳訊息。這個選項也在「設定 › 進階」。',
-    );
-    await user.click(within(sheet).getByRole('button', { name: '打開新版對話引擎' }));
-    await waitFor(() =>
-      expect(within(sheet).queryByText('要讓手機開新對話、傳訊息，請打開新版對話引擎')).toBeNull(),
-    );
-    expect((await connection.client.call('prefs.get', null)).chatEngine).toBe('daemon');
-    // The rest of the page is as it was.
-    expect(within(sheet).getByText('已加入「Zoe 的 Pixel」')).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: '完成' })).toBeInTheDocument();
-    unmount();
-  });
-
-  it.each([
-    ['on', null],
-    ['paused', '伺服器暫停了新版對話引擎'],
-  ] as const)('with the engine %s, the page says only what is so', async (engine, said) => {
-    const { user, connection, unmount } = setup('connected');
-    connection.scenarios.chatEngine(engine);
-    const sheet = await scanned({ user, connection });
-    await user.click(await within(sheet).findByRole('button', { name: '允許' }));
-    expect(await within(sheet).findByText('已加入「Zoe 的 Pixel」')).toBeInTheDocument();
-    if (said) expect(await within(sheet).findByText(said)).toBeInTheDocument();
-    expect(within(sheet).queryByText('要讓手機開新對話、傳訊息，請打開新版對話引擎')).toBeNull();
-    expect(within(sheet).queryByRole('button', { name: '打開新版對話引擎' })).toBeNull();
-    unmount();
-  });
-
   it('waits for the system to verify the person before it shows the QR code', async () => {
     const { release, until } = held();
     const { user, unmount } = setup('connected', { method: 'remote.pairBegin', until });

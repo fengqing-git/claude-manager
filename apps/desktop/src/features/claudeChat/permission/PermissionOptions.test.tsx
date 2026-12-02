@@ -2,12 +2,12 @@ import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { answerWithOption } from '../bridgeSession';
+import { answerWithOption } from '../chatActions';
 import type { ChatItem } from '../chatModel';
 import { optionDetail, optionLabel, PermissionOptions } from './PermissionOptions';
 import type { PermissionOption, PermissionSuggestion } from './suggestions';
 
-vi.mock('../bridgeSession', () => ({ answerWithOption: vi.fn() }));
+vi.mock('../chatActions', () => ({ answerWithOption: vi.fn() }));
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
 

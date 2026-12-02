@@ -49,6 +49,8 @@ pub(crate) struct Services {
     pub(crate) secrets: Arc<dyn SecretStore>,
     pub(crate) components: Arc<Components>,
     pub(crate) logins: Arc<Logins>,
+    pub(crate) engine_places: Arc<crate::engines::Places>,
+    pub(crate) unverified: Arc<crate::engines::Unverified>,
     /// What one minute of the idle-stop preference lasts.
     pub(crate) idle_unit: Duration,
     /// Mac folders never shared with Linux: the app's own data and logs, and where the
@@ -98,18 +100,17 @@ pub(crate) struct SessionRequest {
     /// Opened by the `cm` command line (`claudeN`, `cm claude`, `cm shell`), not by the app or
     /// the daemon itself.
     pub(crate) is_command_line: bool,
-    /// Started for a task another account handed over: its `claude` never gets the team
-    /// tools, so tasks are not handed on.
+    /// Started for a task of the crew, or by the daemon itself.
     pub(crate) is_team_task: bool,
-    /// The `task` MCP server of a task's own run (`builtin:task/<job>/<token>`): its one way
-    /// to write to the main account.
+    /// The `task` MCP server of a task's own run (`builtin:task/<task>/<token>`).
     pub(crate) task_tools: Option<String>,
-    /// The `team` MCP server of a team's 監工 main conversation
-    /// (`builtin:team/lead/<team>/<token>`): it takes the place of the account's own `team`.
+    /// The `crew` MCP server of a goal's lead (`builtin:crew/lead/<goal>/<token>`).
     pub(crate) lead_tools: Option<String>,
     /// Variables the daemon itself sets for such a task, such as a git identity; clients
     /// never set these.
     pub(crate) task_env: Vec<(String, String)>,
+    /// Whose sign-in its `claude` works with.
+    pub(crate) engine: crate::engines::SessionEngine,
 }
 
 impl SessionRequest {
@@ -234,7 +235,11 @@ impl Runtime {
             RuntimeChoice::Fake => Ok(Self::Fake(Arc::new(
                 fake::FakeRuntime::new(timing.fake_step, services.children.clone())
                     .with_scripted_claude(services.paths.data_dir().join(SCRIPTED_CLAUDE))
-                    .with_mcp(Arc::clone(&services.mcp)),
+                    .with_mcp(Arc::clone(&services.mcp))
+                    .with_engines(
+                        Arc::clone(&services.engine_places),
+                        Arc::clone(&services.unverified),
+                    ),
             ))),
         }
     }
@@ -366,7 +371,7 @@ impl Account {
     ) -> Result<SessionIo, ApiError> {
         match (self, machine) {
             #[cfg(all(feature = "fake", unix))]
-            (Self::Fake(account), Machine::Fake(_)) => account.open_session(instance, request),
+            (Self::Fake(account), Machine::Fake(_)) => account.open_session(instance, id, request),
             (Self::Real(account), Machine::Real) => account.open_session(instance, id, request),
             #[cfg_attr(not(all(feature = "fake", unix)), allow(unreachable_patterns))]
             _ => Err(ApiError::internal(
@@ -484,7 +489,7 @@ impl Account {
     pub(crate) async fn open_conversations(&self) -> Vec<cm_conversations::Registered> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => account.open_conversations(),
+            Self::Fake(_) => Vec::new(),
             Self::Real(account) => account.open_conversations().await,
         }
     }
@@ -495,7 +500,7 @@ impl Account {
     ) -> Result<Vec<cm_conversations::Registered>, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => Ok(account.open_conversations()),
+            Self::Fake(_) => Ok(Vec::new()),
             Self::Real(account) => account.checked_open_conversations().await,
         }
     }
@@ -513,23 +518,6 @@ impl Account {
                 Ok(cm_instance::TranscriptListing::default())
             }
             Self::Real(account) => account.list_conversations(known).await,
-        }
-    }
-
-    /// Which conversations handed out `jobs` (task ids), from the transcripts in Linux changed
-    /// at or after `since_ms`. Fails while Linux does not run; a simulated account has none.
-    pub(crate) async fn find_delegations(
-        &self,
-        jobs: &[String],
-        since_ms: i64,
-    ) -> Result<cm_instance::DelegationSearch, ApiError> {
-        match self {
-            #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {
-                let _ = (jobs, since_ms);
-                Ok(cm_instance::DelegationSearch::default())
-            }
-            Self::Real(account) => account.find_delegations(jobs, since_ms).await,
         }
     }
 
@@ -821,6 +809,74 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(_) => 0,
             Self::Real(account) => account.mcp_connections(),
+        }
+    }
+
+    /// Reads the account's two sign-ins of Claude Code now, and tells whoever shows them.
+    pub(crate) async fn read_engines(&self) -> Result<cm_proto::ClaudeEngines, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.read_engines(),
+            Self::Real(account) => account
+                .read_engines()
+                .await
+                .map_err(|error| crate::engines::launch::failed(&error)),
+        }
+    }
+
+    /// Where `engine`'s account is or would be signed in, as Linux says now.
+    pub(crate) async fn engine_place(
+        &self,
+        engine: cm_proto::ClaudeEngine,
+    ) -> Result<(cm_instance::EnginePlace, cm_proto::ClaudeEngines), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.engine_place(engine),
+            Self::Real(account) => account.engine_place(engine).await,
+        }
+    }
+
+    /// Whom Claude Code says it is signed in as in `place`.
+    pub(crate) async fn engine_signed_in(
+        &self,
+        place: cm_instance::EnginePlace,
+    ) -> Result<cm_instance::SignedInPlace, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => Ok(account.engine_signed_in(place)),
+            Self::Real(account) => account.engine_signed_in(place).await,
+        }
+    }
+
+    /// `claude auth logout` in `place`.
+    pub(crate) async fn engine_sign_out(
+        &self,
+        place: cm_instance::EnginePlace,
+    ) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => {
+                account.engine_sign_out(place);
+                Ok(())
+            }
+            Self::Real(account) => account.engine_sign_out(place).await,
+        }
+    }
+
+    /// `claude` signing in, in a terminal nobody sees; the pages it asks for are `session`'s.
+    pub(crate) async fn open_sign_in(
+        &self,
+        place: cm_instance::EnginePlace,
+        args: Vec<String>,
+        session: SessionId,
+    ) -> Result<SessionIo, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => {
+                let _ = (place, args, session);
+                Err(no_simulated_files())
+            }
+            Self::Real(account) => account.open_sign_in(place, args, session).await,
         }
     }
 

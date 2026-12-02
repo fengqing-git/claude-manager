@@ -395,3 +395,47 @@ fn codex_takes_the_task_tools_ahead_of_its_positional_arguments() {
         "no MCP flag to give it"
     );
 }
+
+#[test]
+fn a_value_is_never_an_option_nor_ends_its_string() {
+    for said in [
+        "gpt-5.5",
+        "claude-opus-5-5[1m]",
+        "openai/gpt-5@latest",
+        "Gemini 3 Pro (High)",
+        "9b",
+    ] {
+        assert_eq!(value(Some(said)), Some(said));
+    }
+    for said in [
+        "",
+        "-m",
+        "--yolo",
+        "_x",
+        " high",
+        "\u{2014}x",
+        "a\nb",
+        "a\"",
+        "a\\",
+    ] {
+        assert_eq!(value(Some(said)), None, "{said:?}");
+    }
+    assert_eq!(value(None), None);
+    let refused = Choice {
+        model: Some("--dangerously-skip-permissions"),
+        effort: Some("-high"),
+    };
+    for kind in [
+        HostAgentKind::Codex,
+        HostAgentKind::ClaudeCode,
+        HostAgentKind::Gemini,
+        HostAgentKind::Antigravity,
+    ] {
+        let agent = agent(kind, None);
+        let turn = Turn::Fresh { task: "x" };
+        assert_eq!(
+            arguments(&agent, refused, &turn, "rules", "/w"),
+            arguments(&agent, Choice::default(), &turn, "rules", "/w"),
+        );
+    }
+}

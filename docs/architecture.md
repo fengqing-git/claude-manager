@@ -84,8 +84,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
   instances/<uuid>/keys/       SSH 金鑰
   instances/<uuid>/browser/    原生瀏覽器 Cookie、網站儲存、快取與歷史
   conversations/               跨帳號共用的 Claude Code 對話
-  chats/<host>/record.json     背景服務保管的對話分頁：App 的資料（分頁、草稿、等待中的訊息、卡片上的選擇；最多 256 KiB），每次變動就整份換掉，跨背景服務重新啟動保留
-  chats/<host>/conversation.json  背景服務自己跑的對話（新版對話引擎，`docs/daemon-chat/stage2.md`）：id 鏈、啟動時的選擇、等待中訊息的全文、有沒有沒看過的結尾、標題與怎麼結束的；佇列或狀態一變就整份換掉，跨背景服務重新啟動保留，［繼續］依它接著跑
+  chats/<host>/record.json     背景服務保管的對話分頁：App 的資料（分頁、草稿、卡片上的選擇、子對話待送的回報；0.1.56 以前的 v1 另有等待中的訊息，讀得回、不再寫；最多 256 KiB），每次變動就整份換掉，跨背景服務重新啟動保留
+  chats/<host>/conversation.json  背景服務跑的對話（0.1.56 起每個對話分頁都是，`docs/daemon-chat/stage2.md`）：id 鏈、啟動時的選擇、等待中訊息的全文、有沒有沒看過的結尾、標題與怎麼結束的；佇列或狀態一變就整份換掉，跨背景服務重新啟動保留，［繼續］依它接著跑
   chats/<host>/images/         同一個對話分頁的草稿與等待中訊息的相片（每個 32 張、64 MiB，全部 256 MiB）
   trash/                       刪除中的資料（每次啟動時清空）
   run/                         daemon.lock、cm.sock、pids/（每次啟動時清空）
@@ -164,7 +164,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `docs/conventions.md` | 開發慣例 |
 | `docs/protocol.md` | IPC 協定、方法、事件、錯誤碼 |
 | `docs/data-model.md` | 資料表、驗證規則、刪除流程 |
-| `docs/role-teams.md` | 角色團隊協作：團隊、角色、成員、換人續接、監工主對話 |
+| `docs/crew.md` | 協作：專案、成員、目標、任務、監工對話 |
+| `docs/delegation.md` | 協作的底層：自動共用資料夾、這台電腦上的 agent、額度、這台電腦的資源 |
 | `docs/netstack.md` | 網路閘道規格 |
 | `docs/vm.md` | VM、helper、映像、seed、guest 存取、共用資料夾 |
 | `docs/mcp.md` | 主機的 MCP 伺服器：探索、route、Linux 裡的橋接、安全 |

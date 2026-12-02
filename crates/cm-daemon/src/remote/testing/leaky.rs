@@ -64,6 +64,7 @@ pub(crate) fn items() -> Vec<ChatItem> {
                 text_total: None,
                 images: Vec::new(),
                 from_queue: false,
+                is_automatic: false,
                 reference: Some("REF-SECRET".to_owned()),
             },
         ),

@@ -4,7 +4,7 @@
 use cm_chat_proto::Timestamp;
 use cm_chat_proto::{
     CardState, ChatEndReason, ChatEventBody, FileChange, ItemBody, ToolState, TurnEndReason,
-    TurnTokens,
+    TurnTokens, notice,
 };
 use serde_json::Value;
 
@@ -75,6 +75,7 @@ impl Conversation {
         self.turn.has_unseen_end = false;
         self.turn.has_failed = false;
         self.desktop_mut().turn_started();
+        self.reach_turn_started();
     }
 
     /// The files this turn's finished edits wrote, its own subagents' included, in order.
@@ -147,9 +148,10 @@ impl Conversation {
         }
     }
 
-    pub(super) fn end_turn(&mut self, event: &BridgeEvent) {
+    /// Whether it was stopped.
+    pub(super) fn end_turn(&mut self, event: &BridgeEvent) -> bool {
         let Some(ending) = turn_ended(event) else {
-            return;
+            return false;
         };
         self.close_block();
         let files = self.turn_files();
@@ -176,9 +178,15 @@ impl Conversation {
         self.turn.is_queued_handover = false;
         self.turn.started_at = None;
         self.settle_open_items(ending.open_calls, &ending.open_cards);
-        if let Some(notice) = ending.notice {
+        if let Some(mut body) = ending.notice {
+            if let ItemBody::Notice { code, .. } = &mut body
+                && is_stopped
+                && self.reach.is_interrupting()
+            {
+                notice::TURN_STOPPED_FOR_PERSON.clone_into(code);
+            }
             let id = self.next_item_id("notice");
-            self.add_item(Entry::new(new_item(id, notice)));
+            self.add_item(Entry::new(new_item(id, body)));
         }
         let end = match ending.end {
             ItemBody::TurnEnd {
@@ -202,6 +210,7 @@ impl Conversation {
         self.turn.has_failed = ending.reason == TurnEndReason::Error;
         self.check_plan_follow();
         self.ultracode_turn_ended();
+        is_stopped
     }
 
     /// The conversation can no longer be followed: what was open is settled, cards as `cards`.
@@ -223,6 +232,7 @@ impl Conversation {
         self.is_dialog_waiting = false;
         self.forget_menu();
         self.abandon_delivery();
+        self.abandon_reach();
         self.controls.end_switches();
         self.plan_follow = None;
         self.model_read.finish();

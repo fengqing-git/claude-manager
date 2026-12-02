@@ -1,8 +1,11 @@
 //! A conversation view's root: which side each name leads to, what a listing shows, and what the
 //! library refuses.
 
+mod belonging;
 mod guard;
+mod proof;
 mod routing;
+mod speed;
 
 use std::fs;
 use std::path::{Path, PathBuf};

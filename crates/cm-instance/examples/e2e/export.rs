@@ -142,6 +142,13 @@ mkdir -p ~/cm-export ~/.claude/projects/-cm-export
 printf %s {nonce} > ~/cm-export/marker
 printf '{{"type":"user","sessionId":"{SESSION}","message":"CM_EXPORT_HISTORY"}}\n' > ~/.claude/projects/-cm-export/{SESSION}.jsonl
 printf '{{"sessionId":"{SESSION}","display":"x","project":"/cm-export","timestamp":1}}\n' > ~/.claude/history.jsonl
+mkdir -p -m 700 ~/.claude-desktop/projects.kept-0a1b2c3d/-cm-export
+ln -s "$HOME/.claude/projects" ~/.claude-desktop/projects
+ln -s "$HOME/.claude/history.jsonl" ~/.claude-desktop/history.jsonl
+ln -s "$HOME/.claude/tasks" ~/.claude-desktop/tasks
+cp ~/.claude/projects/-cm-export/{SESSION}.jsonl ~/.claude-desktop/projects.kept-0a1b2c3d/-cm-export/
+printf '{{"oauthAccount":{{"emailAddress":"desk@example.com"}}}}' > ~/.claude-desktop/.claude.json
+printf '{{"made":"up"}}' > ~/.claude-desktop/.credentials.json
 head -c 1048576 /dev/urandom > ~/cm-export/held
 setsid -f sh -c 'exec 3<"$HOME/cm-export/held"; rm "$HOME/cm-export/held"; exec sleep 3600' </dev/null >/dev/null 2>&1
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e ~/cm-export/held ] || break; sleep 0.2; done
@@ -266,12 +273,28 @@ async fn export_once(
     name: &str,
 ) -> anyhow::Result<PathBuf> {
     let workspace = private_workspace(env, name)?;
+    let asked = std::sync::Mutex::new(Vec::new());
     let started = Instant::now();
     let result = runtime
-        .export_disk_without_sessions(workspace.clone(), &CancellationToken::new(), None, &|_| {
-            true
-        })
+        .export_disk_without_sessions(
+            workspace.clone(),
+            &CancellationToken::new(),
+            None,
+            &|email| {
+                asked
+                    .lock()
+                    .expect("not poisoned")
+                    .push(email.map(str::to_owned));
+                true
+            },
+        )
         .await;
+    let asked = asked.into_inner().expect("not poisoned");
+    env.report.check(
+        &format!("both places' accounts are asked about before the {name} export"),
+        asked == [None, Some("desk@example.com".to_owned())],
+        format!("{asked:?}"),
+    );
     let seconds = started.elapsed().as_secs_f64();
     match result {
         Ok(exported) => {
@@ -316,7 +339,9 @@ async fn check_boots(
                 r#"test "$(cat ~/cm-export/marker)" = {nonce} && echo marker
 test ! -e ~/.claude/projects/-cm-export/{SESSION}.jsonl && echo conversation-left-out
 test ! -e ~/.claude/history.jsonl && echo history-left-out
-test ! -e ~/cm-export/held && echo orphan-gone"#
+test ! -e ~/cm-export/held && echo orphan-gone
+grep -q desk@example.com ~/.claude-desktop/.claude.json && test -f ~/.claude-desktop/.credentials.json && echo second-sign-in
+test ! -e ~/.claude-desktop/projects.kept-0a1b2c3d && test ! -e ~/.claude-desktop/projects/-cm-export/{SESSION}.jsonl && echo second-conversations-left-out"#
             ),
         )
         .await?;
@@ -329,6 +354,8 @@ test ! -e ~/cm-export/held && echo orphan-gone"#
                     "conversation-left-out",
                     "history-left-out",
                     "orphan-gone",
+                    "second-sign-in",
+                    "second-conversations-left-out",
                 ],
             format!("{found:?}"),
         );

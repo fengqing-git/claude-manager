@@ -1,5 +1,5 @@
-//! `cm team-task <job> <token>`: the stdio MCP server Claude Manager puts in the settings of
-//! a delegated task's agent on this computer (Claude Code, Codex). Its standard input and
+//! `cm team-task <task> <token>`: the stdio MCP server Claude Manager puts in the settings of a
+//! task's agent on this computer (Claude Code, Codex). Its standard input and
 //! output are the MCP connection to the task's `task` tools in Claude Manager, so nothing else
 //! is written to standard output; a failure is one line on standard error.
 

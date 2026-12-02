@@ -71,7 +71,22 @@ impl Host {
     /// Whether the host lives and nothing is ending it.
     pub(crate) fn is_steady(&self) -> bool {
         let state = self.lock();
-        state.is_live() && state.ending.is_none()
+        state.is_live() && state.ending.is_none() && !state.is_closed
+    }
+
+    /// A window ends the `claude` of the conversation the daemon runs here (`close`, as a tab
+    /// closing with a worktree to remove): it is not started again, and the bridge goes on
+    /// answering, for the removal waits for that `claude` to be gone, until the host ends.
+    pub(crate) fn close_claude(&self) {
+        let mut state = self.lock();
+        if state.is_daemons() {
+            state.is_closed = true;
+        }
+    }
+
+    /// Whether a window ended this conversation's `claude` on purpose.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.lock().is_closed
     }
 
     /// Stops every program the host runs.

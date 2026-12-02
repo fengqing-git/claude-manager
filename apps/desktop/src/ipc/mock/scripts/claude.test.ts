@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseMode } from '@/features/claudeChat/modeFooter';
-import { parseModelDialog } from '@/features/claudeChat/modelDialog';
 import { screenTail } from '@/features/terminal/screenTail';
 import { createMockConnection, type MockConnection } from '../index';
-import { event, openChat, permissionRequest, startClaude, working } from './chatHarness';
+import { startClaude } from './claudeTestKit';
 import { renderScreen } from './terminalScreen';
 
 let connection: MockConnection;
@@ -23,8 +21,18 @@ type Claude = ReturnType<typeof startClaude>;
 const SHIFT_TAB = '\x1b[Z';
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const shown = (claude: Claude) => renderScreen(claude.screen()).join('\n');
-/** The mode as the app reads it: from the footer in the last rows the terminal shows. */
-const modeOf = (claude: Claude) => parseMode(screenTail(renderScreen(claude.screen()), 6));
+const FOOTERS: [string, string][] = [
+  ['? for shortcuts', 'default'],
+  ['accept edits on', 'acceptEdits'],
+  ['plan mode on', 'plan'],
+  ['auto mode on', 'auto'],
+  ['bypass permissions on', 'bypass'],
+];
+/** The mode its footer says, in the last row the terminal shows; null without a footer. */
+function modeOf(claude: Claude): string | null {
+  const last = screenTail(renderScreen(claude.screen()), 1);
+  return FOOTERS.find(([words]) => last.includes(words))?.[1] ?? null;
+}
 /** The rows of the input box, the last box drawn, without its frame. */
 function boxOf(claude: Claude): string[] {
   const rows = renderScreen(claude.screen());
@@ -102,12 +110,12 @@ describe('the mock terminal’s Claude Code', () => {
   });
 
   it('draws a stand-in rewind menu for /rewind, which Enter or Esc closes', async () => {
-    const chat = await openChat(connection, undefined, { claude: [] });
-    const claude = chat.claude as Claude;
-    await vi.advanceTimersByTimeAsync(500);
-    chat.send({ type: 'submit', text: '排版' });
-    chat.send({ type: 'submit', text: '再排一次版，這次標題短一點' });
-    await chat.take(1000);
+    const claude = await started();
+    for (const prompt of ['排版', '再排一次版，這次標題短一點']) {
+      claude.write(paste(prompt));
+      claude.write('\r');
+      await vi.advanceTimersByTimeAsync(5000);
+    }
 
     claude.write(paste('/rewind'));
     claude.write('\r');
@@ -147,12 +155,10 @@ describe('the mock terminal’s Claude Code', () => {
     const claude = await started();
     claude.write(paste('/model'));
     claude.write('\r');
-    expect(parseModelDialog(shown(claude)).map((choice) => choice.name)).toEqual([
-      'Opus 5.5',
-      'Sonnet 5.5',
-      'Fable 5.2',
-      'Haiku 5.5',
-    ]);
+    const dialog = shown(claude);
+    for (const name of ['Select model', 'Opus 5.5', 'Sonnet 5.5', 'Fable 5.2', 'Haiku 5.5']) {
+      expect(dialog).toContain(name);
+    }
     expect(modeOf(claude)).toBeNull();
     claude.write('\x1b');
     expect(shown(claude)).not.toContain('Select model');
@@ -168,58 +174,5 @@ describe('the mock terminal’s Claude Code', () => {
     claude.write(paste('/rewind'));
     claude.write('\r');
     expect(shown(claude)).toContain('   look at the folder');
-  });
-});
-
-describe('the mock terminal beside a chat tab', () => {
-  it('reports a prompt typed there to the view, which plays its turn', async () => {
-    const chat = await openChat(connection, undefined, { claude: [] });
-    const claude = chat.claude as Claude;
-    await vi.advanceTimersByTimeAsync(500);
-    await chat.take();
-
-    claude.write(paste('/home/claude1/.cache/cm/s-1-images/a.png'));
-    claude.write(paste(' 這張圖'));
-    claude.write('\r');
-    const prompt = '[Image #1]  這張圖';
-    expect(await chat.take(1000)).toEqual([
-      event({ kind: 'user', text: prompt, origin: 'composer', images: 1 }),
-      ...working(1, prompt),
-      permissionRequest(1),
-    ]);
-  });
-
-  it('shows a mode the person chose on a permission card in its footer', async () => {
-    const chat = await openChat(connection, undefined, { claude: [] });
-    const claude = chat.claude as Claude;
-    await vi.advanceTimersByTimeAsync(500);
-    expect(modeOf(claude)).toBe('default');
-
-    chat.send({ type: 'submit', text: '權限' });
-    await chat.take(1000);
-    chat.send({ type: 'answer', id: '1-2', decision: 'allow', suggestion: 0 });
-    await chat.take(1000);
-    expect(modeOf(claude)).toBe('acceptEdits');
-  });
-
-  it('leaves plan mode once a plan is approved, and stays in it while planning goes on', async () => {
-    const chat = await openChat(connection, undefined, {
-      claude: ['--permission-mode', 'plan'],
-    });
-    const claude = chat.claude as Claude;
-    await vi.advanceTimersByTimeAsync(500);
-    expect(modeOf(claude)).toBe('plan');
-
-    chat.send({ type: 'submit', text: '先提出計畫' });
-    await chat.take(1000);
-    chat.send({ type: 'answer', id: '1', decision: 'deny' });
-    await chat.take(1000);
-    expect(modeOf(claude)).toBe('plan');
-
-    chat.send({ type: 'submit', text: '再提一次計畫' });
-    await chat.take(1000);
-    chat.send({ type: 'answer', id: '2', decision: 'allow' });
-    await chat.take(1000);
-    expect(modeOf(claude)).toBe('default');
   });
 });

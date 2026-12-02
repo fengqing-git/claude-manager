@@ -15,14 +15,14 @@ const MAX_SHOWN: usize = 4096;
 const MAX_TODOS: usize = 100;
 
 #[derive(Debug, Default)]
-pub(in crate::team) struct Items {
+pub(crate) struct Items {
     shown: HashSet<String>,
     /// The latest message: a turn's report.
     last_text: String,
 }
 
 impl Items {
-    pub(in crate::team) fn read(&mut self, event: &Value) -> Vec<TeamJobItem> {
+    pub(crate) fn read(&mut self, event: &Value) -> Vec<TeamJobItem> {
         match field(event, "type") {
             Some("thread.started") => vec![TeamJobItem::Started {
                 model: None,

@@ -145,10 +145,9 @@ impl ChatService {
     }
 
     /// Whether `session`, read from its record as asked for under some account, is in use all
-    /// the same: under another account's runner or tab on the app's engine, in Claude
-    /// Manager's background review, or in a Claude Code of an account whose tab on the app's
-    /// engine has not said yet which session it runs (asked of that account's Linux). One that
-    /// cannot be told counts as in use.
+    /// the same: under another account's runner or tab on the app's engine, or in a Claude Code
+    /// of an account whose tab on the app's engine has not said yet which session it runs (asked
+    /// of that account's Linux). One that cannot be told counts as in use.
     pub(crate) async fn held_elsewhere(&self, session: &str) -> Option<HeldElsewhere> {
         if let Some(account) = self.running_account(session) {
             return Some(HeldElsewhere {
@@ -156,11 +155,6 @@ impl ChatService {
             });
         }
         let archive = &self.surroundings.archive;
-        if let Some(account) = archive.reviewing(session) {
-            return Some(HeldElsewhere {
-                account: Some(chat_id(account)),
-            });
-        }
         for account in self.surroundings.hosts.unnamed_app_tabs() {
             match archive.is_open_in(account, session).await {
                 Ok(false) => {}

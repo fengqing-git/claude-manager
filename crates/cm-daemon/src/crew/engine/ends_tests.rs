@@ -1,0 +1,342 @@
+use serde_json::json;
+
+use super::super::Start;
+use super::*;
+
+/// One letter for what an end is, for the tables below.
+fn kind(end: &End) -> &'static str {
+    match end {
+        End::Stopped => "stopped",
+        End::Paused => "paused",
+        End::Limit { .. } => "limit",
+        End::Unavailable { problem, .. } => match problem {
+            CrewProblem::SignedOut => "signed out",
+            CrewProblem::VersionNotAllowed => "version",
+            CrewProblem::NeedsAuthorization => "authorization",
+            CrewProblem::ProgramMissing => "program",
+            CrewProblem::CannotStart => "unavailable",
+        },
+        End::Refused { .. } => "refused",
+        End::Transient { .. } => "transient",
+        End::CannotStart { .. } => "cannot start",
+        End::ConversationGone { .. } => "gone",
+        End::Exited { .. } => "exited",
+    }
+}
+
+#[test]
+fn a_failed_turns_words_say_why() {
+    let table: &[(&str, &str)] = &[
+        // From feedback.
+        (
+            "NOT_FOUND (code 404): Requested entity was not found",
+            "transient",
+        ),
+        (
+            "This content was flagged for possible cybersecurity risk",
+            "refused",
+        ),
+        (
+            "Your access token could not be refreshed because you have since logged out or signed \
+             in to another account. Please sign in again.",
+            "signed out",
+        ),
+        ("Codex is not signed in on this computer", "signed out"),
+        (
+            "You've hit your usage limit. Upgrade to Pro or try again at Dec 2nd, 2099 1:31 AM.",
+            "limit",
+        ),
+        (
+            "Error: Claude Code 2.1.332 is newer than the maximum version (2.1.300) allowed by \
+             your organization.",
+            "version",
+        ),
+        ("git worktree took longer than a minute", "transient"),
+        (
+            "preparing the worktree takes longer than a minute",
+            "transient",
+        ),
+        // Claude Code.
+        ("Invalid API key · Please run /login", "signed out"),
+        (
+            "Failed to authenticate: OAuth session expired and could not be refreshed",
+            "signed out",
+        ),
+        (
+            "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}}",
+            "signed out",
+        ),
+        ("5-hour limit reached ∙ resets 7pm (Asia/Taipei)", "limit"),
+        ("Claude AI usage limit reached|1700000000", "limit"),
+        (
+            "You've hit your weekly limit · resets Nov 24, 9am (Asia/Taipei)",
+            "limit",
+        ),
+        (
+            "You\u{2019}ve hit your Opus limit · resets Mon 9am · progress saved",
+            "limit",
+        ),
+        ("Credit balance is too low", "limit"),
+        ("API Error: Rate limit exceeded", "transient"),
+        (
+            "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}",
+            "transient",
+        ),
+        ("API Error: 529 Overloaded", "transient"),
+        ("API Error: 500 Internal server error", "transient"),
+        ("Unable to verify organization", "transient"),
+        ("socket hang up", "transient"),
+        (
+            "API Error: Claude Code is unable to respond to this request, which appears to \
+             violate our Usage Policy (https://www.anthropic.com/legal/aup).",
+            "refused",
+        ),
+        ("Prompt is too long", "refused"),
+        (
+            "API Error: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\
+             \"message\":\"tools: too many\"}}",
+            "refused",
+        ),
+        (
+            "API Error: 400 messages.1.content.0: Invalid `signature` in `thinking` block",
+            "gone",
+        ),
+        (
+            "No conversation found with session ID: 2b3c4d5e-0000-4000-8000-000000000000",
+            "gone",
+        ),
+        ("Error: ENOSPC: no space left on device, write", "exited"),
+        // Codex.
+        ("Error: 401 Unauthorized: run `codex login`", "signed out"),
+        (
+            "You've hit your usage limit. Upgrade to Pro or try again in 2 days 3 hours.",
+            "limit",
+        ),
+        (
+            "stream disconnected before completion: Connection reset by peer",
+            "transient",
+        ),
+        (
+            "{\"error\": {\"message\": \"The 'gpt-5.5' model is not supported when using Codex with a \
+             ChatGPT account.\", \"code\": \"model_not_found\"}}",
+            "refused",
+        ),
+        (
+            "Selected model is at capacity. Please try a different model.",
+            "transient",
+        ),
+        (
+            "no rollout found for thread id 01a235a9-0000-7502-a2e1-e5c40098a081",
+            "gone",
+        ),
+        // Antigravity, Gemini, the catalog's CLIs.
+        (
+            "Individual quota reached. Please upgrade your subscription to increase your limits. \
+             Resets in 127h14m10s.",
+            "limit",
+        ),
+        ("RESOURCE_EXHAUSTED (code 429): try again", "transient"),
+        (
+            "UNAVAILABLE (code 503): The model is overloaded.",
+            "transient",
+        ),
+        (
+            "You have exhausted your capacity on this model. Your quota will reset after 3h20m.",
+            "limit",
+        ),
+        ("Please set an Auth method in your settings", "signed out"),
+        (
+            "Error: no providers configured - please run 'crush' to set up a provider",
+            "signed out",
+        ),
+        // Not recognized: it may pass.
+        ("TypeError: x is undefined", "transient"),
+        ("", "transient"),
+    ];
+    for (said, expected) in table {
+        assert_eq!(kind(&of_turn(said)), *expected, "{said}");
+    }
+}
+
+#[test]
+fn a_one_line_answer_that_only_mentions_such_things_is_an_answer() {
+    for answer in [
+        "Added rate limiting to the login endpoint.",
+        "Fixed the usage limit banner and the /login page.",
+        "The test failed at line 429.",
+        "Done.",
+    ] {
+        assert_eq!(of_answer(answer), None, "{answer}");
+    }
+    let long = format!("Not logged in. {}", "x".repeat(400));
+    assert_eq!(of_answer(&long), None);
+    assert_eq!(of_answer("Not logged in\n\nis what the page said."), None);
+    for (said, expected) in [
+        ("Not logged in · Please run /login", "signed out"),
+        ("You've hit your weekly limit · resets Mon 9am", "limit"),
+        (
+            "API Error: Claude Code is unable to respond to this request, which appears to violate \
+             our Usage Policy",
+            "refused",
+        ),
+        ("API Error: 529 Overloaded", "transient"),
+        (
+            "Claude Code 2.1.332 is newer than the maximum version: 2.1.30.",
+            "version",
+        ),
+    ] {
+        assert_eq!(of_answer(said).as_ref().map(kind), Some(expected), "{said}");
+    }
+}
+
+#[test]
+fn a_limit_says_until_when_if_its_words_do() {
+    let zone = jiff::tz::TimeZone::get("Asia/Taipei").unwrap();
+    // 2026-12-01 10:00 in Taipei.
+    let now: Timestamp = "2026-12-01T02:00:00Z".parse().unwrap();
+    for (said, until) in [
+        (
+            "You\u{2019}ve hit your usage limit. Visit https://chatgpt.com/settings/usage to \
+             purchase more credits or try again at Dec 2nd, 2026 1:31 AM.",
+            Some("2026-12-01T17:32:00Z"),
+        ),
+        (
+            "You've hit your usage limit. Upgrade to Pro or try again in 2 days 3 hours.",
+            Some("2026-12-03T05:01:00Z"),
+        ),
+        (
+            "5-hour limit reached ∙ resets 7pm (Asia/Taipei)",
+            Some("2026-12-01T11:01:00Z"),
+        ),
+        (
+            "Your quota will reset after 3h20m. You have exhausted your capacity on this model.",
+            Some("2026-12-01T05:21:00Z"),
+        ),
+        (
+            "Individual quota reached. Resets in 2h.",
+            Some("2026-12-01T04:01:00Z"),
+        ),
+        ("usage limit reached, resets soon", None),
+        ("You've hit your usage limit.", None),
+        // Already over: nothing to wait for.
+        ("Claude AI usage limit reached|1700000000", None),
+    ] {
+        assert_eq!(
+            reset_of(said, now, &zone).map(|until| until.to_string()),
+            until.map(str::to_owned),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn a_program_that_ended_says_why_when_it_did() {
+    assert_eq!(
+        kind(&of_exit("exit code 1", "Error: 401 Unauthorized", true)),
+        "signed out"
+    );
+    assert_eq!(
+        of_exit("exit code 139", "\nSegmentation fault\nmore", true),
+        End::Exited {
+            detail: "it ended (exit code 139): Segmentation fault".into()
+        }
+    );
+    assert_eq!(
+        of_exit("exit code 0", "", false),
+        End::CannotStart {
+            detail: "it ended (exit code 0)".into()
+        }
+    );
+    assert_eq!(
+        of_start("the folder is not shared with Lucky"),
+        End::CannotStart {
+            detail: "the folder is not shared with Lucky".into()
+        }
+    );
+    assert_eq!(
+        kind(&of_start("git worktree took longer than 10 minutes")),
+        "cannot start"
+    );
+    assert_eq!(
+        kind(&of_start("is newer than the maximum version 2.1.300")),
+        "version"
+    );
+}
+
+/// As Codex 0.163.0's app server words them.
+#[test]
+fn codex_errors_go_by_their_code_first() {
+    let limit = "You\u{2019}ve hit your usage limit. … try again at Dec 2nd, 2099 1:31 AM.";
+    for (message, info, extra, expected) in [
+        (limit, json!("usageLimitExceeded"), "", "limit"),
+        (
+            "This content was flagged for possible cybersecurity risk",
+            json!("cyberPolicy"),
+            "",
+            "refused",
+        ),
+        (
+            "Selected model is at capacity. Please try a different model.",
+            json!("serverOverloaded"),
+            "",
+            "transient",
+        ),
+        (
+            "unexpected status 401 Unauthorized: …",
+            json!({"httpConnectionFailed": {"httpStatusCode": 401}}),
+            "",
+            "signed out",
+        ),
+        (
+            "Reconnecting... 5/5",
+            json!({"responseStreamDisconnected": {"httpStatusCode": null}}),
+            "stream closed before response.completed",
+            "transient",
+        ),
+        (
+            "{\"error\": {\"message\": \"The 'x' model is not supported when using Codex with a \
+             ChatGPT account.\", \"code\": \"model_not_found\"}}",
+            json!("other"),
+            "",
+            "refused",
+        ),
+        ("anything else", json!(null), "", "transient"),
+        ("too long", json!("contextWindowExceeded"), "", "refused"),
+    ] {
+        assert_eq!(
+            kind(&of_codex(message, &info, extra)),
+            expected,
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn the_words_shown_are_short_and_out_of_their_json() {
+    assert_eq!(
+        detail("{\"error\": {\"message\": \"The 'x' model is not supported.\"}}"),
+        "The 'x' model is not supported."
+    );
+    assert_eq!(detail("one\n\n two\nthree"), "one two");
+    assert!(detail(&"x".repeat(5000)).chars().count() <= MAX_DETAIL_CHARS);
+    assert!(!detail("a\u{1b}[31mb").contains('\u{1b}'));
+}
+
+#[test]
+fn only_a_conversation_to_go_on_with_can_be_gone() {
+    for said in [
+        "No conversation found with session ID: 01a1d6aa-a4c0-72a2-b06f-ce07465de3e5",
+        "Error: no rollout found for thread id 01a1d6aa",
+        "Invalid session identifier \"x\".",
+    ] {
+        let end = of_exit("exit code 1", said, true);
+        assert_eq!(kind(&end), "gone", "{said}");
+        let resumed = Start::Resume {
+            session: "x".into(),
+            message: None,
+        };
+        assert_eq!(kind(&end.clone().of_run(&resumed)), "gone");
+        let fresh = Start::Fresh { prompt: "x".into() };
+        assert_eq!(kind(&end.of_run(&fresh)), "exited");
+    }
+}

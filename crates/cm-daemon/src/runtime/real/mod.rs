@@ -48,6 +48,9 @@ use self::upstream::Upstream;
 use super::{NoRuntime, ProgressFn, ReportFn, Services, SessionIo, SessionRequest};
 use crate::errors::Chain;
 
+/// Wide enough that Claude Code breaks no line of its own.
+const SIGN_IN_COLUMNS: u32 = 400;
+
 pub(crate) struct RealRuntime {
     services: Services,
     hypervisor: Arc<dyn Hypervisor>,
@@ -198,6 +201,7 @@ impl RealRuntime {
             upstream: Upstream::new(),
             report: Arc::clone(&report),
             signed_in: Mutex::new(None),
+            engines: Mutex::new(None),
             mcp: crate::mcp::AccountBridge::new(instance.id),
             desktop: self.desktop.clone(),
             closing,
@@ -225,9 +229,11 @@ pub(crate) struct RealAccount {
     upstream: Upstream,
     sharing: SharingHandle,
     report: Arc<ReportFn>,
-    /// Who Claude Code was last read to be signed in as, with its plan; only monitoring
-    /// reads the plan (for listed seats), nothing shows or logs it.
+    /// Who Linux was last read to be signed in as, with its plan; only monitoring reads the
+    /// plan (for listed seats), nothing shows or logs it.
     signed_in: Mutex<Option<SignedInAccount>>,
+    /// The account's sign-ins as last read from this boot or the one before.
+    engines: Mutex<Option<cm_proto::ClaudeEngines>>,
     /// The account's side of the MCP bridge, kept across hub restarts.
     mcp: Arc<crate::mcp::AccountBridge>,
     /// Claude Desktop's display program, as the app ships it.
@@ -240,6 +246,20 @@ impl Drop for RealAccount {
     fn drop(&mut self) {
         self.closing.cancel();
     }
+}
+
+/// The looks of a refresh that follow each other soon, and how far apart later ones are.
+const SOON_CHECKS: u32 = 15;
+const LATER_SECONDS: u32 = 10;
+
+/// Which of `attempts` looks, two seconds apart, are taken.
+fn refresh_attempts(attempts: u32) -> std::ops::RangeInclusive<u32> {
+    let later = attempts.saturating_sub(SOON_CHECKS) * 2 / LATER_SECONDS;
+    1..=attempts.min(SOON_CHECKS) + later
+}
+
+fn is_last(attempt: u32, attempts: u32) -> bool {
+    attempt == *refresh_attempts(attempts).end()
 }
 
 impl RealAccount {
@@ -379,47 +399,61 @@ impl RealAccount {
     }
 
     /// Reads the signed-in account, trying again every two seconds up to `attempts` times
-    /// while Linux says it is not signed in, or that its sign-in ended (a sign-in finishes a
-    /// moment after its redirect). An ended sign-in is told at once.
+    /// while Linux says Claude Code is not signed in, or that its sign-in ended (a sign-in
+    /// finishes a moment after its redirect). An ended sign-in, and Claude Desktop's where Claude
+    /// Code has none, are told at once. Where nothing is stored each look asks Claude Code itself,
+    /// so after a while they are fewer.
     pub(crate) fn refresh_signed_in(self: &Arc<Self>, attempts: u32) {
         let account = Arc::downgrade(self);
         let report = Arc::clone(&self.report);
         tokio::spawn(async move {
-            let mut was_ended = false;
-            for attempt in 1..=attempts {
+            let mut said = None;
+            for attempt in refresh_attempts(attempts) {
                 if attempt > 1 {
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    let seconds = if attempt <= SOON_CHECKS {
+                        2
+                    } else {
+                        LATER_SECONDS
+                    };
+                    tokio::time::sleep(std::time::Duration::from_secs(seconds.into())).await;
                 }
                 let Some(account) = account.upgrade() else {
                     return;
                 };
+                if attempt == 1 {
+                    let _ = account.read_engines().await;
+                }
                 match account.runtime.signed_in_account().await {
-                    Ok(Some(signed_in)) if !signed_in.has_login_ended => {
-                        tracing::info!(instance = %account.id, "Claude Code is signed in");
-                        let email = signed_in.email.clone();
-                        account.remember_signed_in(Some(signed_in));
-                        report(RuntimeUpdate::SignedIn {
-                            email: Some(email),
-                            has_ended: false,
-                        });
-                        return;
-                    }
                     Ok(Some(signed_in)) => {
-                        if !was_ended {
-                            was_ended = true;
-                            tracing::info!(instance = %account.id, "Claude Code's sign-in has ended");
+                        let (is_from_desktop, has_ended) =
+                            (signed_in.is_from_desktop, signed_in.has_login_ended);
+                        let found = match (is_from_desktop, has_ended) {
+                            (true, _) => "Claude Desktop is signed in, Claude Code is not",
+                            (false, true) => "Claude Code's sign-in has ended",
+                            (false, false) => "Claude Code is signed in",
+                        };
+                        if said.replace(found) != Some(found) {
+                            tracing::info!(instance = %account.id, "{found}");
+                            if attempt > 1 {
+                                let _ = account.read_engines().await;
+                            }
                         }
                         let email = signed_in.email.clone();
                         account.remember_signed_in(Some(signed_in));
                         report(RuntimeUpdate::SignedIn {
                             email: Some(email),
-                            has_ended: true,
+                            is_from_desktop,
+                            has_ended,
                         });
+                        if !is_from_desktop && !has_ended {
+                            return;
+                        }
                     }
-                    Ok(None) if attempt == attempts => {
+                    Ok(None) if is_last(attempt, attempts) => {
                         account.remember_signed_in(None);
                         report(RuntimeUpdate::SignedIn {
                             email: None,
+                            is_from_desktop: false,
                             has_ended: false,
                         });
                     }
@@ -433,13 +467,173 @@ impl RealAccount {
         });
     }
 
+    /// The account's sign-ins now, without one nobody has verified to be Claude Desktop's.
+    pub(super) async fn sign_ins(
+        &self,
+    ) -> Result<cm_instance::SignIns, cm_instance::InstanceError> {
+        self.settle_unverified().await;
+        let mut sign_ins = self.runtime.sign_ins().await?;
+        if let Some(expected) = self.services.unverified.expected(self.id) {
+            sign_ins.withhold_own(&expected);
+        }
+        Ok(sign_ins)
+    }
+
+    /// Verifies what an authorization left unverified: another account's sign-in than it was to
+    /// be is signed out. What cannot be told stays unverified.
+    async fn settle_unverified(&self) {
+        use cm_instance::EnginePlace;
+
+        let unverified = &self.services.unverified;
+        let Some(expected) = unverified.take_left(self.id) else {
+            return;
+        };
+        let found = match self
+            .runtime
+            .prepare_engine_place(EnginePlace::Own, None, true)
+            .await
+        {
+            Ok(ready) => ready.signed_in.unwrap_or_default(),
+            Err(error) => {
+                tracing::warn!(instance = %self.id, error = %Chain(&error), "a sign-in could not be verified yet");
+                return;
+            }
+        };
+        let is_expected = found
+            .email
+            .as_deref()
+            .is_some_and(|email| crate::engines::launch::is_same_email(email, &expected));
+        if found.is_signed_in && !is_expected {
+            tracing::warn!(instance = %self.id, "another account than Claude Desktop's was left signed in; signing it out");
+            match self.runtime.sign_out_engine_place(EnginePlace::Own).await {
+                Ok(left) if !left.is_signed_in => {}
+                Ok(_) => return,
+                Err(error) => {
+                    tracing::warn!(instance = %self.id, error = %Chain(&error), "it could not be signed out yet");
+                    return;
+                }
+            }
+        }
+        unverified.verified(self.id).await;
+    }
+
+    /// Reads the account's two sign-ins of Claude Code now, and tells whoever shows them.
+    pub(crate) async fn read_engines(
+        &self,
+    ) -> Result<cm_proto::ClaudeEngines, cm_instance::InstanceError> {
+        match self.sign_ins().await {
+            Ok(sign_ins) => {
+                let engines = crate::engines::choice::view(&sign_ins);
+                self.saw_engines(engines.clone());
+                Ok(engines)
+            }
+            Err(error) => {
+                tracing::debug!(instance = %self.id, error = %Chain(&error), "cannot read the account's sign-ins");
+                Err(error)
+            }
+        }
+    }
+
+    pub(super) fn saw_engines(&self, engines: cm_proto::ClaudeEngines) {
+        *self.engines.lock().unwrap_or_else(PoisonError::into_inner) = Some(engines.clone());
+        (self.report)(RuntimeUpdate::Engines(engines));
+    }
+
+    /// Nothing while Claude Code's own sign-in is to be verified.
+    pub(super) fn last_engines(&self) -> Option<cm_proto::ClaudeEngines> {
+        if self.is_unverified() {
+            return None;
+        }
+        self.engines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn is_unverified(&self) -> bool {
+        self.services.unverified.expected(self.id).is_some()
+    }
+
+    /// Where Claude Code signs in, or is signed in, for `engine`, and for which account, as
+    /// Linux says now.
+    pub(crate) async fn engine_place(
+        &self,
+        engine: cm_proto::ClaudeEngine,
+    ) -> Result<(cm_instance::EnginePlace, cm_proto::ClaudeEngines), ApiError> {
+        let sign_ins = self
+            .sign_ins()
+            .await
+            .map_err(|error| crate::engines::launch::failed(&error))?;
+        let engines = sign_ins.engines();
+        let view = crate::engines::choice::view(&sign_ins);
+        self.saw_engines(view.clone());
+        let place = match engine {
+            cm_proto::ClaudeEngine::Cli => cm_instance::EnginePlace::Own,
+            cm_proto::ClaudeEngine::Desktop => engines.desktop_place,
+        };
+        Ok((place, view))
+    }
+
+    /// Whom Claude Code says it is signed in as in `place`.
+    pub(crate) async fn engine_signed_in(
+        &self,
+        place: cm_instance::EnginePlace,
+    ) -> Result<cm_instance::SignedInPlace, ApiError> {
+        let ready = self
+            .runtime
+            .prepare_engine_place(place, None, true)
+            .await
+            .map_err(|error| crate::engines::launch::failed(&error))?;
+        Ok(ready.signed_in.unwrap_or_default())
+    }
+
+    /// `claude` signing in, in a terminal nobody sees; the pages it asks for go to
+    /// `crate::login` as `session`'s.
+    pub(crate) async fn open_sign_in(
+        self: &Arc<Self>,
+        place: cm_instance::EnginePlace,
+        args: Vec<String>,
+        session: SessionId,
+    ) -> Result<SessionIo, ApiError> {
+        let ready = self
+            .runtime
+            .prepare_engine_place(place, None, false)
+            .await
+            .map_err(|error| crate::engines::launch::failed(&error))?;
+        let handle = self
+            .runtime
+            .open_home_session(
+                args,
+                cm_instance::Pty {
+                    term: "xterm-256color".to_owned(),
+                    cols: SIGN_IN_COLUMNS,
+                    rows: 50,
+                },
+                ready.env,
+            )
+            .await
+            .map_err(|error| mapping::instance_error(error, &self.command))?;
+        Ok(session::follow_sign_in(self, handle, session))
+    }
+
+    /// `claude auth logout` in `place`.
+    pub(crate) async fn engine_sign_out(
+        &self,
+        place: cm_instance::EnginePlace,
+    ) -> Result<(), ApiError> {
+        self.runtime
+            .sign_out_engine_place(place)
+            .await
+            .map(drop)
+            .map_err(|error| crate::engines::launch::failed(&error))
+    }
+
     /// The MCP connections the account's conversations hold open now.
     pub(crate) fn mcp_connections(&self) -> usize {
         self.mcp.open_connections()
     }
 
-    /// Who Claude Code was last read to be signed in as, and its plan, even once Linux
-    /// stopped.
+    /// Who Linux was last read to be signed in as, and its plan, even once Linux stopped.
     pub(crate) fn last_signed_in(&self) -> Option<SignedInAccount> {
         self.signed_in
             .lock()

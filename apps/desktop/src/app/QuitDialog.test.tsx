@@ -32,21 +32,17 @@ describe('QuitDialog', () => {
     unmount();
   });
 
-  it('says the conversations it holds go on, and how many messages wait to be sent', async () => {
+  it('says the conversations it holds go on', async () => {
     const { unmount } = await renderDialog();
     const terminal = useTerminalStore.getState();
     const chatTab = terminal.openTab(1, 'claude', '/work', { chat: true });
     terminal.openTab(1, 'shell', '/work');
     holdChatHost(chatTab, liveHost({ id: chatTab }), { call: vi.fn() });
-    useChatStore.getState().begin(chatTab);
-    useChatStore.getState().updateWaiting(chatTab, () => [
-      { id: 'w1', text: '再跑一次測試', images: [], state: 'waiting' },
-      { id: 'w2', text: '然後提交', images: [], state: 'waiting' },
-    ]);
     act(() => requestQuit());
     const dialog = await screen.findByRole('alertdialog', { name: /在背景繼續執行/ });
     expect(dialog).toHaveTextContent('對話也會繼續；這個視窗的其他分頁會關閉。');
-    expect(dialog).toHaveTextContent('有 2 則訊息等著送出。');
+    // The daemon sends what waits when the turn ends, whether the app is open or not.
+    expect(dialog).not.toHaveTextContent('等著送出');
     unmount();
     useChatStore.getState().remove(chatTab);
     terminal.closeAll();

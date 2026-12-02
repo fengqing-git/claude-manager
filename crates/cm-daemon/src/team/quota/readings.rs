@@ -45,9 +45,18 @@ pub(in crate::team) fn from_event(line: &Value, now: Timestamp) -> Option<(Strin
     ))
 }
 
+/// One window a `/usage` report names, with the name it gives a window of one model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::team) struct Reported {
+    pub(in crate::team) kind: String,
+    pub(in crate::team) reading: Reading,
+    pub(in crate::team) name: Option<String>,
+}
+
 /// Every window a `/usage` report in one stream-json line names: `usage_report` on the
-/// message that carries the report's text.
-pub(in crate::team) fn from_usage_report(line: &Value, now: Timestamp) -> Vec<(String, Reading)> {
+/// message that carries the report's text. A `weekly_scoped` row is kept under the kind
+/// Claude Code's own events give the same window (`Sonnet only` → `seven_day_sonnet`).
+pub(in crate::team) fn from_usage_report(line: &Value, now: Timestamp) -> Vec<Reported> {
     let report = line.get("usage_report").or_else(|| {
         line.get("message")
             .and_then(|message| message.get("usage_report"))
@@ -62,19 +71,18 @@ pub(in crate::team) fn from_usage_report(line: &Value, now: Timestamp) -> Vec<(S
     rows.iter()
         .take(MAX_ROWS)
         .filter_map(|row| {
-            let kind = match row.get("kind")?.as_str()? {
-                "session" => "five_hour".to_owned(),
-                "weekly_all" => "seven_day".to_owned(),
+            let (kind, name) = match row.get("kind")?.as_str()? {
+                "session" => ("five_hour".to_owned(), None),
+                "weekly_all" => ("seven_day".to_owned(), None),
                 "weekly_scoped" => {
-                    let scope = row
+                    let name = row
                         .get("scope")
                         .and_then(|scope| scope.get("model"))
                         .and_then(|model| model.get("display_name"))
                         .and_then(Value::as_str)
-                        .map(slug)
-                        .filter(|scope| !scope.is_empty())
-                        .unwrap_or_else(|| "scoped".to_owned());
-                    format!("seven_day_{scope}")
+                        .and_then(super::scoped::clean_name);
+                    let kind = super::scoped::kind_of_scope(name.as_deref().unwrap_or(""));
+                    (kind, name)
                 }
                 _ => return None,
             };
@@ -83,15 +91,16 @@ pub(in crate::team) fn from_usage_report(line: &Value, now: Timestamp) -> Vec<(S
                 .get("resets_at")
                 .and_then(Value::as_str)
                 .and_then(|text| text.parse::<Timestamp>().ok());
-            Some((
+            Some(Reported {
                 kind,
-                Reading {
+                reading: Reading {
                     used_percent: Some(used),
                     resets_at,
                     is_limited: used >= 100,
                     observed_at: now,
                 },
-            ))
+                name,
+            })
         })
         .collect()
 }
@@ -123,22 +132,6 @@ fn percent_of_hundred(value: f64) -> u8 {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let rounded = value.clamp(0.0, 100.0).round() as u8;
     rounded
-}
-
-/// `Sonnet 4.5` → `sonnet_4_5`, at most [`MAX_KIND_CHARS`] less the prefix.
-fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for character in name.chars() {
-        if character.is_ascii_alphanumeric() {
-            slug.push(character.to_ascii_lowercase());
-        } else if !slug.ends_with('_') && !slug.is_empty() {
-            slug.push('_');
-        }
-        if slug.len() >= MAX_KIND_CHARS - "seven_day_".len() {
-            break;
-        }
-    }
-    slug.trim_end_matches('_').to_owned()
 }
 
 #[cfg(test)]
@@ -231,11 +224,17 @@ mod tests {
             },
         });
         let rows = from_usage_report(&line, now());
-        let kinds: Vec<&str> = rows.iter().map(|(kind, _)| kind.as_str()).collect();
-        assert_eq!(kinds, ["five_hour", "seven_day", "seven_day_sonnet_only"]);
-        assert_eq!(rows[0].1.used_percent, Some(37));
-        assert!(rows[1].1.is_limited);
-        assert_eq!(rows[2].1.resets_at, None);
+        let kinds: Vec<&str> = rows.iter().map(|row| row.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["five_hour", "seven_day", "seven_day_sonnet"],
+            "the kind Claude Code's own events give Sonnet's weekly window"
+        );
+        assert_eq!(rows[0].reading.used_percent, Some(37));
+        assert!(rows[1].reading.is_limited);
+        assert_eq!(rows[2].reading.resets_at, None);
+        assert_eq!(rows[2].name.as_deref(), Some("Sonnet only"));
+        assert_eq!(rows[0].name, None);
     }
 
     #[test]

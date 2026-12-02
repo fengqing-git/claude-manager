@@ -1,0 +1,264 @@
+//! `crew.workers` and its event.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cm_model::InstanceId;
+use cm_proto::{
+    ApiError, ClaudeEngine, ClaudeEngineStanding, CrewProblem, CrewTaskState, CrewWorker,
+    CrewWorkerSignIn, CrewWorkerState, Event, HostAgentKind, TeamMemberRef, TeamQuotaReading,
+    TeamWorkerKind,
+};
+use jiff::Timestamp;
+use tokio_util::sync::CancellationToken;
+
+use super::{Kind, SignIn};
+use crate::crew::{Crew, State};
+
+/// The workers' view is told at most this often.
+const TELL_EVERY: Duration = Duration::from_secs(1);
+
+impl Crew {
+    /// `crew.workers`: every account and agent on this computer, accounts first.
+    pub(crate) async fn workers(&self) -> Result<Vec<CrewWorker>, ApiError> {
+        let (instances, agents) = self
+            .store
+            .call(|store| Ok((store.list_instances()?, store.list_host_agents()?)))
+            .await?;
+        let mut workers = Vec::with_capacity(instances.len() + agents.len());
+        for instance in instances {
+            let worker = TeamMemberRef::Account(instance.id);
+            workers.push((
+                worker,
+                instance.name.as_str().to_owned(),
+                TeamWorkerKind::Account,
+            ));
+        }
+        for agent in agents {
+            let Some(agent) = crate::team::agents::Agent::from_record(agent) else {
+                continue;
+            };
+            let kind = match agent.kind {
+                HostAgentKind::Codex => TeamWorkerKind::Codex,
+                HostAgentKind::ClaudeCode => TeamWorkerKind::ClaudeCode,
+                HostAgentKind::Gemini => TeamWorkerKind::Gemini,
+                HostAgentKind::Antigravity => TeamWorkerKind::Antigravity,
+                HostAgentKind::Custom => TeamWorkerKind::Custom,
+                HostAgentKind::Cli => TeamWorkerKind::Cli,
+            };
+            workers.push((TeamMemberRef::Agent(agent.id), agent.name, kind));
+        }
+        let now = Timestamp::now();
+        Ok(workers
+            .into_iter()
+            .map(|(worker, name, kind)| self.worker_view(worker, name, kind, now))
+            .collect())
+    }
+
+    /// The sign-in a worker is shown as: an account's second where Claude Code itself has none.
+    fn shown_as(&self, worker: &TeamMemberRef) -> SignIn {
+        let TeamMemberRef::Account(account) = worker else {
+            return SignIn::from(worker);
+        };
+        let of = |engine| self.linux.engine(*account, Some(engine));
+        let is_alone = of(ClaudeEngine::Cli)
+            .is_some_and(|own| own.state == Some(ClaudeEngineStanding::SignedOut))
+            && of(ClaudeEngine::Desktop).is_some_and(|second| {
+                second.is_second && second.state != Some(ClaudeEngineStanding::SignedOut)
+            });
+        SignIn {
+            worker: worker.clone(),
+            is_second: is_alone,
+        }
+    }
+
+    /// The account's second sign-in, beside Claude Code's own.
+    fn desktop_view(
+        &self,
+        state: &State,
+        worker: &TeamMemberRef,
+        now: Timestamp,
+    ) -> Option<CrewWorkerSignIn> {
+        let TeamMemberRef::Account(account) = worker else {
+            return None;
+        };
+        let standing = self.linux.engine(*account, Some(ClaudeEngine::Desktop))?;
+        // Claude Desktop signed in to nothing, or never read, is no second sign-in.
+        if !standing.is_second || standing.state? == ClaudeEngineStanding::SignedOut {
+            return None;
+        }
+        let sign_in = SignIn::second_of(*account);
+        let found = state.workers.get(&sign_in);
+        let problem = match found.map(|found| found.kind) {
+            Some(Kind::Unavailable {
+                problem,
+                is_trying: false,
+                ..
+            }) => Some(problem),
+            _ => standing.problem,
+        };
+        let rest = self.rest_of(state, &sign_in, now);
+        let view = match (problem, rest) {
+            (Some(_), _) => CrewWorkerState::Unavailable,
+            (None, Some(_)) => CrewWorkerState::Resting,
+            (None, None) => CrewWorkerState::Ready,
+        };
+        Some(CrewWorkerSignIn {
+            state: view,
+            until: rest.flatten().filter(|_| problem.is_none()),
+            problem,
+            detail: found
+                .filter(|_| view != CrewWorkerState::Ready)
+                .map(|found| found.detail.clone())
+                .filter(|detail| !detail.is_empty()),
+            windows: self.second_windows(state, *account),
+        })
+    }
+
+    /// What keeps a sign-in from working as Linux was last read; nothing where it was not.
+    fn sign_in_problem(&self, sign_in: &SignIn) -> Option<CrewProblem> {
+        let TeamMemberRef::Account(account) = &sign_in.worker else {
+            return None;
+        };
+        let engine = if sign_in.is_second {
+            ClaudeEngine::Desktop
+        } else {
+            ClaudeEngine::Cli
+        };
+        self.linux.engine(*account, Some(engine))?.problem
+    }
+
+    fn second_windows(&self, state: &State, account: InstanceId) -> Vec<TeamQuotaReading> {
+        state
+            .second_windows
+            .get(&account)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn worker_view(
+        &self,
+        worker: TeamMemberRef,
+        name: String,
+        kind: TeamWorkerKind,
+        now: Timestamp,
+    ) -> CrewWorker {
+        let own = self.shown_as(&worker);
+        let windows = match &worker {
+            TeamMemberRef::Account(account) if own.is_second => {
+                self.second_windows(&self.state(), *account)
+            }
+            TeamMemberRef::Account(account) => self.team.standing(*account).windows,
+            TeamMemberRef::Agent(agent) => self.team.agent_standing(agent, now).windows,
+        };
+        let leading = match (&worker, self.lead()) {
+            (TeamMemberRef::Account(account), Some(lead)) => lead.leading(*account),
+            _ => Vec::new(),
+        };
+        let is_live = self.is_live(&worker);
+        let state = self.state();
+        let running: Vec<String> = state
+            .tasks
+            .values()
+            .filter(|task| task.worker == worker && task.state == CrewTaskState::Working)
+            .map(|task| task.id.clone())
+            .collect();
+        let found = state.workers.get(&own);
+        let rest = self.rest_of(&state, &own, now);
+        let problem = match found.map(|found| found.kind) {
+            Some(Kind::Unavailable {
+                problem,
+                is_trying: false,
+                ..
+            }) => Some(problem),
+            _ => self.sign_in_problem(&own),
+        };
+        let (is_resting, until) = match rest {
+            Some(until) => (true, until),
+            None => (false, None),
+        };
+        let view = match (problem, is_resting) {
+            (Some(_), _) => CrewWorkerState::Unavailable,
+            (None, true) => CrewWorkerState::Resting,
+            _ if running.is_empty() && leading.is_empty() => CrewWorkerState::Ready,
+            _ => CrewWorkerState::Working,
+        };
+        let desktop = (!own.is_second)
+            .then(|| self.desktop_view(&state, &worker, now))
+            .flatten();
+        CrewWorker {
+            worker,
+            name,
+            kind,
+            state: view,
+            until,
+            problem,
+            detail: found
+                .filter(|_| {
+                    matches!(
+                        view,
+                        CrewWorkerState::Resting | CrewWorkerState::Unavailable
+                    )
+                })
+                .map(|found| found.detail.clone())
+                .filter(|detail| !detail.is_empty()),
+            windows,
+            running,
+            leading,
+            is_live,
+            desktop,
+        }
+    }
+
+    /// Tells the workers' view when it changed, at most once a second.
+    pub(in crate::crew) fn start_telling(self: &Arc<Self>, shutdown: CancellationToken) {
+        let crew = Arc::clone(self);
+        let ends = shutdown.clone();
+        tokio::spawn(async move {
+            let mut last: Option<Vec<CrewWorker>> = None;
+            loop {
+                tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    () = crew.workers_wake.notified() => {}
+                }
+                if let Ok(workers) = crew.workers().await
+                    && last.as_ref() != Some(&workers)
+                {
+                    last = Some(workers.clone());
+                    crew.events.publish(Event::CrewWorkers(workers));
+                }
+                tokio::time::sleep(TELL_EVERY).await;
+            }
+        });
+        // Usage readings come from elsewhere, which says when they changed.
+        let crew = Arc::clone(self);
+        let mut events = self.events.subscribe();
+        let mut accounts = self.team.accounts_usage();
+        let mut agents = self.team.agents_usage();
+        tokio::spawn(async move {
+            loop {
+                // The readings' book outlives this.
+                let event = tokio::select! {
+                    () = ends.cancelled() => return,
+                    event = events.recv() => Some(event),
+                    Ok(()) = accounts.changed() => None,
+                    Ok(()) = agents.changed() => None,
+                };
+                let Some(event) = event else {
+                    // A reading may have begun or ended a limit.
+                    crew.tell_workers();
+                    crew.kick();
+                    if let Some(lead) = crew.lead() {
+                        lead.recheck();
+                    }
+                    continue;
+                };
+                match event {
+                    Ok(Event::CrewTask(_)) => crew.tell_workers(),
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                }
+            }
+        });
+    }
+}

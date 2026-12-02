@@ -4,6 +4,7 @@ import type { DesktopAnnouncements } from "./DesktopAnnouncements";
 import type { DesktopAttention } from "./DesktopAttention";
 import type { DesktopCardInput } from "./DesktopCardInput";
 import type { DesktopContext } from "./DesktopContext";
+import type { DesktopEngine } from "./DesktopEngine";
 import type { DesktopMcpServer } from "./DesktopMcpServer";
 import type { DesktopModes } from "./DesktopModes";
 import type { DesktopOrg } from "./DesktopOrg";
@@ -78,4 +79,8 @@ cards?: Array<DesktopCardInput>,
  * `cleared` once the CLI names it, with its next turn. Until then what is here is already
  * that conversation's: the plan and context are gone, running tasks stay.
  */
-isClearing?: boolean, };
+isClearing?: boolean, 
+/**
+ * Whose sign-in it works with; absent until its `claude` starts.
+ */
+engine?: DesktopEngine, };

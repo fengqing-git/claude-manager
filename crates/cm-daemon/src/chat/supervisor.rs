@@ -302,14 +302,18 @@ fn ask_to_close(inbox: &mpsc::Sender<Message>) {
 
 /// `claude` starts again with what it ran with last, never with more rights than the person
 /// chose afresh: full access, which only a confirmed relaunch gives, comes back as the default.
+/// A 監工 and a member always run with full access (owner decision of 2026-11-30), so theirs stays.
 fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerConfig) {
     let running = &previous.running;
     config.launch.mode = match running.mode.or(config.launch.mode) {
-        Some(PermissionModeId::Bypass) => Some(PermissionModeId::Default),
+        Some(PermissionModeId::Bypass) if before.owned.is_none() => Some(PermissionModeId::Default),
         mode => mode,
     };
     if running.model.is_some() {
         config.launch.model.clone_from(&running.model);
+    }
+    if running.last_engine.is_some() {
+        config.launch.last_engine = running.last_engine;
     }
     if running.effort.is_some() {
         config.launch.effort.clone_from(&running.effort);
@@ -318,8 +322,8 @@ fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerC
     config.size = None;
     config.parent = config.parent.clone().or_else(|| before.parent.clone());
     config.is_sub_session |= before.is_sub_session;
-    // A 監工's tools and instructions are never kept on disk: they come from the run before.
-    config.lead.clone_from(&before.lead);
+    // Its tools and instructions are never kept on disk: they come from the run before.
+    config.owned.clone_from(&before.owned);
 }
 
 /// A fork that never said anything goes on under the name its viewers know.
@@ -337,6 +341,8 @@ mod tests {
             host: "h".into(),
             is_linked: false,
             stuck: None,
+            last_words: None,
+            is_compacting: false,
             chat: cm_proto::chat::ChatRef {
                 instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
                 session: "33333333-2222-4333-8444-555555555555".into(),
@@ -360,6 +366,7 @@ mod tests {
             is_unseen: false,
             ended: None,
             running,
+            refused: None,
             tasks: Vec::new(),
             updated_at: cm_proto::chat::Timestamp::UNIX_EPOCH,
         }
@@ -398,5 +405,31 @@ mod tests {
         };
         go_on_as(&mut config, &status(running), &resumed(None));
         assert_eq!(config.launch.mode, Some(PermissionModeId::Default));
+    }
+
+    #[test]
+    fn a_lead_goes_on_with_full_access() {
+        let mut before = resumed(Some(PermissionModeId::Bypass));
+        before.owned = Some(crate::chat::runner::config::OwnedLaunch {
+            server: crate::chat::runner::config::OwnServer::Lead(
+                "builtin:crew/lead/otest1/k0123456789ab".into(),
+            ),
+            instructions: "Lead.".into(),
+            env: Vec::new(),
+            person: Default::default(),
+            ready_within: std::time::Duration::from_secs(90),
+            fallback_mode: Some(PermissionModeId::AcceptEdits),
+        });
+        let mut config = resumed(None);
+        let running = LaunchChoice {
+            mode: Some(PermissionModeId::Bypass),
+            ..LaunchChoice::default()
+        };
+        go_on_as(&mut config, &status(running), &before);
+        assert_eq!(config.launch.mode, Some(PermissionModeId::Bypass));
+        assert_eq!(
+            config.owned.and_then(|lead| lead.fallback_mode),
+            Some(PermissionModeId::AcceptEdits)
+        );
     }
 }

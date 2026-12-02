@@ -1,0 +1,127 @@
+.ring {
+  --_ring: transparent;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.segment {
+  stroke: var(--crew-line-2);
+  stroke-linecap: round;
+  transition:
+    stroke var(--duration-panel) var(--ease),
+    opacity var(--duration-panel) var(--ease);
+}
+
+.segment[data-lit] {
+  stroke: var(--_ring);
+}
+
+.ring[data-state="ready"] {
+  --_ring: var(--crew-ok);
+}
+
+.ring[data-state="working"] {
+  --_ring: var(--crew-live);
+}
+
+.ring[data-state="resting"] {
+  --_ring: var(--crew-rest);
+}
+
+.ring[data-state="unavailable"] {
+  --_ring: var(--color-danger-dot);
+}
+
+.ring[data-state="held"],
+.ring[data-state="unknown"] {
+  --_ring: var(--crew-line-3);
+}
+
+/* Ready is the quiet state: the line is there, softly. */
+.ring[data-state="ready"] .segment {
+  opacity: 0.55;
+}
+
+.ring[data-state="unknown"] .segment {
+  opacity: 0.4;
+}
+
+/* What works breathes; the line only, so nothing else is drawn again. */
+.ring[data-state="working"] .segment[data-lit] {
+  animation: ring-breathe 2.6s ease-in-out infinite;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes ring-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--crew-ring-gap);
+  animation: var(--motion-pop-in);
+}
+
+.badge svg {
+  width: 10px;
+  height: 10px;
+}
+
+.badge[data-badge="asking"],
+.badge[data-badge="resting"] {
+  background: var(--crew-rest);
+  color: #241500;
+}
+
+.badge[data-badge="held"] {
+  background: #6c6c74;
+  color: #ffffff;
+}
+
+.badge[data-badge="unavailable"] {
+  background: var(--color-danger-fill);
+  color: #ffffff;
+}
+
+.badge[data-badge="unavailable"] svg {
+  width: 13px;
+  height: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring[data-state="working"] .segment[data-lit] {
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .segment {
+    stroke: var(--crew-line-3);
+  }
+
+  .ring[data-state="ready"] .segment {
+    opacity: 1;
+  }
+}

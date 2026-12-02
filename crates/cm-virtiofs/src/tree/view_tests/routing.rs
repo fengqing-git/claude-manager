@@ -1,5 +1,7 @@
 //! Which side a first-level name leads to, what the root lists, and where new folders go.
 
+use cm_conversations::project_key;
+
 use super::*;
 
 #[test]
@@ -52,6 +54,7 @@ fn a_listing_joins_both_sides_and_the_library_wins_a_clash() {
     let fixture = Fixture::new(&["/x/app"]);
     fixture.library_project("-x-app", "/x/app");
     fs::create_dir(fixture.library("-x-app-empty")).expect("mkdir");
+    fixture.library_project("-x-app-used", "/x/app/used");
     fixture.library_project("-elsewhere", "/elsewhere");
     fs::write(fixture.library("-x-app-file"), b"not a project").expect("write");
     fs::create_dir(fixture.own("-x-app")).expect("mkdir");
@@ -60,7 +63,7 @@ fn a_listing_joins_both_sides_and_the_library_wins_a_clash() {
 
     assert_eq!(
         fixture.list(fixture.root),
-        ["-x-app", "-x-app-empty", "mine"]
+        ["-x-app", "-x-app-used", "mine"]
     );
     let project = fixture.lookup(fixture.root, "-x-app").expect("lookup");
     assert_eq!(fixture.list(project), [format!("{SESSION}.jsonl")]);
@@ -119,35 +122,36 @@ fn a_sibling_with_the_same_code_stays_hidden() {
 
 #[test]
 fn a_new_project_folder_is_made_in_the_library() {
-    let fixture = Fixture::new(&["/x/app"]);
-    fs::create_dir(fixture.own("-x-app-two")).expect("mkdir");
+    let fixture = Fixture::new(&[]);
+    let project = |at: &str| {
+        let path = fixture.base.join(at);
+        fs::create_dir_all(&path).expect("mkdir");
+        path.to_str().expect("a plain path").to_owned()
+    };
+    let app = project("work/app");
+    let [new, two] = ["work/app/new", "work/app/two"].map(|at| project_key(&project(at)));
+    fixture
+        .tree
+        .replace(vec![view_share(&fixture.base, "library", &[&app])])
+        .expect("replace");
+    fs::create_dir(fixture.own(&two)).expect("mkdir");
 
-    let made = fixture.mkdir(fixture.root, "-x-app-new").expect("mkdir");
-    assert!(fixture.library("-x-app-new").is_dir());
-    assert!(!fixture.own("-x-app-new").exists());
+    let made = fixture.mkdir(fixture.root, &new).expect("mkdir");
+    assert!(fixture.library(&new).is_dir());
+    assert!(!fixture.own(&new).exists());
     fixture.touch(made, &format!("{SESSION}.jsonl"));
-    assert!(
-        fixture
-            .library(&format!("-x-app-new/{SESSION}.jsonl"))
-            .exists()
-    );
-    assert_eq!(fixture.lookup(fixture.root, "-x-app-new"), Ok(made));
-    assert_eq!(fixture.list(fixture.root), ["-x-app-new", "-x-app-two"]);
+    assert!(fixture.library(&format!("{new}/{SESSION}.jsonl")).exists());
+    assert_eq!(fixture.lookup(fixture.root, &new), Ok(made));
+    assert_eq!(fixture.list(fixture.root), [new.clone(), two.clone()]);
 
+    assert_eq!(fixture.mkdir(fixture.root, &new), Err(Errno::EEXIST));
     assert_eq!(
-        fixture.mkdir(fixture.root, "-x-app-new"),
-        Err(Errno::EEXIST)
-    );
-    assert_eq!(
-        fixture.create(fixture.root, "-x-app-new").map(drop),
+        fixture.create(fixture.root, &new).map(drop),
         Err(Errno::EEXIST)
     );
     // The account's own folder of a library name stays where it is.
-    assert_eq!(
-        fixture.mkdir(fixture.root, "-x-app-two"),
-        Err(Errno::EEXIST)
-    );
-    assert!(!fixture.library("-x-app-two").exists());
+    assert_eq!(fixture.mkdir(fixture.root, &two), Err(Errno::EEXIST));
+    assert!(!fixture.library(&two).exists());
     // A name outside every shared folder is the account's.
     fixture.mkdir(fixture.root, "-home-me").expect("mkdir");
     assert!(fixture.own("-home-me").is_dir());

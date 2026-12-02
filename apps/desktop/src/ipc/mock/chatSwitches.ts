@@ -1,6 +1,6 @@
-// The developer switches of the chat view's second batch, shared by the scripted bridge of every
-// chat tab: one-off failures of the `@` list and of a fill, what the CLI says to `/fast`, which
-// output styles it offers, and how the account is billed.
+// The developer switches of the chat tabs' conversations in the preview: one-off failures of the
+// `@` list, what the CLI says to `/fast`, which output styles it offers, and how the account is
+// billed.
 
 /** What the CLI answers to `/fast`: its usual words, a refusal, or nothing at all. */
 export type MockFastMode = 'ok' | 'refused' | 'silent';
@@ -22,7 +22,6 @@ export class MockChatSwitches {
   };
   private isFileListFailDue = false;
   private isFileListPartialDue = false;
-  private isFillBlockDue = false;
   private readonly listeners = new Set<() => void>();
 
   get current(): MockChatSwitchState {
@@ -59,17 +58,6 @@ export class MockChatSwitches {
   takeFileListCut(): boolean {
     const isDue = this.isFileListPartialDue;
     this.isFileListPartialDue = false;
-    return isDue;
-  }
-
-  /** A dialog in the terminal keeps the next prompt with a mention out of the box. */
-  blockNextFill(): void {
-    this.isFillBlockDue = true;
-  }
-
-  takeFillBlock(): boolean {
-    const isDue = this.isFillBlockDue;
-    this.isFillBlockDue = false;
     return isDue;
   }
 }

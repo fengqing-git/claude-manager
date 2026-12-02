@@ -59,9 +59,9 @@ class SourcesTest(Scratch):
             },
         )
         self.write(os.path.join(self.project, ".mcp.json"), {"mcpServers": {"lint": {"command": "lint"}}})
-        team = json.dumps({"mcpServers": {"team": served("builtin:team"), "extra": {"command": "x"}}})
+        crew = json.dumps({"mcpServers": {"crew": served("builtin:crew/lead/oabc12/k0"), "extra": {"command": "x"}}})
         self.assertEqual(
-            self.found(["claude", "--mcp-config", team, "--model", "haiku"]),
+            self.found(["claude", "--mcp-config", crew, "--model", "haiku"]),
             [
                 {"name": "db", "source": "local"},
                 {"name": "lint", "source": "project"},
@@ -69,7 +69,7 @@ class SourcesTest(Scratch):
                 {"name": "host", "source": "cm"},
                 {"name": "chrome-devtools", "source": "host"},
                 {"name": "notes", "source": "user"},
-                {"name": "team", "source": "cm"},
+                {"name": "crew", "source": "cm"},
                 {"name": "extra", "source": "session"},
             ],
         )

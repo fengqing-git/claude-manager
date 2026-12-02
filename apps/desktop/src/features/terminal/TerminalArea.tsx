@@ -26,6 +26,7 @@ import { CliSessionsButton } from './CliSessionsButton';
 import { ConversationHeading } from './ConversationHeading';
 import { DeleteConversationDialog } from './DeleteConversationDialog';
 import { HeldChatsDevMenu } from './HeldChatsDevMenu';
+import { useEngineRefusal } from './hostRefusal';
 import { NewTabMenu } from './NewTabMenu';
 import { PanelToggle } from './PanelToggle';
 import { TabContent } from './TabContent';
@@ -88,6 +89,8 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   }, [reveal]);
 
   const opener = useSidebarOpen(view);
+  // Waiting for a sign-in, it has neither a conversation nor a terminal to show.
+  const isRefused = useEngineRefusal(activeTab ?? null) !== null;
 
   return (
     <section
@@ -138,8 +141,8 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           <span className={styles.spacer} />
         )}
         <div className={styles.trailing}>
-          {activeTab?.chat && <TasksButton tabId={activeTab.id} />}
-          {activeTab?.chat && <ChatPaneSwitch tabId={activeTab.id} />}
+          {activeTab?.chat && !isRefused && <TasksButton tabId={activeTab.id} />}
+          {activeTab?.chat && !isRefused && <ChatPaneSwitch tabId={activeTab.id} />}
           <CliSessionsButton view={view} />
           <HeldChatsDevMenu />
         </div>

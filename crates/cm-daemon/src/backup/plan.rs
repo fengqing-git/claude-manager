@@ -293,6 +293,7 @@ fn instances(
                 .claude_version
                 .as_deref()
                 .and_then(|text| cm_model::ClaudeVersion::read(text).ok()),
+            engine: wanted.engine,
             avatar: None,
             sort_order: wanted.sort_order,
             created_at: wanted.created_at,

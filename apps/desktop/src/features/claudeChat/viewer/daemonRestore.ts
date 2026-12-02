@@ -1,8 +1,7 @@
 // A held tab on the daemon's engine put back after the app came back (`stage2.md`, 第 1 階段的
 // record): what only this window knew comes back from the record (the box, the pane, a rewind
 // half done, what waited to go in on another's behalf), and the conversation itself comes from the
-// daemon's watch. A host that ended leaves the tab to carry on with a resume, on the engine the
-// switch picks then.
+// daemon's watch. A host that ended leaves the tab to carry on with a resume.
 import type { ChatHost } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { isEndedBy, noteHostEnded } from '../hosting/hostEnded';
@@ -11,7 +10,7 @@ import type { HostSeam } from '../hostSeam';
 import { logChatTab } from '../sessionLog';
 import { restoreView } from './daemonFollow';
 import { readDaemonRecord } from './daemonRecord';
-import { noteEngine } from './engineSwitch';
+import { noteDaemonTab } from './daemonTabs';
 
 function endOf(host: ChatHost, seam: HostSeam): string | null {
   if (host.state.kind === 'ended') return host.state.endedBy;
@@ -40,7 +39,7 @@ export function restoreDaemonRecord(tabId: string, host: ChatHost, seam: HostSea
     }
     return;
   }
-  noteEngine(tabId, 'daemon');
+  noteDaemonTab(tabId);
   if (isHere) return;
   putBackDraft(tabId, record.draft);
   putBackOutbox(tabId, record.outbox);

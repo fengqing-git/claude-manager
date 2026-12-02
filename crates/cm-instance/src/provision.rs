@@ -114,6 +114,8 @@ async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
 
         set_provisioning(inner, Provisioning::Running(ProvisionStep::Packages));
         packages::step::install(inner, machine).await?;
+        // This boot's earlier round found no git to set up.
+        crate::shared_git::keep(inner, machine).await;
     }
 
     set_provisioning(inner, Provisioning::Running(ProvisionStep::ClaudeCode));

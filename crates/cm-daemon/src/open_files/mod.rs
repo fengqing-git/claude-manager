@@ -184,11 +184,11 @@ fn act(daemon: &Daemon, reading: Reading, step: Step, holders: &[Holder]) {
                 resume_below = RELEASE_PERCENT,
                 "agents on this Mac start no new runs until fewer files are open"
             );
-            daemon.team.hold_agents(true);
+            daemon.crew.hold_agents(true);
         }
         Some(false) => {
             tracing::info!(percent, "agents on this Mac may start runs again");
-            daemon.team.hold_agents(false);
+            daemon.crew.hold_agents(false);
         }
         None => {}
     }

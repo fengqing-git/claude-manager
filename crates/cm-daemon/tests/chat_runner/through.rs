@@ -1,4 +1,4 @@
-//! The whole way through the chat service: `chat.hello` says the engine is on, `chat.start`
+//! The whole way through the chat service: `chat.hello` grants the app the terminal, `chat.start`
 //! runs the daemon's own runner (the bridge's `init`, `claude`'s arguments, what is typed into
 //! the terminal), a window watching gets a snapshot then every event in order, two windows see
 //! one card and the first answer counts, and an image added goes to Linux with its message.
@@ -30,7 +30,12 @@ async fn a_tab_runs_on_the_daemons_runner_from_its_start_to_its_first_turn() {
         .call::<method::ChatGreet>(serde_json::from_value(hello).unwrap())
         .await
         .unwrap();
-    assert!(answer.engine.unwrap().is_on, "a development build runs it");
+    assert!(
+        answer
+            .capabilities
+            .contains(&cm_proto::chat::Capability::Terminal),
+        "{answer:?}"
+    );
 
     let (host, started) = served
         .start_chat(json!({"mode": "plan", "model": "opus"}))

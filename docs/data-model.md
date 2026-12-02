@@ -22,8 +22,7 @@ daemon-state.json     {"cleanShutdown": true|false}
 wallpaper.jpg         App 的桌布（JPEG，長邊最多 5120，見 `docs/protocol.md`「桌布」）
 components/  downloads/  instances/<uuid>/  conversations/
 instances/<uuid>/avatar.png       帳號頭像（512×512 PNG，見 `docs/protocol.md`「帳號頭像」）
-instances/<uuid>/team/<任務>.md   主帳號收到的完整協作報告
-instances/<uuid>/team/calls.log   主帳號每次呼叫 team 工具的紀錄（不含內容）
+instances/<uuid>/team/  teams/<專案>/tasks/   舊協作的報告與逐字稿；轉換過的專案沿用 `teams/<專案>`（見下方〈協作（crew）〉）
 instances/<uuid>/conversation-index.json  對話同步關閉時，Linux 上次給的對話列表（0600，見 `docs/conversation-sync.md`〈對話列表〉）
 deliveries/           公司交付的帳號副本：下載中的 `<id>.cmaccount.part`、驗證過的 `<id>.cmaccount`，匯入後刪除
 chats/<host>/record.json  背景服務保管的對話分頁（0600）：`{format, id, instance, cwd, appVersion, record, revision, createdAt, touchedAt, endedAt?}`，`record` 是 App 的資料，最多 256 KiB；每次變動就整份換掉（先寫 `.staged-*` 再改名）
@@ -40,7 +39,7 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 
 ## 資料表
 
-開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（`docs/delegation.md`〈從桌面版派工〉，既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬；`docs/delegation.md`〈使用者傳給協作對象的話〉）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。時間戳記一律為 Unix 毫秒。
+開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。時間戳記一律為 Unix 毫秒。
 
 ### `meta`
 
@@ -142,7 +141,8 @@ run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.ol
 | `claude_options` | 這個帳號替每個新的 `claude` 工作階段加上的 Claude Code 啟動參數，JSON 陣列存 id（如 `["chrome", "code-mode"]`；規則見 `docs/protocol.md`「Claude 啟動參數」）。`CHECK` 只收 JSON 陣列；讀寫一律整理成排序、不重複、格式正確的 id，最多 32 個，格式不對的項目丟掉。這一版不認得的 id（較新版本寫入的）照樣保留、不套用。`0032_claude_options.sql` 補上欄位，既有帳號為 `[]`；`0041_fullscreen_option.sql` 給每個帳號補上一次 `fullscreen`（已有就不再加）。新帳號一律是 `["fullscreen"]`（`cm_model::NEW_ACCOUNT_LAUNCH_OPTIONS`）。設定備份與帳號封存都帶著，還原與匯入照原值寫回 |
 | `build_place` | 編譯、測試與安裝套件在哪裡跑：`host`（這台電腦，預設）或 `linux`（`docs/host-builds.md`）。`0048_build_place.sql` 補上欄位，既有帳號為 `host`；新帳號一律 `host`。設定備份（`buildPlace`，`host` 時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
 | `claude_version` | 帳號固定使用的 Claude Code 版本（`2.1.325` 這種 `x.y.z`，至少 `cm_model::ClaudeVersion::MINIMUM` 2.1.325，App 的對話需要它），並關掉 Claude Code 自己的更新；`NULL`（預設）跟著最新版、讓 Claude Code 自己更新（`docs/instance.md`〈Claude Code 的版本〉）。`CHECK` 只收 `NULL` 或長度 5–20、只有數字與點的文字；讀回時只檢查格式，不檢查最低版本：以後提高最低版本時，既有的固定版本照樣留著（最低版本只在 `instance.create`／`instance.update` 的新輸入檢查）。`0056_claude_version.sql` 補上欄位，既有帳號為 `NULL`；新帳號取 `instance.create` 的 `claudeVersion`。設定備份（`claudeVersion`，最新版時不寫這個鍵；格式不對的值還原成最新版）與帳號封存（帳號紀錄裡的 `claudeVersion`）都帶著，還原與匯入照原值寫回 |
-| `task_limit` | 「同時進行的任務」：Claude 自己開的子對話與派工任務（派出與接下的）合計，這個帳號同時最多幾個；`NULL` 為自動，沒有自己的上限（`docs/delegation.md`〈上限〉）。`CHECK` 只收 `NULL` 或 1–1024（`0039_task_limit_range.sql` 從 1–20 放寬：SQLite 改不了欄位的 `CHECK`，所以複製到新欄位、刪掉舊的再改名，原值不變）；寫入時超出範圍的值（來自封存或備份）一律寫成 `NULL`。`0036_task_limit.sql` 補上欄位，既有帳號為 `NULL`；新帳號一律 `NULL`。設定備份（`taskLimit`，自動時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
+| `engine` | 對話與協作沒有自己選時用誰的登入（`docs/engines.md`）：`auto`（預設）、`cli`、`desktop`。`0065_engines.sql` 補上，既有帳號為 `auto`；設定備份（`engine`，`auto` 時不寫）與帳號封存都帶著 |
+| `task_limit` | 「同時進行的任務」：Claude 自己開的子對話與進行中的協作任務合計，這個帳號同時最多幾個；`NULL` 為自動，沒有自己的上限（`docs/delegation.md`〈同時進行的任務〉）。`CHECK` 只收 `NULL` 或 1–1024（`0039_task_limit_range.sql` 從 1–20 放寬：SQLite 改不了欄位的 `CHECK`，所以複製到新欄位、刪掉舊的再改名，原值不變）；寫入時超出範圍的值（來自封存或備份）一律寫成 `NULL`。`0036_task_limit.sql` 補上欄位，既有帳號為 `NULL`；新帳號一律 `NULL`。設定備份（`taskLimit`，自動時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
 | `avatar` | 帳號頭像的版本：`instances/<uuid>/avatar.png` 的 SHA-256 前 16 個小寫十六進位字元（`CHECK` 只收這個格式），沒有頭像時為 NULL。圖本身不進資料庫。只有 `Store::set_instance_avatar` 寫它：`update_instance` 與還原既有帳號都保留原值，新增帳號（匯入、還原）寫入它帶來的值。`0037_instance_avatar.sql` 補上欄位，既有帳號為 NULL |
 | `sort_order` | 顯示順序，新帳號排在最後 |
 | `created_at`、`updated_at` | |
@@ -186,12 +186,13 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 | `quitBehavior` | `ask` | 結束 App 時：`ask`、`keep`、`stop` |
 | `menuBar` | `true` | |
 | `hideIconInBackground` | `false` | macOS：主視窗關著時不在 Dock 顯示 Claude Manager，只留選單列圖示（`docs/desktop.md`「視窗與生命週期」）；Windows 不用。`prefs.update` 打開它時一併打開 `menuBar`，關掉 `menuBar` 時一併關掉它（同一次兩個都要時以關掉為準） |
+| `desktopIconAvatar` | `true` | 每個帳號的 Claude 桌面版在 Dock／工作列的圖示右下角顯示帳號頭像；`false` 只顯示 Claude 圖示（`docs/claude-desktop.md`〈Dock 與工作列〉） |
 | `terminal` | `{fontSize: 12, theme: "system", screenReader: false}` | 字級 8–32；主題 1–40 個 `a-z0-9-` |
 | `defaultResources` | `{cpus: 4, memoryMib: 4096, diskGib: 32}` | 新帳號的資源 |
 | `shareWithMac` | `false` | 已停用（舊的對話池也和 Mac 共用）；保留讓舊版讀得回來 |
 | `copyFromLinux` | `true` | Linux 裡的程式以 OSC 52 拷貝的文字，在使用者剛操作終端機後放進這台電腦的剪貼簿（規則見 `docs/protocol.md` 的 `terminal.attach`）；關閉時序列照原樣交給終端機 |
 | `onboardingDone` | `false` | |
-| `chatEngine` | `auto`（不存） | 之後開始的對話分頁走哪一種引擎：`auto`（建置預設）、`app`（第 1 階段）、`daemon`（`docs/daemon-chat/stage2.md`〈遷移與回退〉）。是 `auto` 時不存這一列，改回 `auto` 時刪掉 |
+| ~~`chatEngine`~~ | — | 0.1.56 拿掉（以前選之後開始的對話分頁走 App 的引擎還是 daemon 的）。舊版存下的那一列讀時略過，下一次存偏好時刪掉（`cm-store` 的 `RETIRED`；`docs/daemon-chat/stage2.md`〈遷移與回退〉） |
 | `conversationSync` | `true` | 對話同步的總開關；帳號自己的開關（`sync_host_sessions`）也開著才同步（`docs/conversation-sync.md`） |
 | `conversationSyncUpgraded` | `false` | 升級到對話同步時，已把既有帳號的開關打開過一次；之後不再動使用者的選擇 |
 | `conversationSyncIntroduced` | `false` | 已向使用者說明過對話同步 |
@@ -280,159 +281,48 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - 密碼或私鑰存在鑰匙圈 `ssh:<id>`（見「機密」）。
 - 設定備份與帳號封存都不帶 SSH 伺服器；還原時被取代的帳號的存取列隨帳號刪除。`system.reset` 清空兩張表並刪除鑰匙圈項目。
 
-### `team_settings`、`team_helpers`、`team_agents`、`team_jobs`（`0019_team.sql`、`0020_team_cleaned.sql`、`0021_team_run_times.sql`、`0022_host_agents.sql`）
+### 舊協作的資料表（`0019`–`0063`）
 
-帳號協作（`docs/delegation.md`）：主帳號可以派工給哪些帳號與這台電腦上的哪些 agent，以及派出的任務。
+2026-12-02 移除的舊協作後端（主帳號派工、角色團隊、自動調度）留下的表。欄位與限制看各遷移檔與 git 歷史裡的 `docs/role-teams.md`、`docs/team-dispatch.md`；一張都不改、不刪，現在只有下面說的用途。
 
-`team_settings`：
-
-| 欄位 | 說明 |
+| 表 | 現在 |
 |---|---|
-| `instance_id` | 主帳號 UUID，主鍵，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
-| `enabled` | 0／1：「可以派工給其他帳號」 |
+| `teams`、`team_roles`、`team_members`、`team_memory`、`team_goals`、`team_integrations`、`team_merge_queue`、`team_jobs`、`team_worker_holds`、`team_pause` | 升級後第一次啟動的轉換讀（`crew/convert/`），之後不再寫。轉換失敗時，團隊任務（`team_jobs` 裡 `team_id` 有值、不是 `is_legacy` 的）的對話 id 仍讀來從帳號的列表隱藏 |
+| `team_settings`、`team_helpers`、`team_agents`、`team_projects`、`team_checks`、`team_job_history`、`team_job_dispatch`、`team_job_links`、`team_job_risks`、`team_handoffs`、`team_activity`、`team_notifications`、`team_check_defs`、`team_goal_matrix`、`team_matrix_results`、`team_lineups`、`team_suggestions`、`team_outcomes`、`team_worker_profiles`、`team_agent_limits`、`team_pause_held`、`team_account_models` | 協作不再用；刪除帳號、agent、還原帳號與 `system.reset` 時照外鍵或明寫的刪除一起清掉 |
 
-`team_helpers`：
+- 都不進設定備份與帳號封存；`system.reset` 全部清空（2026-12-02 起連 `team_job_history`，先前漏掉）。
+- `team_jobs` 以 `INSERT OR REPLACE` 存，所以歷程、交接包、風險等表沒有外鍵，由刪除交易明寫刪除。
 
-| 欄位 | 說明 |
-|---|---|
-| `instance_id` | 主帳號，外鍵參照 `team_settings`，`ON DELETE CASCADE` |
-| `helper_id` | 協作帳號，外鍵參照 `instances(id)`，`ON DELETE CASCADE`；`CHECK` 不能等於 `instance_id` |
-| `position` | 使用者排列的順序 |
+### 額度（`0049_team_quota.sql`）
 
-`team_agents`（`0022`）：主帳號可以派工給哪些 agent。
+`docs/delegation.md`〈額度〉。
 
-| 欄位 | 說明 |
-|---|---|
-| `instance_id` | 主帳號，外鍵參照 `team_settings`，`ON DELETE CASCADE`（帳號刪除時一併刪除） |
-| `agent_id` | 外鍵參照 `host_agents(id)`，`ON DELETE CASCADE`：移除 agent 時從每個主帳號的清單消失 |
-| `position` | 使用者排列的順序 |
-
-`team_jobs`：
-
-| 欄位 | 說明 |
-|---|---|
-| `id` | 任務編號，`t` 加 4 個小寫英數字，主鍵 |
-| `leader_id`、`helper_id` | 主帳號與協作帳號，外鍵參照 `instances(id)`，任一個被刪除時 `ON DELETE CASCADE`。agent 做的任務 `helper_id` 是 NULL（`0022`） |
-| `agent_id` | 做這個任務的 agent（`host_agents.id`）；帳號做的任務是 NULL。`CHECK` 兩者恰好一個有值。沒有外鍵：agent 移除後任務照樣保留（`0022`） |
-| `helper_name` | 任務開始時帳號或 agent 的名稱；agent 移除後仍可顯示。`0022` 之前的列由帳號名稱補上（`0022`） |
-| `title`、`state` | 標題；狀態為 `starting`、`working`、`pausing`、`paused`、`done`、`failed`、`cancelled`（`CHECK`） |
-| `branch`、`worktree`、`base` | 分支、worktree（這台電腦上的路徑）、起點 commit（開始時解析成完整 id） |
-| `session_id` | 協作帳號 Claude Code 的工作階段 id，繼續與追問靠它 |
-| `model`、`effort` | 指定的模型（開始後改成回報的模型）與強度 |
-| `summary`、`note`、`changed_files` | 報告的前 2,000 字元、說明（種類與參數的 JSON，例如 `{"kind":"paused","step":null,"hostJobs":[]}`，顯示時依介面語言寫成）、分支變更的檔案數 |
-| `timeout_minutes`、`worked_seconds` | 不再使用（任務沒有時間上限，固定寫 240，舊版讀回時不會提早結束任務）、累計執行時間 |
-| `outcome` | 最近一次結束（或 `team.report` 重新讀取）時分支的 diff stat、commit、未 commit 的檔案與 numstat 的檔案清單（JSON，最多 500 個檔案） |
-| `pending_message` | Claude Code 開始前就被暫停或停止、沒送到協作帳號的訊息，下一次繼續或追問時一起送出 |
-| `task` | 任務文字，只為自訂 agent 保留：它沒有對話可以接續，繼續與追問時重新執行任務（`0022`）。其他任務是 NULL |
-| `cleaned` | 0／1：worktree 已用 `team.clean` 移除（`0020_team_cleaned.sql`） |
-| `run_started_at`、`run_ended_at` | 最近一次執行的開始與結束（Unix 毫秒，可為 NULL；`0021_team_run_times.sql`）。daemon 啟動時把上次沒結束的執行記為在它最後更新時結束 |
-| `created_at`、`updated_at` | Unix 毫秒 |
-
-- 沒有 `team_settings` 列就是關閉、清單為空。
-- 任務的進度（最新一步）只在 daemon 記憶體；狀態改變時才寫入。daemon 啟動時，仍是 `starting`／`working`／`pausing` 的任務改成 `paused`（有工作階段 id）或 `failed`。
-- 每個主帳號保留最近 50 個已結束（`done`、`failed`、`cancelled`）的任務，更舊的連同報告檔刪除。
-- 設定備份不匯出這幾張表；還原時被還原帳號的 `team_settings`（連同兩份清單）刪除，還原後一律關閉。帳號封存也不帶。`system.reset` 會清空。
-- `0022` 重建 `team_jobs`（SQLite 無法把欄位改成可為 NULL）：所有欄位照搬，`helper_name` 取自帳號名稱，`agent_id`、`task` 是 NULL，索引重建並多一個 `team_jobs_agent`。
-
-### 工單（`0042_work_orders.sql`）
-
-`docs/delegation.md`〈工單〉。
-
-- `team_settings` 加上 `factory_running`（0／1，預設 1：開工）與 `next_number`（下一個任務編號，每個主帳號從 1 起；號碼不重複使用）。`team.set` 不改這兩欄。
-- 重建 `team_jobs`（SQLite 不能改 `CHECK`）：
-  - `state` 多了 `queued`、`review`、`changes_requested`、`waiting_answer`（協作對象在等主帳號回答）；`done` 是已驗收。
-  - 還沒開始過的任務沒有協作對象：`CHECK` 改成 `helper_id`、`agent_id` 最多一個有值；`branch`、`worktree`、`base` 預設空字串。
-  - 新欄位：`number`（每個主帳號依序；索引不設唯一，因為任務以 `INSERT OR REPLACE` 存，唯一索引撞號時會刪掉另一個任務）、`priority`（`urgent`／`high`／`normal`／`low`）、`rank`（同優先順序內的順序，小的先；新任務是建立時間的毫秒 × 1024 加上同一次建立中的位置）、`eligibility`（JSON，`{}` 是任何人）、`depends_on`（JSON 陣列）、`folder`（儲存庫）、`origin_cwd`（派工時主帳號的工作資料夾，背景驗收在那裡接續對話）、`base_ref`（開始前要從哪裡開始，開始時才解析成 commit）、`spec`（任務文字）、`criteria`（驗收條件）、`round`（送回修改的次數）。
-  - 既有任務：依 `created_at` 在每個主帳號內編號，`rank` 是 `created_at × 1024`，`spec` 取自 `task`（只有自訂 agent 有），狀態不變。`next_number` 接在最大的號碼後面。
-- `team_job_history(id, job_id, kind, body, created_at)`：每個任務的歷程，只附加不修改；`kind` 是 `created`、`attempt`、`review`、`reassigned`、`question`、`answer`，`body` 是 `TeamHistoryEntry` 的 JSON。每個任務最多 1,000 筆，超過時刪最舊的。沒有外鍵（`team_jobs` 以 `INSERT OR REPLACE` 存），刪除任務時一併刪除。和其他協作表一樣不進設定備份與帳號封存。
-
-### 額度與交接（`0049_team_quota.sql`）
-
-`docs/delegation.md`〈額度與自動調度〉。
-
-- `team_quota(instance_id, kind, used_percent, resets_at, is_limited, observed_at)`：每個帳號（2026-11-22 起不只協作對象，凡是 Claude Code 透過聊天外掛或監控回報過用量的帳號都記，`docs/daemon-chat/remote.md`〈帳號總覽〉）每種額度視窗（Claude Code 的名稱：`five_hour`、`seven_day`、`seven_day_opus`…，1–64 字元）最新的讀數，主鍵 `(instance_id, kind)`；`used_percent` 0–100 或 NULL，`resets_at`、`observed_at` 是 Unix 毫秒，`is_limited` 0／1。外鍵參照 `instances`，`ON DELETE CASCADE`。重置時間過了的列照樣留著，讀的時候不算數。和其他協作表一樣不進設定備份與帳號封存，`system.reset` 時隨帳號刪除。
-- `team_jobs.avoid_worker`：工單離開的協作對象（`account:<uuid>` 或 `agent:<id>`），還有其他符合資格的協作對象時不會再排回它；接手的協作對象開始時清空。
+- `team_quota(instance_id, kind, used_percent, resets_at, is_limited, observed_at)`：凡是 Claude Code 透過聊天外掛、監控或執行回報過用量的帳號，每種額度視窗（Claude Code 的名稱：`five_hour`、`seven_day`、`seven_day_opus`…，1–64 字元）最新的讀數，主鍵 `(instance_id, kind)`；`used_percent` 0–100 或 NULL，`resets_at`、`observed_at` 是 Unix 毫秒，`is_limited` 0／1。外鍵參照 `instances`，`ON DELETE CASCADE`。重置時間過了的列照樣留著，讀的時候不算數。不進設定備份與帳號封存，`system.reset` 時隨帳號刪除。
 - `remote_quota_alerts(instance_id, kind, reached_at, until, restored_at)`（`0052_remote_accounts.sql`）：手機被告知過的額度用完，每個帳號每種視窗一列，主鍵 `(instance_id, kind)`；`reached_at` 是決定用完的時間，`until` 是當時知道的恢復時間（可 NULL），`restored_at` 是告知恢復的時間，NULL 表示還沒恢復。同一次用完只告知一次、恢復只告知一次，daemon 重新啟動後照它判斷，不重複推。外鍵參照 `instances`，`ON DELETE CASCADE`；不進設定備份與帳號封存。
 - 檔名和手機遙控的 `0049_remote.sql` 同號；依〈遷移〉的規則，後合併的手機遙控三個檔接在它後面（第 49–51 版）。
 
-### 角色團隊（`0057_role_teams.sql`）
+### 協作（crew，`0064_crew.sql`）
 
-`docs/role-teams.md`。舊的 `team_settings`、`team_helpers`、`team_agents`、`team_projects` 照舊留著：遷移時還在做的舊任務照舊規則做完，之後的遷移再刪。
+第 64 版，`docs/crew.md`。取代舊協作；舊表一張都不改、不刪，daemon 在遷移之後第一次啟動時轉換一次（`crew_meta` 的 `converted_at`，整份轉換在一個交易裡，寫到一半失敗就整份不算、下次再試）。
 
-| 表 | 欄位 | 說明 |
-|---|---|---|
-| `teams` | `id`（`g`＋5 個小寫英數）、`name`、`from_account`、`folders`、`five_hour_switches`、`failures_switch`、`failures_before_switch`（1–10，預設 3）、`factory_running`、`next_number`、`check_rounds`（1–10）、`digest_minutes`（0–1440）、`digest_tasks`（1–100）、`created_at`、`updated_at` | `name` 為 NULL 只出現在舊設定轉來、還沒改名的團隊，App 顯示成「<`from_account`> 的團隊」；`from_account` 參照 `instances`，`ON DELETE SET NULL`（刪除前 daemon 先把這種團隊命名成那句話，見〈刪除帳號〉）。`folders` 是 JSON 陣列，都是共用資料夾裡、解析過的路徑。後三個數字欄位是喚醒政策，從主帳號搬到團隊（擁有者 2026-11-27）。`next_number` 是團隊任務的下一個編號，不重複使用 |
-| `team_roles` | `team_id`、`id`、`preset`、`name`、`duty`、`avatar`、`model`、`effort`、`five_hour_switches`、`failures_switch`、`position` | 主鍵 `(team_id, id)`，`team_id` `ON DELETE CASCADE`。預設角色的 `id` 就是 `preset`（`coding`），自訂的是 `r`＋5 碼且一定有 `name` 與 `duty`（`CHECK`）；預設角色的 `name`／`duty` 為 NULL 是預設的。`avatar` 是 `TeamRoleAvatar` 的 JSON。兩個規則欄位 NULL 是照團隊。`lead` 一定存在、排第一（daemon 保證） |
-| `team_members` | `team_id`、`role_id`、`instance_id`、`agent_id`、`concurrency`（1–1024）、`position`、`model`（1–128 字元）、`effort`（1–32 字元，`0059`） | 一列一個指派；外鍵 `(team_id, role_id)` 參照 `team_roles`，帳號與 agent 參照 `instances`／`host_agents`，都 `ON DELETE CASCADE`。`CHECK` 帳號與 agent 恰好一個；兩個部分唯一索引讓同一個成員在一個角色只出現一次。`position` 是換人順序。`model`／`effort` 是這個成員在這個角色自己的模型與強度，NULL 照角色、再照成員自己的（`docs/role-teams.md`〈成員的模型與強度〉） |
-| `team_memory` | `team_id`（主鍵）、`text`（≤ 32 KiB）、`revision`（≥ 1）、`updated_at`、`updated_by`（`user`／`lead`） | 沒有列就是空白、第 0 版 |
-| `team_checks` | `team_id`、`folder`、`check_command`、`check_timeout_minutes`（1–120，預設 10） | 主鍵 `(team_id, folder)`；團隊每個專案（儲存庫）的驗收指令，從 `team_projects` 搬來 |
-| `team_goals` | `id`（`o`＋5 碼）、`team_id`、`title`、`folder`、`session`、`lead_instance`（`ON DELETE SET NULL`）、`state`（`starting`／`running`／`idle`／`waiting_lead`）、`is_archived`、`lead_changes`（JSON，最多 20 筆）、`created_at`、`updated_at` | 每個目標是一段監工主對話 |
-| `team_handoffs` | `job_id`（主鍵）、`body`（`TeamHandoff` 的 JSON，≤ 64 KiB）、`revision`、`updated_at` | 沒有外鍵（`team_jobs` 以 `INSERT OR REPLACE` 存）；刪除任務時一併刪除 |
-| `team_activity` | `team_id`、`seq`、`at`、`body`（`TeamActivity` 的 JSON；`seq`、`at` 以欄位為準） | 主鍵 `(team_id, seq)`；`seq` 每個團隊從 1 起、不重複使用；每次新增後只留最新 2,000 筆 |
-| `team_worker_holds` | `worker`（`account:<uuid>`／`agent:<id>`，主鍵）、`held_at` | 「暫停這位成員」，跨所有團隊；帳號刪除時一併刪除 |
-
-- **`team_jobs` 重建**（SQLite 不能拿掉外鍵）：欄位全部照搬，加上 `team_id`（參照 `teams`，`ON DELETE CASCADE`，舊資料都有值）、`role_id`、`goal_id`、`is_legacy`（0／1）、`handovers`（換人次數）；`leader_id`、`helper_id` 不再參照 `instances`（同 `agent_id`）：團隊任務屬於團隊，不因派出它的監工或做過它的成員被刪而消失。`leader_id` 仍 NOT NULL，團隊任務記派出它時的監工帳號，只供顯示。新索引 `team_jobs_team(team_id, role_id)`。`save_team_job` 只在帳號對這個任務是新的時檢查它存在。
-- **舊資料**（同一個遷移，SQL 做完）：`team_settings.enabled = 1` 的帳號，以及協作已關但有自己派出的任務的帳號（擁有者 2026-11-27 決定），各建一個團隊：id 依帳號列表順序是 `g00001`、`g00002`…，`name` NULL、`from_account` 是該帳號、`folders` 空，12 個預設角色用 `TeamRolePreset::default_avatar`（`cm_store::PRESET_AVATARS`）。監工是該帳號（並行 2）；程式設計依原本順序放 `team_helpers`（並行：帳號設了 `task_limit` N 就是 N，否則 2），再放 `team_agents`（並行＝agent 的 `concurrency`）。開了協作的帳號另帶過工廠開關、喚醒政策（`check_rounds`、`digest_minutes`、`digest_tasks`）與 `team_projects` 的驗收指令；協作已關的只帶成員，其他設定用預設值（**不確定**：照設計稿「不放成員以外的設定」的字面）。`next_number` 取 `team_settings.next_number` 與舊任務最大編號加一的大者。每個舊任務都標上它主帳號的團隊、`is_legacy = 1`、`role_id` NULL。
-- **任務自己要的模型與強度**（`0059`）：`team_jobs.asked_model`／`asked_effort` 是派工時（監工的 `create_tasks`／`delegate`、App 的 `teams.createTasks`）任務自己指定的；`model`／`effort` 是它的執行實際用的（開始時依〈成員的模型與強度〉選出，之後由成員回報的模型取代）。分開存，換人時才知道哪些是任務要的、哪些是上一位成員的。遷移時從沒跑過的任務（`run_started_at` NULL）照抄 `model`／`effort`；跑過的無從分辨，設 NULL，下一次執行照設定選。
-- 角色圖片在 `<資料夾>/teams/<team>/roles/<role>.png`（資料夾 0700、檔案 0600，暫存檔寫好再換名），資料庫只存版本（`avatar` 的 `{"kind":"image","version":…}`）。路徑只由 `is_team_id`／`is_role_id` 驗證過的 id 組成；讀取時不跟隨連結、只認 2 MiB 以內的 PNG。刪角色、把頭像換掉、刪團隊時刪檔。
-- 和舊協作表一樣：不進設定備份與帳號封存（擁有者 2026-11-27），`system.reset` 清空（`teams` 連帶它的角色、成員、記憶、目標、即時動態與驗收指令，以及 `team_handoffs`、`team_worker_holds`）。
-
-### 協作自動調度（`0060_team_dispatch.sql`）
-
-`docs/team-dispatch.md`。預設值就是遷移前的行為；JSON 都由 daemon 寫、讀不懂的當沒有。
-
-| 表／欄位 | 內容 | 說明 |
-|---|---|---|
-| `teams` 加 `dispatch_cost`（`saving`／`balanced`／`quality`，預設 `balanced`）、`allow_borrowing`（預設 1）、`cross_review`（`off`／`risky_or_large`／`all`，預設 `risky_or_large`）、`lead_does_small`（預設 1）、`lead_max_minutes`（1–60，預設 10）、`max_running`（1–1024，NULL 不限） | 團隊的調度設定（`Team.dispatch`） | 擁有者 2026-11-28 的預設 |
-| `team_roles.kinds` | `WorkKind` 名稱的 JSON 陣列，主要的在前；≤ 1 KiB | NULL：預設角色用預設的、自訂角色沒有 |
-| `team_worker_profiles` | `instance_id`／`agent_id`（恰好一個，`ON DELETE CASCADE`，各有部分唯一索引）、`strengths`（JSON 陣列）、`cost`（`low`／`medium`／`high`）、`updated_at` | 擁有者對成員能力檔案的覆寫，所有團隊共用；兩個都 NULL 的列不存在 |
-| `team_agent_limits` | `agent_id`（`ON DELETE CASCADE`）、`at`、`resets_at`、`quota_window`（`five_hour`／`weekly`） | 主鍵 `(agent_id, at)`；agent 回報的用量上限，留 7 天、每個 agent 最多 50 筆 |
-| `team_job_dispatch` | `job_id`（主鍵）、`work`（`TeamWork` JSON）、`placement`（`TeamPlacement` JSON），各 ≤ 8 KiB、`updated_at` | 同 `team_handoffs` 沒有外鍵；刪除任務時一併刪除，讀全部時去掉任務已不在的 |
-| `team_suggestions` | `id`（`s`＋5 碼）、`team_id`（`ON DELETE CASCADE`）、`goal_id`、`body`（`TeamSuggestion` JSON，≤ 16 KiB）、`state`（`open`／`applied`／`dismissed`／`obsolete`）、`created_at`、`decided_at` | 狀態與決定時間以欄位為準；每個團隊留 200 張，先刪已決定的 |
-| `team_job_risks` 重建 | `risk` 改收 `low`／`medium`／`high` | `normal`（沒說）沒有列；`team_high_risk_jobs` 只回 `high` |
-
-- 不進設定備份與帳號封存；`system.reset` 另清 `team_job_dispatch`、`team_job_risks`、`team_worker_profiles`。
-
-### 協作自動調度第 2 階段（`0061_team_integration.sql`）
-
-`docs/team-dispatch.md`〈第 2 階段〉。預設值就是遷移前的行為（沒有整合、沒有連結；驗收清單只有搬過來的 `default`）；JSON 都由 daemon 寫、讀不懂的當沒有。
-
-| 表／欄位 | 內容 | 說明 |
-|---|---|---|
-| `team_integrations` | 主鍵 `(goal_id, repository)`；`goal_id`（`team_goals`，`CASCADE`）、`repository`（≤ 4 KiB）、`team_id`（`teams`，`CASCADE`）、`branch`（必須是 `cm/goal/` ＋ `goal_id`）、`base`、`head`、`synced`（40／64 位 commit）、`work_branch`（≤ 255 bytes）、`worktree`、`state`（`idle`／`merging`／`checking`／`conflict`／`passed`／`failed`／`landed`）、`problem`（`no_git_account`／`worktree_failed`／`sync_conflict`／`git_failed`）、`note`（≤ 500 字元）、`last_check`（`TeamIntegrationCheck` JSON，≤ 64 KiB）、`final_rounds`（0–3）、`landed`（`TeamLanding` JSON，≤ 4 KiB）、`created_at`、`updated_at` | 一個目標在一個儲存庫的整合分支；`save_team_integration` 檢查目標屬於那個團隊，更新時保留 `created_at` |
-| `team_merge_queue` | `job_id`（主鍵）、`(goal_id, repository)`（外鍵到 `team_integrations`，`CASCADE`）、`state`（`queued`／`merging`／`checking`／`merged`／`conflict`／`check_failed`／`failed`）、`task_commit`（驗收時的 commit）、`queued_at`、`at`、`conflict_files`（JSON 陣列，≤ 32 KiB）、`integration_job`、`rounds`（0–3）、`merge_commit`、`note`（≤ 500 字元） | 依 `queued_at`、任務 id 排序；同 `team_handoffs` 不設任務的外鍵，刪除任務一併刪除，讀全部時去掉任務已不在的 |
-| `team_check_defs` | 主鍵 `(team_id, folder, id)`；`team_id`（`CASCADE`）、`id`（`[a-z0-9_-]{1,32}`）、`name`（1–80 字元）、`command`（1–4,096 bytes）、`timeout_minutes`（1–120，預設 10）、`platform`（`linux`／`mac`／`windows`）、`on_task`／`on_merge`／`on_final`（至少一個 1）、`position` | 專案的驗收清單；遷移把每個專案非空白的 `team_checks.check_command` 搬成 `default`（`on_task`、第一個）。`team_checks` 留著並和 `default` 在同一個交易裡同步（`set_teams_check` 改 `default`、`set_team_check_defs` 改 `team_checks`），舊 daemon 照樣讀得到 |
-| `team_job_links` | `job_id`（主鍵）、`review`（`TeamReviewLink`）、`reviews`（`TeamReviewTarget`）、`escalation`（`TeamEscalation`）、`integrates`（`TeamIntegrates`），各 JSON ≤ 8 KiB、`updated_at`；四個都空的列不存在 | 和 `team_job_dispatch` 分開：第 1 階段整列寫入 `work`／`placement`，分開才不會互相蓋掉。daemon 啟動時放回看板（`Team::recall_links`，連同 `team_merge_queue` 的項目） |
-| `team_job_history` 重建 | `kind` 多收 `cross_review`、`escalated`、`merge` | 資料照搬；`HISTORY_KINDS` 跟著補上 `retry`、`cancelled`（0044 起就收） |
-| `team_notifications` 重建 | `kind` 多收 `integration` | 資料照搬；和 `message`、`user_message` 一樣每則都留，任務的狀態不會蓋掉它 |
-
-- 刪除任務（`delete_job_rows`）一併刪它的 `team_merge_queue`、`team_job_links` 列，並把以它為整合任務的項目的 `integration_job` 清空；刪除團隊時經外鍵刪掉它的整合、佇列與驗收清單（git 分支與 worktree 不刪）；`system.reset` 另清這四張表。都不進設定備份與帳號封存。
-
-### 協作自動調度第 3 階段（`0062_team_outcomes.sql`）
-
-`docs/team-dispatch.md`〈第 3 階段〉。預設值就是遷移前的行為（沒有預算、沒有成績、沒有矩陣）。
-
-| 表／欄位 | 內容 | 說明 |
-|---|---|---|
-| `teams` 加 `daily_run_hours`（1–1,000）、`goal_max_tasks`（1–2,000） | 團隊的預算（`Team.dispatch.dailyRunHours`／`goalMaxTasks`） | NULL 是不限（既有團隊都是） |
-| `team_outcomes` | `instance_id`／`agent_id`（恰好一個，`ON DELETE CASCADE`）、`class`（`ProfileClass`）、`kind`（`WorkKind`），各 1–32 字元；`tasks`、`accepted`、`first_pass`、`rounds`（千分之一個，≥ 0）、`seconds`（≥ 0）、`count`（原始次數，不衰減）、`decayed_at`、`updated_at` | 每位成員、模型 class、種類一列（兩個部分唯一索引）；數字是衰減到 `decayed_at` 的值，衰減只以整天往前推（`cm_store::decay_outcome`）；`add_team_outcome` 先衰減再加，並刪掉 180 天沒有新增的列。所有團隊共用，刪團隊不刪 |
-| `team_goal_matrix` | 主鍵 `(goal_id, platform, check_id)`；`goal_id`（`team_goals`，`CASCADE`）、`platform`（`linux`／`mac`／`windows`）、`check_id`（1–32 字元）、`position`（0–15，每個目標唯一）、`set_by`（`user`／`leader`）、`updated_at` | 一格一列、依 `position`；`set_by` 逐格記（`set_team_goal_matrix_cells` 每格帶設定者，`set_team_goal_matrix` 全部記成同一個；`team_goal_matrix_setters` 讀回），監工拿不掉 `user` 的格子；格子改了同一個交易清掉 `team_matrix_results`，一模一樣就不動 |
-| `team_matrix_results` | 主鍵 `(goal_id, platform, check_id)`；`goal_id`（`CASCADE`）、`position`（0–63，跑的順序）、`outcome`（`passed`／`failed`／`timed_out`／`did_not_run`）、`exit_code`、`output`（≤ 2 KiB）、`checked_commit`（40／64 位）、`started_at`、`ended_at` | 目標最後一次總驗收每格的結果，整次取代（`save_team_matrix_results`）；矩陣的格子在前，專案自己的總驗收在後 |
-
-- 預算讀的另外兩個查詢（沒有新表）：`team_history_since(team, "attempt", 午夜)`（團隊的任務今天寫下的執行）、`team_goal_task_count(goal)`（目標裡 `created` 不是 `by: check` 的任務數）。
-- 刪除目標、團隊經外鍵刪掉矩陣與結果；帳號、agent 刪除經外鍵刪掉它的成績；`system.reset` 另清這三張表。都不進設定備份與帳號封存。
-
-### `team_account_models`（`0024_account_models.sql`）
-
-帳號的 Claude Code 上次被問到時提供的模型（`docs/delegation.md`〈每個任務的模型與強度〉），讓帳號的 Linux 沒在執行時主帳號也能依任務選模型。
-
-| 欄位 | 說明 |
+| 表 | 內容 |
 |---|---|
-| `instance_id` | 帳號 UUID，主鍵，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
-| `models` | `AgentModel` 的 JSON 陣列：`{id, label, description?, efforts, defaultEffort?, isDefault}`，最多 64 個。只有模型清單；Claude Code 回應裡的帳號資料一律不讀、不存 |
-| `read_at` | 讀到的時間（Unix 毫秒）；超過 5 分鐘、帳號正在執行時，主帳號查看 `helpers` 會在背景重問 |
+| `crew_projects` | 專案：`folders`、`capacities`（JSON）、`ask_before_landing`、手冊（`handbook`，最多 32 KiB） |
+| `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（監工在前） |
+| `crew_goals` | 目標：監工對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON） |
+| `crew_tasks` | 清單會顯示的欄位；`seq` 是建立順序（分頁用），`rank` 是等待中的順序（`first` 的比誰都小）。`worker` 是 `account:<uuid>` 或 `agent:<id>`；`member_id` 在卡片消失後留著 |
+| `crew_task_texts` | 任務規格與最新報告，分開存：幾百個任務的清單從不讀它們 |
+| `crew_task_history` | 發生過的事，每個任務留最新 200 筆 |
+| `crew_messages`、`crew_message_images` | 成員還沒讀的訊息與它的圖片；讀了就刪 |
+| `crew_news` | 監工還沒讀的消息（daemon 寫的 JSON）；`wakes = 0` 的等它下次說話才給 |
+| `crew_lineups` | 陣容提案與套用了什麼 |
+| `crew_pause` | 全部暫停：暫停中才有一列 |
+| `crew_worker_states` | 用量上限中或整個不能用的帳號、agent |
+| `crew_meta` | `converted_at`；`converted_teams`（轉換過的團隊 id，JSON） |
 
-- 只是快取：設定備份與帳號封存不帶，`system.reset` 隨帳號一起清掉。
+- 任務 id 是 `t` 加五個小寫字母或數字；舊任務的 `t` 加四個照舊。
+- 轉換：團隊 → 專案；角色的每個成員 → 一張卡（角色名，重複的加號碼；角色的職責 → 備註；`team_worker_holds` → `is_held`）；`team_memory` → 手冊；目標與它的對話 id、整合分支照用；未結束的任務（含「已接受、還在舊合併佇列」的）→ `stopped`（`update`），保留分支、worktree、對話 id 與還沒讀的訊息；已結束的 → `closed`（合併過 `merged`，接受了 `accepted`，失敗與取消 `kept`）；`is_legacy` → 唯讀的 `closed`，放在專案的一個封存目標裡；`team_pause` → `crew_pause`。每個沒封存的目標留一則 `converted` 消息給監工。
+- 任務的逐字稿與舊報告檔沿用 `teams/<專案>/tasks/`；成員的圖片在 `teams/<專案>/roles/<成員>.png`。
 
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
@@ -508,7 +398,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
   - 含控制字元（包括換行）或不是標準形式（相對路徑、`.`、`..`、空的路徑段）的路徑。
   - `cm-instance` 在交給 VM 之前會再檢查一次：Claude Manager 的資料夾由 daemon 啟動帳號時交給它，Linux 自己的路徑用同一份 `LINUX_RESERVED_PATHS`。
 - 最多 64 個共用資料夾（`too_many_folders`）。
-- 協作帳號要做工單時，daemon 自動把工單的資料夾共用給它、可以修改（只能讀取的改成可以修改），並在存取紀錄記下是哪個主帳號的哪張工單（`folder_access.task_*`，`FolderView.sharedForTasks`）；見 `docs/delegation.md`〈自動共用資料夾〉。使用者之後改回只能讀取或移除，以使用者的為準。
+- 帳號要做協作任務或接手監工對話時，daemon 自動把專案的資料夾共用給它、可以修改（只能讀取的改成可以修改），並在存取紀錄記下是哪個任務（`folder_access.task_*`，`FolderView.sharedForTasks`）；見 `docs/delegation.md`〈自動共用資料夾〉。使用者之後改回只能讀取或移除，以使用者的為準。
 - 帳號的 Linux 看到的是：共用給它、路徑與身分都沒變、規則仍允許的資料夾；舊版留下的巢狀資料夾只交出外層那個，所以交給 VM 的資料夾永遠不重疊（`cm-instance` 也會拒絕重疊的組合）。資料夾的變更在回應之前就套用到執行中的帳號（最多等 30 秒）。
   - 當下不能用的資料夾（例如 daemon 隨開機啟動時，外接磁碟或網路磁碟還沒掛上）先不交出。daemon 每 5 秒（`Timing.folder_recheck`）再看一次所有共用資料夾，有帳號該看到卻沒交給它的資料夾時，重新算一次所有帳號的資料夾（`sharing::sync`）：執行中的帳號立刻掛上，對話檢視也包含它的專案；停止的帳號下次開機帶上（`sharing/recheck.rs`；測試：`tests/late_folders.rs` 以 fake harness 重新啟動 daemon 時資料夾不在；資料夾回來後，之後才開機的帳號與執行中的帳號都拿到它，對話檢視的規則也包含它）。
   - 變得不能用的資料夾只記 log、不因此撤下：磁碟一時沒回應，不該讓執行中的工作階段失去資料夾。它在下一次重新計算時撤下，和以前一樣。
@@ -538,10 +428,10 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
   - `tidyingFirmware` 只出現在 Windows 上韌體要整理變數區的那次開機，取代 `waitingForLinux`（見 `docs/vm.md`）。
   - 真正的 VM 依 `waitingForDownload`、`checkingProxy`、`preparingDisk`、`startingLinux`、`waitingForLinux`、`firstTimeSetup`（首次開機的 cloud-init）、`connectingFolders`、`ready` 的順序出現；每個階段做什麼見 `docs/protocol.md`「帳號的執行環境」。
   - 模擬執行環境（開發與測試）使用相同的順序，只是不會出現 `waitingForDownload`。
-- `InstanceStatus`：`{state, since, sessions, pendingRestart, signedInAs?, lastError?, setup?, proxyHealth?}`。
+- `InstanceStatus`：`{state, since, sessions, pendingRestart, signedInAs?, signedInFromDesktop?, lastError?, setup?, proxyHealth?}`。
   - `setup`：Linux 裡第一次安裝 Claude Code 的進度（`claudeCode` 步驟另有下載進度，每秒最多更新一次），只在 Linux 執行時存在。模擬執行環境也會送出同樣的步驟。
   - `proxyHealth`：該帳號網路閘道對代理伺服器的健康度，只在啟動中與執行中存在。
-  - `signedInAs`：Linux 裡 Claude Code 登入的 email，從 `~/.claude.json` 讀出。
+  - `signedInAs`：Linux 登入 Claude 的 email：Claude Code 的，從 `~/.claude.json` 讀出；它沒有自己的登入時是桌面版記錄的（`signedInFromDesktop`）。
   - `pendingRestart`：執行中修改資源時為 `true`。時區與語系在執行中的 Linux 裡立刻套用（套用不了時才是 `true`，下次啟動套用）；更換代理伺服器會立刻生效（連線重設、DNS 快取清空），不需要重新啟動。
 - 每個帳號由一個 actor 處理所有啟動、停止與刪除，所以這些操作不會互相交錯；開機中再次啟動會加入同一次開機。
 - 工作階段（`SessionInfo`：`id`、帳號、`claude` 或 `shell`、`cli` 或 `gui`、`cwd`、來源、開始時間）會讓帳號保持忙碌；最後一個工作階段結束後開始倒數 `idleStopMinutes`，期間有新的工作階段就取消。
@@ -566,7 +456,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
 1. 使用者輸入該帳號的指令名稱（例如 `claude2`）確認；不符時回 `confirmation_mismatch`（參數 `expected`）。
 2. 停止帳號：工作階段收到 `instance_stopping` 通知後結束，VM 停止；狀態變成 `Deleting`。
 3. 把 `instances/<uuid>` 改名移到 `trash/`。
-4. 在同一個交易中刪除帳號列；`folder_access`、`mcp_disabled`、`ssh_access`、`workspaces`（帳號自己的資料夾留在磁碟上）、`ssh_server_access`（它在 SSH 伺服器上的背景工作、傳輸與轉發同時結束），以及它的協作設定、它在別人清單裡的位置、它參與的舊任務（`is_legacy`，連同歷程、通知、交接包與風險標記，由刪除交易明寫刪除）、它在每個團隊角色裡的指派（`team_members`）與暫停紀錄隨之刪除；團隊任務留著（在跑的由排程依「成員離開」交給同角色下一位），`teams.from_account`、`team_goals.lead_instance` 改成 NULL。刪除前，還叫「<帳號> 的團隊」（`name` NULL）的團隊先以介面語言命名成那句話，名字才不會不見。它參與的執行中舊任務被結束，別的主帳號為這些任務保留的報告檔也刪除。交易成功後，帳號在這台電腦 SSH 設定裡的設定段、`known_hosts` 行與私鑰也移除（最後一個開啟的帳號被刪除時，連同 `~/.ssh/config` 裡的區塊與整個受管理的資料夾）。選擇「一併刪除代理伺服器」且已沒有其他帳號使用時，代理伺服器也在這個交易中刪除，之後移除它的 Keychain 項目。
+4. 在同一個交易中刪除帳號列；`folder_access`、`mcp_disabled`、`ssh_access`、`workspaces`（帳號自己的資料夾留在磁碟上）、`ssh_server_access`（它在 SSH 伺服器上的背景工作、傳輸與轉發同時結束），以及它的成員卡（`crew_members`）、舊協作表裡它的列（參與的舊任務連同歷程、通知、交接包與風險標記，由刪除交易明寫刪除）隨之刪除；協作的任務與目標留著（`docs/crew.md`）。交易成功後，帳號在這台電腦 SSH 設定裡的設定段、`known_hosts` 行與私鑰也移除（最後一個開啟的帳號被刪除時，連同 `~/.ssh/config` 裡的區塊與整個受管理的資料夾）。選擇「一併刪除代理伺服器」且已沒有其他帳號使用時，代理伺服器也在這個交易中刪除，之後移除它的 Keychain 項目。
 5. 交易成功後才在背景清除 `trash/` 裡的檔案（不跟隨任何連結）；交易失敗則把檔案搬回原處，帳號恢復為 `Stopped`。它保管中的對話分頁（`chats/<host>/`，程式已隨帳號停止）也刪除，各發一則 `chatHost.removed`。
 6. 發出 `instance.removed`，以及受影響的 `folder.changed`、`proxy.removed`。
 
@@ -585,7 +475,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 | 包含 | 不包含 |
 |---|---|
 | 帳號（`instances` 的每個欄位，`lan_access` 除外） | Linux 磁碟、seed、EFI 變數、machine id |
-| 代理伺服器，以及 Keychain 裡的帳密 | SSH 金鑰；SSH 伺服器（`ssh_servers`）與它們的機密；本機 SSH 連線的開關與金鑰（還原後一律關閉）；帳號協作的設定與任務（還原後一律關閉）；角色團隊（`teams` 與它的各表）；區網存取的開關（還原後一律關閉） |
+| 代理伺服器，以及 Keychain 裡的帳密 | SSH 金鑰；SSH 伺服器（`ssh_servers`）與它們的機密；本機 SSH 連線的開關與金鑰（還原後一律關閉）；協作（`crew_*` 與舊協作的各表）；區網存取的開關（還原後一律關閉） |
 | 共用資料夾的路徑、能存取的帳號與只能讀取的帳號 | log、執行狀態、`daemon-state.json` |
 | 偏好設定，`shortcuts` 與 `wallpaper` 除外 | 資料夾身分（inode 與建立時間只對原本那台 Mac 有意義） |
 | `next_slot` | 桌布：`wallpaper.jpg` 與偏好 `wallpaper` |

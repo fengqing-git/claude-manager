@@ -1,6 +1,7 @@
 //! The one window watching each role: `chatHost.attach` takes over from the one before, which
 //! is told `taken_over`; one that falls too far behind is told `lagged`. Either way the program
-//! goes on.
+//! goes on. Between two `claude`s of the daemon's conversation the window waits for the next
+//! (`handover.rs`).
 
 use cm_proto::{ApiError, ChatHostDetachReason, ChatHostRole, ChatHostRoleState, ErrorCode};
 use jiff::Timestamp;
@@ -31,6 +32,12 @@ impl Host {
                 "the daemon runs this chat: only its terminal is watched",
             ));
         }
+        // Between two `claude`s of the daemon's conversation the viewer waits for the next.
+        let keeps_viewer = role == ChatHostRole::Terminal && state.keeps_terminal_viewer();
+        let is_relaunching = keeps_viewer && state.is_relaunching;
+        if role == ChatHostRole::Terminal && state.slot(role).is_some() {
+            state.take_over_parked();
+        }
         let Some(filled) = state.slot(role).as_mut() else {
             return Err(ApiError::new(
                 ErrorCode::NotFound,
@@ -53,26 +60,33 @@ impl Host {
         let typed = gate.input();
         let (input, stop) = match &filled.controls {
             Some(controls) => (controls.input.clone(), controls.stop.clone()),
-            // The program ended: the replay is followed by how.
             None => (mpsc::channel(1).0, CancellationToken::new()),
         };
-        match &filled.state {
+        let viewer = Viewer {
+            id: viewer_id,
+            outbox: outbox.clone(),
+            gate,
+            is_starter: false,
+        };
+        let last = match &filled.state {
             ChatHostRoleState::Exited { status } => {
-                let status = status.unwrap_or(cm_proto::ExitStatus::Code(0));
-                outbox.push(Item::Exit(status));
+                Some(Item::Exit(status.unwrap_or(cm_proto::ExitStatus::Code(0))))
             }
-            ChatHostRoleState::Failed { error } => {
-                outbox.push(Item::Error(error.clone()));
+            ChatHostRoleState::Failed { error } => Some(Item::Error(error.clone())),
+            ChatHostRoleState::Starting | ChatHostRoleState::Running => None,
+        };
+        // The program ended: the replay is followed by how, unless another `claude` follows.
+        let parked = match last {
+            None => {
+                filled.viewer = Some(viewer);
+                None
             }
-            ChatHostRoleState::Starting | ChatHostRoleState::Running => {
-                filled.viewer = Some(Viewer {
-                    id: viewer_id,
-                    outbox: outbox.clone(),
-                    gate,
-                    is_starter: false,
-                });
+            Some(last) if keeps_viewer => Some((viewer, last)),
+            Some(last) => {
+                outbox.push(last);
+                None
             }
-        }
+        };
         let watching = Watching {
             role,
             viewer_id,
@@ -85,6 +99,14 @@ impl Host {
             accepts_images: filled.accepts_images,
             replay: Some(replay),
         };
+        if let Some((viewer, last)) = parked {
+            state.park(viewer, last);
+        }
+        if is_relaunching {
+            watching
+                .outbox
+                .push(Item::Event(cm_proto::StreamEvent::Relaunching {}));
+        }
         state.terminal_exited_at = None;
         state.touched_at = Timestamp::now();
         state.refresh_idle();
@@ -95,6 +117,11 @@ impl Host {
     /// The viewer went: it detached, its connection closed, or it was let go.
     pub(crate) fn viewer_left(&self, role: ChatHostRole, viewer_id: u64) {
         let mut state = self.lock();
+        if role == ChatHostRole::Terminal && state.forget_parked(viewer_id) {
+            state.refresh_idle();
+            self.publish(&state);
+            return;
+        }
         let Some(filled) = state.slot(role).as_mut() else {
             return;
         };

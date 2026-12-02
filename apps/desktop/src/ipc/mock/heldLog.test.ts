@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LineLog, TerminalLog } from './heldLog';
+import { TerminalLog } from './heldLog';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
@@ -47,23 +47,5 @@ describe('a held terminal’s log', () => {
     expect(spelled(fresh.items)).toEqual(['6789']);
     expect(log.replay(2).from).toBe(5);
     expect(log.replay(7).snapshot.byteLength).toBe(0);
-  });
-});
-
-describe('a held bridge’s log', () => {
-  it('numbers whole lines from 1, a line cut across writes kept whole', () => {
-    const log = new LineLog();
-    log.write('{"a":1}\n{"b"');
-    log.write(':2}\n');
-    expect(log.next).toBe(3);
-    expect(log.replay()).toEqual({ from: 1, lines: ['{"a":1}\n', '{"b":2}\n'] });
-    expect(log.replay(1)).toEqual({ from: 2, lines: ['{"b":2}\n'] });
-  });
-
-  it('keeps the newest lines, a viewer behind them starting at the oldest kept', () => {
-    const log = new LineLog(2);
-    log.write('one\ntwo\nthree\n');
-    expect(log.first).toBe(2);
-    expect(log.replay(0)).toEqual({ from: 2, lines: ['two\n', 'three\n'] });
   });
 });

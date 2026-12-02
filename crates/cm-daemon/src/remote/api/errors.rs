@@ -34,12 +34,11 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
             what: Missing::Folder,
         },
         ErrorCode::InvalidRequest => match reason {
-            Some(
-                reason @ ("unsupported" | "slashCommand" | "desktopOnly" | "notOffered"
-                | "engineOff" | "enginePaused"),
-            ) => ApiError::Unsupported {
-                what: reason.to_owned(),
-            },
+            Some(reason @ ("unsupported" | "slashCommand" | "desktopOnly" | "notOffered")) => {
+                ApiError::Unsupported {
+                    what: reason.to_owned(),
+                }
+            }
             Some("ended") => ApiError::NotFound {
                 what: Missing::Conversation,
             },
@@ -112,33 +111,6 @@ mod tests {
             ApiError::NotFound {
                 what: Missing::Card
             }
-        );
-    }
-
-    /// Starting while new conversations run on the app's engine is its own refusal: a phone tells
-    /// the person what to turn on at the computer, and an older one reads any refusal.
-    #[test]
-    fn a_start_while_the_engine_is_off_says_why() {
-        use cm_remote::api::ChatStartBlock;
-        for (reason, block) in [
-            (
-                cm_model::ChatEngineReason::Preference,
-                ChatStartBlock::EngineOff,
-            ),
-            (cm_model::ChatEngineReason::Build, ChatStartBlock::EngineOff),
-            (
-                cm_model::ChatEngineReason::Server,
-                ChatStartBlock::EnginePaused,
-            ),
-        ] {
-            let error = to_phone(&crate::chat::engine_refusal(reason));
-            assert_eq!(ChatStartBlock::of_error(&error), Some(block), "{reason:?}");
-            assert_eq!(error.category(), cm_remote::ErrorCode::BadRequest);
-        }
-        assert_eq!(
-            ChatStartBlock::of_error(&to_phone(&crate::chat::unsupported())),
-            None,
-            "the plain refusal stays apart"
         );
     }
 

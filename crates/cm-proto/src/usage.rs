@@ -74,11 +74,59 @@ pub struct LinuxUsage {
     pub memory_cached: u64,
 }
 
+/// What this computer has for agents' runs and accounts' Linux right now (`host.usage`): the
+/// lineup's "this computer" reading. Cheap enough to ask every 2 seconds while it is on screen;
+/// nothing is sampled otherwise.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HostUsage {
+    /// This computer's memory, in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_total: u64,
+    /// What it can hand out now without compressing or paging anything out, in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_available: u64,
+    /// What the scheduler keeps for the computer and the person: no run starts that would eat
+    /// into it (`docs/delegation.md`〈這台電腦的記憶體〉), in bytes.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub memory_reserve: u64,
+    /// Share of all processors that were busy since the previous `host.usage`, 0–100; the first
+    /// reading after a pause measures a short moment instead. Absent when it cannot be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cpu_percent: Option<f64>,
+    /// Runs of agents on this computer going on now.
+    pub agents_running: u32,
+    /// Waiting tasks held because this computer's memory is short (`host_memory_low`).
+    pub tasks_waiting_for_memory: u32,
+    pub observed_at: jiff::Timestamp,
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn host_usage_is_camel_case_and_leaves_an_unread_processor_out() {
+        let usage = HostUsage {
+            memory_total: 16 << 30,
+            memory_available: 6 << 30,
+            memory_reserve: 1_717_986_918,
+            cpu_percent: None,
+            agents_running: 2,
+            tasks_waiting_for_memory: 1,
+            observed_at: jiff::Timestamp::from_second(1_800_000_000).unwrap(),
+        };
+        let value = serde_json::to_value(&usage).unwrap();
+        assert_eq!(value["memoryTotal"], 16_u64 << 30);
+        assert_eq!(value["tasksWaitingForMemory"], 1);
+        assert!(value.get("cpuPercent").is_none());
+        let back: HostUsage = serde_json::from_value(value).unwrap();
+        assert_eq!(back, usage);
+    }
 
     #[test]
     fn query_defaults_to_no_linux_view_and_refuses_unknown_fields() {

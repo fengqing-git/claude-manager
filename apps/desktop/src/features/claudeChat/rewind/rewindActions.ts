@@ -3,7 +3,7 @@
 // them, so the files part hands over to its own `/rewind` menu in the terminal; the person picks
 // the prompt and Restore code there.
 import { type BranchResult, branch, type Draft } from '../branch/branchActions';
-import { showChatPane } from '../bridgeSession';
+import { showChatPane } from '../chatActions';
 import { type ChatItem, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { canBranchSessions } from '../cliSupport';

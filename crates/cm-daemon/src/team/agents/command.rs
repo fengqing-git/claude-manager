@@ -1,6 +1,6 @@
 //! How each kind of agent is started for a task (`docs/delegation.md`〈這台電腦上的 agent〉):
 //! never asking and never sandboxed, events on stdout, the text on stdin. Only Claude Manager
-//! and the user choose arguments; what a main account sends is never one.
+//! and the user choose arguments; what a lead sends is never one.
 
 use std::path::Path;
 
@@ -10,13 +10,30 @@ use super::Agent;
 
 /// The model and reasoning effort of a task; `None` leaves the agent's own setting.
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Choice<'a> {
-    pub(super) model: Option<&'a str>,
-    pub(super) effort: Option<&'a str>,
+pub(crate) struct Choice<'a> {
+    pub(crate) model: Option<&'a str>,
+    pub(crate) effort: Option<&'a str>,
+}
+
+/// A model, effort or tier as an argument may hold it: it begins with a letter or digit, so that
+/// it is never an option, and ends no string it is written into; another leaves the agent's own
+/// setting.
+pub(crate) fn value(value: Option<&str>) -> Option<&str> {
+    let is_value = |value: &&str| {
+        value.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && !value
+                .chars()
+                .any(|character| character.is_control() || matches!(character, '"' | '\\'))
+    };
+    let found = value.filter(is_value);
+    if found.is_none() && value.is_some() {
+        tracing::warn!("a model, effort or tier that is none was left out");
+    }
+    found
 }
 
 /// What one run sends: the first one, or one that goes on from an earlier run.
-pub(super) enum Turn<'a> {
+pub(crate) enum Turn<'a> {
     Fresh {
         task: &'a str,
     },
@@ -32,19 +49,19 @@ pub(super) enum Turn<'a> {
     },
 }
 
-/// How an agent reaches the main account that handed it the task: `cm team-task <job>
+/// How an agent reaches the lead that handed it the task: `cm team-task <job>
 /// <token>` as an MCP server named `task`.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct TaskTools<'a> {
-    pub(super) cm: &'a str,
-    pub(super) job: &'a str,
-    pub(super) token: &'a str,
+pub(crate) struct TaskTools<'a> {
+    pub(crate) cm: &'a str,
+    pub(crate) job: &'a str,
+    pub(crate) token: &'a str,
 }
 
 /// The program's arguments and its stdin for one run. A catalog CLI's come from its entry;
 /// `written` is where its text was put when it cannot go on the command line. Claude Code and
 /// Codex also get `tools`; other agents have no clean way to take an MCP server.
-pub(super) fn launch(
+pub(crate) fn launch(
     agent: &Agent,
     choice: Choice<'_>,
     turn: &Turn<'_>,
@@ -77,7 +94,7 @@ fn add_tools(kind: HostAgentKind, turn: &Turn<'_>, args: &mut Vec<String>, tools
             }}});
             // The `=` form: these options take any number of values otherwise.
             args.push(format!("--mcp-config={config}"));
-            args.push(format!("--allowedTools={}", crate::team::TASK_ALLOW_RULE));
+            args.push(format!("--allowedTools={}", crate::crew::TASK_ALLOW_RULE));
         }
         // TOML literal strings take any character but `'` and line breaks.
         HostAgentKind::Codex
@@ -126,7 +143,7 @@ fn arguments(
         } => (Some(*session), *images),
         _ => (None, &[][..]),
     };
-    let Choice { model, effort } = choice;
+    let (model, effort) = (value(choice.model), value(choice.effort));
     let mut args: Vec<String> = Vec::new();
     let mut push = |items: &[&str]| args.extend(items.iter().map(|item| (*item).to_owned()));
     match agent.kind {
@@ -239,7 +256,7 @@ fn input(kind: HostAgentKind, turn: &Turn<'_>, instructions: &str) -> String {
 
 /// What one run is told: the instructions and the task, the last report and the follow-up
 /// when it runs again, or just the message a conversation goes on with.
-pub(super) fn text(kind: HostAgentKind, turn: &Turn<'_>, instructions: &str) -> String {
+pub(crate) fn text(kind: HostAgentKind, turn: &Turn<'_>, instructions: &str) -> String {
     match turn {
         Turn::Fresh { task } if kind == HostAgentKind::ClaudeCode => (*task).to_owned(),
         Turn::Fresh { task } => format!("{instructions}\n\n## Task\n\n{task}"),

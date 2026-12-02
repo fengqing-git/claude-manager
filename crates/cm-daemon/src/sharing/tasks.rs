@@ -1,6 +1,6 @@
-//! Shared folders that the collaboration of accounts changes by itself (`docs/delegation.md`
+//! Shared folders that the crew changes by itself (`docs/delegation.md`
 //! 〈自動共用資料夾〉): an account about to work on a task gets the task's folder, able to
-//! change it, just before it starts. Only that folder record, the one the main account works
+//! change it, just before it starts. Only that folder record, the one the project works
 //! in, and never anything around it; it must still be the folder that was shared, and the
 //! folder rules must still allow it. The access row keeps which task changed it.
 

@@ -26,6 +26,9 @@ pub struct Preferences {
     /// menu bar extra stays (`docs/desktop.md`). Windows hides the taskbar button with the
     /// window anyway.
     pub hide_icon_in_background: bool,
+    /// Each account's avatar on its Claude Desktop icon in the Dock or on the taskbar
+    /// (`docs/claude-desktop.md`). Off: Claude's icon alone.
+    pub desktop_icon_avatar: bool,
     pub terminal: TerminalPreferences,
     pub default_resources: Resources,
     /// Retired with the account conversation pool; kept so older versions read it back.
@@ -46,11 +49,6 @@ pub struct Preferences {
     /// Phone remote control (`docs/daemon-chat/remote.md`); changed only through
     /// `remote.setEnabled`, and signing out leaves it as it is.
     pub phone_remote: bool,
-    /// Which engine runs the chat tabs that start from now on (`docs/daemon-chat/stage2.md`,
-    /// 遷移與回退); left out while it is `auto`.
-    #[serde(skip_serializing_if = "ChatEnginePreference::is_auto")]
-    #[cfg_attr(feature = "ts", ts(as = "Option<ChatEnginePreference>", optional))]
-    pub chat_engine: ChatEnginePreference,
 }
 
 impl Default for Preferences {
@@ -62,6 +60,7 @@ impl Default for Preferences {
             quit_behavior: QuitBehavior::Ask,
             menu_bar: true,
             hide_icon_in_background: false,
+            desktop_icon_avatar: true,
             terminal: TerminalPreferences::default(),
             default_resources: Resources::DEFAULT,
             share_with_mac: false,
@@ -73,7 +72,6 @@ impl Default for Preferences {
             shortcuts: None,
             wallpaper: WallpaperPreferences::default(),
             phone_remote: false,
-            chat_engine: ChatEnginePreference::Auto,
         }
     }
 }
@@ -160,13 +158,8 @@ macro_rules! string_enum {
     };
 }
 
-mod chat_engine;
 mod wallpaper;
 
-pub use chat_engine::{
-    ChatEngine, ChatEngineChoice, ChatEnginePreference, ChatEngineReason, DEVELOPMENT_CHAT_ENGINE,
-    RELEASE_CHAT_ENGINE, build_default as chat_engine_build_default,
-};
 pub use wallpaper::{WallpaperFit, WallpaperPreferences};
 
 string_enum!(
@@ -272,7 +265,7 @@ mod tests {
         assert!(preferences.copy_from_linux);
         assert!(!preferences.phone_remote);
         assert!(!preferences.hide_icon_in_background);
-        assert_eq!(preferences.chat_engine, ChatEnginePreference::Auto);
+        assert!(preferences.desktop_icon_avatar);
     }
 
     #[test]
@@ -299,16 +292,12 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_chat_engine_out_of_the_saved_form_while_it_is_auto() {
-        let wire = serde_json::to_value(Preferences::default()).unwrap();
+    fn reads_a_retired_chat_engine_choice_as_nothing() {
+        let saved: Preferences =
+            serde_json::from_str(r#"{"chatEngine":"app","menuBar":false}"#).unwrap();
+        assert!(!saved.menu_bar);
+        let wire = serde_json::to_value(&saved).unwrap();
         assert!(wire.get("chatEngine").is_none(), "{wire}");
-        let chosen = Preferences {
-            chat_engine: ChatEnginePreference::Daemon,
-            ..Preferences::default()
-        };
-        let wire = serde_json::to_value(&chosen).unwrap();
-        assert_eq!(wire["chatEngine"], "daemon");
-        assert_eq!(serde_json::from_value::<Preferences>(wire).unwrap(), chosen);
     }
 
     #[test]

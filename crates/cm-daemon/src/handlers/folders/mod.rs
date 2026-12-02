@@ -170,6 +170,32 @@ fn new_folder(info: FolderInfo, now: Timestamp) -> Folder {
     }
 }
 
+/// Lets `account` see a folder that is shared already, and change it: at once while its Linux
+/// runs, else from its next start.
+pub(crate) async fn give(
+    daemon: &Daemon,
+    record: FolderRecord,
+    account: InstanceId,
+) -> Result<FolderView, ApiError> {
+    let id = record.folder.id;
+    sharing::shareable(daemon, record)
+        .await
+        .map_err(|why| ApiError::invalid_request(why).with_param("reason", "not_shareable"))?;
+    let record = daemon
+        .store
+        .call(move |store| {
+            store.grant_folder_access(id, &[account], Timestamp::now())?;
+            store.set_folder_read_only(id, account, false)?;
+            store.folder(id)
+        })
+        .await?
+        .ok_or_else(|| ApiError::not_found("folder", id))?;
+    tracing::info!(folder = %id, instance = %account, "the person gave an account a shared folder");
+    let view = publish(daemon, record).await;
+    sharing::sync(daemon).await;
+    view
+}
+
 pub(crate) async fn set_access(
     daemon: &Daemon,
     params: SetFolderAccess,

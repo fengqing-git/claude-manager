@@ -1,0 +1,142 @@
+import { Check, ChevronLeft, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection } from 'react-aria-components';
+import { useTranslation } from 'react-i18next';
+import type { CrewMember, CrewWorker } from '@/ipc/types';
+import { useNow } from '@/lib/useFormat';
+import { placeWord, workerWords } from '../../model/words';
+import { isAccount, workerKey, workerOf } from '../../model/workers';
+import { type FaceDot, WorkerFace } from '../../people/WorkerFace';
+import { AgentSheet } from '../../project/agents/AgentSheet';
+import { useWhen } from '../../useWhen';
+import { useWorkers } from '../../useWorkers';
+import type { MemberPatch } from '../edits/memberPatch';
+import type { CrewEdits } from '../edits/useCrewEdits';
+import { QuotaTrack } from '../quota/QuotaTrack';
+import { barsOf, cardBars } from '../quota/quotaBars';
+import styles from './WhoPanel.module.css';
+
+export const faceDot = (worker: CrewWorker): FaceDot => worker.state;
+
+function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
+  const { t } = useTranslation();
+  const { clock } = useWhen();
+  const words = workerWords(t, worker, now, clock);
+  const [bar] = cardBars(barsOf(worker, now));
+  return (
+    <ListBoxItem
+      id={workerKey(worker.worker)}
+      textValue={worker.name}
+      aria-label={`${worker.name}${t('crewLineup.join')}${words.text}`}
+      className={styles.item}
+    >
+      {({ isSelected }) => (
+        <>
+          <WorkerFace worker={worker.worker} name={worker.name} size={26} dot={faceDot(worker)} />
+          <span className={styles.text}>
+            <span className={styles.name}>{worker.name}</span>
+            <span className={styles.state} data-tone={words.tone}>
+              {words.text}
+            </span>
+          </span>
+          {bar && (
+            <span className={styles.usage}>
+              <QuotaTrack bar={bar} />
+            </span>
+          )}
+          <span className={styles.check}>{isSelected && <Check aria-hidden="true" />}</span>
+        </>
+      )}
+    </ListBoxItem>
+  );
+}
+
+/** What a card becomes when someone else does it: choices that were the other's own go. */
+export function patchForWorker(
+  member: CrewMember,
+  from: CrewWorker | null | undefined,
+  to: CrewWorker,
+): MemberPatch {
+  const keeps = from?.kind === to.kind;
+  return {
+    worker: to.worker,
+    workerName: to.name,
+    ...(keeps ? {} : { model: undefined, effort: undefined, tier: undefined }),
+    ...(member.isLead && !isAccount(to.worker) ? { isLead: undefined } : {}),
+    ...(member.engine && !isAccount(to.worker) ? { engine: undefined } : {}),
+  };
+}
+
+/** Who does it: the accounts, then the agents on this computer, each as it is now. */
+export function WhoPanel({
+  member,
+  edits,
+  onBack,
+}: {
+  member: CrewMember;
+  edits: CrewEdits;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const now = useNow(30_000);
+  const { workers } = useWorkers();
+  const [isAdding, setAdding] = useState(false);
+  const accounts = (workers ?? []).filter((worker) => isAccount(worker.worker));
+  // Only an account leads, so a lead has no agents to choose from.
+  const agents = member.isLead ? [] : (workers ?? []).filter((worker) => !isAccount(worker.worker));
+  const current = workerKey(member.worker);
+  const pick = (key: string | undefined) => {
+    const found = workers?.find((worker) => workerKey(worker.worker) === key);
+    if (!found) return;
+    if (key !== current) {
+      edits.patch(member.id, patchForWorker(member, workerOf(workers, member.worker), found));
+    }
+    onBack();
+  };
+  return (
+    <div className={styles.panel}>
+      <header className={styles.head}>
+        <Button className={styles.back} aria-label={t('crewLineup.editor.back')} onPress={onBack}>
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <span className={styles.title}>{t('crewLineup.editor.who')}</span>
+        {!member.isLead && (
+          <Button
+            className={styles.back}
+            aria-label={t('crewLineup.editor.newAgent')}
+            onPress={() => setAdding(true)}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        )}
+      </header>
+      <ListBox
+        aria-label={t('crewLineup.editor.who')}
+        className={styles.list}
+        autoFocus
+        selectionMode="single"
+        disallowEmptySelection
+        selectedKeys={[current]}
+        onSelectionChange={(keys) => {
+          if (keys !== 'all') pick([...keys].map(String)[0]);
+        }}
+      >
+        <ListBoxSection>
+          <Header className={styles.header}>{t('crewLineup.editor.accounts')}</Header>
+          {accounts.map((worker) => (
+            <WorkerRow key={workerKey(worker.worker)} worker={worker} now={now} />
+          ))}
+        </ListBoxSection>
+        {agents.length > 0 && (
+          <ListBoxSection>
+            <Header className={styles.header}>{placeWord(t)}</Header>
+            {agents.map((worker) => (
+              <WorkerRow key={workerKey(worker.worker)} worker={worker} now={now} />
+            ))}
+          </ListBoxSection>
+        )}
+      </ListBox>
+      {isAdding && <AgentSheet isOpen onOpenChange={setAdding} />}
+    </div>
+  );
+}

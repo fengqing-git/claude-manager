@@ -2,7 +2,6 @@ import { Folder } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { commandOf } from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
-import { taskName } from '@/features/team/orders/taskTitle';
 import type { FolderView, InstanceId, InstanceView } from '@/ipc/types';
 import { baseName, tildePath } from '@/lib/paths';
 import { tightenPunctuation } from '@/lib/quotes';
@@ -36,12 +35,12 @@ export function FolderSheet({ folder, accounts, onStopSharing, ...props }: Folde
     if (isMadeWritable && readOnly.includes(id)) return undefined;
     const leader = accounts.find((view) => view.instance.id === share.leader)?.instance.name;
     // Empty for an old share that kept only the task's number, which is never shown.
-    const title = share.label ? taskName(t, share.label) : null;
+    const title = share.label ? t('crew.call.task', { title: share.label }) : null;
     const task = leader
       ? title
         ? t('folders.task.name', { label: title, leader })
         : t('folders.task.fromLeader', { leader })
-      : (title ?? t('teamChat.task.some', { count: 1 }));
+      : (title ?? t('crew.call.someTask'));
     const key = isMadeWritable ? 'folders.task.madeWritable' : 'folders.task.shared';
     return tightenPunctuation(t(key, { task }));
   };

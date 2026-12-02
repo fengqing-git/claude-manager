@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { ChatItem } from '../chatModel';
-import { useChatStore } from '../chatStore';
 import { requestIdOf } from '../requestIds';
 import {
   type HistoryItem,
@@ -57,7 +56,7 @@ export const useHistoryStore = create<HistoryStore>()((set) => ({
   },
 }));
 
-type Purpose = 'list' | 'preview' | 'resume' | 'image' | 'copy';
+type Purpose = 'list' | 'preview' | 'image' | 'copy';
 
 export interface CopiedSession {
   id: string | null;
@@ -75,8 +74,6 @@ interface Pending {
   timer: number;
   image?: { parts: string[]; size: number; done: (blob: Blob | null) => void };
   copy?: (copied: CopiedSession | null) => void;
-  /** What of a resume's past goes ahead of the conversation; all of it when absent. */
-  shape?: (past: readonly ChatItem[]) => readonly ChatItem[];
 }
 
 const pending = new Map<string, Pending>();
@@ -109,8 +106,6 @@ function fail(requestId: string, request: Pending): void {
     }));
   } else if (request.purpose === 'preview') {
     finishPreview(request.tabId, requestId, { state: 'failed' });
-  } else {
-    useChatStore.getState().seedHistory(request.tabId, [], false, true);
   }
 }
 
@@ -130,34 +125,6 @@ export function beginHistoryRequest(
   session = '',
 ): string {
   return addRequest(tabId, purpose, session);
-}
-
-/**
- * A resume whose past only partly belongs ahead of the conversation: `shape` keeps what does.
- * Rejoining a held bridge whose log was cut uses it (rehydrate.ts).
- */
-export function beginResumeRequest(
-  tabId: string,
-  session: string,
-  shape: (past: readonly ChatItem[]) => readonly ChatItem[],
-): string {
-  const requestId = addRequest(tabId, 'resume', session);
-  const request = pending.get(requestId);
-  if (request) request.shape = shape;
-  return requestId;
-}
-
-/**
- * The answer to a resume an earlier launch of the app asked for, found in a held bridge's
- * replay: what comes under `requestId` seeds the conversation as it did then.
- */
-export function adoptResumeRequest(tabId: string, requestId: string, session: string): void {
-  if (pending.has(requestId)) return;
-  const timer = window.setTimeout(() => {
-    const request = settle(requestId);
-    if (request) fail(requestId, request);
-  }, ANSWER_TIMEOUT_MS);
-  pending.set(requestId, { tabId, purpose: 'resume', session, items: [], chunks: 0, timer });
 }
 
 /** Asks for a new session from part of this one; `done` gets it, or null if none was made. */
@@ -238,9 +205,6 @@ export function receiveHistory(tabId: string, message: HistoryMessage): void {
       const items = historyChatItems(request.items, request.session);
       if (request.purpose === 'preview') {
         finishPreview(tabId, requestId, { state: 'ready', items, isPartial });
-      } else if (request.purpose === 'resume') {
-        const past = request.shape ? request.shape(items) : items;
-        useChatStore.getState().seedHistory(tabId, past, isPartial, false, request.session);
       }
       return;
     }
@@ -275,12 +239,12 @@ export function receiveHistory(tabId: string, message: HistoryMessage): void {
   }
 }
 
-/** The bridge is gone, so nothing more will come. A resumed tab's next bridge reads it again. */
+/** The conversation is gone, so nothing more will come. */
 export function abandonHistoryRequests(tabId: string): void {
   for (const [requestId, request] of pending) {
     if (request.tabId !== tabId) continue;
     settle(requestId);
-    if (request.purpose !== 'resume') fail(requestId, request);
+    fail(requestId, request);
   }
 }
 

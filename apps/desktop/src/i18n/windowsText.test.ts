@@ -84,18 +84,10 @@ const MAC_ONLY: Readonly<Record<string, string>> = {
     'Offered only for update_location_read_only and app_move_failed, which the macOS shell alone reports.',
   'errorReason.desktopHelperLeft.hint':
     'Only the Mac’s per-account 桌面版 helper app can go away without closing; Windows has none.',
+  'crewLineup.quota.qoder':
+    'QuotaLines shows it on macOS alone: Windows opens browser cookies with DPAPI and never asks.',
   'feedback.attachments.items.systemFiles':
     'Only a Mac gathers system-files.json; Windows has no machine-wide limit of open files.',
-  ...Object.fromEntries(
-    [
-      'teamOrders.detail.waiting.open_files_limit',
-      'teamOrders.waiting.open_files_limit',
-      'teamOrders.filesWait.banner',
-    ].map((key) => [
-      key,
-      'Only the daemon on a Mac holds agents back for open files (open_files_limit).',
-    ]),
-  ),
   ...Object.fromEntries(
     [
       'authGate.keychain.title',

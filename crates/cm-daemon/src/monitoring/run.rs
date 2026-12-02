@@ -6,28 +6,29 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_instance::{ClaudeSignIn, FollowOutput, MonitorLine};
-use cm_model::InstanceId;
+use cm_instance::{ClaudeSignIn, FollowOutput};
+use cm_model::{InstanceId, SessionId};
 use cm_proto::{
-    ApiError, ErrorCode, Event, InstanceState, InstanceStatus, MailboxRenewal, SessionKind,
-    SetupState,
+    ApiError, ErrorCode, Event, InstanceState, InstanceStatus, MailboxRenewal, SessionInfo,
+    SessionKind, SetupState,
 };
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 use uuid::Uuid;
 
-use super::event::{self, EventType, Reading, Report, WireEvent, WireUsage};
+use super::event::{self, EventType, Report, WireEvent};
 use super::guest::{self, GuestMessage, GuestNews, GuestStart, GuestTask, Turn};
 use super::list::{self, ListAnswer, Mailboxes};
 use super::offers::Offer;
+use super::owners::Owners;
 use super::plans::{self, Plans, WirePlan};
 use super::plugins::News as PluginNews;
 use super::renewals::{self, Renewals};
 use super::saved::{self, Files, Linux, Saved, Seat};
-use super::sending::Sending;
+use super::sending::{Carried, Sending};
 use super::sessions::Tracker;
 use super::versions::{Versions, WireVersion};
 use crate::auth::client::Call;
@@ -36,10 +37,6 @@ use crate::daemon::Daemon;
 
 const HOUSEKEEPING: Duration = Duration::from_secs(1);
 const GUEST_ROOM: usize = 1024;
-/// Lines older than Linux's current start (by this much) are left over from an earlier one.
-const BOOT_SLACK_MS: i64 = 10_000;
-/// A line's own time is used unless it is in the future or older than this.
-const OLDEST_LINE: SignedDuration = SignedDuration::from_hours(24);
 /// How soon to ask again when the server has no list (an older server).
 const NO_LIST_REFRESH: Duration = Duration::from_secs(5 * 60);
 /// The state (with up to 10 000 events) is written at most this often; the cleanup list
@@ -50,6 +47,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 enum Done {
     Listed(Result<Mailboxes, ApiError>),
     Sent {
+        carried: Carried,
         ids: Vec<Uuid>,
         usage: Vec<Uuid>,
         /// The seat addresses the request listed.
@@ -99,17 +97,23 @@ pub(super) struct Inputs {
 struct Live {
     /// The sign-in its status showed last; `None` until one was seen.
     signed_in: Option<Option<String>>,
+    /// The account of its Claude Desktop beside another's sign-in of Claude Code's, as last looked
+    /// at; `None` until Linux was read.
+    desktop: Option<Option<String>>,
     /// A seat Linux's own check found replaced by another account while the status still
     /// names it.
     refused: Option<String>,
     /// Linux's own check found nobody signed in, which counts once the status agrees.
     is_signed_out_in_linux: bool,
     tracker: Tracker,
+    /// The sessions that count for another seat, or for none.
+    owners: Owners,
     guest: Option<GuestTask>,
     /// When Linux's current start finished.
     running_since: Option<Timestamp>,
-    /// What the account's status says about being monitored.
-    is_shown: bool,
+    /// What the account's status says about being monitored: as a seat's, and for its Claude
+    /// Desktop's conversations alone.
+    is_shown: (bool, bool),
     /// What the account's status says about its seat's renewal.
     renewal: Option<MailboxRenewal>,
     /// What the account's status says about copying it: restricted, blocked.
@@ -123,12 +127,14 @@ impl Live {
     fn new(grace: Duration) -> Self {
         Self {
             signed_in: None,
+            desktop: None,
             refused: None,
             is_signed_out_in_linux: false,
             tracker: Tracker::new(grace),
+            owners: Owners::default(),
             guest: None,
             running_since: None,
-            is_shown: false,
+            is_shown: (false, false),
             renewal: None,
             copy: (false, false),
             is_cleaning: false,
@@ -150,6 +156,8 @@ pub(super) struct Monitor {
     /// `None` until the server answered during this sign-in.
     mailboxes: Option<Mailboxes>,
     accounts: HashMap<InstanceId, Live>,
+    /// `claude` sessions whose place is not decided yet.
+    opening: HashMap<SessionId, SessionInfo>,
     is_signed_in: bool,
     /// The daemon before this one crashed: a Linux it left up stopped unexpectedly.
     is_after_crash: bool,
@@ -199,6 +207,7 @@ impl Monitor {
             cleanup: BTreeSet::new(),
             mailboxes: None,
             accounts: HashMap::new(),
+            opening: HashMap::new(),
             is_signed_in: false,
             next_list: None,
             is_listing: false,
@@ -231,6 +240,7 @@ impl Monitor {
         mut settle: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
     ) {
         let mut events = self.daemon.events.subscribe();
+        let mut places = self.daemon.engine_places.watch();
         let Some(mut changes) = self.auth.watch_changes() else {
             return;
         };
@@ -257,6 +267,7 @@ impl Monitor {
                     self.settle_now().await;
                     let _ = done.send(());
                 }
+                Ok(()) = places.changed() => self.sessions_placed(),
                 event = events.recv() => match event {
                     Ok(event) => self.daemon_event(event),
                     Err(RecvError::Lagged(_)) => self.reconcile(),
@@ -308,7 +319,12 @@ impl Monitor {
     /// Nobody is signed in to Claude Manager any more: everything stops and is forgotten.
     /// Linux that still holds the hook loses it at its next start.
     async fn signed_out(&mut self) {
-        let seats = std::mem::take(&mut self.saved.accounts);
+        let seats = std::mem::take(&mut self.saved.accounts).into_iter();
+        let desktops = std::mem::take(&mut self.saved.desktops).into_iter();
+        let hooked: Vec<(InstanceId, bool)> = seats
+            .map(|(id, seat)| (id, seat.has_hook))
+            .chain(desktops.map(|(id, seat)| (id, seat.has_hook)))
+            .collect();
         self.saved = Saved::default();
         self.copies_signed_in();
         self.plans = Plans::default();
@@ -317,8 +333,8 @@ impl Monitor {
         self.mailboxes = None;
         self.next_list = None;
         self.is_dirty = false;
-        for (id, seat) in seats {
-            if seat.has_hook || self.is_running(id) {
+        for (id, has_hook) in hooked {
+            if has_hook || self.is_running(id) {
                 self.cleanup.insert(id);
                 self.is_cleanup_dirty = true;
             }
@@ -327,6 +343,7 @@ impl Monitor {
         for live in self.accounts.values_mut() {
             live.guest = None;
             live.tracker = Tracker::new(grace);
+            live.owners = Owners::default();
             live.running_since = None;
             live.refused = None;
             live.is_signed_out_in_linux = false;
@@ -347,6 +364,7 @@ impl Monitor {
             .saved
             .accounts
             .keys()
+            .chain(self.saved.desktops.keys())
             .chain(self.cleanup.iter())
             .chain(self.saved.latest.keys())
             .chain(self.saved.signed_in.keys())
@@ -375,20 +393,40 @@ impl Monitor {
             Event::InstanceStatus(change) => self.evaluate(change.instance, &change.status),
             Event::InstanceRemoved(removed) => self.forget(removed.id),
             Event::SessionOpened(info) if info.kind == SessionKind::Claude => {
-                if self.saved.accounts.contains_key(&info.instance)
-                    && let Some(live) = self.accounts.get_mut(&info.instance)
-                    && live.guest.is_some()
-                {
-                    live.tracker
-                        .terminal_opened(info.id, &info.cwd, Instant::now());
-                }
+                self.opening.insert(info.id, info);
+                self.sessions_placed();
             }
             Event::SessionClosed(closed) => {
+                self.opening.remove(&closed.session);
                 if let Some(live) = self.accounts.get_mut(&closed.instance) {
                     live.tracker.terminal_closed(closed.session, Instant::now());
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Takes on the sessions whose place is known by now. One in Claude Code's second place works
+    /// with another sign-in than the seat's: never the seat's terminal (its lines say whose it is).
+    fn sessions_placed(&mut self) {
+        let places = Arc::clone(&self.daemon.engine_places);
+        let placed: Vec<SessionInfo> = self
+            .opening
+            .extract_if(|id, _| places.is_second(*id).is_some())
+            .map(|(_, info)| info)
+            .collect();
+        for info in placed {
+            // With Claude Desktop's sign-in alone, `claude` in a terminal is not signed in and may
+            // never start a session.
+            if places.is_second(info.id) == Some(false)
+                && self.saved.accounts.contains_key(&info.instance)
+                && !self.is_signed_in_from_desktop(info.instance)
+                && let Some(live) = self.accounts.get_mut(&info.instance)
+                && live.guest.is_some()
+            {
+                live.tracker
+                    .terminal_opened(info.id, &info.cwd, Instant::now());
+            }
         }
     }
 
@@ -430,8 +468,11 @@ impl Monitor {
                 }
             }
         }
+        self.evaluate_desktop(id);
         if self.saved.accounts.contains_key(&id) {
             self.follow_linux(id, status);
+        } else if self.saved.desktops.contains_key(&id) {
+            self.follow_desktop_linux(id, status);
         } else if self.cleanup.contains(&id) && status.state == InstanceState::Running {
             self.start_cleaning(id);
         }
@@ -445,13 +486,14 @@ impl Monitor {
 
     fn begin(&mut self, id: InstanceId, email: String) {
         tracing::info!(instance = %id, "the account's Claude seat is team-managed; reporting its use");
+        let hooked = self.end_desktop(id);
         self.saved.accounts.insert(
             id,
             Seat {
                 email,
                 linux: Linux::Down,
-                has_hook: false,
-                installed: None,
+                has_hook: hooked.as_ref().is_some_and(|seat| seat.has_hook),
+                installed: hooked.and_then(|seat| seat.installed),
             },
         );
         if self.cleanup.remove(&id) {
@@ -470,6 +512,7 @@ impl Monitor {
         if let Some(live) = self.accounts.get_mut(&id) {
             live.guest = None;
             live.tracker = Tracker::new(self.intervals.hook_grace);
+            live.owners = Owners::default();
             live.running_since = None;
             live.is_signed_out_in_linux = false;
         }
@@ -559,7 +602,8 @@ impl Monitor {
         else {
             return;
         };
-        let (Some(live), Some(seat)) = (self.accounts.get_mut(&id), self.saved.accounts.get(&id))
+        let (Some(live), Some((has_hook, installed))) =
+            (self.accounts.get_mut(&id), self.saved.hook(id))
         else {
             return;
         };
@@ -571,8 +615,8 @@ impl Monitor {
             instance: id,
             generation: self.generation,
             account,
-            has_hook: seat.has_hook,
-            installed: seat.installed.clone(),
+            has_hook: *has_hook,
+            installed: installed.clone(),
             verify: self.intervals.verify,
             turn: Arc::clone(&live.turn),
             messages: self.guests.clone(),
@@ -587,9 +631,10 @@ impl Monitor {
         if live.guest.as_ref().map(|task| task.generation) != Some(message.generation) {
             return;
         }
-        let Some(seat) = self.saved.accounts.get_mut(&id) else {
+        if !self.saved.is_reported(id) {
             return;
-        };
+        }
+        let seat = self.saved.accounts.get(&id).map(|seat| seat.email.clone());
         match message.news {
             GuestNews::Output(FollowOutput::Line {
                 line: Some(line), ..
@@ -604,31 +649,31 @@ impl Monitor {
                 version,
                 was_altered,
             } => {
-                if !seat.has_hook || seat.installed.as_ref() != Some(&version) {
-                    seat.has_hook = true;
-                    seat.installed = Some(version);
+                if let Some((has_hook, installed)) = self.saved.hook(id)
+                    && (!*has_hook || installed.as_ref() != Some(&version))
+                {
+                    *has_hook = true;
+                    *installed = Some(version);
                     self.is_dirty = true;
                 }
                 if was_altered && let Some(report) = live.tracker.resumed() {
                     self.report(id, report);
                 }
             }
+            GuestNews::SignIn(sign_in) if seat.is_none() => self.desktop_sign_in(id, &sign_in),
             GuestNews::SignIn(ClaudeSignIn::SignedIn { email })
-                if list::normalize(&email) == seat.email =>
+                if Some(list::normalize(&email)) == seat =>
             {
                 live.is_signed_out_in_linux = false;
             }
             GuestNews::SignIn(ClaudeSignIn::SignedIn { .. }) => {
-                live.refused = Some(seat.email.clone());
+                live.refused = seat;
                 self.signed_out_of_claude(id);
                 self.refresh_signed_in(id);
             }
             // A sign-out counts once the status agrees: the file may just be being replaced.
             GuestNews::SignIn(ClaudeSignIn::SignedOut) => {
-                let status_names_nobody = self.daemon.instances.get(id).is_some_and(|handle| {
-                    handle.with_status(|status| status.signed_in_as.is_none())
-                });
-                if status_names_nobody {
+                if status_names_nobody(&self.daemon, id) {
                     self.signed_out_of_claude(id);
                 } else {
                     live.is_signed_out_in_linux = true;
@@ -649,55 +694,6 @@ impl Monitor {
         {
             account.refresh_signed_in(1);
         }
-    }
-
-    /// A line of the hook or of `cm`: a session's state, or a usage reading.
-    fn hook_line(&mut self, id: InstanceId, line: &MonitorLine) {
-        let Some(live) = self.accounts.get_mut(&id) else {
-            return;
-        };
-        if let Some(since) = live.running_since
-            && line.at_ms() < since.as_millisecond() - BOOT_SLACK_MS
-        {
-            return;
-        }
-        let now = Timestamp::now();
-        let at = Timestamp::from_millisecond(line.at_ms())
-            .ok()
-            .filter(|at| *at <= now && *at >= now - OLDEST_LINE)
-            .unwrap_or(now);
-        let (reports, reading) = match line {
-            MonitorLine::Hook(line) => (live.tracker.line(line, at, Instant::now()), None),
-            MonitorLine::Usage(usage) => {
-                share_usage(&self.daemon, id, usage);
-                (
-                    live.tracker
-                        .usage(&usage.session, Instant::now())
-                        .into_iter()
-                        .collect(),
-                    Some(Reading::from_line(usage, at)),
-                )
-            }
-        };
-        for report in reports {
-            self.report(id, report);
-        }
-        if let Some(reading) = reading
-            && let Some(seat) = self.saved.accounts.get(&id)
-        {
-            let usage = WireUsage::new(reading, &seat.email, id, &self.device);
-            self.saved.push_usage(usage);
-            self.is_dirty = true;
-        }
-    }
-
-    fn report(&mut self, id: InstanceId, report: Report) {
-        let Some(seat) = self.saved.accounts.get(&id) else {
-            return;
-        };
-        let event = WireEvent::new(report, &seat.email, id, &self.device);
-        self.saved.push(event);
-        self.is_dirty = true;
     }
 
     fn start_cleaning(&mut self, id: InstanceId) {
@@ -736,8 +732,9 @@ impl Monitor {
         self.proxies.forget(id);
         self.reminders.forget(id);
         self.accounts.remove(&id);
+        let was_reported = self.saved.is_reported(id);
         let seat = self.saved.accounts.remove(&id);
-        let was_monitored = seat.is_some();
+        self.saved.desktops.remove(&id);
         if let Some(seat) = seat
             && !self
                 .saved
@@ -747,8 +744,8 @@ impl Monitor {
         {
             self.saved.forget_renewal(&seat.email);
         }
-        let was_reported = self.saved.latest.remove(&id).is_some();
-        if was_monitored || was_reported {
+        let had_events = self.saved.latest.remove(&id).is_some();
+        if was_reported || had_events {
             self.is_dirty = true;
         }
         if self.cleanup.remove(&id) {
@@ -760,7 +757,7 @@ impl Monitor {
     /// renewal and what holds for copying it, when that changed.
     fn show(&mut self, id: InstanceId) {
         let seat = self.saved.accounts.get(&id);
-        let is_monitored = seat.is_some();
+        let is_shown = (seat.is_some(), self.saved.desktops.contains_key(&id));
         let renewal = seat.and_then(|seat| {
             let due = self.saved.renewals.get(&seat.email)?;
             Some(renewals::status(
@@ -774,10 +771,10 @@ impl Monitor {
             return;
         };
         let handle = self.daemon.instances.get(id);
-        if live.is_shown != is_monitored {
-            live.is_shown = is_monitored;
+        if live.is_shown != is_shown {
+            live.is_shown = is_shown;
             if let Some(handle) = &handle {
-                handle.set_monitored(is_monitored);
+                handle.set_monitored(is_shown.0, is_shown.1);
             }
         }
         if live.renewal != renewal {
@@ -799,6 +796,13 @@ impl Monitor {
         for id in ids {
             self.show(id);
         }
+    }
+
+    fn is_signed_in_from_desktop(&self, id: InstanceId) -> bool {
+        self.daemon
+            .instances
+            .get(id)
+            .is_some_and(|handle| handle.with_status(|status| status.signed_in_from_desktop))
     }
 
     fn is_running(&self, id: InstanceId) -> bool {
@@ -835,7 +839,7 @@ impl Monitor {
         if !self.is_signed_in || self.mailboxes.is_none() {
             return;
         }
-        let present = self.saved.present();
+        let present = self.present();
         let sends_usage = self.sending.sends_usage();
         let is_due = self.sending.is_due(
             Instant::now(),
@@ -854,7 +858,14 @@ impl Monitor {
         } else {
             Vec::new()
         };
-        let batch = event::batch(&present, &due, &versions, &self.saved.outbox, readings);
+        let batch = if self.sending.sends_category() {
+            event::batch(&present, &due, &versions, &self.saved.outbox, readings)
+        } else {
+            let waiting = self.saved.outbox.iter().take(event::MAX_EVENTS);
+            let bare: Vec<WireEvent> = waiting.map(WireEvent::without_category).collect();
+            event::batch(&present, &due, &versions, &bare, readings)
+        };
+        let carried = Carried::of(&batch);
         self.sending.begin();
         let (auth, done) = (Arc::clone(&self.auth), self.done.clone());
         tokio::spawn(async move {
@@ -872,6 +883,7 @@ impl Monitor {
                 Err(error) => (Err(error), Vec::new(), None),
             };
             let _ = done.send(Done::Sent {
+                carried,
                 ids: batch.ids,
                 usage: batch.usage,
                 present: batch.present,
@@ -908,6 +920,7 @@ impl Monitor {
                 }
             }
             Done::Sent {
+                carried,
                 ids,
                 usage,
                 present,
@@ -917,14 +930,9 @@ impl Monitor {
                 offers,
                 renewals,
             } => {
-                let is_delivered = self.sending.answered(
-                    &result,
-                    ids.len(),
-                    usage.len(),
-                    claude.len(),
-                    Instant::now(),
-                    self.intervals.send,
-                );
+                let is_delivered =
+                    self.sending
+                        .answered(&result, carried, Instant::now(), self.intervals.send);
                 if is_delivered {
                     self.sent(&ids, &usage);
                     if self.is_signed_in {
@@ -953,15 +961,13 @@ impl Monitor {
                 if let Some(live) = self.accounts.get_mut(&instance) {
                     live.is_cleaning = false;
                 }
-                if is_removed
-                    && !self.saved.accounts.contains_key(&instance)
-                    && self.cleanup.remove(&instance)
+                if is_removed && !self.saved.is_reported(instance) && self.cleanup.remove(&instance)
                 {
                     self.is_cleanup_dirty = true;
                 }
                 // A seat that began meanwhile (the Linux signed in to another listed one)
                 // waited for the old hook to go.
-                if self.saved.accounts.contains_key(&instance) && self.is_running(instance) {
+                if self.saved.is_reported(instance) && self.is_running(instance) {
                     self.start_guest(instance);
                 }
             }
@@ -991,7 +997,7 @@ impl Monitor {
     fn tick(&mut self) {
         let now = Instant::now();
         let mut reports = Vec::new();
-        for id in self.saved.accounts.keys() {
+        for id in self.saved.accounts.keys().chain(self.saved.desktops.keys()) {
             let Some(handle) = self.daemon.instances.get(*id) else {
                 continue;
             };
@@ -1021,6 +1027,7 @@ impl Monitor {
         self.is_dirty |= self.saved.prune(Timestamp::now());
         self.retry_reminders();
         self.retry_copies();
+        self.desktops_changed();
     }
 
     /// Starts writing what changed, off the loop and one write at a time: the cleanup list
@@ -1131,6 +1138,13 @@ fn linux_reports(
     (next, reports)
 }
 
+fn status_names_nobody(daemon: &Daemon, id: InstanceId) -> bool {
+    daemon
+        .instances
+        .get(id)
+        .is_some_and(|handle| handle.with_status(|status| status.signed_in_as.is_none()))
+}
+
 /// Now by the wall clock, as Linux's clock times the hook's lines.
 fn wall_ms() -> i64 {
     Timestamp::now().as_millisecond()
@@ -1144,38 +1158,10 @@ async fn sleep_until(deadline: Option<Instant>) {
 }
 
 mod copies;
+mod desktops;
+mod lines;
 mod plugins;
 mod proxies;
 mod reminder;
 #[cfg(test)]
 mod tests;
-
-/// What `cm` read of the seat's usage counts for the account's own readings too, as a chat
-/// tab's report would: the phones' overview and the scheduler read them.
-fn share_usage(daemon: &Arc<Daemon>, id: InstanceId, usage: &cm_instance::UsageLine) {
-    let daemon = Arc::clone(daemon);
-    let limits: Vec<(String, f64, Option<String>)> = usage
-        .limits
-        .iter()
-        .map(|limit| {
-            (
-                limit.kind.clone(),
-                limit.percent_used,
-                limit.resets_at.clone(),
-            )
-        })
-        .collect();
-    tokio::spawn(async move {
-        let limits: Vec<crate::team::SessionLimit<'_>> = limits
-            .iter()
-            .map(
-                |(kind, percent_used, resets_at)| crate::team::SessionLimit {
-                    kind,
-                    percent_used: *percent_used,
-                    resets_at: resets_at.as_deref(),
-                },
-            )
-            .collect();
-        daemon.team.observe_session_usage(id, &limits).await;
-    });
-}

@@ -1,18 +1,16 @@
-// Each account's limit of Claude's own work at once (its 「同時進行的任務」 setting) and the
-// delegated tasks it has running, as the daemon's lists last read them: what a sub-session start
-// is checked against. An account not read yet is automatic, with no delegated task running.
-import type { InstanceView, TeamJob, TeamJobState } from '@/ipc/types';
+// Each account's limit of Claude's own work at once (its 「同時進行的任務」 setting) and the 協作
+// tasks it has running, as the daemon's lists last read them: what a sub-session start is checked
+// against. An account not read yet is automatic, with no task running.
+import type { CrewWorker, InstanceView } from '@/ipc/types';
 
 export interface AccountTasks {
   /** The limit the person set; null for automatic. */
   limit: number | null;
-  /** Delegated tasks running that the account hands out or works on for another. */
-  delegated: number;
+  /** 協作 tasks that run in the account. */
+  crew: number;
 }
 
-/** A task holds a place while it runs, a pausing one still finishing its step; not once paused. */
-const RUNNING: ReadonlySet<TeamJobState> = new Set(['starting', 'working', 'pausing']);
-const AUTOMATIC: AccountTasks = { limit: null, delegated: 0 };
+const AUTOMATIC: AccountTasks = { limit: null, crew: 0 };
 
 const known = new Map<number, AccountTasks>();
 
@@ -24,15 +22,17 @@ export function setAccountTasks(slot: number, tasks: AccountTasks | null): void 
 /** Notes every account's limit and running tasks from one reading of the lists. */
 export function noteAccountTasks(
   views: readonly InstanceView[],
-  jobs: readonly TeamJob[] | undefined,
+  workers: readonly CrewWorker[] | undefined,
 ): void {
-  const running = (jobs ?? []).filter((job) => RUNNING.has(job.state));
   known.clear();
   for (const { instance } of views) {
-    const delegated = running.filter(
-      (job) => job.leader === instance.id || job.helper === instance.id,
-    ).length;
-    known.set(instance.slot, { limit: instance.taskLimit ?? null, delegated });
+    const worker = workers?.find(
+      (each) => 'account' in each.worker && each.worker.account === instance.id,
+    );
+    known.set(instance.slot, {
+      limit: instance.taskLimit ?? null,
+      crew: worker?.running.length ?? 0,
+    });
   }
 }
 

@@ -1,49 +1,16 @@
 //! Work orders: each main account's factory switch and task numbers, and every task's history
-//! (`docs/delegation.md`〈工單〉).
+//! (old teams, `docs/data-model.md`〈舊協作的資料表〉).
 
 use cm_model::InstanceId;
 use jiff::Timestamp;
 use rusqlite::{OptionalExtension, params};
 
 use crate::Store;
-use crate::convert::{millis, timestamp};
+use crate::convert::millis;
 use crate::error::StoreError;
-use crate::team::{MAX_TEAM_HISTORY, TeamHistoryRecord, require_account};
-
-/// What a history entry may be.
-pub const HISTORY_KINDS: [&str; 12] = [
-    "created",
-    "attempt",
-    "review",
-    "reassigned",
-    "question",
-    "answer",
-    "check",
-    "retry",
-    "cancelled",
-    "cross_review",
-    "escalated",
-    "merge",
-];
+use crate::team::{MAX_TEAM_HISTORY, require_account};
 
 impl Store {
-    /// Turns the account's factory on or off; the account must exist. Its other settings stay.
-    pub fn set_team_factory(
-        &mut self,
-        instance: InstanceId,
-        running: bool,
-    ) -> Result<(), StoreError> {
-        let tx = self.conn.transaction()?;
-        require_account(&tx, instance)?;
-        tx.execute(
-            "INSERT INTO team_settings (instance_id, enabled, factory_running) VALUES (?1, 0, ?2) \
-             ON CONFLICT(instance_id) DO UPDATE SET factory_running = excluded.factory_running",
-            params![instance.to_string(), running],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
     /// Reserves `count` task numbers of `leader` and returns the first. Numbers never repeat,
     /// even for tasks deleted since.
     pub fn take_team_numbers(&mut self, leader: InstanceId, count: u32) -> Result<u32, StoreError> {
@@ -96,66 +63,6 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(id)
-    }
-
-    /// A task's history, oldest first.
-    pub fn team_history(&self, job: &str) -> Result<Vec<TeamHistoryRecord>, StoreError> {
-        let mut statement = self.conn.prepare(
-            "SELECT id, job_id, kind, body, created_at FROM team_job_history \
-             WHERE job_id = ?1 ORDER BY id",
-        )?;
-        let entries = statement
-            .query_map([job], |row| {
-                Ok(TeamHistoryRecord {
-                    id: row.get("id")?,
-                    job: row.get("job_id")?,
-                    kind: row.get("kind")?,
-                    body: row.get("body")?,
-                    created_at: timestamp(row, "created_at")?,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(entries)
-    }
-
-    /// The history entries of `kind` of `team`'s tasks written at or after `since`, oldest
-    /// first: the runs (`attempt`) that ended today, for the team's daily run hours
-    /// (`docs/team-dispatch.md`〈預算〉).
-    pub fn team_history_since(
-        &self,
-        team: &str,
-        kind: &str,
-        since: Timestamp,
-    ) -> Result<Vec<TeamHistoryRecord>, StoreError> {
-        let mut statement = self.conn.prepare(
-            "SELECT h.id, h.job_id, h.kind, h.body, h.created_at FROM team_job_history h \
-             JOIN team_jobs j ON j.id = h.job_id \
-             WHERE j.team_id = ?1 AND h.kind = ?2 AND h.created_at >= ?3 ORDER BY h.id",
-        )?;
-        let entries = statement
-            .query_map(params![team, kind, millis(since)], |row| {
-                Ok(TeamHistoryRecord {
-                    id: row.get("id")?,
-                    job: row.get("job_id")?,
-                    kind: row.get("kind")?,
-                    body: row.get("body")?,
-                    created_at: timestamp(row, "created_at")?,
-                })
-            })?
-            .collect::<Result<_, _>>()?;
-        Ok(entries)
-    }
-
-    /// How many tasks of `goal` there are that 監工 or the person handed out: tasks Claude
-    /// Manager made itself (`created` by `check`) do not count against `goalMaxTasks`.
-    pub fn team_goal_task_count(&self, goal: &str) -> Result<u32, StoreError> {
-        Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM team_jobs j WHERE j.goal_id = ?1 AND NOT EXISTS (\
-             SELECT 1 FROM team_job_history h WHERE h.job_id = j.id AND h.kind = 'created' \
-             AND json_extract(h.body, '$.by') = 'check')",
-            [goal],
-            |row| row.get(0),
-        )?)
     }
 }
 

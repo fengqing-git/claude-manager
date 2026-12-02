@@ -2,6 +2,7 @@
 //! installation through cm-instance, Claude Manager's built-in features for it
 //! (`desktop_features`), and its session carried like any other session's bytes.
 
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use cm_instance::{DesktopButtons, DesktopError, DesktopSession, InstanceError};
@@ -18,6 +19,10 @@ const QUEUE_DEPTH: usize = 64;
 const DISPLAY_NAME: &str = "cm-desktop-display";
 /// How long reading the account's MCP settings may hold up the opening, as for a session.
 const OFFER_LIMIT: Duration = Duration::from_secs(15);
+/// How soon the account Claude Desktop is signed in with may be read again.
+const ACCOUNT_AGAIN: Duration = Duration::from_secs(1);
+/// Between runs of the watcher in Linux; one normally lasts most of an hour.
+const WATCH_AFTER_ERROR: Duration = Duration::from_secs(5);
 
 /// In the app, `Resources/linux-desktop/` beside the helper's `MacOS/`; in a development build,
 /// `linux-desktop/` next to the helper, where `just helper` puts it.
@@ -71,7 +76,7 @@ impl RealAccount {
     /// Claude Desktop's session, its bytes through the daemon's channels, with Claude
     /// Manager's features put in place in Linux first.
     pub(crate) async fn open_desktop(
-        &self,
+        self: &Arc<Self>,
         buttons: DesktopButtons,
     ) -> Result<SessionIo, ApiError> {
         let session = self.desktop_session(buttons).await;
@@ -84,8 +89,12 @@ impl RealAccount {
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();
         let ending = terminate.clone();
+        let account = Arc::downgrade(self);
         tokio::spawn(async move {
-            super::session::pump(handle, input_queue, output_queue, ending, &|_| {}).await;
+            tokio::select! {
+                () = super::session::pump(handle, input_queue, output_queue, ending, &|_| {}) => {}
+                () = follow_account(account) => {}
+            }
         });
         Ok(SessionIo {
             input,
@@ -160,6 +169,33 @@ impl RealAccount {
             plugin_dir,
             has_shell_prefix: features.has_shell_prefix,
         }
+    }
+}
+
+/// While Claude Desktop is open, reads who Linux is signed in as again whenever its Code tab says
+/// or may have changed which account that is (`cm_instance::DESKTOP_ACCOUNT_HOOK`). Never ends by
+/// itself: the session it belongs to does.
+async fn follow_account(account: Weak<RealAccount>) {
+    loop {
+        let (changed, mut changes) = mpsc::channel(1);
+        let watching = account
+            .upgrade()
+            .map(|account| (account.id, account.runtime.watch_desktop_account(changed)));
+        if let Some((instance, watching)) = watching {
+            let reading = async {
+                while changes.recv().await.is_some() {
+                    if let Some(account) = account.upgrade() {
+                        account.refresh_signed_in(1);
+                    }
+                    tokio::time::sleep(ACCOUNT_AGAIN).await;
+                }
+            };
+            let (watched, ()) = tokio::join!(watching, reading);
+            if let Err(error) = watched {
+                tracing::debug!(%instance, error = %Chain(&error), "watching Claude Desktop's account stopped");
+            }
+        }
+        tokio::time::sleep(WATCH_AFTER_ERROR).await;
     }
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 # Plays Claude Code in a chat's terminal in the fake build, as `SCRIPTED_CLAUDE`: for the tests and
 # for conversations played from a folder (`CM_FAKE_CHATS`, see mod.rs). Each run keeps its pid
-# (`claude-N.pid`), its arguments (`claude-N.args`) and every byte typed (`claude-N.input`) in the
+# (`claude-N.pid`), its arguments (`claude-N.args`), its `CLAUDE_CONFIG_DIR` (`claude-N.place`) and every byte typed (`claude-N.input`) in the
 # folder below, and draws a prompt box with the permission mode's footer: Shift+Tab moves the mode,
 # a paste goes into the box (an image's path as `[Image #N]`), Enter sends it (`/model` opens
 # the model dialog), Esc closes the dialog, and arrow keys do nothing (a screen the test draws
@@ -23,6 +23,9 @@ $run += 1 while -e "$dir/claude-$run.args" || !mkdir("$dir/claim-$run");
 open(my $pid, '>', "$dir/claude-$run.pid") or die;
 print $pid "$$\n";
 close $pid;
+open(my $place, '>', "$dir/claude-$run.place") or die;
+print $place ($ENV{CLAUDE_CONFIG_DIR} // '');
+close $place;
 open(my $args, '>', "$dir/claude-$run.args.tmp") or die;
 print $args encode_json(\@ARGV);
 close $args;

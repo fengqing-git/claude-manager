@@ -27,6 +27,9 @@ macro_rules! refusing_desktop {
             fn permissions(&mut self) -> $crate::platform::Permissions {
                 $crate::platform::Permissions::default()
             }
+            fn ensure_screen(&mut self) -> Result<(), $crate::platform::PlatformError> {
+                Err($refuse("the screen"))
+            }
             fn displays(
                 &mut self,
             ) -> Result<Vec<$crate::platform::Display>, $crate::platform::PlatformError> {

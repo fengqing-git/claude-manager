@@ -13,7 +13,6 @@ use tokio::sync::{Semaphore, broadcast};
 use tokio::time::Instant;
 
 use super::archive::Archive;
-use super::engine_switch::EngineSwitch;
 use super::images::Images;
 use super::keys::Remembered;
 use super::recovery::RecoveryPolicy;
@@ -36,7 +35,7 @@ pub(crate) struct Surroundings {
     /// Whether an account still exists.
     pub(crate) accounts: Arc<dyn Fn(cm_model::InstanceId) -> bool + Send + Sync>,
     pub(crate) archive: Arc<dyn Archive>,
-    pub(crate) switch: Arc<EngineSwitch>,
+    pub(crate) engines: Arc<dyn super::engines::Engines>,
 }
 
 /// What changed, for `chat.listChanged`, notifications and whatever keeps the computer awake.
@@ -60,7 +59,7 @@ pub(crate) struct Live {
 }
 
 impl Live {
-    /// Whether it runs a team's conversation (`crate::lead`), which no account's list shows.
+    /// Whether it runs a team's conversation (`crate::crew`), which no account's list shows.
     pub(crate) fn is_teams(&self) -> bool {
         crate::chat_host::team_owned::is_teams(&self.host.lock().record)
     }
@@ -196,6 +195,22 @@ impl ChatService {
     /// Every change from now on.
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<ChatChange> {
         self.changes.subscribe()
+    }
+
+    /// The live conversation that runs `session` in the account.
+    pub(crate) fn live_session(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+    ) -> Option<Arc<Live>> {
+        let chat = ChatRef {
+            instance: cm_proto::chat::InstanceId::from(instance.as_uuid()),
+            session: session.to_owned(),
+        };
+        match self.find(&self.resolve(&chat)) {
+            Found::Live(live) => Some(live),
+            Found::Ended { .. } | Found::Closed => None,
+        }
     }
 
     /// Tells subscribers, except of a team's conversations: no account's list shows those.

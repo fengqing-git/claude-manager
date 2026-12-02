@@ -48,8 +48,8 @@ interface Dialog {
 }
 
 /**
- * `failure` is what a `claude` that could not start prints before it exits. `session` is what it
- * shares with the tab's chat bridge: the permission mode and the prompts.
+ * `failure` is what a `claude` that could not start prints before it exits. `session` holds its
+ * permission mode and the prompts it took.
  */
 export function createClaudeProgram(
   context: ProgramContext,
@@ -114,7 +114,7 @@ export function createClaudeProgram(
     lines = [''];
 
     const line = prompt.trim();
-    const handled = commandReply(context, line) ?? ranCommand(line);
+    const handled = commandReply(context, line);
     if (handled === null && !line.startsWith('/')) {
       session.typed({ text: line, images });
     }
@@ -148,14 +148,6 @@ export function createClaudeProgram(
       emitBlocks(blocks, 0);
     };
     spin();
-  }
-
-  /** What a slash command the bridge knows of prints, as a block of the CLI's output. */
-  function ranCommand(line: string): Block[] | null {
-    if (!line.startsWith('/')) return null;
-    const said = session.ran(line);
-    if (said === null) return null;
-    return said === '' ? [] : [[`${DIM}  ⎿  ${said}${RESET}`]];
   }
 
   /** Claude is done answering: the box is back, and takes a prompt that waited for it. */

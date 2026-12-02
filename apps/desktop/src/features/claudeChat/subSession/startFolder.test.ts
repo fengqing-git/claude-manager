@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
+import { showChat } from '../chatTestKit';
 import { setAccountFolders } from './accountFolders';
 import { folderFor } from './startFolder';
 import type { StartRequest } from './subSessionModel';
@@ -18,10 +19,7 @@ const REQUEST: StartRequest = {
 function parentIn(cwd: string, sessionCwd?: string): TerminalTab {
   const store = useTerminalStore.getState();
   const id = store.openTab(SLOT, 'claude', cwd, { chat: true });
-  if (sessionCwd) {
-    useChatStore.getState().begin(id);
-    useChatStore.getState().receive(id, { type: 'event', event: { kind: 'cwd', cwd: sessionCwd } });
-  }
+  if (sessionCwd) showChat(id, { sessionCwd });
   const tab = useTerminalStore.getState().tabs[id];
   if (!tab) throw new Error('no tab');
   return tab;

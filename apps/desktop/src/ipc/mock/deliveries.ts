@@ -113,6 +113,7 @@ export class MockDeliveries {
         syncHostSessions: true,
         lanAccess: false,
         buildPlace: 'host',
+        engine: 'auto',
         claudeOptions: [],
         avatar: null,
         sortOrder: Math.max(0, ...state.instances.map((other) => other.instance.sortOrder)) + 1,

@@ -44,7 +44,7 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 | 檔案 | `typ` | payload |
 |---|---|---|
 | `<安裝檔名>.release.json` | `release` | `{"typ":"release","v":1,"version","platform","file","size","sha256","createdAt"}` |
-| `latest-<平台>.json` | `latest` | `{"v":1,"typ":"latest","version","platform","file","size","sha256","createdAt","notes"}`，`notes` 可省略 |
+| `latest-<平台>.json` | `latest` | `{"v":1,"typ":"latest","version","platform","file","size","sha256","createdAt","notes","patches"}`，`notes`、`patches` 可省略（`patches` 見〈增量更新〉） |
 | `components-<平台>.json` | `components` | `{"v":1,"typ":"components","platform","version","components":[…],"issuedAt"}` |
 
 ```json
@@ -62,13 +62,44 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 
 | Release | tag | 狀態 | 檔案 |
 |---|---|---|---|
-| App | `v<版本>`，打在公開倉庫的指定 commit | 最新（latest） | `Claude-Manager-<版本>-macos-arm64.zip`、`Claude-Manager-<版本>-windows-x64-setup.exe`、兩者的 `.release.json`、`latest-macos-arm64.json`、`latest-windows-x64.json`、`Claude-Manager-<版本>-qemu-source.tar.xz`、`THIRD-PARTY-LICENSES.txt`、`SHA256SUMS` |
+| App | `v<版本>`，打在公開倉庫的指定 commit | 最新（latest） | `Claude-Manager-<版本>-macos-arm64.zip`、`Claude-Manager-<版本>-windows-x64-setup.exe`、兩者的 `.release.json`、差異補丁 `Claude-Manager-<版本>-macos-arm64-from-<舊版>.cmpatch` 與 `Claude-Manager-<版本>-windows-x64-from-<舊版>-patch.exe`（每個平台最多 3 個，見〈增量更新〉）、`latest-macos-arm64.json`、`latest-windows-x64.json`、`Claude-Manager-<版本>-qemu-source.tar.xz`、`THIRD-PARTY-LICENSES.txt`、`SHA256SUMS` |
 | Linux 映像 | `linux-image-<Debian 建置版本>`，例如 `linux-image-20261021-2638` | pre-release，`--latest=false` | `components-macos-arm64.json`、`components-windows-x64.json`、`debian-13-genericcloud-arm64-<版本>.tar.xz`、`debian-13-genericcloud-amd64-<版本>.tar.xz` |
 
 - 映像的 Release 絕不能變成 latest，否則 App 的 `releases/latest/download/latest-<平台>.json` 會找不到指標。GitHub 發布草稿時若沒有指定，會把它設成 latest，所以腳本建立與發布時都帶 `--latest=false`；另外設成 pre-release，GitHub 不會把 pre-release 選為 latest。
 - `Claude-Manager-<版本>-qemu-source.tar.xz` 是兩個平台所附 QEMU 的完整對應原始碼（GPL），`THIRD-PARTY-LICENSES.txt` 是程式所含 Rust crate 與 npm 套件的授權全文；兩者沒有簽章文件，由 `SHA256SUMS` 涵蓋。內容與來源見下方〈QEMU 原始碼與授權全文〉。
 - `SHA256SUMS` 列出 App Release 其他所有檔案（`shasum -a 256 -c SHA256SUMS` 可核對）。說明檔 `Claude-Manager-<版本>-notes.json` 留在本機，不上傳；說明在指標裡，也是 Release 的內文。
 - GitHub 每個檔案最多 2 GiB；超過的檔案兩支腳本都拒絕。
+
+## 增量更新
+
+兩版之間通常只有十幾個檔案改變，所以 Release 另附「從前幾版到這一版」的差異補丁：App 有對應自己版本的補丁就只下載它（0.1.53→0.1.54：macOS 10.8 MB，完整 zip 390 MB；Windows 12.9 MB，完整安裝程式 440 MB），任何一步失敗就改下載完整版，只退一次。
+
+- **檔名**由 App 依版本與平台組出，不採用指標裡的任意名稱：macOS `Claude-Manager-<新版>-macos-arm64-from-<舊版>.cmpatch`；Windows `Claude-Manager-<新版>-windows-x64-from-<舊版>-patch.exe`（見下方〈Windows〉）。
+- **指標**的 payload 多一個可省略的 `patches: [{"from","file","size","sha256"}]`，最多 5 項：`from` 比 `version` 舊且不重複，`file` 是上面的檔名，`size` 不大於完整版。清單不合格時 App 忽略整份清單、照常用完整版。0.1.54 以前的 App 解析指標時忽略不認得的欄位（`LatestPayload` 沒有 `deny_unknown_fields`），照常看到完整版。
+- **`.cmpatch`**（`crates/cm-patch`）是 tar：第一個檔案 `manifest.json` `{"v":1,"platform","from","to","entries":[…],"removed":[…]}` 依路徑排序列出新版的**每一個**資料夾、檔案與連結 `{path, kind: file|dir|symlink, mode, size, sha256, target?, source: unchanged|patch|full, blob?}`；`removed`（可省略）依路徑排序列出舊版有、新版沒有的檔案與連結。之後依序是 `blobs/<n>.zst`：`patch` 以已安裝 App 同一路徑的檔案為 zstd reference prefix（同 `zstd --patch-from`，level 19），`full` 是整個檔案。路徑是 `/` 分隔的相對路徑，不能有 `.`、`..`、空段、`\`、`:`、控制字元，經 NFC 正規化並轉小寫後也不能重複（APFS 把組合與分解形式的字元視為同一個名稱，APFS 與 NTFS 不分大小寫），上層必須是清單裡的資料夾（不會經由連結寫入）；連結只能以開頭的 `..` 往上、不超過自己的深度，之後只往下，所以不會指到 bundle 外；`mode` 只有權限位元（≤ 0777）。
+- **App**：背景服務在指標有 `from` 等於自己版本的補丁、而且這個平台的殼會套用時（macOS 與 Windows，`update::release::applies_patches`），下載補丁（同一套續傳、大小與 SHA-256 核對），介面顯示補丁的大小；`update.file` 帶 `patchFrom`。
+- **macOS**：殼先確認已安裝的 App 正是 `from` 版，在原本的暫存位置依清單建出新 bundle：`unchanged` 的檔案從已安裝的 App 以 APFS clone 複製（`clonefile`，不跟隨連結、目的地已有東西就失敗；不能 clone 時改寫進以 `O_EXCL|O_NOFOLLOW` 新建的檔案），每個複製或解出的檔案立刻去掉隔離標記（在設定 mode 之前，所以唯讀的檔案與資料夾也沒問題），blob 依序解開，接著逐一核對每個檔案的大小與 SHA-256，不能多出清單沒有的東西，再做和完整版相同的簽章、憑證、bundle id 與版本檢查，交給 `swap.sh`。
+- **退回完整版**：補丁本身有問題（大小或 SHA-256 不符，或發行網站回 404／410）時背景服務直接改下載完整版；連線中斷這類路上的問題照一般下載失敗回報，保留補丁與已下載的部分，下次續傳。殼套用或檢查失敗時呼叫 `update.withoutPatch`，背景服務丟掉補丁、下載完整版，殼等它下載好再照完整版安裝（介面顯示下載進度）；正好在檢查新版時背景服務會回 `not_found`，殼等檢查結束再問一次。App 位置唯讀這類完整版也會遇到的錯誤不退。背景服務重新啟動後會再試一次補丁（Windows 例外，見下方）。
+- **`PATCH_SINCE`**：第一個會套用補丁的版本，兩個平台都是 `0.1.55`（`scripts/release/patches.sh` 的 `patch_since_macos_arm64`、`patch_since_windows_x64`）。更舊的 App 不會套用，所以只為 ≥ `PATCH_SINCE` 的版本產生補丁。
+- **發行**（`release.sh`，檔案檢查完、寫指標之前）：從 GitHub 列出已發布的 `v<版本>`（只讀），由新到舊讀 `PATCH_SINCE` 到這一版之間每個 Release 的 `latest-<平台>.json` 並驗證，取指標指到的最新 3 個不同版本（只發另一平台的 Release 指向更舊的版本）。舊版的檔案先用 `target/release-artifacts/<舊版>/` 裡大小與 SHA-256 都符合指標的那份，否則從那個 Release 下載再核對；下載不到或不符時，發布停下，只建置不發布時提示後不做那一個補丁。每個補丁都先在 `$CARGO_TARGET_DIR/release-patches/` 解開兩版、`cm-patch create`、`cm-patch check`（照 App 的方式套用到舊版、和新版逐檔比對）；macOS 再對結果 `codesign --verify --deep --strict` 與正式憑證檢查，Windows 見下方；通過才列進指標的 `patches`、Release 的檔案與 `SHA256SUMS`。不比完整版小的不收，macOS 新版帶 provenance／quarantine 以外的延伸屬性就停下。暫存用完即刪（每版約 2.5–3 GB；唯讀的部分先加上寫入權限）。列不出 GitHub 時，發布停下、演練列出後繼續，只建置不發布時提示後不做補丁。
+- **驗證**：`scripts/release/make-patch.sh <平台> <舊版> <新版> <舊檔> <新檔> <輸出資料夾>` 用同一段程式做出並檢查一個補丁（不需金鑰、不碰 GitHub，印出路徑、大小與 SHA-256）。macOS 再用 `target/release/cm-patch apply --platform macos-arm64 --from <舊版> --to <新版> --installed <解開的舊 App> --patch <補丁> --into <不存在的路徑>` 套用，和解開的新版 `diff -r --no-dereference`、`codesign --verify --deep --strict`。2026-11-29 以 0.1.53→0.1.54 實測：補丁 10,792,960 位元組（1724 項，16 個檔案以補丁、1310 個不變），製作約 25 秒，套用約 1 秒，結果與新版逐位元組相同（內容、mode、連結），簽章與憑證檢查通過；2026-11-30 以最後的程式重做，位元組數相同、檢查通過。
+
+### Windows
+
+安裝資料夾只有系統管理員能寫，整個約 1.5 GB，所以不像 macOS 在旁邊建一份新的，而是由同樣提權執行的安裝程式**就地**更新。補丁本身就是安裝程式：`scripts/windows/installer.nsi` 定義 `PATCH_FROM` 建成的補丁模式，帶著 `.cmpatch`、Windows 版 `cm-patch.exe` 與新版的 `cm-runtime-service.exe`（安裝程式自己的 helper），不帶新版的檔案本身，也不帶 VC 執行階段的安裝程式（約 25 MB）。App 下載它、以簽章指標的 SHA-256 核對，提權方式與完整安裝程式相同（`/UPDATE`），所以信任鏈不變，也沒有新的提權入口。
+
+- **為什麼這樣做**：0.1.53→0.1.54 的 Windows 版只有 8 個檔案與簽章清單改變，未壓縮約 131 MB、xz 約 33 MB，zstd 補丁 11.4 MB；瀏覽器、node、xray、QEMU 從 0.1.44 起位元組相同。安裝程式包住補丁後 12.9 MB（多出的是 helper、`cm-patch.exe`、解除安裝程式與 NSIS 本身）。在提權後就地解出，暫存檔只寫在安裝資料夾裡（使用者不能寫），提權的程式不必讀使用者可寫位置裡的大量檔案。
+- **順序**（補丁模式；完整安裝程式不變）：
+  1. 只接受 `/UPDATE`（雙擊執行時說明後結束），而且要有既有安裝。`--prepare-install`、有執行環境服務時 `--verify-installed-control`（同完整版，失敗是 `folder`／`verify`）。
+  2. **這時 App 還在執行**：登錄的 `DisplayVersion` 必須是 `from`、`vcruntime140.dll` 必須在（完整安裝程式裝過；`cm-patch.exe` 與 helper 都要它），再執行 `cm-patch stage`：每個 `unchanged` 檔案在安裝資料夾裡核對大小與 SHA-256（測試機上 1289 個、1.3 GB 加上解出 10 個檔案共 2.8–3.4 秒，唯讀雜湊整個 2 GB 的安裝資料夾約 6 秒，所以全部雜湊而不是只看大小），要以補丁解出的檔案必須在，再把每個改變的檔案解成同一個資料夾裡的 `<名稱>.cm-patch-<編號>` 並核對大小與 SHA-256，新的資料夾先建好。任何一項失敗都刪掉寫出的東西、以 `stage=patch`、`changed=0` 結束（結束碼 3），已安裝的版本完全沒變。通過後紀錄寫 `result=running`、`stage=staged`。
+  3. 之後與完整版相同：等 App 結束（180 秒）、停止背景服務、移除執行環境服務、等資料夾裡的程式都結束。這中間失敗就以 `cm-patch discard` 刪掉暫存檔，照完整版裝回服務。
+  4. `cm-patch swap`：再核對一次暫存檔，依序把每個已安裝的檔案改名成 `<名稱>.cm-old-<編號>`、暫存檔改成正式名稱，接著把 `removed` 的檔案改名移開，最後才換控制檔（`claude-manager.exe`、`cm.exe`、`cm-daemon.exe`、`cm-runtime-service.exe`、`runtime-release.json`／`.sig`，順序同完整安裝程式）。任何一步失敗都依相反順序全部換回，以 `stage=swap`、`changed=0` 結束；換不回去時 `changed=1`。成功後刪掉 `.cm-old-*`，刪不掉的在下次開機時刪（`MOVEFILE_DELAY_UNTIL_REBOOT`，並設重新開機旗標）。
+  5. 之後與完整版相同：`--seal-install`、`--prune-install`、寫入新的解除安裝程式與登錄、安裝執行環境服務、WebView2、Hypervisor。解除安裝程式也會刪掉中斷的補丁留在發行資料夾以外的 `.cm-patch-*`／`.cm-old-*`。
+- **路徑**：補丁模式另外要求清單的每個路徑都符合簽章清單的 Windows 規則（`package.py` 的 `safe_relative`：只有 ASCII、沒有 `<>"|?*`、不以點或空白結尾、不是 `CON`、`NUL`、`COM1` 這類裝置名稱、最多 64 層），不接受連結；已安裝的資料夾或檔案是連結（含 junction）或類型與清單不符就停下。所有暫存與移開的檔案都在原本檔案旁邊。
+- **殼**（`update/windows.rs`、`update/windows_patch.rs`）：提權啟動補丁安裝程式後**先不結束 App**，介面顯示「正在準備新版本的檔案…」，每 250 毫秒讀一次 `update-status.txt`：看到這次的 `stage=staged` 才照常交接、停止背景服務並結束；看到 `stage=patch` 就呼叫 `update.withoutPatch`、顯示完整版的下載進度，下載好再提權啟動完整安裝程式（Windows 會再問一次系統管理員權限）；其他失敗直接顯示原因，什麼都沒變；安裝程式沒留紀錄就結束也是失敗；10 分鐘還沒結果就照常交接（安裝程式自己做完，結果在重新開啟後顯示）。殼自己處理過的紀錄記為已顯示，下次開啟時不再出現。
+- **一個版本只試一次補丁**：啟動補丁安裝程式後，殼在 `<資料>\app-update\patch-tried` 記下版本；同一版再更新時（上次沒有完成，不論原因）直接改用完整版，所以 App 重新開啟、背景服務重新啟動也不會一直重試同一個補丁。
+- **發行與驗證**：`python3 -I scripts/windows/patch_package.py unpack <setup.exe> <空資料夾> --version <版本>` 以 7-Zip 解開正式安裝程式，只留下簽章清單的檔案（控制檔的 `.cm-new` 改回原名），先以 Windows 發行公鑰驗證 `runtime-release.sig`，再逐檔核對大小與 SHA-256，不能多也不能少。`make-patch.sh windows-x64 …` 與 `release.sh` 用它解開兩版、`cm-patch create`／`check`，再把舊版的複本以 `cm-patch stage`／`swap` 就地更新並和新版 `diff -r`，最後 `patch_package.py build` 建出安裝程式，並以 7-Zip 確認它帶的 `.cmpatch`、`cm-patch.exe` 與 helper 正是建置時給的位元組。`build --test-root <資料夾>` 建出只更新那個資料夾的測試版（只有補丁步驟，不讀寫登錄、服務、捷徑或 App；檔名必須含 `test`，`release.sh` 從不使用）。
+- 2026-11-30 實測 0.1.53→0.1.54（本機的 0.1.53、0.1.54 正式安裝程式）：`make-patch.sh` 約 60 秒，`.cmpatch` 11,436,032 位元組（1357 項：10 個以補丁、1289 個不變、沒有移除），安裝程式 12,904,504 位元組。測試機（Windows 11、NVMe）上把 0.1.53 解到暫存資料夾：`cm-patch stage` 2.8–3.4 秒、`swap` 0.2 秒，1299 個檔案以 .NET 的 SHA-256 逐一核對都等於 0.1.54；測試版安裝程式（`/UPDATE`）7.1–8.1 秒完成、紀錄 `result=ok`，結果同樣全部相符；先改一個不變的檔案時以 3 結束、紀錄 `stage=patch`、`changed=0`、沒有留下暫存檔；換檔時有程式占用 `cm-daemon.exe` 時以 3 結束、紀錄 `stage=swap`、`changed=0`，1299 個檔案全部回到 0.1.53。沒有實測：真正的提權提示，以補丁更新真正的安裝（服務、登錄、解除安裝程式、重新開啟），殼等 `staged` 與退回完整版的整段流程。
 
 ## 發行腳本 `release.sh`
 
@@ -82,7 +113,7 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 1. 算出新版本（不能比目前的舊；等於目前版本時不改版本號），改 `Cargo.toml` 與 `package.json`，`cargo update --workspace --offline` 更新 `Cargo.lock`。
 2. macOS：`just bundle-production`（正式伺服器網址、伺服器公鑰、CSP 的 `frame-src`，以及檢查更新的儲存庫 `CM_BUILD_UPDATE_REPO=zoefix/claude-manager`；沒有它的建置從不檢查 App 更新），再 `ditto -c -k --sequesterRsrc --keepParent` 打包成 `Claude-Manager-<版本>-macos-arm64.zip`（保留符號連結與程式碼簽章）。
 3. Windows：`pnpm build`，以 `cargo xwin build --frozen --release` 建置四個執行檔（同樣的正式網址與公鑰，CSP 用 `TAURI_CONFIG`），再把審核過的執行環境（`CM_WINDOWS_STAGE`，預設 `target/windows-runtime-stage`）以 APFS clone 複製到 `target/windows-dist/release-<版本>/runtime-stage`，由 `package.py` 在這份複本裡放進這次建的程式並打包成 `Claude-Manager-<版本>-windows-x64-setup.exe`，build id 為 `cm-windows-<版本>`。審核過的執行環境裡有符號連結就停下（複製會保留連結，可能指向任何檔案）；打包成功後刪掉之前版本留下的 `release-*/runtime-stage` 複本，只留這一版的。`package.py` 會把 `scripts/windows/released-bridges.json` 列的舊版 bridge 雜湊簽進 `linux/assets.json`（`previous_helpers`，見 `docs/vm.md`〈cloud-init seed〉）；這次的 bridge 不在清單裡時，它會印出雜湊提醒。**Windows 版發布後，把那一行印出的雜湊加進清單並提交**，下一版才認得這一版出的 bridge。反過來，從清單拿掉一個 bridge（例如發現它有漏洞），之後的版本就不再讓帶著它的 seed 在換不上去時照常開機：照樣換成新的，換不上去就不開機。換不上去時每次開機都記一則警告；次數沒有上限，因為使用者選的是照常開機，而會一直換不上去的，是這台電腦本身的問題（磁碟滿、檔案被鎖）。
-4. 每個檔案簽一份 `<檔名>.release.json`；放進 QEMU 原始碼封存與授權全文（見下方〈QEMU 原始碼與授權全文〉）；有 `--notes` 時寫入 `Claude-Manager-<版本>-notes.json`；為建置的平台寫並簽 `latest-<平台>.json`；寫 Release 內文 `github-release.md`（每種語言一節：繁體中文、简体中文、English）與 `SHA256SUMS`。
+4. 每個檔案簽一份 `<檔名>.release.json`；放進 QEMU 原始碼封存與授權全文（見下方〈QEMU 原始碼與授權全文〉）；有 `--notes` 時寫入 `Claude-Manager-<版本>-notes.json`；有 `PATCH_SINCE` 的平台做出並檢查差異補丁（〈增量更新〉）；為建置的平台寫並簽 `latest-<平台>.json`（列出補丁）；寫 Release 內文 `github-release.md`（每種語言一節：繁體中文、简体中文、English）與 `SHA256SUMS`。
 5. 執行下方的檢查，列出摘要：每個檔案的大小、SHA-256、簽章金鑰、說明有哪些語言，以及要上傳的檔案。
 
 macOS 桌面正式版必須啟用 `tauri/custom-protocol`，由標準 Tauri 建置流程內嵌介面；只有 `cargo build --release` 的最佳化設定仍可能連向 `devUrl`。桌面 build script 會拒絕這種缺少內嵌介面的 release 建置。安裝驗收除簽章外，也須確認內嵌 `index.html` 與完整前端資源，以及真正啟動後的主視窗內容；背景服務可連線不代表介面已載入。
@@ -120,7 +151,7 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 ### 前置條件
 
 - macOS：`just`、`pnpm`、`cargo`、`cargo-zigbuild`（Linux 端的 bridge）、`go`（Xray-core；`scripts/xray/build.py` 會換成鎖檔指定的 Go 1.27.3，第一次要下載，原始碼與 Go 模組也是）與 Xcode 命令列工具（QEMU）。第一次建置要連線抓 QEMU 與 glib 的原始碼，約需數分鐘，之後用 `target/qemu/` 的快取（`scripts/macos/build-qemu.sh`）。`just bundle` 會以 `scripts/linux-packages/packages.py stage` 放入 Linux 首次佈建用的 Debian 套件（`Contents/Resources/linux-packages`，約 18.9 MiB；`target/linux-packages/arm64` 沒有時從 deb.debian.org 下載，逐檔比對鎖定的 SHA-256，見 `docs/instance.md`〈內附的 Debian 套件〉）。
-- Windows：`cargo-xwin`、`makensis`、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
+- Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
 - `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進桌面版小程式 `Contents/Helpers/Claude.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉），簽章時先簽它再簽 App。
 - `scripts/macos/sign-app.sh` 在登入鑰匙圈有「Claude Manager Code Signing」時用它簽章，否則 ad hoc；`CM_SIGN_IDENTITY` 可指定別的身分或 `-`。`release.sh` 的 macOS 發行版一定要用這張憑證（指紋寫在 `release.sh` 的 `mac_signer_sha1`），找不到就停下。
 - 發布：`gh`（以 `zoefix` 登入且是作用中的帳號）與 `curl`。
@@ -139,6 +170,8 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 | `CM_RELEASE_OPENSSL` | `/opt/homebrew/opt/openssl@3/bin/openssl` | |
 | `CM_RELEASE_FAKE_ARTIFACTS=1` | — | 只限 `--dry-run`：檔案是測試用的替身，不檢查內容（簽章、指標與 GitHub 步驟照常） |
 | `CM_RELEASE_DOWNLOAD_BASE` | — | 只限 `--dry-run`：以本機替身取代 `https://github.com/zoefix/claude-manager/releases`，讀最新的指標並演練發布後的下載核對 |
+| `CM_RELEASE_PATCH_SINCE` | `patches.sh` 的起始版本 | 只限 `--dry-run`：取代兩個平台的 `PATCH_SINCE`（`-` 表示不做補丁） |
+| `CM_RELEASE_PATCH_TAGS` | — | 只限 `--dry-run`：以空白分隔的 tag，取代 GitHub 上已發布的 Release 清單（〈增量更新〉） |
 | `CM_RELEASE_DEBIAN_BASE` | — | 只限 `linux-image.sh --dry-run`：以本機替身取代 `https://cloud.debian.org/images/cloud` |
 | `CM_PUBLIC_REPO` | `/Volumes/Data/Developer/rust/claude-manager-public` | `export-public.sh` 的公開倉庫 |
 | `CM_EXPORT_TEST_REMOTE`、`CM_EXPORT_TEST_GH_LOGIN` | — | 只給 `export-public.sh` 的測試：本機 bare repository 與假設的 `gh` 登入（見〈推送〉） |
@@ -233,7 +266,8 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 |---|---|
 | 簽章 | 每份簽章文件以 App 信任的公鑰（依 `keyId`）用 OpenSSL 驗證；簽章用的私鑰本身也必須是其中一把 |
 | 發行文件 | 欄位完全符合、`typ`、`v`、版本、平台、檔名、大小、SHA-256 與實際檔案相同、`createdAt` 是 RFC 3339 |
-| 更新指標 | 同上，`typ` 是 `latest`，內容等於這一版的發行文件，說明等於說明檔；帶過來的上一版指標驗證通過、版本較舊 |
+| 更新指標 | 同上，`typ` 是 `latest`，內容等於這一版的發行文件，說明等於說明檔，`patches` 等於這次做出的補丁；帶過來的上一版指標驗證通過、版本較舊 |
+| 差異補丁 | 舊版檔案的大小與 SHA-256 等於那一版簽章的指標；套用到舊版後和新版逐檔相同（內容、mode、連結）；macOS 結果通過 `codesign --verify --deep --strict` 與正式憑證，Windows 兩版都符合簽章清單、就地更新舊版的複本後和新版相同、安裝程式帶的檔案正是建置時給的；比完整版小；發布後公開網址的大小正確（〈增量更新〉） |
 | macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 `identifier "dev.zoe.claude-manager" and certificate root = H"<mac_signer_sha1>"`、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 的簽章符合 `identifier "dev.zoe.claude-manager.desktop"` 與同一張憑證、版本相同，它的程式裡也有伺服器網址 |
 | Windows | 建置後 `cm-daemon.exe`、`claude-manager.exe` 同上；安裝程式是 Windows 執行檔（`package.py` 另外驗證它簽的執行環境清單） |
 | Xray-core | macOS App 裡的 `Contents/MacOS/xray` 與 Windows 執行環境資料夾裡的 `xray.exe` 都必須是 `scripts/xray/xray-lock.json` 那一份（`build.py verify`；macOS 的程式重新簽過，先把簽章正規化再比對），三個授權檔都在 |
@@ -254,7 +288,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 ### 背景服務
 
 - 啟動時、每 6 小時、以及 `update.check` 時讀自己平台的 `latest-<平台>.json`（只有手動檢查的失敗會顯示），依上方〈簽章文件〉驗證；比目前版本新時才算有更新。
-- `update.download` 從 `releases/download/v<version>/<file>` 下載到 `<資料>/updates/<版本>/`：`.part` 中斷後以 `Range` 續傳，完成後核對大小與 SHA-256，不符就刪掉（`update_invalid`）；只保留一個版本，`verified.json` 記錄驗證結果。`update.file` 回答前再算一次雜湊。
+- `update.download` 從 `releases/download/v<version>/<file>` 下載到 `<資料>/updates/<版本>/`：`.part` 中斷後以 `Range` 續傳，完成後核對大小與 SHA-256，不符就刪掉（`update_invalid`）；只保留一個版本，`verified.json` 記錄驗證結果。`update.file` 回答前再算一次雜湊。有對應這一版的補丁時下載的是補丁；補丁不符或發行網站沒有它才改下載完整版，連線中斷照樣續傳補丁，見〈增量更新〉。
 - 最低版本在私有後台設定。帳號伺服器的任何請求回 426 `update_required` 時，狀態變成 `required` 並送出 `update.changed`：之後不能再啟動帳號（`update_required`），執行中的不受影響。最低版本取消後恢復。
 - 方法、事件與錯誤碼見 `docs/protocol.md`。
 
@@ -274,7 +308,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
   - 每次更新後，新版第一次讀取每一筆鑰匙圈項目（登入資料、代理伺服器密碼等）時，macOS 都會再問一次，使用者選「永遠允許」即可。原因是自簽憑證沒有 Team ID，登入鑰匙圈的 partition list 以程式的 cdhash 記錄允許的程式，每個新版本的 cdhash 都不同；要根治得改用 Apple 開發者憑證。背景服務啟動時第一次讀鑰匙圈就會停在這個詢問上，App 在這段時間顯示「請允許 Claude Manager 使用鑰匙圈」的說明（`docs/desktop.md` 連線狀態 `waitingForKeychain`）。
   - 換電腦或憑證遺失：用「鑰匙圈存取」把這張憑證（含私鑰）匯出成 .p12 備份；用新憑證簽的版本會被已安裝的 App 拒絕，只能手動安裝，並且要更新 `mac_signer_sha1`。
   - 移到「應用程式」資料夾（`app_move_to_applications`）：把正在執行的 App 用 `ditto` 複製到 `/Applications/.Claude Manager.app.update-<pid>/`、`xattr -d -r com.apple.quarantine` 去掉隔離標記、做和更新相同的簽章與 bundle id 檢查，之後同上第 3–6 步，放到 `/Applications/Claude Manager.app`。那裡已有同一個 bundle id 的較舊版本時先移到 `.Claude Manager.app.previous`，新的沒啟動就放回來並重新開啟原本那份；相同或更新的版本不覆蓋（永不降版），改為去掉它的隔離標記、結束後開啟那一份；bundle id 不同時拒絕（`app_move_failed`）。新的啟動後，原本那份所在的位置能寫入就刪掉它（等於搬移），唯讀時保留（等於複製）。`/Applications` 不能寫入時不提供這個動作；在「應用程式」以外被拒絕啟動的 App 則改放 `~/Applications`（見 `docs/desktop.md`〈只從「應用程式」資料夾啟動〉，那裡也說明背景服務還在執行時怎麼處理）。
-- Windows（`update/windows.rs`、`scripts/windows/installer.nsi`）：
+- Windows（`update/windows.rs`、`scripts/windows/installer.nsi`）：下載的是補丁時，安裝程式是補丁的安裝程式，殼等它在 App 結束前準備好檔案，不合就改用完整版（〈增量更新〉的〈Windows〉）；以下是完整版。
   1. 介面顯示「正在準備更新…」；殼取得 `update.file`（安裝程式）並檢查它是 `.exe`。
   2. 「正在啟動安裝程式…」：在帳號與背景服務都還沒停之前，以主視窗為擁有者呼叫 `ShellExecuteExW`（`runas`），參數 `/UPDATE /LANG=<語言> /ATTEMPT=<這次的編號>`，所以 Windows 的系統管理員提示會出現在前景。使用者拒絕時回 `update_failed`（`reason: elevation_declined`），什麼都沒停、App 不結束，介面說明原因。
   3. 安裝程式啟動後，殼以使用者身分（不提權）啟動分離的 PowerShell helper（`update/windows_helper.ps1`，用 `-EncodedCommand` 傳入），再停止所有帳號與背景服務（介面顯示「正在停止帳號…」），然後結束 App。停止失敗也照樣結束：安裝程式自己會再停一次，資料夾裡還有程式在跑就不換檔。
@@ -288,18 +322,23 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
     - 主因：交接用的 PowerShell 以 `spawn_detached`（`DETACHED_PROCESS`，沒有主控台）啟動，Windows PowerShell 在這種狀態下不執行指令就以 0 結束。重播 0.1.31 的交接：helper 只活了 0.6 秒，安裝程式從未啟動，App 也沒有重新開啟；App 此時已停止背景服務並結束，所以使用者看到的是 App 消失、什麼都沒發生，再開 App 仍是舊版、更新仍顯示已下載，再按一次結果相同。同一段指令改用 `CREATE_NO_WINDOW` 就會執行，因此 helper 現在用 `spawn_hidden_console`。0.1.31 以前的 App 因此無法在 App 內更新到修正版，要手動執行新版安裝程式一次。
     - 安裝程式本身：靜默安裝期間約 80 秒沒有任何畫面；`MessageBox` 沒有 `/SD`，靜默模式下仍會顯示並卡住（「背景程式仍在執行」那一個出現時執行環境服務已經被移除），而等待它的 PowerShell 用 `-Wait`、不會重新開啟 App；被占用的檔案在靜默模式下會被悄悄略過、結束代碼仍是 0，留下和簽章清單不符的安裝，之後的更新與解除安裝都會在 `--verify-installed-control` 失敗。
   - 實機驗證（同一台測試機，系統管理員帳號的 UAC 設定為不詢問直接提權）：以和 `update_install` 相同的 `start_elevated`／`spawn_hidden_console` 啟動的更新成功、進度視窗與「已更新到 0.1.32」都出現；資料夾裡有程式在跑時停在 `in_use`、服務還原、原版本不變；檔案被占用時停在 `files`、控制檔沒有被換掉、重試成功；舊版 App 的 `/S` 交接（在能執行的 PowerShell 裡）會進入有進度視窗的更新模式；靜默安裝時 App 未關閉，30 秒後以 2 結束、什麼都沒變。沒有驗證：真正的 UAC 提示與拒絕、以其他系統管理員身分提權（標準使用者）、Windows 10。
-- macOS：檢查失敗時什麼都不變；停止背景服務之後才失敗時，殼重新連線，背景服務隨之重新啟動（停掉的帳號不會自動再開）。
+- macOS：檢查失敗時什麼都不變；停止背景服務之後才失敗時，殼重新連線，背景服務隨之重新啟動（停掉的帳號不會自動再開）。下載的是補丁時，第 1 步改成依補丁建出新 bundle（〈增量更新〉），失敗就改下載完整版再從第 1 步開始。
 
 ## 測試
 
 | 測試 | 內容 |
 |---|---|
-| `python3 -I -m unittest discover -s scripts/release -p 'test_*.py'` | 發行腳本的 Python 部分。`export_public.py`：排除規則、外洩檢查的每一類與允許清單、匯出成一個 zoefix commit、沒有變化時拒絕、拒絕 trailer、作者或提交者不是 zoefix、遠端 `main` 不是祖先或有別人的 commit、推送到本機 bare repository。`qemu_source.py`：wrap 檔的讀法、下載比對與快取、同樣輸入產生同樣位元組、`verify`、鎖檔與建置鎖檔一致；`licenses.py`：授權運算式、授權檔的挑選、標準全文、相同全文只印一次、pnpm 的解析、`BUILDS` 與發行腳本一致。`helper.py`：指標與元件清單的位元組與欄位、App 會拒絕的變化、說明檔、Release 內文、用 OpenSSL 與臨時金鑰簽章及驗證、私鑰檔的條件、草稿沿用規則、GitHub 檔案清單核對、`SHA512SUMS` 與 `disk.raw` 的讀法、鎖檔釘住的映像 |
-| `cm-daemon` 的 `update::release`、`update::version` 單元測試 | 簽章、欄位、網址與版本比較 |
-| `cargo test -p cm-desktop update::` | 用假的 App bundle 與假的開啟程式：解壓與檢查、拒絕版本不符／另一個 App／簽章被改／不是 zip、成功替換、新版沒啟動時還原、等 App 與背景服務都結束、背景服務不結束時什麼都不動；translocate 時更新原位置、唯讀位置回 `update_location_read_only`、新版不帶隔離標記；移到「應用程式」資料夾（去掉隔離標記、新的啟動後刪掉原本那份、唯讀時保留、取代舊版且失敗時還原、相同或更新的版本改開那一份、拒絕同名的其他 App、`/Applications` 鎖住時改放 `~/Applications`、已在「應用程式」裡被 translocate 的在原處重新開啟、刪不掉的 `.previous` 讓更新與移動在動手前失敗）；被拒絕的啟動（另一次啟動在「應用程式」裡時讓位、找到自己被搬到哪裡）；Windows：安裝程式參數與語言、helper 的路徑引號與 `-EncodedCommand` 編碼、紀錄的解析與只顯示一次 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_*.py'` | 發行腳本的 Python 部分。`export_public.py`：排除規則、外洩檢查的每一類與允許清單、匯出成一個 zoefix commit、沒有變化時拒絕、拒絕 trailer、作者或提交者不是 zoefix、遠端 `main` 不是祖先或有別人的 commit、推送到本機 bare repository。`qemu_source.py`：wrap 檔的讀法、下載比對與快取、同樣輸入產生同樣位元組、`verify`、鎖檔與建置鎖檔一致；`licenses.py`：授權運算式、授權檔的挑選、標準全文、相同全文只印一次、pnpm 的解析、`BUILDS` 與發行腳本一致。`helper.py`：指標與元件清單的位元組與欄位（含 `patches`，沒有補丁時位元組不變）、App 會拒絕的變化、補丁檔名與要從哪幾版做補丁、說明檔、Release 內文、用 OpenSSL 與臨時金鑰簽章及驗證、私鑰檔的條件、草稿沿用規則、GitHub 檔案清單核對、`SHA512SUMS` 與 `disk.raw` 的讀法、鎖檔釘住的映像 |
+| `cm-daemon` 的 `update::release`、`update::version`、`update::choice` 單元測試 | 簽章、欄位、網址與版本比較；指標的 `patches`（舊的欄位組合照樣解析、不合格的清單被忽略）、補丁檔名、要下載補丁還是完整版 |
+| `cargo test -p cm-daemon --features fake --test updates` | 對著假的 GitHub：下載對應這一版的補丁、顯示補丁大小；補丁不符、發行網站沒有補丁、`update.withoutPatch` 時改下載完整版；補丁下載中斷時續傳補丁；別的版本的補丁不下載 |
+| `cargo test -p cm-patch` | 清單的路徑、連結、重複（含 Unicode 組合與分解形式）與欄位規則、`removed`；在小 bundle 上做出並套用補丁（不變、補丁、整檔、刪除、連結、mode、唯讀的檔案與資料夾、去掉隔離標記），同樣輸入產生同樣位元組；複製不經由連結、不覆蓋；已安裝的檔案被改過、版本不符、tar 多或少檔案時失敗且不留東西；Windows 就地更新：stage 後 swap 得到新版並保留安裝程式的紀錄，不變的檔案被改、要補丁的檔案不對、暫存檔被改、換檔中途失敗都不改變已安裝的檔案，控制檔最後換，`discard`，拒絕 Windows 不接受的名稱 |
+| `cargo test -p cm-desktop update::macos_patch` | 以小的簽章 bundle：依補丁建出並檢查新 bundle、去掉兩版共有、從已安裝 App 複製來的檔案的隔離標記、唯讀的檔案與資料夾照樣套用並清得掉；已安裝版本不符、檔案被改、補丁壞掉、簽章不過時退回完整版；位置唯讀不算補丁失敗 |
+| `cargo test -p cm-desktop update::` | 用假的 App bundle 與假的開啟程式：解壓與檢查、拒絕版本不符／另一個 App／簽章被改／不是 zip、成功替換、新版沒啟動時還原、等 App 與背景服務都結束、背景服務不結束時什麼都不動；translocate 時更新原位置、唯讀位置回 `update_location_read_only`、新版不帶隔離標記；移到「應用程式」資料夾（去掉隔離標記、新的啟動後刪掉原本那份、唯讀時保留、取代舊版且失敗時還原、相同或更新的版本改開那一份、拒絕同名的其他 App、`/Applications` 鎖住時改放 `~/Applications`、已在「應用程式」裡被 translocate 的在原處重新開啟、刪不掉的 `.previous` 讓更新與移動在動手前失敗）；被拒絕的啟動（另一次啟動在「應用程式」裡時讓位、找到自己被搬到哪裡）；Windows：安裝程式參數與語言、helper 的路徑引號與 `-EncodedCommand` 編碼、紀錄的解析與只顯示一次、殼處理過的紀錄不再顯示、補丁的 `staged`／`patch`／其他失敗／沒有紀錄就結束、一個版本只試一次補丁；`update::whole`：等完整版下載好、檢查新版時的 `not_found` 等檢查結束再問一次、檢查不結束或下載失敗時停下 |
 | `cargo test -p cm-desktop commands:: shell::` | 每個 `generate_handler!` 註冊的指令都在 `build.rs` 的清單裡；以 Tauri 的 mock runtime 與 App 真正產生的權限呼叫 `app_launch_blocked`（缺權限時會被拒絕）；被拒絕的啟動先寫 `launched`、連線設定不能啟動或替換背景服務 |
 | `cargo test -p cm-desktop update::translocation -- --ignored` | 真的 App Translocation：用 LaunchServices 開啟有隔離標記的測試 App（`/private/tmp` 下、沒有視窗），確認 API 查出原位置、translocate 的位置唯讀；並以真的 `open` 更新它，新版從原位置啟動、沒有被 translocate。需要已登入的 Mac 工作階段 |
 | `python3 -I scripts/windows/test_package.py` | 控制檔最後寫入並一起換上、解除安裝清掉中斷留下的檔案；有 `makensis` 時以小型替身內容實際編譯 `installer.nsi`；`release.sh` 打包審核過執行環境的複本、不帶 `helper-test` |
+| `python3 -I scripts/windows/test_patch_package.py` | `installer.nsi` 的補丁模式：在 App 還在時準備並核對、失敗是 `stage=patch`、控制檔最後換、中途停止就丟掉暫存檔、只接受 `/UPDATE`、測試版只碰自己的資料夾；解除安裝清掉補丁留下的檔案；有 `makensis`、7-Zip 與 OpenSSL 時：以臨時金鑰簽的替身發行版建出完整安裝程式，`unpack` 還原出簽章清單的檔案、拒絕別的版本、被改過的檔案與別的金鑰，`build` 建出只帶補丁、`cm-patch.exe` 與 helper 的補丁安裝程式 |
+| `python3 -I scripts/release/test_patches.py` | `patches.sh`：兩個平台的 `PATCH_SINCE`、刪除唯讀的暫存、只建置不發布時下載不到舊版就不做那個補丁、發布時停下 |
 | `cargo test -p cm-desktop link::` | 停止背景服務後不重新連線，`resume` 之後重新連上，且只有一個 supervisor |
 
 發布流程的演練不寫入 GitHub、不用正式金鑰，也不需要真的建置：
