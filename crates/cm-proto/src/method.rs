@@ -622,8 +622,9 @@ methods! {
     /// Bytes to and from the account's SSH server. `ssh_access_disabled` unless turned on,
     /// `instance_not_running` unless the account runs; never starts it.
     "ssh.connect" => SshConnect(ConnectSsh) -> SshConnected;
-    /// Claude Desktop in the account's Linux: starts the account and installs Claude Desktop
-    /// when needed, then carries its windows (`cm-desktop-wire`) as DATA frames both ways.
+    /// A desktop app in the account's Linux (Claude Desktop or Google
+    /// Chrome): starts the account and installs it when needed, then carries its windows
+    /// (`cm-desktop-wire`) as DATA frames both ways.
     "desktop.open" => DesktopOpen(OpenDesktopApp) -> DesktopAppOpened;
     /// A login shell on a registered SSH server, for the app's terminal.
     "sshServer.terminal" => SshServerTerminal(OpenSshTerminal) -> SshTerminalOpened;

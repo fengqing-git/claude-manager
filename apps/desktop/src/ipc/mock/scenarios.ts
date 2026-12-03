@@ -606,17 +606,20 @@ export function createScenarios(
       const entry = bySlot(slot);
       if (!entry) return;
       const instance = entry.instance.id;
+      const page = runtime.signInPage(SIGN_IN_LINK);
       const request = {
         requestId: crypto.randomUUID(),
         instance,
-        url: SIGN_IN_LINK,
+        url: page,
         createdAt: runtime.timestamp(),
       };
       runtime.state.logins.push(request);
       runtime.emit({ event: 'login.requested', data: request });
-      void openBrowser(instance, SIGN_IN_LINK)
+      void openBrowser(instance, page)
         .then((status) => {
-          if (status.state !== 'running') return;
+          // Handed to the account's Google Chrome is delivered; the browser of this computer
+          // never reads `running` then.
+          if (!runtime.usesGuestBrowser() && status.state !== 'running') return;
           runtime.state.logins = runtime.state.logins.filter(
             (pending) => pending.requestId !== request.requestId,
           );

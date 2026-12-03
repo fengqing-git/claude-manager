@@ -99,8 +99,9 @@ impl State {
             } => self.preedit(&text, cursor_begin, cursor_end),
             ToGuest::Commit { text } => self.commit_text(&text),
             ToGuest::ClipboardSet { text } => self.set_host_selection(Offer::text(&text)),
-            ToGuest::Activate => self.app.relaunch(),
+            ToGuest::Activate => self.activate_app(),
             ToGuest::OpenUri { url } => self.app.open_uri(&url),
+            ToGuest::OpenPage { url } => self.open_page(url),
             ToGuest::ClipboardOffer { items, files } => {
                 self.clipboard_offer(&items, &files, &payload);
             }

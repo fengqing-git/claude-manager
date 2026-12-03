@@ -2,19 +2,25 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
+import { isManualSignIn, usesGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { isOver } from '@/features/engines/authorizations';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { openAccountBrowser } from '@/ipc/browser';
-import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
+import { useDaemon, useDaemonEvents, useHost } from '@/ipc/DaemonProvider';
 import { useInstances } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { BrowserStatus, EngineAuthorization, LoginRequest } from '@/ipc/types';
 import { showToast, toastQueue } from '@/ui/Toast';
 
-/** The daemon opens sign-in pages; the interface explains failures and offers explicit retry. */
+/**
+ * The daemon opens sign-in pages; the interface explains failures and offers explicit retry. On a
+ * Mac the page opens in the account's own Chrome and signs in by itself: nothing to paste, and no
+ * account browser on this computer to speak of.
+ */
 export function useLoginLinkToasts(): void {
   const { t } = useTranslation();
   const client = useDaemon();
+  const host = useHost();
   const cache = useQueryClient();
   const showError = useErrorToast();
   const { data: instances } = useInstances();
@@ -33,15 +39,29 @@ export function useLoginLinkToasts(): void {
       const signIns = cache.getQueryData<EngineAuthorization[]>(queryKeys.authorizations) ?? [];
       if (signIns.some((each) => each.instance === request.instance && !isOver(each.state))) return;
       const view = instances?.find((candidate) => candidate.instance.id === request.instance);
-      const blocked = browserIsUnavailable(status);
-      const delivered = status?.state === 'running';
+      const isGuest = usesGuestBrowser();
+      // The daemon keeps no state for an account's Chrome.
+      const known = isGuest ? null : status;
+      const blocked = browserIsUnavailable(known);
+      // Handing the page to the account's Chrome ends the request at once; the word of it
+      // stays, with the way to open the page again.
+      // Chrome in Linux was not there: this link has a code to paste and works anywhere.
+      const isManualGuest = isGuest && isManualSignIn(request.url);
+      const delivered = !isManualGuest && (isGuest || known?.state === 'running');
+      const hint = t(
+        isManualGuest
+          ? 'browser.guest.login.manualHint'
+          : isGuest
+            ? 'browser.guest.login.hint'
+            : 'browser.login.hint',
+      );
+      const noName = isGuest ? 'browser.guest.login.titleNoName' : 'browser.login.titleNoName';
+      const named = isGuest ? 'browser.guest.login.title' : 'browser.login.title';
       const title = view
-        ? t(blocked ? 'browser.login.blocked' : 'browser.login.title', { name: view.instance.name })
-        : t(blocked ? 'browser.login.blockedNoName' : 'browser.login.titleNoName');
-      const description = blocked
-        ? `${browserHint(status, t)} ${t('browser.login.hint')}`
-        : t('browser.login.hint');
-      const signature = JSON.stringify([title, description, status?.state]);
+        ? t(blocked ? 'browser.login.blocked' : named, { name: view.instance.name })
+        : t(blocked ? 'browser.login.blockedNoName' : noName);
+      const description = blocked ? `${browserHint(known, t)} ${hint}` : hint;
+      const signature = JSON.stringify([title, description, known?.state]);
       const previous = shown.current.get(request.requestId);
       if (previous?.signature === signature) return;
       if (previous) toastQueue.close(previous.key);
@@ -49,10 +69,19 @@ export function useLoginLinkToasts(): void {
         title,
         description,
         tone: blocked ? 'warn' : 'neutral',
-        action:
-          view && !delivered
+        action: isManualGuest
+          ? {
+              label: t('browser.guest.login.copy'),
+              onAction: () => {
+                void host
+                  .copyText(request.url)
+                  .then(() => showToast({ title: t('browser.guest.login.copied') }))
+                  .catch((error: unknown) => showError(error, { instanceId: request.instance }));
+              },
+            }
+          : view && (isGuest || !delivered)
             ? {
-                label: t('browser.retry'),
+                label: t(isGuest ? 'browser.guest.login.reopen' : 'browser.retry'),
                 onAction: () => {
                   void openAccountBrowser(client, cache, request.instance, request.url)
                     .then((next) => announceLatest.current(request, next))
@@ -63,7 +92,7 @@ export function useLoginLinkToasts(): void {
       });
       shown.current.set(request.requestId, { signature, key, delivered });
     },
-    [instances, cache, client, showError, t],
+    [instances, cache, client, host, showError, t],
   );
   announceLatest.current = announce;
 

@@ -44,6 +44,7 @@ impl ChainDaemon {
             shortcuts: test_shortcuts(&home.aux.join("shortcuts"), "/bin/zsh"),
             endpoints: Endpoints::unchecked(),
             open_app: AppRequests::default().opener(),
+            legacy_host_browser: false,
         };
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(serve(options, lock, LogFeed::new(), shutdown.clone()));

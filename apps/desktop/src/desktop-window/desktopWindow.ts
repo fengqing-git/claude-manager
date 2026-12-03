@@ -100,6 +100,7 @@ export class DesktopWindow {
         command: (command) => outbox.command(command),
       },
       () => this.text.isActive,
+      attached.app,
     );
     this.pointer = new Pointer(
       platform,

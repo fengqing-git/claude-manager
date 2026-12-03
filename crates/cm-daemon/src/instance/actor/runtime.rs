@@ -304,6 +304,7 @@ mod tests {
             stop_timeout: Duration::from_secs(15),
             lifecycle: tokio::sync::RwLock::default(),
             stopped_on_its_own,
+            desktop: Default::default(),
         });
         let mut status = InstanceStatus::stopped(Timestamp::now());
         status.state = InstanceState::Running;

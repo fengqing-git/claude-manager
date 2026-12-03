@@ -29,6 +29,7 @@ function defaultPreferences(): Preferences {
     menuBar: true,
     hideIconInBackground: false,
     desktopIconAvatar: true,
+    desktopIconAvatarHidden: [],
     terminal: { fontSize: 12, theme: 'system', screenReader: false },
     defaultResources: { cpus: 4, memoryMib: 4096, diskGib: 32 },
     shareWithMac: false,
@@ -57,6 +58,7 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     menuBar: patch.menuBar ?? current.menuBar,
     hideIconInBackground: patch.hideIconInBackground ?? current.hideIconInBackground,
     desktopIconAvatar: patch.desktopIconAvatar ?? current.desktopIconAvatar,
+    desktopIconAvatarHidden: patch.desktopIconAvatarHidden ?? current.desktopIconAvatarHidden,
     terminal: {
       fontSize: patch.terminal?.fontSize ?? current.terminal.fontSize,
       theme: patch.terminal?.theme ?? current.terminal.theme,
@@ -93,6 +95,7 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     runtime.fail('invalid_request', `invalid value for preference ${field}`, { field });
   if (next.idleStopMinutes < 0 || next.idleStopMinutes > 1440) invalid('idleStopMinutes');
   if (next.terminal.fontSize < 8 || next.terminal.fontSize > 32) invalid('terminal.fontSize');
+  if (next.desktopIconAvatarHidden.length > 1000) invalid('desktopIconAvatarHidden');
   if (!THEME.test(next.terminal.theme)) invalid('terminal.theme');
   if (!isWhole(next.wallpaper.dim, 0, 80)) invalid('wallpaper.dim');
   if (!isWhole(next.wallpaper.blur, 0, 40)) invalid('wallpaper.blur');

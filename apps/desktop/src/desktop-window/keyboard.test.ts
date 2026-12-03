@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DesktopApp } from '@/ipc/types';
 import { Keyboard, type KeyLike } from './keyboard';
 import { linuxKeyCode } from './keymap';
 import type { InputMessage, Platform, WindowCommand } from './protocol';
@@ -43,7 +44,7 @@ function key(code: string, keys: Keys = {}): KeyLike & { prevented: boolean } {
   return event;
 }
 
-function keyboard(platform: Platform, textActive = false) {
+function keyboard(platform: Platform, textActive = false, app: DesktopApp = 'claude') {
   const sent: Sent[] = [];
   const state = { textActive };
   const board = new Keyboard(
@@ -54,6 +55,7 @@ function keyboard(platform: Platform, textActive = false) {
       command: (command) => sent.push(command),
     },
     () => state.textActive,
+    app,
   );
   const keys = () =>
     sent.map((entry) =>
@@ -343,5 +345,59 @@ describe('linuxKeyCode', () => {
     expect(linuxKeyCode('MetaRight', 'macos')).toBe(97);
     expect(linuxKeyCode('MetaLeft', 'windows')).toBe(125);
     expect(linuxKeyCode('NumLock', 'macos')).toBeNull();
+  });
+});
+
+describe('Keyboard in a Chrome window', () => {
+  const chrome = () => keyboard('macos', false, 'chrome');
+  const command = (board: Keyboard) => board.keydown(key('MetaLeft', { meta: true }));
+
+  it('sends ⌘W to Linux as Ctrl+W, which closes the tab, and ⇧⌘W as before', () => {
+    const { board, keys } = chrome();
+    command(board);
+    board.keydown(key('KeyW', { meta: true }));
+    board.keydown(key('ShiftLeft', { meta: true, shift: true }));
+    board.keydown(key('KeyW', { meta: true, shift: true }));
+    expect(keys()).toEqual(['+29', '+17', '-17', '+42', '+17', '-17']);
+  });
+
+  it('goes back and forward with ⌘[ and ⌘], letting go of Ctrl around Alt+arrow', () => {
+    const { board, keys } = chrome();
+    command(board);
+    const back = key('BracketLeft', { meta: true });
+    board.keydown(back);
+    board.keydown(key('BracketLeft', { meta: true, repeat: true }));
+    board.keydown(key('BracketRight', { meta: true }));
+    board.keyup(key('MetaLeft'));
+    expect(back.prevented).toBe(true);
+    expect(keys()).toEqual([
+      '+29',
+      ...['-29', '+56', '+105', '-105', '-56', '+29'],
+      ...['-29', '+56', '+106', '-106', '-56', '+29'],
+      '-29',
+    ]);
+  });
+
+  it('quits and minimizes as Claude’s windows do, and keeps the rest of ⌘ as Ctrl', () => {
+    const { board, keys } = chrome();
+    command(board);
+    for (const code of ['KeyT', 'KeyM', 'KeyQ']) board.keydown(key(code, { meta: true }));
+    expect(keys()).toEqual(['+29', '+20', '-20', 'minimize', 'quit']);
+  });
+
+  it('never lets ⌘W close the window while a dialog of the page is up', () => {
+    const { board, keys } = chrome();
+    const close = key('KeyW', { meta: true });
+    expect(board.windowShortcut(close)).toBe(true);
+    expect(close.prevented).toBe(true);
+    expect(board.windowShortcut(key('BracketLeft', { meta: true }))).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+
+  it('leaves ⌘[ to Linux as Ctrl+[ in Claude’s windows', () => {
+    const { board, keys } = keyboard('macos');
+    command(board);
+    board.keydown(key('BracketLeft', { meta: true }));
+    expect(keys()).toEqual(['+29', '+26', '-26']);
   });
 });

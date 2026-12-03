@@ -32,6 +32,22 @@
       "hint": "After signing in, paste the code shown on the page into the terminal of the original Claude conversation.",
       "blocked": "{name}’s sign-in browser is unavailable",
       "blockedNoName": "The sign-in browser is unavailable"
+    },
+    "guest": {
+      "open": "Open Chrome",
+      "openFor": "Open {name}’s Chrome",
+      "failed": "{name}’s Chrome could not open",
+      "login": {
+        "title": "Sign in using {name}’s Chrome",
+        "titleNoName": "Sign in using Chrome",
+        "hint": "Once you sign in, the original Claude Code carries on by itself.",
+        "reopen": "Open again in Chrome",
+        "manualHint": "Chrome isn’t ready in this sandbox yet. You can open the link in any browser, then paste the code it shows into the terminal of the original Claude conversation.",
+        "copy": "Copy sign-in link",
+        "copied": "Sign-in link copied"
+      },
+      "installing": "Installing Chrome for {name}…",
+      "installingHint": "It opens when the download finishes."
     }
   },
   "browserLocalServices": {

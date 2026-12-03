@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, WaitOptions};
 
+use crate::app_spec::AppKind;
+
 /// Orphans of the app reparent to this process instead of init.
 pub(crate) fn adopt_orphans() {
     if rustix::process::set_child_subreaper(Some(rustix::process::getpid())).is_err() {
@@ -60,18 +62,15 @@ pub(crate) fn reap_all() -> Vec<(i32, Option<i32>)> {
 
 /// Main processes of `program` below this one (Chromium's helpers carry a `--type=`), with
 /// when they started.
-pub(crate) fn main_processes(program: &Path) -> Vec<(i32, u64)> {
+pub(crate) fn main_processes(program: &Path, kind: AppKind) -> Vec<(i32, u64)> {
     let processes = Processes::read();
     processes
         .descendants()
         .into_iter()
         .filter(|pid| {
             std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe == program)
-                && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|cmdline| {
-                    !cmdline
-                        .split(|byte| *byte == 0)
-                        .any(|argument| argument.starts_with(b"--type="))
-                })
+                && std::fs::read(format!("/proc/{pid}/cmdline"))
+                    .is_ok_and(|cmdline| !kind.is_helper_command_line(&cmdline))
         })
         .filter_map(|pid| Some((pid, processes.all.get(&pid)?.started)))
         .collect()

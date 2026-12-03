@@ -4,11 +4,11 @@ import { ids } from './fixtures';
 import { createMockConnection } from './index';
 
 describe('browser mock contract', () => {
-  it('defaults to the unavailable native gate and leaves Linux stopped', async () => {
+  it('hands pages to the Google Chrome in Linux and starts no browser here', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     try {
       const result = await connection.client.call('browser.open', { instance: ids.research });
-      expect(result).toMatchObject({ state: 'blocked', unavailable: 'coreMissing' });
+      expect(result).toMatchObject({ state: 'stopped', unavailable: null });
       expect(
         (await connection.client.call('instance.get', { instance: ids.research })).status.state
           .kind,

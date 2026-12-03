@@ -47,6 +47,14 @@ impl<K: Hash + Eq> Presence<K> {
         self.start_grace(now)
     }
 
+    /// The session is starting the app again after it quit: wait for it to connect, as at
+    /// the first launch.
+    pub fn starting_again(&mut self) {
+        self.deadline = None;
+        self.has_main_exited = false;
+        self.exit_code = None;
+    }
+
     /// The first main process exited; returns the deadline when nothing of the app is
     /// connected.
     pub fn main_exited(&mut self, code: Option<i32>, now: Instant) -> Option<Instant> {
@@ -121,6 +129,24 @@ mod tests {
         assert_eq!(presence.main_exited(Some(1), start), Some(start + GRACE));
         assert!(presence.is_gone(start + GRACE));
         assert_eq!(presence.exit_code(), Some(1));
+    }
+
+    #[test]
+    fn starting_again_cancels_the_end() {
+        let start = Instant::now();
+        let mut presence = Presence::new(GRACE);
+        presence.connected(1);
+        presence.disconnected(&1, start);
+        presence.main_exited(Some(0), start);
+        presence.starting_again();
+        assert!(!presence.is_gone(start + GRACE * 2));
+        assert_eq!(presence.exit_code(), None);
+        // The new one exiting without ever connecting ends the session after all.
+        assert_eq!(
+            presence.main_exited(Some(1), start + GRACE),
+            Some(start + GRACE * 2)
+        );
+        assert!(presence.is_gone(start + GRACE * 2));
     }
 
     #[test]

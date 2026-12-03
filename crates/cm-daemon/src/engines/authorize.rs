@@ -3,6 +3,10 @@
 //! Claude Code asks for (`crate::login`), and the code it shows goes to Claude Code's prompt. Only
 //! a person's click starts one, through the app's windows. No token passes here; the code goes
 //! straight to Claude Code, never into a log, an event or an error.
+//!
+//! Where the account's browser is inside its Linux, the page returns to Claude Code there,
+//! which signs in without any code. Its result is therefore always checked, also when it was
+//! given up before a code went in.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -71,6 +75,9 @@ pub(crate) struct Prepared {
     pub(crate) email: Option<String>,
     /// The engine's account is signed in already.
     pub(crate) is_done: bool,
+    /// The browser reaches Claude Code's own listener (it is inside the account's Linux), so
+    /// the sign-in can finish with no code passing here.
+    pub(crate) may_finish_without_code: bool,
 }
 
 pub(crate) struct Authorizations {
@@ -286,6 +293,8 @@ struct Attempt {
     prepared: Prepared,
     /// A code went in: Claude Code may have signed in, whatever it said.
     has_code: bool,
+    /// The page it asked for returns to its own listener: it may sign in without a code.
+    has_listener: bool,
     /// Claude Code ended by itself, and said how.
     exit: Option<ExitStatus>,
 }
@@ -346,7 +355,9 @@ impl Run {
             ended,
             EngineAuthorizationState::Done { .. } | EngineAuthorizationState::WrongAccount { .. }
         );
-        if is_known || !attempt.has_code {
+        let may_have_signed_in =
+            attempt.has_code || attempt.has_listener || attempt.prepared.may_finish_without_code;
+        if is_known || !may_have_signed_in {
             self.authorizations.unverified.verified(self.instance).await;
             return ended;
         }
@@ -411,6 +422,7 @@ impl Run {
         *self.attempt.lock().unwrap_or_else(PoisonError::into_inner) = Some(Attempt {
             prepared: prepared.clone(),
             has_code: false,
+            has_listener: false,
             exit: None,
         });
         if self.engine == ClaudeEngine::Desktop
@@ -473,6 +485,7 @@ impl Run {
                             self.set(EngineAuthorizationState::Waiting {
                                 request: request.request_id,
                                 is_code_refused: true,
+                                is_automatic: false,
                             });
                         }
                     }
@@ -529,12 +542,17 @@ impl Run {
     }
 
     fn waits(&self, request: &LoginRequest) {
+        let is_automatic = crate::login::has_listener_redirect(&request.url);
+        if is_automatic {
+            self.attempted(|attempt| attempt.has_listener = true);
+        }
         self.authorizations
             .change(self.instance, &self.id, |entry| {
                 entry.page = Some(request.url.clone());
                 entry.view.state = EngineAuthorizationState::Waiting {
                     request: request.request_id,
                     is_code_refused: false,
+                    is_automatic,
                 };
             });
     }

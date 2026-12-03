@@ -2,6 +2,7 @@
 
 mod activation;
 mod app;
+mod chrome;
 mod clients;
 mod clipboard;
 mod commit;
@@ -49,6 +50,7 @@ pub(crate) fn run(command: Command) -> ExitCode {
     match command {
         Command::Session {
             dir,
+            app: kind,
             buttons,
             stdin_fd,
             stdout_fd,
@@ -67,7 +69,7 @@ pub(crate) fn run(command: Command) -> ExitCode {
                 }
             }
             let code_tab = app::code_tab_env(plugin_dir.as_deref(), shell_prefix.as_deref());
-            session::run(&dir, buttons, code_tab)
+            session::run(&dir, kind, buttons, code_tab)
         }
         Command::OpenUrl { url } => open_url::run(&url),
     }

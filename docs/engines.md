@@ -49,7 +49,9 @@
 
 ## 授權
 
-`engine.authorize {instance, engine, isSso?}`：需要時啟動 Linux，在看不見的終端機執行 `claude auth login --claudeai [--sso] --email=<email>`（email 是獨立的一個參數，不經 shell）。Claude Code 要開的頁面照登入的做法交給帳號瀏覽器（`docs/desktop.md`〈登入〉）；`engine.submitCode` 把頁面的驗證碼交給 Claude Code，`engine.openPage` 再開一次，`engine.cancel` 放棄，15 分鐘逾時。驗證碼送出後到有結果前不再收第二個。`engine.authorization` 事件與快照的 `authorizations`：`starting` → `waiting`（`isCodeRefused`：驗證碼不完整，再貼一次）→ `checking` → `done`／`wrong_account`／`failed`／`cancelled`／`expired`。`engine: cli` 是登入 Claude Code 自己的，用同一套。
+macOS 上以下的「帳號瀏覽器」是帳號 Linux 裡的 Google Chrome（`docs/browser.md`）：授權頁保留 Claude Code 的 `localhost` 回呼，按同意後通常自己完成，不必貼驗證碼。因為可能沒有驗證碼就結束，每次授權結束（含取消、逾時）都要實際核對，沒核對過不算已授權。終端機與桌面版的登入同樣開在 Chrome。
+
+`engine.authorize {instance, engine, isSso?}`：需要時啟動 Linux，在看不見的終端機執行 `claude auth login --claudeai [--sso] --email=<email>`（email 是獨立的一個參數，不經 shell）。Claude Code 要開的頁面照登入的做法交給帳號瀏覽器（`docs/desktop.md`〈登入〉）；`engine.submitCode` 把頁面的驗證碼交給 Claude Code，`engine.openPage` 再開一次，`engine.cancel` 放棄，15 分鐘逾時。驗證碼送出後到有結果前不再收第二個。`engine.authorization` 事件與快照的 `authorizations`：`starting` → `waiting`（`isCodeRefused`：驗證碼不完整，再貼一次；`isAutomatic`：頁面自己交回 Claude Code，不用驗證碼）→ `checking` → `done`／`wrong_account`／`failed`／`cancelled`／`expired`。`engine: cli` 是登入 Claude Code 自己的，用同一套。
 
 - 只有 App 的視窗可以開始、交驗證碼、取消、登出；排程、監工、手機、Linux 裡的程式都不能。一個帳號一次一個。
 - 這個工作階段只能要求一個頁面：官方網域的 `…/oauth/authorize`，而且 `login_hint` 是這次的 email；其他一律不開。

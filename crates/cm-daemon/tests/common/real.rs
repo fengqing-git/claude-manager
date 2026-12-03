@@ -299,6 +299,7 @@ impl RealDaemon {
                 shortcuts,
                 endpoints,
                 open_app,
+                legacy_host_browser: true,
             }
         })
         .await;
@@ -341,6 +342,7 @@ impl RealDaemon {
                     ..Endpoints::unchecked()
                 },
                 open_app,
+                legacy_host_browser: true,
             }
         })
         .await;
@@ -409,6 +411,7 @@ impl RealDaemon {
                     shortcuts,
                     endpoints,
                     open_app,
+                    legacy_host_browser: true,
                 }
             })
             .await;

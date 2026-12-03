@@ -49,11 +49,22 @@ fn strips_a_valid_sequence_and_reports_the_url() {
 }
 
 #[test]
+fn reports_plain_http_pages_too() {
+    let input = sequence(TOKEN, "http://localhost:5173/app?x=1", "\x07");
+    let (bytes, urls) = run(&[&input]);
+    assert!(bytes.is_empty());
+    assert_eq!(urls.len(), 1);
+    assert_eq!(urls[0].as_str(), "http://localhost:5173/app?x=1");
+}
+
+#[test]
 fn strips_but_ignores_invalid_requests() {
     let too_long = format!("https://example.com/{}", "a".repeat(MAX_URL));
     for input in [
         sequence("wrong-token", "https://claude.ai/", "\x07"),
-        sequence(TOKEN, "http://claude.ai/", "\x07"),
+        sequence(TOKEN, "ftp://claude.ai/", "\x07"),
+        sequence(TOKEN, "file:///etc/passwd", "\x07"),
+        sequence(TOKEN, "claude://login", "\x07"),
         sequence(TOKEN, "javascript:alert(1)", "\x07"),
         sequence(TOKEN, &too_long, "\x07"),
         b"\x1b]7701;launch;t=x\x07".to_vec(),

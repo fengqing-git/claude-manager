@@ -2,6 +2,7 @@ import { Ellipsis, Folder } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { LinkAccountProvider } from '@/features/accounts/browser/webLinks';
 import { PaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { CrewCardsScope } from '@/features/claudeChat/crew/crewCardsScope';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
@@ -159,75 +160,77 @@ export function GoalConversation({
         </MenuTrigger>
       </div>
       <LandingLine goal={goal} />
-      {/* Both views stay laid out, one over the other: switching only uncovers. */}
-      <div className={styles.views}>
-        <div
-          className={styles.chatView}
-          data-covered={showsTerminal || undefined}
-          data-switched={hasSwitched || undefined}
-          inert={showsTerminal}
-        >
-          <div className={styles.conversation}>
-            {goal.chat ? (
-              <CrewCardsScope>
-                <LeadTranscript
-                  chatKey={chatKey}
-                  project={project}
-                  goal={goal}
-                  said={said}
-                  label={t('crew.lead.transcript', { title })}
-                  onShowTerminal={showTerminal}
-                  onFocusBox={focusBox}
-                />
-              </CrewCardsScope>
-            ) : (
-              <>
-                {goal.state === 'waiting' ? (
-                  <GoalWaitPanel goal={goal} onSettings={onSettings} />
-                ) : (
-                  <p className={styles.quiet}>{t('crew.lead.opening')}</p>
-                )}
-                <div className={styles.unread}>
-                  <LeadQueue chatKey={chatKey} goal={{ id: goal.id, said }} onEmpty={focusBox} />
-                </div>
-              </>
-            )}
-          </div>
-          <div className={styles.composerSlot}>
-            {goal.chat && <LineupPin project={project.id} goal={goal.id} />}
-            {goal.chat && (
-              <ChatWaits
-                chatKey={chatKey}
-                notice={
-                  goal.menuSince !== undefined && (
-                    <MenuNotice chatKey={chatKey} name={name} since={goal.menuSince} />
-                  )
-                }
-              />
-            )}
-            <LeadComposer project={project} target={{ kind: 'chat', chatKey, goal }} />
-            <LeadDelay goal={goal} />
-          </div>
-        </div>
-        {hasTerminal && (
+      <LinkAccountProvider value={goal.chat?.instance ?? null}>
+        {/* Both views stay laid out, one over the other: switching only uncovers. */}
+        <div className={styles.views}>
           <div
-            className={styles.terminalView}
-            data-covered={!showsTerminal || undefined}
+            className={styles.chatView}
+            data-covered={showsTerminal || undefined}
             data-switched={hasSwitched || undefined}
-            inert={!showsTerminal}
+            inert={showsTerminal}
           >
-            <TerminalPane
-              chatKey={chatKey}
-              host={goal.chat ? goal.host : undefined}
-              instance={goal.chat?.instance}
-              label={t('crew.terminal.label', { title })}
-              name={name}
-              isShown={showsTerminal}
-              onBack={() => showPane(chatKey, 'chat')}
-            />
+            <div className={styles.conversation}>
+              {goal.chat ? (
+                <CrewCardsScope>
+                  <LeadTranscript
+                    chatKey={chatKey}
+                    project={project}
+                    goal={goal}
+                    said={said}
+                    label={t('crew.lead.transcript', { title })}
+                    onShowTerminal={showTerminal}
+                    onFocusBox={focusBox}
+                  />
+                </CrewCardsScope>
+              ) : (
+                <>
+                  {goal.state === 'waiting' ? (
+                    <GoalWaitPanel goal={goal} onSettings={onSettings} />
+                  ) : (
+                    <p className={styles.quiet}>{t('crew.lead.opening')}</p>
+                  )}
+                  <div className={styles.unread}>
+                    <LeadQueue chatKey={chatKey} goal={{ id: goal.id, said }} onEmpty={focusBox} />
+                  </div>
+                </>
+              )}
+            </div>
+            <div className={styles.composerSlot}>
+              {goal.chat && <LineupPin project={project.id} goal={goal.id} />}
+              {goal.chat && (
+                <ChatWaits
+                  chatKey={chatKey}
+                  notice={
+                    goal.menuSince !== undefined && (
+                      <MenuNotice chatKey={chatKey} name={name} since={goal.menuSince} />
+                    )
+                  }
+                />
+              )}
+              <LeadComposer project={project} target={{ kind: 'chat', chatKey, goal }} />
+              <LeadDelay goal={goal} />
+            </div>
           </div>
-        )}
-      </div>
+          {hasTerminal && (
+            <div
+              className={styles.terminalView}
+              data-covered={!showsTerminal || undefined}
+              data-switched={hasSwitched || undefined}
+              inert={!showsTerminal}
+            >
+              <TerminalPane
+                chatKey={chatKey}
+                host={goal.chat ? goal.host : undefined}
+                instance={goal.chat?.instance}
+                label={t('crew.terminal.label', { title })}
+                name={name}
+                isShown={showsTerminal}
+                onBack={() => showPane(chatKey, 'chat')}
+              />
+            </div>
+          )}
+        </div>
+      </LinkAccountProvider>
     </section>
   );
 }

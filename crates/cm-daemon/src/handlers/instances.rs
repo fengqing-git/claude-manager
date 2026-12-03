@@ -368,6 +368,7 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
             daemon.chat_hosts.forget_account(id).await;
             daemon.ssh_servers.account_removed(id).await;
             crate::streams::desktop::forget_keyring(&daemon.secrets, id).await;
+            daemon.desktop.forget(id);
             handle.finish_delete(true);
             daemon.instances.remove(id);
             daemon.authorizations.forget(id);
@@ -509,6 +510,8 @@ pub(crate) async fn stop(
         .browsers
         .close(instance.id, crate::browser::CloseCause::AccountStopped)
         .await?;
+    // A page that waited would start the account again.
+    daemon.desktop.forget(instance.id);
     handle.stop(params.force).await
 }
 
@@ -530,6 +533,9 @@ pub(crate) async fn restart(
 pub(crate) async fn stop_all(daemon: &Daemon, params: StopAll) -> Result<(), ApiError> {
     let _paused = daemon.browsers.pause().await;
     daemon.browsers.close_all().await?;
+    for id in daemon.desktop.wanted() {
+        daemon.desktop.forget(id);
+    }
     let handles = daemon.instances.all();
     let stops = handles.iter().map(|handle| handle.stop(params.force));
     for result in futures::future::join_all(stops).await {

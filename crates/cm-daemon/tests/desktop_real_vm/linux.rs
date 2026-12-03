@@ -17,6 +17,11 @@ pub struct Ran {
 }
 
 pub async fn sh(options: &ConnectOptions, cwd: &Path, script: &str) -> Ran {
+    sh_within(options, cwd, script, LIMIT).await
+}
+
+/// The same with its own time limit, for what runs beside other steps.
+pub async fn sh_within(options: &ConnectOptions, cwd: &Path, script: &str, limit: Duration) -> Ran {
     let params = AttachParams {
         instance: ACCOUNT_NAME.into(),
         program: Program::Shell {
@@ -39,7 +44,7 @@ pub async fn sh(options: &ConnectOptions, cwd: &Path, script: &str) -> Ran {
         }
     };
     let mut output = Vec::new();
-    let status = tokio::time::timeout(LIMIT, async {
+    let status = tokio::time::timeout(limit, async {
         loop {
             match session.next_event().await {
                 Some(SessionEvent::Stdout(bytes) | SessionEvent::Stderr(bytes)) => {

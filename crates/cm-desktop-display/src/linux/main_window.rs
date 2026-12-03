@@ -1,5 +1,5 @@
 //! The app's main window (the first toplevel of each of its Wayland connections) opens at the
-//! size it last had, kept in `~/.cache/cm-desktop/main-window-size` (see `window_size`).
+//! size it last had, kept in a file per app under `~/.cache/cm-desktop` (see `window_size`).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -18,9 +18,8 @@ pub(crate) struct MainWindows {
     remembered: Option<Option<(i32, i32)>>,
 }
 
-fn file() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".cache/cm-desktop/main-window-size"))
+fn file(name: &str) -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/cm-desktop").join(name))
 }
 
 impl State {
@@ -38,8 +37,9 @@ impl State {
         if !self.main_windows.keys.contains(&key) {
             return None;
         }
+        let name = self.app.kind.spec().window_size_name;
         let remembered = *self.main_windows.remembered.get_or_insert_with(|| {
-            let text = std::fs::read_to_string(file()?).ok()?;
+            let text = std::fs::read_to_string(file(name)?).ok()?;
             window_size::parse(&text)
         });
         let screen = (self.output.width as i32, self.output.height as i32);
@@ -63,7 +63,7 @@ impl State {
             return;
         }
         self.main_windows.remembered = Some(Some(size));
-        if let Some(path) = file() {
+        if let Some(path) = file(self.app.kind.spec().window_size_name) {
             let _ = std::fs::write(path, window_size::format(size));
         }
     }
@@ -79,7 +79,7 @@ impl State {
         self.main_windows.keys.remove(&key);
     }
 
-    /// A connection of Claude Desktop itself (not a portal's or the keyring's dialogs).
+    /// A connection of the app itself (not a portal's or the keyring's dialogs).
     fn is_app_client(&self, client: &Client) -> bool {
         let Some(program) = &self.app.program else {
             return false;

@@ -38,3 +38,36 @@ describe('an account’s name', () => {
     connection.dispose();
   });
 });
+
+describe('hiding the avatar badge', () => {
+  const name = '隱藏頭像標識';
+
+  it('adds and removes only this account', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    await connection.client.call('prefs.update', { desktopIconAvatarHidden: [ids.personal] });
+    const { unmount } = renderWithProviders(<General id={ids.work} />, { connection });
+    const toggle = await screen.findByRole('switch', { name });
+    expect(toggle).not.toBeChecked();
+    const hidden = async () =>
+      (await connection.client.call('prefs.get', null)).desktopIconAvatarHidden;
+
+    fireEvent.click(toggle);
+    await waitFor(async () => expect(await hidden()).toEqual([ids.personal, ids.work]));
+    await waitFor(() => expect(toggle).toBeChecked());
+    fireEvent.click(toggle);
+    await waitFor(async () => expect(await hidden()).toEqual([ids.personal]));
+    unmount();
+    connection.dispose();
+  });
+
+  it('cannot be changed while avatars are off for all accounts', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    await connection.client.call('prefs.update', { desktopIconAvatar: false });
+    const { unmount } = renderWithProviders(<General id={ids.work} />, { connection });
+    const toggle = await screen.findByRole('switch', { name });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAccessibleDescription('已在「設定 › 外觀」為所有帳號關閉頭像');
+    unmount();
+    connection.dispose();
+  });
+});

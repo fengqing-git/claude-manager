@@ -11,6 +11,7 @@ mod conversations;
 mod desktop_stop;
 mod export;
 mod fixture;
+mod guest_browser;
 mod lan;
 mod local_ssh;
 mod meters;

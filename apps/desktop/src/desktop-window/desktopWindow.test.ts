@@ -17,7 +17,7 @@ function setup(topInset = 0) {
     attach: (onMessage) => {
       send = onMessage;
       return new Promise((resolve) => {
-        answer = () => resolve({ platform: 'macos', window: 1, topInset });
+        answer = () => resolve({ platform: 'macos', app: 'claude', window: 1, topInset });
       });
     },
     frameDone: vi.fn(async () => {}),
@@ -143,7 +143,7 @@ describe('the title strip', () => {
     const { host, canvas, field, titleBar } = setup(topInset);
     const { renderer, drawn } = recordingRenderer();
     const desktop = new DesktopWindow(
-      { platform: 'macos', window: 1, topInset },
+      { platform: 'macos', app: 'claude', window: 1, topInset },
       { host, canvas, field, titleBar },
       renderer,
     );
@@ -169,7 +169,7 @@ describe('the title strip', () => {
     const { host, canvas, field, titleBar } = setup(28);
     const { renderer, drawn } = recordingRenderer();
     const desktop = new DesktopWindow(
-      { platform: 'macos', window: 1, topInset: 28 },
+      { platform: 'macos', app: 'claude', window: 1, topInset: 28 },
       { host, canvas, field, titleBar },
       renderer,
     );

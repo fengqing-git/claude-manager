@@ -35,6 +35,9 @@ pub(crate) async fn run(
     if is_installed {
         tracing::info!(instance = %inner.spec.id, "installed the helper scripts");
     }
+    // Before any session and before provisioning runs apt, so that nothing there can take
+    // another browser for its default.
+    crate::guest_browser::wire(inner, machine, client).await;
     if let Err(error) = apply_shares(inner, machine).await {
         inner.warn(format!(
             "shared folders are not fully mounted: {}",

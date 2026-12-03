@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# Puts the 桌面版 helper app into Claude Manager.app: Contents/Helpers/Claude.app, a copy of
-# Claude Manager's own program in a bundle of its own, so each account's Claude Desktop gets its
-# own Dock icon, ⌘Tab entry and menu bar (docs/claude-desktop.md 〈Dock 與工作列〉). Run after
-# `tauri build` and before sign-app.sh, which signs it inside out.
+# Puts the 桌面版 helper apps into Claude Manager.app: Contents/Helpers/Claude.app and
+# Contents/Helpers/Chrome.app, each a copy of Claude Manager's own program in a bundle of its
+# own, so each account's Claude Desktop and Google Chrome gets its own Dock
+# icon, ⌘Tab entry and menu bar (docs/claude-desktop.md 〈Dock 與工作列〉). The program tells
+# which app it runs from the bundle's identifier. Run after `tauri build` and before
+# sign-app.sh, which signs them inside out. Neither declares a URL scheme, so neither is ever
+# offered as this Mac's browser.
 #
 # Usage: desktop-helper.sh <path to Claude Manager.app>
-#        desktop-helper.sh dev <program>   A development helper beside a debug build:
-#                                          <program's folder>/desktop-helper.noindex/Claude.app,
-#                                          whose program is a link to <program>, so it follows
-#                                          the build and honours CM_* settings.
+#        desktop-helper.sh dev <program>   Development helpers beside a debug build:
+#                                          <program's folder>/desktop-helper.noindex/*.app,
+#                                          whose program is a link to <program>, so they follow
+#                                          the build and honour CM_* settings.
 set -euo pipefail
 
 usage="usage: desktop-helper.sh <Claude Manager.app> | dev <program>"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# <bundle> <identifier> <version> <minimum macOS>
+# <bundle> <identifier> <version> <minimum macOS> <name in the Dock>
 write_plist() {
   local plist="$1/Contents/Info.plist"
   cat >"$plist" <<PLIST
@@ -25,9 +28,9 @@ write_plist() {
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleDisplayName</key>
-	<string>Claude</string>
+	<string>$5</string>
 	<key>CFBundleName</key>
-	<string>Claude</string>
+	<string>$5</string>
 	<key>CFBundleExecutable</key>
 	<string>claude-manager</string>
 	<key>CFBundleIdentifier</key>
@@ -58,6 +61,13 @@ PLIST
   plutil -lint -s "$plist"
 }
 
+# The helpers: <name>:<what its identifier adds to Claude Manager's>:<its icon>. Google Chrome's
+# bundle icon is a plain one of our own; running, it shows Chrome's own from the account's Linux.
+helpers=(
+  "Claude:.desktop:icon.icns"
+  "Chrome:.chrome:chrome-helper.icns"
+)
+
 # <bundle>: a fresh, empty bundle folder.
 fresh_bundle() {
   rm -rf "$1"
@@ -68,11 +78,15 @@ case "${1:-}" in
   dev)
     program="$(cd "$(dirname "${2:?$usage}")" && pwd)/$(basename "$2")"
     [[ -x $program ]] || { echo "no program at $program" >&2; exit 1; }
-    helper="$(dirname "$program")/desktop-helper.noindex/Claude.app"
-    fresh_bundle "$helper"
-    ln -s "$program" "$helper/Contents/MacOS/claude-manager"
-    cp "$root/apps/desktop/src-tauri/icons/icon.icns" "$helper/Contents/Resources/icon.icns"
-    write_plist "$helper" "dev.zoe.claude-manager.dev.desktop" "0.0.0" "26.0"
+    for entry in "${helpers[@]}"; do
+      IFS=: read -r name suffix icon <<<"$entry"
+      helper="$(dirname "$program")/desktop-helper.noindex/$name.app"
+      fresh_bundle "$helper"
+      ln -s "$program" "$helper/Contents/MacOS/claude-manager"
+      cp "$root/apps/desktop/src-tauri/icons/$icon" "$helper/Contents/Resources/icon.icns"
+      write_plist "$helper" "dev.zoe.claude-manager.dev$suffix" "0.0.0" "26.0" "$name"
+      echo "Desktop helper at $helper"
+    done
     ;;
   "" | -*)
     echo "$usage" >&2
@@ -85,12 +99,20 @@ case "${1:-}" in
     identifier="$(plutil -extract CFBundleIdentifier raw -o - "$info")"
     version="$(plutil -extract CFBundleShortVersionString raw -o - "$info")"
     minimum="$(plutil -extract LSMinimumSystemVersion raw -o - "$info")"
-    helper="$app/Contents/Helpers/Claude.app"
-    fresh_bundle "$helper"
-    # A copy, not a link: a bundle's main program must be a regular file inside it to sign.
-    cp "$app/Contents/MacOS/claude-manager" "$helper/Contents/MacOS/claude-manager"
-    cp "$app/Contents/Resources/icon.icns" "$helper/Contents/Resources/icon.icns"
-    write_plist "$helper" "$identifier.desktop" "$version" "$minimum"
+    for entry in "${helpers[@]}"; do
+      IFS=: read -r name suffix icon <<<"$entry"
+      helper="$app/Contents/Helpers/$name.app"
+      fresh_bundle "$helper"
+      # A copy, not a link: a bundle's main program must be a regular file inside it to sign.
+      cp "$app/Contents/MacOS/claude-manager" "$helper/Contents/MacOS/claude-manager"
+      # Claude's is the app's own icon as built into it.
+      if [[ $icon == icon.icns ]]; then
+        cp "$app/Contents/Resources/icon.icns" "$helper/Contents/Resources/icon.icns"
+      else
+        cp "$root/apps/desktop/src-tauri/icons/$icon" "$helper/Contents/Resources/icon.icns"
+      fi
+      write_plist "$helper" "$identifier$suffix" "$version" "$minimum" "$name"
+      echo "Desktop helper at $helper"
+    done
     ;;
 esac
-echo "Desktop helper at $helper"

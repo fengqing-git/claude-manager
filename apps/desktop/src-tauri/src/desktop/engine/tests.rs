@@ -7,6 +7,7 @@ use crate::desktop::input;
 
 mod chooser;
 mod host;
+mod pages;
 mod safety;
 mod transfer;
 

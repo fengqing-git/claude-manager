@@ -1,12 +1,12 @@
 //! Claude Code's first-time setup, simulated: the steps a real account reports (packages
 //! from the app's own copies, so without a download), with the installer's download progress
-//! once a second, then done for good.
+//! once a second, Google Chrome where it is the account's browser, then done for good.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_model::InstanceId;
-use cm_proto::{SetupProgress, SetupState, SetupStep};
+use cm_proto::{DesktopApp, SetupProgress, SetupState, SetupStep};
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -22,6 +22,8 @@ const PROGRESS_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) struct Simulation {
     pub(super) runtime: Arc<FakeRuntime>,
     pub(super) id: InstanceId,
+    /// Linux gets Google Chrome, the account's browser.
+    pub(super) installs_chrome: bool,
     pub(super) report: Arc<ReportFn>,
     pub(super) setup: watch::Sender<Option<SetupState>>,
     /// Before the first step.
@@ -80,6 +82,17 @@ async fn simulate(simulation: &Simulation) {
         });
         tokio::time::sleep(PROGRESS_INTERVAL.min(simulation.step - elapsed)).await;
     }
+    // As for a real account, a failure here does not hold anything else back.
+    if simulation.installs_chrome {
+        simulation.set(SetupState::Running {
+            step: SetupStep::Browser,
+            progress: None,
+        });
+        tokio::time::sleep(simulation.step).await;
+        if !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
+            lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
+        }
+    }
     lock(&simulation.runtime.provisioned).insert(simulation.id);
     simulation.set(SetupState::Done);
 }
@@ -111,6 +124,7 @@ mod tests {
         let simulation = Simulation {
             runtime,
             id: InstanceId::generate(),
+            installs_chrome: false,
             report: Arc::new(report),
             setup: watch::Sender::new(Some(SetupState::Pending)),
             pause: Duration::from_millis(100),

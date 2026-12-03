@@ -10,6 +10,7 @@ use crate::auth::AuthStatus;
 use crate::chat_host::ChatHost;
 use crate::components::ComponentInfo;
 use crate::delivery::DeliveryUpdate;
+use crate::desktop_app::DesktopWanted;
 use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
 use crate::proxy::ProxyHealthChanged;
@@ -68,6 +69,11 @@ pub enum Event {
     EngineAuthorization(Box<crate::engine::EngineAuthorization>),
     #[serde(rename = "browser.status")]
     BrowserStatus(crate::BrowserStatus),
+    /// A desktop app of an account is wanted on screen, such as its Google Chrome for a page
+    /// opened there. `Snapshot::desktop_wanted` has those still waiting, so
+    /// a client that starts later learns of them too.
+    #[serde(rename = "desktop.wanted")]
+    DesktopWanted(DesktopWanted),
     #[serde(rename = "notice")]
     Notice(Notice),
     /// Signing in or out, the connection to the server, or the profile changed.
@@ -169,6 +175,7 @@ impl Event {
             Self::LoginFinished(finished) => Some(finished.instance),
             Self::EngineAuthorization(authorization) => Some(authorization.instance),
             Self::BrowserStatus(status) => Some(status.instance),
+            Self::DesktopWanted(wanted) => Some(wanted.instance),
             Self::ConversationLabelsChanged(labels) => Some(labels.instance),
             Self::ConversationIndexChanged(changed) => Some(changed.instance),
             Self::FeedbackClaudeSent(sent) => Some(sent.instance),
@@ -340,6 +347,22 @@ mod tests {
             serde_json::to_value(&notice).unwrap(),
             json!({"event": "notice", "data": {"code": "idle_stopped", "instance": id}})
         );
+    }
+
+    #[test]
+    fn a_wanted_desktop_app_belongs_to_its_account() {
+        let instance = InstanceId::generate();
+        let event = Event::DesktopWanted(DesktopWanted {
+            instance,
+            app: cm_model::DesktopApp::Chrome,
+        });
+        assert_eq!(event.instance(), Some(instance));
+        let wire = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            wire,
+            json!({"event": "desktop.wanted", "data": {"instance": instance, "app": "chrome"}})
+        );
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), event);
     }
 
     #[test]

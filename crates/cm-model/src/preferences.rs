@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::id::InstanceId;
 use crate::instance::Resources;
 use crate::shortcut::ShortcutPreferences;
 use crate::validation::{ParseEnumError, ValidationError};
@@ -10,6 +12,8 @@ use crate::validation::{ParseEnumError, ValidationError};
 const MAX_IDLE_STOP_MINUTES: u32 = 24 * 60;
 const FONT_SIZES: std::ops::RangeInclusive<u32> = 8..=32;
 const MAX_THEME_LEN: usize = 40;
+/// Far more accounts than one computer holds; the ids of deleted accounts stay in the set.
+const MAX_HIDDEN_ICON_AVATARS: usize = 1000;
 
 /// App-wide settings chosen by the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +33,9 @@ pub struct Preferences {
     /// Each account's avatar on its Claude Desktop icon in the Dock or on the taskbar
     /// (`docs/claude-desktop.md`). Off: Claude's icon alone.
     pub desktop_icon_avatar: bool,
+    /// Accounts whose Dock or taskbar icons carry no avatar even while `desktop_icon_avatar`
+    /// is on (each account's own settings).
+    pub desktop_icon_avatar_hidden: BTreeSet<InstanceId>,
     pub terminal: TerminalPreferences,
     pub default_resources: Resources,
     /// Retired with the account conversation pool; kept so older versions read it back.
@@ -61,6 +68,7 @@ impl Default for Preferences {
             menu_bar: true,
             hide_icon_in_background: false,
             desktop_icon_avatar: true,
+            desktop_icon_avatar_hidden: BTreeSet::new(),
             terminal: TerminalPreferences::default(),
             default_resources: Resources::DEFAULT,
             share_with_mac: false,
@@ -77,9 +85,17 @@ impl Default for Preferences {
 }
 
 impl Preferences {
+    /// Whether the account's Dock or taskbar icons carry its avatar.
+    pub fn shows_desktop_icon_avatar(&self, instance: InstanceId) -> bool {
+        self.desktop_icon_avatar && !self.desktop_icon_avatar_hidden.contains(&instance)
+    }
+
     pub fn validate(&self) -> Result<(), ValidationError> {
         if self.idle_stop_minutes > MAX_IDLE_STOP_MINUTES {
             return Err(ValidationError::Preference("idleStopMinutes"));
+        }
+        if self.desktop_icon_avatar_hidden.len() > MAX_HIDDEN_ICON_AVATARS {
+            return Err(ValidationError::Preference("desktopIconAvatarHidden"));
         }
         if !FONT_SIZES.contains(&self.terminal.font_size) {
             return Err(ValidationError::Preference("terminal.fontSize"));
@@ -278,6 +294,26 @@ mod tests {
             hidden.menu_bar,
             "the menu bar extra is a preference of its own"
         );
+    }
+
+    #[test]
+    fn an_account_shows_its_avatar_only_while_both_switches_allow_it() {
+        let (hidden, shown) = (InstanceId::generate(), InstanceId::generate());
+        let mut preferences: Preferences = serde_json::from_str("{}").unwrap();
+        assert!(preferences.desktop_icon_avatar_hidden.is_empty());
+        assert!(preferences.shows_desktop_icon_avatar(hidden));
+        preferences.desktop_icon_avatar_hidden.insert(hidden);
+        assert!(!preferences.shows_desktop_icon_avatar(hidden));
+        assert!(preferences.shows_desktop_icon_avatar(shown));
+        let wire = serde_json::to_value(&preferences).unwrap();
+        assert_eq!(wire["desktopIconAvatarHidden"], serde_json::json!([hidden]));
+        preferences.desktop_icon_avatar = false;
+        assert!(!preferences.shows_desktop_icon_avatar(shown));
+
+        preferences.desktop_icon_avatar_hidden = (0..=MAX_HIDDEN_ICON_AVATARS)
+            .map(|_| InstanceId::generate())
+            .collect();
+        assert!(preferences.validate().is_err());
     }
 
     #[test]

@@ -37,6 +37,7 @@ async fn start() -> (TestDaemon, TempDir) {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
+        legacy_host_browser: false,
     })
     .await;
     (daemon, home)

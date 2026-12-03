@@ -8,8 +8,14 @@ import { useBrowserStatus } from '@/ipc/queries';
 import type { InstanceId } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
 import { browserHint, browserIsBusy, browserIsUnavailable } from './browserText';
+import { usesGuestBrowser } from './guestBrowser';
 
+/**
+ * The account's browser: its state, opening and closing it. On a Mac it is Google Chrome inside
+ * the account's Linux (`isGuest`): `browser.open` shows it, and it has no state or closing here.
+ */
 export function useAccountBrowser(instance: InstanceId) {
+  const isGuest = usesGuestBrowser();
   const { t } = useTranslation();
   const client = useDaemon();
   const cache = useQueryClient();
@@ -17,7 +23,8 @@ export function useAccountBrowser(instance: InstanceId) {
   const showError = useErrorToast();
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
-  const status = data ?? null;
+  // The daemon says `stopped` of an account's Chrome; anything else is the browser of before.
+  const status = isGuest ? null : (data ?? null);
   const run = useCallback(
     async (operation: 'open' | 'close') => {
       if (inFlight.current) return;
@@ -29,7 +36,7 @@ export function useAccountBrowser(instance: InstanceId) {
           cache,
           instance,
         );
-        if (browserIsUnavailable(next)) {
+        if (!isGuest && browserIsUnavailable(next)) {
           showToast({
             title: t(next.state === 'blocked' ? 'browser.blockedTitle' : 'browser.states.failed'),
             description: browserHint(next, t),
@@ -43,15 +50,16 @@ export function useAccountBrowser(instance: InstanceId) {
         setPending(false);
       }
     },
-    [client, cache, instance, showError, t],
+    [client, cache, instance, isGuest, showError, t],
   );
   return useMemo(
     () => ({
+      isGuest,
       status,
       busy: pending || browserIsBusy(status),
       open: () => void run('open'),
       close: () => void run('close'),
     }),
-    [status, pending, run],
+    [isGuest, status, pending, run],
   );
 }

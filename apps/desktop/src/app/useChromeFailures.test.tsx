@@ -1,0 +1,48 @@
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { apiError } from '@/ipc/errors';
+import { ids } from '@/ipc/mock/fixtures';
+import { useInstances } from '@/ipc/queries';
+import { queryKeys } from '@/ipc/queryKeys';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
+import { useChromeFailures } from './useChromeFailures';
+
+function Listener() {
+  useInstances();
+  useChromeFailures();
+  return null;
+}
+
+afterEach(() => toastQueue.clear());
+
+describe('an account’s Chrome that cannot open', () => {
+  it('is said once, and Claude Desktop’s own failures are left to its line', async () => {
+    const { connection, queryClient, unmount } = renderWithProviders(<Listener />);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.instances)).toBeDefined());
+    const error = apiError('internal', 'apt-get exited with status 100');
+    connection.desktopApp.publishForeign({ instance: ids.work, phase: 'failed', error });
+    connection.desktopApp.publishForeign({
+      instance: ids.work,
+      app: 'chrome',
+      phase: 'failed',
+      error,
+    });
+    expect(await screen.findByText('無法開啟 Work 的 Chrome')).toBeInTheDocument();
+    expect(toastQueue.visibleToasts).toHaveLength(1);
+    unmount();
+  });
+
+  it('says while it is being installed, and stops saying once it is not', async () => {
+    const { connection, queryClient, unmount } = renderWithProviders(<Listener />);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.instances)).toBeDefined());
+    const status = { instance: ids.work, app: 'chrome' } as const;
+    connection.desktopApp.publishForeign({ ...status, phase: 'installing', received: 1 });
+    connection.desktopApp.publishForeign({ ...status, phase: 'installing', received: 2 });
+    expect(await screen.findByText('正在為 Work 安裝 Chrome…')).toBeInTheDocument();
+    expect(toastQueue.visibleToasts).toHaveLength(1);
+    connection.desktopApp.publishForeign({ ...status, phase: 'running' });
+    await waitFor(() => expect(toastQueue.visibleToasts).toHaveLength(0));
+    unmount();
+  });
+});

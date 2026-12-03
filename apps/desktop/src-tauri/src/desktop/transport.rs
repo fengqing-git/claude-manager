@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use cm_client::{ConnectOptions, DesktopEvent, DesktopTunnel, SessionControl};
-use cm_model::InstanceId;
 use cm_proto::{ApiError, BootPhase, DesktopInstallProgress, ExitStatus};
+
+use super::status::AppKey;
 
 /// How long saying goodbye may take.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
@@ -17,8 +18,11 @@ pub(super) enum Arrival {
     Installing(DesktopInstallProgress),
     /// Claude Desktop runs; bytes follow.
     Ready,
-    /// A sign-in in the account's browser returns with this link; unchecked.
+    /// A link for the app, unchecked: for Claude Desktop, a sign-in in the account's browser
+    /// returning; for Google Chrome, a web page to open.
     OpenUri(String),
+    /// A web page a program in Linux asked for, not the person.
+    GuestUri(String),
     Bytes(Bytes),
     /// The session ended. Last.
     Exit(Option<ExitStatus>),
@@ -42,14 +46,14 @@ pub(super) enum Writer {
 /// come back here.
 pub(super) async fn open(
     options: &ConnectOptions,
-    instance: InstanceId,
+    key: AppKey,
 ) -> Result<(Reader, Writer), ApiError> {
     if let Some(path) = cm_client::env_override(cm_client::EnvOverride::DesktopDevSocket)
         .filter(|path| !path.is_empty())
     {
         return dev_socket(path.into()).await;
     }
-    let tunnel = cm_client::open_desktop_app(options, &instance.to_string()).await?;
+    let tunnel = cm_client::open_desktop_app(options, &key.instance.to_string(), key.app).await?;
     let writer = Writer::Daemon(tunnel.control());
     Ok((Reader::Daemon(tunnel), writer))
 }
@@ -79,6 +83,7 @@ impl Reader {
                     Some(DesktopEvent::Installing(progress)) => Arrival::Installing(progress),
                     Some(DesktopEvent::Ready) => Arrival::Ready,
                     Some(DesktopEvent::OpenUri(url)) => Arrival::OpenUri(url),
+                    Some(DesktopEvent::GuestUri(url)) => Arrival::GuestUri(url),
                     Some(DesktopEvent::Exit(status)) => Arrival::Exit(Some(status)),
                     Some(DesktopEvent::Failed(error)) => Arrival::Failed(error),
                     None => Arrival::Failed(ApiError::disconnected()),

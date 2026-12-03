@@ -1,16 +1,16 @@
-//! Claude Desktop in a simulated account: the first opening "installs" it in timed steps, and
-//! its session is an in-process stand-in. The stand-in takes the keyring password from the
-//! first line, as the launcher in Linux does, answers with that line's sha256 so tests can
-//! tell which password arrived, then echoes every byte. Sent [`STOP_READING`], it reads no
+//! Desktop apps in a simulated account: the first opening "installs" one in timed steps, and
+//! its session is an in-process stand-in. Claude Desktop's takes the keyring password from the
+//! first line, as the launcher in Linux does, and answers with that line's sha256 so tests can
+//! tell which password arrived; Google Chrome's takes none. Both then echo every byte. Sent [`STOP_READING`], it reads no
 //! more input until it is ended, like a display program that hangs. Each opening decides
 //! Claude Manager's features as a real one does and keeps what Linux would have been given
 //! and the launcher's command line, for tests (`testing::desktop_launch`); the simulated
-//! Linux has no build guard.
+//! Linux has no build guard. A test may make Google Chrome fail to install.
 
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
-use cm_proto::{ApiError, DesktopInstallProgress, ExitStatus};
+use cm_proto::{ApiError, DesktopApp, DesktopInstallProgress, ErrorCode, ExitStatus};
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -31,11 +31,24 @@ const STOP_READING: &[u8] = b"stand-in: stop reading\n";
 const FAKE_HOME: &str = "/home/claude";
 
 impl FakeAccount {
+    pub(crate) fn desktop_installed(&self, app: DesktopApp) -> bool {
+        lock(&self.runtime.desktops).contains(&(self.id, app))
+    }
+
     pub(crate) async fn prepare_desktop(
         &self,
+        app: DesktopApp,
         progress: &mut (dyn FnMut(DesktopInstallProgress) + Send),
     ) -> Result<(), ApiError> {
-        if lock(&self.runtime.desktops).contains(&self.id) {
+        if app == DesktopApp::Chrome && lock(&self.runtime.no_chrome).contains(&self.id) {
+            return Err(ApiError::new(
+                ErrorCode::DesktopInstallFailed,
+                "downloading Google Chrome failed",
+            )
+            .with_param("app", app.as_str())
+            .with_param("reason", "download"));
+        }
+        if self.desktop_installed(app) {
             return Ok(());
         }
         for step in 1..=STEPS {
@@ -45,19 +58,30 @@ impl FakeAccount {
             });
             tokio::time::sleep(self.runtime.step).await;
         }
-        lock(&self.runtime.desktops).insert(self.id);
+        lock(&self.runtime.desktops).insert((self.id, app));
         Ok(())
     }
 
-    pub(crate) async fn open_desktop(&self, buttons: cm_instance::DesktopButtons) -> SessionIo {
-        self.record_desktop_launch(buttons).await;
+    pub(crate) async fn open_desktop(
+        &self,
+        app: DesktopApp,
+        buttons: cm_instance::DesktopButtons,
+    ) -> SessionIo {
+        match app {
+            DesktopApp::Claude => self.record_desktop_launch(buttons).await,
+            DesktopApp::Chrome => {
+                let session = cm_instance::DesktopSession::new(app, buttons);
+                lock(&self.runtime.chrome_launches).insert(self.id, session.argv());
+            }
+        }
         let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();
         let open = OpenStandIn::new(&self.runtime, self.id);
         let ending = terminate.clone();
+        let takes_password = app == DesktopApp::Claude;
         tokio::spawn(async move {
-            stand_in(input_queue, output_queue, ending).await;
+            stand_in(input_queue, output_queue, ending, takes_password).await;
             drop(open);
         });
         SessionIo {
@@ -78,6 +102,7 @@ impl FakeAccount {
         let features = crate::runtime::real::desktop_features::compose(offer.as_ref(), false);
         let plugin = features.preparation.plugin.as_ref();
         let session = cm_instance::DesktopSession {
+            app: DesktopApp::Claude,
             buttons,
             plugin_dir: plugin
                 .map(|plugin| format!("{FAKE_HOME}/.cache/cm-desktop/{}", plugin.folder_name())),
@@ -89,6 +114,11 @@ impl FakeAccount {
             "chat": features.preparation.chat_servers,
         });
         lock(&self.runtime.desktop_launches).insert(self.id, launch);
+    }
+
+    /// The command line of the last Google Chrome session.
+    pub(crate) fn chrome_launch(&self) -> Option<Vec<String>> {
+        lock(&self.runtime.chrome_launches).get(&self.id).cloned()
     }
 
     /// What the last opening put in Linux and started: `{argv, plugin, chat}`.
@@ -125,9 +155,17 @@ async fn stand_in(
     mut input: mpsc::Receiver<SessionInput>,
     output: mpsc::Sender<SessionOutput>,
     terminate: CancellationToken,
+    takes_password: bool,
 ) {
     let mut line = BytesMut::new();
-    let mut has_password = false;
+    let mut has_password = !takes_password;
+    if !takes_password {
+        let _ = output
+            .send(SessionOutput::Stderr(Bytes::from_static(
+                b"stand-in: ready\n",
+            )))
+            .await;
+    }
     let exit = loop {
         let message = tokio::select! {
             () = terminate.cancelled() => break ExitStatus::Code(0),

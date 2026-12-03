@@ -10,6 +10,7 @@ use anyhow::Context;
 use bytes::Bytes;
 use cm_desktop_wire::{Decoder, ToGuest, ToHost};
 use cm_instance::{DesktopAssets, DesktopButtons, DesktopProgress, InstanceRuntime, SessionEvent};
+use cm_model::DesktopApp;
 
 use crate::env::Env;
 use crate::guest;
@@ -24,7 +25,9 @@ pub async fn install(env: &mut Env, runtime: &InstanceRuntime, _: &Timeline) -> 
         .context("set E2E_DESKTOP_DISPLAY to the display program built for Linux")?;
     let assets = DesktopAssets::new(display);
 
-    let before = runtime.desktop_installed(&assets).await?;
+    let before = runtime
+        .desktop_installed(&assets, DesktopApp::Claude)
+        .await?;
     let started = Instant::now();
     let mut last = DesktopProgress {
         received: 0,
@@ -32,7 +35,7 @@ pub async fn install(env: &mut Env, runtime: &InstanceRuntime, _: &Timeline) -> 
     };
     let mut updates = 0u32;
     let outcome = runtime
-        .install_desktop(&assets, &mut |progress| {
+        .install_desktop(&assets, DesktopApp::Claude, &mut |progress| {
             last = progress;
             updates += 1;
         })
@@ -53,7 +56,9 @@ pub async fn install(env: &mut Env, runtime: &InstanceRuntime, _: &Timeline) -> 
     );
     outcome?;
 
-    let after = runtime.desktop_installed(&assets).await?;
+    let after = runtime
+        .desktop_installed(&assets, DesktopApp::Claude)
+        .await?;
     let files = guest::sh(
         runtime,
         "dpkg-query -W -f='${Version}' claude-desktop; echo; ls -l /usr/local/libexec/cm/cm-desktop-display /usr/local/libexec/cm/cm-desktop-session /usr/share/xdg-desktop-portal/portals/claudemanager.portal /usr/share/xdg-desktop-portal/claudemanager-portals.conf | awk '{print $1, $3, $NF}'; sudo -n cat /var/lib/cm/desktop/state 2>/dev/null | head -5",
@@ -67,7 +72,7 @@ pub async fn install(env: &mut Env, runtime: &InstanceRuntime, _: &Timeline) -> 
 
     let again = Instant::now();
     runtime
-        .install_desktop(&assets, &mut |_| {})
+        .install_desktop(&assets, DesktopApp::Claude, &mut |_| {})
         .await
         .context("a second install")?;
     env.report.check(

@@ -1,8 +1,10 @@
-//! The command line: `session --dir <dir> --buttons hidden|default [--stderr-fd <n>]
-//! [--plugin-dir <dir>] [--shell-prefix <path>]` or `open-url <link or path>`.
+//! The command line: `session --dir <dir> --buttons hidden|default [--app claude|chrome]
+//! [--stderr-fd <n>] [--plugin-dir <dir>] [--shell-prefix <path>]` or `open-url <link or path>`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+
+use crate::app_spec::AppKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Buttons {
@@ -15,6 +17,8 @@ pub(crate) enum Buttons {
 pub(crate) enum Command {
     Session {
         dir: PathBuf,
+        /// Claude Desktop when not given.
+        app: AppKind,
         buttons: Buttons,
         /// The session's real stdin, stdout and stderr when the launcher pointed the standard
         /// ones elsewhere (the D-Bus daemon and the services it starts inherit those): they
@@ -35,7 +39,7 @@ pub(crate) enum Command {
 /// Descriptors the launcher may hand over; 0–2 are stdio.
 const STDIO_FDS: std::ops::RangeInclusive<i32> = 3..=255;
 
-pub(crate) const USAGE: &str = "usage: cm-desktop-display session --dir <dir> --buttons hidden|default [--stdin-fd <n>] [--stdout-fd <n>] [--stderr-fd <n>] [--plugin-dir <dir>] [--shell-prefix <path>]\n       cm-desktop-display open-url <link or path>";
+pub(crate) const USAGE: &str = "usage: cm-desktop-display session --dir <dir> --buttons hidden|default [--app claude|chrome] [--stdin-fd <n>] [--stdout-fd <n>] [--stderr-fd <n>] [--plugin-dir <dir>] [--shell-prefix <path>]\n       cm-desktop-display open-url <link or path>";
 
 pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
     let mut args = args.into_iter();
@@ -56,6 +60,7 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command,
 
 fn parse_session(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let mut dir = None;
+    let mut app = AppKind::default();
     let mut buttons = Buttons::Default;
     let mut stdin_fd = None;
     let mut stdout_fd = None;
@@ -75,6 +80,12 @@ fn parse_session(mut args: impl Iterator<Item = OsString>) -> Result<Command, St
             Some("--dir") => dir = Some(absolute(&mut args, "--dir")?),
             Some("--plugin-dir") => plugin_dir = Some(absolute(&mut args, "--plugin-dir")?),
             Some("--shell-prefix") => shell_prefix = Some(absolute(&mut args, "--shell-prefix")?),
+            Some("--app") => {
+                app = args
+                    .next()
+                    .and_then(|value| AppKind::from_name(value.to_str()?))
+                    .ok_or("--app is claude or chrome")?;
+            }
             Some("--buttons") => {
                 buttons = match args.next().as_ref().and_then(|value| value.to_str()) {
                     Some("hidden") => Buttons::Hidden,
@@ -97,8 +108,12 @@ fn parse_session(mut args: impl Iterator<Item = OsString>) -> Result<Command, St
             _ => return Err("unknown session flag".into()),
         }
     }
+    if app == AppKind::Chrome && (plugin_dir.is_some() || shell_prefix.is_some()) {
+        return Err("--plugin-dir and --shell-prefix are Claude Desktop's".into());
+    }
     Ok(Command::Session {
         dir: dir.ok_or("session needs --dir")?,
+        app,
         buttons,
         stdin_fd,
         stdout_fd,
@@ -128,6 +143,7 @@ mod tests {
             ]),
             Ok(Command::Session {
                 dir: "/run/user/1000/x".into(),
+                app: AppKind::Claude,
                 buttons: Buttons::Hidden,
                 stdin_fd: None,
                 stdout_fd: None,
@@ -152,6 +168,7 @@ mod tests {
             ]),
             Ok(Command::Session {
                 dir: "/x".into(),
+                app: AppKind::Claude,
                 buttons: Buttons::Default,
                 stdin_fd: None,
                 stdout_fd: None,
@@ -205,6 +222,7 @@ mod tests {
             ]),
             Ok(Command::Session {
                 dir: "/x".into(),
+                app: AppKind::Claude,
                 buttons: Buttons::Default,
                 stdin_fd: None,
                 stdout_fd: None,
@@ -215,6 +233,54 @@ mod tests {
         );
         assert!(parse_words(&["session", "--dir", "/x", "--plugin-dir", "plugin"]).is_err());
         assert!(parse_words(&["session", "--dir", "/x", "--shell-prefix"]).is_err());
+    }
+
+    #[test]
+    fn takes_the_app_as_its_launcher_passes_it() {
+        assert_eq!(
+            parse_words(&[
+                "session",
+                "--dir",
+                "/run/user/1000/cm-chrome.x",
+                "--app",
+                "chrome",
+                "--stderr-fd",
+                "3",
+                "--stdin-fd",
+                "4",
+                "--stdout-fd",
+                "5",
+                "--buttons",
+                "hidden",
+            ]),
+            Ok(Command::Session {
+                dir: "/run/user/1000/cm-chrome.x".into(),
+                app: AppKind::Chrome,
+                buttons: Buttons::Hidden,
+                stdin_fd: Some(4),
+                stdout_fd: Some(5),
+                stderr_fd: Some(3),
+                plugin_dir: None,
+                shell_prefix: None,
+            })
+        );
+        assert!(matches!(
+            parse_words(&["session", "--dir", "/x", "--app", "claude"]),
+            Ok(Command::Session {
+                app: AppKind::Claude,
+                ..
+            })
+        ));
+        assert!(parse_words(&["session", "--dir", "/x", "--app", "firefox"]).is_err());
+        assert!(parse_words(&["session", "--dir", "/x", "--app"]).is_err());
+    }
+
+    #[test]
+    fn gives_google_chrome_nothing_of_the_code_tab() {
+        for flag in ["--plugin-dir", "--shell-prefix"] {
+            let words = ["session", "--dir", "/x", flag, "/y", "--app", "chrome"];
+            assert!(parse_words(&words).is_err(), "{flag}");
+        }
     }
 
     #[test]

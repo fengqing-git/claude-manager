@@ -399,13 +399,18 @@ check_contents() {
                 die "the app in $file is not version $version"
             python3 -I "$root/scripts/macos/check-macos-binary.py" app "$app" >/dev/null ||
                 die "the app in $file holds binaries that need a newer macOS than it declares"
-            local helper="$app/Contents/Helpers/Claude.app"
-            codesign --verify --strict -R "=identifier \"dev.zoe.claude-manager.desktop\" and certificate root = H\"$mac_signer_sha1\"" "$helper" ||
-                die "the app in $file has no 桌面版 helper signed by the Claude Manager Code Signing certificate"
-            [[ $(plutil -extract CFBundleShortVersionString raw -o - "$helper/Contents/Info.plist") == "$version" ]] ||
-                die "the 桌面版 helper in $file is not version $version"
             check_binaries "$app/Contents/MacOS/cm-daemon" "$app/Contents/MacOS/claude-manager"
-            check_binaries "$app/Contents/MacOS/cm-daemon" "$helper/Contents/MacOS/claude-manager"
+            # The 桌面版 helpers: <bundle>:<what its identifier adds to the app's>
+            local entry name suffix helper
+            for entry in Claude:desktop Chrome:chrome; do
+                IFS=: read -r name suffix <<<"$entry"
+                helper="$app/Contents/Helpers/$name.app"
+                codesign --verify --strict -R "=identifier \"dev.zoe.claude-manager.$suffix\" and certificate root = H\"$mac_signer_sha1\"" "$helper" ||
+                    die "the app in $file has no $name 桌面版 helper signed by the Claude Manager Code Signing certificate"
+                [[ $(plutil -extract CFBundleShortVersionString raw -o - "$helper/Contents/Info.plist") == "$version" ]] ||
+                    die "the $name 桌面版 helper in $file is not version $version"
+                check_binaries "$app/Contents/MacOS/cm-daemon" "$helper/Contents/MacOS/claude-manager"
+            done
             check_xray "$app/Contents/MacOS/xray" darwin-arm64 "$app/Contents/Resources/xray-core/licenses"
             # The license texts the app carries are this release's, with the app's own license.
             cmp -s "$app/Contents/Resources/$licenses_name" "$out/$licenses_name" ||

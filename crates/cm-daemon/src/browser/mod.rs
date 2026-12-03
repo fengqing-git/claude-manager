@@ -99,6 +99,13 @@ impl CloseCause {
     }
 }
 
+/// Whether Google Chrome in each account's Linux is its only browser, so that this computer
+/// starts none of its own and keeps nothing of one up (`docs/browser.md`). Browser data from
+/// before stays where it is.
+pub(crate) fn is_off(daemon: &crate::daemon::Daemon) -> bool {
+    daemon.guest_browser.is_active()
+}
+
 /// The installed browser core checked afresh, for a feedback report: `ok`, or which rule failed
 /// and at which path inside the core.
 pub(crate) async fn core_summary() -> serde_json::Value {
@@ -312,6 +319,18 @@ impl Browsers {
         location: Option<location::BrowserLocation>,
         reuse_existing: bool,
     ) -> Result<BrowserStatus, ApiError> {
+        // The account's browser is in its Linux (`crate::guest_browser`): this computer never
+        // starts one for it, whoever asks.
+        if self
+            .daemon
+            .get()
+            .and_then(Weak::upgrade)
+            .is_some_and(|daemon| is_off(&daemon))
+        {
+            return Err(ApiError::invalid_request(
+                "this account's browser is Google Chrome in its Linux",
+            ));
+        }
         // Without a requested page the browser starts blank and an open window
         // is left as it is.
         let requested = match page {

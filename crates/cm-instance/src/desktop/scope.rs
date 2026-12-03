@@ -2,36 +2,45 @@
 //! so that an attempt that is ended stops with everything it started. Ending the run only
 //! kills its `sudo`, which cannot pass SIGKILL on; the script and apt would go on downloading
 //! and hold apt's and dpkg's locks against the next attempt. The scope also holds what apt
-//! starts in sessions of their own, such as dpkg.
+//! starts in sessions of their own, such as dpkg. Each desktop app's installation has a scope
+//! of its own, so ending one's attempt leaves the other's apt alone.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_guest::RunOpts;
+use cm_model::DesktopApp;
 
 use crate::error::{InstanceError, Result, excerpt};
 use crate::runtime::Inner;
 
-const UNIT: &str = "cm-desktop-apt";
+fn unit(app: DesktopApp) -> &'static str {
+    match app {
+        DesktopApp::Claude => "cm-desktop-apt",
+        DesktopApp::Chrome => "cm-chrome-apt",
+    }
+}
 /// How long the stop waits for the scope's processes to go.
 const STOP_WAIT_S: u32 = 30;
 const STOP_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// `script` for `sh -c` as root, started in the scope; as it is where systemd cannot run it.
-pub(super) fn wrap(script: &str) -> String {
+pub(super) fn wrap(app: DesktopApp, script: &str) -> String {
     let script = cm_guest::quote(script);
+    let unit = unit(app);
     format!(
-        "if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n    exec systemd-run --scope --quiet --collect --unit={UNIT} -- sh -c {script}\nfi\nexec sh -c {script}\n"
+        "if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n    exec systemd-run --scope --quiet --collect --unit={unit} -- sh -c {script}\nfi\nexec sh -c {script}\n"
     )
 }
 
 /// Kills whatever runs in the scope and waits for it to be gone, and for systemd to forget
 /// the unit, which the next attempt starts again under the same name; prints `stopped`, or
 /// `running` when it is still there after the wait.
-pub(super) fn stop_script() -> String {
+pub(super) fn stop_script(app: DesktopApp) -> String {
+    let unit = unit(app);
     format!(
         r#"# cm-desktop: stop
-unit={UNIT}.scope
+unit={unit}.scope
 command -v systemctl >/dev/null 2>&1 || {{ echo stopped; exit 0; }}
 waited=0
 while :; do
@@ -63,7 +72,7 @@ echo stopped
 
 /// Ends whatever an earlier attempt, of this daemon or one before it, left in the scope.
 /// `false` when something there would not stop.
-pub(super) async fn stop(inner: &Arc<Inner>) -> Result<bool> {
+pub(super) async fn stop(inner: &Arc<Inner>, app: DesktopApp) -> Result<bool> {
     let client = inner.ready_machine()?.connected_client().await?;
     let options = RunOpts {
         sudo: true,
@@ -71,16 +80,19 @@ pub(super) async fn stop(inner: &Arc<Inner>) -> Result<bool> {
         max_output: 4 * 1024,
         ..RunOpts::default()
     };
-    let output = client.run(&stop_script(), options).await?;
+    let output = client.run(&stop_script(app), options).await?;
     let answer = output.stdout_text();
     match (output.status.is_success(), answer.trim()) {
         (true, "stopped") => Ok(true),
         (true, "running") => {
-            tracing::warn!(instance = %inner.spec.id, "an earlier Claude Desktop install would not stop");
+            tracing::warn!(instance = %inner.spec.id, app = app.as_str(), "an earlier desktop app install would not stop");
             Ok(false)
         }
         _ => Err(InstanceError::GuestCommand {
-            action: "stopping an earlier Claude Desktop install",
+            action: match app {
+                DesktopApp::Claude => "stopping an earlier Claude Desktop install",
+                DesktopApp::Chrome => "stopping an earlier Google Chrome install",
+            },
             detail: format!("{:?}: {}", output.status, excerpt(&output.stderr_text())),
         }),
     }
@@ -171,7 +183,7 @@ esac
     #[test]
     fn the_stop_kills_the_whole_scope_until_it_is_gone() {
         let folder = tempfile::tempdir().unwrap();
-        let (output, log) = run(folder.path(), &stop_script(), 2);
+        let (output, log) = run(folder.path(), &stop_script(DesktopApp::Claude), 2);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(String::from_utf8_lossy(&output.stdout), "stopped\n");
         let kills: Vec<&str> = log.lines().filter(|line| line.contains("<kill>")).collect();
@@ -183,11 +195,11 @@ esac
             ]
         );
 
-        let (output, log) = run(folder.path(), &stop_script(), 0);
+        let (output, log) = run(folder.path(), &stop_script(DesktopApp::Claude), 0);
         assert_eq!(String::from_utf8_lossy(&output.stdout), "stopped\n");
         assert!(!log.contains("<kill>"), "nothing to stop: {log}");
 
-        let (output, _) = run(folder.path(), &stop_script(), 1000);
+        let (output, _) = run(folder.path(), &stop_script(DesktopApp::Claude), 1000);
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             "running\n",
@@ -195,14 +207,14 @@ esac
         );
 
         // Stopped, it waits for systemd to forget the unit before the name is free again.
-        let (output, log) = run_loaded(folder.path(), &stop_script(), 1, 2);
+        let (output, log) = run_loaded(folder.path(), &stop_script(DesktopApp::Claude), 1, 2);
         assert_eq!(String::from_utf8_lossy(&output.stdout), "stopped\n");
         assert!(
             log.contains("systemctl <reset-failed> <cm-desktop-apt.scope>"),
             "{log}"
         );
         assert_eq!(log.matches("<show>").count(), 3, "{log}");
-        let (output, _) = run_loaded(folder.path(), &stop_script(), 0, 1000);
+        let (output, _) = run_loaded(folder.path(), &stop_script(DesktopApp::Claude), 0, 1000);
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             "running\n",
@@ -214,8 +226,11 @@ esac
     fn the_script_runs_in_its_scope_with_its_text_intact() {
         let folder = tempfile::tempdir().unwrap();
         // The scope only applies with systemd running, which the test computer is not.
-        let script = wrap("echo \"it's $0\"; printf '%s\\n' '# cm-desktop: install'")
-            .replace("[ -d /run/systemd/system ]", "true");
+        let script = wrap(
+            DesktopApp::Claude,
+            "echo \"it's $0\"; printf '%s\\n' '# cm-desktop: install'",
+        )
+        .replace("[ -d /run/systemd/system ]", "true");
         let (output, log) = run(folder.path(), &script, 0);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
@@ -229,9 +244,24 @@ esac
             "{log}"
         );
 
-        let without = wrap("echo plain");
+        let without = wrap(DesktopApp::Claude, "echo plain");
         let (output, log) = run(folder.path(), &without, 0);
         assert_eq!(String::from_utf8_lossy(&output.stdout), "plain\n");
         assert!(log.is_empty(), "no systemd, no scope: {log}");
+    }
+
+    #[test]
+    fn google_chrome_installs_in_a_scope_of_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_, log) = run(folder.path(), &stop_script(DesktopApp::Chrome), 1);
+        assert!(
+            log.contains("systemctl <kill> <--signal=KILL> <cm-chrome-apt.scope>"),
+            "{log}"
+        );
+        assert!(!log.contains("cm-desktop-apt"), "{log}");
+        let script =
+            wrap(DesktopApp::Chrome, "echo chrome").replace("[ -d /run/systemd/system ]", "true");
+        let (_, log) = run(folder.path(), &script, 0);
+        assert!(log.contains("<--unit=cm-chrome-apt>"), "{log}");
     }
 }

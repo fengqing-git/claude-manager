@@ -1,4 +1,4 @@
-//! The native window of each Linux toplevel, made to look like the Claude app on this system.
+//! The native window of each Linux toplevel, made to look like the app on this system.
 //! macOS: a hidden title bar whose traffic lights sit in a strip of [`TOP_INSET`] above Linux's
 //! window, which the page draws as a drag region (Linux hides its own window buttons).
 //! Windows: no frame, a shadow and resizable edges, Linux's own buttons.
@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use cm_desktop_wire::{
     Edge, MAX_BUFFER_SIDE, MAX_SCALE, MAX_TRANSFER_FILES, WindowAction, WindowId,
 };
+use cm_model::DesktopApp;
 #[cfg(target_os = "macos")]
 use tauri::TitleBarStyle;
 use tauri::window::Color;
@@ -36,14 +37,18 @@ use super::engine::{NativeState, Size};
 pub(super) const TOP_INSET: u32 = 28;
 #[cfg(not(target_os = "macos"))]
 pub(super) const TOP_INSET: u32 = 0;
-/// What shows before the page draws, as Claude's own background in each appearance.
+/// What shows before the page draws, as the app's own background in each appearance.
 const LIGHT_BACKGROUND: Color = Color(0xfa, 0xf9, 0xf5, 0xff);
 const DARK_BACKGROUND: Color = Color(0x26, 0x26, 0x24, 0xff);
+/// Google Chrome's tab strip.
+const BROWSER_LIGHT_BACKGROUND: Color = Color(0xde, 0xe1, 0xe6, 0xff);
+const BROWSER_DARK_BACKGROUND: Color = Color(0x20, 0x21, 0x24, 0xff);
 const PAGE: &str = "desktop.html";
 /// Labels are this and a number; the capability `desktop` grants windows named so.
 pub(super) const LABEL_PREFIX: &str = "desktop-";
 /// The title until Linux names the window.
 const FIRST_TITLE: &str = "Claude";
+const BROWSER_FIRST_TITLE: &str = "Chrome";
 /// The smallest side a window opens with, in logical pixels.
 const MIN_SIDE: f64 = 200.0;
 /// The screen assumed when none can be found.
@@ -89,6 +94,7 @@ pub(super) type BeforeShowing = Box<dyn FnOnce(&WebviewWindow) + Send>;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn create(
     app: &tauri::AppHandle,
+    kind: DesktopApp,
     label: &str,
     (toplevel, generation): (WindowId, u64),
     (width, height): Size,
@@ -103,7 +109,7 @@ pub(super) fn create(
     // The window follows the system (`theme(None)`), and so does Linux (`system_theme`).
     let theme = system_theme();
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(PAGE.into()))
-        .title(FIRST_TITLE)
+        .title(first_title(kind))
         .inner_size(width, height)
         // macOS: shown as it is made, since showing later would take the focus. Windows: shown
         // once it is in its own taskbar group, so it never flashes under Claude Manager's.
@@ -111,7 +117,7 @@ pub(super) fn create(
         .focused(focus)
         .resizable(true)
         .theme(None)
-        .background_color(background(theme))
+        .background_color(background(kind, theme))
         // A press on an inactive window reaches Linux, so its top bar drags in one go.
         .accept_first_mouse(true);
     if let Some(monitor) = &monitor {
@@ -369,8 +375,8 @@ pub(super) fn bring_to_front(window: &WebviewWindow) {
     }
 }
 
-pub(super) fn follow_theme(window: &WebviewWindow, theme: Theme) {
-    if let Err(error) = window.set_background_color(Some(background(theme))) {
+pub(super) fn follow_theme(window: &WebviewWindow, kind: DesktopApp, theme: Theme) {
+    if let Err(error) = window.set_background_color(Some(background(kind, theme))) {
         tracing::debug!(%error, "could not follow the appearance");
     }
 }
@@ -408,10 +414,19 @@ fn monitor_near(app: &tauri::AppHandle, window: Option<&WebviewWindow>) -> Optio
         .or_else(|| app.primary_monitor().ok().flatten())
 }
 
-fn background(theme: Theme) -> Color {
-    match theme {
-        Theme::Dark => DARK_BACKGROUND,
-        _ => LIGHT_BACKGROUND,
+fn first_title(kind: DesktopApp) -> &'static str {
+    match kind {
+        DesktopApp::Claude => FIRST_TITLE,
+        DesktopApp::Chrome => BROWSER_FIRST_TITLE,
+    }
+}
+
+fn background(kind: DesktopApp, theme: Theme) -> Color {
+    match (kind, theme) {
+        (DesktopApp::Claude, Theme::Dark) => DARK_BACKGROUND,
+        (DesktopApp::Claude, _) => LIGHT_BACKGROUND,
+        (DesktopApp::Chrome, Theme::Dark) => BROWSER_DARK_BACKGROUND,
+        (DesktopApp::Chrome, _) => BROWSER_LIGHT_BACKGROUND,
     }
 }
 

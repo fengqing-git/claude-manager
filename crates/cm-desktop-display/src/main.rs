@@ -1,13 +1,15 @@
 //! `cm-desktop-display`: a Wayland server without a screen inside the account's Linux. Each
-//! toplevel of the apps it runs (Claude Desktop) is a window on this computer: frames go out
-//! on stdout, input comes in on stdin (`cm-desktop-wire`).
+//! toplevel of the app it runs (Claude Desktop or Google Chrome) is a window
+//! on this computer: frames go out on stdout, input comes in on stdin (`cm-desktop-wire`).
 // The pure modules are only used by the Linux server; elsewhere their tests still run.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 mod app_icon;
+mod app_spec;
 mod args;
 mod canvas;
 mod chooser;
+mod chrome_pages;
 mod damage;
 mod frame;
 mod geometry;

@@ -1,10 +1,10 @@
 //! The public handle for one account and the state its tasks share.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use cm_model::HardwareProfile;
+use cm_model::{DesktopApp, HardwareProfile};
 use cm_netstack::{NetConfig, NetStack, ProxyConfig, ProxyKind};
 use cm_vm::Hypervisor;
 use cm_vm::image::ImageCache;
@@ -65,6 +65,7 @@ pub(crate) struct Settings {
     pub build_place: cm_model::BuildPlace,
     /// Taken at each boot's start (`claude_code::begin_boot`).
     pub claude_version: Option<cm_model::ClaudeVersion>,
+    pub guest_browser: bool,
 }
 
 pub(crate) struct Inner {
@@ -102,6 +103,19 @@ pub(crate) struct Inner {
     pub packages: Option<crate::OfflinePackages>,
     /// Claude Desktop's installations, one at a time.
     pub desktop: crate::desktop::Flights,
+    /// Google Chrome's, one at a time.
+    pub chrome: crate::desktop::Flights,
+    /// Held while one of those, or first-time setup's Chrome step, runs apt.
+    pub apt_turn: tokio::sync::Mutex<()>,
+    /// Whether Linux was last seen to have Google Chrome; false until it was asked.
+    pub has_chrome: AtomicBool,
+    /// When an update of Google Chrome last failed.
+    pub chrome_update_failed: Mutex<Option<std::time::Instant>>,
+    /// Held by whichever run uses Chrome's apt scope: a run begins by ending whatever is there,
+    /// and setup's Chrome step is none of `chrome`'s flights.
+    pub chrome_scope: tokio::sync::Mutex<()>,
+    /// One writing or removal of the guest browser's wiring at a time.
+    pub wiring_lock: tokio::sync::Mutex<()>,
     pub activity: Activity,
     /// What Linux last said about its own usage; asked only when the daemon asks.
     pub linux_usage: crate::linux_usage::LinuxProbe,
@@ -187,6 +201,7 @@ impl InstanceRuntime {
             locale: spec.locale.clone(),
             build_place: spec.build_place,
             claude_version: spec.claude_version,
+            guest_browser: spec.guest_browser,
         };
         let idle_limit =
             (spec.idle_minutes > 0).then(|| Duration::from_secs(u64::from(spec.idle_minutes) * 60));
@@ -214,6 +229,12 @@ impl InstanceRuntime {
             claude_code: watch::Sender::new(None),
             packages: deps.packages,
             desktop: crate::desktop::Flights::default(),
+            chrome: crate::desktop::Flights::default(),
+            apt_turn: tokio::sync::Mutex::new(()),
+            chrome_scope: tokio::sync::Mutex::new(()),
+            has_chrome: AtomicBool::new(false),
+            chrome_update_failed: Mutex::new(None),
+            wiring_lock: tokio::sync::Mutex::new(()),
             activity: Activity::new(),
             linux_usage: crate::linux_usage::LinuxProbe::default(),
             reporting: tokio::sync::Mutex::new(None),
@@ -358,23 +379,52 @@ impl InstanceRuntime {
         session::open_service(&self.inner, argv).await
     }
 
-    /// Whether Claude Desktop, what it needs and our current `assets` are installed in Linux.
-    /// `NotRunning` unless Linux is ready; never boots it and never counts as activity.
-    pub async fn desktop_installed(&self, assets: &crate::DesktopAssets) -> Result<bool> {
-        crate::desktop::is_installed(&self.inner, assets).await
+    /// Whether `app` (Claude Desktop, or Google Chrome), what it needs and our current
+    /// `assets` are installed in Linux. `NotRunning` unless Linux is ready; never boots it
+    /// and never counts as activity.
+    pub async fn desktop_installed(
+        &self,
+        assets: &crate::DesktopAssets,
+        app: DesktopApp,
+    ) -> Result<bool> {
+        crate::desktop::is_installed(&self.inner, assets, app).await
     }
 
-    /// Installs Claude Desktop from Anthropic's repository with our `assets`, or brings them
-    /// and, once a day, Claude Desktop itself up to date; `progress` hears of downloads. One
-    /// run at a time per account: callers meanwhile wait for it and see its progress, and a
-    /// caller that gives up does not cut it short. Holds Linux up while it runs; `NotRunning`
-    /// unless Linux is ready.
+    /// Installs `app` from its maker's repository with our `assets`, or brings them and, once
+    /// a day, the app itself up to date; `progress` hears of downloads. One run at a time per
+    /// account and app: callers meanwhile wait for it and see its progress, and a caller that
+    /// gives up does not cut it short. Holds Linux up while it runs; `NotRunning` unless Linux
+    /// is ready. This is also what repairs a Chrome that did not install. It never writes the
+    /// guest browser's wiring (`set_guest_browser` and every boot do).
+    ///
+    /// Google Chrome's refusals are `InstanceError::Chrome`; it is not updated while it runs.
     pub async fn install_desktop(
         &self,
         assets: &crate::DesktopAssets,
+        app: DesktopApp,
         progress: &mut (dyn FnMut(crate::DesktopProgress) + Send),
     ) -> Result<()> {
-        crate::desktop::install(&self.inner, assets, progress).await
+        crate::desktop::install(&self.inner, assets, app, progress).await
+    }
+
+    /// Whether Linux was last seen to have Google Chrome (`check_chrome`, and what installs
+    /// it).
+    pub fn has_chrome(&self) -> bool {
+        self.inner.has_chrome.load(Ordering::Acquire)
+    }
+
+    /// Asks the running Linux whether it has Google Chrome.
+    pub async fn check_chrome(&self) -> Result<bool> {
+        crate::desktop::check_chrome(&self.inner).await
+    }
+
+    /// Makes Google Chrome in Linux the browser of everything there, or not
+    /// (`InstanceSpec::guest_browser`), from now on. While Linux is ready, its wiring (the
+    /// marker `/etc/cm/browser` and the default handlers) is written or removed at once; while
+    /// the setting is on, every later boot writes it again and installs Chrome when it is
+    /// missing. This call does not install Chrome (`install_desktop` does).
+    pub async fn set_guest_browser(&self, enabled: bool) -> Result<()> {
+        crate::guest_browser::set(&self.inner, enabled).await
     }
 
     /// Gets Claude Desktop's next start ready (`docs/claude-desktop.md`〈內建功能〉): writes
@@ -399,8 +449,8 @@ impl InstanceRuntime {
         async move { crate::desktop::watch_account(&inner, changed).await }
     }
 
-    /// Opens Claude Desktop's session (`docs/claude-desktop.md`): exec, no terminal, from `/`.
-    /// It counts as activity while it is open.
+    /// Opens the session of a desktop app (`DesktopSession::app`, `docs/claude-desktop.md`):
+    /// exec, no terminal, from `/`. It counts as activity while it is open.
     pub async fn open_desktop_session(
         &self,
         session: impl Into<crate::DesktopSession>,

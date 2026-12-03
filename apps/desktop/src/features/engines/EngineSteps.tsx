@@ -1,12 +1,18 @@
-import { ExternalLink } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, ExternalLink } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
+import { usesGuestBrowser } from '@/features/accounts/browser/guestBrowser';
+import { useErrorToast } from '@/features/errors/useErrorToast';
 import { type StartupStep, StartupSteps, stepStatus } from '@/features/workspace/StartupPanel';
+import { useHost } from '@/ipc/DaemonProvider';
 import { useBrowserStatus } from '@/ipc/queries';
-import type { ClaudeEngine, EngineAuthorizationState, InstanceId } from '@/ipc/types';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { ClaudeEngine, EngineAuthorizationState, InstanceId, LoginRequest } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/TextField';
+import { showToast } from '@/ui/Toast';
 import type { EngineSignIn } from './authorizations';
 import styles from './EngineSteps.module.css';
 
@@ -102,7 +108,8 @@ function CodeForm({ signIn, isRefused }: { signIn: EngineSignIn; isRefused: bool
 
 /**
  * Signing in to an engine, step by step: the page opens in the account's browser, the person
- * agrees there and brings its code back, Claude Code finishes.
+ * agrees there and brings its code back, Claude Code finishes. Where the page returns to Claude
+ * Code by itself (the account's Chrome inside Linux) there is no code to bring back.
  */
 export function EngineSteps({
   instance,
@@ -117,11 +124,30 @@ export function EngineSteps({
 }) {
   const { t } = useTranslation();
   const { data: browser = null } = useBrowserStatus(instance);
+  const isGuest = usesGuestBrowser();
+  const host = useHost();
+  const showError = useErrorToast();
+  const { data: logins = [] } = useQuery<LoginRequest[]>({
+    queryKey: queryKeys.logins,
+    queryFn: () => [],
+    initialData: [],
+  });
   const state = signIn.authorization?.state ?? null;
+  // While Claude Code waits, the daemon says whether this page signs in by itself.
+  const isAutomatic = state?.kind === 'waiting' ? state.isAutomatic === true : isGuest;
+  // Without Chrome in Linux the link works in any browser.
+  const link =
+    isGuest && state?.kind === 'waiting' && !isAutomatic
+      ? logins.find((each) => each.requestId === state.request)?.url
+      : undefined;
   const current = authorizationStep(state?.kind ?? null);
   const isCli = engine === 'cli';
   const isRefused = state?.kind === 'waiting' && state.isCodeRefused === true;
-  const agreeing = (
+  const agreeing = isAutomatic ? (
+    <div className={styles.agree}>
+      <p className={styles.note}>{t('engine.auth.guestNote')}</p>
+    </div>
+  ) : (
     <div className={styles.agree}>
       {browserIsUnavailable(browser) && (
         <p className={styles.blocked} role="status">
@@ -152,6 +178,21 @@ export function EngineSteps({
             onPress={() => signIn.openPage()}
           >
             {t('engine.auth.reopen')}
+          </Button>
+        )}
+        {link !== undefined && (
+          <Button
+            size="small"
+            variant="plain"
+            icon={<Copy />}
+            onPress={() => {
+              host
+                .copyText(link)
+                .then(() => showToast({ title: t('browser.guest.login.copied') }))
+                .catch((reason: unknown) => showError(reason, { instanceId: instance }));
+            }}
+          >
+            {t('browser.guest.login.copy')}
           </Button>
         )}
         <Button size="small" variant="plain" className={styles.cancel} onPress={onCancel}>

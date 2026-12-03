@@ -9,12 +9,12 @@
 
 use std::path::PathBuf;
 
-use cm_model::Color;
+use cm_model::{Color, DesktopApp};
 use image::{Rgba, RgbaImage, imageops};
 
 use super::canvas::Paint;
 use super::layout::Layout;
-use super::{AccountLook, compose_with, decode_guest_icon, test_support};
+use super::{AccountLook, compose_with, decode_guest_icon, draw, test_support};
 
 const DOCK_SIDES: [u32; 6] = [256, 128, 64, 32, 24, 16];
 const TASKBAR_SIDES: [u32; 8] = [256, 64, 48, 40, 32, 24, 20, 16];
@@ -187,4 +187,25 @@ fn renders_samples_for_visual_review() {
         started.elapsed() / rounds
     );
     eprintln!("samples in {}", folder.display());
+}
+
+/// Chrome.app's own icon (`icons/chrome-helper.icns`), which shows until the helper runs: the
+/// neutral fallback, with no account's badge. After changing the drawing:
+///
+/// `CHROME_ICONSET_DIR=/tmp/chrome.iconset cargo test -p cm-desktop desktop::icon::samples::renders_the_chrome_helpers_iconset -- --ignored`
+/// `iconutil --convert icns --output apps/desktop/src-tauri/icons/chrome-helper.icns /tmp/chrome.iconset`
+#[test]
+#[ignore = "writes the Chrome helper's iconset"]
+fn renders_the_chrome_helpers_iconset() {
+    let folder = std::env::var_os("CHROME_ICONSET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| output_folder().join("chrome-helper.iconset"));
+    std::fs::create_dir_all(&folder).unwrap();
+    for size in [16, 32, 128, 256, 512] {
+        for (scale, suffix) in [(1, ""), (2, "@2x")] {
+            draw(DesktopApp::Chrome, None, None, size * scale, Layout::Dock)
+                .save(folder.join(format!("icon_{size}x{size}{suffix}.png")))
+                .unwrap();
+        }
+    }
 }

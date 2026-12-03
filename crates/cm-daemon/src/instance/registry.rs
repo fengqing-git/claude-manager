@@ -32,6 +32,8 @@ pub(crate) struct ActorContext {
     /// Told each account whose Linux stopped without being asked to (idle, shut down from
     /// inside, or failed), so its browser closes as it does for an asked-for stop.
     pub(crate) stopped_on_its_own: mpsc::UnboundedSender<InstanceId>,
+    /// What waits for each account's Google Chrome, dropped when its Linux stops.
+    pub(crate) desktop: crate::streams::desktop::DesktopSessions,
 }
 
 impl ActorContext {
@@ -466,6 +468,7 @@ mod tests {
             stop_timeout: timing.stop_timeout,
             lifecycle: RwLock::default(),
             stopped_on_its_own: mpsc::unbounded_channel().0,
+            desktop: Default::default(),
         });
         let handle = registry.spawn(instance());
 
@@ -501,6 +504,7 @@ mod tests {
             stop_timeout: timing.stop_timeout,
             lifecycle: RwLock::default(),
             stopped_on_its_own,
+            desktop: Default::default(),
         });
         let instance = instance();
         let id = instance.id;

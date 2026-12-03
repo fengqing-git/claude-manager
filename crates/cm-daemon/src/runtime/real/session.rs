@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{RealAccount, mapping};
 use crate::engines::SessionEngine;
+use crate::guest_browser::GuestBrowser;
 use crate::login::Logins;
 use crate::runtime::{SessionInput, SessionIo, SessionOutput, SessionRequest};
 
@@ -56,6 +57,7 @@ pub(super) fn spawn(
         command: instance.slot.command(),
         session: id,
         logins: Arc::clone(&account.services.logins),
+        guest_browser: Arc::clone(&account.services.guest_browser),
     };
     tokio::spawn(run(
         opening,
@@ -86,6 +88,8 @@ struct Opening {
     command: String,
     session: SessionId,
     logins: Arc<Logins>,
+    /// Where the pages the session asks for go.
+    guest_browser: Arc<GuestBrowser>,
 }
 
 async fn run(
@@ -109,6 +113,7 @@ async fn run(
         command,
         session,
         logins,
+        guest_browser,
     } = opening;
     let placing = account.services.engine_places.begin(session);
     let result = tokio::select! {
@@ -181,7 +186,10 @@ async fn run(
     let refresher = Arc::downgrade(&account);
     drop(account);
     let open_url = |url: &url::Url| {
-        if logins.opened(instance, session, url)
+        let has_chrome = refresher
+            .upgrade()
+            .is_some_and(|account| account.runtime.has_chrome());
+        if guest_browser.terminal_link(instance, session, url, has_chrome)
             && let Some(account) = refresher.upgrade()
         {
             account.refresh_signed_in(SIGN_IN_CHECKS);
@@ -204,11 +212,15 @@ pub(super) fn follow_sign_in(
     let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
     let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
     let terminate = CancellationToken::new();
-    let (logins, instance) = (Arc::clone(&account.services.logins), account.id);
+    let (browser, instance) = (Arc::clone(&account.services.guest_browser), account.id);
     let ended = terminate.clone();
+    let weak = Arc::downgrade(account);
     tokio::spawn(async move {
         let open_url = |url: &url::Url| {
-            logins.opened(instance, id, url);
+            let has_chrome = weak
+                .upgrade()
+                .is_some_and(|account| account.runtime.has_chrome());
+            browser.terminal_link(instance, id, url, has_chrome);
         };
         pump(handle, input_queue, output_queue, ended, &open_url).await;
     });

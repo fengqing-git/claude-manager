@@ -1,5 +1,25 @@
 # 帳號專屬瀏覽器
 
+## 現況：帳號 Linux 裡的 Google Chrome（擁有者 2026-12-03 決定）
+
+macOS 上，每個帳號（新的與既有的）唯一的瀏覽器是帳號 Linux 裡的官方 Google Chrome，以自己的 App 出現在 Dock（`docs/claude-desktop.md`〈Google Chrome〉）。自建的主機 Chromium 在 macOS 停用，沒有帳號類型可選。Windows 照舊使用下面描述的主機瀏覽器。
+
+- **開關**：macOS 而且 daemon 沒有用啟動選項 `legacy_host_browser`（預設 `false`，發行的程式從不設它，只給舊主機瀏覽器的測試用）。
+- **既有帳號自動切換**，使用者不必做任何事：Linux 每次開機先寫入設定，再於背景安裝缺少的 Chrome；停著的帳號下次開機時處理。安裝完成前就要開頁面時，開啟 Chrome 的流程先安裝（顯示進度）再顯示頁面。
+- **不搬資料**：舊瀏覽器的 Cookie、登入與歷史不匯入 Chrome，使用者在新的 Chrome 重新登入一次。Chrome 的 profile（`~/.config/google-chrome`）在帳號的 Linux 磁碟裡。
+- **安裝**：首次佈建多一個步驟（`SetupStep` `browser`），從 Google 的 apt 套件庫裝最新的 `google-chrome-stable`（金鑰只認指紋 `EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796`）與字型；失敗只記警告；Claude Code 裝好後 Claude 工作階段就能開始，不等這一步。之後開機或開啟 Chrome 時再試。每天最多檢查一次更新，Chrome 執行中、apt 忙碌或佈建中不更新，更新失敗當天不重試。使用者自己寫的 apt 來源檔只註解掉其中的 Chrome 項目（原檔留成 `.save`）。
+- **Linux 的預設瀏覽器**：http、https 與 HTML 交給我們的 `open-url`（不是 `google-chrome.desktop`），標記是 `/etc/cm/browser`。終端機工作階段的連結照舊走 OSC 7701；沒有終端機的由 `cm-mcp open-url` 經 hub 送給 daemon；`claude://` 連結先交給 daemon，送回執行中的 Claude Desktop。
+- **主機端開網頁**：`browser.open`、登入連結、引擎授權、終端機與對話裡的連結都開在帳號的 Chrome。串流還沒開時網址先排隊（最多 8 個、約 5 分鐘），daemon 送 `desktop.wanted`（見 `docs/protocol.md`）。`browser.status` 回報 `stopped`，daemon 不啟動主機核心。
+- **登入**：Claude Code 的登入保留它自己的 `localhost` 回呼，在 Linux 裡的 Chrome 按同意後自己完成，通常不用貼驗證碼。Linux 裡還沒有 Chrome（未裝好或裝不起來）時改給手動驗證碼的連結，請求保留著，可拷貝到任何瀏覽器開啟（引擎授權的 `waiting` 以 `isAutomatic` 告訴介面要不要驗證碼欄）。
+- **焦點**：只有使用者要求的頁面會讓 Chrome 取得焦點。Linux 裡的程式要開的頁面（`desktopOpenUri` 帶 `fromGuest`）只開分頁並提示注意；終端機的登入連結只認 `…/oauth/authorize`，每帳號 10 秒最多 5 個。
+- **一併停用**：內建的 Chrome DevTools MCP、區網服務與主機瀏覽器的記憶體上限、主機 profile 裡 Claude 擴充功能的偵測與安裝按鈕。
+- **帳號副本**：不含也不要求舊主機瀏覽器的資料（走「不含瀏覽器資料」的路徑）；匯入含有它的舊副本時安全略過。
+- **舊程式碼與資料**：原始碼暫時保留，刪除是之後的步驟；網址檢查與瀏覽器身分資料列仍在使用。
+
+## 主機瀏覽器（macOS 已停用，Windows 仍使用）
+
+以下各節描述自建的主機 Chromium。其中 macOS 的內容只作為紀錄。
+
 帳號列表、登入連結、資料庫與 daemon 已接入帳號瀏覽器介面。macOS arm64 已接入受控程序啟動、簽章檢查與私人 IPC，正式核心已通過原生視窗、加密 Cookie、歷史紀錄及關閉重開驗證。Windows 核心與 WFP 的實機驗證尚未完成，產品入口繼續拒絕未通過的啟動；不能將 macOS 結果視為 Windows 已通過。Windows 版規劃見 `docs/browser-windows.md`。
 
 ## macOS 受控啟動

@@ -7,17 +7,20 @@ import { RequiredUpdateScreen } from '@/features/updates/RequiredUpdateScreen';
 import { UpdateWaiter } from '@/features/updates/UpdateWaiter';
 import { useUpdateStatus } from '@/ipc/queries';
 import { QuitDialog } from './QuitDialog';
+import { useChromeFailures } from './useChromeFailures';
 import { useLoginLinkToasts } from './useLoginLinkToasts';
 import { useMenuActions } from './useMenuActions';
 
 /**
- * The app behind the gate, with what only the main window has: menu items, sign-in links,
+ * The app behind the gate, with what only the main window has: menu items, sign-in links, word
+ * of an account's Chrome that could not open,
  * word of accounts the company delivers, which may arrive during the first-run flow too, and
  * the reminder to renew a team-managed seat's mailbox.
  */
 function MainWindowContent() {
   useMenuActions();
   useLoginLinkToasts();
+  useChromeFailures();
   useDeliveryToasts();
   return (
     <>

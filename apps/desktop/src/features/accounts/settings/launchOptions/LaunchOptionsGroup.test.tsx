@@ -6,7 +6,7 @@ import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { MOCK_LAUNCH_OPTIONS } from '@/ipc/mock/claudeOptions';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeLaunchOption } from '@/ipc/types';
-import { ids, sampleInstance } from '@/test/fixtures';
+import { ids, pretendPlatform, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { GeneralSection } from '../GeneralSection';
 import { LaunchOptionsGroup } from './LaunchOptionsGroup';
@@ -383,6 +383,7 @@ describe('the Claude extension in the account’s browser', () => {
   });
 
   it('explains why the account’s browser could not open', async () => {
+    pretendPlatform('windows');
     const connection = quiet();
     const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
     await user.click(await screen.findByRole('button', { name: INSTALL }));

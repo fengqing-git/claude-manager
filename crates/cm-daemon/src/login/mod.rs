@@ -7,10 +7,16 @@
 //!    its listener on `localhost`, so it works in any browser: the app hands it on, the user
 //!    signs in on the phone and pastes the code shown there into Claude Code.
 //!
+//! Where the accounts' browser is Google Chrome in their Linux (`crate::guest_browser`),
+//! `localhost` is Claude Code's own: its link keeps the listener's redirect, the request is
+//! shown there at once, and signing in finishes without a code.
+//!
 //! A request ends when a client dismisses it, the session that asked ends, or after a while
 //! (`login.finished`). Addresses are logged without their query, which holds the state.
 
 mod urls;
+
+pub(crate) use urls::{has_listener_redirect, is_authorization, is_manual_sign_in};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -79,7 +85,22 @@ impl Logins {
     /// Claude Code in `session` asked to open `url`. Anything but a sign-in page is ignored.
     /// Whether `url` became a new pending sign-in.
     pub(crate) fn opened(&self, instance: InstanceId, session: SessionId, url: &Url) -> bool {
-        let page = urls::with_manual_redirect(url);
+        self.request(instance, session, url, urls::with_manual_redirect(url))
+    }
+
+    /// [`Self::opened`] where the account's browser is in its Linux: the page keeps Claude
+    /// Code's own redirect to its listener there, so signing in finishes by itself.
+    pub(crate) fn opened_in_linux(
+        &self,
+        instance: InstanceId,
+        session: SessionId,
+        url: &Url,
+    ) -> bool {
+        self.request(instance, session, url, url.clone())
+    }
+
+    /// `url` was asked for; `page` is the link handed on for it.
+    fn request(&self, instance: InstanceId, session: SessionId, url: &Url, page: Url) -> bool {
         let is_expected = self
             .state()
             .expected
@@ -144,10 +165,16 @@ impl Logins {
         let id = request.request_id;
         self.events.publish(Event::LoginRequested(request));
         self.expire_later(id);
+        self.bring_up_app_unless_watched();
+        true
+    }
+
+    /// Opens the app when no window of it listens to events, so it can show what one of them
+    /// would have.
+    pub(crate) fn bring_up_app_unless_watched(&self) {
         if self.gui_clients.load(Ordering::Acquire) == 0 {
             self.bring_up_app();
         }
-        true
     }
 
     /// `session` signs Claude Code in for the app: it may ask for the official page alone, once,
@@ -156,6 +183,11 @@ impl Logins {
         self.state()
             .expected
             .insert(session, Expected { email, asked: None });
+    }
+
+    /// Whether `session` signs Claude Code in for the app.
+    pub(crate) fn is_expected(&self, session: SessionId) -> bool {
+        self.state().expected.contains_key(&session)
     }
 
     /// The expected session whose page the request is.
@@ -266,9 +298,9 @@ impl Logins {
         let app_id = self.app_id;
         let open_app = Arc::clone(&self.open_app);
         tokio::task::spawn_blocking(move || match open_app(app_id) {
-            Ok(()) => tracing::info!("opened the app for a sign-in"),
+            Ok(()) => tracing::info!("opened the app, as no window of it listened"),
             Err(error) => {
-                tracing::info!(error = %Chain(&error), "could not open the app for a sign-in");
+                tracing::info!(error = %Chain(&error), "could not open the app");
             }
         });
     }
@@ -355,6 +387,26 @@ mod tests {
             "https://claude.ai/oauth/authorize?code=true\
                 &redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&state=s"
         );
+    }
+
+    #[tokio::test]
+    async fn a_request_for_linuxs_browser_keeps_claude_codes_redirect() {
+        let (logins, _events) = logins();
+        let instance = InstanceId::generate();
+        let session = SessionId::generate();
+        let local = "https://claude.ai/oauth/authorize?code=true\
+            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback&state=s";
+        assert!(logins.opened_in_linux(instance, session, &Url::parse(local).unwrap()));
+        assert_eq!(logins.pending()[0].url, local);
+        // Only sign-in pages, as ever.
+        assert!(!logins.opened_in_linux(
+            instance,
+            session,
+            &Url::parse("https://example.com/oauth/authorize").unwrap(),
+        ));
+        assert!(!logins.is_expected(session));
+        logins.expect(session, None);
+        assert!(logins.is_expected(session));
     }
 
     #[tokio::test]

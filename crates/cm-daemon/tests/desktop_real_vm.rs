@@ -12,10 +12,14 @@
 //! cargo build -p cm-instance --example dev_socks
 //! # a fresh account, Claude Desktop installed through the daemon, opened, closed, opened again
 //! cargo test -p cm-daemon --features fake --test desktop_real_vm -- --ignored --nocapture opens
+//! # Google Chrome as that account's browser (`chrome.rs`); without CM_CHAIN_REUSE on a fresh one
+//! CM_CHAIN_REUSE=1 cargo test -p cm-daemon --features fake --test desktop_real_vm -- --ignored --nocapture google_chrome
 //! # that account's daemon for the app (CM_HOME=$CM_CHAIN_HOME CM_PROFILE=dev), until Ctrl-C or
 //! # `touch $CM_CHAIN_HOME/chain/stop`
 //! cargo test -p cm-daemon --features fake --test desktop_real_vm -- --ignored --nocapture serve
 //! ```
+//!
+//! `scripts/macos/guest-chrome-e2e.sh` runs these steps with their settings.
 //!
 //! The base image must already be in `$CM_CHAIN_HOME/components/linux` (cloned with `cp -c`).
 //! `CM_CHAIN_DISPLAY` names another display program, `CM_CHAIN_APP` another app to take the
@@ -29,6 +33,8 @@
 #![cfg(all(feature = "fake", target_os = "macos"))]
 #![allow(clippy::unwrap_used)]
 
+#[path = "desktop_real_vm/chrome.rs"]
+mod chrome;
 mod common;
 #[path = "desktop_real_vm/daemon.rs"]
 mod daemon;
@@ -53,9 +59,9 @@ use cm_client::{Client, ConnectOptions, DesktopEvent, DesktopTunnel, open_deskto
 use cm_model::InstanceId;
 use cm_platform::{MemoryStore, SecretStore};
 use cm_proto::{
-    AddFolder, BootPhase, CredentialsChange, DeleteInstance, DesktopInstallProgress, ErrorCode,
-    Event, InstanceState, NewInstance, NewProxy, ProxyPatch, ResourcesPatch, SetupProgress,
-    SetupState, SetupStep, StartInstance, StopInstance, UpdateProxy, method,
+    AddFolder, BootPhase, CredentialsChange, DeleteInstance, DesktopApp, DesktopInstallProgress,
+    ErrorCode, Event, InstanceState, NewInstance, NewProxy, ProxyPatch, ResourcesPatch,
+    SetupProgress, SetupState, SetupStep, StartInstance, StopInstance, UpdateProxy, method,
 };
 
 use crate::daemon::ChainDaemon;
@@ -223,6 +229,68 @@ async fn opens_claude_desktop_from_scratch_then_reuses_it() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "boots a real VM and downloads Google Chrome; see the module docs"]
+async fn google_chrome_is_the_accounts_browser() {
+    let home = Home::from_env();
+    let report = Arc::new(Report::create(
+        &home.aux.join("chrome-report.txt"),
+        "Google Chrome in the account's Linux",
+    ));
+    let log = home.aux.join("daemon-chrome.log");
+    logging(&log);
+    let socks = prepare(&home, &report).await;
+    let secrets = Arc::new(MemoryStore::new());
+    let is_reused = std::env::var_os("CM_CHAIN_REUSE").is_some();
+    if is_reused {
+        give_saved_password(&home, &secrets);
+    }
+    let daemon = ChainDaemon::launch(&home, Arc::clone(&secrets)).await;
+    let client = daemon.client().await;
+    let account = if is_reused {
+        reused_account(&home, &client, &socks, &report).await
+    } else {
+        fresh_account(&home, &client, &socks, &report).await
+    };
+    let setup = Arc::new(Mutex::new(Vec::new()));
+    let watcher = tokio::spawn(watch_account(
+        daemon.options(),
+        account,
+        Arc::clone(&report),
+        Arc::clone(&setup),
+    ));
+    if is_reused {
+        // Linux set up before: starting it is enough.
+        let started = client
+            .call::<method::InstanceStart>(StartInstance {
+                instance: ACCOUNT_NAME.into(),
+                wait: true,
+            })
+            .await;
+        report.check(
+            "the account starts",
+            started.is_ok(),
+            format!("{:?}", started.map(|_| "running")),
+        );
+    } else {
+        set_up_first(&client, &report).await;
+    }
+    chrome::check(&daemon, &client, &home, &report, account).await;
+    report.line(format!(
+        "Chrome install warnings in the daemon log: {}",
+        count_in(&log, "cannot install Google Chrome")
+    ));
+    watcher.abort();
+    drop(client);
+    let stopped = daemon.stop().await;
+    report.check(
+        "the daemon stops with its account",
+        stopped.is_ok(),
+        format!("{stopped:?}"),
+    );
+    finish(&report, &socks, &log).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "keeps a real daemon running for the app until stopped; see the module docs"]
 async fn serve_for_the_app() {
     let home = Home::from_env();
@@ -274,7 +342,7 @@ async fn serve_for_the_app() {
         }
     ));
     report.line(format!(
-        "app: CM_HOME={} CM_PROFILE=dev CM_DAEMON_BIN=/usr/bin/false <worktree>/target/agent-shell/debug/claude-manager",
+        "app: CM_HOME={} CM_PROFILE=dev CM_DAEMON_BIN=/usr/bin/false <target folder>/debug/claude-manager",
         home.root.display()
     ));
     report.line(format!("stop: Ctrl-C or touch {}", stop_file.display()));
@@ -615,7 +683,7 @@ async fn open(daemon: &ChainDaemon, report: &Report, label: &str) -> Result<Open
                 Some(DesktopEvent::Ready) => return Ok(()),
                 Some(DesktopEvent::Bytes(bytes)) if bytes.is_empty() => {}
                 Some(DesktopEvent::Bytes(_)) => return Err("bytes before Ready".to_owned()),
-                Some(DesktopEvent::OpenUri(_)) => {}
+                Some(DesktopEvent::OpenUri(_) | DesktopEvent::GuestUri(_)) => {}
                 Some(DesktopEvent::Exit(status)) => {
                     return Err(format!("ended before Ready: {status:?}"));
                 }
@@ -773,7 +841,7 @@ async fn stop_account(client: &Client, report: &Report) {
 async fn request(options: &ConnectOptions) -> Result<DesktopTunnel, String> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        match open_desktop_app(options, ACCOUNT_NAME).await {
+        match open_desktop_app(options, ACCOUNT_NAME, DesktopApp::Claude).await {
             Ok(tunnel) => return Ok(tunnel),
             Err(error) if error.code == ErrorCode::Busy && Instant::now() < deadline => {
                 tokio::time::sleep(Duration::from_millis(200)).await;

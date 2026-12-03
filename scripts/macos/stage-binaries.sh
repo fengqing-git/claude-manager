@@ -17,7 +17,8 @@ binaries="$root/apps/desktop/src-tauri/binaries"
 triple="$(rustc -vV | sed -n 's/^host: //p')"
 
 mkdir -p "$binaries"
-bash "$root/scripts/macos/stage-browser.sh"
+# What builds before this one staged for the host browser, which no longer ships.
+rm -rf "$binaries/browser" "$binaries/mcp" "$binaries/cm-browser-launcher-$triple"
 for program in cm cm-daemon cm-vmhelper cm-hostctl cm-sandbox xray; do
   install -m 0755 "$release_dir/$program" "$binaries/$program-$triple"
 done
@@ -40,9 +41,6 @@ python3 -I "$root/scripts/release/qemu_source.py" --cache "$qemu_sources" fetch
 python3 -I "$root/scripts/release/licenses.py" generate --qemu-cache "$qemu_sources" \
   --output "$binaries/licenses/THIRD-PARTY-LICENSES.txt"
 echo "Staged the helpers for $triple in $binaries"
-
-python3 -I "$root/scripts/mcp/stage.py" stage --platform macos-arm64 \
-  --output "$binaries/mcp/chrome-devtools"
 
 case "$triple" in
   aarch64-*) guest_arch=arm64 ;;

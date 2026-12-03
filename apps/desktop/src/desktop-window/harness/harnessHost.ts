@@ -79,6 +79,7 @@ export class HarnessHost implements DesktopHost {
     return Promise.resolve({
       platform: this.platform,
       window: TOPLEVEL,
+      app: 'claude',
       topInset: this.options.topInset,
     });
   }

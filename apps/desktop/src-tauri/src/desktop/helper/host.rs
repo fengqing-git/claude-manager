@@ -1,4 +1,4 @@
-//! The helper process: one account's desktop app as an app of its own. It has no main window,
+//! The helper process: one desktop app of one account as an app of its own. It has no main window,
 //! no menu bar extra and no single-instance hand-over; only the desktop windows, their
 //! commands, a small menu bar, the Dock icon, and its socket for Claude Manager.
 
@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use cm_client::{ConnectOptions, Paths};
-use cm_model::{Language, LanguagePreference};
+use cm_model::{DesktopApp, Language, LanguagePreference};
 use cm_proto::ClientKind;
 use tauri::menu::{Menu, MenuBuilder, SubmenuBuilder, WINDOW_SUBMENU_ID};
 use tauri::webview::PageLoadEvent;
@@ -14,6 +14,7 @@ use tauri::{ActivationPolicy, App, AppHandle, Manager, RunEvent, Wry};
 
 use super::server::{self, HelperHost, ListenError, Listening};
 use super::{HostLaunch, short_id};
+use crate::desktop::status::AppKey;
 use crate::desktop::{self, DesktopIcons, DesktopSessions, icon_store};
 use crate::link::DaemonLink;
 use crate::menu::Label;
@@ -21,7 +22,7 @@ use crate::paths::ShellPaths;
 use crate::{logging, navigation};
 
 pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitCode {
-    let HostLaunch { instance, language } = launch;
+    let HostLaunch { key, language } = launch;
     let paths = match Paths::from_env() {
         Ok(paths) => paths,
         Err(error) => {
@@ -29,7 +30,7 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
             return ExitCode::FAILURE;
         }
     };
-    let listening = match server::listen(&paths.run_dir(), instance) {
+    let listening = match server::listen(&paths.run_dir(), key) {
         Ok(listening) => listening,
         // Claude Manager reaches the helper that already runs.
         Err(ListenError::Taken) => return ExitCode::SUCCESS,
@@ -39,19 +40,16 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
         }
     };
     // Quitting ends the process without unwinding, so the socket goes on `Exit`.
-    let socket = super::socket_path(&paths.run_dir(), instance);
+    let socket = super::socket_path(&paths.run_dir(), key);
     // Only desktop windows, made by the session.
     context.config_mut().app.windows.clear();
-    let host = Arc::new(HelperHost::new(instance));
+    let host = Arc::new(HelperHost::new(key));
     let language =
         language.unwrap_or_else(|| crate::native::system_language(LanguagePreference::System));
     let log_dir = ShellPaths::from_env().log_dir;
     let setup_host = Arc::clone(&host);
     let built = tauri::Builder::default()
-        .plugin(logging::plugin(
-            log_dir,
-            &format!("desktop-{}", short_id(instance)),
-        ))
+        .plugin(logging::plugin(log_dir, &log_name(key)))
         .plugin(navigation::guard())
         // The folder picker's "other folder" opens the system's own dialog.
         .plugin(tauri_plugin_dialog::init())
@@ -98,8 +96,8 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
     app.set_activation_policy(ActivationPolicy::Accessory);
     app.run(move |app, event| match event {
         // A click on the Dock icon: the windows come up, or Linux shows its main one.
-        RunEvent::Reopen { .. } => open_again(app, instance),
-        // Closing the last window leaves Claude Desktop running, as a Mac app's does.
+        RunEvent::Reopen { .. } => open_again(app, key),
+        // Closing the last window leaves the app running, as a Mac app's does.
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
@@ -123,8 +121,8 @@ fn setup(
 ) -> Result<(), Box<dyn std::error::Error>> {
     cm_client::warn_about_ignored_overrides();
     let handle = app.handle().clone();
-    let instance = host.instance();
-    handle.set_menu(menu(&handle, language)?)?;
+    let key = host.key();
+    handle.set_menu(menu(&handle, key.app, language)?)?;
     // Never starts or replaces the daemon, and is not Claude Manager's window to the daemon.
     let link = DaemonLink::new(
         ConnectOptions::existing(ClientKind::Cli, paths.socket()),
@@ -133,9 +131,9 @@ fn setup(
     app.manage(link.clone());
     icon_store::follow(&handle, &link);
     link.start();
-    icon_store::show_cached(&handle, instance);
+    icon_store::show_cached(&handle, key);
     handle.set_activation_policy(ActivationPolicy::Regular)?;
-    icon_store::refresh(&handle, instance);
+    icon_store::refresh(&handle, key);
     tauri::async_runtime::spawn(server::serve(handle.clone(), listening, host));
     let opener = handle.clone();
     tauri::async_runtime::spawn(async move {
@@ -146,13 +144,22 @@ fn setup(
             return;
         };
         // A failure is the session's status, which ends the helper.
-        let _ = sessions.open(&opener, &link, instance).await;
+        let _ = sessions.open(&opener, &link, key).await;
     });
-    tracing::info!(%instance, version = %handle.package_info().version, "the desktop helper started");
+    tracing::info!(instance = %key.instance, app = %key.app, version = %handle.package_info().version, "the desktop helper started");
     Ok(())
 }
 
-fn open_again(app: &AppHandle, instance: cm_model::InstanceId) {
+/// Beside the others', for the daemon's feedback and diagnostics, which read `desktop-*.log`.
+fn log_name(key: AppKey) -> String {
+    let app = match key.app {
+        DesktopApp::Claude => "",
+        DesktopApp::Chrome => "chrome-",
+    };
+    format!("desktop-{app}{}", short_id(key.instance))
+}
+
+fn open_again(app: &AppHandle, key: AppKey) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let (Some(sessions), Some(link)) = (
@@ -161,22 +168,26 @@ fn open_again(app: &AppHandle, instance: cm_model::InstanceId) {
         ) else {
             return;
         };
-        if let Err(error) = sessions.open(&app, &link, instance).await {
+        if let Err(error) = sessions.open(&app, &link, key).await {
             tracing::info!(code = %error.code, "could not bring the desktop app forward");
         }
     });
 }
 
-/// The app menu and the Window menu, which lists the windows; Claude Desktop has its own
-/// menu inside its window.
-fn menu(app: &AppHandle, language: Language) -> tauri::Result<Menu<Wry>> {
+/// The app menu and the Window menu, which lists the windows; Claude Desktop and Google Chrome
+/// have their own menus inside their windows.
+fn menu(app: &AppHandle, kind: DesktopApp, language: Language) -> tauri::Result<Menu<Wry>> {
     let text = |label: Label| label.text(language);
-    let app_menu = SubmenuBuilder::new(app, "Claude")
-        .hide_with_text(text(Label::HideDesktop))
+    let (name, hide, quit) = match kind {
+        DesktopApp::Claude => ("Claude", Label::HideDesktop, Label::QuitDesktop),
+        DesktopApp::Chrome => ("Chrome", Label::HideChrome, Label::QuitChrome),
+    };
+    let app_menu = SubmenuBuilder::new(app, name)
+        .hide_with_text(text(hide))
         .hide_others_with_text(text(Label::HideOthers))
         .show_all_with_text(text(Label::ShowAll))
         .separator()
-        .quit_with_text(text(Label::QuitDesktop))
+        .quit_with_text(text(quit))
         .build()?;
     let window = SubmenuBuilder::with_id(app, WINDOW_SUBMENU_ID, text(Label::Window))
         .minimize_with_text(text(Label::Minimize))

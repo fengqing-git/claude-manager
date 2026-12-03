@@ -27,6 +27,7 @@ import { type ModalProps, Sheet } from '@/ui/Sheet';
 import styles from './AccountSettingsSheet.module.css';
 import { AccountSettingsNavigation } from './accountSettingsNavigation';
 import { ACCOUNT_SETTINGS_SECTIONS, type AccountSettingsSection } from './accountSettingsSections';
+import { usesGuestBrowser } from './browser/guestBrowser';
 import { ConnectionSection } from './settings/ConnectionSection';
 import { ConversationsSection } from './settings/ConversationsSection';
 import { FoldersSection } from './settings/FoldersSection';
@@ -89,6 +90,11 @@ export function AccountSettingsSheet({
   }, []);
   if (!view) return null;
   const { name } = view.instance;
+  // 本機網站 is the account browser's; Chrome inside Linux needs none.
+  const sections = ACCOUNT_SETTINGS_SECTIONS.filter(
+    (id) => id !== 'localServices' || !usesGuestBrowser(),
+  );
+  const selected = sections.includes(section) ? section : 'general';
   const { pendingRestart, state } = view.status;
   const restart = () =>
     void client
@@ -111,7 +117,7 @@ export function AccountSettingsSheet({
       <AccountSettingsNavigation.Provider value={showSection}>
         <Tabs
           orientation="vertical"
-          selectedKey={section}
+          selectedKey={selected}
           onSelectionChange={(key: Key) => setSection(key as AccountSettingsSection)}
           className={styles.tabs}
         >
@@ -121,11 +127,11 @@ export function AccountSettingsSheet({
               aria-label={t('accountSettings.sectionsLabel')}
               className={styles.nav}
             >
-              {ACCOUNT_SETTINGS_SECTIONS.map((id) => {
+              {sections.map((id) => {
                 const Icon = ICONS[id];
                 return (
                   <Tab key={id} id={id} className={styles.navItem}>
-                    <SelectionIndicator className={styles.navThumb} isSelected={id === section} />
+                    <SelectionIndicator className={styles.navThumb} isSelected={id === selected} />
                     <Icon aria-hidden="true" className={styles.navIcon} />
                     <span className={styles.navLabel}>{t(`accountSettings.sections.${id}`)}</span>
                   </Tab>
@@ -142,7 +148,7 @@ export function AccountSettingsSheet({
               {t('accountSettings.delete')}
             </Button>
           </div>
-          {ACCOUNT_SETTINGS_SECTIONS.map((id) => {
+          {sections.map((id) => {
             const Section = SECTIONS[id];
             return (
               <TabPanel key={id} id={id} className={styles.panel}>

@@ -86,6 +86,8 @@ pub(crate) struct Machine {
     /// `/var/lib/cm/provisioned` was there when this boot prepared Linux: provisioning then only
     /// puts the Claude Code release the account is held to in place.
     pub was_set_up: AtomicBool,
+    /// This boot wrote the guest browser's wiring (`guest_browser`).
+    pub is_browser_wired: AtomicBool,
     /// Answers the frequent conversation questions while this VM runs.
     pub queries: QueryHelper,
     /// Claude Desktop's open sessions, ended before a graceful poweroff.
@@ -114,6 +116,7 @@ impl Machine {
             shutdown: parts.shutdown,
             retry_provisioning: Notify::new(),
             was_set_up: AtomicBool::new(false),
+            is_browser_wired: AtomicBool::new(false),
             queries: QueryHelper::new(),
             desktops: OpenDesktops::default(),
         });

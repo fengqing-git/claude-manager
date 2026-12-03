@@ -90,6 +90,12 @@ enum Script {
     ArchiveCopier,
     OpenConversations,
     ListConversations,
+    BrowserWire,
+    BrowserUnwire,
+    BrowserLeftover,
+    BrowserStatus,
+    BrowserInstall,
+    AptStop,
 }
 
 /// Words only `conversation.py` and `list.py` have.
@@ -111,6 +117,13 @@ impl Script {
         let kinds = [
             // First: the helpers' sources mention other scripts' words.
             (Self::ArchiveCopier, ARCHIVE_CONFIG_START),
+            (Self::BrowserWire, "# cm-browser: wire\n"),
+            // Before `BrowserUnwire`, whose script it contains.
+            (Self::BrowserLeftover, "# cm-browser: leftover\n"),
+            (Self::BrowserUnwire, "# cm-browser: unwire\n"),
+            (Self::BrowserStatus, "# cm-browser: status\n"),
+            (Self::BrowserInstall, "# cm-browser: install\n"),
+            (Self::AptStop, "# cm-desktop: stop\n"),
             (Self::PluginStatus, "# cm-plugins: status\n"),
             (Self::PluginInstall, "# cm-plugins: install\n"),
             (Self::PluginRemove, "# cm-plugins: remove\n"),
@@ -183,6 +196,7 @@ impl Script {
                 | Self::ListConversations
                 | Self::SignIns
                 | Self::EnginePlace
+                | Self::BrowserStatus
         )
     }
 }
@@ -453,6 +467,35 @@ pub(super) fn answer(
             ))
         }
         Script::Upkeep => Reply::ok(""),
+        Script::BrowserWire => {
+            os.is_browser_wired = true;
+            Reply::ok("")
+        }
+        Script::BrowserUnwire | Script::BrowserLeftover => {
+            os.is_browser_wired = false;
+            Reply::ok("")
+        }
+        Script::BrowserStatus => Reply::ok(if os.is_chrome_installed {
+            "arch arm64\nstamp checked=100\nnow 200\n"
+        } else {
+            "arch arm64\nmissing google-chrome-stable\nnow 200\n"
+        }),
+        // Fails before the download starts, so it is not tried again.
+        Script::BrowserInstall if os.chrome_failures > 0 => {
+            os.chrome_failures -= 1;
+            Reply {
+                stderr: "E: Unable to locate package google-chrome-stable\n".into(),
+                ..Reply::code(100)
+            }
+        }
+        Script::BrowserInstall => {
+            os.is_chrome_installed = true;
+            Reply {
+                delay: STEP_DELAY.max(os.chrome_install_time),
+                ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
+            }
+        }
+        Script::AptStop => Reply::ok("stopped\n"),
         Script::ArchiveCopier => archive_copier(os, script),
         Script::OpenConversations if os.open_conversations_unreadable => Reply {
             stderr:

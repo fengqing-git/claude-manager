@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { openAccountBrowser } from '@/ipc/browser';
@@ -30,11 +31,13 @@ export function useMessageLinks(tabId: string) {
   const instance = view?.instance.id;
   const name = view?.instance.name ?? '';
   const cwd = tab?.cwd;
+  // A conversation that is no tab (協作) opens as the account around it says.
+  const openElsewhere = useOpenWebLink();
 
   const openLink = useCallback(
     (url: string) => {
       if (!instance) {
-        void host.openExternal(url);
+        openElsewhere(url);
         return;
       }
       openAccountBrowser(client, cache, instance, url)
@@ -49,7 +52,7 @@ export function useMessageLinks(tabId: string) {
         })
         .catch((error: unknown) => showError.current(error, { instanceId: instance }));
     },
-    [client, cache, host, instance, t],
+    [client, cache, openElsewhere, instance, t],
   );
 
   const openPath = useCallback(

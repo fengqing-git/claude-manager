@@ -67,6 +67,25 @@ impl TestDaemon {
         Self::start_in(TempDir::new().unwrap(), timing).await
     }
 
+    /// Starts a daemon that keeps this computer's account browser (`legacy_host_browser`),
+    /// for tests of it.
+    pub async fn start_with_host_browser() -> Self {
+        let dir = TempDir::new().unwrap();
+        let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
+        Self::launch_with(dir, |paths, secrets, open_app| Options {
+            paths: paths.clone(),
+            runtime: RuntimeChoice::Fake,
+            secrets,
+            home: std::env::home_dir().unwrap(),
+            timing: fast_timing(),
+            shortcuts,
+            endpoints: Endpoints::unchecked(),
+            open_app,
+            legacy_host_browser: true,
+        })
+        .await
+    }
+
     /// Starts a daemon on an existing data folder, for example one prepared by a test.
     pub async fn start_in(dir: TempDir, timing: Timing) -> Self {
         let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
@@ -90,6 +109,7 @@ impl TestDaemon {
             shortcuts,
             endpoints: Endpoints::unchecked(),
             open_app,
+            legacy_host_browser: false,
         })
         .await
     }

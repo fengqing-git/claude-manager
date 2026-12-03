@@ -14,6 +14,7 @@ import { commandOf } from '../accountStatus';
 import { AvatarSetting, PictureProblem } from '../avatar/AvatarSetting';
 import { ColorPicker } from '../ColorPicker';
 import fields from '../fields.module.css';
+import { IconBadgeSetting } from './IconBadgeSetting';
 import { LaunchOptionsGroup } from './launchOptions/LaunchOptionsGroup';
 import { StartWithGroup } from './StartWithGroup';
 import styles from './sections.module.css';
@@ -83,6 +84,7 @@ export function GeneralSection({ view }: { view: InstanceView }) {
             className={fields.control}
           />
         </SettingsRow>
+        <IconBadgeSetting instanceId={view.instance.id} />
         <SettingsRow label={t('accountSettings.command')}>
           <Chip variant="command">{command}</Chip>
           <CopyButton

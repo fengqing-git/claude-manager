@@ -18,6 +18,7 @@ pub use chooser::{ListingError, MAX_CHOSEN_FOLDERS, MAX_LABEL_CHARS, MAX_LISTING
 pub use codec::{Decoder, WireError, encode, encode_header};
 pub use message::{
     CursorShape, Edge, FrameRect, Role, ToGuest, ToHost, WindowAction, WindowId, is_claude_link,
+    is_web_link,
 };
 pub use pixels::{PixelError, pack_rect, unpack_rect};
 pub use transfer::{

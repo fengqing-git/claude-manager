@@ -5,6 +5,7 @@ import { toApiError } from '@/ipc/errors';
 import { useClaudeLaunchOptions } from '@/ipc/queries';
 import type { ClaudeLaunchOption, InstanceView } from '@/ipc/types';
 import { SettingsGroup } from '@/ui/SettingsGroup';
+import { usesGuestBrowser } from '../../browser/guestBrowser';
 import { usePendingInstancePatch } from '../usePendingInstancePatch';
 import { ChromeExtensionPanel } from './ChromeExtensionPanel';
 import { LaunchOptionRow } from './LaunchOptionRow';
@@ -34,6 +35,10 @@ export function LaunchOptionsGroup({
   const [asking, setAsking] = useState<ClaudeLaunchOption | null>(null);
   const [isAsking, setIsAsking] = useState(false);
 
+  // Claude in Chrome needs the extension in the account browser, which a Mac no longer has: it is
+  // not offered there, only shown while still on so that it can be turned off.
+  const isGuest = usesGuestBrowser();
+
   const turn = (option: ClaudeLaunchOption, isOn: boolean) =>
     onChange(withOption(enabled, option.id, isOn));
 
@@ -59,6 +64,7 @@ export function LaunchOptionsGroup({
       >
         {catalog.data.map((option) => {
           const isOn = enabled.includes(option.id);
+          if (isGuest && option.id === CHROME && !isOn) return null;
           return (
             <LaunchOptionRow
               key={option.id}
@@ -67,7 +73,7 @@ export function LaunchOptionsGroup({
               isReadOnly={isSaving}
               onChange={(next) => toggle(option, next)}
             >
-              {option.id === CHROME && (
+              {option.id === CHROME && !isGuest && (
                 <ChromeExtensionPanel instance={view.instance.id} isOn={isOn} />
               )}
             </LaunchOptionRow>

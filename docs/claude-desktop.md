@@ -52,7 +52,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 啟動參數：`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret`。
 - 鑰匙圈：每個帳號一組隨機密碼，存在這台電腦的鑰匙圈；開啟時由 stdin 的第一行交給 `gnome-keyring-daemon --unlock`，不經 argv 或環境變數。
 - 帳號副本（擁有者 2026-11-26 決定）：鑰匙圈檔案本來就在 Linux 磁碟裡跟著副本走，但打不開它的密碼只在來源電腦；所以匯出時密碼一起放進以使用者密碼加密的副本（帳號紀錄裡的 `desktopKeyring`），匯入時存進新電腦的鑰匙圈、放在新帳號 id 底下，桌面版在另一台電腦開起來仍是登入的。不論登入的是誰都帶（公司席位的限制只看終端機的登入，見 `docs/monitoring.md`〈帳號副本〉）。0.1.45 以前的副本、或匯入到不認得這個欄位的 App，桌面版照舊要求重新登入（顯示程式把打不開的鑰匙圈移到一旁）。格式、匯入日誌與復原見 `crates/cm-daemon/src/account_archive/README.md`〈Claude Desktop sign-in〉。
-- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。
+- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。macOS 上帳號瀏覽器是同一個 Linux 裡的 Google Chrome（見下方〈Google Chrome〉）。
 - 安裝與更新的重試（`desktop/install.rs`、`desktop/scope.rs`）：每次嘗試以 root 在 systemd 的 transient scope `cm-desktop-apt.scope` 裡執行（`systemd-run --scope`；沒有 systemd 時照舊直接執行）。下載停滯或逾時而結束一次嘗試時，結束 SSH 工作階段只殺得到 `sudo`（它無法轉送 SIGKILL），腳本與 apt 會被 PID 1 收養、繼續下載並握著 dpkg 的鎖；所以每次嘗試之前與被結束之後，都以另一個 root 指令 `systemctl kill --signal=KILL` 整個 scope（連 apt 另開 session 的 dpkg 也在裡面），等它消失、systemd 也放掉這個 unit 名稱（合計最多 30 秒；還在就把這次算成可重試，不啟動新的）。
 - 等 dpkg 的鎖（`packages/scripts.rs` 的 `settle`，Debian 套件步驟共用）：等 apt-daily 之後，再等 `/var/lib/dpkg/lock-frontend` 與 `lock` 被放開（`fcntl` 鎖，以 Python 的 `lockf` 試，最多 600 秒），才執行 `dpkg --configure -a`；等不到，或 `dpkg --configure -a` 失敗時鎖正被別人握著，以 124 結束。桌面版把 124 當成可重試（在 preparing 階段也是），Debian 套件步驟照舊當成失敗。
 
@@ -70,6 +70,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 每個帳號的桌面版在 Dock／工作列是一個獨立的 App：圖示是 Claude Desktop 自己的，右下角加上帳號徽章（和 App 裡的帳號頭像相同：帳號的照片，或帳號顏色上的第一個字；太小的尺寸只有顏色）。
 
 - **隱藏頭像**（擁有者 2026-11-30）：設定 › 外觀的開關（偏好 `desktopIconAvatar`，預設開啟）。關閉時所有帳號的圖示都只有 Claude Desktop 自己的；開著的桌面版立刻換圖示，Mac 為下次開啟留著的 Dock 圖示同時刪掉，免得先閃一下舊的。視窗標題與工作列名稱照樣帶帳號名稱。
+- **單一帳號隱藏頭像**：帳號設定 › 通用的「隱藏頭像標識」（偏好 `desktopIconAvatarHidden`，帳號 id 的集合，預設空）讓這個帳號的 Claude Desktop 與 Chrome 圖示只剩 App 自己的；上面的總開關開著、帳號又不在集合裡才顯示徽章，總開關關著時這個開關停用。只重畫改變的帳號，並刪掉它們留著的 Dock 圖示。
 - **圖示的來源**：Linux 裡已安裝套件的圖示（6.28899.6 是 `/usr/share/icons/hicolor/256x256/apps/claude-desktop.png`，`.desktop` 為 `com.anthropic.Claude.desktop`、`Icon=claude-desktop`）。顯示程式在 `hello` 之後送一次 `ToHost::AppIcon`（PNG，最多 1 MiB），找 hicolor 512／256／192／128／64，再找 `pixmaps`。我們的安裝檔不帶這個圖示。
 - **殼的處理**：每個工作階段只收第一個；以 `image` 的上限解碼（只收 PNG、邊長 16–1024、接近正方形），通過才存到快取 `desktop-icons/<帳號>.png`，下次開啟先用它。還沒收過時用這裡畫的替代圖示（圓角方塊加視窗圖形，不仿 Claude 的標誌）。帳號的名稱、顏色、照片向 daemon 問（`instance.get`、`instance.avatar`），帳號改名、換色、換照片（`instance.changed`）或 daemon 重新連上時重畫。
 - **Mac：每個帳號一個「Claude」小程式**。Claude Manager.app 的 `Contents/Helpers/Claude.app`（`scripts/macos/desktop-helper.sh` 在 `tauri build` 之後放進去：主程式的副本、識別碼 `dev.zoe.claude-manager.desktop`、名稱 Claude、`LSUIElement`；`sign-app.sh` 先簽它再簽 App；`release.sh` 核對它的簽章與版本）。
@@ -83,6 +84,16 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
   - 生命週期：工作階段結束（使用者結束、Claude Desktop 結束、帳號或 daemon 停止、出錯）小程式就結束；最後的狀態先交給 Claude Manager（沒有人連著時最多等 5 秒）。Claude Manager 結束（讓帳號繼續執行）時小程式照常執行；選擇停止所有帳號時隨 daemon 停止而結束。
   - 開發：`just desktop-helper-dev` 在 debug 程式旁建 `desktop-helper.noindex/Claude.app`，裡面的程式是連到 debug 程式的連結：核心記錄的程式路徑在 bundle 外，所以小程式沿用 Claude Manager 傳下去的 `CM_*` 開發設定；安裝好的小程式是副本，一律不讀。沒有小程式時桌面版照舊在 Claude Manager 自己的程序裡（`CM_DESKTOP_DEV_SOCKET` 的開發工作階段一律如此）。
 - **Windows：同一個程序，每個帳號一個工作列群組**。每個桌面版視窗設 `PKEY_AppUserModel_ID` = `<識別碼>.desktop.<帳號 id>`，以及 `RelaunchCommand`（`claude-manager.exe --desktop <帳號 id>`）、`RelaunchDisplayNameResource`（「Claude · 帳號名稱」）、`RelaunchIconResource`（快取的 `desktop-icons/<帳號>.ico`）；還沒有 `.ico` 時改設 `PreventPinning`。視窗的大、小圖示都換成帳號的圖示（tao 只設小圖示，所以由 `native/taskbar` 自己建兩個 HICON）。視窗先隱藏建立，設好這些才顯示（要取得焦點時一般顯示，否則以 `SW_SHOWNOACTIVATE` 顯示並請求注意），所以不會先閃進 Claude Manager 的按鈕；圖示在開始開啟時就畫好，第一個視窗通常已有。視窗關閉前先在主執行緒清掉這些屬性。釘選到工作列的圖示以 `--desktop <帳號 id>` 啟動 Claude Manager（已在執行時經單一實例交給它），開啟那個帳號的桌面版，等同按「桌面版」；上一個工作階段還在結束時最多等 10 秒。
+
+## Google Chrome（帳號的瀏覽器；macOS）
+
+帳號 Linux 裡的 Google Chrome 用和 Claude Desktop 同一套串流與顯示程式，但在 Dock 上是自己的 App（行為總覽見 `docs/browser.md`）。
+
+- **小程式**：`Contents/Helpers/Chrome.app`（識別碼 `<主識別碼>.chrome`，名稱 Chrome），和 `Claude.app` 是同一個程式，由 bundle 判斷開哪個 App；各有自己的 socket 與鎖（`run/chrome-…`）。圖示是 Linux 裡 Chrome 套件的圖示加帳號徽章。小程式、工作階段與狀態都以（帳號、App）區分；`desktop_open`／`desktop_close` 多收 `app`，`DesktopStatus` 的 Chrome 項目帶 `app: 'chrome'`。開發版同樣由 `just desktop-helper-dev` 建立。
+- **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。
+- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable`（預設 profile、`--password-store=basic`）；沒有鑰匙圈密碼、外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }`（只收 http／https）交給它，單一實例開成分頁。
+- **鍵盤**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；其餘 ⌘ 照舊送成 Ctrl。
+- **視窗**：Chrome 的 toplevel 上限比 Claude Desktop 的 8 個寬，一般的瀏覽器視窗不會讓工作階段結束。
 
 ## 介面約定
 
@@ -143,6 +154,8 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 殼的做法：剪貼簿有檔案時只送檔案（Finder 同時放的檔名文字與圖示不送）；Finder 放的是檔案參照網址（`file:///.file/id=…`），由 `NSURL filePathURL` 換回實際路徑；連結先解析到實際位置再判斷是否在共用資料夾內（指向資料夾外的連結會改成傳送）；共用資料夾外的資料夾暫不支援，會略過；檔案以 1 MiB 為一塊送出，全部寫出後才送 `clipboard_offer` 與 Ctrl+V（或 `drag_drop`），按下 Ctrl 的狀態以那一刻為準；視窗關閉或工作階段結束時，正在傳的檔案送 `file_abort`。剪貼簿的圖片沿用終端機貼圖的讀取，但用桌面版的上限（`ImageLimits::DESKTOP`：PNG 最多 32 MiB、邊長 16384、4000 萬像素，6K 螢幕的整張截圖可貼；終端機仍是 8 MiB、1600 萬像素）；Linux 複製的圖片以同樣的上限解碼後寫入。拖放位置扣掉上方的條後，落在最上層的 popup 或 toplevel。
 
 ### Google／公司帳號登入的回程
+
+macOS：登入頁開在帳號 Linux 的 Google Chrome，網頁交回的 `claude://` 連結由 `open-url` 經 hub 送到 daemon，再交給該帳號執行中的 Claude Desktop 串流。以下經 DevTools 通道監看的做法只用於主機瀏覽器（Windows）。
 
 - Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
 - daemon 在該帳號有桌面版工作階段時，經帳號瀏覽器的私有 DevTools 通道看 claude.ai 頁面要求前往的 `claude://` 連結，以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。

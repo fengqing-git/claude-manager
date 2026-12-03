@@ -38,3 +38,11 @@
   gap: 4px;
   margin-inline-start: 22px;
 }
+
+/* With Chrome inside Linux nothing is typed: only where to go on. */
+.note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-wrap: pretty;
+}

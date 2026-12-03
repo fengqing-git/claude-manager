@@ -16,20 +16,6 @@ else
 fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 programs="$app/Contents/MacOS"
-core="$app/Contents/Resources/browser/Chromium.app"
-devtools="$app/Contents/Resources/mcp/chrome-devtools"
-
-python3 -I "$root/scripts/mcp/stage.py" verify "$devtools"
-
-python3 - "$root" "$core" "$identity" <<'PY'
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(sys.argv[1]) / "scripts/browser"))
-from package_macos import signer_certificate, verify_signer
-
-verify_signer(Path(sys.argv[2]), signer_certificate(sys.argv[3]))
-PY
 
 sign() {
   codesign --force --timestamp=none --sign "$identity" "$@"
@@ -40,15 +26,13 @@ sign --entitlements "$root/macos/qemu.entitlements" "$programs/cm-sandbox"
 sign "$programs/cm-vmhelper"
 sign "$programs/xray"
 python3 -I "$root/scripts/xray/build.py" verify "$programs/xray" darwin-arm64
-sign "$programs/cm-browser-launcher"
-codesign --verify --deep --strict "$core"
 sign "$programs/cm-hostctl"
-sign --preserve-metadata=entitlements,flags,runtime "$devtools/node"
-python3 -I "$root/scripts/mcp/stage.py" refresh-signed-node "$devtools"
 sign "$programs/cm-daemon"
 sign "$programs/cm"
-# The 桌面版 helper app (desktop-helper.sh): its own bundle, so it is sealed on its own first.
+# The 桌面版 helper apps (desktop-helper.sh): bundles of their own, so each is sealed on its own
+# first.
 sign "$app/Contents/Helpers/Claude.app"
+sign "$app/Contents/Helpers/Chrome.app"
 sign "$app"
 
 codesign --verify --strict --verbose=2 "$app"

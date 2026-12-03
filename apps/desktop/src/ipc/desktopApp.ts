@@ -3,10 +3,16 @@ import { listen } from '@tauri-apps/api/event';
 import { detectHost, isMac, isWindows } from '@/lib/platform';
 import type { HostBridge, Unsubscribe } from './client';
 import { DaemonError, isApiError, toApiError } from './errors';
-import { type ApiError, BOOT_PHASES, type BootPhase, type InstanceId } from './types';
+import {
+  type ApiError,
+  BOOT_PHASES,
+  type BootPhase,
+  type DesktopApp,
+  type InstanceId,
+} from './types';
 
-// Claude Desktop in an account's Linux, as the shell reports it (docs/claude-desktop.md,
-// 「殼 ↔ 主視窗」).
+// The desktop apps of an account's Linux, Claude Desktop and Google Chrome, as the shell
+// reports them (docs/claude-desktop.md, 「殼 ↔ 主視窗」).
 
 export const DESKTOP_PHASES = [
   'starting',
@@ -21,6 +27,8 @@ export type DesktopPhase = (typeof DESKTOP_PHASES)[number];
 
 export interface DesktopStatus {
   instance: InstanceId;
+  /** `chrome` for Google Chrome; left out for Claude Desktop. */
+  app?: Extract<DesktopApp, 'chrome'>;
   phase: DesktopPhase;
   /** While `starting`. */
   bootPhase?: BootPhase;
@@ -36,14 +44,14 @@ export interface DesktopStatus {
 export interface DesktopAppBridge {
   /** Whether this computer can show Claude Desktop's windows at all. */
   readonly isSupported: boolean;
-  /** Opens the account's Claude Desktop, or brings its windows forward. */
-  open(instance: InstanceId): Promise<void>;
+  /** Opens the account's app (Claude Desktop unless said), or brings its windows forward. */
+  open(instance: InstanceId, app?: DesktopApp): Promise<void>;
   /**
-   * Ends the account's Claude Desktop as quitting it from one of its windows does, resolving
-   * once it is over (`busy` while it is still closing). Absent where nothing here can end it.
+   * Ends the account's app as quitting it from one of its windows does, resolving once it is
+   * over (`busy` while it is still closing). Absent where nothing here can end it.
    */
-  close?(instance: InstanceId): Promise<void>;
-  /** Every account that has a status right now, for a page that just loaded. */
+  close?(instance: InstanceId, app?: DesktopApp): Promise<void>;
+  /** Every app of every account that has a status right now, for a page that just loaded. */
   statuses(): Promise<DesktopStatus[]>;
   onStatus(listener: (status: DesktopStatus) => void): Unsubscribe;
 }
@@ -68,7 +76,11 @@ export function parseDesktopStatus(value: unknown): DesktopStatus | null {
     return null;
   }
   if (typeof phase !== 'string' || !phases.has(phase)) return null;
+  // An app this window doesn't know must not pass for Claude Desktop.
+  const { app = 'claude' } = raw;
+  if (app !== 'claude' && app !== 'chrome') return null;
   const status: DesktopStatus = { instance, phase: phase as DesktopPhase };
+  if (app === 'chrome') status.app = app;
   if (typeof raw.bootPhase === 'string' && bootPhases.has(raw.bootPhase)) {
     status.bootPhase = raw.bootPhase as BootPhase;
   }
@@ -79,7 +91,10 @@ export function parseDesktopStatus(value: unknown): DesktopStatus | null {
   if (phase === 'failed') {
     status.error = isApiError(raw.error)
       ? raw.error
-      : { code: 'internal', message: 'Claude Desktop stopped without saying why' };
+      : {
+          code: 'internal',
+          message: `${app === 'chrome' ? 'Google Chrome' : 'Claude Desktop'} stopped without saying why`,
+        };
   }
   return status;
 }
@@ -92,11 +107,16 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
   }
 }
 
+/** The command's arguments; Claude Desktop is the app when none is named. */
+function appArgs(instance: InstanceId, app: DesktopApp | undefined): Record<string, unknown> {
+  return app === 'chrome' ? { instance, app } : { instance };
+}
+
 function createTauriDesktopApp(): DesktopAppBridge {
   return {
     isSupported: isMac() || isWindows(),
-    open: (instance) => command<void>('desktop_open', { instance }),
-    close: (instance) => command<void>('desktop_close', { instance }),
+    open: (instance, app) => command<void>('desktop_open', appArgs(instance, app)),
+    close: (instance, app) => command<void>('desktop_close', appArgs(instance, app)),
     async statuses() {
       const list = await command<unknown>('desktop_statuses');
       if (!Array.isArray(list)) return [];

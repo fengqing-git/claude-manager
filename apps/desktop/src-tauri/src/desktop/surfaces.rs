@@ -10,7 +10,8 @@ use super::violation::Violation;
 
 /// How far from its parent's corner a popup or a caret may sit, either way, in logical pixels.
 pub(super) const MAX_OFFSET: i32 = 2 * MAX_BUFFER_SIDE as i32;
-/// Toplevels of a session at once: each is a native window with a web view of its own.
+/// Toplevels of a Claude Desktop session at once: each is a native window with a web view of
+/// its own.
 pub(super) const MAX_TOPLEVELS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,15 +42,32 @@ pub(super) enum Change {
     Popup,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Surfaces {
     by_id: BTreeMap<WindowId, Surface>,
     next_order: u64,
     /// The highest id so far: a new window takes a higher one, so an id is never used again.
     newest: Option<WindowId>,
+    /// Toplevels at once; one more ends the session.
+    max_toplevels: usize,
+}
+
+impl Default for Surfaces {
+    fn default() -> Self {
+        Self::with_max_toplevels(MAX_TOPLEVELS)
+    }
 }
 
 impl Surfaces {
+    pub(super) fn with_max_toplevels(max_toplevels: usize) -> Self {
+        Self {
+            by_id: BTreeMap::new(),
+            next_order: 0,
+            newest: None,
+            max_toplevels,
+        }
+    }
+
     pub(super) fn get(&self, id: WindowId) -> Option<&Surface> {
         self.by_id.get(&id)
     }
@@ -100,7 +118,7 @@ impl Surfaces {
             .values()
             .filter(|surface| surface.role == Role::Toplevel)
             .count();
-        if role == Role::Toplevel && toplevels >= MAX_TOPLEVELS {
+        if role == Role::Toplevel && toplevels >= self.max_toplevels {
             return Err(Violation::Rule("too many toplevel windows"));
         }
         let (root, geometry) = match (role, parent) {

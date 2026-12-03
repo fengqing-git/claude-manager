@@ -1,6 +1,7 @@
 import { Check, ChevronRight, FileDiff, X } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useCrewTask } from '@/ipc/crewQueries';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -55,7 +56,8 @@ export function ReportCard({ task }: { task: CrewTask }) {
   // Over for good, the report is what there is to read.
   const [isOpen, setIsOpen] = useState(task.state === 'closed');
   const { data: detail } = useCrewTask(task.id);
-  const openLink = useCallback((url: string) => void host.openExternal(url), [host]);
+  const openWebLink = useOpenWebLink();
+  const openLink = useCallback((url: string) => openWebLink(url), [openWebLink]);
   const copy = useCallback((text: string) => void host.copyText(text), [host]);
   const isFailed = task.outcome === 'failed';
   const summary = oneLine(task.summary);

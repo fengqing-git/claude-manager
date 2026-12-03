@@ -115,6 +115,7 @@ async fn daemon_for(
         shortcuts,
         endpoints,
         open_app,
+        legacy_host_browser: false,
     })
     .await
 }

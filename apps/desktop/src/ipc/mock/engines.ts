@@ -239,17 +239,36 @@ export class MockEngines {
 
   private wait(authorization: EngineAuthorization): void {
     if (isOver(authorization.state)) return;
+    const page = this.runtime.signInPage(PAGE);
     const request = {
       requestId: crypto.randomUUID(),
       instance: authorization.instance,
-      url: PAGE,
+      url: page,
       createdAt: this.runtime.timestamp(),
     };
     this.runtime.state.logins.push(request);
     this.runtime.emit({ event: 'login.requested', data: request });
-    this.move(authorization, { kind: 'waiting', request: request.requestId });
+    this.move(authorization, {
+      kind: 'waiting',
+      request: request.requestId,
+      ...(page === PAGE ? {} : { isAutomatic: true }),
+    });
     this.openBrowser(authorization.instance);
     if (this.next === 'expired') this.later(2500, () => this.end(authorization, 'expired'));
+    else if (this.runtime.usesGuestBrowser()) {
+      this.later(2500, () => this.finishByItself(authorization));
+    }
+  }
+
+  /** The page signs in inside the account's Linux: the person agrees there, with no code. */
+  private finishByItself(authorization: EngineAuthorization): void {
+    if (authorization.state.kind !== 'waiting') return;
+    this.move(authorization, { kind: 'checking' });
+    this.later(1100, () => {
+      if (authorization.state.kind !== 'checking') return;
+      // No code, so none to refuse.
+      this.end(authorization, this.next === 'codeRefused' ? 'done' : this.next);
+    });
   }
 
   private submit(id: string, code: string): EngineAuthorization {

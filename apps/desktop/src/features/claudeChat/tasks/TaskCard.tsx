@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { CircleAlert, GitBranch, Square } from 'lucide-react';
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useHost } from '@/ipc/DaemonProvider';
 import { send } from '../chatRoute';
 import { formatElapsed } from '../format';
@@ -116,6 +117,7 @@ export function RunFacts({ task, run }: { task: TaskRunSource; run: TaskRunWords
 function TaskDetails({ task, run }: { task: BackgroundTask; run: TaskRunWords | null }) {
   const { t } = useTranslation();
   const host = useHost();
+  const openWebLink = useOpenWebLink();
   const words = useTaskWords();
   const steps = task.steps.filter((step) => !isQuietTool(step.tool));
   const ending = endingLine(task, t);
@@ -165,7 +167,7 @@ function TaskDetails({ task, run }: { task: BackgroundTask; run: TaskRunWords | 
             <div className={styles.answer}>
               <Markdown
                 text={task.result}
-                onLink={(url) => void host.openExternal(url)}
+                onLink={(url) => openWebLink(url)}
                 onCopy={(text) => void host.copyText(text)}
               />
             </div>

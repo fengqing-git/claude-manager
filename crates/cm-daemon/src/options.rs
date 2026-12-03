@@ -112,6 +112,10 @@ pub struct Options {
     /// Brings the app forward when Claude Code asks for a sign-in and no app window is
     /// listening. Tests record the request instead of opening anything.
     pub open_app: AppOpener,
+    /// Keeps this computer's account browser, which Google Chrome in the accounts' Linux
+    /// replaced on macOS (`docs/browser.md`). The shipped program never sets it; tests of the
+    /// old browser do.
+    pub legacy_host_browser: bool,
 }
 
 /// Where the terminal commands and the SSH settings go, and which programs are asked about
@@ -175,6 +179,7 @@ impl Options {
                 ..Endpoints::default()
             },
             open_app: Arc::new(cm_platform::open_app),
+            legacy_host_browser: false,
         })
     }
 }

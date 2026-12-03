@@ -7,6 +7,7 @@ mod build_place;
 mod chat_engine;
 mod claude_engine;
 mod claude_version;
+mod desktop_app;
 mod environment;
 mod folder;
 mod guest_path;
@@ -32,6 +33,7 @@ pub use build_place::BuildPlace;
 pub use chat_engine::ChatEngine;
 pub use claude_engine::ClaudeEngineSetting;
 pub use claude_version::{ClaudeVersion, ClaudeVersionError, LATEST_CLAUDE_VERSION};
+pub use desktop_app::DesktopApp;
 pub use environment::{Environment, Locale, Timezone};
 pub use folder::{Folder, FolderIdentity, LINUX_RESERVED_PATHS, MAX_FOLDERS, covered_linux_path};
 #[cfg(windows)]

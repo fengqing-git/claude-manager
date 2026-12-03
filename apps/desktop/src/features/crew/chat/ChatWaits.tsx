@@ -2,11 +2,11 @@ import { SquareTerminal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { RequestCard, type RequestItem } from '@/features/claudeChat/PermissionCard';
 import { useCloseMenu } from '@/features/claudeChat/useCloseMenu';
-import { useHost } from '@/ipc/DaemonProvider';
 import { Banner } from '@/ui/Banner';
 import { TalkButton } from '../ui/TalkButton';
 import { useWhen } from '../useWhen';
@@ -21,7 +21,7 @@ const NO_ITEMS: readonly ChatItem[] = [];
  * question it asks only in the terminal.
  */
 export function ChatWaits({ chatKey, notice }: { chatKey: string; notice?: ReactNode }) {
-  const host = useHost();
+  const openWebLink = useOpenWebLink();
   const { t } = useTranslation();
   const pending = useChatStore(
     useShallow((state) =>
@@ -42,7 +42,7 @@ export function ChatWaits({ chatKey, notice }: { chatKey: string; notice?: React
           item={item}
           position={index + 1}
           total={pending.length}
-          onLink={(url) => void host.openExternal(url)}
+          onLink={(url) => openWebLink(url)}
         />
       ))}
       {pending.length === 0 && attention !== null && (

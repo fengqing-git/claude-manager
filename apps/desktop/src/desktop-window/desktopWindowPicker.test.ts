@@ -29,7 +29,7 @@ async function setup() {
   const host: DesktopHost = {
     attach: async (onMessage) => {
       send = onMessage;
-      return { platform: 'macos', window: 1, topInset: 0 };
+      return { platform: 'macos', app: 'claude', window: 1, topInset: 0 };
     },
     frameDone: async () => {},
     input: async (events) => {

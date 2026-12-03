@@ -4,6 +4,7 @@ import { createMockConnection } from '@/ipc/mock';
 import { ids } from '@/ipc/mock/fixtures';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { DaemonEvent, LoginRequest } from '@/ipc/types';
+import { pretendPlatform } from '@/test/fixtures';
 import { type RenderOptions, renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useLoginLinkToasts } from './useLoginLinkToasts';
@@ -53,6 +54,7 @@ describe('account browser sign-in requests', () => {
   });
 
   it('explains the native block and explicitly retries the same account’s URL', async () => {
+    pretendPlatform('windows');
     const { connection, user, unmount } = await renderListener();
     const call = vi.spyOn(connection.client, 'call');
     const external = vi.spyOn(connection.host, 'openExternal');
@@ -106,7 +108,31 @@ describe('account browser sign-in requests', () => {
     }
   });
 
+  it('tells to sign in in the account’s Chrome on a Mac, with nothing to paste', async () => {
+    pretendPlatform('mac');
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const call = vi.spyOn(connection.client, 'call');
+    const external = vi.spyOn(connection.host, 'openExternal');
+    const { user, unmount, queryClient } = await renderListener({ connection });
+    try {
+      connection.scenarios.signInLink(1);
+      const toast = await findToast('請在 Work 的 Chrome 登入');
+      expect(toast.getByText('登入完成後，原本的 Claude Code 會自己接著進行。')).toBeVisible();
+      expect(toast.queryByText(/驗證碼/)).toBeNull();
+      // Handed to Chrome, the request is over; the word of it stays.
+      await waitFor(() => expect(queryClient.getQueryData(queryKeys.logins)).toEqual([]));
+      await user.click(toast.getByRole('button', { name: '在 Chrome 重新開啟' }));
+      await waitFor(() =>
+        expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(2),
+      );
+      expect(external).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+    }
+  });
+
   it('shows pending snapshot requests without opening them a second time', async () => {
+    pretendPlatform('windows');
     const connection = createMockConnection({ live: false, latency: 0 });
     const call = vi.spyOn(connection.client, 'call');
     connection.scenarios.signInLink(1);

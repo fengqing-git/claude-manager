@@ -2,6 +2,7 @@
 //! per line, each at most [`MAX_LINE`] bytes. Who is at the other end comes from the socket
 //! (same user, its process id), never from a message.
 
+use cm_model::DesktopApp;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -15,8 +16,13 @@ pub(super) const MAX_LINE: usize = 64 << 10;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(super) enum FromHelper {
-    /// The first line: whose desktop app this helper runs.
-    Hello { instance: String },
+    /// The first line: whose desktop app this helper runs, and which app (Claude Desktop from a
+    /// helper that names none, as those before there were two).
+    Hello {
+        instance: String,
+        #[serde(default)]
+        app: DesktopApp,
+    },
     /// The session's progress; the latest one on connecting, then every change.
     Status { status: DesktopStatus },
     /// A window wants the focus while the person is in Claude Manager, which alone may make
@@ -34,6 +40,9 @@ pub(super) enum FromMain {
     /// The person closed the account's desktop app from Claude Manager: the session ends as
     /// quitting it from one of its windows does, and the helper with it.
     Close,
+    /// The daemon wants the app seen: the windows there are come forward, and none is opened.
+    /// Only Google Chrome's helper is sent it.
+    Raise,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -110,17 +119,18 @@ mod tests {
     use cm_model::InstanceId;
 
     use super::*;
-    use crate::desktop::status::Phase;
+    use crate::desktop::status::{AppKey, Phase};
 
     #[tokio::test]
     async fn carries_messages_one_per_line() {
         let (mut near, far) = tokio::io::duplex(1024);
         let instance = InstanceId::generate();
-        let status = DesktopStatus::new(instance, Phase::Running);
+        let status = DesktopStatus::new(AppKey::claude(instance), Phase::Running);
         write(
             &mut near,
             &FromHelper::Hello {
                 instance: instance.to_string(),
+                app: DesktopApp::Chrome,
             },
         )
         .await
@@ -138,7 +148,8 @@ mod tests {
         assert_eq!(
             lines.next::<FromHelper>().await.unwrap(),
             Some(FromHelper::Hello {
-                instance: instance.to_string()
+                instance: instance.to_string(),
+                app: DesktopApp::Chrome
             })
         );
         assert_eq!(
@@ -170,7 +181,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn claude_manager_asks_only_to_open_or_close() {
+    async fn claude_manager_asks_only_to_open_raise_or_close() {
         let (mut near, far) = tokio::io::duplex(1024);
         write(&mut near, &FromMain::Close).await.unwrap();
         write(&mut near, &FromMain::Open).await.unwrap();
@@ -232,5 +243,28 @@ mod tests {
             lines.next::<FromMain>().await,
             Err(ProtocolError::Io(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn raises_without_opening_and_reads_a_hello_that_names_no_app() {
+        let (mut near, far) = tokio::io::duplex(1024);
+        write(&mut near, &FromMain::Raise).await.unwrap();
+        near.write_all(b"{\"type\":\"hello\",\"instance\":\"x\"}\n")
+            .await
+            .unwrap();
+        drop(near);
+        let mut lines = Lines::new(far);
+        assert_eq!(
+            lines.next::<FromMain>().await.unwrap(),
+            Some(FromMain::Raise)
+        );
+        // A helper from before there were two apps runs Claude Desktop.
+        assert_eq!(
+            lines.next::<FromHelper>().await.unwrap(),
+            Some(FromHelper::Hello {
+                instance: "x".into(),
+                app: DesktopApp::Claude
+            })
+        );
     }
 }

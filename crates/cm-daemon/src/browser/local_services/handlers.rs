@@ -13,6 +13,7 @@ pub(crate) async fn list(
     daemon: &Arc<Daemon>,
     params: BrowserLocalServicesQuery,
 ) -> Result<Vec<BrowserLocalService>, ApiError> {
+    in_use(daemon)?;
     let instance = resolve::instance(daemon, &params.instance).await?;
     Ok(daemon
         .local_services
@@ -27,6 +28,7 @@ pub(crate) async fn set(
     daemon: &Arc<Daemon>,
     params: SetBrowserLocalService,
 ) -> Result<BrowserLocalService, ApiError> {
+    in_use(daemon)?;
     let instance = resolve::instance(daemon, &params.instance).await?;
     let update_lock = daemon.instance_update_lock(instance.id);
     let _update = update_lock.lock().await;
@@ -44,6 +46,7 @@ pub(crate) async fn remove(
     daemon: &Arc<Daemon>,
     params: RemoveBrowserLocalService,
 ) -> Result<(), ApiError> {
+    in_use(daemon)?;
     let instance = resolve::instance(daemon, &params.instance).await?;
     let update_lock = daemon.instance_update_lock(instance.id);
     let _update = update_lock.lock().await;
@@ -51,6 +54,17 @@ pub(crate) async fn remove(
         .local_services
         .remove(instance.id, params.target, params.port)
         .await
+}
+
+/// These rules open this computer's account browser to local sites. The browser in an account's
+/// Linux does not use them; the ones set before are kept as they are.
+fn in_use(daemon: &Daemon) -> Result<(), ApiError> {
+    if crate::browser::is_off(daemon) {
+        return Err(ApiError::invalid_request(
+            "this account's browser is Google Chrome in its Linux, which has no local services",
+        ));
+    }
+    Ok(())
 }
 
 fn view(record: BrowserLocalServiceRecord) -> BrowserLocalService {

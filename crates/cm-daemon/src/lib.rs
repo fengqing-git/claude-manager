@@ -30,6 +30,7 @@ mod feedback;
 mod folder_health;
 mod free_name;
 mod guard;
+mod guest_browser;
 mod handlers;
 mod hardware_network;
 mod hidden_proxy;
@@ -163,6 +164,7 @@ pub async fn serve(
         shortcuts: shortcut_options,
         endpoints,
         open_app,
+        legacy_host_browser,
     } = options;
     tracing::info!(
         profile = %paths.profile(),
@@ -262,6 +264,13 @@ pub async fn serve(
     ));
     let engine_places = Arc::<engines::Places>::default();
     let unverified = engines::Unverified::new(store.clone(), unverified);
+    // Google Chrome in Linux is the accounts' browser on a Mac; its Dock app is macOS only.
+    let guest_browser = guest_browser::GuestBrowser::new(
+        events.clone(),
+        Arc::clone(&logins),
+        cfg!(target_os = "macos") && !legacy_host_browser,
+    );
+    mcp.bind_guest_browser(Arc::clone(&guest_browser));
     let services = Services {
         paths: paths.clone(),
         home: home.clone(),
@@ -276,6 +285,7 @@ pub async fn serve(
         idle_unit: timing.idle_unit,
         protected_paths: protected_paths.clone(),
         mcp: Arc::clone(&mcp),
+        guest_browser: Arc::clone(&guest_browser),
     };
     let runtime = Runtime::new(runtime, timing, services).map(Arc::new);
     let runtime_kind = runtime
@@ -294,6 +304,7 @@ pub async fn serve(
         stop_timeout: timing.stop_timeout,
         lifecycle: tokio::sync::RwLock::default(),
         stopped_on_its_own,
+        desktop: guest_browser.desktop().clone(),
     });
     let mut seen = engines::seen::load(&store).await;
     for instance in instances {
@@ -328,6 +339,7 @@ pub async fn serve(
         guard,
         mcp,
         proxy_cores,
+        guest_browser,
         shutdown,
     });
     {

@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isSettingUp } from '@/features/accounts/accountStatus';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { isCopyRestrictedError } from '@/features/accounts/copyRestriction';
 import { ChatView } from '@/features/claudeChat/ChatView';
 import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
@@ -54,6 +55,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const client = useDaemon();
   const host = useHost();
   const copyFromLinux = useCopyFromLinux();
+  const openWebLink = useOpenWebLink();
   const imageError = useErrorToast();
   const pane = useChatStore((state) => state.chats[tab.id]?.pane);
   const chatPhase = useChatStore((state) => state.chats[tab.id]?.phase);
@@ -87,7 +89,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     client,
     instance: view.instance.id,
     appVersion: host.appVersion,
-    openLink: (url: string) => void host.openExternal(url),
+    openLink: (url: string) => openWebLink(url, view.instance.id),
     copyText: (text: string) => void host.copyText(text),
     copyFromLinux,
     imageError,

@@ -1,4 +1,5 @@
-//! 桌面版: Anthropic's Linux Claude Desktop in an account's Linux (`docs/claude-desktop.md`).
+//! 桌面版: Anthropic's Linux Claude Desktop in an account's Linux (`docs/claude-desktop.md`),
+//! and the account's Google Chrome there, an app of its own beside it.
 //! A display program there streams each Linux window's pixels and takes its input over the
 //! daemon's `desktop.open` stream; here every Linux toplevel becomes a native window whose
 //! page (`desktop.html`) draws it. Everything Linux sends is checked (`engine`), and only the
@@ -28,6 +29,7 @@ mod status;
 mod surfaces;
 mod transport;
 mod violation;
+pub(crate) mod wanted;
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -65,10 +67,8 @@ pub(crate) fn open_development_session(app: &AppHandle) {
         ) else {
             return;
         };
-        if let Err(error) = sessions
-            .open(&app, &link, cm_model::InstanceId::generate())
-            .await
-        {
+        let key = status::AppKey::claude(cm_model::InstanceId::generate());
+        if let Err(error) = sessions.open(&app, &link, key).await {
             tracing::warn!(code = %error.code, "the development desktop session did not open");
         }
     });
@@ -92,8 +92,9 @@ pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
         };
         // Right after Claude Desktop was closed its session may still be ending; the click on
         // the pinned icon waits for it rather than being lost.
+        let key = status::AppKey::claude(instance);
         for _ in 0..RELAUNCH_ATTEMPTS {
-            match sessions.open(&app, &link, instance).await {
+            match sessions.open(&app, &link, key).await {
                 Err(error) if error.code == cm_proto::ErrorCode::Busy => {
                     tokio::time::sleep(RELAUNCH_RETRY).await;
                 }

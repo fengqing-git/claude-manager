@@ -109,6 +109,7 @@ pub use chat_host::{
 pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
 pub use claude_choices::{CLAUDE_EFFORTS, CLAUDE_MODELS, is_claude_effort, is_claude_model};
 pub use claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption, ClaudeLaunchVariable};
+pub use cm_model::DesktopApp;
 pub use components::{
     ComponentId, ComponentInfo, ComponentState, ComponentTarget, InstallComponent,
 };
@@ -149,7 +150,7 @@ pub use crew_tasks::{
     SendCrewTask, is_crew_task_id,
 };
 pub use delivery::{DeliveryState, DeliveryUpdate};
-pub use desktop_app::{DesktopAppOpened, DesktopInstallProgress, OpenDesktopApp};
+pub use desktop_app::{DesktopAppOpened, DesktopInstallProgress, DesktopWanted, OpenDesktopApp};
 pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{

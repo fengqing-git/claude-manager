@@ -112,6 +112,7 @@ impl Env {
             lan_access: false,
             build_place: Default::default(),
             claude_version: None,
+            guest_browser: false,
             projects: Vec::new(),
             session_sharing: SessionSharing::Off,
             idle_minutes,

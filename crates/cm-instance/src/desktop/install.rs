@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use cm_guest::{GuestError, Output, OutputStream, RunOpts};
+use cm_model::DesktopApp;
 use parking_lot::Mutex;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::script::{self, EXIT_DAMAGED, EXIT_SIGNING_KEY, EXIT_UNSUPPORTED, Line, Phase};
-use super::{DesktopError, DesktopProgress, scope};
+use super::{ChromeError, DesktopError, DesktopProgress, scope};
 use crate::error::{InstanceError, Result, excerpt};
-use crate::install::{INSTALL_DEADLINE, pause_after};
+use crate::install::{FileProgress, INSTALL_DEADLINE, Report, pause_after};
 use crate::packages::scripts::EXIT_LOCKED;
 use crate::progress::{LinkMeter, STALL_MIN_BYTES, STALL_WINDOW, Samples};
 use crate::runtime::{Inner, VM_LINK};
@@ -37,11 +38,55 @@ pub(super) enum Job {
 }
 
 impl Job {
-    fn action(self) -> &'static str {
-        match self {
-            Self::Install { .. } => "installing Claude Desktop",
-            Self::Update => "updating Claude Desktop",
+    fn action(self, app: DesktopApp) -> &'static str {
+        match (self, app) {
+            (Self::Install { .. }, DesktopApp::Claude) => "installing Claude Desktop",
+            (Self::Update, DesktopApp::Claude) => "updating Claude Desktop",
+            (Self::Install { .. }, DesktopApp::Chrome) => "installing Google Chrome",
+            (Self::Update, DesktopApp::Chrome) => "updating Google Chrome",
         }
+    }
+}
+
+/// Whose installation a run is, and who hears how far it is.
+#[derive(Clone, Copy)]
+pub(super) enum Target<'a> {
+    /// Claude Desktop, for those who asked for it.
+    Claude,
+    /// Google Chrome, for those who asked for it.
+    Chrome,
+    /// Google Chrome as a step of first-time setup, shown as that step's download.
+    ChromeSetup(&'a Report<'a>),
+}
+
+impl Target<'_> {
+    fn app(self) -> DesktopApp {
+        match self {
+            Self::Claude => DesktopApp::Claude,
+            Self::Chrome | Self::ChromeSetup(_) => DesktopApp::Chrome,
+        }
+    }
+
+    /// The error as the app's own: Google Chrome's are told apart from Claude Desktop's.
+    fn error(self, error: DesktopError) -> InstanceError {
+        if self.app() == DesktopApp::Claude {
+            return error.into();
+        }
+        match error {
+            DesktopError::Unsupported(architecture) => ChromeError::Unsupported(architecture),
+            DesktopError::SigningKey => ChromeError::SigningKey,
+            DesktopError::Download(why) => ChromeError::Download(why),
+            DesktopError::Failed(why) => ChromeError::Failed(why),
+            error @ DesktopError::Display { .. } => return error.into(),
+        }
+        .into()
+    }
+}
+
+fn name(app: DesktopApp) -> &'static str {
+    match app {
+        DesktopApp::Claude => "Claude Desktop",
+        DesktopApp::Chrome => "Google Chrome",
     }
 }
 
@@ -55,19 +100,37 @@ enum Ended {
 }
 
 /// Runs `script` as root with `input` on its stdin until it succeeds or there is no point.
-pub(super) async fn run(inner: &Arc<Inner>, script: &str, input: Bytes, job: Job) -> Result<()> {
+pub(super) async fn run(
+    inner: &Arc<Inner>,
+    target: Target<'_>,
+    script: &str,
+    input: Bytes,
+    job: Job,
+) -> Result<()> {
     let (deadline, attempts) = match job {
         Job::Install { .. } => (Instant::now() + INSTALL_DEADLINE, MAX_ATTEMPTS),
         Job::Update => (Instant::now() + UPDATE_DEADLINE, 1),
     };
+    let app = target.app();
+    // Taken after `apt_turn`, never before it.
+    let _scope = match app {
+        DesktopApp::Claude => None,
+        DesktopApp::Chrome => Some(inner.chrome_scope.lock().await),
+    };
     // What an earlier daemon's attempt left running would hold apt's locks.
-    let mut is_clear = scope::stop(inner).await?;
+    let mut is_clear = scope::stop(inner, app).await?;
     let mut attempt = 1;
     loop {
         let why = if is_clear {
-            match attempt_once(inner, script, &input, job, deadline).await {
+            let publisher = Publisher {
+                inner,
+                target,
+                job,
+                attempt,
+            };
+            match attempt_once(publisher, script, &input, deadline).await {
                 Ended::Done => return Ok(()),
-                Ended::Refused(error) => return Err(error.into()),
+                Ended::Refused(error) => return Err(target.error(error)),
                 Ended::Lost(error) => return Err(error),
                 Ended::Retryable(why) => why,
             }
@@ -75,30 +138,36 @@ pub(super) async fn run(inner: &Arc<Inner>, script: &str, input: Bytes, job: Job
             "an earlier attempt would not stop".to_owned()
         };
         // An attempt that was ended goes whole, before the pause, so it downloads no more.
-        is_clear = scope::stop(inner).await?;
+        is_clear = scope::stop(inner, app).await?;
         let pause = pause_after(attempt);
         if attempt >= attempts || Instant::now() + pause >= deadline {
-            return Err(
-                DesktopError::Download(format!("{why} (attempt {attempt} of {attempts})")).into(),
-            );
+            return Err(target.error(DesktopError::Download(format!(
+                "{why} (attempt {attempt} of {attempts})"
+            ))));
         }
         inner.warn(format!(
             "{}: {why}; trying again in {} s",
-            job.action(),
+            job.action(app),
             pause.as_secs()
         ));
+        if let Target::ChromeSetup(report) = target {
+            report.retrying(attempt, pause);
+        }
         tokio::time::sleep(pause).await;
         attempt += 1;
     }
 }
 
 async fn attempt_once(
-    inner: &Arc<Inner>,
+    publisher: Publisher<'_>,
     script: &str,
     input: &Bytes,
-    job: Job,
     deadline: Instant,
 ) -> Ended {
+    let Publisher {
+        inner, target, job, ..
+    } = publisher;
+    let app = target.app();
     let client = match inner.ready_machine() {
         Ok(machine) => match machine.connected_client().await {
             Ok(client) => client,
@@ -111,18 +180,21 @@ async fn attempt_once(
         sudo: true,
         timeout: deadline.saturating_duration_since(Instant::now()),
         max_output: 64 * 1024,
-        on_line: Some(follow(inner, Arc::clone(&seen))),
+        on_line: Some(follow(inner, app, Arc::clone(&seen))),
     };
     // Dropping it before the script ends kills its `sudo`; `scope::stop` ends the rest.
-    let scoped = scope::wrap(script);
+    let scoped = scope::wrap(app, script);
     let run = client.run_with_input_ended_on_drop(&scoped, input.clone(), options);
     tokio::pin!(run);
-    let publisher = Publisher { inner, job };
     if job == (Job::Install { announce: true }) {
-        publisher.publish(DesktopProgress {
-            received: 0,
-            total: None,
-        });
+        publisher.publish(
+            DesktopProgress {
+                received: 0,
+                total: None,
+            },
+            0,
+            0,
+        );
     }
     let now = Instant::now();
     let mut download: Option<Download> = None;
@@ -130,7 +202,7 @@ async fn attempt_once(
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {
-            output = &mut run => return finished(output, &seen.lock(), job),
+            output = &mut run => return finished(output, &seen.lock(), job, app),
             _ = ticks.tick() => {
                 let now = Instant::now();
                 let (phase, size) = {
@@ -142,9 +214,10 @@ async fn attempt_once(
                 }
                 let Some(download) = download.as_mut() else { continue };
                 download.samples.record(now, download.meter.update(&inner.net.flows()));
-                publisher.publish(download.progress(size));
+                let progress = download.progress(size);
+                publisher.publish(progress, download.samples.bytes(), download.samples.rate(now));
                 if phase == Phase::Network && download.samples.is_stalled(now) {
-                    tracing::warn!(instance = %inner.spec.id, bytes = download.samples.bytes(), "the Claude Desktop download stalled");
+                    tracing::warn!(instance = %inner.spec.id, bytes = download.samples.bytes(), "the {} download stalled", name(app));
                     return Ended::Retryable(format!(
                         "the download stalled: {:.1} KiB/s on average over the last {} minutes, below {} KiB/s",
                         download.samples.recent(now) as f64 / 1024.0 / STALL_WINDOW.as_secs_f64(),
@@ -176,20 +249,20 @@ impl Default for Seen {
     }
 }
 
-fn follow(inner: &Inner, seen: Arc<Mutex<Seen>>) -> cm_guest::LineCallback {
+fn follow(inner: &Inner, app: DesktopApp, seen: Arc<Mutex<Seen>>) -> cm_guest::LineCallback {
     let instance = inner.spec.id;
     Box::new(move |stream, line| {
         let mut seen = seen.lock();
         match script::parse(line) {
             Line::Phase(phase) => {
                 if seen.phase != phase {
-                    tracing::info!(%instance, ?phase, "Claude Desktop setup");
+                    tracing::info!(%instance, ?phase, "{} setup", name(app));
                     seen.phase = phase;
                 }
                 return;
             }
             Line::Size(size) => {
-                tracing::info!(%instance, size, "Claude Desktop download");
+                tracing::info!(%instance, size, "{} download", name(app));
                 seen.size = Some(size);
                 return;
             }
@@ -205,11 +278,16 @@ fn follow(inner: &Inner, seen: Arc<Mutex<Seen>>) -> cm_guest::LineCallback {
             }
             seen.tail.push_back(shown.clone());
         }
-        tracing::debug!(%instance, stderr = stream == OutputStream::Stderr, line = %shown, "Claude Desktop setup");
+        tracing::debug!(%instance, stderr = stream == OutputStream::Stderr, line = %shown, "{} setup", name(app));
     })
 }
 
-fn finished(output: std::result::Result<Output, GuestError>, seen: &Seen, job: Job) -> Ended {
+fn finished(
+    output: std::result::Result<Output, GuestError>,
+    seen: &Seen,
+    job: Job,
+    app: DesktopApp,
+) -> Ended {
     let output = match output {
         Ok(output) => output,
         Err(GuestError::Timeout { timeout, .. }) => {
@@ -237,9 +315,11 @@ fn finished(output: std::result::Result<Output, GuestError>, seen: &Seen, job: J
         ))),
         Some(EXIT_DAMAGED) => Ended::Refused(DesktopError::Failed(why)),
         // Another apt held dpkg's lock all the while the script waited; it may let go.
-        Some(EXIT_LOCKED) => Ended::Retryable(format!("{}: {why}", job.action())),
+        Some(EXIT_LOCKED) => Ended::Retryable(format!("{}: {why}", job.action(app))),
         // The network failed us; apt keeps what it downloaded for the next attempt.
-        _ if seen.phase == Phase::Network => Ended::Retryable(format!("{}: {why}", job.action())),
+        _ if seen.phase == Phase::Network => {
+            Ended::Retryable(format!("{}: {why}", job.action(app)))
+        }
         _ => Ended::Refused(DesktopError::Failed(why)),
     }
 }
@@ -275,13 +355,29 @@ impl Download {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Publisher<'a> {
-    inner: &'a Inner,
+    inner: &'a Arc<Inner>,
+    target: Target<'a>,
     job: Job,
+    attempt: u32,
 }
 
 impl Publisher<'_> {
-    fn publish(&self, progress: DesktopProgress) {
+    /// `bytes` and `rate`: what this attempt received so far, and how fast lately.
+    fn publish(&self, progress: DesktopProgress, bytes: u64, rate: u64) {
+        let flights = match self.target {
+            Target::Claude => &self.inner.desktop,
+            Target::Chrome => &self.inner.chrome,
+            Target::ChromeSetup(report) => {
+                let file = progress.total.map(|total| FileProgress {
+                    done: progress.received,
+                    total,
+                });
+                report.running(self.attempt, bytes, rate, file);
+                return;
+            }
+        };
         let is_shown = match self.job {
             Job::Install { announce } => announce || progress.total.is_some(),
             Job::Update => progress.total.is_some(),
@@ -289,7 +385,7 @@ impl Publisher<'_> {
         if !is_shown {
             return;
         }
-        self.inner.desktop.progress.send_if_modified(|current| {
+        flights.progress.send_if_modified(|current| {
             let is_changed = *current != Some(progress);
             *current = Some(progress);
             is_changed
@@ -321,7 +417,12 @@ mod tests {
     #[test]
     fn our_refusals_are_final_and_network_failures_are_tried_again() {
         let job = Job::Install { announce: true };
-        let key = finished(exited(EXIT_SIGNING_KEY), &seen(Phase::Network, &[]), job);
+        let key = finished(
+            exited(EXIT_SIGNING_KEY),
+            &seen(Phase::Network, &[]),
+            job,
+            DesktopApp::Claude,
+        );
         assert!(matches!(key, Ended::Refused(DesktopError::SigningKey)));
         let other = finished(
             exited(EXIT_UNSUPPORTED),
@@ -330,6 +431,7 @@ mod tests {
                 &["Claude Desktop has no Linux build for armhf"],
             ),
             job,
+            DesktopApp::Claude,
         );
         assert!(
             matches!(other, Ended::Refused(DesktopError::Unsupported(arch)) if arch == "armhf")
@@ -341,6 +443,7 @@ mod tests {
                 &["E: Failed to fetch https://downloads.claude.ai/x.deb"],
             ),
             job,
+            DesktopApp::Claude,
         );
         assert!(matches!(fetch, Ended::Retryable(why) if why.contains("Failed to fetch")));
         let dpkg = finished(
@@ -350,10 +453,11 @@ mod tests {
                 &["E: Sub-process /usr/bin/dpkg returned an error code (1)"],
             ),
             job,
+            DesktopApp::Claude,
         );
         assert!(matches!(dpkg, Ended::Refused(DesktopError::Failed(why)) if why.contains("dpkg")));
         assert!(matches!(
-            finished(exited(0), &seen(Phase::Files, &[]), job),
+            finished(exited(0), &seen(Phase::Files, &[]), job, DesktopApp::Claude),
             Ended::Done
         ));
         let locked = finished(
@@ -363,12 +467,18 @@ mod tests {
                 &["another apt or dpkg still holds the dpkg lock"],
             ),
             job,
+            DesktopApp::Claude,
         );
         assert!(
             matches!(locked, Ended::Retryable(why) if why.contains("dpkg lock")),
             "a lock held while preparing is worth another attempt"
         );
-        let lost = finished(Err(GuestError::Closed), &seen(Phase::Network, &[]), job);
+        let lost = finished(
+            Err(GuestError::Closed),
+            &seen(Phase::Network, &[]),
+            job,
+            DesktopApp::Claude,
+        );
         assert!(matches!(lost, Ended::Lost(_)));
     }
 

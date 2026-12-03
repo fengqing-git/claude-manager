@@ -1,9 +1,10 @@
-//! `desktop.open`: Claude Desktop in an account's Linux, its windows as bytes.
+//! `desktop.open`: a desktop app in an account's Linux, its windows as bytes.
 
 use bytes::Bytes;
 use cm_proto::method::DesktopOpen;
 use cm_proto::{
-    ApiError, BootPhase, DesktopInstallProgress, ExitStatus, OpenDesktopApp, StreamEvent,
+    ApiError, BootPhase, DesktopApp, DesktopInstallProgress, ExitStatus, OpenDesktopApp,
+    StreamEvent,
 };
 use tokio::sync::mpsc;
 
@@ -15,14 +16,17 @@ use crate::wire::{Incoming, open};
 pub enum DesktopEvent {
     /// The account is still starting.
     Progress(BootPhase),
-    /// Claude Desktop is being installed in Linux.
+    /// The app is being installed in Linux.
     Installing(DesktopInstallProgress),
-    /// Claude Desktop runs; its messages follow.
+    /// The app runs; its messages follow.
     Ready,
-    /// A sign-in in the account's browser returns to Claude Desktop with this link.
+    /// A link for the app (`StreamEvent::DesktopOpenUri`): a sign-in's return to Claude
+    /// Desktop, or a web page for Google Chrome.
     OpenUri(String),
+    /// A web page a program in Linux asked for, not the person: it must not take the focus.
+    GuestUri(String),
     Bytes(Bytes),
-    /// Claude Desktop's session ended. Last event.
+    /// The app's session ended. Last event.
     Exit(ExitStatus),
     /// The stream failed, or the connection was lost. Last event.
     Failed(ApiError),
@@ -45,7 +49,14 @@ impl Incoming for DesktopEvent {
             StreamEvent::Progress { phase } => Self::Progress(phase),
             StreamEvent::DesktopInstalling(progress) => Self::Installing(progress),
             StreamEvent::Ready {} => Self::Ready,
-            StreamEvent::DesktopOpenUri { url } => Self::OpenUri(url),
+            StreamEvent::DesktopOpenUri {
+                url,
+                from_guest: false,
+            } => Self::OpenUri(url),
+            StreamEvent::DesktopOpenUri {
+                url,
+                from_guest: true,
+            } => Self::GuestUri(url),
             StreamEvent::Exit(status) => Self::Exit(status),
             StreamEvent::Error(error) => Self::Failed(error),
             _ => return None,
@@ -61,7 +72,7 @@ impl Incoming for DesktopEvent {
     }
 }
 
-/// Claude Desktop's session in one account.
+/// A desktop app's session in one account.
 pub struct DesktopTunnel {
     control: SessionControl,
     events: mpsc::Receiver<DesktopEvent>,
@@ -79,15 +90,17 @@ impl DesktopTunnel {
     }
 }
 
-/// Opens Claude Desktop in an account, starting the account and installing Claude Desktop
-/// first when needed. Refusals before anything starts, such as an unknown account, return
-/// here; later failures arrive as [`DesktopEvent::Failed`].
+/// Opens `app` (Claude Desktop, or Google Chrome) in an account, starting the account and
+/// installing the app first when needed. Refusals before anything starts, such as an unknown
+/// account, return here; later failures arrive as [`DesktopEvent::Failed`].
 pub async fn open_desktop_app(
     options: &ConnectOptions,
     instance: &str,
+    app: DesktopApp,
 ) -> Result<DesktopTunnel, ApiError> {
     let params = OpenDesktopApp {
         instance: instance.to_owned(),
+        app,
     };
     let (_, _, control, events) = open::<DesktopOpen, DesktopEvent>(options, params).await?;
     Ok(DesktopTunnel { control, events })

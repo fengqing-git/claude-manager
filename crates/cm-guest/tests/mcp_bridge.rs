@@ -573,3 +573,75 @@ fn a_new_hub_replaces_the_socket_of_a_crashed_hub() -> TestResult {
     assert!(replacement.stop()?.success());
     Ok(())
 }
+
+/// `cm-mcp open-url`, as `open-url` runs it for an account whose browser is in Linux.
+fn open_link(home: &Path, url: &str) -> TestResult<(Option<i32>, String)> {
+    let mut child = spawn_std_child(
+        Command::new("python3")
+            .arg(script())
+            .args(["open-url", url])
+            .env("HOME", home)
+            .current_dir(home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped()),
+    )?;
+    let status = wait(&mut child)?;
+    let mut message = String::new();
+    child
+        .stderr
+        .take()
+        .ok_or("stderr")?
+        .read_to_string(&mut message)?;
+    Ok((status.code(), message))
+}
+
+#[test]
+fn a_link_to_open_reaches_the_host_as_one_line() -> TestResult {
+    if !has_python() {
+        return Ok(());
+    }
+    let home = tempfile::tempdir()?;
+    let hub = Hub::start(home.path())?;
+    for url in [
+        "https://claude.ai/oauth/authorize?code=true&state=a%20b",
+        "http://localhost:5173/page#é",
+        "claude://login/google-auth?code=1",
+    ] {
+        let (code, message) = open_link(home.path(), url)?;
+        assert_eq!(code, Some(0), "{message}");
+        assert_eq!(hub.output.json()?, json!({"browse": url}));
+    }
+    let long = format!("https://example.com/{}", "a".repeat(5000));
+    for url in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://example.com/a b",
+        "https://example.com/\n{\"ready\":1}",
+        long.as_str(),
+        "",
+    ] {
+        let (code, message) = open_link(home.path(), url)?;
+        assert_eq!(code, Some(1), "{url}: {message}");
+        assert!(!message.contains("example.com"), "{message}");
+    }
+    // The hub checks for itself, and passed none of the refused ones on.
+    let socket = home.path().join(".cache/cm-mcp/hub.sock");
+    let mut client = UnixStream::connect(&socket)?;
+    client.set_read_timeout(Some(WAIT))?;
+    writeln!(client, "{}", json!({"browse": "file:///etc/passwd"}))?;
+    let mut reply = String::new();
+    client.read_to_string(&mut reply)?;
+    assert!(reply.starts_with(r#"{"error":"#), "{reply}");
+    let (code, _) = open_link(home.path(), "https://example.com/last")?;
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        hub.output.json()?,
+        json!({"browse": "https://example.com/last"})
+    );
+    assert!(hub.stop()?.success());
+
+    let (code, message) = open_link(home.path(), "https://example.com/gone")?;
+    assert_eq!(code, Some(1), "no hub, no link taken: {message}");
+    Ok(())
+}

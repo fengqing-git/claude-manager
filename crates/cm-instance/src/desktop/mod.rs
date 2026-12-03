@@ -1,11 +1,13 @@
 //! Claude Desktop in the account's Linux (docs/claude-desktop.md): Anthropic's own Linux
 //! package from its apt repository, whose signing key must be the one pinned here, plus our
-//! display program and its session launcher. One installation at a time per account; the
-//! session itself is a plain exec channel whose bytes the daemon relays. Before it opens,
-//! Linux gets Claude Manager's built-in features for it (`features`). A graceful stop ends the
-//! open sessions before Linux powers off (`ending`).
+//! display program and its session launcher. Google Chrome, Linux's own browser, is installed
+//! and streamed the same way (`chrome`). One installation at a time per account and app; the
+//! session itself is a plain exec channel whose bytes the daemon relays. Before Claude
+//! Desktop's opens, Linux gets Claude Manager's built-in features for it (`features`). A
+//! graceful stop ends the open sessions before Linux powers off (`ending`).
 
 mod account;
+mod chrome;
 mod ending;
 mod features;
 mod flight;
@@ -21,10 +23,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use cm_model::DesktopApp;
 use sha2::{Digest, Sha256};
 
 pub use self::account::DESKTOP_ACCOUNT_HOOK;
 pub(crate) use self::account::watch as watch_account;
+pub use self::chrome::ChromeError;
+pub(crate) use self::chrome::{
+    check_present as check_chrome, install_in_setup as install_chrome_in_setup,
+    keep_installed as keep_chrome_installed,
+};
 pub(crate) use self::ending::{DESKTOP_END_LIMIT, OpenDesktops};
 pub use self::features::{
     ChatConfigState, DESKTOP_CHAT_PREFIX, DesktopPlugin, DesktopPreparation, DesktopPrepared,
@@ -39,6 +47,8 @@ use crate::session::{self, SessionCommand, SessionHandle, SessionRequest};
 const DISPLAY_PATH: &str = "/usr/local/libexec/cm/cm-desktop-display";
 const LAUNCHER_PATH: &str = "/usr/local/libexec/cm/cm-desktop-session";
 const LAUNCHER: &str = include_str!("cm-desktop-session");
+/// Google Chrome's launcher: as Claude Desktop's, without a keyring.
+const CHROME_LAUNCHER_PATH: &str = "/usr/local/libexec/cm/cm-chrome-session";
 /// The display program's file chooser portal, and xdg-desktop-portal's choice of it for the
 /// session's desktop (`XDG_CURRENT_DESKTOP=ClaudeManager`): folder choosers only, the rest
 /// stays with GTK's.
@@ -154,10 +164,13 @@ impl DesktopButtons {
     }
 }
 
-/// How Claude Desktop's session opens; the launcher hands these to the display program, which
-/// starts Claude Desktop with them.
+/// How a desktop app's session opens; the launcher hands these to the display program, which
+/// starts the app with them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopSession {
+    /// Claude Desktop, or Google Chrome, which takes none of what is Claude Desktop's alone
+    /// below.
+    pub app: DesktopApp,
     pub buttons: DesktopButtons,
     /// Claude Manager's plugin for the Code tab, as [`DesktopPrepared::plugin_dir`] gave it.
     pub plugin_dir: Option<String>,
@@ -166,24 +179,40 @@ pub struct DesktopSession {
     pub has_shell_prefix: bool,
 }
 
+/// Claude Desktop's.
 impl From<DesktopButtons> for DesktopSession {
     fn from(buttons: DesktopButtons) -> Self {
+        Self::new(DesktopApp::Claude, buttons)
+    }
+}
+
+impl DesktopSession {
+    /// `app`'s session with these window buttons and nothing more.
+    pub fn new(app: DesktopApp, buttons: DesktopButtons) -> Self {
         Self {
+            app,
             buttons,
             plugin_dir: None,
             has_shell_prefix: false,
         }
     }
-}
 
-impl DesktopSession {
-    /// The launcher's command line (docs/claude-desktop.md〈介面約定〉).
+    /// The launcher's command line (docs/claude-desktop.md〈介面約定〉). Claude Desktop's
+    /// launcher reads the keyring password from the first line of stdin before the display
+    /// protocol; Google Chrome's reads none.
     pub fn argv(&self) -> Vec<String> {
+        let launcher = match self.app {
+            DesktopApp::Claude => LAUNCHER_PATH,
+            DesktopApp::Chrome => CHROME_LAUNCHER_PATH,
+        };
         let mut argv = vec![
-            LAUNCHER_PATH.to_owned(),
+            launcher.to_owned(),
             "--buttons".to_owned(),
             self.buttons.as_str().to_owned(),
         ];
+        if self.app == DesktopApp::Chrome {
+            return argv;
+        }
         if let Some(folder) = &self.plugin_dir {
             argv.extend(["--plugin-dir".to_owned(), folder.clone()]);
         }
@@ -249,23 +278,33 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Whether Claude Desktop, what it needs, and our current files are in place. Only while Linux
-/// is ready; never counts as activity.
-pub(crate) async fn is_installed(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<bool> {
+/// Whether `app`, what it needs, and our current files are in place. Only while Linux is
+/// ready; never counts as activity.
+pub(crate) async fn is_installed(
+    inner: &Arc<Inner>,
+    assets: &DesktopAssets,
+    app: DesktopApp,
+) -> Result<bool> {
+    if app == DesktopApp::Chrome {
+        return chrome::is_installed(inner, assets).await;
+    }
     let payload = assets.load_blocking().await?;
     let found = status::read(inner).await?;
     Ok(found.is_current(&payload.hashes))
 }
 
-/// Installs Claude Desktop, or brings our files and, once a day, Claude Desktop itself up to
-/// date. Concurrent callers wait for one run and all see its progress; a caller that gives up
+/// Installs `app`, or brings our files and, once a day, the app itself up to date. Concurrent callers wait for one run and all see its progress; a caller that gives up
 /// does not cut it short.
 pub(crate) async fn install(
     inner: &Arc<Inner>,
     assets: &DesktopAssets,
+    app: DesktopApp,
     progress: &mut (dyn FnMut(DesktopProgress) + Send),
 ) -> Result<()> {
-    flight::join(inner, assets, progress).await
+    match app {
+        DesktopApp::Claude => flight::join(inner, assets, progress).await,
+        DesktopApp::Chrome => chrome::install(inner, assets, progress).await,
+    }
 }
 
 /// Writes Claude Manager's plugin for the Code tab and merges our Chat tab entries.
@@ -276,9 +315,9 @@ pub(crate) async fn prepare(
     features::prepare(inner, preparation).await
 }
 
-/// Claude Desktop's session: the launcher reads the keyring password from the first line of
-/// stdin, and the display protocol follows both ways. Counts as activity while it is open; a
-/// graceful stop ends it before Linux powers off.
+/// A desktop app's session: Claude Desktop's launcher reads the keyring password from the first
+/// line of stdin, and the display protocol follows both ways. Counts as activity while it is
+/// open; a graceful stop ends it before Linux powers off.
 pub(crate) async fn open_session(
     inner: &Arc<Inner>,
     session: &DesktopSession,
@@ -347,10 +386,20 @@ mod tests {
             [LAUNCHER_PATH, "--buttons", "hidden"]
         );
         let session = DesktopSession {
+            app: DesktopApp::Claude,
             buttons: DesktopButtons::Default,
             plugin_dir: Some("/home/u/.cache/cm-desktop/plugin-0123456789abcdef".to_owned()),
             has_shell_prefix: true,
         };
+        let chrome = DesktopSession {
+            app: DesktopApp::Chrome,
+            ..session.clone()
+        };
+        assert_eq!(
+            chrome.argv(),
+            [CHROME_LAUNCHER_PATH, "--buttons", "default"],
+            "what is Claude Desktop's alone stays out"
+        );
         assert_eq!(
             session.argv(),
             [

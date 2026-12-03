@@ -84,8 +84,10 @@ pub(crate) struct Daemon {
     pub(crate) share_pages: Arc<crate::share_pages::SharePages>,
     /// Each account's last usage reading, the base for the next one's rates (`instance.usage`).
     pub(crate) meters: Arc<crate::meters::Meters>,
-    /// The accounts whose Claude Desktop is open (`desktop.open`).
+    /// The desktop apps open in the accounts (`desktop.open`).
     pub(crate) desktop: crate::streams::desktop::DesktopSessions,
+    /// Google Chrome in the accounts' Linux, their browser (`crate::guest_browser`).
+    pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
     /// How many files the whole Mac has open, read once a minute.
     pub(crate) open_files: crate::open_files::OpenFiles,
     /// How many projects' conversations each account sees, remembered for a few seconds.
@@ -145,6 +147,7 @@ pub(crate) struct DaemonParts {
     pub(crate) guard: Option<Arc<GitGuard>>,
     pub(crate) mcp: Arc<McpHost>,
     pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
+    pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
     pub(crate) recovered_from_crash: bool,
     /// The previous daemon stopped running accounts for an update.
     pub(crate) stopped_for_update: bool,
@@ -356,7 +359,8 @@ impl Daemon {
             ports: crate::port_forward::PortForwards::new(),
             monitoring: crate::monitoring::Monitoring::new(),
             meters: Arc::default(),
-            desktop: crate::streams::desktop::DesktopSessions::default(),
+            desktop: parts.guest_browser.desktop().clone(),
+            guest_browser: parts.guest_browser,
             open_files: crate::open_files::OpenFiles::new(),
             conversation_projects: Arc::default(),
             conversation_index: Arc::default(),

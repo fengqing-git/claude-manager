@@ -150,9 +150,11 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 
 ### 前置條件
 
+macOS 發行版不再內附自建的瀏覽器核心、`cm-browser-launcher` 與 Chrome DevTools MCP 元件（帳號改用 Linux 裡的 Google Chrome，由帳號安裝時下載，不隨 App 散布，見 `docs/browser.md`），建置 macOS 版也就不需要它們。桌面版小程式有兩個：`Contents/Helpers/Claude.app` 與 `Chrome.app`，簽章與發行檢查兩個都做。Windows 版照舊內附瀏覽器核心。
+
 - macOS：`just`、`pnpm`、`cargo`、`cargo-zigbuild`（Linux 端的 bridge）、`go`（Xray-core；`scripts/xray/build.py` 會換成鎖檔指定的 Go 1.27.3，第一次要下載，原始碼與 Go 模組也是）與 Xcode 命令列工具（QEMU）。第一次建置要連線抓 QEMU 與 glib 的原始碼，約需數分鐘，之後用 `target/qemu/` 的快取（`scripts/macos/build-qemu.sh`）。`just bundle` 會以 `scripts/linux-packages/packages.py stage` 放入 Linux 首次佈建用的 Debian 套件（`Contents/Resources/linux-packages`，約 18.9 MiB；`target/linux-packages/arm64` 沒有時從 deb.debian.org 下載，逐檔比對鎖定的 SHA-256，見 `docs/instance.md`〈內附的 Debian 套件〉）。
 - Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
-- `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進桌面版小程式 `Contents/Helpers/Claude.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉），簽章時先簽它再簽 App。
+- `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉），簽章時先簽它再簽 App。
 - `scripts/macos/sign-app.sh` 在登入鑰匙圈有「Claude Manager Code Signing」時用它簽章，否則 ad hoc；`CM_SIGN_IDENTITY` 可指定別的身分或 `-`。`release.sh` 的 macOS 發行版一定要用這張憑證（指紋寫在 `release.sh` 的 `mac_signer_sha1`），找不到就停下。
 - 發布：`gh`（以 `zoefix` 登入且是作用中的帳號）與 `curl`。
 

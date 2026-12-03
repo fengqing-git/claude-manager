@@ -104,6 +104,7 @@
       "agreeCli": "在瀏覽器登入並同意",
       "finishCli": "完成登入",
       "reopen": "再開一次",
+      "guestNote": "在 Chrome 按同意後，這一步會自己完成，不用貼驗證碼。",
       "code": "驗證碼",
       "codePlaceholder": "貼上頁面顯示的驗證碼",
       "submit": "送出",

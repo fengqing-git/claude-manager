@@ -32,6 +32,22 @@
       "hint": "登录后，将页面上显示的验证码粘贴回原来那个 Claude 对话的终端。",
       "blocked": "{name} 的登录浏览器暂不可用",
       "blockedNoName": "登录浏览器暂不可用"
+    },
+    "guest": {
+      "open": "打开 Chrome",
+      "openFor": "打开 {name} 的 Chrome",
+      "failed": "无法打开 {name} 的 Chrome",
+      "login": {
+        "title": "请在 {name} 的 Chrome 登录",
+        "titleNoName": "请在 Chrome 登录",
+        "hint": "登录完成后，原来的 Claude Code 会自动继续。",
+        "reopen": "在 Chrome 重新打开",
+        "manualHint": "沙盒里的 Chrome 还没准备好。可以用任意浏览器打开这个链接，再将页面显示的验证码粘贴回原来那个 Claude 对话的终端。",
+        "copy": "复制登录链接",
+        "copied": "已复制登录链接"
+      },
+      "installing": "正在为 {name} 安装 Chrome…",
+      "installingHint": "下载完成后就会打开。"
     }
   },
   "browserLocalServices": {

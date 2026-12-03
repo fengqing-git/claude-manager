@@ -1,6 +1,9 @@
-//! The icon until Linux sends Claude Desktop's own (its first install takes minutes): a calm
-//! clay app icon with a white app window on it, the glyph the app shows wherever an account
-//! offers its desktop (`AppWindowMac`). Drawn in code, and nothing like Claude's own mark.
+//! The icon until Linux sends the app's own (its first install takes minutes): a calm app icon
+//! with a white app window on it, the glyph the app shows wherever an account offers its desktop
+//! (`AppWindowMac`), clay for Claude Desktop and slate for Google Chrome. Drawn in code, and
+//! nothing like Claude's or Google's own mark.
+
+use cm_model::DesktopApp;
 
 use super::canvas::{Canvas, Paint};
 use super::layout::{Bounds, Layout};
@@ -10,6 +13,8 @@ use super::shape::{RoundedRect, Squircle, blurred_coverage, edge_coverage, strok
 const BODY_RADIUS_SHARE: f64 = 0.225;
 const CLAY_TOP: Paint = Paint::opaque(0.835, 0.588, 0.478);
 const CLAY_BOTTOM: Paint = Paint::opaque(0.718, 0.443, 0.333);
+const SLATE_TOP: Paint = Paint::opaque(0.514, 0.580, 0.682);
+const SLATE_BOTTOM: Paint = Paint::opaque(0.329, 0.392, 0.490);
 /// The window glyph against the body, in the proportions of the app's `AppWindowMac` icon.
 const WINDOW_WIDTH_SHARE: f64 = 0.56;
 /// The window's centre in the body, up and left of the middle, out of the badge's way.
@@ -20,7 +25,11 @@ const STROKE_SHARE: f64 = 0.09;
 const SNAP_BELOW: f64 = 60.0;
 const GLYPH: Paint = Paint::white(0.97);
 
-pub(super) fn paint(canvas: &mut Canvas, body: Bounds, layout: Layout) {
+pub(super) fn paint(canvas: &mut Canvas, body: Bounds, layout: Layout, app: DesktopApp) {
+    let (top, bottom) = match app {
+        DesktopApp::Claude => (CLAY_TOP, CLAY_BOTTOM),
+        DesktopApp::Chrome => (SLATE_TOP, SLATE_BOTTOM),
+    };
     let side = canvas.side();
     let extent = f64::from(side);
     let shape = Squircle::new(body.left, body.top, body.width(), BODY_RADIUS_SHARE);
@@ -41,8 +50,8 @@ pub(super) fn paint(canvas: &mut Canvas, body: Bounds, layout: Layout) {
                 continue;
             }
             let depth = ((center_y - body.top) / body.height()) as f32;
-            let clay = CLAY_TOP.mix(CLAY_BOTTOM, depth);
-            let face = window.paint(center_x, center_y, clay);
+            let colour = top.mix(bottom, depth);
+            let face = window.paint(center_x, center_y, colour);
             canvas.blend(x, y, face.scaled(coverage));
         }
     }
@@ -139,7 +148,12 @@ mod tests {
     #[test]
     fn draws_a_clay_body_with_a_white_window_and_clear_padding() {
         let mut canvas = Canvas::new(256);
-        paint(&mut canvas, body_bounds(Layout::Dock, 256), Layout::Dock);
+        paint(
+            &mut canvas,
+            body_bounds(Layout::Dock, 256),
+            Layout::Dock,
+            DesktopApp::Claude,
+        );
         assert_eq!(canvas.get(2, 2).alpha(), 0.0, "the grid's padding is clear");
         let [red, green, blue, alpha] = canvas.get(128, 50).to_rgba8();
         assert!(

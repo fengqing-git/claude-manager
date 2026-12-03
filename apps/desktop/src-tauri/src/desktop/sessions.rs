@@ -1,4 +1,5 @@
-//! The desktop sessions of all accounts, at most one each, and which window belongs to which.
+//! The desktop sessions of all accounts, at most one of each app each, and which window belongs
+//! to which.
 //! Statuses go to the main window as `desktop-status`; a closed session leaves none behind, a
 //! failed one keeps its status until the account opens again.
 
@@ -8,7 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use cm_desktop_wire::WindowId;
-use cm_model::InstanceId;
+use cm_model::DesktopApp;
 use cm_proto::{ApiError, ErrorCode};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter};
@@ -16,7 +17,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::native::LABEL_PREFIX;
 use super::session::{self, Command, Started};
-use super::status::{DesktopStatus, Phase};
+use super::status::{self, AppKey, DesktopStatus, Phase};
 use super::transport;
 use crate::link::DaemonLink;
 use crate::window;
@@ -41,10 +42,10 @@ pub(crate) struct DesktopSessions {
 
 #[derive(Default)]
 struct Inner {
-    sessions: HashMap<InstanceId, Entry>,
+    sessions: HashMap<AppKey, Entry>,
     /// Window label to its session and toplevel.
     routes: HashMap<String, Route>,
-    /// A helper's account was closed before its session opened: it never opens.
+    /// A helper's session was closed before it opened: it never opens.
     is_closed_early: bool,
 }
 
@@ -73,13 +74,18 @@ enum Opening {
 /// A desktop window's session.
 #[derive(Clone)]
 pub(super) struct Route {
-    instance: InstanceId,
+    key: AppKey,
     number: u64,
     pub(super) toplevel: WindowId,
     commands: mpsc::Sender<Command>,
 }
 
 impl Route {
+    /// Which app the window shows.
+    pub(super) fn app(&self) -> DesktopApp {
+        self.key.app
+    }
+
     pub(super) async fn send(&self, command: Command) -> Result<(), ApiError> {
         self.commands
             .send(command)
@@ -107,50 +113,82 @@ impl DesktopSessions {
         }
     }
 
-    /// Opens the account's session, or brings up the one already open.
+    /// Opens the account's session of an app, or brings up the one already open.
     pub(super) async fn open(
         &self,
         app: &AppHandle,
         link: &DaemonLink,
-        instance: InstanceId,
+        key: AppKey,
     ) -> Result<(), ApiError> {
-        let (number, commands) = match self.begin(instance) {
+        self.open_with(app, link, key, Command::Open).await
+    }
+
+    /// Opens the account's session of an app, or only raises the windows it has: the daemon
+    /// wants it seen, which must never have the app open a window of its own.
+    pub(super) async fn show(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        key: AppKey,
+    ) -> Result<(), ApiError> {
+        self.open_with(app, link, key, Command::Raise).await
+    }
+
+    /// Raises the windows of a session that runs; opens nothing. For a desktop helper, whose
+    /// session is the one it started with.
+    #[cfg(target_os = "macos")]
+    pub(super) async fn raise(&self, key: AppKey) {
+        let commands = self
+            .lock()
+            .sessions
+            .get(&key)
+            .and_then(|entry| entry.commands.clone());
+        if let Some(commands) = commands {
+            let _ = commands.send(Command::Raise).await;
+        }
+    }
+
+    async fn open_with(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        key: AppKey,
+        again: Command,
+    ) -> Result<(), ApiError> {
+        let (number, commands) = match self.begin(key) {
             Opening::Running(running) => {
                 return running
-                    .send(Command::Open)
+                    .send(again)
                     .await
                     .map_err(|_| ApiError::disconnected());
             }
             Opening::New(number, commands) => (number, commands),
-            Opening::Ending => return Err(still_closing()),
+            Opening::Ending => return Err(status::about(key.app, still_closing())),
             Opening::Closed => return Ok(()),
         };
-        self.emit(app, &DesktopStatus::starting(instance, None));
+        self.emit(app, &DesktopStatus::starting(key, None));
         #[cfg(windows)]
-        super::icon_store::prepare(app, instance);
-        let (reader, writer) = match transport::open(link.options(), instance).await {
+        if key.app.is_claude() {
+            super::icon_store::prepare(app, key.instance);
+        }
+        let (reader, writer) = match transport::open(link.options(), key).await {
             Ok(opened) => opened,
             Err(error) => {
-                tracing::info!(%instance, code = %error.code, "could not open the desktop app");
-                self.finish(
-                    app,
-                    instance,
-                    number,
-                    DesktopStatus::failed(instance, error.clone()),
-                );
-                return Err(error);
+                tracing::info!(instance = %key.instance, app = %key.app, code = %error.code, "could not open the desktop app");
+                self.finish(app, key, number, DesktopStatus::failed(key, error.clone()));
+                return Err(status::about(key.app, error));
             }
         };
         let task = tauri::async_runtime::spawn(session::run(Started {
             app: app.clone(),
             link: link.clone(),
-            instance,
+            key,
             number,
             reader,
             writer,
             commands,
         }));
-        if let Some(entry) = self.lock().sessions.get_mut(&instance)
+        if let Some(entry) = self.lock().sessions.get_mut(&key)
             && entry.number == number
         {
             entry.task = Some(task);
@@ -158,22 +196,22 @@ impl DesktopSessions {
         Ok(())
     }
 
-    /// The account's running session, or a new entry for the one about to start.
-    fn begin(&self, instance: InstanceId) -> Opening {
+    /// The running session, or a new entry for the one about to start.
+    fn begin(&self, key: AppKey) -> Opening {
         let mut inner = self.lock();
         if inner.is_closed_early {
             return Opening::Closed;
         }
         if inner
             .sessions
-            .get(&instance)
+            .get(&key)
             .is_some_and(|entry| entry.is_ending)
         {
             return Opening::Ending;
         }
         let running = inner
             .sessions
-            .get(&instance)
+            .get(&key)
             .and_then(|entry| entry.commands.clone());
         if let Some(running) = running {
             return Opening::Running(running);
@@ -182,25 +220,25 @@ impl DesktopSessions {
         let (sender, receiver) = mpsc::channel(COMMAND_DEPTH);
         let entry = Entry {
             number,
-            status: DesktopStatus::starting(instance, None),
+            status: DesktopStatus::starting(key, None),
             commands: Some(sender),
             is_ending: false,
             task: None,
             ended: watch::Sender::new(false),
         };
-        inner.sessions.insert(instance, entry);
+        inner.sessions.insert(key, entry);
         Opening::New(number, receiver)
     }
 
-    /// Ends the account's session as quitting it from one of its windows does: its windows
+    /// Ends the session as quitting it from one of its windows does: its windows
     /// close, and Linux lets Claude Desktop quit by itself. Answers once the session is over;
     /// with none open there is nothing to do.
-    pub(crate) async fn close(&self, instance: InstanceId) -> Result<(), ApiError> {
+    pub(crate) async fn close(&self, key: AppKey) -> Result<(), ApiError> {
         let (commands, mut ended) = {
             let inner = self.lock();
-            let Some(entry) = inner.sessions.get(&instance) else {
+            let Some(entry) = inner.sessions.get(&key) else {
                 drop(inner);
-                self.close_early(instance);
+                self.close_early(key);
                 return Ok(());
             };
             (entry.commands.clone(), entry.ended.subscribe())
@@ -215,23 +253,23 @@ impl DesktopSessions {
         };
         tokio::time::timeout(CLOSE_LIMIT, over)
             .await
-            .map_err(|_| still_closing())
+            .map_err(|_| status::about(key.app, still_closing()))
     }
 
     /// A helper asked to close before its session opened (Claude Manager can reach it first):
     /// the session never opens, and the helper hears that it is over, so it quits.
-    fn close_early(&self, instance: InstanceId) {
+    fn close_early(&self, key: AppKey) {
         let Some(statuses) = &self.hosted else {
             return;
         };
         {
             let mut inner = self.lock();
-            if inner.sessions.contains_key(&instance) {
+            if inner.sessions.contains_key(&key) {
                 return;
             }
             inner.is_closed_early = true;
         }
-        statuses.send_replace(Some(DesktopStatus::new(instance, Phase::Closed)));
+        statuses.send_replace(Some(DesktopStatus::new(key, Phase::Closed)));
     }
 
     pub(crate) fn statuses(&self) -> Vec<DesktopStatus> {
@@ -253,16 +291,11 @@ impl DesktopSessions {
 
     /// Names a new window of the session and routes its page to it; `None` once the session
     /// has ended.
-    pub(super) fn add_route(
-        &self,
-        instance: InstanceId,
-        number: u64,
-        toplevel: WindowId,
-    ) -> Option<String> {
+    pub(super) fn add_route(&self, key: AppKey, number: u64, toplevel: WindowId) -> Option<String> {
         let mut inner = self.lock();
         let commands = inner
             .sessions
-            .get(&instance)
+            .get(&key)
             .filter(|entry| entry.number == number)?
             .commands
             .clone()?;
@@ -271,7 +304,7 @@ impl DesktopSessions {
             self.next_window.fetch_add(1, Ordering::Relaxed)
         );
         let route = Route {
-            instance,
+            key,
             number,
             toplevel,
             commands,
@@ -280,13 +313,13 @@ impl DesktopSessions {
         Some(label)
     }
 
-    /// The labels of the account's desktop windows.
+    /// The labels of a session's windows.
     #[cfg(windows)]
-    pub(super) fn labels_of(&self, instance: InstanceId) -> Vec<String> {
+    pub(super) fn labels_of(&self, key: AppKey) -> Vec<String> {
         self.lock()
             .routes
             .iter()
-            .filter(|(_, route)| route.instance == instance)
+            .filter(|(_, route)| route.key == key)
             .map(|(label, _)| label.clone())
             .collect()
     }
@@ -296,18 +329,12 @@ impl DesktopSessions {
     }
 
     /// A session's progress.
-    pub(super) fn report(
-        &self,
-        app: &AppHandle,
-        instance: InstanceId,
-        number: u64,
-        status: DesktopStatus,
-    ) {
+    pub(super) fn report(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
         {
             let mut inner = self.lock();
             let Some(entry) = inner
                 .sessions
-                .get_mut(&instance)
+                .get_mut(&key)
                 .filter(|entry| entry.number == number && entry.commands.is_some())
             else {
                 return;
@@ -322,11 +349,11 @@ impl DesktopSessions {
 
     /// A session started to end: it takes no more commands, its windows have no session,
     /// and opening the account again waits until it is over.
-    pub(super) fn ending(&self, instance: InstanceId, number: u64) {
+    pub(super) fn ending(&self, key: AppKey, number: u64) {
         let mut inner = self.lock();
         let Some(entry) = inner
             .sessions
-            .get_mut(&instance)
+            .get_mut(&key)
             .filter(|entry| entry.number == number)
         else {
             return;
@@ -335,41 +362,35 @@ impl DesktopSessions {
         entry.is_ending = true;
         inner
             .routes
-            .retain(|_, route| !(route.instance == instance && route.number == number));
+            .retain(|_, route| !(route.key == key && route.number == number));
     }
 
     /// A session ended, closed or failed.
-    pub(super) fn finish(
-        &self,
-        app: &AppHandle,
-        instance: InstanceId,
-        number: u64,
-        status: DesktopStatus,
-    ) {
-        if self.settle(instance, number, status.clone()) {
+    pub(super) fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
+        if self.settle(key, number, status.clone()) {
             self.emit(app, &status);
         }
     }
 
     /// Records how a session ended; false for one already replaced.
-    fn settle(&self, instance: InstanceId, number: u64, status: DesktopStatus) -> bool {
+    fn settle(&self, key: AppKey, number: u64, status: DesktopStatus) -> bool {
         let mut inner = self.lock();
         if !inner
             .sessions
-            .get(&instance)
+            .get(&key)
             .is_some_and(|entry| entry.number == number)
         {
             return false;
         }
         inner
             .routes
-            .retain(|_, route| !(route.instance == instance && route.number == number));
-        if let Some(entry) = inner.sessions.get(&instance) {
+            .retain(|_, route| !(route.key == key && route.number == number));
+        if let Some(entry) = inner.sessions.get(&key) {
             entry.ended.send_replace(true);
         }
         if status.phase == Phase::Closed {
-            inner.sessions.remove(&instance);
-        } else if let Some(entry) = inner.sessions.get_mut(&instance) {
+            inner.sessions.remove(&key);
+        } else if let Some(entry) = inner.sessions.get_mut(&key) {
             entry.status = status;
             entry.commands = None;
             entry.is_ending = false;
@@ -450,70 +471,64 @@ pub(super) fn emit_to_main(app: &AppHandle, status: &DesktopStatus) {
 
 #[cfg(test)]
 mod tests {
+    use cm_model::InstanceId;
+
     use super::*;
 
     #[test]
     fn opens_again_only_once_the_last_session_is_over() {
         let sessions = DesktopSessions::new();
-        let instance = InstanceId::generate();
-        let Opening::New(number, _commands) = sessions.begin(instance) else {
+        let key = AppKey::claude(InstanceId::generate());
+        let Opening::New(number, _commands) = sessions.begin(key) else {
             panic!("a first session");
         };
-        assert!(matches!(sessions.begin(instance), Opening::Running(_)));
-        let label = sessions.add_route(instance, number, 1).unwrap();
+        assert!(matches!(sessions.begin(key), Opening::Running(_)));
+        let label = sessions.add_route(key, number, 1).unwrap();
         assert!(sessions.route(&label).is_ok());
-        sessions.ending(instance, number);
+        sessions.ending(key, number);
         assert!(
             sessions.route(&label).is_err(),
             "its windows have no session"
         );
-        assert!(matches!(sessions.begin(instance), Opening::Ending));
-        assert!(sessions.add_route(instance, number, 2).is_none());
-        assert!(sessions.settle(
-            instance,
-            number,
-            DesktopStatus::new(instance, Phase::Closed)
-        ));
+        assert!(matches!(sessions.begin(key), Opening::Ending));
+        assert!(sessions.add_route(key, number, 2).is_none());
+        assert!(sessions.settle(key, number, DesktopStatus::new(key, Phase::Closed)));
         assert!(sessions.statuses().is_empty());
-        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+        assert!(matches!(sessions.begin(key), Opening::New(..)));
     }
 
     #[tokio::test]
     async fn closing_quits_the_session_and_answers_once_it_is_over() {
         let sessions = std::sync::Arc::new(DesktopSessions::new());
-        let instance = InstanceId::generate();
-        let Opening::New(number, mut commands) = sessions.begin(instance) else {
+        let key = AppKey::claude(InstanceId::generate());
+        let Opening::New(number, mut commands) = sessions.begin(key) else {
             panic!("a first session");
         };
         let session = std::sync::Arc::clone(&sessions);
         let quitting = tokio::spawn(async move {
             assert!(matches!(commands.recv().await, Some(Command::Quit)));
-            session.ending(instance, number);
-            assert!(matches!(session.begin(instance), Opening::Ending));
-            session.settle(
-                instance,
-                number,
-                DesktopStatus::new(instance, Phase::Closed),
-            );
+            session.ending(key, number);
+            assert!(matches!(session.begin(key), Opening::Ending));
+            session.settle(key, number, DesktopStatus::new(key, Phase::Closed));
         });
-        sessions.close(instance).await.unwrap();
+        sessions.close(key).await.unwrap();
         quitting.await.unwrap();
         assert!(sessions.statuses().is_empty());
         // Nothing open: nothing to wait for.
-        sessions.close(instance).await.unwrap();
+        sessions.close(key).await.unwrap();
     }
 
     #[tokio::test]
     async fn closing_a_failed_session_waits_for_nothing() {
         let sessions = DesktopSessions::new();
-        let instance = InstanceId::generate();
-        let Opening::New(number, _commands) = sessions.begin(instance) else {
+        let key = AppKey::claude(InstanceId::generate());
+        let Opening::New(number, _commands) = sessions.begin(key) else {
             panic!("a first session");
         };
-        sessions.ending(instance, number);
-        let failed = DesktopStatus::failed(instance, ApiError::disconnected());
-        assert!(sessions.settle(instance, number, failed.clone()));
-        sessions.close(instance).await.unwrap();
+        sessions.ending(key, number);
+        let failed = DesktopStatus::failed(key, ApiError::disconnected());
+        assert!(sessions.settle(key, number, failed.clone()));
+        sessions.close(key).await.unwrap();
         assert_eq!(
             sessions.statuses(),
             [failed],
@@ -524,11 +539,11 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_session_stuck_on_its_way_out_is_still_closing() {
         let sessions = DesktopSessions::new();
-        let instance = InstanceId::generate();
-        let Opening::New(_number, _commands) = sessions.begin(instance) else {
+        let key = AppKey::claude(InstanceId::generate());
+        let Opening::New(_number, _commands) = sessions.begin(key) else {
             panic!("a first session");
         };
-        let error = sessions.close(instance).await.unwrap_err();
+        let error = sessions.close(key).await.unwrap_err();
         assert_eq!(error.code, ErrorCode::Busy);
     }
 
@@ -539,38 +554,63 @@ mod tests {
             hosted: Some(statuses),
             ..DesktopSessions::new()
         };
-        let instance = InstanceId::generate();
-        sessions.close(instance).await.unwrap();
+        let key = AppKey::claude(InstanceId::generate());
+        sessions.close(key).await.unwrap();
         assert_eq!(
             heard.borrow().clone(),
-            Some(DesktopStatus::new(instance, Phase::Closed)),
+            Some(DesktopStatus::new(key, Phase::Closed)),
             "the helper hears it is over, and quits"
         );
-        assert!(matches!(sessions.begin(instance), Opening::Closed));
+        assert!(matches!(sessions.begin(key), Opening::Closed));
         assert!(sessions.statuses().is_empty());
 
         // In Claude Manager itself, closing nothing changes nothing.
         let sessions = DesktopSessions::new();
-        sessions.close(instance).await.unwrap();
-        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+        sessions.close(key).await.unwrap();
+        assert!(matches!(sessions.begin(key), Opening::New(..)));
     }
 
     #[test]
     fn keeps_a_failure_until_the_account_opens_again() {
         let sessions = DesktopSessions::new();
-        let instance = InstanceId::generate();
-        let Opening::New(number, _commands) = sessions.begin(instance) else {
+        let key = AppKey::claude(InstanceId::generate());
+        let Opening::New(number, _commands) = sessions.begin(key) else {
             panic!("a first session");
         };
-        sessions.ending(instance, number);
-        let failed = DesktopStatus::failed(instance, ApiError::disconnected());
-        assert!(sessions.settle(instance, number, failed.clone()));
+        sessions.ending(key, number);
+        let failed = DesktopStatus::failed(key, ApiError::disconnected());
+        assert!(sessions.settle(key, number, failed.clone()));
         assert_eq!(sessions.statuses(), [failed]);
-        assert!(!sessions.settle(
-            instance,
-            number + 1,
-            DesktopStatus::new(instance, Phase::Closed)
-        ));
-        assert!(matches!(sessions.begin(instance), Opening::New(..)));
+        assert!(!sessions.settle(key, number + 1, DesktopStatus::new(key, Phase::Closed)));
+        assert!(matches!(sessions.begin(key), Opening::New(..)));
+    }
+
+    #[test]
+    fn keeps_the_two_apps_of_one_account_apart() {
+        let sessions = DesktopSessions::new();
+        let instance = InstanceId::generate();
+        let claude = AppKey::claude(instance);
+        let chrome = AppKey::new(instance, DesktopApp::Chrome);
+        let Opening::New(first, _claude_commands) = sessions.begin(claude) else {
+            panic!("a first session");
+        };
+        let Opening::New(second, _chrome_commands) = sessions.begin(chrome) else {
+            panic!("a session of its own");
+        };
+        let claude_window = sessions.add_route(claude, first, 1).unwrap();
+        let chrome_window = sessions.add_route(chrome, second, 1).unwrap();
+        assert_eq!(
+            sessions.route(&claude_window).unwrap().app(),
+            DesktopApp::Claude
+        );
+        assert_eq!(
+            sessions.route(&chrome_window).unwrap().app(),
+            DesktopApp::Chrome
+        );
+        sessions.ending(chrome, second);
+        assert!(sessions.route(&chrome_window).is_err());
+        assert!(sessions.route(&claude_window).is_ok(), "the other stays up");
+        assert!(sessions.settle(chrome, second, DesktopStatus::new(chrome, Phase::Closed)));
+        assert_eq!(sessions.statuses(), [DesktopStatus::starting(claude, None)]);
     }
 }

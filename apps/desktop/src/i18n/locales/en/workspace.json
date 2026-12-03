@@ -189,7 +189,8 @@
     "step": {
       "system": "Prepare the system",
       "packages": "Install required packages",
-      "claudeCode": "Download and install Claude Code"
+      "claudeCode": "Download and install Claude Code",
+      "browser": "Download and install Google Chrome"
     },
     "retrying": "The last attempt didn’t finish. Trying again…",
     "versionUnavailable": "There’s no Claude Code {version} release. Choose another version or the latest one.",

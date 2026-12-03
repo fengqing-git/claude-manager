@@ -538,6 +538,7 @@ export function createInitialState(now = Date.now()): MockState {
     menuBar: true,
     hideIconInBackground: false,
     desktopIconAvatar: true,
+    desktopIconAvatarHidden: [],
     terminal: { fontSize: 12, theme: 'system', screenReader: false },
     defaultResources: { cpus: 4, memoryMib: 4096, diskGib: 32 },
     shareWithMac: false,

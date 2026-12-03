@@ -153,6 +153,9 @@ pub enum InstanceError {
 
     #[error("Claude Desktop cannot be used")]
     Desktop(#[from] crate::desktop::DesktopError),
+
+    #[error("Google Chrome cannot be used")]
+    Chrome(#[from] crate::desktop::ChromeError),
 }
 
 impl InstanceError {

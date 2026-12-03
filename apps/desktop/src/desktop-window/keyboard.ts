@@ -1,3 +1,4 @@
+import type { DesktopApp } from '@/ipc/types';
 import { isModifierCode, isNumpadCode, LINUX_KEY, linuxKeyCode } from './keymap';
 import type { InputMessage, Platform, WindowCommand } from './protocol';
 
@@ -21,6 +22,13 @@ export type KeyLike = Pick<
   | 'getModifierState'
   | 'preventDefault'
 >;
+
+/** A browser's ⌘[ and ⌘], which Linux's Chrome knows as Alt with an arrow. */
+type History = 'back' | 'forward';
+const HISTORY_KEYS: Readonly<Record<History, number>> = {
+  back: LINUX_KEY.arrowLeft,
+  forward: LINUX_KEY.arrowRight,
+};
 
 const COMMAND_KEYS = new Set(['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
 const OPTION_KEYS = new Set(['AltLeft', 'AltRight']);
@@ -53,6 +61,8 @@ export class Keyboard {
     private readonly sink: KeyboardSink,
     /** Whether Linux has a text field that takes composed text, which the IME then feeds. */
     private readonly isTextActive: () => boolean,
+    /** Chrome's windows on a Mac keep a browser's own shortcuts. */
+    private readonly app: DesktopApp = 'claude',
   ) {}
 
   keydown(event: KeyLike): void {
@@ -69,6 +79,7 @@ export class Keyboard {
     if (shortcut) {
       if (!event.repeat) {
         if (shortcut === 'paste') this.paste();
+        else if (shortcut === 'back' || shortcut === 'forward') this.history(shortcut);
         else this.sink.command(shortcut);
       }
       return;
@@ -116,8 +127,15 @@ export class Keyboard {
    * the key was one of them.
    */
   windowShortcut(event: KeyLike): boolean {
+    // ⌘W is Chrome's tab to close, not the dialog's way out: unprevented, the app's menu would
+    // close the window with every tab in it.
+    if (this.isCloseTab(event)) {
+      event.preventDefault();
+      return true;
+    }
     const shortcut = this.shortcut(event);
     if (shortcut === null || shortcut === 'paste') return false;
+    if (shortcut === 'back' || shortcut === 'forward') return false;
     event.preventDefault();
     if (!event.repeat) this.sink.command(shortcut);
     return true;
@@ -140,6 +158,33 @@ export class Keyboard {
     for (const code of pressed) this.sink.input({ type: 'key', code, pressed: true });
   }
 
+  /**
+   * Types Alt with an arrow. The modifiers held now, ⌘ as Linux's Ctrl among them, are let go
+   * around it and pressed again after.
+   */
+  private history(to: History): void {
+    const pressed = [...this.holders.keys()];
+    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: false });
+    this.sink.input({ type: 'key', code: LINUX_KEY.leftAlt, pressed: true });
+    this.sink.input({ type: 'key', code: HISTORY_KEYS[to], pressed: true });
+    this.sink.input({ type: 'key', code: HISTORY_KEYS[to], pressed: false });
+    this.sink.input({ type: 'key', code: LINUX_KEY.leftAlt, pressed: false });
+    for (const code of pressed) this.sink.input({ type: 'key', code, pressed: true });
+  }
+
+  /** ⌘W in a Chrome window on a Mac, which goes to Linux as Ctrl+W. */
+  private isCloseTab(event: KeyLike): boolean {
+    return (
+      this.app === 'chrome' &&
+      this.platform === 'macos' &&
+      event.code === 'KeyW' &&
+      event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey
+    );
+  }
+
   /** Characters typed with Option on a Mac, and dead keys, go through the text field. */
   private isComposedText(event: KeyLike): boolean {
     if (!this.isTextActive()) return false;
@@ -153,13 +198,18 @@ export class Keyboard {
     );
   }
 
-  private shortcut(event: KeyLike): 'paste' | WindowCommand | null {
+  private shortcut(event: KeyLike): 'paste' | History | WindowCommand | null {
     const { code } = event;
     if (this.platform === 'macos') {
       if (!event.metaKey || event.ctrlKey || event.altKey) return null;
       if (code === 'KeyV') return 'paste';
       if (event.shiftKey) return null;
-      if (code === 'KeyW') return 'close';
+      if (this.app === 'chrome') {
+        if (code === 'BracketLeft') return 'back';
+        if (code === 'BracketRight') return 'forward';
+      }
+      // In Chrome ⌘W goes on to Linux and closes the tab; ⇧⌘W and the red button the window.
+      if (code === 'KeyW') return this.app === 'chrome' ? null : 'close';
       if (code === 'KeyM') return 'minimize';
       if (code === 'KeyQ') return 'quit';
       return null;

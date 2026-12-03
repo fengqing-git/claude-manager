@@ -103,7 +103,9 @@ export function AccountRow({
       </div>
       <div className={styles.actions}>
         <IconButton
-          label={t('browser.openFor', { name: instance.name })}
+          label={t(actions.browser.isGuest ? 'browser.guest.openFor' : 'browser.openFor', {
+            name: instance.name,
+          })}
           icon={<Globe />}
           variant="secondary"
           isPending={actions.browser.busy}

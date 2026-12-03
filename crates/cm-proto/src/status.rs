@@ -233,8 +233,9 @@ pub enum SetupState {
     Pending,
     Running {
         step: SetupStep,
-        /// How the step's download is doing: Claude Code's installer during `claudeCode`, and
-        /// apt during `packages` when the packages that ship with the app could not be used.
+        /// How the step's download is doing: Claude Code's installer during `claudeCode`, apt
+        /// during `browser`, and apt during `packages` when the packages that ship with the app
+        /// could not be used.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         progress: Option<SetupProgress>,
@@ -256,6 +257,8 @@ pub enum SetupStep {
     Packages,
     /// Running the official Claude Code installer.
     ClaudeCode,
+    /// Installing Google Chrome.
+    Browser,
 }
 
 /// A setup step's download, as Linux's network use shows it. Sent at most once a second.

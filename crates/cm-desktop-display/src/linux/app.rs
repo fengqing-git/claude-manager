@@ -1,5 +1,5 @@
-//! Claude Desktop itself: the keyring it keeps its sign-in in, its environment, and its
-//! process group.
+//! The session's app itself (see `app_spec`): its environment, its launches and its process
+//! group.
 
 use std::ffi::OsString;
 use std::fs::File;
@@ -7,17 +7,13 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{OnceLock, mpsc};
+use std::time::Instant;
 
+use crate::app_spec::AppKind;
 use crate::args::Buttons;
+use crate::chrome_pages::ChromePages;
+use crate::linux::reaper;
 
-const APP: &str = "claude-desktop";
-const APP_ARGS: [&str; 5] = [
-    "--ozone-platform=wayland",
-    "--enable-wayland-ime",
-    "--wayland-text-input-version=3",
-    "--disable-gpu",
-    "--password-store=gnome-libsecret",
-];
 /// Per launch; the rest of the app's output is dropped.
 const MAX_LOG_BYTES: usize = 4 << 20;
 pub(crate) const DESKTOP_NAME: &str = "ClaudeManager";
@@ -27,28 +23,39 @@ const INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 const COLOR_SCHEME_KEY: &str = "color-scheme";
 
 pub(crate) struct App {
+    pub kind: AppKind,
     env: Vec<(OsString, OsString)>,
     log: Option<PathBuf>,
-    /// The app's executable, links resolved (`/usr/lib/claude-desktop/claude-desktop`).
+    /// The app's executable, links resolved (`/usr/lib/claude-desktop/claude-desktop`,
+    /// `/opt/google/chrome/chrome`).
     pub program: Option<PathBuf>,
     /// The first main process: its exit says whether the app quit (or restarts itself).
     pub first: Option<i32>,
+    /// Google Chrome's pages and starts; unused for Claude Desktop.
+    pub pages: ChromePages,
 }
 
 impl App {
-    pub fn new(env: Vec<(OsString, OsString)>) -> Self {
+    pub fn new(kind: AppKind, env: Vec<(OsString, OsString)>) -> Self {
+        let spec = kind.spec();
         Self {
+            kind,
             env,
-            log: log_path(),
-            program: program_path(),
+            log: log_path(spec.log_name),
+            program: match spec.program {
+                Some(program) => Some(PathBuf::from(program)),
+                None => program_path(spec.command),
+            },
             first: None,
+            pages: ChromePages::default(),
         }
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::new(APP);
+        let spec = self.kind.spec();
+        let mut command = Command::new(spec.command);
         command
-            .args(APP_ARGS)
+            .args(spec.args)
             .envs(self.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null());
         match self.log.as_deref().and_then(capped_log) {
@@ -71,15 +78,41 @@ impl App {
         if let Some(path) = &self.log {
             let _ = File::create(path);
         }
-        let child = self.command().spawn()?;
+        self.start(Vec::new())
+    }
+
+    /// Starts the app as the process whose exit counts; Google Chrome gets the pages that
+    /// were waiting, then `urls`, on its command line.
+    pub fn start(&mut self, urls: Vec<String>) -> std::io::Result<()> {
+        let mut pages = match self.kind {
+            AppKind::Claude => Vec::new(),
+            AppKind::Chrome => self.pages.started(Instant::now()),
+        };
+        pages.extend(urls);
+        let child = self.command().args(pages).spawn()?;
         self.first = i32::try_from(child.id()).ok();
         Ok(())
+    }
+
+    /// Whether a main process of the app is there.
+    pub fn is_running(&self) -> bool {
+        self.first.is_some()
+            || self
+                .program
+                .as_deref()
+                .is_some_and(|program| !reaper::main_processes(program, self.kind).is_empty())
     }
 
     /// Runs the app again: Electron hands over to a running instance, which shows its
     /// window, or starts afresh when none runs.
     pub fn relaunch(&self) {
-        if let Err(error) = self.command().spawn() {
+        self.hand_over(&[]);
+    }
+
+    /// A second launch beside the running app; Google Chrome opens each of `urls` in a tab of
+    /// the running one, and a window when given none. Links are never logged.
+    pub fn hand_over(&self, urls: &[String]) {
+        if let Err(error) = self.command().args(urls).spawn() {
             eprintln!("cm-desktop-display: could not start the app again: {error}");
         }
     }
@@ -87,7 +120,7 @@ impl App {
     /// Hands a `claude://` link to the app as its link handler would (`claude-desktop %U`):
     /// a second launch that passes it to the running instance. The link is never logged.
     pub fn open_uri(&self, url: &str) {
-        if !cm_desktop_wire::is_claude_link(url) {
+        if self.kind != AppKind::Claude || !cm_desktop_wire::is_claude_link(url) {
             return;
         }
         let mut command = self.command();
@@ -125,21 +158,21 @@ fn capped_log(path: &Path) -> Option<(Stdio, Stdio)> {
     Some((Stdio::from(writer), Stdio::from(second)))
 }
 
-/// Where `claude-desktop` resolves on the search path.
-fn program_path() -> Option<PathBuf> {
+/// Where `command` resolves on the search path.
+fn program_path(command: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
-        .map(|dir| dir.join(APP))
+        .map(|dir| dir.join(command))
         .find(|candidate| candidate.is_file())
         .and_then(|candidate| candidate.canonicalize().ok())
 }
 
 /// The app's own output stays in Linux, overwritten by each session.
-fn log_path() -> Option<PathBuf> {
+fn log_path(name: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     let folder = Path::new(&home).join(".cache/cm-desktop");
     std::fs::create_dir_all(&folder).ok()?;
-    Some(folder.join("claude-desktop.log"))
+    Some(folder.join(name))
 }
 
 /// `CLAUDE_CODE_PLUGIN_DIRS` and `CLAUDE_CODE_SHELL_PREFIX` for the Code tab, each only when
@@ -292,10 +325,10 @@ pub(crate) fn update_activation_environment(env: &[(OsString, OsString)]) {
     }
 }
 
-/// The installed Claude Desktop's version, as its package reports it.
-pub(crate) fn app_version() -> Option<String> {
+/// The installed app's version, as its package reports it.
+pub(crate) fn app_version(kind: AppKind) -> Option<String> {
     let output = Command::new("dpkg-query")
-        .args(["-W", "-f=${Version}", APP])
+        .args(["-W", "-f=${Version}", kind.spec().package])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()

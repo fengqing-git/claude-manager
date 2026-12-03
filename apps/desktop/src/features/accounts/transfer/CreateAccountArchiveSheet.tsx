@@ -12,6 +12,7 @@ import { Button } from '@/ui/Button';
 import { SecureField } from '@/ui/SecureField';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
+import { usesGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError, isExportRestricted } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
@@ -69,6 +70,8 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const { t } = useTranslation();
   const host = useHost();
   const view = useInstanceById(instanceId);
+  // Chrome's sign-ins are inside the sandbox's disk; there is no account browser to copy.
+  const isGuest = usesGuestBrowser();
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -228,9 +231,11 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
             <dt>{t('accountTransfer.includes')}</dt>
             <dd>
               {t(
-                isWindows()
-                  ? 'accountTransfer.windows.includesList'
-                  : 'accountTransfer.includesList',
+                isGuest
+                  ? 'accountTransfer.guest.includesList'
+                  : isWindows()
+                    ? 'accountTransfer.windows.includesList'
+                    : 'accountTransfer.includesList',
               )}
             </dd>
             <dt>{t('accountTransfer.excludes')}</dt>
@@ -244,7 +249,13 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
           </dl>
           <p className={styles.note}>{t('accountTransfer.sourcePreserved')}</p>
           <p className={styles.note}>
-            {t(isWindows() ? 'accountTransfer.windows.browserNote' : 'accountTransfer.browserNote')}
+            {t(
+              isGuest
+                ? 'accountTransfer.guest.browserNote'
+                : isWindows()
+                  ? 'accountTransfer.windows.browserNote'
+                  : 'accountTransfer.browserNote',
+            )}
           </p>
           <p className={styles.note}>
             {t(
