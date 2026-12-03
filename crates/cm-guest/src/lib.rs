@@ -34,3 +34,6 @@ mod session_history_tests;
 
 #[cfg(all(test, unix))]
 mod session_mount_statx_tests;
+
+#[cfg(all(test, unix))]
+mod open_url_tests;

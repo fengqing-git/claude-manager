@@ -1,0 +1,90 @@
+//! The links the daemon hands a session, by its app. Claude Desktop gets a sign-in's return
+//! (`sign_in`). Google Chrome gets web pages: whatever in the account asks for its browser, and
+//! Claude Code's own sign-in first of all. Those open as new tabs and arrive before there is any
+//! window, so they go to Linux as soon as it was greeted, and Linux starts Chrome with the ones
+//! that come before it runs. The daemon limits them already; only a few a second pass here too.
+//! Never logged.
+
+use std::time::Duration;
+
+use cm_desktop_wire::{ToGuest, is_web_link};
+use cm_model::DesktopApp;
+use tokio::time::Instant;
+
+use super::{Effect, Engine, Native};
+use crate::desktop::bucket::Bucket;
+
+/// Pages in a row (the daemon keeps eight for a session that opens), then a few a second.
+const BURST: u32 = 16;
+const REFILL: Duration = Duration::from_millis(500);
+/// Pages kept until Linux was greeted.
+const MAX_WAITING: usize = 16;
+
+pub(super) fn links() -> Bucket {
+    Bucket::new(BURST, REFILL)
+}
+
+impl Engine {
+    /// A link from the daemon that the person asked for; false when it was dropped.
+    pub(in crate::desktop) fn link(&mut self, url: String, now: Instant) -> bool {
+        match self.app {
+            DesktopApp::Claude => self.open_uri(url, now),
+            DesktopApp::Chrome => self.open_page(url, false, now),
+        }
+    }
+
+    /// A page a program in Linux asked for: Google Chrome opens it, but the session neither
+    /// comes forward nor takes the focus for it. Only Google Chrome gets these.
+    pub(in crate::desktop) fn guest_link(&mut self, url: String, now: Instant) -> bool {
+        match self.app {
+            DesktopApp::Claude => false,
+            DesktopApp::Chrome => self.open_page(url, true, now),
+        }
+    }
+
+    fn open_page(&mut self, url: String, from_guest: bool, now: Instant) -> bool {
+        if !is_web_link(&url) {
+            tracing::info!(
+                bytes = url.len(),
+                "dropped a page that is not an http(s) link"
+            );
+            return false;
+        }
+        if !self.page_links.take(now) {
+            tracing::info!("dropped a page over the limit");
+            return false;
+        }
+        if !from_guest {
+            // The person asks for the browser: the session may come forward.
+            self.opened(now);
+            self.has_person_page = true;
+        } else if self.toplevels.is_empty() && !self.has_person_page {
+            self.intent.withdraw_open();
+            self.is_quiet = true;
+        }
+        // Greeted: `hello` has gone to Linux, which is what it reads first.
+        if self.output.is_some() {
+            self.guest(ToGuest::OpenPage { url });
+            if !from_guest {
+                self.effects.push(Effect::Raise);
+            } else if self.focused.is_none()
+                && let Some(id) = self.toplevels.keys().next().copied()
+            {
+                self.native(id, Native::Attention);
+            }
+        } else if self.waiting_pages.len() < MAX_WAITING {
+            self.waiting_pages.push(url);
+        } else {
+            tracing::info!("dropped a page behind too many others");
+            return false;
+        }
+        true
+    }
+
+    /// The pages that came before Linux was greeted, right after the greeting.
+    pub(super) fn send_waiting_pages(&mut self) {
+        for url in std::mem::take(&mut self.waiting_pages) {
+            self.guest(ToGuest::OpenPage { url });
+        }
+    }
+}

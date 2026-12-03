@@ -115,6 +115,70 @@ pub fn desktop_launch(data: &Path, instance: InstanceId) -> Option<Value> {
     }
 }
 
+fn simulated(data: &Path, instance: InstanceId) -> Option<Arc<crate::runtime::FakeAccount>> {
+    match daemon(data)?.instances.get(instance)?.account()? {
+        crate::runtime::Account::Fake(account) => Some(Arc::clone(account)),
+        crate::runtime::Account::Real(_) => None,
+    }
+}
+
+/// Makes installing Google Chrome fail in `instance`'s Linux, or work again.
+pub fn break_chrome(data: &Path, instance: InstanceId, is_broken: bool) -> Option<()> {
+    simulated(data, instance)?.break_chrome(is_broken);
+    Some(())
+}
+
+/// Whether `instance`'s Linux has Google Chrome.
+pub fn has_chrome(data: &Path, instance: InstanceId) -> Option<bool> {
+    Some(simulated(data, instance)?.desktop_installed(cm_proto::DesktopApp::Chrome))
+}
+
+/// The command line of `instance`'s last Google Chrome session.
+pub fn chrome_launch(data: &Path, instance: InstanceId) -> Option<Vec<String>> {
+    simulated(data, instance)?.chrome_launch()
+}
+
+/// A program in a terminal session of `instance` asks to open `url`, as a real session's does:
+/// whether it became a pending sign-in.
+pub fn open_from_terminal(data: &Path, instance: InstanceId, url: &str) -> Option<bool> {
+    terminal_link(data, instance, url, true)
+}
+
+/// [`open_from_terminal`] while Linux has no Google Chrome.
+pub fn open_from_terminal_without_chrome(
+    data: &Path,
+    instance: InstanceId,
+    url: &str,
+) -> Option<bool> {
+    terminal_link(data, instance, url, false)
+}
+
+fn terminal_link(data: &Path, instance: InstanceId, url: &str, has_chrome: bool) -> Option<bool> {
+    let url = url::Url::parse(url).ok()?;
+    Some(daemon(data)?.guest_browser.terminal_link(
+        instance,
+        cm_model::SessionId::generate(),
+        &url,
+        has_chrome,
+    ))
+}
+
+/// A program in `instance`'s Linux asks the account's hub to open `link`, as `cm-mcp open-url`
+/// does there.
+pub fn browse_from_linux(data: &Path, instance: InstanceId, link: &str) -> Option<()> {
+    daemon(data)?.guest_browser.from_guest(instance, link);
+    Some(())
+}
+
+/// Asks for `instance`'s DevTools tools to get its browser, as the built-in server does.
+pub async fn browser_for_tools(
+    data: &Path,
+    instance: InstanceId,
+) -> Option<Result<cm_proto::BrowserStatus, cm_proto::ApiError>> {
+    let daemon = daemon(data)?;
+    Some(crate::handlers::browser::ensure_for_tools(&daemon, instance).await)
+}
+
 /// Claude Desktop's session in an account's Linux; ends when dropped.
 pub struct OpenDesktop {
     io: crate::runtime::SessionIo,
@@ -132,7 +196,10 @@ pub async fn open_desktop(data: &Path, instance: InstanceId) -> Option<OpenDeskt
     let handle = daemon(data)?.instances.get(instance)?;
     let account = handle.account()?;
     let io = account
-        .open_desktop(cm_instance::DesktopButtons::Hidden)
+        .open_desktop(
+            cm_proto::DesktopApp::Claude,
+            cm_instance::DesktopButtons::Hidden,
+        )
         .await
         .ok()?;
     Some(OpenDesktop { io })

@@ -88,6 +88,7 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     for instance in removed {
         daemon.instances.remove(instance.id);
         crate::streams::desktop::forget_keyring(&daemon.secrets, instance.id).await;
+        daemon.desktop.forget(instance.id);
         shortcuts::account_removed(daemon, instance.slot).await;
         daemon
             .events

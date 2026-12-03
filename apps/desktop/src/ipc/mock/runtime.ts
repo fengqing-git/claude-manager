@@ -1,3 +1,4 @@
+import { isMac, isWindows } from '@/lib/platform';
 import type { ConnectionState } from '../client';
 import { apiError, DaemonError } from '../errors';
 import type {
@@ -166,6 +167,7 @@ export class MockRuntime {
       components: this.state.components,
       logins: this.state.logins,
       authorizations: this.state.authorizations,
+      desktopWanted: [],
       browsers: this.sortedInstances().map((entry) => this.browserStatus(entry.instance.id)),
     });
   }
@@ -210,6 +212,27 @@ export class MockRuntime {
   findFolder(id: string) {
     const folder = this.state.folders.find((candidate) => candidate.id === id);
     return folder ?? this.fail('not_found', `folder ${id} was not found`, { reference: id });
+  }
+
+  /**
+   * Whether web pages open in the Google Chrome inside the account's Linux: everywhere but on
+   * Windows. `browserTestMode` plays the old browser of this computer instead, as the daemon's
+   * `legacy_host_browser` option does.
+   */
+  usesGuestBrowser(): boolean {
+    return !isWindows() && !this.options.browserTestMode;
+  }
+
+  /**
+   * The sign-in page handed on for `manual`, the one that shows a code. On a Mac the account's
+   * Chrome reaches Claude Code's own listener, so the page returns there instead.
+   */
+  signInPage(manual: string): string {
+    if (!this.usesGuestBrowser() || !isMac()) return manual;
+    return manual.replace(
+      encodeURIComponent('https://platform.claude.com/oauth/code/callback'),
+      encodeURIComponent('http://localhost:54545/callback'),
+    );
   }
 
   // ── Mutations that always emit ──

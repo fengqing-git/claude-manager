@@ -32,6 +32,22 @@
       "hint": "登入後，把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機。",
       "blocked": "{name} 的登入瀏覽器尚無法開啟",
       "blockedNoName": "登入瀏覽器尚無法開啟"
+    },
+    "guest": {
+      "open": "開啟 Chrome",
+      "openFor": "開啟 {name} 的 Chrome",
+      "failed": "無法開啟 {name} 的 Chrome",
+      "login": {
+        "title": "請在 {name} 的 Chrome 登入",
+        "titleNoName": "請在 Chrome 登入",
+        "hint": "登入完成後，原本的 Claude Code 會自己接著進行。",
+        "reopen": "在 Chrome 重新開啟",
+        "manualHint": "沙盒裡的 Chrome 還沒準備好。可以用任何瀏覽器開啟這個連結，再把頁面顯示的驗證碼貼回原本那個 Claude 對話的終端機。",
+        "copy": "拷貝登入連結",
+        "copied": "已拷貝登入連結"
+      },
+      "installing": "正在為 {name} 安裝 Chrome…",
+      "installingHint": "下載完成後就會開啟。"
     }
   },
   "browserLocalServices": {

@@ -165,12 +165,23 @@ pub enum StreamEvent {
     },
     /// Output follows as DATA (and STDERR) frames.
     Ready {},
-    /// `desktop.open`: Claude Desktop is being installed in Linux.
+    /// `desktop.open`: the app is being installed in Linux.
     DesktopInstalling(DesktopInstallProgress),
-    /// `desktop.open`: the account's browser finished a sign-in that returns to Claude Desktop
-    /// with this `claude://` link; hand it to the session.
+    /// `desktop.open`: a link for the session's app; hand it to the session. For Claude
+    /// Desktop, the `claude://` link a sign-in in the account's browser returns with
+    /// (`cm_desktop_wire::ToGuest::OpenUri`); for Google Chrome, a web page, http or https
+    /// (`ToGuest::OpenPage`).
     DesktopOpenUri {
         url: String,
+        /// A program in Linux asked for the page, not the person: showing it must not take
+        /// the keyboard focus.
+        #[serde(
+            default,
+            rename = "fromGuest",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        from_guest: bool,
     },
     Notice(Notice),
     /// A program in Linux copied `text` (at most 1 MiB); put it on the clipboard. Only for

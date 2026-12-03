@@ -32,6 +32,7 @@ mod folder_checks;
 mod folder_rules;
 mod free_page_reporting;
 mod geolocation;
+mod guest_browser;
 mod guest_path;
 mod guest_queries;
 mod host_sessions;
@@ -93,9 +94,9 @@ pub use conversation_status::{
     MountProblemKind,
 };
 pub use desktop::{
-    ChatConfigState, DESKTOP_ACCOUNT_HOOK, DESKTOP_CHAT_PREFIX, DesktopAssets, DesktopButtons,
-    DesktopError, DesktopPlugin, DesktopPreparation, DesktopPrepared, DesktopProgress,
-    DesktopSession, PluginProblem,
+    ChatConfigState, ChromeError, DESKTOP_ACCOUNT_HOOK, DESKTOP_CHAT_PREFIX, DesktopAssets,
+    DesktopButtons, DesktopError, DesktopPlugin, DesktopPreparation, DesktopPrepared,
+    DesktopProgress, DesktopSession, PluginProblem,
 };
 pub use disk_identity::initialize_disk_identity;
 pub use engine_place::{OWN_IS_A_LINK, ReadyPlace, SignedInPlace, TAKEN};

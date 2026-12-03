@@ -7,6 +7,7 @@ const MAX_TRACKED = 64;
 /**
  * Every account's Claude Desktop status, kept once per bridge: one listener for the whole
  * window, seeded from the shell when first read, so a reloaded page shows what is still going.
+ * What the shell says of an account's Chrome is another app's and is left alone.
  */
 export class DesktopStatuses {
   private readonly statuses = new Map<InstanceId, DesktopStatus>();
@@ -44,6 +45,7 @@ export class DesktopStatuses {
     // Listen first: a status heard while the list is on its way is newer than the list.
     const heard = new Set<InstanceId>();
     this.bridge.onStatus((status) => {
+      if (status.app === 'chrome') return;
       heard.add(status.instance);
       this.save(status);
     });
@@ -51,6 +53,7 @@ export class DesktopStatuses {
       (list) => {
         let changed = false;
         for (const status of list) {
+          if (status.app === 'chrome') continue;
           if (heard.has(status.instance) || status.phase === 'closed') continue;
           this.put(status);
           changed = true;

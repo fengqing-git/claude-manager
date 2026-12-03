@@ -36,6 +36,7 @@ fn registry(dir: &std::path::Path) -> InstanceRegistry {
         stop_timeout: STOP_TIMEOUT,
         lifecycle: RwLock::default(),
         stopped_on_its_own: mpsc::unbounded_channel().0,
+        desktop: Default::default(),
     })
 }
 
@@ -62,7 +63,7 @@ async fn open_desktop(handle: &InstanceHandle) -> SessionIo {
     let io = handle
         .account()
         .unwrap()
-        .open_desktop(DesktopButtons::Hidden)
+        .open_desktop(cm_proto::DesktopApp::Claude, DesktopButtons::Hidden)
         .await
         .unwrap();
     assert_eq!(

@@ -105,6 +105,7 @@ impl OwnedDaemon {
                     ..Endpoints::unchecked()
                 },
                 open_app: Arc::new(|_| Ok(())),
+                legacy_host_browser: false,
             },
             lock,
             LogFeed::new(),

@@ -1,6 +1,7 @@
 import { Bot } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import type { ToolChild } from '@/features/claudeChat/chatModel';
 import { DotsSpinner } from '@/features/claudeChat/kit/DotsSpinner';
 import { ICON_SM } from '@/features/claudeChat/kit/icons';
@@ -38,6 +39,7 @@ export function SubagentRow({
 }) {
   const { t } = useTranslation();
   const host = useHost();
+  const openWebLink = useOpenWebLink();
   const [isOpen, setIsOpen] = useState(false);
   const head = useId();
   const panel = useId();
@@ -52,7 +54,7 @@ export function SubagentRow({
   const markdown = (text: string) => (
     <Markdown
       text={text}
-      onLink={(url) => void host.openExternal(url)}
+      onLink={(url) => openWebLink(url)}
       onCopy={(copied) => void host.copyText(copied)}
     />
   );

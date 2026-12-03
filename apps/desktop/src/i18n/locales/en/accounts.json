@@ -62,6 +62,14 @@
     "delete": "Delete account…",
     "restartToApply": "Some changes take effect after a restart",
     "saved": "Saved",
+    "iconBadge": {
+      "hide": "Hide avatar badge",
+      "description": "This account’s Claude and Chrome show only the app icon in the Dock",
+      "windows": {
+        "description": "This account shows only the app icon on the taskbar"
+      },
+      "offForAll": "Avatars are off for all accounts in Settings › Appearance"
+    },
     "command": "Terminal command",
     "proxyAppliesNow": "The account is running; switching drops open connections",
     "health": "Connection",
@@ -72,7 +80,12 @@
       "switch": "Allow the sandbox and the account browser to reach the local network",
       "description": "When on, the sandbox and the account browser can connect directly to devices on your local network and to this computer by their LAN IP. Connections are made from this computer (the sandbox can use TCP, UDP and ping). Internet traffic still goes only through this account’s proxy.",
       "caution": "Any program in the sandbox can then reach every device on your local network, and the account browser can open local network addresses. Turn this on only for accounts you trust.",
-      "inbound": "To let devices on your network connect to the sandbox, use <ports>{section}</ports>"
+      "inbound": "To let devices on your network connect to the sandbox, use <ports>{section}</ports>",
+      "guest": {
+        "switch": "Allow the sandbox to reach the local network",
+        "description": "When on, the sandbox, Google Chrome inside it included, can connect directly to devices on your local network and to this computer by their LAN IP. Connections are made from this computer (TCP, UDP and ping). Internet traffic still goes only through this account’s proxy.",
+        "caution": "Any program in the sandbox can then reach every device on your local network. Turn this on only for accounts you trust."
+      }
     },
     "launchOptions": {
       "title": "Claude launch options",
@@ -138,6 +151,7 @@
     "folderMode": "Access to “{folder}”",
     "environmentEditor": {
       "scope": "The time zone and language apply to the sandbox and the account browser. Website location uses the approximate proxy exit location and is unavailable when the exit cannot be verified.",
+      "scopeGuest": "The time zone and language apply to the sandbox, Google Chrome inside it included.",
       "browserRestart": "Applying closes an open account browser. Reopen it to use the new settings.",
       "applied": "Applied",
       "stopsFollowing": "Applying stops matching the proxy"
@@ -385,6 +399,13 @@
       "windows": {
         "destinationDeniedHint": "Choose another folder and export again. If ransomware protection in Windows Security or OneDrive blocked the write, allow Claude Manager there, or save to a folder that isn’t synced."
       }
+    },
+    "guest": {
+      "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; proxy settings",
+      "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy. Some websites may require sign-in verification.",
+      "stopFirst": "Stop the account and close its sessions first",
+      "importBrowserNote": "Chrome’s data is inside the sandbox and travels with the copy. Data of the earlier built-in browser is not imported.",
+      "browserSkipped": "Not imported (earlier built-in browser)"
     }
   },
   "ports": {

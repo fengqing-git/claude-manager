@@ -503,6 +503,14 @@ impl Actor {
     }
 
     fn set_state(&mut self, state: InstanceState) {
+        // What waited for Google Chrome, such as a sign-in Claude Code was listening for, is
+        // of no use once Linux goes.
+        if !matches!(
+            state,
+            InstanceState::Starting { .. } | InstanceState::Running
+        ) {
+            self.context.desktop.forget(self.instance.id);
+        }
         self.status.send_modify(|status| {
             status.state = state;
             status.since = Timestamp::now();

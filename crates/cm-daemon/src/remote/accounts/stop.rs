@@ -66,6 +66,8 @@ pub(super) async fn stop(
     {
         Err(open) => Ok(Stopped::Changed(work_now(daemon, account, open))),
         Ok(done) => {
+            // A page that waited for its Google Chrome would start it again.
+            daemon.desktop.forget(account);
             tracing::info!(%account, "a phone stopped an account");
             tokio::spawn(async move {
                 let _ = done.await;

@@ -23,6 +23,20 @@ describe('Claude Desktop statuses from the shell', () => {
     });
   });
 
+  it('says which statuses are of an account’s Chrome', () => {
+    expect(parseDesktopStatus({ instance: 'a', phase: 'running', app: 'chrome' })).toEqual({
+      instance: 'a',
+      app: 'chrome',
+      phase: 'running',
+    });
+    expect(parseDesktopStatus({ instance: 'a', phase: 'running', app: 'claude' })).toEqual({
+      instance: 'a',
+      phase: 'running',
+    });
+    // An app this window doesn't know must not pass for Claude Desktop.
+    expect(parseDesktopStatus({ instance: 'a', phase: 'running', app: 'safari' })).toBeNull();
+  });
+
   it('drops what it cannot trust', () => {
     for (const value of [
       null,

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use calloop::EventLoop;
 use cm_desktop_wire::{ToGuest, ToHost, VERSION};
-use rustix::process::Signal;
+use rustix::process::{Pid, Signal};
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1;
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use wayland_protocols::xdg::activation::v1::server::xdg_activation_v1::XdgActivationV1;
@@ -23,6 +23,7 @@ use wayland_server::protocol::{
 };
 use wayland_server::{Display, DisplayHandle};
 
+use crate::app_spec::AppKind;
 use crate::args::Buttons;
 use crate::linux::app::{self, App};
 use crate::linux::host::{self, FromHost};
@@ -35,12 +36,17 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const SOCKET_NAME: &str = "wayland-0";
 
-pub(crate) fn run(dir: &Path, buttons: Buttons, code_tab: Vec<(OsString, OsString)>) -> ExitCode {
+pub(crate) fn run(
+    dir: &Path,
+    kind: AppKind,
+    buttons: Buttons,
+    code_tab: Vec<(OsString, OsString)>,
+) -> ExitCode {
     if let Err(error) = check_dir(dir) {
         eprintln!("cm-desktop-display: refusing the session folder: {error}");
         return ExitCode::from(1);
     }
-    let code = match run_session(dir, buttons, code_tab) {
+    let code = match run_session(dir, kind, buttons, code_tab) {
         Ok(code) => code,
         Err(error) => {
             eprintln!("cm-desktop-display: {error}");
@@ -66,20 +72,23 @@ fn check_dir(dir: &Path) -> std::io::Result<()> {
 
 fn run_session(
     dir: &Path,
+    kind: AppKind,
     buttons: Buttons,
     code_tab: Vec<(OsString, OsString)>,
 ) -> std::io::Result<ExitCode> {
     reaper::adopt_orphans();
-    keyring::unlock(dir);
+    if kind.spec().has_keyring {
+        keyring::unlock(dir);
+    }
     let mut event_loop: EventLoop<'static, State> =
         EventLoop::try_new().map_err(std::io::Error::other)?;
     let (host_sender, host_events) = calloop::channel::channel();
     let host = host::start(host_sender)?;
     host.send(&ToHost::Hello {
         version: VERSION,
-        app_version: app::app_version(),
+        app_version: app::app_version(kind),
     });
-    if let Some(icon) = crate::app_icon::read(Path::new("/")) {
+    if let Some(icon) = crate::app_icon::read(Path::new("/"), kind) {
         let message = ToHost::AppIcon {
             mime: "image/png".to_owned(),
         };
@@ -96,7 +105,7 @@ fn run_session(
         Output::new(1, 1440, 900),
         Seat::new()?,
         // The Code tab's settings go to the app alone, not to D-Bus-started helpers.
-        App::new(env.iter().cloned().chain(code_tab).collect()),
+        App::new(kind, env.iter().cloned().chain(code_tab).collect()),
         paste::transfers_for(dir),
     );
     let hello = Arc::new(std::sync::Mutex::new(None));
@@ -173,7 +182,12 @@ fn run_session(
 
     state.app.launch()?;
     state.collect_children();
-    state.watch_instances();
+    if kind.spec().has_lingering {
+        state.watch_instances();
+    }
+    if kind == AppKind::Chrome {
+        state.watch_chrome_start();
+    }
 
     while state.ending.is_none() {
         event_loop
@@ -212,12 +226,13 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
         Ending::AppExited => Duration::from_secs(1),
         Ending::HostGone | Ending::Failed => STOP_GRACE,
     };
+    let deadline = Instant::now() + grace;
+    if state.app.kind.spec().stops_main_first {
+        stop_main(event_loop, state, deadline);
+    }
     if reaper::signal_descendants(Signal::TERM) {
-        let deadline = Instant::now() + grace;
         while reaper::has_descendants() && Instant::now() < deadline {
-            let _ = event_loop.dispatch(Some(Duration::from_millis(50)), state);
-            state.flush_clients();
-            state.reap();
+            serve_while_stopping(event_loop, state);
         }
     }
     reaper::kill_descendants();
@@ -226,4 +241,27 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
         Ending::Failed => ExitCode::from(1),
         Ending::HostGone | Ending::AppExited => ExitCode::SUCCESS,
     }
+}
+
+/// Asks the app's main process alone to quit and waits for it, so that it saves its profile
+/// and ends its helpers itself.
+fn stop_main(event_loop: &mut EventLoop<'static, State>, state: &mut State, deadline: Instant) {
+    let Some(program) = state.app.program.clone() else {
+        return;
+    };
+    let kind = state.app.kind;
+    for (pid, _) in reaper::main_processes(&program, kind) {
+        if let Some(pid) = Pid::from_raw(pid) {
+            let _ = rustix::process::kill_process(pid, Signal::TERM);
+        }
+    }
+    while !reaper::main_processes(&program, kind).is_empty() && Instant::now() < deadline {
+        serve_while_stopping(event_loop, state);
+    }
+}
+
+fn serve_while_stopping(event_loop: &mut EventLoop<'static, State>, state: &mut State) {
+    let _ = event_loop.dispatch(Some(Duration::from_millis(50)), state);
+    state.flush_clients();
+    state.reap();
 }

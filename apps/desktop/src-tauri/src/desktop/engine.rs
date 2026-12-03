@@ -7,6 +7,7 @@ mod effects;
 mod frame;
 mod host;
 mod linux;
+mod pages;
 mod sign_in;
 #[cfg(test)]
 mod tests;
@@ -17,8 +18,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use cm_desktop_wire::{
-    CursorShape, Decoder, MAX_FRAMES_IN_FLIGHT, ToGuest, ToHost, VERSION, WindowId,
+    CursorShape, Decoder, MAX_FRAMES_IN_FLIGHT, MAX_WINDOWS, ToGuest, ToHost, VERSION, WindowId,
 };
+use cm_model::DesktopApp;
 use tokio::time::Instant;
 
 pub(super) use self::effects::{Chooser, Effect, Listing, Native, NativeState, PageMessage, Size};
@@ -43,6 +45,14 @@ const SURFACE_REFILL: Duration = Duration::from_millis(100);
 /// New toplevels, each a native window with a web view.
 const TOPLEVEL_BURST: u32 = 6;
 const TOPLEVEL_REFILL: Duration = Duration::from_secs(2);
+/// Google Chrome's windows open as the person browses, and all at once when it restores its
+/// last ones: none of that may end the session. Linux's display program shows at most
+/// [`MAX_WINDOWS`] at once, so that is the only count of toplevels held against it, and these
+/// stop a flood alone.
+const BROWSER_SURFACE_BURST: u32 = 4 * MAX_WINDOWS as u32;
+const BROWSER_SURFACE_REFILL: Duration = Duration::from_millis(50);
+const BROWSER_TOPLEVEL_BURST: u32 = MAX_WINDOWS as u32;
+const BROWSER_TOPLEVEL_REFILL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Default)]
 struct Toplevel {
@@ -99,6 +109,8 @@ impl Toplevel {
 }
 
 pub(super) struct Engine {
+    /// Which app the session runs: its limits, and what its links are.
+    app: DesktopApp,
     decoder: Decoder,
     has_hello: bool,
     surfaces: Surfaces,
@@ -106,6 +118,13 @@ pub(super) struct Engine {
     new_surfaces: Bucket,
     new_toplevels: Bucket,
     sign_in_links: Bucket,
+    page_links: Bucket,
+    /// Google Chrome's pages that came before Linux was greeted.
+    waiting_pages: Vec<String>,
+    /// A page the person asked for arrived.
+    has_person_page: bool,
+    /// Something in Linux alone started this session: its first window takes no focus.
+    is_quiet: bool,
     frames: Frames,
     stats: FrameStats,
     keys_down: BTreeSet<u32>,
@@ -132,15 +151,38 @@ pub(super) struct Engine {
 }
 
 impl Engine {
+    /// A session of Claude Desktop.
+    #[cfg(test)]
     pub(super) fn new() -> Self {
+        Self::for_app(DesktopApp::Claude)
+    }
+
+    pub(super) fn for_app(app: DesktopApp) -> Self {
+        let (surfaces, new_surfaces, new_toplevels) = match app {
+            DesktopApp::Claude => (
+                Surfaces::default(),
+                Bucket::new(SURFACE_BURST, SURFACE_REFILL),
+                Bucket::new(TOPLEVEL_BURST, TOPLEVEL_REFILL),
+            ),
+            DesktopApp::Chrome => (
+                Surfaces::with_max_toplevels(MAX_WINDOWS),
+                Bucket::new(BROWSER_SURFACE_BURST, BROWSER_SURFACE_REFILL),
+                Bucket::new(BROWSER_TOPLEVEL_BURST, BROWSER_TOPLEVEL_REFILL),
+            ),
+        };
         Self {
+            app,
             decoder: Decoder::new(),
             has_hello: false,
-            surfaces: Surfaces::default(),
+            surfaces,
             toplevels: BTreeMap::new(),
-            new_surfaces: Bucket::new(SURFACE_BURST, SURFACE_REFILL),
-            new_toplevels: Bucket::new(TOPLEVEL_BURST, TOPLEVEL_REFILL),
+            new_surfaces,
+            new_toplevels,
             sign_in_links: sign_in::links(),
+            page_links: pages::links(),
+            waiting_pages: Vec::new(),
+            has_person_page: false,
+            is_quiet: false,
             frames: Frames::default(),
             stats: FrameStats::default(),
             keys_down: BTreeSet::new(),
@@ -193,6 +235,7 @@ impl Engine {
             dark,
             frames_in_flight: MAX_FRAMES_IN_FLIGHT,
         });
+        self.send_waiting_pages();
     }
 
     /// This computer switched between light and dark; every window reports it, Linux hears
@@ -256,6 +299,12 @@ impl Engine {
     /// The person opened the desktop app: its windows may come forward for a moment.
     pub(super) fn opened(&mut self, now: Instant) {
         self.intent.opened(now);
+        self.is_quiet = false;
+    }
+
+    /// Whether the session's first window is to stay behind what the person is doing.
+    pub(super) fn is_quiet(&self) -> bool {
+        self.is_quiet
     }
 
     fn send_surface(&mut self, toplevel: WindowId, id: WindowId) {

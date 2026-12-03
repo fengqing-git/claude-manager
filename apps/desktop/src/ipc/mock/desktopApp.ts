@@ -1,7 +1,8 @@
+import { isWindows } from '@/lib/platform';
 import type { Unsubscribe } from '../client';
 import type { DesktopAppBridge, DesktopStatus } from '../desktopApp';
 import { apiError, DaemonError, toApiError } from '../errors';
-import type { ApiError, InstanceId, InstanceStatus } from '../types';
+import type { ApiError, DesktopApp, InstanceId, InstanceStatus } from '../types';
 import { ids } from './fixtures';
 import type { MockRuntime } from './runtime';
 
@@ -42,10 +43,13 @@ interface Run {
 /**
  * Stands in for the shell's Claude Desktop sessions: starts the account when needed, installs
  * Claude Desktop the first time with growing byte counts, then opens it. Work has it installed.
+ * An account's Google Chrome opens at once, as its own app.
  */
 export class MockDesktopApp implements DesktopAppBridge {
   readonly isSupported: boolean;
   private readonly current = new Map<InstanceId, DesktopStatus>();
+  /** Accounts whose Google Chrome is up. */
+  private readonly chrome = new Set<InstanceId>();
   private readonly runs = new Map<InstanceId, { run: Run; done: Promise<void> }>();
   private readonly listeners = new Set<(status: DesktopStatus) => void>();
   private readonly installed = new Set<InstanceId>([ids.work]);
@@ -66,7 +70,7 @@ export class MockDesktopApp implements DesktopAppBridge {
     });
   }
 
-  async open(instance: InstanceId): Promise<void> {
+  async open(instance: InstanceId, app: DesktopApp = 'claude'): Promise<void> {
     if (this.timing.latency > 0) await this.runtime.sleep(this.timing.latency);
     if (!this.isSupported) {
       throw new DaemonError(apiError('invalid_request', 'Claude Desktop is not available here'));
@@ -77,6 +81,14 @@ export class MockDesktopApp implements DesktopAppBridge {
       throw new DaemonError(
         apiError('busy', 'the account is busy', { account: entry.instance.name }),
       );
+    }
+    if (app === 'chrome') {
+      if (isWindows()) {
+        throw new DaemonError(apiError('invalid_request', 'Google Chrome is not available here'));
+      }
+      this.chrome.add(id);
+      this.send({ instance: id, app, phase: 'running' });
+      return;
     }
     const existing = this.runs.get(id);
     if (existing) return existing.done;
@@ -93,8 +105,12 @@ export class MockDesktopApp implements DesktopAppBridge {
     return done;
   }
 
-  /** Quits the account's Claude Desktop, as `desktop_close` does once it has ended. */
-  async close(instance: InstanceId): Promise<void> {
+  /** Quits the account's app, as `desktop_close` does once it has ended. */
+  async close(instance: InstanceId, app: DesktopApp = 'claude'): Promise<void> {
+    if (app === 'chrome') {
+      this.closeChrome(instance);
+      return;
+    }
     if (!this.current.has(instance)) return;
     this.cancel(instance);
     if (this.timing.closing > 0) await this.runtime.sleep(this.timing.closing);
@@ -102,7 +118,10 @@ export class MockDesktopApp implements DesktopAppBridge {
   }
 
   async statuses(): Promise<DesktopStatus[]> {
-    return structuredClone([...this.current.values()]);
+    const chrome = [...this.chrome].map(
+      (instance): DesktopStatus => ({ instance, app: 'chrome', phase: 'running' }),
+    );
+    return structuredClone([...this.current.values(), ...chrome]);
   }
 
   onStatus(listener: (status: DesktopStatus) => void): Unsubscribe {
@@ -123,7 +142,12 @@ export class MockDesktopApp implements DesktopAppBridge {
 
   /** A status for an account the window doesn't know, as a stale event would be. */
   publishForeign(status: DesktopStatus): void {
-    this.publish(status);
+    if (status.app === 'chrome') this.send(status);
+    else this.publish(status);
+  }
+
+  private closeChrome(instance: InstanceId): void {
+    if (this.chrome.delete(instance)) this.send({ instance, app: 'chrome', phase: 'closed' });
   }
 
   private async run(instance: InstanceId, run: Run): Promise<void> {
@@ -185,6 +209,10 @@ export class MockDesktopApp implements DesktopAppBridge {
 
   /** Stopping or deleting the account ends its Claude Desktop, as the shell's session would. */
   private followAccount(instance: InstanceId, status: InstanceStatus): void {
+    const { kind: state } = status.state;
+    if (state === 'stopping' || state === 'stopped' || state === 'deleting') {
+      this.closeChrome(instance);
+    }
     const current = this.current.get(instance);
     if (!current || current.phase === 'failed') return;
     const kind = status.state.kind;
@@ -203,6 +231,10 @@ export class MockDesktopApp implements DesktopAppBridge {
   private publish(status: DesktopStatus): void {
     if (status.phase === 'closed') this.current.delete(status.instance);
     else this.current.set(status.instance, status);
+    this.send(status);
+  }
+
+  private send(status: DesktopStatus): void {
     const message = structuredClone(status);
     queueMicrotask(() => {
       for (const listener of this.listeners) listener(structuredClone(message));

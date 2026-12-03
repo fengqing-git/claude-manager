@@ -175,6 +175,8 @@ pub(crate) struct McpHost {
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
     feedback: OnceLock<Arc<crate::feedback::ClaudeReports>>,
     pages: OnceLock<Arc<crate::share_pages::SharePages>>,
+    /// Takes what a program in an account's Linux asks to open.
+    guest_browser: OnceLock<Arc<crate::guest_browser::GuestBrowser>>,
     /// MCP programs running for every account together.
     programs: limits::Programs,
 }
@@ -225,6 +227,7 @@ impl McpHost {
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
+            guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
         })
     }
@@ -256,6 +259,7 @@ impl McpHost {
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
+            guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
         })
     }
@@ -295,6 +299,18 @@ impl McpHost {
 
     pub(crate) fn bind_daemon(&self, daemon: std::sync::Weak<crate::daemon::Daemon>) {
         self.devtools.bind(daemon);
+    }
+
+    pub(crate) fn bind_guest_browser(&self, browser: Arc<crate::guest_browser::GuestBrowser>) {
+        let _ = self.guest_browser.set(browser);
+    }
+
+    /// A program in `instance`'s Linux asked its hub to open `url`. This is no MCP
+    /// connection: it takes none of the account's places.
+    fn browse(&self, instance: InstanceId, url: String) {
+        if let Some(browser) = self.guest_browser.get() {
+            browser.from_guest(instance, &url);
+        }
     }
 
     pub(crate) fn bind_crew(&self, crew: Arc<crate::crew::Crew>) {
@@ -488,7 +504,15 @@ impl McpHost {
             }
             found.push(entry);
         }
-        found.push(self.devtools.discovered());
+        // The built-in browser tools drive this computer's account browser, so they are not
+        // offered while every account's browser is in its Linux. Choices made before are kept.
+        if !self
+            .guest_browser
+            .get()
+            .is_some_and(|browser| browser.is_active())
+        {
+            found.push(self.devtools.discovered());
+        }
         if self.feedback.get().is_some() {
             found.push(builtin_feedback::discovered());
         }

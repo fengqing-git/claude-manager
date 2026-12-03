@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use cm_model::{FolderId, Instance, InstanceId};
 use cm_proto::{
-    ApiError, FolderTaskChange, FolderTaskShare, FolderView, InstanceView, PROTOCOL_VERSION,
-    Snapshot, SystemStatus, VERSION,
+    ApiError, BrowserStatus, DesktopApp, DesktopWanted, FolderTaskChange, FolderTaskShare,
+    FolderView, InstanceView, PROTOCOL_VERSION, Snapshot, SystemStatus, VERSION,
 };
 use cm_store::{FolderRecord, TaskChange, TaskShare};
 use jiff::Timestamp;
@@ -227,8 +227,23 @@ pub(crate) async fn snapshot(
     }
     let mut browsers = Vec::with_capacity(instances.len());
     for view in &instances {
-        browsers.push(daemon.browsers.status(view.instance.id).await);
+        // Where the accounts' browser is in their Linux, none runs on this computer.
+        browsers.push(if daemon.guest_browser.is_active() {
+            BrowserStatus::stopped(view.instance.id)
+        } else {
+            daemon.browsers.status(view.instance.id).await
+        });
     }
+    let desktop_wanted = daemon
+        .desktop
+        .wanted()
+        .into_iter()
+        .filter(|instance| only.is_none_or(|id| *instance == id))
+        .map(|instance| DesktopWanted {
+            instance,
+            app: DesktopApp::Chrome,
+        })
+        .collect();
     Ok(Snapshot {
         system: system_status(daemon),
         instances,
@@ -244,6 +259,7 @@ pub(crate) async fn snapshot(
             .into_iter()
             .filter(|authorization| only.is_none_or(|id| authorization.instance == id))
             .collect(),
+        desktop_wanted,
     })
 }
 

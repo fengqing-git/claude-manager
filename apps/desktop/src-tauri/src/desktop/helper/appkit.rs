@@ -6,7 +6,7 @@ use objc2::{AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSImage, NSRunningApplication, NSWorkspace,
 };
-use objc2_foundation::{NSBundle, NSData};
+use objc2_foundation::{NSBundle, NSData, NSString};
 
 /// This program's bundle identifier; none outside a bundle.
 pub(super) fn bundle_identifier() -> Option<String> {
@@ -51,6 +51,18 @@ pub(super) fn activate_process(process: i32) -> bool {
         &NSRunningApplication::currentApplication(),
         NSApplicationActivationOptions::empty(),
     )
+}
+
+/// Lets the app with `bundle_identifier` become active when it asks, if this one is.
+pub(super) fn yield_activation(bundle_identifier: &str) {
+    if let Some(main_thread) = MainThreadMarker::new()
+        && is_active()
+    {
+        NSApplication::sharedApplication(main_thread)
+            .yieldActivationToApplicationWithBundleIdentifier(&NSString::from_str(
+                bundle_identifier,
+            ));
+    }
 }
 
 /// Asks to become the active app; macOS grants it only when the active app let it.

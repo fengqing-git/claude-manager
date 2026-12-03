@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use cm_client::{DesktopEvent, DesktopTunnel, open_desktop_app};
 use cm_proto::{
-    ErrorCode, NewMcpServer, NewMcpTransport, NewSshServer, SetMcpEnabled, SshAuthInput, SshRoute,
-    SshSecret, method,
+    DesktopApp, ErrorCode, NewMcpServer, NewMcpTransport, NewSshServer, SetMcpEnabled,
+    SshAuthInput, SshRoute, SshSecret, method,
 };
 use common::{TestDaemon, WAIT, ready_instance};
 use serde_json::Value;
@@ -38,7 +38,7 @@ async fn until_ready(tunnel: &mut DesktopTunnel) {
 async fn open_once(daemon: &TestDaemon, account: cm_model::InstanceId) -> Value {
     let deadline = tokio::time::Instant::now() + WAIT;
     let mut tunnel = loop {
-        match open_desktop_app(&daemon.options(), "Work").await {
+        match open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude).await {
             Ok(tunnel) => break tunnel,
             Err(error) if error.code == ErrorCode::Busy => {
                 assert!(tokio::time::Instant::now() < deadline, "still open");

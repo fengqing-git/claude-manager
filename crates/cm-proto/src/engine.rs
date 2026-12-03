@@ -209,6 +209,10 @@ pub enum EngineAuthorizationState {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_code_refused: bool,
+        /// The page returns to Claude Code by itself: there is no code to bring back.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_automatic: bool,
     },
     /// Claude Code checks the code.
     Checking,
@@ -288,6 +292,7 @@ mod tests {
             serde_json::to_value(EngineAuthorizationState::Waiting {
                 request,
                 is_code_refused: false,
+                is_automatic: false,
             })
             .unwrap(),
             json!({"kind": "waiting", "request": request})

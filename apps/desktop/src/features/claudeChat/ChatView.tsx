@@ -2,7 +2,12 @@ import './chatTheme.css';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { useHost } from '@/ipc/DaemonProvider';
+import {
+  LinkAccountProvider,
+  useAccountInSlot,
+  useOpenWebLink,
+} from '@/features/accounts/browser/webLinks';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { joinDraft, takeHandover, useHandoverSerial } from './branch/handover';
 import { BranchContext } from './branch/MessageActions';
 import { ChatTranscript } from './ChatTranscript';
@@ -54,7 +59,9 @@ function takesTyping(element: Element | null): boolean {
  */
 export function ChatView({ tabId }: { tabId: string; folder: string }) {
   const { t } = useTranslation();
-  const host = useHost();
+  const openWebLink = useOpenWebLink();
+  // Whose links these are: on a Mac they open in the account's own Chrome.
+  const account = useAccountInSlot(useTerminalStore((state) => state.tabs[tabId]?.slot));
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
   const composer = useRef<ComposerHandle>(null);
   const root = useRef<HTMLElement>(null);
@@ -157,32 +164,38 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   );
 
   return (
-    <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
-      <div className={styles.main} data-covered={isCovered || undefined}>
-        {body}
-        <div className={styles.bottom}>
-          <div className={styles.stack}>
-            {pending.map((item, index) => (
-              <RequestCard
-                key={item.id}
+    <LinkAccountProvider value={account}>
+      <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
+        <div className={styles.main} data-covered={isCovered || undefined}>
+          {body}
+          <div className={styles.bottom}>
+            <div className={styles.stack}>
+              {pending.map((item, index) => (
+                <RequestCard
+                  key={item.id}
+                  tabId={tabId}
+                  item={item}
+                  position={index + 1}
+                  total={pending.length}
+                  onLink={(url) => openWebLink(url, account)}
+                />
+              ))}
+              <RewindFollowUp
                 tabId={tabId}
-                item={item}
-                position={index + 1}
-                total={pending.length}
-                onLink={(url) => void host.openExternal(url)}
+                readDraft={branching.readDraft}
+                onClosed={returnFocus}
               />
-            ))}
-            <RewindFollowUp tabId={tabId} readDraft={branching.readDraft} onClosed={returnFocus} />
-            <RecoveryNote tabId={tabId} />
-            {preview && <PreviewBar tabId={tabId} preview={preview} />}
-            {/* Hidden, not removed: what the person was writing waits here for them. */}
-            <div hidden={isPreviewing}>
-              <Composer ref={composer} tabId={tabId} />
+              <RecoveryNote tabId={tabId} />
+              {preview && <PreviewBar tabId={tabId} preview={preview} />}
+              {/* Hidden, not removed: what the person was writing waits here for them. */}
+              <div hidden={isPreviewing}>
+                <Composer ref={composer} tabId={tabId} />
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <TasksPanel tabId={tabId} onClosed={returnFocus} />
-    </section>
+        <TasksPanel tabId={tabId} onClosed={returnFocus} />
+      </section>
+    </LinkAccountProvider>
   );
 }

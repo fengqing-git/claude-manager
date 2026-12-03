@@ -11,4 +11,9 @@ import type { TtySize } from "./TtySize";
 /**
  * Daemon to client.
  */
-export type StreamEvent = { "progress": { phase: BootPhase, } } | { "ready": Record<symbol, never> } | { "desktopInstalling": DesktopInstallProgress } | { "desktopOpenUri": { url: string, } } | { "notice": Notice } | { "clipboard": { text: string, } } | { "imagePasted": { id: number, error?: ApiError | null, } } | { "exit": ExitStatus } | { "error": ApiError } | { "replay": ChatHostReplay } | { "resize": TtySize } | { "live": { next: number, } } | { "relaunching": Record<symbol, never> } | { "detached": { reason: ChatHostDetachReason, } };
+export type StreamEvent = { "progress": { phase: BootPhase, } } | { "ready": Record<symbol, never> } | { "desktopInstalling": DesktopInstallProgress } | { "desktopOpenUri": { url: string, 
+/**
+ * A program in Linux asked for the page, not the person: showing it must not take
+ * the keyboard focus.
+ */
+fromGuest?: boolean, } } | { "notice": Notice } | { "clipboard": { text: string, } } | { "imagePasted": { id: number, error?: ApiError | null, } } | { "exit": ExitStatus } | { "error": ApiError } | { "replay": ChatHostReplay } | { "resize": TtySize } | { "live": { next: number, } } | { "relaunching": Record<symbol, never> } | { "detached": { reason: ChatHostDetachReason, } };

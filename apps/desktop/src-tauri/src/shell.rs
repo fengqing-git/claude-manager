@@ -271,6 +271,8 @@ fn setup(app: &mut App<Wry>) -> Result<(), Box<dyn std::error::Error>> {
     let listener = handle.clone();
     link.add_listener(move |event| native::on_link_event(&listener, event));
     desktop::icon_store::follow(&handle, &link);
+    // An account's Google Chrome, when the daemon wants it seen.
+    desktop::wanted::follow(&handle, &link);
     app.manage(link.clone());
 
     let language = handle.state::<NativeState>().language();
@@ -305,16 +307,18 @@ fn setup(app: &mut App<Wry>) -> Result<(), Box<dyn std::error::Error>> {
         system_menu::keep_keys_out(&main);
     }
 
-    link.start();
-    forward_connection_state(&handle, &link);
+    // Before the link: its first snapshot may already want an app shown.
     #[cfg(target_os = "macos")]
     {
         let run_dir = cm_client::Paths::from_env()
             .ok()
             .map(|paths| paths.run_dir());
         app.manage(desktop::helper::DesktopHelpers::new(run_dir));
-        desktop::helper::DesktopHelpers::discover(&handle);
     }
+    link.start();
+    forward_connection_state(&handle, &link);
+    #[cfg(target_os = "macos")]
+    desktop::helper::DesktopHelpers::discover(&handle);
     desktop::open_development_session(&handle);
     #[cfg(windows)]
     desktop::open_relaunched(&handle, &std::env::args().collect::<Vec<_>>());

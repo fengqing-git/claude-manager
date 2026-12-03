@@ -37,7 +37,7 @@ impl State {
         let Some(program) = self.app.program.clone() else {
             return;
         };
-        let mains = reaper::main_processes(&program);
+        let mains = reaper::main_processes(&program, self.app.kind);
         let alive: HashSet<i32> = mains.iter().map(|(pid, _)| *pid).collect();
         let lingering = &mut self.lingering;
         lingering.terminating.retain(|pid, _| alive.contains(pid));

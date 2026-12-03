@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { BrowserStatus } from '@/ipc/types';
-import { ids } from '@/test/fixtures';
+import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { OverviewPage } from '../OverviewPage';
 import { AccountBrowserNotice } from './AccountBrowserStatus';
@@ -49,6 +49,7 @@ describe('account browser controls', () => {
   });
 
   it('explains the native gate and never falls back to an external browser or clipboard', async () => {
+    pretendPlatform('windows');
     const connection = createMockConnection({ live: false, latency: 0 });
     const external = vi.spyOn(connection.host, 'openExternal');
     const copy = vi.spyOn(connection.host, 'copyText');

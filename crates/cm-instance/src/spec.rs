@@ -37,6 +37,10 @@ pub struct InstanceSpec {
     /// follows the latest. A change applies at the next boot
     /// (`InstanceRuntime::set_claude_version`).
     pub claude_version: Option<cm_model::ClaudeVersion>,
+    /// Whether Linux's web browser is a Google Chrome of its own: on macOS, unless the daemon
+    /// is told to keep the old browser of this computer. It can change while the runtime lives
+    /// (`InstanceRuntime::set_guest_browser`).
+    pub guest_browser: bool,
     /// The machine this account's Linux is told it runs on; fixed when it was created.
     pub hardware: HardwareProfile,
     pub projects: Vec<Project>,

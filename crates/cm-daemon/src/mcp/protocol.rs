@@ -12,6 +12,8 @@ const MAX_SERVER_ID: usize = 4096;
 const MAX_CWD: usize = 4096;
 const NONCE_LENGTH: usize = 32;
 const MAX_REASON: usize = 500;
+/// The longest address a program in Linux may ask to open.
+const MAX_BROWSE: usize = 8 * 1024;
 
 /// What the hub asks or reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +30,11 @@ pub(crate) enum FromHub {
         caller: Option<HubCaller>,
     },
     Listening(BTreeMap<String, u16>),
+    /// A program in Linux asks to open this link (`cm-mcp open-url`), in the account's
+    /// browser there.
+    Browse {
+        url: String,
+    },
 }
 
 /// The Claude Code process that started a stdio connection: its pid in Linux, and the
@@ -75,6 +82,12 @@ struct Ready {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Browse {
+    browse: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Listening {
     listening: BTreeMap<String, u16>,
 }
@@ -106,6 +119,12 @@ impl FromHub {
         }
         if let Ok(ready) = serde_json::from_slice::<Ready>(line) {
             return (ready.ready == 1).then_some(Self::Ready);
+        }
+        if let Ok(Browse { browse }) = serde_json::from_slice::<Browse>(line) {
+            let is_valid = !browse.is_empty()
+                && browse.len() <= MAX_BROWSE
+                && !browse.chars().any(char::is_control);
+            return is_valid.then_some(Self::Browse { url: browse });
         }
         let listening = serde_json::from_slice::<Listening>(line).ok()?;
         let is_valid = listening.listening.len() <= super::MAX_FORWARDED
@@ -296,6 +315,26 @@ mod tests {
             r#"{"listening":{"user:web":70000}}"#.into(),
             r#"{"listening":{"":1}}"#.into(),
             r#"{"listening":{"user:\u0000":1}}"#.into(),
+        ] {
+            assert_eq!(FromHub::parse(line.as_bytes()), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn reads_a_link_to_open() {
+        assert_eq!(
+            FromHub::parse(br#"{"browse":"https://example.com/a?b=c"}"#),
+            Some(FromHub::Browse {
+                url: "https://example.com/a?b=c".into()
+            })
+        );
+        let long = format!(r#"{{"browse":"https://e.com/{}"}}"#, "a".repeat(MAX_BROWSE));
+        for line in [
+            r#"{"browse":""}"#,
+            r#"{"browse":"https://e.com/\n"}"#,
+            r#"{"browse":1}"#,
+            r#"{"browse":"https://e.com/","extra":1}"#,
+            long.as_str(),
         ] {
             assert_eq!(FromHub::parse(line.as_bytes()), None, "{line}");
         }

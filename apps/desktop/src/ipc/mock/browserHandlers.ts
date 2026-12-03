@@ -33,6 +33,11 @@ export function browserHandlers(runtime: MockRuntime) {
       }
       if (!valid) runtime.fail('invalid_request', 'invalid browser URL');
     }
+    // The page goes to Google Chrome inside the account's Linux; the account browser on this
+    // computer never starts, and the daemon says `stopped` of it.
+    if (runtime.usesGuestBrowser()) {
+      return { ...runtime.browserStatus(id), state: 'stopped', unavailable: null, error: null };
+    }
     // Once the store page shows, the person adds the extension there, as the mock plays it.
     const shown = (status: BrowserStatus) => {
       if (url === CLAUDE_EXTENSION_URL && status.state === 'running') {

@@ -66,16 +66,19 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
         isDisabled={state.kind === 'deleting' || actions.browser.busy}
         onAction={actions.browser.open}
       >
-        {t('browser.open')}
+        {t(actions.browser.isGuest ? 'browser.guest.open' : 'browser.open')}
       </MenuItem>
-      <MenuItem
-        id="closeBrowser"
-        icon={<PanelTopClose />}
-        isDisabled={actions.browser.status?.state !== 'running' || actions.browser.busy}
-        onAction={actions.browser.close}
-      >
-        {t('browser.close')}
-      </MenuItem>
+      {/* An account's Chrome is closed from its own windows. */}
+      {!actions.browser.isGuest && (
+        <MenuItem
+          id="closeBrowser"
+          icon={<PanelTopClose />}
+          isDisabled={actions.browser.status?.state !== 'running' || actions.browser.busy}
+          onAction={actions.browser.close}
+        >
+          {t('browser.close')}
+        </MenuItem>
+      )}
       <MenuItem
         id="openDesktop"
         icon={<DesktopAppIcon />}

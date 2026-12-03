@@ -2,10 +2,14 @@
 // "殼 ↔ 視窗頁面" section of docs/claude-desktop.md. Everything in it comes from Linux and is
 // checked here before the page acts on it.
 
+import type { DesktopApp } from '@/ipc/types';
+
 export type Platform = 'macos' | 'windows';
 
 export interface Attached {
   platform: Platform;
+  /** Whose window it is: Claude Desktop's, or the account's Google Chrome. */
+  app: DesktopApp;
   /** The toplevel this window shows. */
   window: number;
   /**
@@ -327,10 +331,10 @@ function checkHeader(value: unknown, payloadLength: number): FrameHeader {
 /** Whether the shell's attach answer is one this page understands. */
 export function parseAttached(value: unknown): Attached | null {
   if (!isRecord(value)) return null;
-  const { platform, window, topInset = 0 } = value;
+  const { platform, window, topInset = 0, app = 'claude' } = value;
   if ((platform !== 'macos' && platform !== 'windows') || !isId(window)) return null;
-  if (!isUint(topInset, LIMITS.topInset)) return null;
-  return { platform, window, topInset };
+  if (!isUint(topInset, LIMITS.topInset) || (app !== 'claude' && app !== 'chrome')) return null;
+  return { platform, app, window, topInset };
 }
 
 /** Composed text Linux takes in one preedit or commit, in UTF-8 bytes. */

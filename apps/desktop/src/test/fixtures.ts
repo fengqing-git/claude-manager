@@ -37,6 +37,7 @@ export function sampleSnapshot(): Snapshot {
     logins: state.logins,
     browsers: [],
     authorizations: [],
+    desktopWanted: [],
   };
 }
 

@@ -49,6 +49,7 @@ async fn daemon() -> TestDaemon {
             ..Endpoints::unchecked()
         },
         open_app,
+        legacy_host_browser: false,
     })
     .await
 }

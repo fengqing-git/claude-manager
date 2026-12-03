@@ -5,6 +5,7 @@ import type { InstanceView } from '@/ipc/types';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { Switch } from '@/ui/Switch';
 import { useShowAccountSettingsSection } from '../accountSettingsNavigation';
+import { usesGuestBrowser } from '../browser/guestBrowser';
 import styles from './sections.module.css';
 import { usePendingInstancePatch } from './usePendingInstancePatch';
 
@@ -21,7 +22,9 @@ export function LanAccessGroup({
   const showSection = useShowAccountSettingsSection();
   const pending = usePendingInstancePatch()(view.instance.id);
   const lanAccess = pending.lanAccess ?? view.instance.lanAccess;
-  const label = t('accountSettings.lan.switch');
+  // No account browser to speak of where Chrome is inside the sandbox.
+  const words = usesGuestBrowser() ? 'accountSettings.lan.guest' : 'accountSettings.lan';
+  const label = t(`${words}.switch`);
   return (
     <SettingsGroup
       title={t('accountSettings.lan.title')}
@@ -44,9 +47,9 @@ export function LanAccessGroup({
         descriptionId={descriptionId}
         description={
           <>
-            <span className={styles.descriptionPart}>{t('accountSettings.lan.description')}</span>
+            <span className={styles.descriptionPart}>{t(`${words}.description`)}</span>
             {/* Keeps the two sentences apart when read out as one description. */}{' '}
-            <span className={styles.descriptionPart}>{t('accountSettings.lan.caution')}</span>
+            <span className={styles.descriptionPart}>{t(`${words}.caution`)}</span>
           </>
         }
       >

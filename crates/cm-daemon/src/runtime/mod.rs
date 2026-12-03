@@ -4,6 +4,8 @@
 
 #[cfg(all(feature = "fake", unix))]
 mod fake;
+#[cfg(all(feature = "fake", unix))]
+pub(crate) use self::fake::FakeAccount;
 pub(crate) mod image;
 pub(crate) mod real;
 
@@ -58,6 +60,8 @@ pub(crate) struct Services {
     pub(crate) protected_paths: Vec<PathBuf>,
     /// This computer's MCP servers, offered to the accounts.
     pub(crate) mcp: Arc<crate::mcp::McpHost>,
+    /// Google Chrome in the accounts' Linux, where their programs' pages go.
+    pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
 }
 
 /// Receives what a runtime does on its own; the actor wraps it in a command.
@@ -236,6 +240,7 @@ impl Runtime {
                 fake::FakeRuntime::new(timing.fake_step, services.children.clone())
                     .with_scripted_claude(services.paths.data_dir().join(SCRIPTED_CLAUDE))
                     .with_mcp(Arc::clone(&services.mcp))
+                    .with_guest_browser(services.guest_browser.is_active())
                     .with_engines(
                         Arc::clone(&services.engine_places),
                         Arc::clone(&services.unverified),
@@ -380,28 +385,39 @@ impl Account {
         }
     }
 
-    /// Installs Claude Desktop in the running Linux, or brings it up to date, when needed;
-    /// `progress` hears how the download goes.
+    /// Installs `app` in the running Linux, or brings it up to date, when needed; `progress`
+    /// hears how the download goes.
     pub(crate) async fn prepare_desktop(
         &self,
+        app: cm_proto::DesktopApp,
         progress: &mut (dyn FnMut(cm_proto::DesktopInstallProgress) + Send),
     ) -> Result<(), ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => account.prepare_desktop(progress).await,
-            Self::Real(account) => account.prepare_desktop(progress).await,
+            Self::Fake(account) => account.prepare_desktop(app, progress).await,
+            Self::Real(account) => account.prepare_desktop(app, progress).await,
         }
     }
 
-    /// Claude Desktop's session in the running Linux; it counts as activity while it is open.
+    /// Asks the running Linux whether it has Google Chrome, for the sign-in links that follow.
+    pub(crate) async fn check_browser(&self) {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => {}
+            Self::Real(account) => account.check_browser().await,
+        }
+    }
+
+    /// `app`'s session in the running Linux; it counts as activity while it is open.
     pub(crate) async fn open_desktop(
         &self,
+        app: cm_proto::DesktopApp,
         buttons: cm_instance::DesktopButtons,
     ) -> Result<SessionIo, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => Ok(account.open_desktop(buttons).await),
-            Self::Real(account) => account.open_desktop(buttons).await,
+            Self::Fake(account) => Ok(account.open_desktop(app, buttons).await),
+            Self::Real(account) => account.open_desktop(app, buttons).await,
         }
     }
 

@@ -24,7 +24,7 @@ use crate::linux::seat::Seat;
 use crate::linux::surface::Surface;
 use crate::linux::text_input::TextInputs;
 use crate::linux::window::Windows;
-use crate::presence::{Presence, RESTART_GRACE};
+use crate::presence::Presence;
 use crate::transfers::Transfers;
 
 /// Frame callbacks of surfaces nobody is looking at fire at about this rate.
@@ -79,6 +79,7 @@ impl State {
         app: App,
         transfers: Transfers,
     ) -> Self {
+        let restart_grace = app.kind.spec().restart_grace;
         Self {
             handle: display.handle(),
             display: Some(display),
@@ -93,7 +94,7 @@ impl State {
             activation: Activation::default(),
             app,
             ending: None,
-            presence: Presence::new(RESTART_GRACE),
+            presence: Presence::new(restart_grace),
             lingering: Lingering::default(),
             drag: Drag::default(),
             transfers,

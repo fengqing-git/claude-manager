@@ -257,3 +257,45 @@ async fn invalid_browser_format_cannot_mutate_manifest_or_files() {
     assert_eq!(serde_json::to_vec(&manifest).unwrap(), *before);
     assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 0);
 }
+
+#[tokio::test]
+async fn an_imported_profile_is_left_out_of_the_staged_account_only() {
+    let (_source, mut manifest) = portable();
+    manifest.browser.as_mut().unwrap().profile_present = true;
+    for path in ["browser", "browser/Default"] {
+        manifest.entries.push(Entry {
+            path: path.into(),
+            directory: true,
+            executable: false,
+            size: 0,
+            content_hash: String::new(),
+            extents: Vec::new(),
+            source: None,
+        });
+    }
+    // The stage as an extraction leaves it: the account's files and the profile.
+    let stage = tempfile::tempdir().unwrap();
+    let account = stage.path().join("account");
+    fs::create_dir_all(account.join("browser/Default")).unwrap();
+    fs::write(account.join("browser/Default/Cookies"), b"cookies").unwrap();
+    fs::write(account.join("instance.json"), b"{}").unwrap();
+
+    browser_import::leave_out(&mut manifest, stage.path())
+        .await
+        .unwrap();
+
+    assert!(!account.join("browser").exists());
+    assert!(account.join("instance.json").exists());
+    assert!(!manifest.browser.as_ref().unwrap().profile_present);
+    assert!(
+        manifest
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("browser"))
+    );
+    manifest.validate().unwrap();
+    // A copy without one is left as it is.
+    browser_import::leave_out(&mut manifest, stage.path())
+        .await
+        .unwrap();
+}

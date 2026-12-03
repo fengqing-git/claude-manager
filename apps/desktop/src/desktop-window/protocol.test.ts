@@ -270,11 +270,19 @@ describe('parseAttached', () => {
   it('accepts the two platforms only', () => {
     expect(parseAttached({ platform: 'macos', window: 4, topInset: 28 })).toEqual({
       platform: 'macos',
+      app: 'claude',
       window: 4,
       topInset: 28,
     });
     expect(parseAttached({ platform: 'linux', window: 4 })).toBeNull();
     expect(parseAttached({ platform: 'windows' })).toBeNull();
+  });
+
+  it('takes the window as Claude Desktop’s unless the shell says it is Chrome’s', () => {
+    const answer = { platform: 'macos', window: 1 };
+    expect(parseAttached({ ...answer, app: 'chrome' })).toMatchObject({ app: 'chrome' });
+    expect(parseAttached({ ...answer, app: 'claude' })).toMatchObject({ app: 'claude' });
+    expect(parseAttached({ ...answer, app: 'safari' })).toBeNull();
   });
 
   it('takes no title strip when the shell names none, and refuses a strange one', () => {

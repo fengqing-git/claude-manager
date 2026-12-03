@@ -1,6 +1,7 @@
 import { ArrowRight, Check, CheckCheck, CircleAlert, Clock, ImageIcon } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { DotsSpinner } from '@/features/claudeChat/kit/DotsSpinner';
 import { ICON_XS } from '@/features/claudeChat/kit/icons';
 import { Markdown } from '@/features/claudeChat/Markdown';
@@ -125,7 +126,8 @@ export function MessageRow({ id, message, name }: { id: string; message: Message
   const text = useId();
   const [isWhole, setIsWhole] = useState(false);
   const host = useHost();
-  const openLink = useCallback((url: string) => void host.openExternal(url), [host]);
+  const openWebLink = useOpenWebLink();
+  const openLink = useCallback((url: string) => openWebLink(url), [openWebLink]);
   const copy = useCallback((code: string) => void host.copyText(code), [host]);
   const words = message.text.trim();
   const isLong = words.length > FOLD_CHARS || words.split('\n').length > FOLD_LINES;

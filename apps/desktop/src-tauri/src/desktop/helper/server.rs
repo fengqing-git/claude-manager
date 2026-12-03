@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use cm_model::InstanceId;
 use tauri::{AppHandle, Manager};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Notify, mpsc, watch};
@@ -17,7 +16,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use super::appkit;
 use super::protocol::{self, FromHelper, FromMain, Lines};
 use crate::desktop::DesktopSessions;
-use crate::desktop::status::{DesktopStatus, Phase};
+use crate::desktop::status::{AppKey, DesktopStatus, Phase};
 use crate::link::DaemonLink;
 
 /// Connections at once: Claude Manager, and perhaps a second copy of it that is just starting.
@@ -26,7 +25,7 @@ const MAX_CLIENTS: usize = 4;
 const FINAL_STATUS_WAIT: Duration = Duration::from_secs(5);
 
 pub(crate) struct HelperHost {
-    instance: InstanceId,
+    key: AppKey,
     statuses: watch::Sender<Option<DesktopStatus>>,
     clients: Mutex<Vec<Client>>,
     /// A client was told the session's final status.
@@ -42,9 +41,9 @@ struct Client {
 }
 
 impl HelperHost {
-    pub(super) fn new(instance: InstanceId) -> Self {
+    pub(super) fn new(key: AppKey) -> Self {
         Self {
-            instance,
+            key,
             statuses: watch::Sender::new(None),
             clients: Mutex::new(Vec::new()),
             told_final: Notify::new(),
@@ -52,8 +51,8 @@ impl HelperHost {
         }
     }
 
-    pub(crate) fn instance(&self) -> InstanceId {
-        self.instance
+    pub(super) fn key(&self) -> AppKey {
+        self.key
     }
 
     /// Where the session's statuses go.
@@ -93,7 +92,7 @@ impl HelperHost {
     }
 }
 
-/// The helper's socket, with the account's lock held for the helper's whole run.
+/// The helper's socket, with its lock held for the helper's whole run.
 pub(super) struct Listening {
     /// Made before the runtime runs; served from it.
     listener: std::os::unix::net::UnixListener,
@@ -109,7 +108,7 @@ impl Drop for Listening {
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum ListenError {
-    /// Another helper runs this account's desktop app.
+    /// Another helper runs this account's app.
     #[error("another helper runs this account's desktop app")]
     Taken,
     #[error("the socket path does not fit")]
@@ -118,16 +117,16 @@ pub(super) enum ListenError {
     Io(#[from] io::Error),
 }
 
-/// Takes the account's lock, then its socket (a stale one from a helper that crashed goes).
-pub(super) fn listen(run_dir: &Path, instance: InstanceId) -> Result<Listening, ListenError> {
-    let path = super::socket_path(run_dir, instance).ok_or(ListenError::PathTooLong)?;
+/// Takes the lock of the account's app, then its socket (a stale one from a helper that crashed goes).
+pub(super) fn listen(run_dir: &Path, key: AppKey) -> Result<Listening, ListenError> {
+    let path = super::socket_path(run_dir, key).ok_or(ListenError::PathTooLong)?;
     // The daemon makes it; a helper may start first.
     cm_platform::create_private_dir(run_dir).map_err(io::Error::other)?;
     let lock = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(super::lock_path(run_dir, instance))?;
+        .open(super::lock_path(run_dir, key))?;
     if lock.try_lock().is_err() {
         return Err(ListenError::Taken);
     }
@@ -196,7 +195,8 @@ async fn talk(app: AppHandle, host: Arc<HelperHost>, stream: UnixStream, number:
     let mut lines = Lines::new(reader);
     let mut statuses = host.statuses.subscribe();
     let hello = FromHelper::Hello {
-        instance: host.instance.to_string(),
+        instance: host.key.instance.to_string(),
+        app: host.key.app,
     };
     let mut is_open = protocol::write(&mut writer, &hello).await.is_ok();
     // The latest status first, then each change.
@@ -217,7 +217,8 @@ async fn talk(app: AppHandle, host: Arc<HelperHost>, stream: UnixStream, number:
                 is_open = protocol::write(&mut writer, &FromHelper::Activate).await.is_ok();
             }
             message = lines.next::<FromMain>() => match message {
-                Ok(Some(FromMain::Open)) => open_again(&app, host.instance).await,
+                Ok(Some(FromMain::Open)) => open_again(&app, host.key).await,
+                Ok(Some(FromMain::Raise)) => raise(&app, host.key).await,
                 // On its own task: this connection goes on to tell Claude Manager the final
                 // status, after which the helper quits.
                 Ok(Some(FromMain::Close)) => {
@@ -236,15 +237,22 @@ async fn talk(app: AppHandle, host: Arc<HelperHost>, stream: UnixStream, number:
     host.lock().retain(|client| client.number != number);
 }
 
+/// The daemon wants the app seen.
+async fn raise(app: &AppHandle, key: AppKey) {
+    if let Some(sessions) = app.try_state::<DesktopSessions>() {
+        sessions.raise(key).await;
+    }
+}
+
 /// The person opened the desktop app again from Claude Manager.
-async fn open_again(app: &AppHandle, instance: InstanceId) {
+async fn open_again(app: &AppHandle, key: AppKey) {
     let (Some(sessions), Some(link)) = (
         app.try_state::<DesktopSessions>(),
         app.try_state::<DaemonLink>(),
     ) else {
         return;
     };
-    if let Err(error) = sessions.open(app, &link, instance).await {
+    if let Err(error) = sessions.open(app, &link, key).await {
         tracing::info!(code = %error.code, "could not bring the desktop app forward");
     }
 }
@@ -252,7 +260,7 @@ async fn open_again(app: &AppHandle, instance: InstanceId) {
 /// The person closed the desktop app from Claude Manager.
 async fn close(app: AppHandle, host: Arc<HelperHost>) {
     if let Some(sessions) = app.try_state::<DesktopSessions>()
-        && let Err(error) = sessions.close(host.instance).await
+        && let Err(error) = sessions.close(host.key).await
     {
         tracing::info!(code = %error.code, "the desktop app did not close in time");
     }

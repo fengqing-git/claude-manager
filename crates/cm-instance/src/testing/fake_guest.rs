@@ -140,6 +140,14 @@ pub struct GuestOs {
     pub desktops_ignore_eof: bool,
     /// How long Claude Desktop's sessions take to open.
     pub desktop_open_delay: Duration,
+    /// The guest browser's wiring is in place.
+    pub is_browser_wired: bool,
+    /// Google Chrome is installed.
+    pub is_chrome_installed: bool,
+    /// The next N installations of Google Chrome fail.
+    pub chrome_failures: u32,
+    /// How long installing Google Chrome takes, when longer than any other step.
+    pub chrome_install_time: Duration,
 }
 
 impl GuestOs {

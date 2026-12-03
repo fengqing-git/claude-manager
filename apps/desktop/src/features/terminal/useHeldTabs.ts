@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { useInstances } from '@/ipc/queries';
@@ -18,6 +19,7 @@ export function useHeldTabs(): void {
   const client = useDaemon();
   const host = useHost();
   const copyFromLinux = useCopyFromLinux();
+  const openWebLink = useOpenWebLink();
   const imageError = useErrorToast();
   const { data: instances } = useInstances();
   const latest = useRef({ instances, copyFromLinux, imageError });
@@ -46,7 +48,7 @@ export function useHeldTabs(): void {
       client,
       instance,
       appVersion: host.appVersion,
-      openLink: (url) => void host.openExternal(url),
+      openLink: (url) => openWebLink(url, instance),
       copyText: (text) => void host.copyText(text),
       copyFromLinux: (text) => latest.current.copyFromLinux(text),
       imageError: (error) => latest.current.imageError(error),
@@ -62,5 +64,5 @@ export function useHeldTabs(): void {
     return client.onConnectionChange((state) => {
       if (state === 'connected') restore();
     });
-  }, [client, host, hasInstances]);
+  }, [client, host, hasInstances, openWebLink]);
 }

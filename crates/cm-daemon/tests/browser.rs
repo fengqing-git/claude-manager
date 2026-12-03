@@ -88,7 +88,7 @@ async fn browser_rpc_is_connected_without_booting_linux_or_opening_the_network()
 
 #[tokio::test]
 async fn invalid_pages_and_unknown_accounts_never_launch_or_leak_into_snapshots() {
-    let daemon = common::TestDaemon::start().await;
+    let daemon = common::TestDaemon::start_with_host_browser().await;
     let client = daemon.client().await;
     let instance = create_instance(&client, "One", None).await.instance;
     let result = client

@@ -22,8 +22,8 @@ pub(super) const EXIT_DAMAGED: u32 = 121;
 pub(super) const EXIT_UNSUPPORTED: u32 = 122;
 pub(super) const EXIT_SIGNING_KEY: u32 = 123;
 /// The marker before a phase's name.
-const PHASE: &str = "cm-desktop-phase ";
-const DELIMITER: &str = "CM_DESKTOP_END";
+pub(super) const PHASE: &str = "cm-desktop-phase ";
+pub(super) const DELIMITER: &str = "CM_DESKTOP_END";
 
 /// Where a script is. Only the network phase is watched for stalls: before it the script
 /// may wait for apt's own runs, after it dpkg unpacks for minutes without the network.
@@ -197,7 +197,7 @@ stamp() {{
     )
 }
 
-fn folder_of(path: &str) -> &str {
+pub(super) fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("/", |(folder, _)| folder)
 }
 

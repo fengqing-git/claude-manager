@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use cm_desktop_wire::WindowId;
-use cm_model::InstanceId;
+use cm_model::{DesktopApp, InstanceId};
 use cm_proto::ApiError;
 use serde::Serialize;
 use serde_json::Value;
@@ -20,18 +20,20 @@ use super::host_clipboard;
 use super::input::{self, WindowCommand};
 use super::session::Command;
 use super::sessions::DesktopSessions;
-use super::status::DesktopStatus;
+use super::status::{AppKey, DesktopStatus};
 use crate::commands::daemon::{check_main, check_started};
 use crate::link::DaemonLink;
 
 /// What a page learns when it attaches. `top_inset`: the strip above Linux's window that the
-/// page draws as a drag region (macOS's traffic lights sit in it), in logical pixels.
+/// page draws as a drag region (macOS's traffic lights sit in it), in logical pixels. `app`:
+/// which app the window shows (`claude` or `chrome`), whose keyboard shortcuts differ.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Attached {
     platform: &'static str,
     window: WindowId,
     top_inset: u32,
+    app: DesktopApp,
 }
 
 pub(super) const PLATFORM: &str = if cfg!(target_os = "macos") {
@@ -40,53 +42,59 @@ pub(super) const PLATFORM: &str = if cfg!(target_os = "macos") {
     "windows"
 };
 
-/// Opens Claude Desktop in the account, or brings its windows to the front.
+/// Opens an app of the account (`app`: Claude Desktop when left out), or brings its windows to
+/// the front.
 #[tauri::command]
 pub(crate) async fn desktop_open(
     webview: Webview,
-    app: AppHandle,
+    handle: AppHandle,
     link: State<'_, DaemonLink>,
     sessions: State<'_, DesktopSessions>,
     instance: String,
+    app: Option<DesktopApp>,
 ) -> Result<(), ApiError> {
     check_started(&webview)?;
     let instance: InstanceId = instance
         .parse()
         .map_err(|_| ApiError::invalid_request("desktop_open needs an account id"))?;
-    // macOS: the account's own helper app, with its own Dock icon (`helper`).
+    let key = AppKey::new(instance, app.unwrap_or_default());
+    // macOS: the app's own helper, with its own Dock icon (`helper`).
     #[cfg(target_os = "macos")]
-    if let Some(helpers) = app.try_state::<super::helper::DesktopHelpers>()
-        && helpers.is_available()
+    if let Some(helpers) = handle.try_state::<super::helper::DesktopHelpers>()
+        && helpers.is_available(key.app)
     {
-        let language = app.state::<crate::native::NativeState>().language();
-        return helpers.open(&app, instance, language).await;
+        let language = handle.state::<crate::native::NativeState>().language();
+        return helpers.open(&handle, key, language).await;
     }
-    sessions.open(&app, &link, instance).await
+    sessions.open(&handle, &link, key).await
 }
 
-/// Closes the account's Claude Desktop as quitting it from one of its windows does, and answers
-/// once it is over; `busy` when it is still closing after `sessions::CLOSE_LIMIT`.
+/// Closes an app of the account (`app`: Claude Desktop when left out) as quitting it from one of
+/// its windows does, and answers once it is over; `busy` when it is still closing after
+/// `sessions::CLOSE_LIMIT`.
 #[tauri::command]
 pub(crate) async fn desktop_close(
     webview: Webview,
-    app: AppHandle,
+    handle: AppHandle,
     sessions: State<'_, DesktopSessions>,
     instance: String,
+    app: Option<DesktopApp>,
 ) -> Result<(), ApiError> {
     check_main(&webview)?;
     let instance: InstanceId = instance
         .parse()
         .map_err(|_| ApiError::invalid_request("desktop_close needs an account id"))?;
-    // macOS: the account's helper app runs it; a development session runs here.
+    let key = AppKey::new(instance, app.unwrap_or_default());
+    // macOS: the app's helper runs it; a development session runs here.
     #[cfg(target_os = "macos")]
-    if let Some(helpers) = app.try_state::<super::helper::DesktopHelpers>()
-        && helpers.is_available()
+    if let Some(helpers) = handle.try_state::<super::helper::DesktopHelpers>()
+        && helpers.is_available(key.app)
     {
-        helpers.close(instance).await?;
+        helpers.close(key).await?;
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = app;
-    sessions.close(instance).await
+    let _ = handle;
+    sessions.close(key).await
 }
 
 #[tauri::command]
@@ -130,6 +138,7 @@ pub(crate) async fn desktop_window_attach(
         platform: PLATFORM,
         window: route.toplevel,
         top_inset: super::native::TOP_INSET,
+        app: route.app(),
     })
 }
 

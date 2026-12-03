@@ -56,6 +56,19 @@ describe('Claude Desktop statuses in the window', () => {
     expect(store.get('work')?.phase).toBe('opening');
   });
 
+  it('leaves an account’s Chrome out of Claude Desktop’s status', async () => {
+    const shell = fakeBridge();
+    const store = new DesktopStatuses(shell.bridge);
+    store.subscribe(() => {});
+    shell.send({ instance: 'work', phase: 'running' });
+    shell.send({ instance: 'work', app: 'chrome', phase: 'closed' });
+    shell.send({ instance: 'side', app: 'chrome', phase: 'opening' });
+    await shell.answer([{ instance: 'lab', app: 'chrome', phase: 'running' }]);
+    expect(store.get('work')?.phase).toBe('running');
+    expect(store.get('side')).toBeNull();
+    expect(store.get('lab')).toBeNull();
+  });
+
   it('forgets an account once its windows are closed', async () => {
     const shell = fakeBridge();
     const store = new DesktopStatuses(shell.bridge);

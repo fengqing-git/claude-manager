@@ -2,7 +2,7 @@ import { Globe } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useHost } from '@/ipc/DaemonProvider';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { ICON_XS } from '../kit/icons';
 import type { ToolDetail } from '../toolDetail';
 import styles from './WebSources.module.css';
@@ -10,7 +10,10 @@ import { hostOf, openableUrl } from './webLinks';
 
 type FetchDetail = Extract<ToolDetail, { kind: 'fetch' }>;
 
-/** A web page's address that opens in the person's browser; any other address stays text. */
+/**
+ * A web page's address that opens in the person's browser, or on a Mac in the account's own; any
+ * other address stays text.
+ */
 function PageLink({
   url,
   className,
@@ -20,7 +23,7 @@ function PageLink({
   className: string | undefined;
   children: ReactNode;
 }) {
-  const host = useHost();
+  const openWebLink = useOpenWebLink();
   const openable = openableUrl(url);
   if (!openable) return <span className={className}>{children}</span>;
   return (
@@ -30,7 +33,7 @@ function PageLink({
       title={openable}
       onClick={(event: MouseEvent) => {
         event.preventDefault();
-        void host.openExternal(openable);
+        openWebLink(openable);
       }}
     >
       {children}

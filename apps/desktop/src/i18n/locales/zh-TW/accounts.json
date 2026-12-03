@@ -62,6 +62,14 @@
     "delete": "刪除帳號…",
     "restartToApply": "有變更要重新啟動後才會生效",
     "saved": "已儲存",
+    "iconBadge": {
+      "hide": "隱藏頭像標識",
+      "description": "此帳號的 Claude 和 Chrome 在 Dock 只顯示 App 圖示",
+      "windows": {
+        "description": "此帳號在工作列只顯示應用程式圖示"
+      },
+      "offForAll": "已在「設定 › 外觀」為所有帳號關閉頭像"
+    },
     "command": "終端機指令",
     "proxyAppliesNow": "帳號執行中，更換會中斷進行中的連線",
     "health": "連線狀態",
@@ -72,7 +80,12 @@
       "switch": "允許沙箱與帳號瀏覽器連到區網",
       "description": "開啟後，沙箱和帳號瀏覽器可以用區網 IP 直接連到區網裡的裝置和這台電腦，連線由這台電腦發出（沙箱可用 TCP、UDP、ping）。上網仍只經過這個帳號的代理伺服器。",
       "caution": "沙箱裡的程式都能連到你區網上的任何裝置，帳號瀏覽器也能開啟區網網址，請只對信任的帳號開啟。",
-      "inbound": "要讓區網裝置連進沙箱，請到<ports>{section}</ports>設定"
+      "inbound": "要讓區網裝置連進沙箱，請到<ports>{section}</ports>設定",
+      "guest": {
+        "switch": "允許沙箱連到區網",
+        "description": "開啟後，沙箱（包含裡面的 Google Chrome）可以用區網 IP 直接連到區網裡的裝置和這台電腦，連線由這台電腦發出（可用 TCP、UDP、ping）。上網仍只經過這個帳號的代理伺服器。",
+        "caution": "沙箱裡的程式都能連到你區網上的任何裝置，請只對信任的帳號開啟。"
+      }
     },
     "launchOptions": {
       "title": "Claude 啟動參數",
@@ -138,6 +151,7 @@
     "folderMode": "「{folder}」的權限",
     "environmentEditor": {
       "scope": "時區與語言同步套用到沙箱和帳號瀏覽器。網站定位使用代理出口的概略位置；無法確認時不提供定位。",
+      "scopeGuest": "時區與語言套用到沙箱，包含裡面的 Google Chrome。",
       "browserRestart": "開啟中的帳號瀏覽器會在套用後關閉，重開後使用新設定。",
       "applied": "已套用",
       "stopsFollowing": "套用後不再跟隨代理伺服器"
@@ -385,6 +399,13 @@
       "windows": {
         "destinationDeniedHint": "請選擇其他資料夾再匯出一次。如果「Windows 安全性」的勒索軟體防護或 OneDrive 擋下了寫入，請在那裡允許 Claude Manager，或存到不同步的資料夾。"
       }
+    },
+    "guest": {
+      "includesList": "沙箱與其中的資料（包含 Google Chrome 的登入資料與 Cookie）、代理伺服器設定",
+      "browserNote": "Google Chrome 的資料在沙箱裡，會隨副本保留；部分網站可能要求重新驗證登入。",
+      "stopFirst": "先停止帳號並關閉工作階段",
+      "importBrowserNote": "Chrome 的資料在沙箱裡，會隨副本帶過去；舊版內建瀏覽器的資料不會匯入。",
+      "browserSkipped": "不會匯入（舊版內建瀏覽器）"
     }
   },
   "ports": {

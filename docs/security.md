@@ -1,5 +1,7 @@
 # 安全模型與審查紀錄
 
+> **macOS 自建帳號瀏覽器已停用**：macOS 上每個帳號只用帳號 Linux 裡的官方 Google Chrome（`docs/browser.md`），主機端的自建瀏覽器不再啟動、也不隨 App 發布，帳號副本不帶它的資料。本文有關帳號瀏覽器（瀏覽器身分與指紋、本機服務、DevTools MCP、Claude 擴充功能）的段落，對 macOS 只是歷史紀錄；Windows 照舊。
+
 ## 帳號環境搬移與對話保留
 
 Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時用 schema 4，舊版 App 會明確拒絕，不會誤當成 SOCKS5；見 `docs/proxies.md`），舊版的 schema 1、2 封存仍可匯入：保留 Linux 環境與帳號設定，但不攜帶 Manager 管理的 Linux Claude Code 對話。共用對話與本機同步開關保留，匯入後只套用到目標電腦可提供的對話；來源電腦的歷史與同步暫存區不會被刪除或封存。

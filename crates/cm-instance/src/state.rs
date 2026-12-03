@@ -97,6 +97,8 @@ pub enum ProvisionStep {
     Packages,
     /// The official native installer, run as the user.
     ClaudeCode,
+    /// Google Chrome, where Linux's browser is its own (`InstanceSpec::guest_browser`).
+    Browser,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,8 @@
-//! One installation at a time per account. Each caller's run waits for its turn in its own
-//! task, so a caller that gives up never cuts apt short, and whoever waits sees the progress
-//! of the run ahead of it. A run that finds everything in place returns at once.
+//! One installation at a time per account and desktop app. Each caller's run waits for its turn
+//! in its own task, so a caller that gives up never cuts apt short, and whoever waits sees the
+//! progress of the run ahead of it. A run that finds everything in place returns at once.
+//! Runs that need apt also take the account's apt turn (`Inner::apt_turn`), after first-time
+//! setup is over, so that the two apps' apt never meet.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -8,7 +10,7 @@ use std::sync::Arc;
 use bytes::Bytes;
 use tokio::sync::watch;
 
-use super::install::{self, Job};
+use super::install::{self, Job, Target};
 use super::{DesktopAssets, DesktopError, DesktopProgress, script, status};
 use crate::error::{InstanceError, Result, chain};
 use crate::runtime::Inner;
@@ -56,7 +58,7 @@ impl Flights {
         loop {
             tokio::select! {
                 joined = &mut task => {
-                    return joined.map_err(InstanceError::join("installing Claude Desktop"))?;
+                    return joined.map_err(InstanceError::join("installing a desktop app"))?;
                 }
                 Ok(()) = watching.changed() => {
                     if let Some(now) = *watching.borrow_and_update() {
@@ -76,16 +78,33 @@ pub(super) async fn join(
     let work = {
         let inner = Arc::clone(inner);
         let assets = assets.clone();
+        async move { prepare(&inner, &assets).await }
+    };
+    run_held(inner, &inner.desktop, work, progress).await
+}
+
+/// `work` as the next run of `flights`: Linux stays up while apt works, sessions or not, and
+/// the runtime shutting down ends it.
+pub(super) async fn run_held<F>(
+    inner: &Arc<Inner>,
+    flights: &Flights,
+    work: F,
+    progress: &mut (dyn FnMut(DesktopProgress) + Send),
+) -> Result<()>
+where
+    F: Future<Output = Result<()>> + Send + 'static,
+{
+    let held = {
+        let inner = Arc::clone(inner);
         async move {
-            // Linux stays up while apt works, sessions or not.
             let _hold = inner.activity.hold();
             tokio::select! {
                 () = inner.shutdown.cancelled() => Err(InstanceError::ShutDown),
-                result = prepare(&inner, &assets) => result,
+                result = work => result,
             }
         }
     };
-    inner.desktop.run(work, progress).await
+    flights.run(held, progress).await
 }
 
 /// Installs what is missing, or once a day asks for a newer Claude Desktop; an update that
@@ -110,14 +129,21 @@ async fn prepare(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<()> {
         let job = Job::Install {
             announce: needs_apt,
         };
-        install::run(inner, &script, payload.display, job).await?;
+        let _apt = match needs_apt {
+            true => Some(inner.apt_turn.lock().await),
+            false => None,
+        };
+        install::run(inner, Target::Claude, &script, payload.display, job).await?;
         tracing::info!(instance = %inner.spec.id, "Claude Desktop is installed");
         return Ok(());
     }
     if found.is_update_due() {
-        wait_for_provisioning(inner).await?;
+        // The installed app opens without waiting: another time, should apt be busy.
+        let Some(_apt) = free_apt_turn(inner) else {
+            return Ok(());
+        };
         let script = script::update("", &payload.hashes);
-        match install::run(inner, &script, Bytes::new(), Job::Update).await {
+        match install::run(inner, Target::Claude, &script, Bytes::new(), Job::Update).await {
             Ok(()) => {
                 tracing::info!(instance = %inner.spec.id, "looked for a newer Claude Desktop")
             }
@@ -127,9 +153,24 @@ async fn prepare(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<()> {
     Ok(())
 }
 
+/// The apt turn for what can wait for another time (an update of an installed app): `None`
+/// while first-time setup or an installation runs apt.
+pub(super) fn free_apt_turn(inner: &Inner) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+    let is_setting_up = matches!(
+        &*inner.state.borrow(),
+        InstanceState::Ready {
+            provisioning: Provisioning::Pending | Provisioning::Running(_),
+        }
+    );
+    if is_setting_up {
+        return None;
+    }
+    inner.apt_turn.try_lock().ok()
+}
+
 /// apt must not race the first-time setup's own apt: `apt-get update` does not wait for the
 /// lists lock.
-async fn wait_for_provisioning(inner: &Inner) -> Result<()> {
+pub(super) async fn wait_for_provisioning(inner: &Inner) -> Result<()> {
     let mut state = inner.state.subscribe();
     loop {
         let is_busy = match &*state.borrow_and_update() {

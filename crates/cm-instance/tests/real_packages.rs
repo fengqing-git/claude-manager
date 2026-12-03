@@ -140,6 +140,7 @@ async fn bundled_packages_install_in_a_real_vm_without_any_network() {
         lan_access: false,
         build_place: Default::default(),
         claude_version: None,
+        guest_browser: false,
         projects: Vec::new(),
         session_sharing: SessionSharing::Off,
         idle_minutes: 0,

@@ -1,23 +1,24 @@
-//! `desktop.open`: Claude Desktop in an account's Linux (docs/claude-desktop.md). Starts the
-//! account and installs Claude Desktop when needed, reporting both, then carries the display
-//! program's bytes both ways without reading them. One per account at a time: the app shows
-//! the windows of the one that is open instead.
+//! `desktop.open`: a desktop app in an account's Linux (docs/claude-desktop.md): Claude
+//! Desktop, or Google Chrome, the accounts' browser (docs/browser.md). Starts the account and
+//! installs the app when needed, reporting both, then carries the display program's bytes both
+//! ways without reading them. One of each app per account at a time: the app shows the windows
+//! of the one that is open instead.
 
 mod keyring;
 mod relay;
+mod sessions;
 mod sign_in;
 
-use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
 use cm_instance::DesktopButtons;
-use cm_model::{Instance, InstanceId};
+use cm_model::Instance;
 use cm_platform::ipc::Stream as IpcStream;
 use cm_proto::{
-    ApiError, DesktopAppOpened, DesktopInstallProgress, ErrorCode, Frame, FrameCodec,
+    ApiError, DesktopApp, DesktopAppOpened, DesktopInstallProgress, ErrorCode, Frame, FrameCodec,
     InstanceState, OpenDesktopApp, Response, StreamCommand, StreamEvent,
 };
 use futures::StreamExt;
@@ -28,7 +29,8 @@ use tokio_util::codec::Framed;
 pub(crate) use self::keyring::forget as forget_keyring;
 pub(crate) use self::keyring::is_well_formed as is_keyring_password;
 use self::relay::{Diagnostics, Ended, Pending, WRITE_LIMIT};
-use self::sign_in::LinkGate;
+use self::sessions::Claim;
+pub(crate) use self::sessions::{DesktopSessions, Link, Shown};
 use super::send;
 use crate::daemon::Daemon;
 use crate::errors::api;
@@ -41,71 +43,15 @@ type Frames = SplitStream<Framed<IpcStream, FrameCodec>>;
 
 /// How long a client that stopped reading gets to take the stream's last message.
 const LAST_WORD_LIMIT: Duration = Duration::from_secs(5);
-/// What the client may send before Claude Desktop runs, passed on once it does.
+/// What the client may send before the app runs, passed on once it does.
 const MAX_EARLY_BYTES: usize = 1024 * 1024;
 
-/// `claude://` links waiting for one stream.
-const LINK_QUEUE: usize = 8;
-
-/// Where an open stream's links go, and what lets them through.
-struct LinkSink {
-    sender: mpsc::Sender<String>,
-    gate: LinkGate,
-}
-
-type Links = Arc<Mutex<HashMap<InstanceId, LinkSink>>>;
-
-/// The accounts whose Claude Desktop is open or opening, and where each one's links go.
-#[derive(Default)]
-pub(crate) struct DesktopSessions {
-    open: Links,
-}
-
-impl DesktopSessions {
-    fn claim(&self, instance: InstanceId) -> Option<(Claim, mpsc::Receiver<String>)> {
-        let mut open = lock(&self.open);
-        if open.contains_key(&instance) {
-            return None;
-        }
-        let (sender, receiver) = mpsc::channel(LINK_QUEUE);
-        let gate = LinkGate::default();
-        open.insert(instance, LinkSink { sender, gate });
-        let claim = Claim {
-            open: Arc::clone(&self.open),
-            instance,
-        };
-        Some((claim, receiver))
+/// The app's name in messages and logs.
+fn name(app: DesktopApp) -> &'static str {
+    match app {
+        DesktopApp::Claude => "Claude Desktop",
+        DesktopApp::Chrome => "Google Chrome",
     }
-
-    /// Hands a sign-in's `claude://` link to the open desktop stream of `instance` alone: a
-    /// few a minute, no repeats. False when it has none, is behind, or does not let it through.
-    pub(crate) fn hand_link(&self, instance: InstanceId, link: String) -> bool {
-        let mut open = lock(&self.open);
-        let Some(sink) = open.get_mut(&instance) else {
-            return false;
-        };
-        if sink.sender.capacity() == 0 || !sink.gate.admits(&link, tokio::time::Instant::now()) {
-            return false;
-        }
-        sink.sender.try_send(link).is_ok()
-    }
-}
-
-/// An account's one Claude Desktop, until dropped.
-struct Claim {
-    open: Links,
-    instance: InstanceId,
-}
-
-impl Drop for Claim {
-    fn drop(&mut self) {
-        lock(&self.open).remove(&self.instance);
-    }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    // A set of ids stays consistent even if a holder panicked.
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The Mac hides Claude Desktop's own window buttons behind its traffic lights; Windows'
@@ -120,20 +66,21 @@ fn buttons() -> DesktopButtons {
 
 struct Admitted {
     instance: Instance,
+    app: DesktopApp,
     handle: InstanceHandle,
     _claim: Claim,
-    /// The sign-in links for this stream, taken when Claude Desktop runs.
-    links: Option<mpsc::Receiver<String>>,
+    /// This stream's links (sign-in returns, or web pages), taken when the app runs.
+    links: Option<mpsc::Receiver<Link>>,
 }
 
-/// A running Claude Desktop, and what keeps its account up meanwhile.
+/// A running desktop app, and what keeps its account up meanwhile.
 struct Opened {
     io: SessionIo,
     /// The account's activity guard, so the simulated runtime counts the session too.
     _hold: Option<Box<dyn Send>>,
 }
 
-/// What the client sent before Claude Desktop ran.
+/// What the client sent before the app ran.
 #[derive(Default)]
 struct Early {
     data: Vec<Bytes>,
@@ -153,10 +100,10 @@ pub(super) async fn serve(
     params: OpenDesktopApp,
 ) {
     let (mut sink, frames) = framed.split();
-    let admitted = match admit(&daemon, &params.instance).await {
+    let admitted = match admit(&daemon, &params.instance, params.app).await {
         Ok(admitted) => admitted,
         Err(error) => {
-            tracing::debug!(code = %error.code, "Claude Desktop was refused");
+            tracing::debug!(app = %params.app, code = %error.code, "a desktop app was refused");
             let _ = send(&mut sink, &Response::new(id, Err(error))).await;
             return;
         }
@@ -168,16 +115,25 @@ pub(super) async fn serve(
     run(&daemon, sink, frames, admitted).await;
 }
 
-/// Refused before anything starts: an unknown account, one whose Claude Desktop is open, or one
-/// that may not start.
-async fn admit(daemon: &Daemon, reference: &str) -> Result<Admitted, ApiError> {
+/// Refused before anything starts: an unknown account, one whose app is open, one that may not
+/// start, or Google Chrome where the accounts' browser is this computer's.
+async fn admit(daemon: &Daemon, reference: &str, app: DesktopApp) -> Result<Admitted, ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
-    let (claim, links) = daemon.desktop.claim(instance.id).ok_or_else(|| {
-        ApiError::new(
+    if app == DesktopApp::Chrome && !daemon.guest_browser.is_active() {
+        return Err(ApiError::invalid_request(
+            "the accounts' browser on this computer is not Google Chrome in Linux",
+        ));
+    }
+    let (claim, links) = daemon.desktop.claim(instance.id, app).ok_or_else(|| {
+        let error = ApiError::new(
             ErrorCode::Busy,
-            "Claude Desktop is already open for this account",
+            format!("{} is already open for this account", name(app)),
         )
-        .with_param("account", instance.slot.command())
+        .with_param("account", instance.slot.command());
+        match app {
+            DesktopApp::Claude => error,
+            DesktopApp::Chrome => error.with_param("app", app.as_str()),
+        }
     })?;
     if handle.status().state != InstanceState::Running {
         // Starting it needs the sign-in; say so before the stream is accepted.
@@ -185,6 +141,7 @@ async fn admit(daemon: &Daemon, reference: &str) -> Result<Admitted, ApiError> {
     }
     Ok(Admitted {
         instance,
+        app,
         handle,
         _claim: claim,
         links: Some(links),
@@ -198,16 +155,17 @@ async fn run(daemon: &Daemon, mut sink: Sink, mut frames: Frames, mut admitted: 
         opened = open(daemon, &admitted, &mut sink) => opened,
         interrupted = keep_early(&mut frames, &mut early) => match interrupted {
             Interrupted::ClientLeft => return,
-            Interrupted::TooMuch => Err(ApiError::invalid_request(
-                "too much input before Claude Desktop was ready",
-            )),
+            Interrupted::TooMuch => Err(ApiError::invalid_request(format!(
+                "too much input before {} was ready",
+                name(admitted.app)
+            ))),
         },
         () = daemon.closing.cancelled() => Err(not_running(&admitted.instance)),
     };
     let opened = match opened {
         Ok(opened) => opened,
         Err(error) => {
-            tracing::info!(instance = %admitted.instance.id, code = %error.code, "Claude Desktop did not open");
+            tracing::info!(instance = %admitted.instance.id, code = %error.code, "{} did not open", name(admitted.app));
             last_word(&mut sink, &StreamEvent::Error(error)).await;
             return;
         }
@@ -216,13 +174,17 @@ async fn run(daemon: &Daemon, mut sink: Sink, mut frames: Frames, mut admitted: 
     relay_session(daemon, &admitted, sink, frames, opened, early, links).await;
 }
 
-/// Starts the account, installs Claude Desktop when needed and opens its session with the
-/// keyring password as the first line.
+/// Starts the account, installs the app when needed and opens its session; Claude Desktop's
+/// with the keyring password as the first line, which Google Chrome has none of.
 async fn open(daemon: &Daemon, admitted: &Admitted, sink: &mut Sink) -> Result<Opened, ApiError> {
     let instance = &admitted.instance;
+    let app = admitted.app;
     // Before anything starts: a locked keychain is better found now than after a download.
-    let password = keyring::password_line(&daemon.secrets, instance.id).await?;
-    bring_up(&admitted.handle, sink).await?;
+    let password = match app {
+        DesktopApp::Claude => Some(keyring::password_line(&daemon.secrets, instance.id).await?),
+        DesktopApp::Chrome => None,
+    };
+    bring_up(&admitted.handle, app, sink).await?;
     let hold = admitted
         .handle
         .hold()
@@ -234,23 +196,29 @@ async fn open(daemon: &Daemon, admitted: &Admitted, sink: &mut Sink) -> Result<O
         .account()
         .cloned()
         .ok_or_else(|| not_running(instance))?;
-    install(&account, sink).await?;
-    let io = account.open_desktop(buttons()).await?;
-    io.input
-        .send(SessionInput::Data(Bytes::copy_from_slice(&password)))
-        .await
-        .map_err(|_| {
-            ApiError::new(
-                ErrorCode::GuestUnreachable,
-                "Claude Desktop ended before it started",
-            )
-            .with_param("account", instance.slot.command())
-        })?;
+    install(&account, app, sink).await?;
+    let io = account.open_desktop(app, buttons()).await?;
+    if let Some(password) = password {
+        io.input
+            .send(SessionInput::Data(Bytes::copy_from_slice(&password)))
+            .await
+            .map_err(|_| {
+                ApiError::new(
+                    ErrorCode::GuestUnreachable,
+                    "Claude Desktop ended before it started",
+                )
+                .with_param("account", instance.slot.command())
+            })?;
+    }
     Ok(Opened { io, _hold: hold })
 }
 
 /// Starts the account if needed and waits for it to run, reporting phases as they change.
-async fn bring_up(handle: &InstanceHandle, sink: &mut Sink) -> Result<(), ApiError> {
+async fn bring_up(
+    handle: &InstanceHandle,
+    app: DesktopApp,
+    sink: &mut Sink,
+) -> Result<(), ApiError> {
     let mut status = handle.watch_status();
     if status.borrow().state != InstanceState::Running {
         handle.start(false).await?;
@@ -272,7 +240,7 @@ async fn bring_up(handle: &InstanceHandle, sink: &mut Sink) -> Result<(), ApiErr
             InstanceState::Stopped | InstanceState::Stopping | InstanceState::Deleting => {
                 return Err(ApiError::new(
                     ErrorCode::Cancelled,
-                    "the account stopped before Claude Desktop could open",
+                    format!("the account stopped before {} could open", name(app)),
                 ));
             }
         }
@@ -285,13 +253,13 @@ async fn bring_up(handle: &InstanceHandle, sink: &mut Sink) -> Result<(), ApiErr
     }
 }
 
-/// Installs Claude Desktop when needed, passing on how far the download is.
-async fn install(account: &Account, sink: &mut Sink) -> Result<(), ApiError> {
+/// Installs the app when needed, passing on how far the download is.
+async fn install(account: &Account, app: DesktopApp, sink: &mut Sink) -> Result<(), ApiError> {
     let (progress, mut changes) = watch::channel(None::<DesktopInstallProgress>);
     let mut report = |found| {
         progress.send_replace(Some(found));
     };
-    let preparing = account.prepare_desktop(&mut report);
+    let preparing = account.prepare_desktop(app, &mut report);
     tokio::pin!(preparing);
     loop {
         tokio::select! {
@@ -308,7 +276,7 @@ async fn install(account: &Account, sink: &mut Sink) -> Result<(), ApiError> {
     }
 }
 
-/// Keeps what the client sends before Claude Desktop runs; resolves when it leaves.
+/// Keeps what the client sends before the app runs; resolves when it leaves.
 async fn keep_early(frames: &mut Frames, early: &mut Early) -> Interrupted {
     loop {
         match frames.next().await {
@@ -340,7 +308,7 @@ async fn relay_session(
     mut frames: Frames,
     opened: Opened,
     early: Early,
-    links: Option<mpsc::Receiver<String>>,
+    links: Option<mpsc::Receiver<Link>>,
 ) {
     let Opened { io, _hold } = opened;
     let SessionIo {
@@ -349,35 +317,47 @@ async fn relay_session(
         terminate,
         ..
     } = io;
-    // However the relay ends, the session ends with it; Claude Desktop stops in Linux.
+    // However the relay ends, the session ends with it; the app stops in Linux.
     let _end = terminate.drop_guard();
     let instance = &admitted.instance;
-    tracing::info!(instance = %instance.id, "Claude Desktop opened");
+    let app = admitted.app;
+    tracing::info!(instance = %instance.id, "{} opened", name(app));
     if send(&mut sink, &StreamEvent::Ready {}).await.is_err() {
         return;
     }
+    daemon.desktop.running(instance.id, app);
     let (sent, received) = (AtomicU64::new(0), AtomicU64::new(0));
     let pending = Pending::new(early.data, early.is_eof);
     let mut diagnostics = Diagnostics::new(instance.id);
     let mut links = relay::Links { receiver: links };
     let hand = |link: String| daemon.desktop.hand_link(instance.id, link);
-    // The account browser is watched for sign-in links only while this stream lasts.
+    // The account browser on this computer is watched for Claude Desktop's sign-in links only
+    // while its stream lasts. Google Chrome in Linux hands them over by itself
+    // (`crate::guest_browser`).
+    let watches_browser = app == DesktopApp::Claude && !daemon.guest_browser.is_active();
+    let watch = async {
+        if watches_browser {
+            sign_in::watch(&daemon.browsers, instance.id, &hand).await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
     let ended = tokio::select! {
         biased;
         () = daemon.closing.cancelled() => None,
         ended = relay::to_linux(&mut frames, &input, pending, &sent, WRITE_LIMIT) => Some(ended),
         ended = relay::from_linux(&mut output, &mut sink, &mut diagnostics, &received, &mut links) => Some(ended),
-        () = sign_in::watch(&daemon.browsers, instance.id, &hand) => None,
+        () = watch => None,
     };
     let is_running = admitted.handle.status().state == InstanceState::Running;
     let last = match ended {
         Some(Ended::ClientLeft) => None,
         Some(Ended::GuestStuck) => {
-            tracing::warn!(instance = %instance.id, "Claude Desktop's display program stopped taking input");
+            tracing::warn!(instance = %instance.id, "{}'s display program stopped taking input", name(app));
             Some(StreamEvent::Error(
                 ApiError::new(
                     ErrorCode::GuestUnreachable,
-                    "Claude Desktop stopped taking input",
+                    format!("{} stopped taking input", name(app)),
                 )
                 .with_param("account", instance.slot.command()),
             ))
@@ -393,7 +373,8 @@ async fn relay_session(
         instance = %instance.id,
         sent = sent.load(Ordering::Relaxed),
         received = received.load(Ordering::Relaxed),
-        "Claude Desktop closed"
+        "{} closed",
+        name(app)
     );
 }
 
@@ -409,21 +390,4 @@ fn not_running(instance: &Instance) -> ApiError {
 
 fn left() -> ApiError {
     ApiError::new(ErrorCode::Cancelled, "the client left")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_account_has_one_claude_desktop_at_a_time() {
-        let sessions = DesktopSessions::default();
-        let (first, second) = (InstanceId::generate(), InstanceId::generate());
-        let claim = sessions.claim(first).unwrap();
-        assert!(sessions.claim(first).is_none());
-        let other = sessions.claim(second).unwrap();
-        drop(claim);
-        assert!(sessions.claim(first).is_some(), "free again once it closed");
-        drop(other);
-    }
 }

@@ -77,6 +77,23 @@ pub(crate) fn with_manual_redirect(url: &Url) -> Url {
     page
 }
 
+/// Whether the page `url` sends the browser back to Claude Code's listener inside Linux, where
+/// a sign-in finishes without anyone pasting a code.
+pub(crate) fn has_listener_redirect(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| {
+        url.query_pairs()
+            .any(|(name, value)| name == "redirect_uri" && is_listener(&value))
+    })
+}
+
+/// Whether the page `url` shows a code to paste into Claude Code ([`MANUAL_REDIRECT`]).
+pub(crate) fn is_manual_sign_in(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| {
+        url.query_pairs()
+            .any(|(name, value)| name == "redirect_uri" && value == MANUAL_REDIRECT)
+    })
+}
+
 /// `pair` with its value replaced, if it is a `redirect_uri` to the listener.
 fn manual_pair(pair: &str) -> Option<String> {
     let (key, _) = pair.split_once('=')?;
@@ -253,6 +270,18 @@ mod tests {
         ] {
             assert_eq!(manual(text), text);
         }
+    }
+
+    #[test]
+    fn a_page_that_returns_to_the_listener_is_told_apart() {
+        let local = "https://claude.ai/oauth/authorize?state=s\
+            &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback";
+        assert!(has_listener_redirect(local));
+        assert!(!has_listener_redirect(&manual(local)));
+        assert!(!has_listener_redirect(
+            "https://claude.ai/oauth/authorize?state=s"
+        ));
+        assert!(!has_listener_redirect("not a page"));
     }
 
     #[test]

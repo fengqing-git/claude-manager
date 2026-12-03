@@ -62,6 +62,14 @@
     "delete": "删除账号…",
     "restartToApply": "部分更改需要重启后才会生效",
     "saved": "已保存",
+    "iconBadge": {
+      "hide": "隐藏头像标识",
+      "description": "此账号的 Claude 和 Chrome 在 Dock 中只显示应用图标",
+      "windows": {
+        "description": "此账号在任务栏只显示应用图标"
+      },
+      "offForAll": "已在“设置 › 外观”中为所有账号关闭头像"
+    },
     "command": "终端命令",
     "proxyAppliesNow": "账号运行中，切换会断开正在进行的连接",
     "health": "连接状态",
@@ -72,7 +80,12 @@
       "switch": "允许沙箱和账号浏览器访问局域网",
       "description": "开启后，沙箱和账号浏览器可以通过局域网 IP 直接连接局域网中的设备和这台电脑，连接由这台电脑发起（沙箱可使用 TCP、UDP、ping）。上网仍只通过此账号的代理服务器。",
       "caution": "沙箱中的程序都能访问你局域网中的任何设备，账号浏览器也能打开局域网地址，请只为信任的账号开启。",
-      "inbound": "如需让局域网设备连入沙箱，请前往<ports>{section}</ports>设置"
+      "inbound": "如需让局域网设备连入沙箱，请前往<ports>{section}</ports>设置",
+      "guest": {
+        "switch": "允许沙箱连接局域网",
+        "description": "开启后，沙箱（包括里面的 Google Chrome）可以用局域网 IP 直接连接局域网里的设备和这台电脑，连接由这台电脑发出（可用 TCP、UDP、ping）。上网仍只经过这个账号的代理服务器。",
+        "caution": "沙箱里的程序都能连接你局域网中的任何设备，请只对信任的账号开启。"
+      }
     },
     "launchOptions": {
       "title": "Claude 启动参数",
@@ -134,6 +147,7 @@
     "folderMode": "“{folder}”的权限",
     "environmentEditor": {
       "scope": "时区和语言会同时应用到沙箱和账号浏览器。网站定位使用代理出口的大致位置；无法确认出口时不提供定位。",
+      "scopeGuest": "时区与语言应用到沙箱，包括里面的 Google Chrome。",
       "browserRestart": "应用后会关闭已打开的账号浏览器，重新打开即可使用新设置。",
       "applied": "已应用",
       "stopsFollowing": "应用后不再跟随代理服务器"
@@ -385,6 +399,13 @@
       "windows": {
         "destinationDeniedHint": "请选择其他文件夹重新导出。如果“Windows 安全中心”的勒索软件防护或 OneDrive 阻止了写入，请在那里允许 Claude Manager，或存到不同步的文件夹。"
       }
+    },
+    "guest": {
+      "includesList": "沙箱及其中的数据（包括 Google Chrome 的登录数据与 Cookie）、代理服务器设置",
+      "browserNote": "Google Chrome 的数据在沙箱里，会随副本保留；部分网站可能要求重新验证登录。",
+      "stopFirst": "先停止账号并关闭会话",
+      "importBrowserNote": "Chrome 的数据在沙箱里，会随副本带过去；旧版内置浏览器的数据不会导入。",
+      "browserSkipped": "不会导入（旧版内置浏览器）"
     }
   },
   "ports": {

@@ -10,12 +10,18 @@ use crate::desktop::native::{self, NativeEvent, NativeEventKind};
 impl Session {
     pub(super) fn open_again(&mut self) {
         if self.windows.is_empty() {
-            // Before Linux runs there is nothing to show yet.
+            // Before Linux runs there is nothing to show yet. Google Chrome's display program
+            // opens no window beside one that is there or on its way.
             if self.is_ready {
                 self.engine.activate();
             }
             return;
         }
+        self.raise_all();
+    }
+
+    /// Brings the windows there are to the front, the one last used on top.
+    pub(super) fn raise_all(&mut self) {
         let last = self.last_focused.filter(|id| self.windows.contains_key(id));
         for (id, shown) in &self.windows {
             if Some(*id) != last {
@@ -95,7 +101,9 @@ impl Session {
             NativeEventKind::Rescaled => {
                 // Windows draws the window's icons at the new scale's sizes.
                 #[cfg(windows)]
-                if let Some(window) = self.window(toplevel).cloned() {
+                if self.kind.is_claude()
+                    && let Some(window) = self.window(toplevel).cloned()
+                {
                     let (app, instance) = (self.app.clone(), self.instance);
                     let _ = self.app.run_on_main_thread(move || {
                         crate::desktop::icon_store::dress_window_now(&app, instance, &window);
@@ -116,7 +124,7 @@ impl Session {
             NativeEventKind::CloseRequested => self.engine.close_requested(toplevel, now),
             NativeEventKind::Theme(theme) => {
                 if let Some(window) = self.window(toplevel) {
-                    native::follow_theme(window, theme);
+                    native::follow_theme(window, self.kind, theme);
                 }
                 self.engine.appearance(theme == Theme::Dark);
             }

@@ -5,6 +5,7 @@ import type { MockEngineCase } from '@/ipc/mock/engines';
 import { ids } from '@/ipc/mock/fixtures';
 import { useInstanceById } from '@/ipc/queries';
 import type { InstanceId } from '@/ipc/types';
+import { pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { EngineSettingsGroup } from './EngineSettingsGroup';
 
@@ -85,6 +86,7 @@ describe('「對話引擎」', () => {
 
 describe('authorizing from the settings', () => {
   it('opens the page, takes its code, and is authorized', async () => {
+    pretendPlatform('windows');
     const { user, call } = open('desktopOnly');
     const row = await rowOf('desktop');
     await user.click(row.getByRole('button', { name: '授權' }));
@@ -107,6 +109,7 @@ describe('authorizing from the settings', () => {
   });
 
   it('asks for the code again when the page’s was not right', async () => {
+    pretendPlatform('windows');
     const { user } = open('desktopOnly', ({ scenarios }) =>
       scenarios.authorizationEnds('codeRefused'),
     );
@@ -137,6 +140,7 @@ describe('authorizing from the settings', () => {
   });
 
   it('is given up with 取消, and says nothing more of it', async () => {
+    pretendPlatform('windows');
     const { user, call } = open('desktopOnly');
     const row = await rowOf('desktop');
     await user.click(row.getByRole('button', { name: '授權' }));

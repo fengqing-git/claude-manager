@@ -258,6 +258,9 @@ pub(crate) async fn serve(
                             let request = Request { conn, nonce, server, cwd, caller };
                             admit(request, &bridge, &host, &launcher, &outbox, &connections);
                         }
+                        Some(FromHub::Browse { url }) if is_ready => {
+                            host.browse(bridge.instance, url);
+                        }
                         Some(FromHub::Listening(ports)) if is_ready => {
                             bridge.set_ports(ports.clone());
                             if let Some(reply) = waiting.pop_front() {

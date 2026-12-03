@@ -1,4 +1,4 @@
-//! One account's desktop session as a task: it reads Linux's messages, keeps the native windows
+//! One desktop session (an account's Claude Desktop or Google Chrome) as a task: it reads Linux's messages, keeps the native windows
 //! and their pages, and carries out what the engine decides. Closing every window leaves it
 //! running, as quitting a Mac app's last window does; it ends with Claude Desktop, on `quit`
 //! (from a window or from Claude Manager), or when the app quits.
@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 use cm_desktop_wire::WindowId;
-use cm_model::InstanceId;
+use cm_model::{DesktopApp, InstanceId};
 use cm_proto::{ApiError, ErrorCode};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Theme, WebviewWindow};
@@ -32,7 +32,7 @@ use super::input::{PageInput, WindowCommand};
 use super::native::{self, NativeEvent};
 use super::outbox::Outbox;
 use super::sessions::DesktopSessions;
-use super::status::{DesktopStatus, Phase};
+use super::status::{AppKey, DesktopStatus, Phase};
 use super::transport::{Arrival, Reader, Writer};
 use crate::link::DaemonLink;
 
@@ -49,6 +49,9 @@ const SHUTDOWN_WAIT: Duration = Duration::from_millis(300);
 pub(super) enum Command {
     /// `desktop_open` again: bring the windows up, or have Linux show one.
     Open,
+    /// The daemon wants the app seen (`desktop.wanted`): bring up the windows there are.
+    /// Without any, Linux is asked to show one, which it does only if none is on its way.
+    Raise,
     /// `desktop_close`: end the session as quitting it from one of its windows does.
     Quit,
     Attach {
@@ -103,7 +106,7 @@ pub(super) enum Command {
 pub(super) struct Started {
     pub(super) app: AppHandle,
     pub(super) link: DaemonLink,
-    pub(super) instance: InstanceId,
+    pub(super) key: AppKey,
     pub(super) number: u64,
     pub(super) reader: Reader,
     pub(super) writer: Writer,
@@ -132,6 +135,8 @@ struct Session {
     app: AppHandle,
     link: DaemonLink,
     instance: InstanceId,
+    /// Which app of the account this is.
+    kind: DesktopApp,
     number: u64,
     engine: Engine,
     outbox: Option<Outbox>,
@@ -156,7 +161,7 @@ pub(super) async fn run(started: Started) {
     let Started {
         app,
         link,
-        instance,
+        key,
         number,
         mut reader,
         writer,
@@ -164,14 +169,15 @@ pub(super) async fn run(started: Started) {
     } = started;
     let (events, mut native_events) = mpsc::unbounded_channel();
     let (finished, mut uploads) = mpsc::unbounded_channel();
-    let mut engine = Engine::new();
+    let mut engine = Engine::for_app(key.app);
     // Opened by the person (`desktop_open`) just now.
     engine.opened(Instant::now());
     let copies = copies::Copies::start(app.clone(), link.clone());
     let mut session = Session {
         app,
         link,
-        instance,
+        instance: key.instance,
+        kind: key.app,
         number,
         engine,
         outbox: Some(Outbox::start(writer)),
@@ -248,20 +254,23 @@ impl Session {
     fn arrive(&mut self, arrival: Arrival) -> Option<End> {
         match arrival {
             Arrival::Progress(phase) => {
-                self.report(DesktopStatus::starting(self.instance, Some(phase)))
+                self.report(DesktopStatus::starting(self.key(), Some(phase)))
             }
             Arrival::Installing(progress) => {
-                self.report(DesktopStatus::installing(self.instance, progress));
+                self.report(DesktopStatus::installing(self.key(), progress));
             }
             Arrival::Ready => {
                 self.is_ready = true;
-                self.report(DesktopStatus::new(self.instance, Phase::Opening));
+                self.report(DesktopStatus::new(self.key(), Phase::Opening));
                 let (scale, width, height) = native::output_near(&self.app, None);
                 self.engine
                     .hello(scale, width, height, native::system_theme() == Theme::Dark);
             }
             Arrival::OpenUri(url) => {
-                self.engine.open_uri(url, Instant::now());
+                self.engine.link(url, Instant::now());
+            }
+            Arrival::GuestUri(url) => {
+                self.engine.guest_link(url, Instant::now());
             }
             Arrival::Bytes(bytes) => {
                 if let Err(violation) = self.engine.receive_bytes(&bytes, Instant::now()) {
@@ -273,7 +282,7 @@ impl Session {
                 tracing::info!(instance = %self.instance, ?status, "the desktop session ended");
                 return Some(End::Exited);
             }
-            // Claude Desktop ran and the account stopped: it closes with Linux, and the account's
+            // The app ran and the account stopped: it closes with Linux, and the account's
             // own status says if Linux failed.
             Arrival::Failed(error)
                 if self.is_ready && error.code == ErrorCode::InstanceNotRunning =>
@@ -294,6 +303,15 @@ impl Session {
         match command {
             Command::Open => {
                 self.engine.opened(now);
+                self.open_again();
+            }
+            Command::Raise => {
+                self.engine.opened(now);
+                // Nobody clicked in this app: a helper has to become the active one.
+                if !self.windows.is_empty() {
+                    self.want_focus();
+                }
+                // Between Google Chrome's exit and the session's end there is no window.
                 self.open_again();
             }
             Command::Quit => return Some(End::Quit),
@@ -370,9 +388,13 @@ impl Session {
         None
     }
 
+    fn key(&self) -> AppKey {
+        AppKey::new(self.instance, self.kind)
+    }
+
     fn report(&self, status: DesktopStatus) {
         self.sessions()
-            .report(&self.app, self.instance, self.number, status);
+            .report(&self.app, self.key(), self.number, status);
     }
 
     fn sessions(&self) -> tauri::State<'_, DesktopSessions> {

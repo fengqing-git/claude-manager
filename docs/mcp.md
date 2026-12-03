@@ -36,6 +36,8 @@
 
 內建 `host` 的權限檢查與控制需要 daemon 和目前登入同一個畫面工作階段；WindowServer 重新啟動後留下的舊 daemon 由 `host.status` 的 `isGuiSessionLost` 告知，App 提供「重新啟動背景服務」，沒有帳號在執行時連線當下就自動重新啟動（見 `docs/host-control.md`〈權限與系統限制〉）。
 
+macOS 上帳號瀏覽器改為 Linux 裡的 Google Chrome 後（`docs/browser.md`），不提供內建帳號瀏覽器 MCP；以下相關內容只適用 Windows。
+
 內建帳號瀏覽器的條目固定可見；缺少執行元件時顯示問題並拒絕啟動，不要求使用者自行安裝 Node 或 npm 套件，也不改用一般 Chrome。
 清單的 `problem: null` 是設定與元件存在檢查，不代表實際 MCP 工作階段已完成握手；執行時另會核對完整 inventory、簽章、帳號權限與目錄身分。驗收必須保留實際初始化及工具呼叫結果。
 初始化和列出工具不開瀏覽器，第一次工具操作才重用既有帳號瀏覽器，或傳入空白頁啟動；原 profile 仍可能依既有設定恢復舊分頁，不改寫個人啟動偏好。連線結束只移除該次控制連線，瀏覽器持續執行。和核心之間的連線中斷時只讓當次工具呼叫失敗，MCP 伺服器保持連線，下一次工具呼叫重新連上帳號瀏覽器；daemon 以 warn 記錄原因（核心的 detach 理由，或 daemon 這端落後的訊息數與位元組）。bridge 本身失敗時，warn 另記 Node 的結束狀態與遮罩過的 stderr 結尾（最多 2 KiB）。Claude 連上一個頁面時會清掉該頁已存的 console 紀錄：daemon 在轉送 `Runtime.enable` 前先送 `Runtime.discardConsoleEntries`、`Log.enable` 前先送 `Log.clear`（只針對這條連線附加的該頁 session），等到回覆再送出，失敗或 5 秒沒回覆時照樣送出並記 warn。否則頁面會一次重播最多 1,000 則訊息，超過核心 DevTools 佇列的 128 則上限而被核心中斷；官方伺服器本來就不保留重播的訊息，代價是之後打開的 DevTools 看不到更早的紀錄。頁面載入時就一次印出上百則訊息時，當次工具呼叫仍可能失敗，下一次會重新連上；根本解法是下次重建核心時放寬 `kDevToolsOutputPackets`（見[帳號瀏覽器](browser.md)〈下次重建核心〉）。

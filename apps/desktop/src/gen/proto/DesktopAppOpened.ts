@@ -2,6 +2,6 @@
 
 /**
  * Result of `desktop.open`: `progress` and `desktopInstalling` events while the account starts
- * and Claude Desktop installs, then `ready` and the bytes.
+ * and the app installs, then `ready` and the bytes.
  */
 export type DesktopAppOpened = Record<symbol, never>;

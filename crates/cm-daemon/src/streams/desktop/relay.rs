@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::Sink;
+use super::sessions::Link;
 use crate::runtime::{SessionInput, SessionOutput};
 use crate::streams::send;
 
@@ -158,13 +159,14 @@ where
     }
 }
 
-/// The sign-in links for the client, as the stream's gate let them through.
+/// The links for the client: sign-in returns the stream's gate let through, or web pages for
+/// Google Chrome.
 pub(super) struct Links {
-    pub(super) receiver: Option<mpsc::Receiver<String>>,
+    pub(super) receiver: Option<mpsc::Receiver<Link>>,
 }
 
 impl Links {
-    async fn next(&mut self) -> Option<String> {
+    async fn next(&mut self) -> Option<Link> {
         match &mut self.receiver {
             Some(receiver) => receiver.recv().await,
             None => std::future::pending().await,
@@ -172,8 +174,8 @@ impl Links {
     }
 }
 
-/// Linux's bytes, to the client, in frames of at most [`CHUNK`], and the sign-in links
-/// between them.
+/// Linux's bytes, to the client, in frames of at most [`CHUNK`], and the links between them.
+/// Links are few and go first, so a window that keeps drawing never holds one back.
 pub(super) async fn from_linux(
     output: &mut tokio::sync::mpsc::Receiver<SessionOutput>,
     sink: &mut Sink,
@@ -184,11 +186,13 @@ pub(super) async fn from_linux(
     loop {
         let next = tokio::select! {
             biased;
-            next = output.recv() => next,
             link = links.next() => {
                 match link {
                     Some(link) => {
-                        let event = StreamEvent::DesktopOpenUri { url: link };
+                        let event = StreamEvent::DesktopOpenUri {
+                            url: link.url,
+                            from_guest: link.from_guest,
+                        };
                         if send(sink, &event).await.is_err() {
                             return Ended::ClientLeft;
                         }
@@ -197,6 +201,7 @@ pub(super) async fn from_linux(
                 }
                 continue;
             }
+            next = output.recv() => next,
         };
         match next {
             Some(SessionOutput::Stdout(mut bytes)) => {

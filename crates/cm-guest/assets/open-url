@@ -2,23 +2,57 @@
 # Hands a URL to the Mac through the session's terminal (OSC 7701), so the
 # login page opens in the app instead of a browser inside Linux. Claude Desktop's
 # session has no terminal: there its display program takes the URL instead.
+# Where Linux's browser is its own Google Chrome (the root marker below),
+# the app opens links in that Chrome: without a terminal or Claude Desktop it hears of them
+# through the hub of the MCP bridge, as it does of Chrome's claude:// links back to Claude
+# Desktop.
 url=${1:-}
 [ -n "$url" ] || exit 0
 token=${CM_OSC_TOKEN:-}
 display=/usr/local/libexec/cm/cm-desktop-display
+bridge=/usr/local/libexec/cm/cm-mcp
+marker=/etc/cm/browser
+
+# What the hub may be told of; nothing without the marker.
+hub_link=
+if [ -f "$marker" ]; then
+    case "$url" in
+        [Hh][Tt][Tt][Pp]://* | [Hh][Tt][Tt][Pp][Ss]://*) hub_link=web ;;
+        claude://*) hub_link=claude ;;
+    esac
+fi
+
+browse() {
+    [ -n "$hub_link" ] && [ -x "$bridge" ] && "$bridge" open-url "$url" 2>/dev/null
+}
 
 # Only the socket of this user's own Claude Desktop session.
 desktop() {
     socket=${CM_DESKTOP_SOCKET:-}
     [ -n "$socket" ] && [ -S "$socket" ] && [ -O "$socket" ] && [ -x "$display" ] || return 0
+    # Google Chrome's own display session is not Claude Desktop's: its web links take the hub.
+    if [ "$hub_link" = web ]; then
+        case "$socket" in */cm-chrome.*/open.sock) return 0 ;; esac
+    fi
     exec "$display" open-url "$url"
+}
+
+print_link() {
+    printf 'Open this link in a browser: %s\n' "$url" >&2
+    exit 0
 }
 
 fallback() {
     desktop
-    printf 'Open this link in a browser: %s\n' "$url" >&2
-    exit 0
+    browse && exit 0
+    print_link
 }
+
+# Back to Claude Desktop, which only the app can reach from here.
+if [ "$hub_link" = claude ]; then
+    browse && exit 0
+    print_link
+fi
 [ -n "$token" ] || fallback
 
 encoded=$(printf '%s' "$url" | base64 -w0 | tr '+/' '-_' | tr -d '=')

@@ -213,6 +213,8 @@ export const LINUX_KEY = {
   leftAlt: 56,
   capsLock: 58,
   numLock: 69,
+  arrowLeft: 105,
+  arrowRight: 106,
 } as const;
 
 const MODIFIER_CODES: ReadonlySet<string> = new Set([

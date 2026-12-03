@@ -29,6 +29,9 @@ pub(crate) async fn ensure_for_tools(
     .await
 }
 
+/// Claude Code asked for a sign-in: the person's own (`/login`, or one the app started), so its
+/// page may take the focus. Only Claude's authorization pages become sign-ins, and Linux cannot
+/// flood them (`guest_browser`).
 pub(crate) async fn open_login(
     daemon: &Daemon,
     request: cm_proto::LoginRequest,
@@ -53,6 +56,11 @@ async fn open_checked(
 ) -> Result<BrowserStatus, ApiError> {
     if let Some(url) = params.url.as_deref() {
         super::super::browser::validate_url(url)?;
+    }
+    // The account's browser is then Google Chrome in its Linux: nothing of this computer's
+    // browser, its proxy or its identity is involved.
+    if crate::browser::is_off(daemon) {
+        return open_in_linux(daemon, params, login, reuse_existing).await;
     }
     let opening = daemon.browsers.begin_open().await?;
     // Keep the proxy's store record and credentials stable through launch.
@@ -178,6 +186,60 @@ async fn open_checked(
     }
 }
 
+/// Shows the page in the account's Google Chrome (`crate::guest_browser`). This computer has no
+/// browser running for it, so the answer says stopped; a sign-in waiting for that page is done
+/// with, since there is nothing more to hand on. One with a code to paste stays: its link is
+/// what is left should Chrome not install.
+async fn open_in_linux(
+    daemon: &Daemon,
+    params: OpenBrowser,
+    login: Option<cm_model::LoginRequestId>,
+    reuse_existing: bool,
+) -> Result<BrowserStatus, ApiError> {
+    if reuse_existing {
+        return Err(ApiError::invalid_request(
+            "the account's browser is in its Linux, which tools on this computer do not drive",
+        ));
+    }
+    let id = params.instance;
+    let instance = daemon
+        .store
+        .call(move |store| store.instance(id))
+        .await?
+        .ok_or_else(|| ApiError::not_found("account", id))?;
+    if daemon.shutdown.is_cancelled() {
+        return Err(ApiError::disconnected());
+    }
+    let pending: Vec<_> = daemon
+        .logins
+        .pending()
+        .into_iter()
+        .filter(|request| request.instance == id)
+        .collect();
+    if let Some(request) = login
+        && !pending.iter().any(|waiting| waiting.request_id == request)
+    {
+        return Err(ApiError::not_found("sign-in", request));
+    }
+    daemon.auth.permit(&instance)?;
+    let url = params
+        .url
+        .as_deref()
+        .map(crate::browser::validate_url)
+        .transpose()?;
+    daemon.guest_browser.show(id, url.as_ref());
+    for waiting in pending {
+        let is_this =
+            login == Some(waiting.request_id) || params.url.as_deref() == Some(&waiting.url);
+        if is_this && !crate::login::is_manual_sign_in(&waiting.url) {
+            daemon
+                .logins
+                .finish(waiting.request_id, cm_proto::LoginOutcome::Dismissed);
+        }
+    }
+    Ok(BrowserStatus::stopped(id))
+}
+
 pub(crate) async fn close(
     daemon: &Daemon,
     params: InstanceTarget,
@@ -196,6 +258,9 @@ pub(crate) async fn status(
     params: InstanceTarget,
 ) -> Result<BrowserStatus, ApiError> {
     let instance = resolve::instance(daemon, &params.instance).await?;
+    if crate::browser::is_off(daemon) {
+        return Ok(BrowserStatus::stopped(instance.id));
+    }
     Ok(daemon.browsers.status(instance.id).await)
 }
 
@@ -205,6 +270,13 @@ pub(crate) async fn claude_extension(
     params: InstanceTarget,
 ) -> Result<ClaudeExtensionStatus, ApiError> {
     let instance = resolve::instance(daemon, &params.instance).await?;
+    // The old browser's profile says nothing about the account's browser now.
+    if crate::browser::is_off(daemon) {
+        return Ok(ClaudeExtensionStatus {
+            instance: instance.id,
+            is_installed: false,
+        });
+    }
     let profile = daemon.paths.instance_dir(instance.id).join("browser");
     let is_installed = tokio::task::spawn_blocking(move || {
         crate::browser::claude_extension::is_installed(&profile)

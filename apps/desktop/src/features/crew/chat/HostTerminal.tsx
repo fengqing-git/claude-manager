@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import terminalStyles from '@/features/terminal/TerminalView.module.css';
 import { entries } from '@/features/terminal/terminalEntries';
 import {
@@ -72,6 +73,7 @@ export function HostTerminal({
   const client = useDaemon();
   const appHost = useHost();
   const copyFromLinux = useCopyFromLinux();
+  const openWebLink = useOpenWebLink();
   const config = useTerminalConfig();
   const latestConfig = useRef(config);
   latestConfig.current = config;
@@ -90,7 +92,7 @@ export function HostTerminal({
       client,
       instance,
       appVersion: appHost.appVersion,
-      openLink: (url) => void appHost.openExternal(url),
+      openLink: (url) => openWebLink(url, instance),
       copyText: (text) => void appHost.copyText(text),
       copyFromLinux,
     };
@@ -106,7 +108,7 @@ export function HostTerminal({
       isGone = true;
       letGo(key);
     };
-  }, [key, host, instance, client, appHost, copyFromLinux]);
+  }, [key, host, instance, client, appHost, copyFromLinux, openWebLink]);
 
   useEffect(() => {
     configureTerminal(key, config);

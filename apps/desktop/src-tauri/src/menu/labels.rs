@@ -56,6 +56,10 @@ labels! {
         "隐藏 Claude", "Claude を非表示";
     QuitDesktop => "Quit Claude", "結束 Claude",
         "退出 Claude", "Claude を終了";
+    HideChrome => "Hide Chrome", "隱藏 Chrome",
+        "隐藏 Chrome", "Chrome を非表示";
+    QuitChrome => "Quit Chrome", "結束 Chrome",
+        "退出 Chrome", "Chrome を終了";
     QuitAndStopAll => "Stop All Accounts and Quit", "全部停止並結束",
         "全部停止并退出", "すべて停止して終了";
 

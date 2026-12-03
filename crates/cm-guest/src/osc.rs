@@ -2,8 +2,8 @@
 //! output before any terminal sees the bytes:
 //!
 //! - Login links: `ESC ] 7701 ; open-url ; t=<token> ; u=<base64url URL> BEL` (ST also
-//!   accepted). Recognised sequences are always removed; only a matching token, an https URL
-//!   and a sane length turn one into an event.
+//!   accepted). Recognised sequences are always removed; only a matching token, an http or
+//!   https URL and a sane length turn one into an event.
 //! - Clipboard writes (OSC 52): `ESC ] 52 ; <selections> ; <base64> BEL` (or ST), also inside
 //!   tmux's DCS passthrough. See [`clipboard`].
 
@@ -179,8 +179,10 @@ impl OscInterceptor {
         else {
             return reject("not a URL");
         };
-        if url.scheme() != "https" {
-            return reject("not https");
+        // Plain http reaches an account whose browser is in Linux; what it is for is the
+        // host's to decide (sign-in pages are https only).
+        if !matches!(url.scheme(), "https" | "http") {
+            return reject("not a web page");
         }
         Some(url)
     }

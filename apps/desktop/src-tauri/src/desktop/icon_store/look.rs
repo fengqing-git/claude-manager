@@ -22,7 +22,7 @@ pub(super) async fn fetch_look(link: &DaemonLink, instance: InstanceId) -> Optio
         .call_typed::<PrefsGet>(())
         .await
         .ok()?
-        .desktop_icon_avatar;
+        .shows_desktop_icon_avatar(instance);
     let picture = match view.instance.avatar {
         Some(_) if has_badge => link
             .call_typed::<InstanceAvatarGet>(target)

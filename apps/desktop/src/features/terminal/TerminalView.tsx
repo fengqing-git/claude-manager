@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView } from '@/ipc/types';
@@ -27,6 +28,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
   const client = useDaemon();
   const host = useHost();
   const copyFromLinux = useCopyFromLinux();
+  const openWebLink = useOpenWebLink();
   const reportImageError = useErrorToast();
   const latestImageError = useRef(reportImageError);
   latestImageError.current = reportImageError;
@@ -64,7 +66,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
       client,
       instance: view.instance.id,
       appVersion: host.appVersion,
-      openLink: (url: string) => void host.openExternal(url),
+      openLink: (url: string) => openWebLink(url, view.instance.id),
       copyText: (text: string) => void host.copyText(text),
       copyFromLinux,
       imageError,
@@ -94,6 +96,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
     client,
     host,
     copyFromLinux,
+    openWebLink,
     imageError,
     view.instance.id,
   ]);

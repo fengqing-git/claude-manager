@@ -5,6 +5,7 @@ import { useBrowserStatus } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { usesGuestBrowser } from '../browser/guestBrowser';
 import { isExportRestricted, useCopyRestrictionText } from '../copyRestriction';
 import { CreateAccountArchiveSheet } from '../transfer/CreateAccountArchiveSheet';
 import { ImportAccountArchiveSheet } from '../transfer/ImportAccountArchiveSheet';
@@ -34,7 +35,13 @@ export function TransferSection({ view }: { view: InstanceView }) {
           description={
             restricted
               ? restriction.passage
-              : t(ready ? 'accountTransfer.exportHint' : 'accountTransfer.stopFirst')
+              : t(
+                  ready
+                    ? 'accountTransfer.exportHint'
+                    : usesGuestBrowser()
+                      ? 'accountTransfer.guest.stopFirst'
+                      : 'accountTransfer.stopFirst',
+                )
           }
         >
           <Button

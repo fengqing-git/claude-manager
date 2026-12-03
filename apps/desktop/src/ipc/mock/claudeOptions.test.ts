@@ -148,14 +148,14 @@ describe('the Claude extension in the mock', () => {
     }
   });
 
-  it('stays missing when the account’s browser can’t open', async () => {
+  it('stays missing when the page goes to Google Chrome in Linux', async () => {
     const connection = quiet();
     try {
       const status = await connection.client.call('browser.open', {
         instance: ids.research,
         url: CLAUDE_EXTENSION_URL,
       });
-      expect(status.state).toBe('blocked');
+      expect(status.state).toBe('stopped');
       expect(
         (await connection.client.call('browser.claudeExtension', { instance: ids.research }))
           .isInstalled,

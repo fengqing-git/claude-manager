@@ -75,6 +75,7 @@ async fn launch(dir: TempDir) -> TestDaemon {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
+        legacy_host_browser: false,
     })
     .await
 }

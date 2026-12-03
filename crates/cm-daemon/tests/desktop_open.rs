@@ -10,7 +10,9 @@ mod common;
 use bytes::Bytes;
 use cm_client::{DesktopEvent, DesktopTunnel, open_desktop_app};
 use cm_platform::SecretStore;
-use cm_proto::{DeleteInstance, ErrorCode, ExitStatus, RESET_CONFIRMATION, ResetParams, method};
+use cm_proto::{
+    DeleteInstance, DesktopApp, ErrorCode, ExitStatus, RESET_CONFIRMATION, ResetParams, method,
+};
 use common::{TestDaemon, WAIT, eventually, ready_instance};
 use sha2::{Digest, Sha256};
 
@@ -100,7 +102,7 @@ async fn closed(tunnel: &mut DesktopTunnel) {
 async fn reopen(daemon: &TestDaemon) -> DesktopTunnel {
     let deadline = tokio::time::Instant::now() + WAIT;
     loop {
-        match open_desktop_app(&daemon.options(), "Work").await {
+        match open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude).await {
             Ok(tunnel) => return tunnel,
             Err(error) if error.code == ErrorCode::Busy => {
                 assert!(tokio::time::Instant::now() < deadline, "still open");
@@ -117,7 +119,9 @@ async fn opens_claude_desktop_after_starting_the_account_and_installing_it() {
     let client = daemon.client().await;
     let account = ready_instance(&client, "Work").await;
 
-    let mut tunnel = open_desktop_app(&daemon.options(), "Work").await.unwrap();
+    let mut tunnel = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
+        .await
+        .unwrap();
     let opening = until_ready(&mut tunnel).await;
     assert!(opening.phases > 0, "the account started first: {opening:?}");
     let last = *opening.installing.last().unwrap();
@@ -144,7 +148,7 @@ async fn opens_claude_desktop_after_starting_the_account_and_installing_it() {
     assert!(echoed == message, "every byte in order");
 
     // A second window asking meanwhile is told it is open.
-    let busy = open_desktop_app(&daemon.options(), "Work")
+    let busy = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
         .await
         .err()
         .unwrap();
@@ -178,7 +182,9 @@ async fn closing_the_window_frees_the_account_and_deleting_it_forgets_the_passwo
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
     let account = ready_instance(&client, "Work").await;
-    let mut tunnel = open_desktop_app(&daemon.options(), "Work").await.unwrap();
+    let mut tunnel = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
+        .await
+        .unwrap();
     until_ready(&mut tunnel).await;
     tunnel.control().close().await.unwrap();
     drop(tunnel);
@@ -220,7 +226,9 @@ async fn removing_all_data_forgets_every_keyring_password() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
     let account = ready_instance(&client, "Work").await;
-    let mut tunnel = open_desktop_app(&daemon.options(), "Work").await.unwrap();
+    let mut tunnel = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
+        .await
+        .unwrap();
     until_ready(&mut tunnel).await;
     tunnel.control().close().await.unwrap();
     closed(&mut tunnel).await;
@@ -242,7 +250,9 @@ async fn closing_ends_the_session_even_when_linux_takes_no_input() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
     ready_instance(&client, "Work").await;
-    let mut tunnel = open_desktop_app(&daemon.options(), "Work").await.unwrap();
+    let mut tunnel = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
+        .await
+        .unwrap();
     until_ready(&mut tunnel).await;
     let control = tunnel.control();
     tokio::time::timeout(WAIT, async {
@@ -315,9 +325,13 @@ async fn sign_in_links_reach_only_their_accounts_claude_desktop() {
         "no stream to take it"
     );
 
-    let mut desktop = open_desktop_app(&daemon.options(), "Work").await.unwrap();
+    let mut desktop = open_desktop_app(&daemon.options(), "Work", DesktopApp::Claude)
+        .await
+        .unwrap();
     until_ready(&mut desktop).await;
-    let mut other = open_desktop_app(&daemon.options(), "Other").await.unwrap();
+    let mut other = open_desktop_app(&daemon.options(), "Other", DesktopApp::Claude)
+        .await
+        .unwrap();
     until_ready(&mut other).await;
 
     assert!(hand("claude://login/callback?code=one"));
@@ -361,9 +375,21 @@ async fn sign_in_links_reach_only_their_accounts_claude_desktop() {
 }
 
 #[tokio::test]
+async fn google_chrome_is_refused_where_the_host_browser_is_kept() {
+    let daemon = TestDaemon::start_with_host_browser().await;
+    let client = daemon.client().await;
+    ready_instance(&client, "Work").await;
+    let error = open_desktop_app(&daemon.options(), "Work", DesktopApp::Chrome)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code, ErrorCode::InvalidRequest);
+}
+
+#[tokio::test]
 async fn an_unknown_account_is_refused_before_anything_starts() {
     let daemon = TestDaemon::start().await;
-    let error = open_desktop_app(&daemon.options(), "Nobody")
+    let error = open_desktop_app(&daemon.options(), "Nobody", DesktopApp::Claude)
         .await
         .err()
         .unwrap();

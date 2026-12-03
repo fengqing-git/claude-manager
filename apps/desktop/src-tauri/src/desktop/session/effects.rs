@@ -39,7 +39,7 @@ impl Session {
         match outbox.send(outgoing) {
             Ok(()) => None,
             Err(_) => {
-                tracing::warn!(instance = %self.instance, "Claude Desktop's display stopped reading");
+                tracing::warn!(instance = %self.instance, app = %self.kind, "the desktop display stopped reading");
                 Some(stalled())
             }
         }
@@ -76,7 +76,7 @@ impl Session {
             Effect::AppIcon(png) => self.app_icon(png),
             Effect::OpenUrl(url) => self.open_link(url),
             Effect::OpenPath { path, reveal } => self.open_path(path, reveal),
-            Effect::Running => self.report(DesktopStatus::new(self.instance, Phase::Running)),
+            Effect::Running => self.report(DesktopStatus::new(self.key(), Phase::Running)),
             Effect::Raise => self.raise_main(),
             Effect::Pick(toplevel, chooser) => self.show_picker(toplevel, chooser),
             Effect::Folders(listing, folders) => self.folders_listed(listing, folders),
@@ -137,17 +137,15 @@ impl Session {
     }
 
     fn create_window(&mut self, toplevel: WindowId, size: (u32, u32), focus: bool) {
-        let Some(label) = self
-            .sessions()
-            .add_route(self.instance, self.number, toplevel)
-        else {
+        let Some(label) = self.sessions().add_route(self.key(), self.number, toplevel) else {
             return;
         };
         let generation = self.next_generation;
         self.next_generation += 1;
         // A first install takes minutes: if the person is still in this app, the first window
         // comes forward; from another app it only asks for attention.
-        let focus = focus || (self.windows.is_empty() && self.app_is_in_front());
+        let focus =
+            focus || (self.windows.is_empty() && !self.engine.is_quiet() && self.app_is_in_front());
         if focus {
             self.want_focus();
         }
@@ -158,6 +156,7 @@ impl Session {
             .and_then(|id| self.window(id));
         let created = native::create(
             &self.app,
+            self.kind,
             &label,
             (toplevel, generation),
             size,
@@ -228,6 +227,13 @@ impl Session {
 
     /// A link Claude Desktop opened, in the account's own browser: never this computer's.
     fn open_link(&self, url: String) {
+        // The person clicked in this app: let their account's Chrome come forward for it.
+        #[cfg(target_os = "macos")]
+        {
+            let _ = self
+                .app
+                .run_on_main_thread(crate::desktop::helper::yield_to_chrome);
+        }
         let link = self.link.clone();
         let params = OpenBrowser {
             instance: self.instance,

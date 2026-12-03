@@ -1,6 +1,8 @@
 //! Request parameters. Values arrive unvalidated; the daemon checks them and answers with a
 //! specific error code (for example `invalid_name`) rather than a generic decoding error.
 
+use std::collections::BTreeSet;
+
 use cm_model::{
     Appearance, Color, FolderId, HardwareEdit, InstanceId, LanguagePreference, ProxyCredentials,
     ProxyId, QuitBehavior,
@@ -341,6 +343,8 @@ pub struct PreferencesPatch {
     pub menu_bar: Option<bool>,
     pub hide_icon_in_background: Option<bool>,
     pub desktop_icon_avatar: Option<bool>,
+    /// Replaces the whole set.
+    pub desktop_icon_avatar_hidden: Option<BTreeSet<InstanceId>>,
     pub terminal: TerminalPatch,
     pub default_resources: ResourcesPatch,
     pub share_with_mac: Option<bool>,

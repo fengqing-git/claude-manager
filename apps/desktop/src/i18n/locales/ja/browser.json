@@ -32,6 +32,22 @@
       "hint": "サインイン後、ページに表示されたコードを元の Claude の会話のターミナルにペーストしてください。",
       "blocked": "{name} のサインイン用ブラウザを使用できません",
       "blockedNoName": "サインイン用ブラウザを使用できません"
+    },
+    "guest": {
+      "open": "Chrome を開く",
+      "openFor": "{name} の Chrome を開く",
+      "failed": "{name} の Chrome を開けませんでした",
+      "login": {
+        "title": "{name} の Chrome でサインインしてください",
+        "titleNoName": "Chrome でサインインしてください",
+        "hint": "サインインが完了すると、元の Claude Code はそのまま処理を続けます。",
+        "reopen": "Chrome でもう一度開く",
+        "manualHint": "このサンドボックスの Chrome はまだ使えません。任意のブラウザでリンクを開き、表示されたコードを元の Claude の会話のターミナルにペーストしてください。",
+        "copy": "サインインのリンクをコピー",
+        "copied": "サインインのリンクをコピーしました"
+      },
+      "installing": "{name} の Chrome をインストールしています…",
+      "installingHint": "ダウンロードが終わると開きます。"
     }
   },
   "browserLocalServices": {

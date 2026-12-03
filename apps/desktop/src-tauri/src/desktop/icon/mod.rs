@@ -1,5 +1,6 @@
-//! The Dock and taskbar icon of an account's desktop app: Claude Desktop's own icon from the
-//! account's Linux (or a fallback drawn here), with a badge that tells the account apart.
+//! The Dock and taskbar icon of an account's desktop app: the app's own icon (Claude
+//! Desktop's, or Google Chrome's) from the account's Linux, or a fallback drawn here, with a
+//! badge that tells the account apart.
 //!
 //! The badge is the account's avatar as the app draws it beside the name (its picture, or its
 //! initial on its colour), cut out of the icon's bottom-right corner. Everything is drawn in
@@ -20,7 +21,7 @@ mod shape;
 #[cfg(test)]
 mod test_support;
 
-use cm_model::Color;
+use cm_model::{Color, DesktopApp};
 use image::RgbaImage;
 
 use self::badge::BadgeLook;
@@ -45,7 +46,7 @@ pub(crate) struct AccountLook {
     /// The account's picture as `instance.avatar` returns it (PNG bytes, the `data:` URL
     /// decoded); anything that does not decode shows the initial instead.
     pub(crate) picture: Option<Vec<u8>>,
-    /// Off (設定 › 外觀): Claude Desktop's icon alone.
+    /// Off (設定 › 外觀, or the account's own settings): the app's icon alone.
     pub(crate) has_badge: bool,
 }
 
@@ -87,12 +88,28 @@ pub(crate) enum IconError {
 /// taskbar: `base` (from [`decode_guest_icon`]) or, until Linux has sent it, the fallback, with
 /// the account's badge at the bottom right unless it has none. Pure computation: a few
 /// milliseconds at 256 pixels, safe on any thread.
-pub(crate) fn compose(base: Option<&RgbaImage>, look: &AccountLook, side: u32) -> RgbaImage {
+pub(crate) fn compose(
+    app: DesktopApp,
+    base: Option<&RgbaImage>,
+    look: &AccountLook,
+    side: u32,
+) -> RgbaImage {
     let badge = look.has_badge.then(|| look.prepared());
-    compose_with(base, badge.as_ref(), side, Layout::native())
+    draw(app, base, badge.as_ref(), side, Layout::native())
 }
 
+/// Claude Desktop's icon in a given layout.
 fn compose_with(
+    base: Option<&RgbaImage>,
+    badge: Option<&BadgeLook>,
+    side: u32,
+    layout: Layout,
+) -> RgbaImage {
+    draw(DesktopApp::Claude, base, badge, side, layout)
+}
+
+fn draw(
+    app: DesktopApp,
     base: Option<&RgbaImage>,
     badge: Option<&BadgeLook>,
     side: u32,
@@ -101,7 +118,11 @@ fn compose_with(
     let side = side.clamp(1, MAX_SIDE);
     let (mut canvas, body) = match base {
         Some(base) => {
-            let canvas = Canvas::from_image(base, layout::base_region(base, layout, side), side);
+            let region = match app {
+                DesktopApp::Claude => layout::base_region(base, layout, side),
+                DesktopApp::Chrome => layout::fitted_region(base, layout, side),
+            };
+            let canvas = Canvas::from_image(base, region, side);
             let body =
                 layout::canvas_body(&canvas).unwrap_or_else(|| layout::body_bounds(layout, side));
             (canvas, body)
@@ -109,7 +130,7 @@ fn compose_with(
         None => {
             let mut canvas = Canvas::new(side);
             let body = layout::body_bounds(layout, side);
-            fallback::paint(&mut canvas, body, layout);
+            fallback::paint(&mut canvas, body, layout, app);
             (canvas, body)
         }
     };
@@ -167,12 +188,18 @@ mod tests {
         let account = look("work", Color::Blue);
         for side in [16, 32, 64, 128, 256, 512] {
             assert_eq!(
-                compose(Some(&base), &account, side).dimensions(),
+                compose(DesktopApp::Claude, Some(&base), &account, side).dimensions(),
                 (side, side)
             );
-            assert_eq!(compose(None, &account, side).dimensions(), (side, side));
+            assert_eq!(
+                compose(DesktopApp::Claude, None, &account, side).dimensions(),
+                (side, side)
+            );
         }
-        assert_eq!(compose(None, &account, 0).dimensions(), (1, 1));
+        assert_eq!(
+            compose(DesktopApp::Claude, None, &account, 0).dimensions(),
+            (1, 1)
+        );
     }
 
     #[test]
@@ -202,15 +229,26 @@ mod tests {
             ..look("work", Color::Blue)
         };
         let alone = compose_with(Some(&base), None, 256, Layout::native());
-        assert_eq!(compose(Some(&base), &plain, 256), alone);
-        assert_ne!(compose(Some(&base), &look("work", Color::Blue), 256), alone);
+        assert_eq!(compose(DesktopApp::Claude, Some(&base), &plain, 256), alone);
+        assert_ne!(
+            compose(
+                DesktopApp::Claude,
+                Some(&base),
+                &look("work", Color::Blue),
+                256
+            ),
+            alone
+        );
         // Another account's is the same icon: nothing of the account is left in it.
         let other = AccountLook {
             has_badge: false,
             ..look("home", Color::Pink)
         };
-        assert_eq!(compose(Some(&base), &other, 256), alone);
-        assert_eq!(compose(None, &plain, 128), compose(None, &other, 128));
+        assert_eq!(compose(DesktopApp::Claude, Some(&base), &other, 256), alone);
+        assert_eq!(
+            compose(DesktopApp::Claude, None, &plain, 128),
+            compose(DesktopApp::Claude, None, &other, 128)
+        );
     }
 
     #[test]
@@ -264,5 +302,38 @@ mod tests {
         };
         let printed = format!("{account:?}");
         assert!(!printed.contains("Secret") && printed.contains("picture_bytes: Some(3)"));
+    }
+
+    #[test]
+    fn chromes_full_bleed_logo_sits_on_the_dock_grid_with_the_badge() {
+        // As Google Chrome's logo from Linux: it fills its square.
+        let logo = test_support::solid(256, 256, [0, 128, 0, 255]);
+        let image = draw(DesktopApp::Chrome, Some(&logo), None, 256, Layout::Dock);
+        let body = layout::body_bounds(Layout::Dock, 256);
+        assert_eq!(image.get_pixel(2, 128).0[3], 0, "padding as its neighbours");
+        assert_eq!(image.get_pixel(128, 128).0, [0, 128, 0, 255]);
+        assert_eq!(image.get_pixel(body.left as u32 + 3, 128).0[3], 255);
+        // Claude's icon brings its own padding and stays as drawn.
+        let whole = draw(DesktopApp::Claude, Some(&logo), None, 256, Layout::Dock);
+        assert_eq!(whole.get_pixel(2, 128).0[3], 255);
+
+        let account = look("o", Color::Blue);
+        let badged = draw(
+            DesktopApp::Chrome,
+            Some(&logo),
+            Some(&account.prepared()),
+            256,
+            Layout::Dock,
+        );
+        assert_ne!(badged, image);
+    }
+
+    #[test]
+    fn before_linux_sends_its_icon_chrome_has_a_neutral_one_of_its_own() {
+        let account = look("work", Color::Blue);
+        let chrome = compose(DesktopApp::Chrome, None, &account, 128);
+        assert_ne!(chrome, compose(DesktopApp::Claude, None, &account, 128));
+        let [red, _, blue, alpha] = chrome.get_pixel(64, 20).0;
+        assert!(alpha == 255 && blue > red, "no clay: {red} {blue}");
     }
 }

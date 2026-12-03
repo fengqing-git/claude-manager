@@ -446,7 +446,7 @@ $CM daemon stop
 |---|---|
 | `tauri.conf.json` | 正式版：識別碼 `dev.zoe.claude-manager`、視窗、安全性、打包（版本取自 `package.json`） |
 | `tauri.dev.conf.json` | 開發版：識別碼 `dev.zoe.claude-manager.dev`，資料與正式版分開。開發版（debug build）可開網頁檢閱器，正式版沒有 `devtools` feature |
-| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。`tauri.browser-macos.conf.json` 的兩份清單必須同步（合併時陣列整個取代）。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
+| `tauri.bundle.conf.json` | 只在打包時合併：`externalBin` 加入 `cm`、`cm-daemon`、`cm-vmhelper`、`cm-sandbox`（QEMU，見 `docs/vm.md`）、`cm-hostctl`、`xray`；`resources` 放 `qemu/`（韌體與授權）、`xray-core/`（授權與原始碼提供說明）與 `linux-bridge/` 等。放在基本設定外，乾淨的 checkout 也能直接 `cargo clippy` |
 
 ## 建置
 
@@ -458,7 +458,7 @@ $CM daemon stop
 | `just bundle` | release 建置所有程式 → `scripts/macos/stage-binaries.sh` 放到 `src-tauri/binaries` → `pnpm tauri build --no-sign --bundles app`（合併打包設定）→ `scripts/macos/sign-app.sh` 由內而外簽章。產物在 `target/release/bundle/macos/`，這個 `bundle` 是指向 `bundle.noindex` 的連結：Spotlight 不索引 `.noindex` 資料夾，搜尋 App 時才不會多出建置中的副本 |
 | `just install` | 先 `just bundle`，再以 `ditto` 複製成 `/Applications` 裡的隱藏暫存名稱，整份換上後刪除舊版和建置產物，並取消它們的登記（`scripts/macos/app-registry.sh forget`）。系統裡只留 `/Applications` 這一份：Launch Services 會記住看過的 App 副本（連垃圾桶裡的也會在垃圾桶變動時重新登記），可能開到舊的那份。`release.sh` 打包成 zip 後也刪掉建置產物 |
 
-- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-browser-launcher` → 核對 Chromium 核心的簽章 → `cm-daemon` → `cm` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
+- 簽章順序：`cm-sandbox`（QEMU；只有 `com.apple.security.hypervisor`）→ `cm-vmhelper`（沒有 entitlement）→ `xray`（沒有 entitlement；簽完再以 `scripts/xray/build.py verify` 確認是鎖檔那一份）→ `cm-daemon` → `cm` → App。身分為 `${CM_SIGN_IDENTITY:--}`（預設 ad hoc）。
 - 圖示（「帶著走」，和手機 App 同一個）：`src-tauri/icons/source/*.svg` 是原始檔，改了之後執行 `scripts/macos/render-icons.sh`（要 `rsvg-convert`、`iconutil`、`python3`），產生的檔案和原始檔一起提交。
   - `piece-1024.svg`：設計定稿，原樣取自手機 repo 的 `docs/design/icons/b-piece/icon-1024.svg`（1024 滿版），不要改。
   - `app-icon.svg`（Mac）：定稿縮進 macOS 格線的 824 圓角方塊（連續曲率圓角，四周留 100），加上和 Apple 自己的 `.icns` 相同的淡陰影與一圈很淡的內緣，白底在淺色背景上才有邊界。它也是 `icon.png`（關於視窗、開發時的 Dock）與前端「移到應用程式」畫面用的圖。`app-icon-windows.svg`：同一張圖放進四周只留 64 的圓角方塊，沒有陰影。兩者都內含定稿的圖形，定稿改了要一起換。

@@ -284,7 +284,7 @@ impl<'a> Report<'a> {
     }
 
     /// Keeps how far the attempt got, so the bar does not jump while waiting.
-    fn retrying(&self, attempt: u32, pause: Duration) {
+    pub(crate) fn retrying(&self, attempt: u32, pause: Duration) {
         let last = *self.progress.borrow();
         self.set(InstallProgress {
             attempt,

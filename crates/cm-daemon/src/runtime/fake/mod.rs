@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use cm_model::{Instance, InstanceId};
-use cm_proto::{ApiError, ErrorCode, Program, SetupState};
+use cm_proto::{ApiError, DesktopApp, ErrorCode, Program, SetupState};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
@@ -46,10 +46,16 @@ pub(crate) struct FakeRuntime {
     provisioned: Mutex<HashSet<InstanceId>>,
     /// The receiver plugins each account's Linux holds.
     plugins: Mutex<HashMap<InstanceId, Vec<cm_instance::InstalledPlugin>>>,
-    /// Accounts whose Linux has Claude Desktop.
-    desktops: Mutex<HashSet<InstanceId>>,
+    /// The desktop apps each account's Linux has.
+    desktops: Mutex<HashSet<(InstanceId, DesktopApp)>>,
     /// What each account's last Claude Desktop opening would have put in Linux and started.
     desktop_launches: Mutex<HashMap<InstanceId, serde_json::Value>>,
+    /// The command line of each account's last Google Chrome session.
+    chrome_launches: Mutex<HashMap<InstanceId, Vec<String>>>,
+    /// Accounts whose Google Chrome does not install, where a test says.
+    no_chrome: Mutex<HashSet<InstanceId>>,
+    /// The accounts' browser is Google Chrome in their Linux, which gets it as they run.
+    has_guest_browser: bool,
     /// This computer's MCP servers, which decide Claude Desktop's features as for a real one.
     mcp: Option<Arc<crate::mcp::McpHost>>,
     /// Runs as `claude` instead of the built-in stand-in while it is an executable file, so
@@ -100,6 +106,9 @@ impl FakeRuntime {
             plugins: Mutex::new(HashMap::new()),
             desktops: Mutex::new(HashSet::new()),
             desktop_launches: Mutex::new(HashMap::new()),
+            chrome_launches: Mutex::default(),
+            no_chrome: Mutex::default(),
+            has_guest_browser: false,
             mcp: None,
             scripted_claude: None,
             sign_ins: Mutex::new(HashMap::new()),
@@ -114,6 +123,12 @@ impl FakeRuntime {
     /// Decides Claude Desktop's features from `mcp`, as a real account does.
     pub(crate) fn with_mcp(mut self, mcp: Arc<crate::mcp::McpHost>) -> Self {
         self.mcp = Some(mcp);
+        self
+    }
+
+    /// The accounts' browser is Google Chrome in their Linux.
+    pub(crate) fn with_guest_browser(mut self, has_guest_browser: bool) -> Self {
+        self.has_guest_browser = has_guest_browser;
         self
     }
 
@@ -167,6 +182,10 @@ impl FakeAccount {
         lock(&runtime.booted).insert(self.id);
         let ended = CancellationToken::new();
         if lock(&runtime.provisioned).contains(&self.id) {
+            // A Linux set up before it had Google Chrome gets it at its next start.
+            if runtime.has_guest_browser && !lock(&runtime.no_chrome).contains(&self.id) {
+                lock(&runtime.desktops).insert((self.id, DesktopApp::Chrome));
+            }
             self.set_setup(SetupState::Done);
         } else {
             // As with a real account, setup starts once Linux is ready.
@@ -175,6 +194,7 @@ impl FakeAccount {
                 setup::Simulation {
                     runtime: Arc::clone(runtime),
                     id: self.id,
+                    installs_chrome: runtime.has_guest_browser,
                     report: Arc::clone(&self.report),
                     setup: self.setup.clone(),
                     pause: runtime.step,
@@ -204,6 +224,16 @@ impl FakeAccount {
             forced.insert(self.id);
         } else {
             forced.remove(&self.id);
+        }
+    }
+
+    /// Makes installing Google Chrome fail for this account, or work again.
+    pub(crate) fn break_chrome(&self, is_broken: bool) {
+        let mut broken = lock(&self.runtime.no_chrome);
+        if is_broken {
+            broken.insert(self.id);
+        } else {
+            broken.remove(&self.id);
         }
     }
 

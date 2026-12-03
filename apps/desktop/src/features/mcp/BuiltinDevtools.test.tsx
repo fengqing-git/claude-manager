@@ -52,7 +52,7 @@ async function builtinRow() {
 }
 
 describe('built-in Chrome DevTools MCP', () => {
-  it.each(['mac', 'windows'] as const)(
+  it.each(['windows'] as const)(
     'keeps host control separate and grants only the chosen account on %s',
     async (platform) => {
       pretendPlatform(platform);
@@ -89,6 +89,15 @@ describe('built-in Chrome DevTools MCP', () => {
       unmount();
     },
   );
+
+  it('is not offered on a Mac, which has no account browser to drive', async () => {
+    pretendPlatform('mac');
+    const { connection } = connectionWithDevtools();
+    const { unmount } = renderWithProviders(<McpPage />, { connection });
+    expect(await screen.findByRole('region', { name: '控制這台電腦' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Chrome DevTools' })).toBeNull();
+    unmount();
+  });
 
   it('does not request host permissions when only browser control is present', async () => {
     const { connection, calls } = connectionWithDevtools(false);

@@ -21,7 +21,7 @@ impl Session {
             return;
         }
         // From here on the account opens a new session only once this one is over.
-        self.sessions().ending(self.instance, self.number);
+        self.sessions().ending(self.key(), self.number);
         for (_, shown) in std::mem::take(&mut self.windows) {
             native::destroy(&shown.window);
         }
@@ -43,11 +43,11 @@ impl Session {
         }
         self.engine.report();
         let status = match end {
-            End::Failed(error) => DesktopStatus::failed(self.instance, error),
-            _ => DesktopStatus::new(self.instance, Phase::Closed),
+            End::Failed(error) => DesktopStatus::failed(self.key(), error),
+            _ => DesktopStatus::new(self.key(), Phase::Closed),
         };
         self.sessions()
-            .finish(&self.app, self.instance, self.number, status);
+            .finish(&self.app, self.key(), self.number, status);
     }
 }
 

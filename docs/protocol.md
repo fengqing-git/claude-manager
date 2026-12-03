@@ -93,7 +93,7 @@ daemon 回覆其中一種：
 
 | 事件 | `data` |
 |---|---|
-| `snapshot` | `{system, instances[], proxies[], folders[], preferences, components[], logins[], browsers[]}`（見「元件」、「登入」與 `docs/browser.md`） |
+| `snapshot` | `{system, instances[], proxies[], folders[], preferences, components[], logins[], browsers[], desktopWanted[]}`（見「元件」、「登入」與 `docs/browser.md`；`desktopWanted` 是還在等 App 開啟的 `{instance, app}`，事件在 App 啟動途中會漏掉，所以快照也帶） |
 | `instance.changed` | `InstanceView`：`{instance, status, proxyHidden?, managed?}`（建立或修改設定後；後兩個欄位見下方「隱藏的代理伺服器」） |
 | `instance.removed` | `{id}` |
 | `instance.status` | `{instance, status}`（狀態、開機階段、工作階段數變化） |
@@ -129,6 +129,7 @@ daemon 回覆其中一種：
 | `remote.pairing` | `PairingView`：加入手機的進度變了，之後緊接著帶同一份配對的 `remote.changed`，見下方「手機遙控」。不屬於任何帳號 |
 | `chat.listChanged` | `ChatListChanged`：`{entry}`，一段 daemon 執行中的對話在列表上的整筆資料（`chat.list` 的 `live`）變了：變成需要你時立刻送，其他每段每秒最多一則，見下方「daemon 執行的對話」。`recent` 照舊看 `conversations.indexChanged`。屬於對話的帳號 |
 | `chat.tasks` | `ChatRunningTasks`：`{chat, tasks}`，一段 daemon 執行中的對話現在在跑的子代理與背景任務，整份（`DesktopRunningTask`，最舊的在前）。有任務開始或結束時立刻送，只有最新的一步或模型變了時每段每 2 秒最多一則（`RUNNING_TASKS_EVERY`）；一個都沒跑過的對話不送，跑過的在全部結束、`/clear` 接班或對話不再執行時補送一則空的。見下方「daemon 執行的對話」的「側邊欄的任務」。屬於對話的帳號 |
+| `desktop.wanted` | `{instance, app}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`），App 開啟或帶出它 |
 | `daemon.stopping` | 無 |
 
 `notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
@@ -171,7 +172,7 @@ daemon 回覆其中一種：
 | `events.subscribe` | `{instance?}` | `null` | 見「事件」 |
 | `instance.list` | 無 | `InstanceView[]` | 依 `sortOrder`、slot 排序 |
 | `instance.get` | `{instance}` | `InstanceView` | |
-| `instance.create` | `NewInstance` | `InstanceView` | 沒有人登入時回 `auth_required`，什麼都不建立；否則先在本機建立（離線也可以），之後的同步向帳號伺服器登記，沒有帳號數上限，見 `docs/membership.md`。時區預設為 Mac 的時區；資源預設取自偏好。`shareSessions`（和其他開啟它的帳號共用 Claude Code 對話）沒給時是 `false`：它會打破帳號之間的隔離，一個帳號能讀取、修改其他帳號的對話。`claudeVersion`（`2.1.325` 這種 `x.y.z`）讓帳號固定使用這個 Claude Code 版本，沒給或 `latest` 跟著最新版；格式不對回 `invalid_claude_version`（參數 `version`），比 2.1.325 舊回 `claude_version_too_old`（`version`、`minimum`），什麼都不建立，見下方「Claude Code 的版本」 |
+| `instance.create` | `NewInstance` | `InstanceView` | 沒有人登入時回 `auth_required`，什麼都不建立；否則先在本機建立（離線也可以），之後的同步向帳號伺服器登記，沒有帳號數上限，見 `docs/membership.md`。時區預設為 Mac 的時區；資源預設取自偏好。`shareSessions`（和其他開啟它的帳號共用 Claude Code 對話）沒給時是 `false`：它會打破帳號之間的隔離，一個帳號能讀取、修改其他帳號的對話。`claudeVersion`（`2.1.325` 這種 `x.y.z`）讓帳號固定使用這個 Claude Code 版本，沒給或 `latest` 跟著最新版；格式不對回 `invalid_claude_version`（參數 `version`），比 2.1.325 舊回 `claude_version_too_old`（`version`、`minimum`），什麼都不建立，見下方「Claude Code 的版本」。|
 | `instance.update` | `{id, patch}` | `InstanceView` | 執行中修改資源時，`status.pendingRestart` 變成 `true`。時區與語系、更換代理伺服器都立刻生效，不需要重新啟動：時區與語系在執行中的 Linux 裡立刻套用（之後開的工作階段看得到；Linux 不認得時回 `invalid_timezone`／`invalid_locale`，什麼都不改；其他原因套用不了時改在下次啟動套用，`pendingRestart` 變成 `true`），停止時在下次啟動套用。`lanAccess` 也立刻生效、不改 `pendingRestart`，見下方「區網存取」。`claudeOptions` 只影響之後新開的 `claude`，不改 `pendingRestart`，見下方「Claude 啟動參數」。`taskLimit` 立刻生效、不改 `pendingRestart`，見下方「同時進行的任務」。`buildPlace`（`host`／`linux`）寫入後立刻送進執行中的 Linux、不改 `pendingRestart`，見 `docs/host-builds.md`。`claudeVersion`（`{"kind":"latest"}` 或 `{"kind":"pin","value":"2.1.330"}`）在下次啟動時套用，執行中修改時 `pendingRestart` 變成 `true`，見下方「Claude Code 的版本」 |
 | `instance.delete` | `{id, confirm, deleteProxy}` | `null` | `confirm` 必須等於該帳號的指令（如 `claude2`） |
 | `instance.setAvatar` | `{instance, image, crop?}` | `InstanceView` | 帳號的頭像：`image` 是原始圖檔的 base64，`crop` 是要留下的正方形，見下方「帳號頭像」 |
@@ -870,6 +871,8 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
 
 ### 登入（同帳號瀏覽器）
 
+**macOS**（帳號瀏覽器是 Linux 裡的 Google Chrome，見 `docs/browser.md`）：下面第 2 步不換 `redirect_uri`，Claude Code 在 Linux 裡的 `localhost` 回呼直接完成登入；`browser.open` 一律開在 Chrome，不啟動主機瀏覽器，`browser.status` 回報 `stopped`。Linux 裡沒有終端機的程式要開網頁時，`cm-mcp open-url` 經 hub 送一行 `{"browse": url}`（Linux 不可信：只接受 http(s) 與 `claude://`，有速率限制，查詢字串不進記錄）。其餘步驟與下面相同。
+
 1. Linux 裡的 Claude Code 要開啟瀏覽器時，終端輸出中的 OSC 7701 序列在送到任何終端之前就被攔截並移除（見 `docs/vm.md`）。
 2. 查詢字串裡的 `redirect_uri` 指向 Claude Code 在 Linux 裡的監聽（`http://localhost:<port>/…` 或 `http://127.0.0.1:<port>/…`，沒有帳密）時，把它的值換成 Claude Code 手動登入用的 `https://platform.claude.com/oauth/code/callback`（以 `application/x-www-form-urlencoded` 編碼）。其他參數連同編碼與順序原封不動，換完就是 Claude Code 自己印出的手動登入網址；沒有這種 `redirect_uri` 時網址不變。
 3. 換過的網址必須是 `https`、主機是 `claude.ai`、`claude.com`、`anthropic.com` 或它們的子網域、沒有帳密與特殊連接埠、長度 4 KiB 以內；其他網址只記一則警告（不記查詢字串），不做任何事。
@@ -1417,9 +1420,9 @@ DATA / STDERR 框架                                  即時輸出
 
 ### `desktop.open`
 
-帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop（設計與兩端的格式見 `docs/claude-desktop.md`）。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
+帳號 Linux 裡 Anthropic 官方的 Linux 版 Claude Desktop，或 `app: "chrome"` 時的 Google Chrome（設計與兩端的格式見 `docs/claude-desktop.md`）。以下的指令、安裝與鑰匙圈說明以 Claude Desktop 為準；Chrome 執行 `/usr/local/libexec/cm/cm-chrome-session`、沒有鑰匙圈密碼，缺少時先安裝；`desktopInstalling` 同樣回報下載進度，`desktopOpenUri` 帶的是要開的 http(s) 網頁，殼轉成 `ToGuest` 的 `open_page`；`fromGuest: true`（沒有時省略）表示是 Linux 裡的程式要開的，殼不得因此讓視窗取得焦點。daemon 開機、需要時安裝，再開一條 exec channel 執行 `/usr/local/libexec/cm/cm-desktop-session`，之後把顯示程式的位元組（`cm-desktop-wire`）原樣轉送，不解析。
 
-- 參數 `{instance}`，不接受其他欄位。依序檢查，失敗時以一般錯誤回應並關閉連線：
+- 參數 `{instance, app?}`，不接受其他欄位。`app` 是 `claude`（沒給時；開 Claude Desktop 的要求不寫這個鍵，舊版 daemon 照樣收）或 `chrome`（帳號 Linux 裡的 Google Chrome，帳號的瀏覽器；macOS）。依序檢查，失敗時以一般錯誤回應並關閉連線：
 
   | 錯誤碼 | 情況 |
   |---|---|

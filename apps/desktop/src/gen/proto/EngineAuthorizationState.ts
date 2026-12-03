@@ -10,4 +10,8 @@ request: LoginRequestId,
 /**
  * The code before was not right.
  */
-isCodeRefused?: boolean, } | { "kind": "checking" } | { "kind": "done", email?: string, } | { "kind": "wrong_account", expected: string, got?: string, } | { "kind": "failed", error: ApiError, } | { "kind": "cancelled" } | { "kind": "expired" };
+isCodeRefused?: boolean, 
+/**
+ * The page returns to Claude Code by itself: there is no code to bring back.
+ */
+isAutomatic?: boolean, } | { "kind": "checking" } | { "kind": "done", email?: string, } | { "kind": "wrong_account", expected: string, got?: string, } | { "kind": "failed", error: ApiError, } | { "kind": "cancelled" } | { "kind": "expired" };

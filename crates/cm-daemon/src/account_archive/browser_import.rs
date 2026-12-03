@@ -6,6 +6,31 @@ use tokio_util::sync::CancellationToken;
 use super::error::ArchiveError;
 use super::format::Manifest;
 
+/// Drops the browser profile of an extracted copy, for a computer whose accounts use the browser
+/// in their Linux: it is removed from the import's own staging folder before anything could read
+/// it, and the account arrives as one exported without it. The copy file keeps it.
+pub(super) async fn leave_out(manifest: &mut Manifest, stage: &Path) -> Result<(), ApiError> {
+    // The profile's presence must match the entries before either is changed.
+    manifest.validate()?;
+    let Some(browser) = &mut manifest.browser else {
+        return Ok(());
+    };
+    if !browser.profile_present {
+        return Ok(());
+    }
+    let profile = stage.join("account").join("browser");
+    tokio::task::spawn_blocking(move || std::fs::remove_dir_all(profile))
+        .await
+        .map_err(crate::errors::api)?
+        .map_err(ArchiveError::from)?;
+    browser.profile_present = false;
+    manifest
+        .entries
+        .retain(|entry| entry.path != "browser" && !entry.path.starts_with("browser/"));
+    tracing::info!("an imported copy's browser profile is left out");
+    Ok(())
+}
+
 pub(super) async fn prepare(
     manifest: &mut Manifest,
     stage: &Path,

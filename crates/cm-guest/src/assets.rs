@@ -26,7 +26,10 @@ use crate::run::RunOpts;
 /// v22: sessions and login shells turn Claude Code's own updates off while the account is
 ///      held to one release ([`CLAUDE_PIN`]).
 /// v23: and the session launcher drops the switch an SSH login read before the pin went.
-pub const ASSETS_VERSION: u32 = 23;
+/// v24: where Linux's browser is its own Google Chrome (`/etc/cm/browser`), links without a
+///      terminal or Claude Desktop, and claude:// links, reach the host through the MCP
+///      bridge's hub (`cm-mcp open-url`).
+pub const ASSETS_VERSION: u32 = 24;
 const VERSION_FILE: &str = "/etc/cm/assets-version";
 const DELIMITER: &str = "CM_ASSET_END_OF_FILE";
 

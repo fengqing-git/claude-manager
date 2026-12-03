@@ -126,6 +126,7 @@ fn desktop(is_done: bool) -> Prepared {
         place: EnginePlace::Second,
         email: Some(DESK.to_owned()),
         is_done,
+        may_finish_without_code: false,
     }
 }
 
@@ -307,6 +308,40 @@ async fn giving_up_after_a_code_signs_another_account_out_again() {
     bench.is_verified().await;
 }
 
+/// A browser inside Linux reaches Claude Code's listener there: giving up, with no code
+/// anywhere, is checked all the same.
+#[tokio::test(start_paused = true)]
+async fn giving_up_without_a_code_is_checked_where_none_may_be_needed() {
+    for keeps_listener in [true, false] {
+        let own = Prepared {
+            place: EnginePlace::Own,
+            // Once because the browser is in Linux, once only because of the page it got.
+            may_finish_without_code: !keeps_listener,
+            ..desktop(false)
+        };
+        let mut bench = Bench::new(Ok(own), Some("other@example.com"));
+        let started = bench.start(ClaudeEngine::Desktop, false);
+        let played = bench.played().await;
+        let page = Url::parse(PAGE).unwrap();
+        let asked = if keeps_listener {
+            bench
+                .logins
+                .opened_in_linux(bench.instance, played.session, &page)
+        } else {
+            bench.logins.opened(bench.instance, played.session, &page)
+        };
+        assert!(asked);
+        bench.until(waits).await;
+        let (_, shown) = bench.authorizations.page(&started.id).unwrap();
+        assert_eq!(shown.contains("localhost"), keeps_listener);
+        bench.authorizations.cancel(&started.id).unwrap();
+        assert_eq!(bench.over().await, EngineAuthorizationState::Cancelled);
+        assert!(bench.unverified.expected(bench.instance).is_some());
+        bench.is_signed_out().await;
+        bench.is_verified().await;
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn another_start_waits_until_the_one_before_is_verified() {
     let (mut bench, _, _played) = with_a_code("other@example.com").await;
@@ -468,6 +503,7 @@ async fn single_sign_on_and_the_clis_own_sign_in() {
             place: EnginePlace::Own,
             email: None,
             is_done: false,
+            may_finish_without_code: false,
         }),
         Some("whoever@example.com"),
     );

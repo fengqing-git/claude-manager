@@ -7,6 +7,7 @@ import { useInstanceMutation } from '@/ipc/mutations';
 import type { ApiError, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { usesGuestBrowser } from '../browser/guestBrowser';
 import fields from '../fields.module.css';
 import { LocaleField } from '../LocaleField';
 import { waitForProxyRegionUpdates } from '../proxyRegionUpdates';
@@ -14,7 +15,7 @@ import { TimezoneField } from '../TimezoneField';
 import styles from './EnvironmentSettings.module.css';
 import sections from './sections.module.css';
 
-/** Regional settings are shared by Linux and the account browser. */
+/** Regional settings are shared by Linux and the account browser; a Mac has only Linux. */
 export function EnvironmentSettings({
   view,
   compact = false,
@@ -100,19 +101,22 @@ export function EnvironmentSettings({
     </Button>
   );
   const notice = error && <ErrorNotice error={error} instanceId={id} />;
+  const isGuest = usesGuestBrowser();
+  const scope = t(
+    isGuest
+      ? 'accountSettings.environmentEditor.scopeGuest'
+      : 'accountSettings.environmentEditor.scope',
+  );
+  const restartNote = isGuest ? null : t('accountSettings.environmentEditor.browserRestart');
 
   if (compact) {
     return (
       <div className={styles.editor}>
-        <p className={sections.applyNote}>{t('accountSettings.environmentEditor.scope')}</p>
+        <p className={sections.applyNote}>{scope}</p>
         {timezoneField}
         {localeField}
         {changed && note && <p className={sections.applyNote}>{note}</p>}
-        {changed && (
-          <p className={sections.applyNote}>
-            {t('accountSettings.environmentEditor.browserRestart')}
-          </p>
-        )}
+        {changed && restartNote && <p className={sections.applyNote}>{restartNote}</p>}
         <div className={styles.actions}>
           {apply}
           {applied && status}
@@ -126,8 +130,8 @@ export function EnvironmentSettings({
     <>
       <SettingsGroup
         title={t('accountSettings.environment')}
-        description={t('accountSettings.environmentEditor.scope')}
-        footer={t('accountSettings.environmentEditor.browserRestart')}
+        description={scope}
+        footer={restartNote}
       >
         <SettingsRow label={t('accountForm.timezone')} labelId={timezoneId}>
           {timezoneField}

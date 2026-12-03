@@ -187,6 +187,7 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 | `menuBar` | `true` | |
 | `hideIconInBackground` | `false` | macOS：主視窗關著時不在 Dock 顯示 Claude Manager，只留選單列圖示（`docs/desktop.md`「視窗與生命週期」）；Windows 不用。`prefs.update` 打開它時一併打開 `menuBar`，關掉 `menuBar` 時一併關掉它（同一次兩個都要時以關掉為準） |
 | `desktopIconAvatar` | `true` | 每個帳號的 Claude 桌面版在 Dock／工作列的圖示右下角顯示帳號頭像；`false` 只顯示 Claude 圖示（`docs/claude-desktop.md`〈Dock 與工作列〉） |
+| `desktopIconAvatarHidden` | `[]` | 個別帳號不顯示圖示上的頭像（帳號 id，最多 1000；`prefs.update` 整個取代）；`desktopIconAvatar` 為 `false` 時全部都不顯示 |
 | `terminal` | `{fontSize: 12, theme: "system", screenReader: false}` | 字級 8–32；主題 1–40 個 `a-z0-9-` |
 | `defaultResources` | `{cpus: 4, memoryMib: 4096, diskGib: 32}` | 新帳號的資源 |
 | `shareWithMac` | `false` | 已停用（舊的對話池也和 Mac 共用）；保留讓舊版讀得回來 |

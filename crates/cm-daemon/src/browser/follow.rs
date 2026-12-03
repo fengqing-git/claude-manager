@@ -46,6 +46,8 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                         return;
                     }
                     let request_id = request.request_id;
+                    // With the browser in the account's Linux, `open_login` hands the page on,
+                    // finishes the request itself and answers that none runs here.
                     let result = handlers::browser::open_login(&current, request).await;
                     if matches!(result, Ok(status) if status.state == BrowserState::Running) {
                         current

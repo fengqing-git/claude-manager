@@ -117,6 +117,13 @@ pub(super) fn base_region(base: &RgbaImage, layout: Layout, side: u32) -> Region
     if layout == Layout::Dock {
         return Region::whole(base);
     }
+    fitted_region(base, layout, side)
+}
+
+/// The square whose stretch puts the icon's visible part where the layout puts bodies: the
+/// taskbar's way with a macOS icon, and the Dock's with Google Chrome's logo, which has none of
+/// the macOS padding and would otherwise look larger than its neighbours.
+pub(super) fn fitted_region(base: &RgbaImage, layout: Layout, side: u32) -> Region {
     let alpha = |x, y| f32::from(base.get_pixel(x, y).0[3]) / 255.0;
     let Some(body) = visible_bounds(base.width(), base.height(), alpha) else {
         return Region::whole(base);

@@ -113,6 +113,61 @@ fn open_uri_takes_only_claude_links() {
 }
 
 #[test]
+fn open_page_takes_only_web_links() {
+    let page = |url: &str| ToGuest::OpenPage {
+        url: url.to_owned(),
+    };
+    for url in [
+        "https://claude.ai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A1",
+        "http://localhost:3000/",
+        "HTTPS://example.com",
+        "http://127.0.0.1",
+        "https://[::1]:8080/x",
+    ] {
+        assert!(page(url).validate().is_ok(), "{url}");
+    }
+    for url in [
+        "",
+        "https://",
+        "http:///etc/passwd",
+        "https://?x",
+        "https:example.com",
+        "//example.com",
+        "example.com",
+        "ftp://example.com",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "claude://login",
+        "chrome://settings",
+        "-https://example.com",
+        " https://example.com",
+        "https://a b",
+        "https://a\nb",
+        "https://a\u{7f}",
+        "https://a\u{85}b",
+    ] {
+        assert!(page(url).validate().is_err(), "{url:?}");
+    }
+    let long = format!("https://example.com/{}", "a".repeat(crate::MAX_URL_BYTES));
+    assert!(page(&long).validate().is_err());
+    let longest = format!(
+        "https://example.com/{}",
+        "a".repeat(crate::MAX_URL_BYTES - "https://example.com/".len())
+    );
+    assert!(page(&longest).validate().is_ok());
+    assert!(
+        page("https://example.com").validate_payload(1).is_err(),
+        "no payload"
+    );
+    let wire = serde_json::to_value(page("https://example.com")).unwrap();
+    assert_eq!(
+        wire,
+        json!({"type": "open_page", "url": "https://example.com"})
+    );
+}
+
+#[test]
 fn only_offers_and_chunks_carry_a_payload_from_the_host() {
     let offer = ToGuest::ClipboardOffer {
         items: vec![ClipboardItem {

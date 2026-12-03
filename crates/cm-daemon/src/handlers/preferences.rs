@@ -105,6 +105,7 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         menu_bar,
         hide_icon_in_background,
         desktop_icon_avatar,
+        desktop_icon_avatar_hidden,
         terminal,
         default_resources,
         share_with_mac,
@@ -131,6 +132,10 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         preferences.menu_bar = true;
     }
     set(&mut preferences.desktop_icon_avatar, desktop_icon_avatar);
+    set(
+        &mut preferences.desktop_icon_avatar_hidden,
+        desktop_icon_avatar_hidden,
+    );
     set(&mut preferences.terminal.font_size, terminal.font_size);
     set(&mut preferences.terminal.theme, terminal.theme);
     set(
@@ -165,7 +170,7 @@ fn set<T>(target: &mut T, value: Option<T>) {
 
 #[cfg(test)]
 mod tests {
-    use cm_model::WallpaperFit;
+    use cm_model::{InstanceId, WallpaperFit};
     use serde_json::json;
 
     use super::*;
@@ -233,5 +238,29 @@ mod tests {
         assert!(!preferences.desktop_icon_avatar, "left alone");
         patched(&mut preferences, json!({"desktopIconAvatar": true}));
         assert!(preferences.desktop_icon_avatar);
+    }
+
+    #[test]
+    fn a_patch_replaces_the_whole_set_of_accounts_without_an_avatar() {
+        let (first, second) = (InstanceId::generate(), InstanceId::generate());
+        let mut preferences = Preferences::default();
+        patched(
+            &mut preferences,
+            json!({"desktopIconAvatarHidden": [first, second]}),
+        );
+        assert_eq!(preferences.desktop_icon_avatar_hidden.len(), 2);
+        patched(&mut preferences, json!({"desktopIconAvatar": false}));
+        assert_eq!(
+            preferences.desktop_icon_avatar_hidden.len(),
+            2,
+            "left alone"
+        );
+        patched(
+            &mut preferences,
+            json!({"desktopIconAvatarHidden": [second]}),
+        );
+        assert_eq!(preferences.desktop_icon_avatar_hidden, [second].into());
+        patched(&mut preferences, json!({"desktopIconAvatarHidden": []}));
+        assert!(preferences.desktop_icon_avatar_hidden.is_empty());
     }
 }

@@ -104,6 +104,7 @@
       "agreeCli": "Sign in and agree in the browser",
       "finishCli": "Finish signing in",
       "reopen": "Open again",
+      "guestNote": "Once you agree in Chrome, this step finishes by itself. There’s no code to paste.",
       "code": "Code",
       "codePlaceholder": "Paste the code the page shows",
       "submit": "Submit",

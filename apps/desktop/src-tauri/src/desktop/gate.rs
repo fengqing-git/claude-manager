@@ -57,6 +57,11 @@ impl Intent {
         self.last_open = Some(now);
     }
 
+    /// What opened the session turns out not to be the person.
+    pub(super) fn withdraw_open(&mut self) {
+        self.last_open = None;
+    }
+
     /// `is_focused`: one of the session's windows has the focus.
     pub(super) fn allows_copy(&mut self, now: Instant, is_focused: bool) -> bool {
         is_focused && within(self.last_input, now, INPUT_WINDOW) && self.copies.take(now)

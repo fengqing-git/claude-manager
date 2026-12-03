@@ -172,7 +172,7 @@ async fn backups_carry_them_and_leave_the_key_out_when_there_are_none() {
 
 #[tokio::test]
 async fn the_claude_extension_is_read_from_the_account_browser_profile() {
-    let daemon = TestDaemon::start().await;
+    let daemon = TestDaemon::start_with_host_browser().await;
     let client = daemon.client().await;
     let id = ready_instance(&client, "Work").await.instance.id;
     let ask = |instance: String| {

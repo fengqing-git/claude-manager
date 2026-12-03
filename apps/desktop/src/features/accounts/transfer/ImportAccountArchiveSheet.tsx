@@ -16,6 +16,7 @@ import { SecureField } from '@/ui/SecureField';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
+import { usesGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
@@ -158,9 +159,11 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
         {!refused && (
           <p className={styles.note}>
             {t(
-              isWindows()
-                ? 'accountTransfer.windows.importBrowserNote'
-                : 'accountTransfer.importBrowserNote',
+              usesGuestBrowser()
+                ? 'accountTransfer.guest.importBrowserNote'
+                : isWindows()
+                  ? 'accountTransfer.windows.importBrowserNote'
+                  : 'accountTransfer.importBrowserNote',
             )}
           </p>
         )}
@@ -241,19 +244,27 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
                 )}
               </span>
             </SettingsRow>
-            <SettingsRow label={t('accountTransfer.browser')}>
-              <span className={styles.value}>
-                {t(
-                  summary.schema < 3
-                    ? 'accountTransfer.browserExcluded'
-                    : !summary.includesBrowser
-                      ? 'accountTransfer.browserLeftOut'
-                      : isWindows()
-                        ? 'accountTransfer.windows.browserIncluded'
-                        : 'accountTransfer.browserIncluded',
-                )}
-              </span>
-            </SettingsRow>
+            {usesGuestBrowser() ? (
+              summary.includesBrowser && (
+                <SettingsRow label={t('accountTransfer.browser')}>
+                  <span className={styles.value}>{t('accountTransfer.guest.browserSkipped')}</span>
+                </SettingsRow>
+              )
+            ) : (
+              <SettingsRow label={t('accountTransfer.browser')}>
+                <span className={styles.value}>
+                  {t(
+                    summary.schema < 3
+                      ? 'accountTransfer.browserExcluded'
+                      : !summary.includesBrowser
+                        ? 'accountTransfer.browserLeftOut'
+                        : isWindows()
+                          ? 'accountTransfer.windows.browserIncluded'
+                          : 'accountTransfer.browserIncluded',
+                  )}
+                </span>
+              </SettingsRow>
+            )}
           </SettingsGroup>
         )}
         {summary && !pending && <p className={styles.note}>{t(projectLinksExcluded)}</p>}

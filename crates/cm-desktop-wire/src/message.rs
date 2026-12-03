@@ -322,6 +322,11 @@ pub enum ToGuest {
     OpenUri {
         url: String,
     },
+    /// Open a web page (http or https) in the session's app, as a new tab. Only a session of
+    /// Google Chrome is sent it.
+    OpenPage {
+        url: String,
+    },
     /// What the person pastes, sent just before the paste keystroke: clipboard data whose bytes
     /// follow in the payload in the order of `items`, and files offered as a URI list.
     ClipboardOffer {
@@ -533,6 +538,7 @@ impl ToGuest {
                 invalid("clipboard text too long")
             }
             Self::OpenUri { url } if !is_claude_link(url) => invalid("not a claude:// link"),
+            Self::OpenPage { url } if !is_web_link(url) => invalid("not a web link"),
             Self::Chosen { folders, .. } => chooser::check_chosen(folders),
             Self::ListFolders { path, .. } => chooser::check_list(path),
             Self::ClipboardOffer { files, .. } => transfer::check_files(files),
@@ -574,6 +580,21 @@ pub fn is_claude_link(url: &str) -> bool {
             .get(..9)
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("claude://"))
         && url.len() > 9
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+/// An `http://` or `https://` link that names a host, of sane length, without control
+/// characters or spaces.
+pub fn is_web_link(url: &str) -> bool {
+    url.len() <= MAX_URL_BYTES
+        && ["http://", "https://"].into_iter().any(|scheme| {
+            url.get(..scheme.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+                && url[scheme.len()..]
+                    .chars()
+                    .next()
+                    .is_some_and(|first| !matches!(first, '/' | '?' | '#'))
+        })
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
