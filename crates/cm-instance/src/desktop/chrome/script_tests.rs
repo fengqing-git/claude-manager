@@ -26,6 +26,12 @@ case "$command" in
     systemctl) exit 3 ;;
     sleep) ;;
     pgrep) [ -n "$CM_TEST_CHROME_RUNNING" ] || exit 1 ;;
+    flock)
+        # An open session holds the lock shared, so it cannot be had exclusively.
+        case " $* " in
+            *" -x "*) [ ! -e "$CM_TEST_ROOT/session-open" ] || exit 1 ;;
+        esac
+        ;;
     dpkg)
         [ "$1" = --print-architecture ] && printf '%s\n' "$CM_TEST_ARCH"
         exit 0
@@ -53,6 +59,9 @@ case "$command" in
     apt-get)
         case " $* " in
             *" --print-uris "*) echo "'https://dl.google.com/x.deb' x.deb 130000000 SHA256:00" ;;
+            *" --download-only "*)
+                [ -z "$CM_TEST_OPENS_DURING_DOWNLOAD" ] || : > "$CM_TEST_ROOT/session-open"
+                ;;
             *" APT::Status-Fd=1 "*)
                 if [ -f "$CM_TEST_ROOT/etc/default/google-chrome" ]; then
                     sed 's/^/defaults /' "$CM_TEST_ROOT/etc/default/google-chrome" >> "$CM_TEST_LOG"
@@ -86,6 +95,8 @@ struct Scratch {
     arch: &'static str,
     gpg: String,
     is_chrome_running: bool,
+    /// A session of Chrome opens while an update downloads.
+    opens_during_download: bool,
 }
 
 struct Run {
@@ -116,6 +127,7 @@ impl Scratch {
             "systemctl",
             "sleep",
             "pgrep",
+            "flock",
             "dpkg",
             "dpkg-query",
             "sha256sum",
@@ -133,6 +145,7 @@ impl Scratch {
             arch: "arm64",
             gpg: keys(&[KEY_FINGERPRINT]),
             is_chrome_running: false,
+            opens_during_download: false,
         }
     }
 
@@ -157,6 +170,24 @@ impl Scratch {
     fn run(&self, script: &str, input: &[u8]) -> Run {
         let log = self.directory.path().join("log");
         let _ = std::fs::remove_file(&log);
+        let child = self.start(script, input);
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(
+            std::fs::read_dir(self.directory.path().join("tmp"))
+                .unwrap()
+                .count(),
+            0,
+            "the work folder is removed"
+        );
+        Run {
+            output,
+            log: std::fs::read_to_string(log).unwrap_or_default(),
+        }
+    }
+
+    /// `script` running with `input` on its stdin, which it has whole.
+    fn start(&self, script: &str, input: &[u8]) -> std::process::Child {
+        let log = self.directory.path().join("log");
         let mut command = Command::new("/bin/sh");
         command
             .arg("-c")
@@ -178,23 +209,16 @@ impl Scratch {
                 "CM_TEST_CHROME_RUNNING",
                 if self.is_chrome_running { "1" } else { "" },
             )
+            .env(
+                "CM_TEST_OPENS_DURING_DOWNLOAD",
+                if self.opens_during_download { "1" } else { "" },
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = cm_platform::spawn_std_child(&mut command).unwrap();
         child.stdin.take().unwrap().write_all(input).unwrap();
-        let output = child.wait_with_output().unwrap();
-        assert_eq!(
-            std::fs::read_dir(self.directory.path().join("tmp"))
-                .unwrap()
-                .count(),
-            0,
-            "the work folder is removed"
-        );
-        Run {
-            output,
-            log: std::fs::read_to_string(log).unwrap_or_default(),
-        }
+        child
     }
 
     /// With our files, as for a session.
@@ -384,6 +408,104 @@ fn with_everything_installed_only_our_files_change() {
     assert!(!run.lines().contains(&Line::Phase(Phase::Network)));
 }
 
+/// What the folders our files go to hold beside those files.
+fn leftovers(scratch: &Scratch) -> Vec<String> {
+    let ours = [
+        DISPLAY_PATH,
+        CHROME_LAUNCHER_PATH,
+        crate::desktop::LAUNCHER_PATH,
+        PORTAL_PATH,
+        PORTALS_CONF_PATH,
+        folder_of(PORTAL_PATH),
+    ];
+    let mut left = Vec::new();
+    for folder in [
+        folder_of(DISPLAY_PATH),
+        folder_of(PORTALS_CONF_PATH),
+        folder_of(PORTAL_PATH),
+    ] {
+        let Ok(entries) = std::fs::read_dir(scratch.path(folder)) else {
+            continue;
+        };
+        for entry in entries {
+            let linux = format!("{folder}/{}", entry.unwrap().file_name().to_string_lossy());
+            if !ours.contains(&linux.as_str()) {
+                left.push(linux);
+            }
+        }
+    }
+    left.sort();
+    left
+}
+
+/// Claude Desktop's installer places the display program and the portal's files too: a name
+/// it may be writing at the time is never taken.
+#[test]
+fn files_are_placed_through_names_of_the_runs_own() {
+    let mut scratch = Scratch::new();
+    scratch.installed = PACKAGES.join(" ");
+    scratch.set_up_repository();
+    let others: Vec<String> = [DISPLAY_PATH, PORTAL_PATH, PORTALS_CONF_PATH]
+        .iter()
+        .map(|linux| format!("{linux}.tmp"))
+        .collect();
+    for other in &others {
+        scratch.write(other, "half of what the other installer writes");
+    }
+    let run = scratch.install();
+    assert_eq!(run.code(), Some(0), "{}", run.log);
+    assert_eq!(std::fs::read(scratch.path(DISPLAY_PATH)).unwrap(), DISPLAY);
+    assert_eq!(scratch.read(CHROME_LAUNCHER_PATH), LAUNCHER);
+    assert_eq!(scratch.read(PORTAL_PATH), PORTAL);
+    assert_eq!(scratch.read(PORTALS_CONF_PATH), PORTALS_CONF);
+    for other in &others {
+        assert_eq!(
+            scratch.read(other),
+            "half of what the other installer writes"
+        );
+    }
+    let mut expected = others.clone();
+    expected.sort();
+    assert_eq!(
+        leftovers(&scratch),
+        expected,
+        "nothing of this run's is left"
+    );
+}
+
+#[test]
+fn both_installers_at_once_leave_whole_files() {
+    let mut scratch = Scratch::new();
+    scratch.installed = format!(
+        "{} {}",
+        PACKAGES.join(" "),
+        crate::desktop::PACKAGES.join(" ")
+    );
+    scratch.set_up_repository();
+    let claude = crate::desktop::script::install(
+        scratch.root().to_str().unwrap(),
+        &Hashes {
+            launcher: hex(&Sha256::digest(crate::desktop::LAUNCHER.as_bytes())),
+            ..hashes()
+        },
+    );
+    let chrome = install(scratch.root().to_str().unwrap(), Some(&hashes()));
+    for _ in 0..8 {
+        let both = [
+            scratch.start(&claude, DISPLAY),
+            scratch.start(&chrome, DISPLAY),
+        ];
+        for child in both {
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        assert_eq!(std::fs::read(scratch.path(DISPLAY_PATH)).unwrap(), DISPLAY);
+        assert_eq!(scratch.read(PORTAL_PATH), PORTAL);
+        assert_eq!(scratch.read(PORTALS_CONF_PATH), PORTALS_CONF);
+        assert_eq!(leftovers(&scratch), Vec::<String>::new());
+    }
+}
+
 /// A file someone wrote themselves may hold other repositories: only the entries for Chrome
 /// are taken out of it.
 #[test]
@@ -484,26 +606,62 @@ fn updates_ask_googles_repository_alone_with_a_fresh_key() {
     let found = stamp(&scratch);
     assert_eq!(found.display.as_deref(), Some("abc"));
     assert_ne!(found.checked, Some(1));
+    // Downloaded first; installed only once no session holds the lock, which stays for them.
+    let position = |needle: &str| {
+        run.log
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {}", run.log))
+    };
+    let download = position("<install> <--only-upgrade> <--download-only>");
+    let locked = run.log[download..]
+        .find("flock <-n> <-x> <9>")
+        .map(|at| at + download);
+    assert!(locked.is_some(), "{}", run.log);
+    assert!(locked < Some(position("<APT::Status-Fd=1> <install> <--only-upgrade>")));
+    assert_eq!(scratch.read(LOCK_PATH), "");
+    assert_eq!(mode(&scratch.path(LOCK_PATH)), 0o644);
 }
 
 #[test]
-fn chrome_is_not_updated_while_it_runs() {
+fn while_chrome_is_open_the_update_downloads_and_leaves_the_install_for_later() {
+    for is_session_open in [false, true] {
+        let mut scratch = Scratch::new();
+        scratch.installed = PACKAGES.join(" ");
+        scratch.set_up_repository();
+        scratch.is_chrome_running = !is_session_open;
+        if is_session_open {
+            scratch.write("/session-open", "");
+        }
+        scratch.write(STATE_PATH, "checked=1\n");
+        let script = update(scratch.root().to_str().unwrap());
+        let run = scratch.run(&script, b"");
+        assert_eq!(run.code(), Some(0), "{}", run.log);
+        assert!(run.log.contains("<--download-only>"), "{}", run.log);
+        assert!(!run.log.contains("<APT::Status-Fd=1>"), "{}", run.log);
+        assert!(run.lines().contains(&Line::Pending));
+        assert_eq!(
+            scratch.read(STATE_PATH),
+            "checked=1\n",
+            "looked at again once it is closed"
+        );
+    }
+}
+
+/// apt keeps what it downloaded, so the run after the session installs it at once.
+#[test]
+fn a_session_that_opens_while_the_update_downloads_keeps_the_chrome_it_has() {
     let mut scratch = Scratch::new();
-    scratch.is_chrome_running = true;
+    scratch.installed = PACKAGES.join(" ");
+    scratch.set_up_repository();
+    scratch.opens_during_download = true;
     scratch.write(STATE_PATH, "checked=1\n");
     let script = update(scratch.root().to_str().unwrap());
     let run = scratch.run(&script, b"");
-    assert_eq!(run.code(), Some(0), "{}", run.log);
-    assert!(
-        !run.log.contains("apt-get") && !run.log.contains("curl"),
-        "{}",
-        run.log
-    );
-    assert_eq!(
-        scratch.read(STATE_PATH),
-        "checked=1\n",
-        "looked at again later"
-    );
+    assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
+    assert!(run.log.contains("<--download-only>"), "{}", run.log);
+    assert!(!run.log.contains("<APT::Status-Fd=1>"), "{}", run.log);
+    assert_eq!(scratch.read(STATE_PATH), "checked=1\n");
+    scratch.assert_only_our_source_is_left();
 }
 
 #[test]
@@ -523,25 +681,33 @@ fn the_status_asks_without_root_or_apt() {
 }
 
 #[test]
-fn the_launcher_reads_no_password_and_runs_chromes_session() {
+fn the_launcher_hands_the_keyring_password_over_and_runs_chromes_session() {
     assert!(LAUNCHER.ends_with(" --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 \"$@\"\n"));
-    assert!(!LAUNCHER.contains("read -r") && !LAUNCHER.contains("mkfifo"));
     assert!(!LAUNCHER.lines().any(|line| line == DELIMITER));
     assert!(
         install("", Some(&hashes())).contains(LAUNCHER),
         "installed with the display program"
     );
+    // Held shared for the whole session, which an update waits out.
+    assert!(LAUNCHER.contains(&format!("\nlock={LOCK_PATH}\n")));
+    assert!(LAUNCHER.contains("\n    exec 9<\"$lock\"\n    flock -s -w 120 9 || true\n"));
 
-    // Run it, with the session bus replaced.
+    // Run it, with the session bus replaced by one that reads the password as the display
+    // program would.
     let directory = tempfile::tempdir().unwrap();
     let bin = directory.path().join("bin");
     let runtime = directory.path().join("runtime");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::create_dir_all(&runtime).unwrap();
     let said = directory.path().join("said");
+    let unlocked = directory.path().join("unlocked");
     std::fs::write(
         bin.join("dbus-run-session"),
-        format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", said.display()),
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nwhile [ \"$1\" != --dir ]; do shift; done\ncat \"$2/unlock\" > '{}'\n",
+            said.display(),
+            unlocked.display()
+        ),
     )
     .unwrap();
     std::fs::set_permissions(
@@ -557,14 +723,19 @@ fn the_launcher_reads_no_password_and_runs_chromes_session() {
         .args(["--buttons", "hidden"])
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("XDG_RUNTIME_DIR", &runtime)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let output = cm_platform::spawn_std_child(&mut command)
+    let mut child = cm_platform::spawn_std_child(&mut command).unwrap();
+    child
+        .stdin
+        .take()
         .unwrap()
-        .wait_with_output()
+        .write_all(b"0123abcd\ndisplay protocol")
         .unwrap();
+    let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read(&unlocked).unwrap(), b"0123abcd");
     let words: Vec<String> = std::fs::read_to_string(&said)
         .unwrap()
         .lines()

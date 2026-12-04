@@ -29,18 +29,18 @@ use crate::browser::runtime::Launch;
 use crate::mcp::FixtureMcp;
 
 /// The proxy answers for this public address with the owned loopback site.
-const PUBLIC: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
+pub(super) const PUBLIC: Ipv4Addr = Ipv4Addr::new(93, 184, 216, 34);
 const NOTICE_HEADING: &str = "這個帳號尚未開啟「區網」";
 
 /// Serves one page carrying `nonce` to whoever reaches it; only the proxy can.
-struct PublicSite {
-    port: u16,
+pub(super) struct PublicSite {
+    pub(super) port: u16,
     requests: Arc<AtomicU64>,
     task: JoinHandle<()>,
 }
 
 impl PublicSite {
-    async fn start(nonce: &str) -> io::Result<Self> {
+    pub(super) async fn start(nonce: &str) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let requests = Arc::new(AtomicU64::new(0));
@@ -92,14 +92,14 @@ async fn read_head(stream: &mut TcpStream) -> io::Result<()> {
 }
 
 /// A SOCKS5 proxy that records every CONNECT and opens only the public site.
-struct RecordingProxy {
-    network: Arc<NetStack>,
+pub(super) struct RecordingProxy {
+    pub(super) network: Arc<NetStack>,
     connects: Arc<Mutex<Vec<SocketAddrV4>>>,
     task: JoinHandle<()>,
 }
 
 impl RecordingProxy {
-    async fn start(public_port: u16) -> io::Result<Self> {
+    pub(super) async fn start(public_port: u16) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let connects = Arc::new(Mutex::new(Vec::new()));
@@ -190,7 +190,7 @@ fn is_lan(ip: Ipv4Addr) -> bool {
 }
 
 /// The JSON an `evaluate_script` call returned.
-fn script_result(response: &Value) -> Result<Value> {
+pub(super) fn script_result(response: &Value) -> Result<Value> {
     let content = text(response);
     let start = content
         .find("```json\n")

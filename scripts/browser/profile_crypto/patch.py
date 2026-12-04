@@ -16,7 +16,6 @@ PATHS = (
     "chrome/browser/profiles/profile_impl.cc",
     "chrome/browser/net/profile_network_context_service.cc",
     "chrome/browser/cm_browser_control.cc",
-    "services/preferences/tracked/pref_hash_store_impl.cc",
     "services/preferences/tracked/pref_hash_calculator.cc",
     "components/os_crypt/common/keychain_password_mac.h",
     "components/os_crypt/common/keychain_password_mac.mm",
@@ -78,9 +77,11 @@ def apply(path, source):
                     '    return AddRandomPasswordToKeychain(*keychain_, GetServiceName(),')
     if path == "components/os_crypt/async/browser/keychain_key_provider.h":
         source = include(source, "base/memory/raw_ptr.h", "base/task/sequenced_task_runner.h")
+        # Both arguments stay required, so a C-string tag never selects this overload.
         source = once(source, '  KeychainKeyProvider();',
-                      '  explicit KeychainKeyProvider(bool allow_create = true,\n'
-                      '      scoped_refptr<base::SequencedTaskRunner> task_runner = nullptr);')
+                      '  KeychainKeyProvider();\n'
+                      '  KeychainKeyProvider(bool allow_create,\n'
+                      '      scoped_refptr<base::SequencedTaskRunner> task_runner);')
         source = once(source, '  raw_ptr<crypto::apple::KeychainV2> keychain_for_testing_ = nullptr;',
                       '  const bool allow_create_ = true;\n'
                       '  scoped_refptr<base::SequencedTaskRunner> task_runner_;\n'
@@ -92,19 +93,24 @@ def apply(path, source):
                       '    crypto::apple::KeychainV2* keychain_for_testing, bool allow_create) {')
         source = once(source, 'keychain_password.GetPassword();',
                       'keychain_password.GetPassword(allow_create);')
-        source = once(source, 'KeychainKeyProvider::KeychainKeyProvider() = default;',
+        source = once(source, 'KeychainKeyProvider::KeychainKeyProvider()\n'
+                      '    : KeychainKeyProvider(kDefaultKeyTag, kDefaultSalt) {}',
+                      'KeychainKeyProvider::KeychainKeyProvider()\n'
+                      '    : KeychainKeyProvider(kDefaultKeyTag, kDefaultSalt) {}\n\n'
                       'KeychainKeyProvider::KeychainKeyProvider(bool allow_create,\n'
                       '    scoped_refptr<base::SequencedTaskRunner> task_runner)\n'
-                      '    : allow_create_(allow_create), task_runner_(std::move(task_runner)) {}')
+                      '    : allow_create_(allow_create), task_runner_(std::move(task_runner)),\n'
+                      '      key_tag_(kDefaultKeyTag), pbkdf2_salt_(base::ToVector(kDefaultSalt)) {}')
         return once(source,
                     '  base::ThreadPool::PostTaskAndReplyWithResult(\n'
                     '      FROM_HERE, {base::TaskPriority::USER_BLOCKING, base::MayBlock()},\n'
-                    '      base::BindOnce(&GetKeyTask, crypto::SubtlePassKey{},\n'
+                    '      base::BindOnce(&GetKeyTask, crypto::SubtlePassKey{}, pbkdf2_salt_,\n'
                     '                     keychain_for_testing_),\n'
-                    '      base::BindOnce(std::move(callback), kKeyTag));',
+                    '      base::BindOnce(std::move(callback), key_tag_));',
                     '  auto task = base::BindOnce(&GetKeyTask, crypto::SubtlePassKey{},\n'
-                    '                             keychain_for_testing_, allow_create_);\n'
-                    '  auto reply = base::BindOnce(std::move(callback), kKeyTag);\n'
+                    '                             pbkdf2_salt_, keychain_for_testing_,\n'
+                    '                             allow_create_);\n'
+                    '  auto reply = base::BindOnce(std::move(callback), key_tag_);\n'
                     '  if (task_runner_) {\n'
                     '    CHECK(task_runner_->PostTaskAndReplyWithResult(\n'
                     '        FROM_HERE, std::move(task), std::move(reply)));\n'
@@ -119,15 +125,6 @@ def apply(path, source):
             raise ValueError("Unexpected encrypted preference Base64 callers")
         return source.replace(before,
                               "  return base::Base64EncodeEarlyStartup(*encrypted_bytes);")
-    if path == "services/preferences/tracked/pref_hash_store_impl.cc":
-        return once(source,
-                    '      std::string expected_hash =\n'
-                    '          outer_->ComputeEncryptedHash("", &filtered_dict, encryptor_.get());\n'
-                    '      if (super_encrypted_hash == expected_hash) {',
-                    '      base::Value authenticated_hashes(std::move(filtered_dict));\n'
-                    '      if (outer_->pref_hash_calculator_.ValidateEncryptedHash(\n'
-                    '              "", &authenticated_hashes, super_encrypted_hash,\n'
-                    '              encryptor_.get()) == PrefHashCalculator::VALID_ENCRYPTED) {')
     if path.endswith("/cm_browser_config.h"):
         source = include(source, "url/gurl.h", "chrome/common/cm_profile_crypto_config.h")
         return once(source, "struct Configuration {\n", "struct Configuration {\n"
@@ -177,10 +174,18 @@ def apply(path, source):
                     "  // Schedule the cleanup of persistent histogram files.")
     if path.endswith("/browser_process_impl.cc"):
         source = include(source, "chrome/browser/browser_process_impl.h", "chrome/common/cm_profile_key_provider.h")
+        source = include(source, "chrome/browser/browser_process_impl.h", "chrome/common/cm_browser_mode.h")
         source = once(source, "#if BUILDFLAG(IS_MAC)\n  if (base::FeatureList::IsEnabled(features::kUseKeychainKeyProvider)) {",
                       "#if BUILDFLAG(IS_MAC)\n  if (cm_browser::ConfigureProfileProviders(providers)) {\n"
                       "  } else if (base::FeatureList::IsEnabled(features::kUseKeychainKeyProvider)) {")
-        return source
+        # Upstream keys a non-default user data directory separately ("v11") and
+        # makes "v10" unreadable there. Every account profile is non-default, so
+        # that would drop the sign-ins an account saved under the shared key.
+        return once(source, "    if (!base::FeatureList::IsEnabled(\n"
+                    "            features::kKeychainKeyProviderUserDataDirProtection) ||",
+                    "    if (cm_browser::IsManaged() ||\n"
+                    "        !base::FeatureList::IsEnabled(\n"
+                    "            features::kKeychainKeyProviderUserDataDirProtection) ||")
     if path.endswith("/profile_impl.cc"):
         source = include(source, "chrome/browser/profiles/profile_impl.h", "chrome/common/cm_browser_mode.h")
         return once(source, "bool ProfileImpl::ShouldRestoreOldSessionCookies() {\n",

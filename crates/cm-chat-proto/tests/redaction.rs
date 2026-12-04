@@ -43,6 +43,7 @@ fn tool() -> ItemBody {
             cut_chars: 0,
         }),
         ended_at: Some(at()),
+        crew: None,
     }))
 }
 

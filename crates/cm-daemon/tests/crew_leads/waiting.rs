@@ -163,6 +163,7 @@ async fn a_folder_the_project_no_longer_has_is_given_to_nobody() {
         .await;
     let waiting = goal.waiting.unwrap();
     assert_eq!(waiting.worker.unwrap().name, "Personal");
+    assert_eq!(waiting.why, Some(cm_proto::CrewGoalWaitWhy::NotTheProjects));
     assert!(waiting.detail.unwrap().contains("add it to the project"));
     let folders = crew
         .cli
@@ -195,6 +196,7 @@ async fn a_lead_whose_claude_code_cannot_get_going_waits_until_opened_again() {
     work.claude_stuck();
     let waiting = why(&crew, GOAL).await;
     assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    assert_eq!(waiting.why, Some(cm_proto::CrewGoalWaitWhy::TimedOut));
     assert_eq!(waiting.worker.unwrap().name, "Work");
     assert!(
         waiting
@@ -257,6 +259,7 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
     work.stuck_on_trust();
     let waiting = why(&crew, GOAL).await;
     assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    assert_eq!(waiting.why, Some(cm_proto::CrewGoalWaitWhy::TrustPrompt));
     let detail = waiting.detail.unwrap();
     assert!(detail.contains("trust the goal's folder"), "{detail}");
     // Closed by the person meanwhile, it is taken up no more.

@@ -135,6 +135,7 @@ pub fn started_call(event: &BridgeEvent) -> Option<ToolCall> {
         output_total: None,
         detail: None,
         ended_at: None,
+        crew: None,
     })
 }
 

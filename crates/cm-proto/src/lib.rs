@@ -126,14 +126,14 @@ pub use conversations::{
 };
 pub use crew::{
     AddCrewMember, CrewCapacity, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalDelayReason,
-    CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaiting, CrewHandbook, CrewLanding,
-    CrewLandingProblem, CrewLandingState, CrewMember, CrewMemberTarget, CrewProblem, CrewProject,
-    CrewProjectTarget, CrewWaitingMessage, CrewWorker, CrewWorkerSignIn, CrewWorkerState,
-    GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_HANDBOOK_BYTES,
-    MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NOTE_CHARS, MAX_CREW_PROJECTS, MAX_CREW_SEATS,
-    MAX_CREW_WAITING_CHARS, MoveCrewMember, NewCrewMember, NewCrewProject, SendCrewGoal,
-    SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal, UpdateCrewMember,
-    UpdateCrewProject, is_crew_member_id, is_crew_project_id,
+    CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting,
+    CrewHandbook, CrewLanding, CrewLandingProblem, CrewLandingState, CrewMember, CrewMemberTarget,
+    CrewProblem, CrewProject, CrewProjectTarget, CrewWaitingMessage, CrewWorker, CrewWorkerSignIn,
+    CrewWorkerState, GiveCrewFolder, HoldCrewMember, MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS,
+    MAX_CREW_HANDBOOK_BYTES, MAX_CREW_MEMBERS, MAX_CREW_NAME_CHARS, MAX_CREW_NOTE_CHARS,
+    MAX_CREW_PROJECTS, MAX_CREW_SEATS, MAX_CREW_WAITING_CHARS, MoveCrewMember, NewCrewMember,
+    NewCrewProject, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal,
+    UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, is_crew_member_id, is_crew_project_id,
 };
 pub use crew_lineup::{
     ApplyCrewLineup, CrewLineup, CrewLineupCard, CrewLineupQuery, CrewLineupTarget,
@@ -150,7 +150,9 @@ pub use crew_tasks::{
     SendCrewTask, is_crew_task_id,
 };
 pub use delivery::{DeliveryState, DeliveryUpdate};
-pub use desktop_app::{DesktopAppOpened, DesktopInstallProgress, DesktopWanted, OpenDesktopApp};
+pub use desktop_app::{
+    DesktopAppOpened, DesktopInstallProgress, DesktopWanted, GuestBrowserState, OpenDesktopApp,
+};
 pub use disk::{AccountDiskUsage, DiskUsage};
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{

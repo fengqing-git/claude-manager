@@ -133,6 +133,39 @@
   color: var(--crew-ok-ink);
 }
 
+/* The model and effort it works with, quiet like the time above; how it goes keeps the room. */
+.runs {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  max-width: 48%;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.runsText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.speed {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  color: var(--crew-live-ink);
+  fill: currentColor;
+  stroke-width: 0;
+}
+
+.speed:first-of-type {
+  margin-left: 3px;
+}
+
 .unread {
   flex: none;
   width: 12px;

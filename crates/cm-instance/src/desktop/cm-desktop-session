@@ -5,6 +5,13 @@
 set -eu
 umask 077
 IFS= read -r secret
+# Held for as long as the session is open: Claude Desktop is not updated meanwhile, and an
+# update that is installing makes this wait until it is done.
+lock=/var/lib/cm/desktop/lock
+if [ -r "$lock" ]; then
+    exec 9<"$lock"
+    flock -s -w 120 9 || true
+fi
 runtime="${XDG_RUNTIME_DIR:-}"
 if [ -z "$runtime" ] || [ ! -d "$runtime" ] || [ ! -w "$runtime" ]; then
     runtime="/tmp/cm-desktop-$(id -u)"

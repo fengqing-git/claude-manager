@@ -310,7 +310,29 @@ fn is_secret_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use pretty_assertions::assert_eq;
+
     use super::*;
+
+    #[test]
+    fn what_was_left_out_is_said_as_the_app_reads_it() {
+        let notes = crate::crew::git::merge_notes();
+        let listed = |note: &serde_json::Value, name: &str| -> Vec<String> {
+            let files = note[name].as_array().into_iter().flatten();
+            files
+                .map(|file| file.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let samples = ["secrets", "others"].map(|kind| notes[kind].as_array().unwrap().clone());
+        for note in samples.into_iter().flatten() {
+            let left = Leftovers {
+                is_committed: true,
+                left_out: listed(&note, "leftOut"),
+                nested: listed(&note, "nested"),
+            };
+            assert_eq!(left.shown().as_deref(), note["reason"].as_str());
+        }
+    }
 
     #[test]
     fn files_secrets_are_kept_in_are_known_by_their_names() {

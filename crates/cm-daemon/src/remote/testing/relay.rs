@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cm_remote::DeviceId;
 use futures::{SinkExt, StreamExt};
-use tokio::io::DuplexStream;
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::mpsc;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -46,6 +46,8 @@ pub(crate) enum Answer {
         code: &'static str,
         retry_after: Option<u64>,
     },
+    /// Cuts the connection once the upgrade was asked for and this much was answered.
+    Cut(&'static [u8]),
 }
 
 /// What a computer's upgrade request carried.
@@ -88,8 +90,16 @@ impl FakeRelay {
 
     /// The next dial, answered; `None` when it was refused.
     pub(crate) async fn accept(&mut self) -> Option<RelayConn> {
-        let stream = self.dials.recv().await.expect("the transport stays");
+        let mut stream = self.dials.recv().await.expect("the transport stays");
         let answer = lock(&self.answers).pop_front().unwrap_or(Answer::Upgrade);
+        if let Answer::Cut(answered) = answer {
+            let mut asked = Vec::new();
+            while !asked.ends_with(b"\r\n\r\n") {
+                asked.push(stream.read_u8().await.ok()?);
+            }
+            stream.write_all(answered).await.ok()?;
+            return None;
+        }
         let upgrades = Arc::clone(&self.upgrades);
         #[allow(
             clippy::result_large_err,
@@ -133,6 +143,7 @@ impl FakeRelay {
                     }
                     Err(refusal)
                 }
+                Answer::Cut(_) => unreachable!("cut before"),
             }
         };
         let socket = tokio_tungstenite::accept_hdr_async(stream, callback)

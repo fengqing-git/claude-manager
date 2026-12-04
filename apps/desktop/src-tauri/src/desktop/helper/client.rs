@@ -19,7 +19,7 @@ use tokio::sync::{Notify, mpsc, watch};
 
 use super::protocol::{self, FromHelper, FromMain, Lines};
 use super::{appkit, is_socket_name, launch, socket_path};
-use crate::desktop::sessions::{CLOSE_LIMIT, emit_to_main, still_closing};
+use crate::desktop::sessions::{CLOSE_LIMIT, RAISED_LATELY, emit_to_main, still_closing};
 use crate::desktop::status::{self, AppKey, DesktopStatus, Phase};
 
 /// How long a starting helper may take to answer on its socket.
@@ -33,9 +33,6 @@ const HELPER_EXIT_WAIT: Duration = Duration::from_secs(5);
 /// `reason` of the error when a helper went away without saying its session ended, as one
 /// from before `close` drops the connection it can't read and keeps its windows.
 const HELPER_LEFT: &str = "desktop_helper_left";
-/// A helper that leaves this soon after it was only raised may have been on its way out
-/// already: the daemon is asked whether the app is still wanted.
-const RAISED_LATELY: Duration = Duration::from_secs(15);
 
 pub(crate) struct DesktopHelpers {
     /// Each app's helper bundle, where there is one.

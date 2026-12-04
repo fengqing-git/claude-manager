@@ -76,7 +76,7 @@ impl TestDaemon {
             endpoints,
             // Nothing in a test opens an app on the Mac.
             open_app: Arc::new(|_| Ok(())),
-            legacy_host_browser: false,
+            guest_browser: cm_daemon::GuestBrowserChoice::Always,
         };
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(serve(options, lock, LogFeed::new(), shutdown.clone()));

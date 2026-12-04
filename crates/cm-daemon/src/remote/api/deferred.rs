@@ -11,13 +11,13 @@ use cm_chat_proto::{
 };
 use cm_proto::RemoteOutcome;
 use cm_remote::api::{
-    ApiError, ChatResumed, Method, Missing, PhoneCapability, PhoneCommand, ResumeConversation,
-    StartConversation, limits, resume_mode,
+    ApiError, BusyReason, ChatResumed, Method, Missing, PhoneCapability, PhoneCommand,
+    ResumeConversation, StartConversation, limits, resume_mode,
 };
 
 use super::chats::{ModeFor, PhoneTakeUp, TakenUp};
 use super::command::Commander;
-use super::errors::to_phone;
+use super::errors::{to_phone, to_phone_of};
 use super::gate::{self, Action};
 use super::session::{Allowed, allowed_now, viewer_of};
 use super::text::defuse_mentions;
@@ -97,10 +97,18 @@ pub(super) async fn start(
         })?;
     request.text = defuse_mentions(&request.text);
     let viewer = viewer_of(phone, name, &capabilities);
+    let account = request.account;
     chats
         .start(&viewer, request.into_start_chat(folder.path))
         .await
-        .map_err(|error| to_phone(&error))
+        .map_err(|error| to_phone_of(&error, account))
+}
+
+/// Whose a conversation is cannot be told while the daemon starts: shortly it can.
+pub(super) fn starting() -> ApiError {
+    ApiError::Busy {
+        reason: BusyReason::Unknown,
+    }
 }
 
 /// `chat.resume`: the conversation goes on under the account it belongs to, in the mode
@@ -113,6 +121,15 @@ pub(super) async fn resume(
 ) -> Result<ChatResumed, ApiError> {
     let capabilities = allowed_now(&commander.allowed);
     gate::still_allowed(&capabilities, Method::ResumeChat)?;
+    if !chats.are_crews_known() {
+        return Err(starting());
+    }
+    // It goes on through the crew alone, which runs it with its tools and its own checks.
+    if chats.is_crews(&request.chat) {
+        return Err(ApiError::Unsupported {
+            what: "crew".to_owned(),
+        });
+    }
     let viewer = viewer_of(commander.phone, &commander.name, &capabilities);
     let confirmed = request.confirm_dangerous;
     let granted = capabilities.clone();
@@ -123,10 +140,11 @@ pub(super) async fn resume(
         text: defuse_mentions(&request.text),
         images: request.images.clone(),
     };
+    let account = request.chat.instance;
     let taken = chats
         .resume(&viewer, take_up, mode_for)
         .await
-        .map_err(|error| to_phone(&error))?;
+        .map_err(|error| to_phone_of(&error, account))?;
     Ok(match taken {
         TakenUp::Started {
             chat,
@@ -134,7 +152,7 @@ pub(super) async fn resume(
             last,
             sent,
         } => {
-            let (sent, unsent) = split(sent.map_err(|error| to_phone(&error)));
+            let (sent, unsent) = split(sent.map_err(|error| to_phone_of(&error, account)));
             ChatResumed {
                 chat,
                 mode,

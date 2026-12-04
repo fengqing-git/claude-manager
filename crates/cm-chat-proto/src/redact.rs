@@ -4,7 +4,8 @@
 //!
 //! Taken out for the others: a message's `ref`; what Claude thought (the item stays, without
 //! its text, so its time still shows); a tool call's input, output and typed detail (its name,
-//! target, state and the file change stay, for the one-line summary); a slash command's output;
+//! target, state and the file change stay, for the one-line summary, and what a call of 監工's
+//! tools came to is said in fields of its own, [`CrewCall`]); a slash command's output;
 //! a background task's summary; a sub-session card's prompt. A permission card's `detail` stays:
 //! it is what a phone is asked to approve. Streamed pieces of thinking are blanked by
 //! [`StreamRedaction`], which knows which items they belong to. What only the desktop shows and
@@ -15,6 +16,7 @@ use std::collections::VecDeque;
 
 use crate::card::CardAsk;
 use crate::command::ChatCommandResult;
+use crate::crew_call::CrewCall;
 use crate::event::{ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot};
 use crate::item::{ChatItem, ItemBody};
 use crate::list::ChatItemsPage;
@@ -44,6 +46,10 @@ impl ItemBody {
                 *text_total = None;
             }
             ItemBody::Tool(call) => {
+                // Read before what it is read from goes; again is as once.
+                if call.crew.is_none() {
+                    call.crew = CrewCall::of(call).map(Box::new);
+                }
                 call.input = None;
                 call.output = None;
                 call.output_total = None;

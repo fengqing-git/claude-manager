@@ -17,6 +17,7 @@ use cm_proto::{
     OpenBrowser, SetMcpEnabled, SetupState, StartInstance, StopInstance, method,
 };
 use common::{TestDaemon, WAIT, eventually, next_event, ready_instance};
+use sha2::{Digest, Sha256};
 
 const DEVTOOLS: &str = "builtin:chrome-devtools";
 const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&state=STATE\
@@ -59,6 +60,15 @@ fn chrome(instance: InstanceId) -> DesktopWanted {
     DesktopWanted {
         instance,
         app: DesktopApp::Chrome,
+        from_guest: false,
+    }
+}
+
+/// What only a program in the account's Linux asked for.
+fn chrome_for_linux(instance: InstanceId) -> DesktopWanted {
+    DesktopWanted {
+        from_guest: true,
+        ..chrome(instance)
     }
 }
 
@@ -123,6 +133,33 @@ async fn links_until(tunnel: &mut DesktopTunnel, marker: &'static str) -> Vec<St
     links
 }
 
+/// Reads the stream until its bytes hold `wanted`, keeping the links that came meanwhile.
+async fn links_before(tunnel: &mut DesktopTunnel, wanted: &[u8]) -> Vec<String> {
+    let mut links = Vec::new();
+    let mut seen = Vec::new();
+    tokio::time::timeout(WAIT, async {
+        while !seen.windows(wanted.len()).any(|window| window == wanted) {
+            match tunnel.next_event().await.unwrap() {
+                DesktopEvent::OpenUri(link) | DesktopEvent::GuestUri(link) => links.push(link),
+                DesktopEvent::Bytes(bytes) => seen.extend_from_slice(&bytes),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    links
+}
+
+/// What the simulated session answers to the keyring password it was given first.
+fn greeting(password: &[u8]) -> Vec<u8> {
+    let digest: String = Sha256::digest(password)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("keyring {digest}\n").into_bytes()
+}
+
 async fn next_link(tunnel: &mut DesktopTunnel) -> String {
     tokio::time::timeout(WAIT, async {
         loop {
@@ -156,17 +193,20 @@ async fn an_accounts_pages_open_in_google_chrome_inside_its_linux() {
     assert_eq!(wanted(&client).await, [chrome(id)]);
     eventually(|| async { !daemon.apps.requested().is_empty() }).await;
 
-    // Google Chrome starts the account, takes no keyring password and gets what waited.
+    // Google Chrome starts the account, gets the password of the account's keyring first, as
+    // Claude Desktop does, and then what waited.
     let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
-    assert_eq!(next_link(&mut browser).await, page);
+    let password = daemon
+        .secrets
+        .desktop_keyring(&id.to_string())
+        .unwrap()
+        .expect("made for its first opening");
+    let mut links = links_before(&mut browser, &greeting(&password)).await;
+    if links.is_empty() {
+        links.push(next_link(&mut browser).await);
+    }
+    assert_eq!(links, [page]);
     assert!(wanted(&client).await.is_empty());
-    assert!(
-        daemon
-            .secrets
-            .desktop_keyring(&id.to_string())
-            .unwrap()
-            .is_none()
-    );
     assert_eq!(
         cm_daemon::testing::chrome_launch(data, id).unwrap(),
         [
@@ -182,8 +222,13 @@ async fn an_accounts_pages_open_in_google_chrome_inside_its_linux() {
     assert_eq!(busy.code, ErrorCode::Busy);
     assert_eq!(busy.param("app"), Some("chrome"));
 
-    // Claude Desktop runs beside it, under its own claim.
+    // Claude Desktop runs beside it, under its own claim, with the same keyring.
     let mut claude = desktop(&daemon, id, DesktopApp::Claude).await;
+    assert!(
+        links_before(&mut claude, &greeting(&password))
+            .await
+            .is_empty()
+    );
 
     // A running Google Chrome takes pages at once, the same one again too.
     let again = "http://localhost:3000/";
@@ -314,7 +359,8 @@ async fn a_sign_in_from_a_terminal_keeps_claude_codes_redirect_and_opens_in_linu
         cm_daemon::testing::open_from_terminal(data, id, page),
         Some(false)
     );
-    eventually(|| async { wanted(&client).await == [chrome(id)] }).await;
+    // Only Linux asked: the app offers Chrome rather than opening it by itself.
+    eventually(|| async { wanted(&client).await == [chrome_for_linux(id)] }).await;
     assert!(
         client
             .call::<method::SystemSnapshot>(())
@@ -326,14 +372,15 @@ async fn a_sign_in_from_a_terminal_keeps_claude_codes_redirect_and_opens_in_linu
     tokio::time::sleep(Duration::from_millis(100)).await;
     let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
     assert_eq!(links_until(&mut browser, "marker").await, [SIGN_IN, page]);
-    // A sign-in is the person's own `/login`: it may take the focus.
+    // Any program in Linux may ask for a sign-in: its page never takes the focus, so Linux
+    // cannot pull the keyboard to itself.
     assert_eq!(
         cm_daemon::testing::open_from_terminal(data, id, SIGN_IN),
         Some(true)
     );
     assert!(matches!(
         next_page(&mut browser).await,
-        DesktopEvent::OpenUri(_)
+        DesktopEvent::GuestUri(_)
     ));
     browser.control().close().await.unwrap();
 }
@@ -390,8 +437,8 @@ async fn a_sign_in_without_google_chrome_keeps_a_link_with_a_code() {
         cm_daemon::testing::open_from_terminal_without_chrome(data, id, SIGN_IN),
         Some(true)
     );
-    // The page is still shown in Linux, where asking for it installs Chrome.
-    eventually(|| async { wanted(&client).await == [chrome(id)] }).await;
+    // The page is still shown in Linux, where opening Chrome installs it.
+    eventually(|| async { wanted(&client).await == [chrome_for_linux(id)] }).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     let logins = client
         .call::<method::SystemSnapshot>(())

@@ -23,6 +23,16 @@ the program's `licenses/patches/`, which `package.py` installs in
   `apps/desktop/src-tauri/icons/icon.ico` to `pc-bios/claude-manager.ico` and
   to `licenses/patches/` (it is part of the stamp too). QEMU's version numbers,
   copyright and trademark notices stay; `Comments` says it is based on QEMU.
+- `0004-windows-amd-cache-leaves.patch` adds CPUID 0x80000005 and 0x80000006
+  to WHPX's CPUID exit list. Both still return the hypervisor's default
+  result, unless the guest's vendor is AMD and a cache descriptor (L1D/L1I in
+  0x80000005 ECX/EDX, L2/L3 in 0x80000006 ECX/EDX) is non-zero with a zero
+  line size in bits 7:0: then QEMU's CPU model answers the whole leaf.
+  Without TOPOEXT (`qemu64`) Linux builds its cache table from these leaves
+  on AMD and divides by that line size, so such a host stopped the guest
+  with "Oops: divide error" in `cpuid4_cache_lookup_regs()` (issue #3, Ryzen
+  7 7840H, Windows build 26300). See `docs/windows/BUILD.md`, "AMD cache
+  leaves".
 
 ## Why DiscardVirtualMemory
 
@@ -142,7 +152,9 @@ aborts QEMU, since the guest could no longer reach that memory.
 
 ## After updating QEMU
 
-Check that the patch still applies, that `ram_block_discard_range()` has no new
+Check that patch 0004 is still needed: whether upstream's WHPX CPUID exit
+list now covers 0x80000005 and 0x80000006, and whether the CPU model still
+lacks TOPOEXT. Check that the patch still applies, that `ram_block_discard_range()` has no new
 caller in this build that needs discarded memory to read as zero, and rebuild
 with `../build-qemu.sh <target>`. On a Windows PC, boot a guest with
 `-device virtio-balloon-pci,free-page-reporting=on`, let Linux free a few GiB,

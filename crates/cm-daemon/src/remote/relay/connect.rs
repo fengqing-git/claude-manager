@@ -14,6 +14,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::error::ProtocolError;
 use tokio_tungstenite::tungstenite::http::{HeaderValue, header};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{self, Error as WsError};
@@ -50,7 +51,7 @@ pub(crate) struct Credentials<'a> {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConnectError {
-    /// The network, TLS, or a time limit.
+    /// The network, TLS, a time limit, or a connection cut while the socket was opening.
     #[error("the relay could not be reached")]
     Unreachable(#[source] io::Error),
     /// An HTTP answer other than the upgrade. `code` is the server's error code.
@@ -60,7 +61,7 @@ pub(crate) enum ConnectError {
         code: Option<String>,
         retry_after: Option<Duration>,
     },
-    /// The upgrade broke the WebSocket protocol, as a redirect or a wrong subprotocol does.
+    /// What was answered is no upgrade of WebSocket's, as with a wrong subprotocol.
     #[error("the relay's upgrade was not valid")]
     Protocol(#[source] WsError),
 }
@@ -159,7 +160,7 @@ pub(crate) async fn connect(
             let chosen = response.headers().get(header::SEC_WEBSOCKET_PROTOCOL);
             if chosen.and_then(|value| value.to_str().ok()) != Some(PROTOCOL) {
                 return Err(ConnectError::Protocol(WsError::Protocol(
-                    tungstenite::error::ProtocolError::SecWebSocketSubProtocolError(
+                    ProtocolError::SecWebSocketSubProtocolError(
                         tungstenite::error::SubProtocolError::NoSubProtocol,
                     ),
                 )));
@@ -169,6 +170,13 @@ pub(crate) async fn connect(
         Err(WsError::Http(response)) => Err(refused(&response)),
         Err(WsError::Io(error)) => Err(ConnectError::Unreachable(error)),
         Err(WsError::Tls(error)) => Err(ConnectError::Unreachable(io::Error::other(error))),
+        Err(
+            WsError::Protocol(ProtocolError::HandshakeIncomplete)
+            | WsError::ConnectionClosed
+            | WsError::AlreadyClosed,
+        ) => Err(ConnectError::Unreachable(
+            io::ErrorKind::UnexpectedEof.into(),
+        )),
         Err(other) => Err(ConnectError::Protocol(other)),
     }
 }

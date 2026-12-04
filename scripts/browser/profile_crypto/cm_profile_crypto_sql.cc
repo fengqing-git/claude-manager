@@ -326,7 +326,7 @@ bool RewriteDatabase(const base::FilePath& path,
   schema.reset();
   if (state != SQLITE_DONE) { return result.Fail("database_schema"); }
   const auto store = Store(path.BaseName().value());
-  int maximum = store == "passwords" ? 43 : store == "web_data" ? 158 : 1;
+  int maximum = store == "passwords" ? 43 : store == "web_data" ? 161 : 1;
   if (store != "cookies" && store != "page_content") {
     auto version = Prepare(db.get(), "SELECT value FROM meta WHERE key='version'");
     if (!version || sqlite3_step(version.get()) != SQLITE_ROW ||

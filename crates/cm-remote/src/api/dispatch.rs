@@ -17,6 +17,9 @@ use super::computer::{Account, ComputerInfo, StartAccount};
 use super::conversation::{
     ChatResumed, Done, FolderList, ListFolders, ResumeConversation, StartConversation, Visible,
 };
+use super::crew::{
+    BeginCrewImage, CrewImageAdded, CrewImageFor, CrewProject, FollowCrewTask, SetCrewMemberImage,
+};
 use super::error::ApiError;
 use super::event::{PartingReason, SessionEvent};
 use super::limits::fit_command_result;
@@ -25,7 +28,7 @@ use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
 use super::rate::RateLimits;
 use super::streams::Streams;
-use super::upload::{BeginImage, UploadedImage};
+use super::upload::{BeginImage, UploadedCrewImage, UploadedImage};
 use super::uploads::Uploads;
 use crate::channel::{Body, Message, RemoteError, Request};
 
@@ -120,6 +123,48 @@ pub trait Computer {
     fn resume_chat(&mut self, request: ResumeConversation) -> Result<ChatResumed, ApiError> {
         let _ = request;
         Err(ApiError::unsupported("resume"))
+    }
+    /// Every request about 協作 but the streams' and the uploads', which have methods of their
+    /// own below; the answer is the request's own. Must check what only the computer knows, must
+    /// name folders by the ids it gave alone, and must record every action. A computer that does
+    /// not serve 協作 leaves its methods out.
+    fn crew(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported("crew"))
+    }
+    /// From now on 協作's changes go out on the stream the dispatcher opened, as `crew.watch`
+    /// says; nothing is gathered for a phone that does not watch.
+    fn watch_crew(&mut self) -> Result<(), ApiError> {
+        Err(ApiError::unsupported("crew"))
+    }
+    fn unwatch_crew(&mut self) {}
+    /// What the task adds to its transcript from now on goes out on the stream the dispatcher
+    /// opened; it comes again after a gap.
+    fn follow_task(&mut self, request: &FollowCrewTask) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported("crew"))
+    }
+    fn unfollow_task(&mut self, task: &str) {
+        let _ = task;
+    }
+    /// Before an upload for 協作 begins, such as to check that its owner exists.
+    fn begin_crew_image(&mut self, request: &BeginCrewImage) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported("crew"))
+    }
+    /// A finished upload, to keep for a message to its owner.
+    fn add_crew_image(&mut self, image: UploadedCrewImage) -> Result<CrewImageAdded, ApiError> {
+        let _ = image;
+        Err(ApiError::unsupported("crew"))
+    }
+    /// `crew.setMemberImage`, with the picture its upload held.
+    fn set_member_image(
+        &mut self,
+        request: SetCrewMemberImage,
+        picture: Option<UploadedCrewImage>,
+    ) -> Result<CrewProject, ApiError> {
+        let _ = (request, picture);
+        Err(ApiError::unsupported("crew"))
     }
 }
 
@@ -320,6 +365,102 @@ impl Dispatcher {
             }
             ApiRequest::ResumeChat(request) => {
                 ApiResponse::ResumeChat(computer.resume_chat(request)?)
+            }
+            ApiRequest::WatchCrew(_) => {
+                computer.watch_crew()?;
+                ApiResponse::WatchCrew(self.streams.watch_crew())
+            }
+            ApiRequest::UnwatchCrew(_) => {
+                self.streams.unwatch_crew();
+                computer.unwatch_crew();
+                ApiResponse::UnwatchCrew(Done {})
+            }
+            ApiRequest::FollowCrewTask(request) => {
+                let following = self.streams.follow_task(&request.task)?;
+                if let Err(error) = computer.follow_task(&request) {
+                    self.streams.unfollow_task(&request.task);
+                    return Err(error);
+                }
+                ApiResponse::FollowCrewTask(following)
+            }
+            ApiRequest::UnfollowCrewTask(request) => {
+                self.streams.unfollow_task(&request.task);
+                computer.unfollow_task(&request.task);
+                ApiResponse::UnfollowCrewTask(Done {})
+            }
+            ApiRequest::BeginCrewImage(request) => {
+                let upload = self.uploads.begin_crew(&request, now)?;
+                if let Err(error) = computer.begin_crew_image(&request) {
+                    self.uploads.cancel(&upload.upload);
+                    return Err(error);
+                }
+                ApiResponse::BeginCrewImage(upload)
+            }
+            ApiRequest::FinishCrewImage(request) => {
+                let image = self.uploads.finish_crew(&request.upload, |owner| {
+                    !matches!(owner, CrewImageFor::Member { .. })
+                })?;
+                ApiResponse::FinishCrewImage(computer.add_crew_image(image)?)
+            }
+            ApiRequest::SetCrewMemberImage(request) => {
+                let picture = match &request.upload {
+                    None => None,
+                    Some(upload) => Some(self.uploads.finish_crew(upload, |owner| {
+                        *owner
+                            == CrewImageFor::Member {
+                                project: request.project.clone(),
+                                member: request.member.clone(),
+                            }
+                    })?),
+                };
+                ApiResponse::SetCrewMemberImage(computer.set_member_image(request, picture)?)
+            }
+            request @ (ApiRequest::CrewOverview(_)
+            | ApiRequest::CrewGoals(_)
+            | ApiRequest::CrewGoal(_)
+            | ApiRequest::CrewTasks(_)
+            | ApiRequest::CrewTaskDetail(_)
+            | ApiRequest::CrewTaskText(_)
+            | ApiRequest::CrewTranscript(_)
+            | ApiRequest::CrewHandbook(_)
+            | ApiRequest::CrewMemberImage(_)
+            | ApiRequest::CrewHostUsage(_)
+            | ApiRequest::CrewLineups(_)
+            | ApiRequest::CrewFolders(_)
+            | ApiRequest::CrewChoices(_)
+            | ApiRequest::StopCrewTask(_)
+            | ApiRequest::StopCrewGoal(_)
+            | ApiRequest::PauseCrew(_)
+            | ApiRequest::HoldCrewMember(_)
+            | ApiRequest::ResumeCrew(_)
+            | ApiRequest::StartCrewGoal(_)
+            | ApiRequest::OpenCrewGoal(_)
+            | ApiRequest::SendCrewGoal(_)
+            | ApiRequest::UpdateCrewGoal(_)
+            | ApiRequest::LandCrewGoal(_)
+            | ApiRequest::SendCrewTask(_)
+            | ApiRequest::AnswerCrewTask(_)
+            | ApiRequest::MoveCrewTask(_)
+            | ApiRequest::MergeCrewTasks(_)
+            | ApiRequest::CloseCrewTask(_)
+            | ApiRequest::CreateCrewProject(_)
+            | ApiRequest::UpdateCrewProject(_)
+            | ApiRequest::DeleteCrewProject(_)
+            | ApiRequest::AddCrewMember(_)
+            | ApiRequest::UpdateCrewMember(_)
+            | ApiRequest::RemoveCrewMember(_)
+            | ApiRequest::MoveCrewMember(_)
+            | ApiRequest::SetCrewHandbook(_)
+            | ApiRequest::GiveCrewFolder(_)
+            | ApiRequest::EndCrewRest(_)
+            | ApiRequest::ApplyCrewLineup(_)
+            | ApiRequest::DismissCrewLineup(_)) => {
+                let method = request.method();
+                let response = computer.crew(request)?;
+                if response.method() != method {
+                    return Err(ApiError::Internal);
+                }
+                response
             }
         })
     }

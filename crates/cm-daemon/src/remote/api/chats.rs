@@ -189,6 +189,15 @@ pub(crate) trait Chats: Send + Sync {
     ) -> Result<ChatCommandResult, ApiError>;
     /// `chat.seen`.
     async fn seen(&self, chat: &ChatRef) -> Result<(), ApiError>;
+    /// Whether it is 協作's: 監工's, or a member's.
+    fn is_crews(&self, chat: &ChatRef) -> bool {
+        let _ = chat;
+        false
+    }
+    /// Whether [`Self::is_crews`] can be told yet: not while the daemon starts.
+    fn are_crews_known(&self) -> bool {
+        true
+    }
     /// The live conversation as it stands; `None` when it is not live.
     async fn current(&self, chat: &ChatRef) -> Option<ChatState>;
     /// Why a command to `chat`, which [`Self::current`] found not live, is not carried out: it
@@ -214,6 +223,10 @@ pub(crate) trait Chats: Send + Sync {
     }
     /// Every change from now on.
     fn subscribe(&self) -> broadcast::Receiver<ChatChange>;
+    /// Every conversation of 協作's the person sees from now on, which no list shows.
+    fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {
+        None
+    }
 }
 
 /// The reasons the service gives when a command no longer stands as it was checked.

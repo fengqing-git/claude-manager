@@ -115,6 +115,15 @@
       "seats_full": "監工都在忙，有空就開始",
       "folder_not_shared": "資料夾沒有共用給 {name}",
       "claude_not_ready": "{name} 的 Claude Code 沒有準備好",
+      "why": {
+        "trust_prompt": "Claude Code 在問要不要信任這個資料夾，Claude Manager 沒能替你回答。",
+        "code_mode": "Claude Code 在問要不要開啟 Code Mode。先在{name}的對話裡回答一次，再試一次。",
+        "timed_out": "Claude Code 啟動後太久沒有準備好。",
+        "gone": "{name}已經不在了。",
+        "wider_folder": "專案在更大的共用資料夾裡面，要你同意才給。",
+        "not_the_projects": "這個資料夾已經不是專案的，所以沒有給監工。把它加回專案，或共用給{name}。",
+        "not_shared": "這個資料夾已經不在共用資料夾裡。"
+      },
       "paused": "全部暫停中",
       "plain": "等監工",
       "lineup": "看陣容",
@@ -342,6 +351,15 @@
         "discarded": "已丟掉",
         "plain": "已結束"
       }
+    },
+    "runs": {
+      "defaultModel": "預設模型",
+      "effort": "{effort}強度",
+      "defaultEffort": "預設強度",
+      "default": "預設",
+      "label": "模型：{model}，推理強度：{effort}",
+      "labelNoEffort": "模型：{model}",
+      "noReasoning": "不推理"
     },
     "task": {
       "panel": "任務：{title}",
@@ -579,6 +597,7 @@
       "queue_full": "還沒讀的訊息太多，等監工讀了再傳",
       "archived": "這個目標已經封存，不能再傳訊息",
       "command": "指令要在監工的對話開著時傳",
+      "control": "不能包含控制字元",
       "crew_unreadable": "讀不到協作的資料，什麼都沒有改動"
     },
     "stage": {

@@ -9,6 +9,7 @@ mod builds;
 mod claude_version;
 mod conversations;
 mod desktop_stop;
+mod desktop_update;
 mod export;
 mod fixture;
 mod guest_browser;

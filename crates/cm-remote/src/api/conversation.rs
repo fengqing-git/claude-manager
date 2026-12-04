@@ -204,13 +204,24 @@ fn unknown_mode() -> PermissionModeId {
     PermissionModeId::Unknown
 }
 
-/// `viewer.visible`: the conversation the phone shows in the foreground, or none. The computer
-/// sends no notification about it while it is shown.
+/// `viewer.visible`: what the phone shows in the foreground, or nothing. The computer sends no
+/// notification about it while it is shown. `goal` and `task` (of 協作) go only to a computer
+/// whose methods include `crew.overview`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Visible {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<ChatRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+}
+
+impl Visible {
+    pub(crate) fn is_nothing(&self) -> bool {
+        self.chat.is_none() && self.goal.is_none() && self.task.is_none()
+    }
 }
 
 /// `phone.forget`: this phone asks the computer to forget it. The computer answers, sends

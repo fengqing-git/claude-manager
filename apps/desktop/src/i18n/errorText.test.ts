@@ -248,3 +248,26 @@ describe('shared folder errors', () => {
     platform.windows = false;
   });
 });
+
+describe('account keyring errors', () => {
+  it('name the app whose sign-ins the password protects', () => {
+    platform.windows = false;
+    const error = { code: 'desktop_keyring_failed' as const, message: 'private details' };
+    expect(describeError(error, 'zh-TW')).toEqual({
+      title: '無法讀取或儲存保護 Claude Desktop 登入資料的密碼',
+      hint: '請確認登入鑰匙圈已解鎖，再試一次。',
+    });
+    const chrome = { ...error, params: { app: 'chrome' } };
+    expect(describeError(chrome, 'zh-TW')).toEqual({
+      title: '無法讀取或儲存保護 Google Chrome 登入資料的密碼',
+      hint: '請確認登入鑰匙圈已解鎖，再試一次。',
+    });
+    expect(describeError(chrome, 'en').title).toBe(
+      'Couldn’t read or save the password that protects Google Chrome’s sign-ins',
+    );
+    for (const language of ['zh-CN', 'ja'] as const) {
+      expect(describeError(chrome, language).title).toContain('Google Chrome');
+      expect(describeError(chrome, language).title).not.toContain('Claude Desktop');
+    }
+  });
+});

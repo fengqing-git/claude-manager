@@ -1,6 +1,8 @@
 //! What the conversation says: its events, its turns' ends, and its program ending by itself.
 
-use cm_proto::chat::{ChatEndReason, ChatEventBody, ChatNeed, ChatRef, ItemBody, notice};
+use cm_proto::chat::{
+    ChatControls, ChatEndReason, ChatEventBody, ChatNeed, ChatRef, ItemBody, notice,
+};
 use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionTo};
 use jiff::Timestamp;
 use tokio::time::Instant;
@@ -57,6 +59,11 @@ impl Run<'_> {
             return;
         }
         self.launched.chat.hidden.add_member(&chat.session);
+        // It goes on all the same: the log says when it could not be kept.
+        let _ = self
+            .accounts
+            .keep_session(&self.spec.goal, &chat.session)
+            .await;
         self.chat = chat.clone();
         self.has_session = true;
         self.say(Output::Session(chat.session)).await;
@@ -81,6 +88,10 @@ impl Run<'_> {
     pub(super) async fn happened(&mut self, body: &ChatEventBody) -> Option<End> {
         if let ChatEventBody::QueueChanged { queue } = body {
             return self.queue_changed(queue).await;
+        }
+        if let ChatEventBody::ControlsChanged { controls } = body {
+            self.controls(controls).await;
+            return None;
         }
         if let ChatEventBody::ItemAdded { item } = body
             && let ItemBody::Notice { code, .. } = &item.body
@@ -151,6 +162,20 @@ impl Run<'_> {
             Happened::TurnEnded(ended) => self.turn_ended(ended).await,
             Happened::Other => None,
         }
+    }
+
+    /// The model and effort Claude Code says it works with, once it says a model.
+    pub(super) async fn controls(&mut self, controls: &ChatControls) {
+        if controls.model.is_none() {
+            return;
+        }
+        let now = (controls.model.clone(), controls.effort.clone());
+        if now == self.settings {
+            return;
+        }
+        self.settings = now.clone();
+        let (model, effort) = now;
+        self.say(Output::Settings { model, effort }).await;
     }
 
     async fn turn_ended(&mut self, ended: TurnEnded) -> Option<End> {

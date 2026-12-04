@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+use super::crew::PushCrew;
 use super::envelope::computer_of_collapse_id;
 use super::fields::{ACTION_ALLOW, ACTION_DENY};
 use crate::api::NotificationKind;
@@ -37,6 +38,16 @@ pub enum PushMessageKind {
     /// An account whose limit was reached may work again; it replaces the notification that
     /// said so. Its title is the account's name.
     QuotaRestored,
+    /// A task of 協作 needs the person: to answer its member's question, above all. Its title is
+    /// the task's, and [`PushMessage::crew`] names the task, the member and what it needs.
+    CrewTask,
+    /// A goal of 協作 itself waits for the person. Its title is the goal's.
+    CrewGoal,
+    /// A worker of 協作 cannot work at all until the person does something. Its title is the
+    /// worker's name.
+    CrewWorker,
+    /// 監工 finished the turn that read the person's message. Its title is the goal's.
+    CrewReply,
     /// A kind a newer computer added, by its code: show the title and the fallback line.
     Other(u8),
 }
@@ -51,10 +62,14 @@ impl PushMessageKind {
     /// and kinds newer than this version have none.
     pub fn preference(self) -> Option<NotificationKind> {
         match self {
-            Self::Approval | Self::Question | Self::PlanReview | Self::NeedsYou => {
-                Some(NotificationKind::NeedsYou)
-            }
-            Self::Finished => Some(NotificationKind::Finished),
+            Self::Approval
+            | Self::Question
+            | Self::PlanReview
+            | Self::NeedsYou
+            | Self::CrewTask
+            | Self::CrewGoal
+            | Self::CrewWorker => Some(NotificationKind::NeedsYou),
+            Self::Finished | Self::CrewReply => Some(NotificationKind::Finished),
             Self::Failed => Some(NotificationKind::Failed),
             Self::QuotaReached => Some(NotificationKind::QuotaReached),
             Self::QuotaRestored => Some(NotificationKind::QuotaRestored),
@@ -109,11 +124,12 @@ pub enum PushMessageDetail {
         command: PushText,
         explanation: PushText,
     },
-    /// A question card's: how many questions it asks, at least one, and the first.
+    /// A question card's, or a task's of 協作 (one): how many questions it asks, at least one,
+    /// and the first.
     Question { count: u8, first: PushText },
     /// Why a turn failed, in one line.
     Error { reason: PushText },
-    /// What a finished turn came to, in one line.
+    /// What a finished turn, or 監工's answer, came to, in one line.
     Line { text: PushText },
 }
 
@@ -170,7 +186,7 @@ pub struct PushMessage {
     pub kind: PushMessageKind,
     /// Must be the computer the push's collapse id names.
     pub computer: ComputerId,
-    /// The account's UUID.
+    /// The account's UUID; all zeros with a notification of 協作 about no account.
     pub account: [u8; 16],
     /// The conversation's: Claude Code's session id as a UUID. Always there with a card.
     pub conversation: Option<[u8; 16]>,
@@ -181,6 +197,8 @@ pub struct PushMessage {
     pub detail: Option<PushMessageDetail>,
     /// With a quota kind, the window it is about.
     pub quota: Option<PushQuota>,
+    /// With a kind of 協作, what it is about.
+    pub crew: Option<PushCrew>,
     /// What the computer lets this notification offer. Read through
     /// [`actions_to_offer`](Self::actions_to_offer).
     pub actions: PushActions,

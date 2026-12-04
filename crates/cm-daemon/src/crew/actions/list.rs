@@ -1,7 +1,7 @@
 //! Lists of tasks and one task whole.
 
 use cm_proto::{
-    ApiError, CrewEvent, CrewEventKind, CrewTaskDetail, CrewTaskPage, CrewTaskState,
+    ApiError, CrewEvent, CrewEventKind, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskState,
     CrewTasksQuery, MAX_CREW_TASK_PAGE,
 };
 use cm_store::CrewTaskFilter;
@@ -141,16 +141,11 @@ impl Crew {
         };
         let view = self.view_of(&task);
         let wanted = id.to_owned();
-        let (texts, history) = self
+        let history = self
             .store
-            .call(move |store| {
-                Ok((
-                    store.crew_task_texts(&wanted)?,
-                    store.crew_history(&wanted)?,
-                ))
-            })
+            .call(move |store| store.crew_history(&wanted))
             .await?;
-        let (spec, report) = texts.unwrap_or_default();
+        let (spec, report) = self.texts_of(&task).await?;
         let kept_word = word(&CrewEventKind::Kept);
         let kept = history
             .iter()
@@ -158,10 +153,6 @@ impl Crew {
             .find(|entry| entry.what == kept_word)
             .and_then(|entry| entry.text.clone())
             .filter(|_| task.state == CrewTaskState::Closed && task.worktree.is_some());
-        let report = match report {
-            Some(report) => Some(report),
-            None => self.old_report(&task).await,
-        };
         Ok(CrewTaskDetail {
             task: view,
             spec,
@@ -183,6 +174,34 @@ impl Crew {
                 })
                 .collect(),
         })
+    }
+
+    /// A task's specification and its latest report, whole.
+    pub(crate) async fn task_texts(
+        &self,
+        id: &str,
+    ) -> Result<(CrewTask, String, Option<String>), ApiError> {
+        let open = self.state().tasks.get(id).cloned();
+        let task = match open {
+            Some(task) => task,
+            None => self.closed_task(id).await?,
+        };
+        let (spec, report) = self.texts_of(&task).await?;
+        Ok((self.view_of(&task), spec, report))
+    }
+
+    async fn texts_of(&self, task: &Task) -> Result<(String, Option<String>), ApiError> {
+        let wanted = task.id.clone();
+        let texts = self
+            .store
+            .call(move |store| store.crew_task_texts(&wanted))
+            .await?;
+        let (spec, report) = texts.unwrap_or_default();
+        let report = match report {
+            Some(report) => Some(report),
+            None => self.old_report(task).await,
+        };
+        Ok((spec, report))
     }
 
     /// The files it changed; none when git cannot say now.

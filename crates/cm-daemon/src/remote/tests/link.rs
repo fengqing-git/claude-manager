@@ -218,6 +218,41 @@ async fn the_server_says_how_long_to_wait() {
     }
 }
 
+/// As while the server restarts: the next tries come shortly, however often it happens.
+#[tokio::test(start_paused = true)]
+async fn a_handshake_cut_short_is_tried_again_shortly() {
+    let mut harness = Harness::start().await;
+    let (conn, _phone) = harness.paired().await;
+    for answered in [
+        b"".as_slice(),
+        b"HTTP/1.1 101 Swi",
+        b"\x15\x03\x03\x00\x02\x02\x50\r\n\r\n",
+        b"HTTP/1.1 101 Switching Protocols\r\n\r\n",
+        b"HTTP/1.1 503 Service Unavailable\r\n\r\n",
+    ] {
+        harness.relay.answer_next(Answer::Cut(answered));
+    }
+    drop(conn);
+    let mut before = Instant::now();
+    for _ in 0..5 {
+        assert!(harness.relay.accept().await.is_none());
+        let waited = before.elapsed();
+        assert!(waited <= Duration::from_secs(31), "{waited:?}");
+        before = Instant::now();
+        let link = harness
+            .until(|status| status.link.state == RemoteLinkState::Retrying)
+            .await
+            .link;
+        assert_eq!(link.reason, Some(RemoteLinkReason::Unreachable));
+    }
+    let _conn = harness.relay.connected(COMPUTER).await;
+    let waited = before.elapsed();
+    assert!(waited <= Duration::from_secs(31), "{waited:?}");
+    harness
+        .until(|status| status.link.state == RemoteLinkState::Connected)
+        .await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn close_codes_set_the_next_attempt() {
     for (code, least, most) in [(1012, 1, 6), (1009, 300, 301), (4005, 0, 1)] {

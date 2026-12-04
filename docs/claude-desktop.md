@@ -20,7 +20,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 |---|---|---|
 | 傳輸格式 | `crates/cm-desktop-wire` | 兩端的訊息、長度與內容上限、LZ4 區塊 |
 | Linux 端顯示程式 | `crates/cm-desktop-display` | 無螢幕的 Wayland 伺服器：每個 toplevel 是一個視窗；送畫面、收輸入；啟動並看管 Claude Desktop |
-| 安裝與更新 | `crates/cm-instance/src/desktop` | 官方套件庫（驗 key 指紋）、apt 經帳號代理；放上顯示程式與啟動腳本 |
+| 安裝與更新 | `crates/cm-instance/src/desktop` | 官方套件庫（驗 key 指紋）、apt 經帳號代理；放上顯示程式與啟動腳本；每天一次的更新在背景 |
 | 串流 | `crates/cm-daemon/src/streams/desktop.rs` | `desktop.open`：開機、需要時安裝、開 exec channel、原樣轉送位元組、保持活動 |
 | 視窗 | `apps/desktop/src-tauri/src/desktop` | 解析訊息、建立與關閉視窗、標題與大小、轉送輸入、剪貼簿、開連結 |
 | 視窗頁面 | `apps/desktop/src/desktop-window` | 畫面（WebGL）、指標、鍵盤、輸入法、游標形狀；選資料夾時的選擇器（`picker/`） |
@@ -52,7 +52,13 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 啟動參數：`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret`。
 - 鑰匙圈：每個帳號一組隨機密碼，存在這台電腦的鑰匙圈；開啟時由 stdin 的第一行交給 `gnome-keyring-daemon --unlock`，不經 argv 或環境變數。
 - 帳號副本（擁有者 2026-11-26 決定）：鑰匙圈檔案本來就在 Linux 磁碟裡跟著副本走，但打不開它的密碼只在來源電腦；所以匯出時密碼一起放進以使用者密碼加密的副本（帳號紀錄裡的 `desktopKeyring`），匯入時存進新電腦的鑰匙圈、放在新帳號 id 底下，桌面版在另一台電腦開起來仍是登入的。不論登入的是誰都帶（公司席位的限制只看終端機的登入，見 `docs/monitoring.md`〈帳號副本〉）。0.1.45 以前的副本、或匯入到不認得這個欄位的 App，桌面版照舊要求重新登入（顯示程式把打不開的鑰匙圈移到一旁）。格式、匯入日誌與復原見 `crates/cm-daemon/src/account_archive/README.md`〈Claude Desktop sign-in〉。
-- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。macOS 上帳號瀏覽器是同一個 Linux 裡的 Google Chrome（見下方〈Google Chrome〉）。
+- 開連結：工作階段的 `xdg-open`／`BROWSER` 交給顯示程式的 socket，再以 `open_url` 送回這台電腦，由帳號瀏覽器開啟。團隊瀏覽器開著時，帳號瀏覽器是同一個 Linux 裡的 Google Chrome（見下方〈Google Chrome〉）。
+- 安裝與更新（`desktop/flight.rs`、`desktop/updates.rs`）：
+  - 開啟時：Claude Desktop 已裝好、我們的檔案（顯示程式、啟動腳本、portal 檔）也是目前這一版時立刻開，不檢查更新。沒裝，或我們的檔案不是這一版，才照舊安裝或放上檔案並顯示進度（`DesktopInstallProgress`），因為少了它們開不起來。同一個帳號同一時間只跑一次，後來的開啟等它並看到同一份進度。
+  - 每天一次的更新只在背景跑：每次開機後（Linux 已設定好），或第一次設定完成後，`checked=` 戳記超過一天（`/var/lib/cm/desktop/state`）而且套件都在時才做；另外，這個帳號最後一個桌面版工作階段結束時（關掉視窗、工作階段結束）也會再看一次。腳本一律先下載（`apt-get --download-only`，桌面版開著也下載），再試著拿 `/var/lib/cm/desktop/lock` 的獨占鎖：拿得到而且沒有 `claude-desktop` 行程在跑，才安裝並寫戳記（保留戳記裡我們檔案的 hash）；否則印出 `cm-desktop-pending`、不寫戳記，下載好的留在 apt 的快取，等最後一個工作階段結束時再跑一次（直接從快取安裝；那時又有人開了就再等下一次）。下載途中工作階段剛好結束時，同一次更新會馬上再跑一次。`cm-desktop-session` 在整個工作階段拿著這把鎖的共用鎖，更新正在安裝時最多等 120 秒才開。所以帳號是因為開桌面版而啟動、視窗一直開著的使用者，也會在關掉視窗時拿到更新。daemon 的記錄分得出「看過並安裝了（有新版的話）」與「開著，下載好了、關掉後安裝」。
+  - 更新失敗（下載停滯、逾時、apt 錯誤）只試一次，記在 daemon 的記憶體裡，一天內開機、開啟或關掉視窗都不再試，也不寫戳記；因為桌面版開著而留到之後安裝不算失敗，Linux 中途停止也不算。
+  - 和 Google Chrome 的背景更新共用同一套（`docs/browser.md`〈團隊瀏覽器〉）：兩者輪流用 apt（`apt_turn`），一次一個，後到的排隊等（第一次設定也要先完成）；同一個 App 的更新已經在跑或在排隊時不再開第二個。需要安裝東西的開啟會中止背景更新、不等它：放上自己 App 的檔案時中止這個 App 的更新（兩者共用 scope），需要 apt 時中止所有背景更新；開啟進行中不會開始新的更新，被中止的不算失敗，下次開機再試。兩個 App 放共用檔案（顯示程式、portal 檔）時都用目標旁 `mktemp` 取的暫存名，不會互相搶。
+  - 0.1.56 以前：開啟時會先同步跑當天的更新（最長 30 分鐘，下載低於 32 KiB/s 三分鐘就算停滯），失敗不寫戳記，所以網路慢的帳號每次開啟都卡幾分鐘再失敗。
 - 安裝與更新的重試（`desktop/install.rs`、`desktop/scope.rs`）：每次嘗試以 root 在 systemd 的 transient scope `cm-desktop-apt.scope` 裡執行（`systemd-run --scope`；沒有 systemd 時照舊直接執行）。下載停滯或逾時而結束一次嘗試時，結束 SSH 工作階段只殺得到 `sudo`（它無法轉送 SIGKILL），腳本與 apt 會被 PID 1 收養、繼續下載並握著 dpkg 的鎖；所以每次嘗試之前與被結束之後，都以另一個 root 指令 `systemctl kill --signal=KILL` 整個 scope（連 apt 另開 session 的 dpkg 也在裡面），等它消失、systemd 也放掉這個 unit 名稱（合計最多 30 秒；還在就把這次算成可重試，不啟動新的）。
 - 等 dpkg 的鎖（`packages/scripts.rs` 的 `settle`，Debian 套件步驟共用）：等 apt-daily 之後，再等 `/var/lib/dpkg/lock-frontend` 與 `lock` 被放開（`fcntl` 鎖，以 Python 的 `lockf` 試，最多 600 秒），才執行 `dpkg --configure -a`；等不到，或 `dpkg --configure -a` 失敗時鎖正被別人握著，以 124 結束。桌面版把 124 當成可重試（在 preparing 階段也是），Debian 套件步驟照舊當成失敗。
 
@@ -85,23 +91,26 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
   - 開發：`just desktop-helper-dev` 在 debug 程式旁建 `desktop-helper.noindex/Claude.app`，裡面的程式是連到 debug 程式的連結：核心記錄的程式路徑在 bundle 外，所以小程式沿用 Claude Manager 傳下去的 `CM_*` 開發設定；安裝好的小程式是副本，一律不讀。沒有小程式時桌面版照舊在 Claude Manager 自己的程序裡（`CM_DESKTOP_DEV_SOCKET` 的開發工作階段一律如此）。
 - **Windows：同一個程序，每個帳號一個工作列群組**。每個桌面版視窗設 `PKEY_AppUserModel_ID` = `<識別碼>.desktop.<帳號 id>`，以及 `RelaunchCommand`（`claude-manager.exe --desktop <帳號 id>`）、`RelaunchDisplayNameResource`（「Claude · 帳號名稱」）、`RelaunchIconResource`（快取的 `desktop-icons/<帳號>.ico`）；還沒有 `.ico` 時改設 `PreventPinning`。視窗的大、小圖示都換成帳號的圖示（tao 只設小圖示，所以由 `native/taskbar` 自己建兩個 HICON）。視窗先隱藏建立，設好這些才顯示（要取得焦點時一般顯示，否則以 `SW_SHOWNOACTIVATE` 顯示並請求注意），所以不會先閃進 Claude Manager 的按鈕；圖示在開始開啟時就畫好，第一個視窗通常已有。視窗關閉前先在主執行緒清掉這些屬性。釘選到工作列的圖示以 `--desktop <帳號 id>` 啟動 Claude Manager（已在執行時經單一實例交給它），開啟那個帳號的桌面版，等同按「桌面版」；上一個工作階段還在結束時最多等 10 秒。
 
-## Google Chrome（帳號的瀏覽器；macOS）
+## Google Chrome（團隊瀏覽器）
 
-帳號 Linux 裡的 Google Chrome 用和 Claude Desktop 同一套串流與顯示程式，但在 Dock 上是自己的 App（行為總覽見 `docs/browser.md`）。
+公司替使用者打開團隊瀏覽器時，帳號的瀏覽器是帳號 Linux 裡的 Google Chrome（行為總覽見 `docs/browser.md`〈團隊瀏覽器〉）。它用和 Claude Desktop 同一套串流與顯示程式，但在 Dock／工作列上是自己的 App。開關關著時 daemon 不開它（`desktop.open` 回 `invalid_request`）。
 
-- **小程式**：`Contents/Helpers/Chrome.app`（識別碼 `<主識別碼>.chrome`，名稱 Chrome），和 `Claude.app` 是同一個程式，由 bundle 判斷開哪個 App；各有自己的 socket 與鎖（`run/chrome-…`）。圖示是 Linux 裡 Chrome 套件的圖示加帳號徽章。小程式、工作階段與狀態都以（帳號、App）區分；`desktop_open`／`desktop_close` 多收 `app`，`DesktopStatus` 的 Chrome 項目帶 `app: 'chrome'`。開發版同樣由 `just desktop-helper-dev` 建立。
-- **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。
-- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable`（預設 profile、`--password-store=basic`）；沒有鑰匙圈密碼、外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }`（只收 http／https）交給它，單一實例開成分頁。
-- **鍵盤**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；其餘 ⌘ 照舊送成 Ctrl。
+- **Mac 的小程式**：App 一律內附 `Contents/Helpers/Chrome.app`（識別碼 `<主識別碼>.chrome`，名稱 Chrome），和 `Claude.app` 是同一個程式，由 bundle 判斷開哪個 App；各有自己的 socket 與鎖（`run/chrome-…`）。圖示是 Linux 裡 Chrome 套件的圖示加帳號徽章。小程式、工作階段與狀態都以（帳號、App）區分；`desktop_open`／`desktop_close` 多收 `app`，`DesktopStatus` 的 Chrome 項目帶 `app: 'chrome'`。開發版同樣由 `just desktop-helper-dev` 建立。
+- **Windows**：和 Claude Desktop 一樣在 Claude Manager 自己的程序裡，每個帳號的 Chrome 是工作列上自己的群組：`PKEY_AppUserModel_ID` = `<識別碼>.chrome.<帳號 id>`、名稱「Chrome · 帳號名稱」、`RelaunchCommand`（`claude-manager.exe --chrome <帳號 id>`）、圖示檔 `desktop-icons/<帳號>-chrome.ico`（帳號徽章照樣依兩個隱藏頭像的開關）。釘選的圖示開啟那個帳號的 Chrome，上一個工作階段還在結束時最多等 10 秒；`--chrome` 是自己的旗標，不認得它的舊版只顯示主視窗，不會誤開 Claude Desktop。其餘同上方〈Dock 與工作列〉的 Windows 做法。
+- **誰開它**：總覽的瀏覽器按鈕，或 daemon 的 `desktop.wanted`（含快照的 `desktopWanted`）。已在執行的小程式只把視窗帶到前面（`raise`），不另開空白視窗。帶 `fromGuest` 的 `desktop.wanted`（只有 Linux 裡的程式要開）不自己開，App 每個帳號跳一則通知，按「開啟 Chrome」才開（`docs/browser.md`〈團隊瀏覽器〉的焦點）。為 daemon 帶到前面的工作階段若在 15 秒內就結束（`RAISED_LATELY`，可能本來就在結束），再向 daemon 問一次是否還要開；Mac 的小程式也一樣。
+- **焦點**：只有使用者的開啟讓第一個視窗取得焦點，即使 Linux 的網頁先送到了 Chrome；Linux 要開的網頁與連結只送進去並請求注意（Windows 以 `SW_SHOWNOACTIVATE` 顯示），從不帶出、聚焦或啟用 App。
+- **Linux 端**：`cm-chrome-session --buttons …` → `cm-desktop-display session --app chrome`，執行 `google-chrome-stable --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --password-store=gnome-libsecret --no-first-run --no-default-browser-check`（預設 profile）。和 Claude Desktop 一樣由 stdin 第一行拿到鑰匙圈密碼、解鎖同一個鑰匙圈（Cookie 與密碼的金鑰在裡面，見 `docs/browser.md`〈團隊瀏覽器〉）；工作階段開著時拿著 `/var/lib/cm/browser/lock` 的共用鎖，Chrome 不會在使用中被更新。沒有外掛或 `claude://` 功能。要開的網頁以 `ToGuest::OpenPage { url }`（只收 http／https）交給它，單一實例開成分頁。
+- **鍵盤（Mac）**：Chrome 視窗裡 ⌘W 關分頁、⌘[／⌘] 上一頁與下一頁、⌘Q 結束這個帳號的 Chrome；其餘 ⌘ 照舊送成 Ctrl。
 - **視窗**：Chrome 的 toplevel 上限比 Claude Desktop 的 8 個寬，一般的瀏覽器視窗不會讓工作階段結束。
 
 ## 介面約定
 
 ### daemon → Linux：工作階段
 
-- 執行 `/usr/local/libexec/cm/cm-desktop-session --buttons hidden|default [--plugin-dir <資料夾>] [--shell-prefix /usr/local/libexec/cm/claude-shell]`（`DesktopSession::argv`，`SessionCommand::Exec`，cwd `/`，算活動；Mac 用 `hidden`，Windows 用 `default`）。`--plugin-dir` 是下方〈內建功能〉的外掛資料夾（絕對路徑），只在寫好時給；`--shell-prefix` 只在這次開機 build guard 就緒時給。啟動腳本把參數原樣交給顯示程式。
-- stdin 第一行：鑰匙圈密碼（64 個十六進位字元）加 `\n`；之後是 `ToGuest` 訊息。stdout 全部是 `ToHost` 訊息（第一則是 `hello`，接著是 Claude Desktop 的圖示 `app_icon`，有的話；傳輸格式版本 3）。stderr 是顯示程式自己的診斷，daemon 只記到 log（截斷、不含內容）。
-- `cm-desktop-session`（`crates/cm-instance/src/desktop/cm-desktop-session`）建立 0700 的工作資料夾與 fifo，把密碼寫進 fifo，再 `exec dbus-run-session -- cm-desktop-display session --dir <資料夾> --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 --buttons … [--plugin-dir …] [--shell-prefix …]`：D-Bus 與它啟動的服務（portal、dconf、由 D-Bus 啟動的 gnome-keyring）繼承的 stdin／stdout／stderr 都換成 `/dev/null`（它們曾把文字印進 stdout，混進顯示協定），顯示程式從 fd 4、5、3 拿到真正的 stdin、stdout（顯示協定）與 stderr。
+- 執行 `/usr/local/libexec/cm/cm-desktop-session --buttons hidden|default [--plugin-dir <資料夾>] [--shell-prefix /usr/local/libexec/cm/claude-shell]`，Google Chrome 是 `/usr/local/libexec/cm/cm-chrome-session --buttons hidden|default`、不帶其他參數（`DesktopSession::argv`，`SessionCommand::Exec`，cwd `/`，算活動；Mac 用 `hidden`，Windows 用 `default`）。`--plugin-dir` 是下方〈內建功能〉的外掛資料夾（絕對路徑），只在寫好時給；`--shell-prefix` 只在這次開機 build guard 就緒時給。啟動腳本把參數原樣交給顯示程式。
+- stdin 第一行：鑰匙圈密碼（64 個十六進位字元）加 `\n`；之後是 `ToGuest` 訊息。Chrome 的 `cm-chrome-session` 也一樣：同一個帳號、同一個密碼、同一個鑰匙圈（每個工作階段在自己的 D-Bus 上跑自己的 keyring daemon，兩者共用鑰匙圈檔案，搜尋或寫入前重讀）。stdout 全部是 `ToHost` 訊息（第一則是 `hello`，接著是 Claude Desktop 的圖示 `app_icon`，有的話；傳輸格式版本 3）。stderr 是顯示程式自己的診斷，daemon 只記到 log（截斷、不含內容）。
+- `cm-desktop-session`（`crates/cm-instance/src/desktop/cm-desktop-session`）讀完密碼後以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/desktop/lock` 的共用鎖，工作階段結束才放開，所以桌面版開著時不會被更新（上方〈Linux 端〉）；接著建立 0700 的工作資料夾與 fifo，把密碼寫進 fifo，再 `exec dbus-run-session -- cm-desktop-display session --dir <資料夾> --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 --buttons … [--plugin-dir …] [--shell-prefix …]`：D-Bus 與它啟動的服務（portal、dconf、由 D-Bus 啟動的 gnome-keyring）繼承的 stdin／stdout／stderr 都換成 `/dev/null`（它們曾把文字印進 stdout，混進顯示協定），顯示程式從 fd 4、5、3 拿到真正的 stdin、stdout（顯示協定）與 stderr。
+- `cm-chrome-session`（`crates/cm-instance/src/desktop/cm-chrome-session`）做同樣的事，執行 `cm-desktop-display session --app chrome --dir <資料夾> … --buttons …`；在那之前以 `flock -s`（最多等 120 秒）拿 `/var/lib/cm/browser/lock` 的共用鎖，工作階段結束才放開，所以 Chrome 開著時不會被更新（`docs/browser.md`〈團隊瀏覽器〉）。
 - `cm-desktop-display` 的命令列：
   - `session --dir <資料夾> --buttons hidden|default`：先開 `<資料夾>/unlock`，以它當 stdin 執行 `gnome-keyring-daemon --unlock --components=secrets`；在 `<資料夾>` 建 Wayland socket 與開連結的 socket `open.sock`；在工作階段的 D-Bus 上取得 `org.freedesktop.FileManager1`（見下方〈由這台電腦打開檔案〉）；啟動並看管 Claude Desktop；stdin EOF 時先 SIGTERM、5 秒後 SIGKILL 整個行程群組，刪掉資料夾後結束。
   - `open-url <網址>`：把網址交給同一工作階段的 `open.sock`（由環境變數 `CM_DESKTOP_SOCKET` 指出）。`/usr/local/bin/xdg-open` 與 `BROWSER` 的 `open-url` 在沒有終端機而有 `CM_DESKTOP_SOCKET` 時改用它。
@@ -155,7 +164,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 
 ### Google／公司帳號登入的回程
 
-macOS：登入頁開在帳號 Linux 的 Google Chrome，網頁交回的 `claude://` 連結由 `open-url` 經 hub 送到 daemon，再交給該帳號執行中的 Claude Desktop 串流。以下經 DevTools 通道監看的做法只用於主機瀏覽器（Windows）。
+團隊瀏覽器開著時：登入頁開在帳號 Linux 的 Google Chrome，網頁交回的 `claude://` 連結由 `open-url` 經 hub 送到 daemon，再以帶 `fromGuest` 的 `desktopOpenUri` 交給該帳號執行中的 Claude Desktop 串流；Linux 裡其他程式送的 `claude://` 也走這條路。殼照樣轉給 Claude Desktop，但不帶到前面、不搶焦點，另用一組同樣大小的額度（不會用掉下面使用者登入的額度）。以下經 DevTools 通道監看的做法用於這台電腦的帳號瀏覽器：Claude Desktop 的串流不論開關都監看，開關中途關掉時登入照樣回得來；這台電腦沒開帳號瀏覽器時什麼都找不到。
 
 - Linux 版 Claude 以系統瀏覽器開登入頁 → 經 `open-url` 由帳號瀏覽器開啟 → 登入後網頁以 `claude://` 交回。
 - daemon 在該帳號有桌面版工作階段時，經帳號瀏覽器的私有 DevTools 通道看 claude.ai 頁面要求前往的 `claude://` 連結，以 `StreamEvent::DesktopOpenUri { url }` 送給該帳號的 `desktop.open` 串流；殼轉成 `ToGuest::OpenUri`，顯示程式以 `claude-desktop <url>` 交給執行中的 Claude（第二個實例的交接）。
@@ -238,7 +247,7 @@ Claude Desktop 以 Electron 的 `dialog.showOpenDialog`（`openDirectory`）要�
 
 ## 帳號停止時（擁有者 2026-11-26 決定）
 
-- 正常停止（停止、重新啟動、刪除、daemon 結束；桌面版開著算活動，不會閒置停止）先結束這台 Linux 上開著的桌面版，再要 Linux 關機：cm-instance 的 `Machine::shut_down` 對每個以 `open_desktop_session` 開的工作階段送 stdin 的結束（和關掉視窗相同），顯示程式照〈daemon → Linux〉SIGTERM Claude Desktop、5 秒後 SIGKILL 剩下的、刪掉工作資料夾後結束，工作階段以結束碼 0 結束。最多等 10 秒（`desktop/ending.rs` 的 `DESKTOP_END_LIMIT`），等不到也照樣關機（記 warning）；等待中 Linux 自己結束了就不再等，連線已斷時直接跳過。強制停止不等；等待中來了強制停止（App 的強制停止、`cm stop --force`、帳號或 daemon 的期限到了）也立刻中斷：`instance.stop` 帶 force 時，在等帳號的更新鎖與 actor 之前，就先取消 actor 正在跑的那次停止的期限（`InstanceHandle::force_running_stop`、`instance/running_stop.rs`），不必排在那次正常停止後面。
+- 正常停止（停止、重新啟動、刪除、daemon 結束；桌面版開著算活動，不會閒置停止）先結束這台 Linux 上開著的桌面版，再要 Linux 關機：cm-instance 的 `Machine::shut_down` 對每個以 `open_desktop_session` 開的工作階段送 stdin 的結束（和關掉視窗相同），顯示程式照〈daemon → Linux〉SIGTERM Claude Desktop、5 秒後 SIGKILL 剩下的、刪掉工作資料夾後結束，工作階段以結束碼 0 結束。Google Chrome 先收 SIGINT（等同選單的「結束」：寫入 Cookie、保留視窗供下次還原），5 秒內沒結束才照上面的 SIGTERM、5 秒、SIGKILL（`cm-desktop-display` 的 `stopping.rs`）；直接 SIGTERM 會被 Chrome 當成關機，最後約 30 秒寫入的 Cookie 會遺失（實機測過）。最多等 15 秒（`desktop/ending.rs` 的 `DESKTOP_END_LIMIT`），等不到也照樣關機（記 warning）；等待中 Linux 自己結束了就不再等，連線已斷時直接跳過。強制停止不等；等待中來了強制停止（App 的強制停止、`cm stop --force`、帳號或 daemon 的期限到了）也立刻中斷：`instance.stop` 帶 force 時，在等帳號的更新鎖與 actor 之前，就先取消 actor 正在跑的那次停止的期限（`InstanceHandle::force_running_stop`、`instance/running_stop.rs`），不必排在那次正常停止後面。
 - 原因（2026-11-26 調查）：以前桌面版開著時直接 `systemctl poweroff`，systemd 同時 SIGTERM（與 SIGHUP）顯示程式和 Claude Desktop。顯示程式立刻結束，Claude Desktop 的 Wayland 連線跟著斷掉，它自己的結束程序被截斷：Claude Desktop（6.28899.6）收到 SIGTERM 時先藏起視窗、跑 `onQuitCleanup`（存資料、送出事件、停掉 Code 分頁的工作階段與 MCP，整體上限 75 秒），之後才真的結束。Mac 測試帳號停止時，`~/.config/Claude*/logs/main.log` 只有 `received signal 'SIGTERM'`，沒有 `readyForQuit`；Windows 測試電腦 cmt-a 的紀錄裡也有三次這樣被截斷（看不出每次是怎麼停的），關掉視窗的幾次則都有 `readyForQuit`。它或它啟動的程式沒有馬上結束時，systemd 預設會等 90 秒，daemon 的 15 秒期限一到就強制停止 VM（使用者在 Windows 上的紀錄）。現在 Claude Desktop 在 Wayland 還在時完成自己的結束，Linux 關機時已經沒有它的程序，它的畫面串流也停了，不會拖慢關機要求。
 - 時間：daemon 的正常停止期限（15 秒）在桌面版開著時多 10 秒（`InstanceRuntime::extra_stop_time`，帳號的 actor 與 daemon 結束時的 `shutdown_all` 都會加上）。每個帳號的期限各自計算（`force` 的子 token）：沒開桌面版、停得慢的帳號到 15 秒只強制它自己，不會截斷桌面版那個帳號多出的 10 秒。之後強制停止最多再 5 秒，所以帳號最慢約 30 秒停好；等 daemon 停止的用戶端（App 結束與更新、替換 daemon）因此等到 45 秒，從外部停止不回應的 daemon 時 40 秒後才 SIGKILL。Mac 實測：桌面版開著時停止要 4.3–6.3 秒（Claude Desktop 在 SIGTERM 後約 2 秒 `readyForQuit`，整個工作階段 3.0–5.0 秒結束，再關機 1.2 秒），桌面版關著時照舊約 1.3 秒。
 - 實測：`e2e desktop-stop` 照 daemon 的方式開工作階段，停止期間這個測試仍照常收畫面，下次開機時檢查 Claude Desktop 的 main.log 有 `readyForQuit`、journal 有完整的關機紀錄。`tests/lifecycle/desktop_stop.rs` 以假的 guest 檢查順序、上限、強制停止、停止開始後才開好的工作階段與等待中 Linux 結束；cm-daemon 的 `instance/stop_tests.rs` 以模擬帳號檢查各帳號各自的期限與從外部強制停止。

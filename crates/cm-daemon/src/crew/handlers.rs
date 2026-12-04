@@ -6,30 +6,16 @@ use cm_proto::{
     AddCrewMember, AddTeamImage, AnswerCrewTask, ApiError, ApplyCrewLineup, CloseCrewTask,
     CrewGoal, CrewGoalTarget, CrewHandbook, CrewLineup, CrewLineupQuery, CrewLineupTarget,
     CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject, CrewProjectTarget, CrewSent,
-    CrewSpeaker, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskTarget, CrewTasksQuery,
-    CrewWorker, EndTeamRest, FolderView, GiveCrewFolder, HoldCrewMember, HostUsage, MergeCrewTasks,
+    CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskTarget, CrewTasksQuery, CrewWorker,
+    EndTeamRest, FolderView, GiveCrewFolder, HoldCrewMember, HostUsage, MergeCrewTasks,
     MoveCrewMember, MoveCrewTask, NewCrewProject, SendCrewGoal, SendCrewTask, SetCrewHandbook,
-    SetCrewMemberImage, StartCrewGoal, TeamActor, TeamImageAdded, TeamRoleImage, TeamTranscript,
+    SetCrewMemberImage, StartCrewGoal, TeamImageAdded, TeamRoleImage, TeamTranscript,
     TeamTranscriptQuery, TeamsPauseState, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject,
 };
 
-use super::actions::By;
+use super::person;
+use super::report_for_person;
 use crate::daemon::Daemon;
-
-/// Most tasks merged in one call.
-const MAX_MERGES: usize = 50;
-
-/// Git that stopping the daemon waits for.
-async fn finish<T: Send + 'static>(
-    daemon: &Arc<Daemon>,
-    work: impl Future<Output = Result<T, ApiError>> + Send + 'static,
-) -> Result<T, ApiError> {
-    daemon.crew.finish(work).await.unwrap_or_else(|| {
-        Err(ApiError::internal(
-            "it failed inside Claude Manager; look how the task stands before trying again",
-        ))
-    })
-}
 
 /// This computer's usage, with the crew's agents and what waits for memory.
 pub(crate) async fn host_usage(daemon: &Arc<Daemon>) -> Result<HostUsage, ApiError> {
@@ -133,9 +119,7 @@ pub(crate) async fn set_handbook(
     daemon: &Arc<Daemon>,
     params: SetCrewHandbook,
 ) -> Result<CrewHandbook, ApiError> {
-    crew(daemon)?
-        .set_handbook(&params.project, &params.text, TeamActor::User)
-        .await
+    person::set_handbook(crew(daemon)?, params).await
 }
 
 /// The person lets a member's account use a shared folder that holds one of the project's.
@@ -143,25 +127,10 @@ pub(crate) async fn give_folder(
     daemon: &Arc<Daemon>,
     params: GiveCrewFolder,
 ) -> Result<FolderView, ApiError> {
-    let found = crew(daemon)?.project(&params.project)?;
-    if !found.accounts().contains(&params.account) {
-        return Err(ApiError::invalid_request("not a member of the project")
-            .with_param("reason", "unknown_member"));
-    }
-    let id = params.folder;
-    let record = daemon
-        .store
-        .call(move |store| store.folder(id))
-        .await?
-        .ok_or_else(|| ApiError::not_found("folder", id))?;
-    if !super::folder::holds_one(&record, &found.view.folders) {
-        return Err(
-            ApiError::invalid_request("the folder holds none of the project's")
-                .with_param("reason", "not_the_projects"),
-        );
-    }
+    let crew = crew(daemon)?;
+    let record = person::folder_to_give(crew, &params).await?;
     let view = crate::handlers::folders::give(daemon, record, params.account).await?;
-    crew(daemon)?.members_changed();
+    crew.members_changed();
     Ok(view)
 }
 
@@ -222,11 +191,7 @@ pub(crate) async fn land_goal(
     daemon: &Arc<Daemon>,
     params: CrewGoalTarget,
 ) -> Result<CrewGoal, ApiError> {
-    let crew = Arc::clone(crew(daemon)?);
-    finish(daemon, async move {
-        crew.land_goal_by(&params.goal, By::You, true).await
-    })
-    .await
+    person::land_goal(crew(daemon)?, params).await
 }
 
 pub(crate) async fn tasks(
@@ -240,7 +205,9 @@ pub(crate) async fn task_detail(
     daemon: &Arc<Daemon>,
     params: CrewTaskTarget,
 ) -> Result<CrewTaskDetail, ApiError> {
-    crew(daemon)?.task_detail(&params.task).await
+    let mut detail = crew(daemon)?.task_detail(&params.task).await?;
+    detail.report = detail.report.map(report_for_person);
+    Ok(detail)
 }
 
 pub(crate) async fn old_worktrees(
@@ -272,70 +239,42 @@ pub(crate) async fn add_image(
 }
 
 pub(crate) async fn send(daemon: &Arc<Daemon>, params: SendCrewTask) -> Result<CrewSent, ApiError> {
-    let sent = crew(daemon)?
-        .send(
-            &params.task,
-            CrewSpeaker::You,
-            &params.text,
-            &params.images,
-            params.interrupt,
-        )
-        .await?;
-    daemon.crew.person_started(&params.task);
-    Ok(sent)
+    person::send(crew(daemon)?, params).await
 }
 
 pub(crate) async fn answer(
     daemon: &Arc<Daemon>,
     params: AnswerCrewTask,
 ) -> Result<CrewTask, ApiError> {
-    let task = params.task.clone();
-    let answered = crew(daemon)?.answer(params, CrewSpeaker::You).await?;
-    daemon.crew.person_started(&task);
-    Ok(answered)
+    person::answer(crew(daemon)?, params).await
 }
 
 pub(crate) async fn stop_task(
     daemon: &Arc<Daemon>,
     params: CrewTaskTarget,
 ) -> Result<CrewTask, ApiError> {
-    crew(daemon)?.stop_task_by(&params.task, By::You).await
+    person::stop_task(crew(daemon)?, params).await
 }
 
 pub(crate) async fn move_task(
     daemon: &Arc<Daemon>,
     params: MoveCrewTask,
 ) -> Result<CrewTask, ApiError> {
-    let moved = crew(daemon)?.move_task_by(&params, None, By::You).await?;
-    daemon.crew.person_started(&params.task);
-    Ok(moved)
+    person::move_task(crew(daemon)?, params).await
 }
 
 pub(crate) async fn merge_tasks(
     daemon: &Arc<Daemon>,
     params: MergeCrewTasks,
 ) -> Result<Vec<CrewMerge>, ApiError> {
-    if params.tasks.len() > MAX_MERGES {
-        return Err(ApiError::invalid_request(format!(
-            "merge at most {MAX_MERGES} tasks at once"
-        )));
-    }
-    let crew = Arc::clone(crew(daemon)?);
-    finish(daemon, async move {
-        crew.merge_tasks_by(&params.tasks, By::You).await
-    })
-    .await
+    person::merge_tasks(crew(daemon)?, params).await
 }
 
 pub(crate) async fn close_task(
     daemon: &Arc<Daemon>,
     params: CloseCrewTask,
 ) -> Result<CrewTask, ApiError> {
-    let crew = Arc::clone(crew(daemon)?);
-    finish(daemon, async move {
-        crew.close_task_by(&params.task, params.how, By::You).await
-    })
-    .await
+    person::close_task(crew(daemon)?, params).await
 }
 
 pub(crate) async fn lineups(
@@ -349,18 +288,14 @@ pub(crate) async fn apply_lineup(
     daemon: &Arc<Daemon>,
     params: ApplyCrewLineup,
 ) -> Result<CrewLineup, ApiError> {
-    let applied = crew(daemon)?
-        .apply_lineup(&params.lineup, params.members, TeamActor::User, None)
-        .await?;
-    daemon.crew.person_acted(&applied.goal);
-    Ok(applied)
+    person::apply_lineup(crew(daemon)?, params).await
 }
 
 pub(crate) async fn dismiss_lineup(
     daemon: &Arc<Daemon>,
     params: CrewLineupTarget,
 ) -> Result<CrewLineup, ApiError> {
-    crew(daemon)?.dismiss_lineup(&params.lineup).await
+    person::dismiss_lineup(crew(daemon)?, params).await
 }
 
 pub(crate) async fn pause_all(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, ApiError> {

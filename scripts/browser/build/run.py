@@ -48,6 +48,7 @@ def hook_commands(target):
     script = str(target.source / "build/util/lastchange.py")
     return [
         [python, script, "-o", "build/util/LASTCHANGE"],
+        [python, script, "--minibranch-out", "build/util/MINIBRANCH"],
         [python, script, "-m", "GPU_LISTS_VERSION", "--revision-id-only",
          "--header", "gpu/config/gpu_lists_version.h"],
         [python, script, "-m", "SKIA_COMMIT_HASH", "-s", "third_party/skia",

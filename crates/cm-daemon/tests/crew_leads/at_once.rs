@@ -288,6 +288,21 @@ async fn a_message_refused_as_full_may_be_sent_again_and_a_command_never() {
     crew.stop().await;
 }
 
+/// Kept before words were held to what a conversation takes, they go in all the same, and what
+/// was said after them.
+#[tokio::test(flavor = "multi_thread")]
+async fn words_a_conversation_would_refuse_hold_nothing_up() {
+    let crew = Crew::start(Setup::default()).await;
+    let (_, work) = crew.answered(GOAL).await;
+    crew.leads.say(GOAL, "k1", "ring\u{7}\r\nit").await.unwrap();
+    entered(&work, "ring\nit").await;
+    work.lines(took("t2", "ring\nit"));
+    work.line(turn_end("t2"));
+    crew.leads.say(GOAL, "k2", WORDS).await.unwrap();
+    entered(&work, WORDS).await;
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_to_a_lead_at_its_limit_goes_to_the_next_one() {
     let crew = Crew::start(Setup::default()).await;

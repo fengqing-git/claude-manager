@@ -8,6 +8,7 @@
 //! is not live says why nothing can be sent to it, and whether it can go on (`not_running.rs`).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_chat_proto::limits::encoded_len;
@@ -33,6 +34,8 @@ use crate::chat::{ChatService, Viewer};
 
 /// Room in one answer for what goes around a page or a snapshot.
 const AROUND: usize = 1024;
+/// How long a list waits for the daemon to have started.
+const STARTING_WAIT: Duration = Duration::from_secs(10);
 
 pub(crate) struct ServiceChats {
     service: Arc<ChatService>,
@@ -141,6 +144,13 @@ impl Chats for ServiceChats {
     }
 
     async fn list(&self, mut query: ChatListQuery) -> Result<ChatListPage, ApiError> {
+        // Which are 協作's, and no list's, is not known while the daemon starts.
+        if !self.service.hidden.until_told(STARTING_WAIT).await {
+            return Err(ApiError::new(
+                cm_proto::ErrorCode::Busy,
+                "Claude Manager is starting",
+            ));
+        }
         query.limit = Some(page_limit(query.limit, LIST_PAGE));
         self.service
             .list_kept(query, |entry| !entry.is_headless)
@@ -212,6 +222,16 @@ impl Chats for ServiceChats {
         self.service.seen(chat).await
     }
 
+    fn is_crews(&self, chat: &ChatRef) -> bool {
+        self.service
+            .hidden
+            .is_hidden(&chat.session.to_ascii_lowercase())
+    }
+
+    fn are_crews_known(&self) -> bool {
+        self.service.hidden.is_told()
+    }
+
     async fn current(&self, chat: &ChatRef) -> Option<ChatState> {
         self.service.current(chat).await.ok().map(state_of)
     }
@@ -239,6 +259,10 @@ impl Chats for ServiceChats {
 
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {
         self.service.subscribe()
+    }
+
+    fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {
+        Some(self.service.subscribe_hidden_seen())
     }
 }
 
@@ -271,6 +295,7 @@ mod tests {
                 cannot_send: None,
                 cannot_resume: None,
                 is_unseen: false,
+                engine_block: None,
             },
             mode: Some(PermissionModeId::Plan),
             model: None,

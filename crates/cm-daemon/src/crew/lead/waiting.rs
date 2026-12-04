@@ -2,7 +2,8 @@
 //! when, as far as that is known.
 
 use cm_proto::{
-    CrewGoalState, CrewGoalWaitReason, CrewGoalWaiting, CrewWaitingMessage, MAX_CREW_WAITING_CHARS,
+    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewWaitingMessage,
+    MAX_CREW_WAITING_CHARS,
 };
 use jiff::Timestamp;
 
@@ -104,22 +105,31 @@ impl Leads {
     /// The goal waits after `lead`'s Claude Code could not get going (`stuck`), until someone
     /// opens it again.
     pub(super) async fn wait_not_ready(&self, slot: &Slot, lead: &Lead, stuck: ClaudeStuck) {
-        let detail = match stuck {
-            ClaudeStuck::TrustPrompt => format!(
-                "{}'s Claude Code asks whether to trust the goal's folder in a way Claude \
+        let (why, detail) = match stuck {
+            ClaudeStuck::TrustPrompt => (
+                CrewGoalWaitWhy::TrustPrompt,
+                format!(
+                    "{}'s Claude Code asks whether to trust the goal's folder in a way Claude \
                  Manager could not answer; open the goal to try again",
-                lead.account_name
+                    lead.account_name
+                ),
             ),
-            ClaudeStuck::CodeMode => format!(
-                "{}'s Claude Code asks whether to turn on Code Mode; answer it once in a \
+            ClaudeStuck::CodeMode => (
+                CrewGoalWaitWhy::CodeMode,
+                format!(
+                    "{}'s Claude Code asks whether to turn on Code Mode; answer it once in a \
                  conversation of that account, then open the goal",
-                lead.account_name
+                    lead.account_name
+                ),
             ),
-            ClaudeStuck::NotReady => format!(
-                "{}'s Claude Code did not get ready within {} seconds of starting; open the \
+            ClaudeStuck::NotReady => (
+                CrewGoalWaitWhy::TimedOut,
+                format!(
+                    "{}'s Claude Code did not get ready within {} seconds of starting; open the \
                  goal to try again",
-                lead.account_name,
-                self.timing().ready.as_secs()
+                    lead.account_name,
+                    self.timing().ready.as_secs()
+                ),
             ),
         };
         let waiting = CrewGoalWaiting {
@@ -127,6 +137,7 @@ impl Leads {
             worker: Some(lead.named()),
             until: None,
             detail: Some(detail),
+            why: Some(why),
             short: None,
             wider: None,
         };
@@ -140,6 +151,7 @@ impl Leads {
             worker: None,
             until: None,
             detail: None,
+            why: None,
             short: None,
             wider: None,
         };

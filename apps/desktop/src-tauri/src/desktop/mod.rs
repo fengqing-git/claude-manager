@@ -75,11 +75,12 @@ pub(crate) fn open_development_session(app: &AppHandle) {
 }
 
 /// Windows: a pinned taskbar icon of an account's desktop app started this program, or a second
-/// copy that handed its arguments over, with `--desktop <account>`: the account's desktop app
-/// opens as the 桌面版 button opens it. False when the arguments ask for nothing of the kind.
+/// copy that handed its arguments over, with `--desktop <account>` (Claude Desktop) or
+/// `--chrome <account>` (Google Chrome): that app of the account opens as its button in the
+/// main window opens it. False when the arguments ask for nothing of the kind.
 #[cfg(windows)]
 pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
-    let Some(instance) = native::taskbar::relaunch_instance(args) else {
+    let Some(key) = native::taskbar::relaunch_target(args) else {
         return false;
     };
     let app = app.clone();
@@ -90,31 +91,19 @@ pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
         ) else {
             return;
         };
-        // Right after Claude Desktop was closed its session may still be ending; the click on
-        // the pinned icon waits for it rather than being lost.
-        let key = status::AppKey::claude(instance);
-        for _ in 0..RELAUNCH_ATTEMPTS {
-            match sessions.open(&app, &link, key).await {
-                Err(error) if error.code == cm_proto::ErrorCode::Busy => {
-                    tokio::time::sleep(RELAUNCH_RETRY).await;
-                }
-                Err(error) => {
-                    tracing::info!(code = %error.code, "a pinned desktop app did not open");
-                    return;
-                }
-                Ok(()) => return,
+        // Right after the app was closed its session may still be ending; the click on the
+        // pinned icon waits for it rather than being lost.
+        if let Err(error) = sessions.open_once_over(&app, &link, key).await {
+            tracing::info!(app = %key.app, code = %error.code, "a pinned desktop app did not open");
+            // Google Chrome has no line under its account: the main window says why it did not
+            // open (for one, when the accounts' browser is no longer Google Chrome).
+            if !key.app.is_claude() {
+                crate::window::reveal(&app);
             }
         }
-        tracing::info!("a pinned desktop app did not open: its last session kept ending");
     });
     true
 }
-
-/// How long a pinned relaunch waits for a session that is still ending: up to 10 seconds.
-#[cfg(windows)]
-const RELAUNCH_ATTEMPTS: u32 = 20;
-#[cfg(windows)]
-const RELAUNCH_RETRY: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The app quits: every desktop session ends with it.
 pub(crate) fn shut_down<R: Runtime>(app: &AppHandle<R>) {

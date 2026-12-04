@@ -1,0 +1,342 @@
+//! How the computer reads each of a phone's requests about 協作: strictly, and only as far as a
+//! phone may go. What only the computer knows it checks itself.
+
+use cm_chat_proto::ImageType;
+use cm_chat_proto::limits::{MAX_IMAGES, is_valid_key};
+
+use super::goal::{
+    CrewGoalsQuery, GetCrewGoal, LandCrewGoal, OpenCrewGoal, SendCrewGoal, StartCrewGoal,
+    StopCrewGoal, UpdateCrewGoal,
+};
+use super::overview::{
+    ApplyCrewLineup, CrewLineupsQuery, DismissCrewLineup, GetCrewOverview, PauseCrew, ResumeCrew,
+    UnwatchCrew, WatchCrew,
+};
+use super::project::{
+    AddCrewMember, BeginCrewImage, CreateCrewProject, CrewAvatar, CrewImageFor,
+    CrewMemberImageQuery, DeleteCrewProject, FinishCrewImage, GetCrewHandbook, GiveCrewFolder,
+    HoldCrewMember, ListCrewFolders, MoveCrewMember, NewCrewMember, RemoveCrewMember,
+    SetCrewHandbook, SetCrewMemberImage, UpdateCrewMember, UpdateCrewProject,
+};
+use super::task::{
+    AnswerCrewTask, CloseCrewTask, CrewTaskTextQuery, CrewTasksQuery, GetCrewTask, MergeCrewTasks,
+    MoveCrewTask, SendCrewTask, StopCrewTask,
+};
+use super::transcript::{CrewTranscriptQuery, FollowCrewTask, UnfollowCrewTask};
+use super::words::CrewClosedHow;
+use super::worker::{CrewChoicesQuery, EndCrewRest, GetCrewHostUsage};
+use crate::api::codec::{DecodeError, PhoneRequest, parse};
+use crate::api::error::ApiError;
+use crate::api::limits::{
+    CREW_GOALS_PAGE, CREW_TASKS_PAGE, CREW_TRANSCRIPT_PAGE, MAX_AVATAR_VERSION_LEN,
+    MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_GOAL_TEXT_BYTES, MAX_CREW_HANDBOOK_BYTES,
+    MAX_CREW_LINE_BYTES, MAX_CREW_LINEUP_CARDS, MAX_CREW_MERGES, MAX_CREW_MESSAGE_BYTES,
+    MAX_IMAGE_BYTES,
+};
+
+fn is_id(text: &str, prefix: u8, lens: &[usize]) -> bool {
+    let bytes = text.as_bytes();
+    lens.contains(&bytes.len())
+        && bytes.first() == Some(&prefix)
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+}
+
+fn check(holds: bool, field: &str) -> Result<(), ApiError> {
+    if holds {
+        Ok(())
+    } else {
+        Err(ApiError::invalid(field))
+    }
+}
+
+fn project(id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b'g', &[6]), "project")
+}
+
+fn member(field: &str, id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b'm', &[6]), field)
+}
+
+pub(crate) fn goal(id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b'o', &[6]), "goal")
+}
+
+/// A task's, also one from before the rewrite.
+pub(crate) fn task(id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b't', &[5, 6]), "task")
+}
+
+fn lineup(id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b'l', &[6]), "lineup")
+}
+
+fn key(field: &str, text: &str) -> Result<(), ApiError> {
+    check(is_valid_key(text), field)
+}
+
+fn cursor(after: Option<&str>) -> Result<(), ApiError> {
+    after.map_or(Ok(()), |after| key("after", after))
+}
+
+fn limit(limit: Option<u32>, most: u32) -> Result<(), ApiError> {
+    check(
+        limit.is_none_or(|limit| (1..=most).contains(&limit)),
+        "limit",
+    )
+}
+
+fn bytes(field: &str, text: &str, most: usize) -> Result<(), ApiError> {
+    if text.len() > most {
+        return Err(ApiError::too_large(field, most));
+    }
+    Ok(())
+}
+
+fn line(field: &str, text: Option<&str>) -> Result<(), ApiError> {
+    text.map_or(Ok(()), |text| bytes(field, text, MAX_CREW_LINE_BYTES))
+}
+
+/// A message: something in it, at most `most` bytes and as many pictures as a message holds.
+fn message(text: &str, images: &[String], most: usize) -> Result<(), ApiError> {
+    bytes("text", text, most)?;
+    check(!(text.trim().is_empty() && images.is_empty()), "text")?;
+    if images.len() > MAX_IMAGES {
+        return Err(ApiError::too_large("images", MAX_IMAGES));
+    }
+    images.iter().try_for_each(|image| key("images", image))
+}
+
+fn folders(ids: &[String]) -> Result<(), ApiError> {
+    if ids.len() > MAX_CREW_FOLDERS {
+        return Err(ApiError::too_large("folders", MAX_CREW_FOLDERS));
+    }
+    ids.iter().try_for_each(|id| key("folders", id))
+}
+
+fn card(card: &NewCrewMember) -> Result<(), ApiError> {
+    line("name", Some(&card.name))?;
+    line("model", card.model.as_deref())?;
+    line("effort", card.effort.as_deref())?;
+    line("tier", card.tier.as_deref())?;
+    line("note", card.note.as_deref())?;
+    match &card.avatar {
+        Some(CrewAvatar::Text { text, .. }) => check(text.chars().count() <= 2, "avatar"),
+        Some(CrewAvatar::Image { version }) => check(is_version(version), "avatar"),
+        _ => Ok(()),
+    }
+}
+
+fn is_version(version: &str) -> bool {
+    (1..=MAX_AVATAR_VERSION_LEN).contains(&version.len())
+        && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+/// Reads the body as the type says, then holds it to `check`.
+macro_rules! reads {
+    ($($request:ty { $name:ident => $check:expr })*) => {$(
+        impl PhoneRequest for $request {
+            fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+                let $name: Self = parse(body)?;
+                let checked: Result<(), ApiError> = $check;
+                checked?;
+                Ok($name)
+            }
+        }
+    )*};
+}
+
+reads! {
+    GetCrewOverview { get => cursor(get.after.as_deref()) }
+    WatchCrew { watch => Ok(()) }
+    UnwatchCrew { unwatch => Ok(()) }
+    PauseCrew { pause => Ok(()) }
+    ResumeCrew { resume => Ok(()) }
+    GetCrewHostUsage { get => Ok(()) }
+    ListCrewFolders { list => Ok(()) }
+    CrewChoicesQuery { query => Ok(()) }
+    EndCrewRest { end => Ok(()) }
+    CrewGoalsQuery { query => {
+        project(&query.project)?;
+        cursor(query.after.as_deref())?;
+        limit(query.limit, CREW_GOALS_PAGE)
+    } }
+    GetCrewGoal { get => goal(&get.goal) }
+    StartCrewGoal { start => {
+        key("key", &start.key)?;
+        project(&start.project)?;
+        message(&start.text, &start.images, MAX_CREW_GOAL_TEXT_BYTES)?;
+        start.folder.as_deref().map_or(Ok(()), |folder| key("folder", folder))?;
+        start.lead.as_deref().map_or(Ok(()), |lead| member("lead", lead))
+    } }
+    OpenCrewGoal { open => goal(&open.goal) }
+    SendCrewGoal { send => {
+        key("key", &send.key)?;
+        goal(&send.goal)?;
+        message(&send.text, &send.images, MAX_CREW_GOAL_TEXT_BYTES)?;
+        // The desktop's alone, as in any conversation.
+        if send.text.trim_start().starts_with('/') {
+            return Err(ApiError::unsupported("slashCommand").into());
+        }
+        Ok(())
+    } }
+    UpdateCrewGoal { update => {
+        goal(&update.goal)?;
+        line("title", update.title.as_deref())
+    } }
+    StopCrewGoal { stop => goal(&stop.goal) }
+    LandCrewGoal { land => goal(&land.goal) }
+    CrewTasksQuery { query => {
+        check(query.project.is_some() || query.goal.is_some(), "project")?;
+        query.project.as_deref().map_or(Ok(()), project)?;
+        query.goal.as_deref().map_or(Ok(()), goal)?;
+        query.member.as_deref().map_or(Ok(()), |id| member("member", id))?;
+        line("text", query.text.as_deref())?;
+        cursor(query.after.as_deref())?;
+        limit(query.limit, CREW_TASKS_PAGE)
+    } }
+    GetCrewTask { get => task(&get.task) }
+    CrewTaskTextQuery { query => task(&query.task) }
+    CrewTranscriptQuery { query => {
+        task(&query.task)?;
+        check(!(query.after.is_some() && query.before.is_some()), "before")?;
+        limit(query.limit, CREW_TRANSCRIPT_PAGE)
+    } }
+    FollowCrewTask { follow => task(&follow.task) }
+    UnfollowCrewTask { unfollow => task(&unfollow.task) }
+    SendCrewTask { send => {
+        key("key", &send.key)?;
+        task(&send.task)?;
+        message(&send.text, &send.images, MAX_CREW_MESSAGE_BYTES)
+    } }
+    AnswerCrewTask { answer => {
+        task(&answer.task)?;
+        key("question", &answer.question)?;
+        message(&answer.answer, &[], MAX_CREW_MESSAGE_BYTES)
+            .map_err(|error| match error {
+                ApiError::TooLarge { limit, .. } => ApiError::TooLarge {
+                    field: "answer".to_owned(),
+                    limit,
+                },
+                _ => ApiError::invalid("answer"),
+            })
+    } }
+    StopCrewTask { stop => task(&stop.task) }
+    MoveCrewTask { moved => {
+        task(&moved.task)?;
+        member("member", &moved.member)
+    } }
+    MergeCrewTasks { merge => {
+        check(!merge.tasks.is_empty(), "tasks")?;
+        if merge.tasks.len() > MAX_CREW_MERGES {
+            return Err(ApiError::too_large("tasks", MAX_CREW_MERGES).into());
+        }
+        merge.tasks.iter().try_for_each(|id| task(id))
+    } }
+    CloseCrewTask { close => {
+        task(&close.task)?;
+        // Merging is `crew.mergeTasks`.
+        check(close.how != CrewClosedHow::Merged, "how")
+    } }
+    CreateCrewProject { create => {
+        key("key", &create.key)?;
+        line("name", create.name.as_deref())?;
+        check(!create.folders.is_empty(), "folders")?;
+        folders(&create.folders)
+    } }
+    UpdateCrewProject { update => {
+        project(&update.project)?;
+        line("name", update.name.as_deref())?;
+        if let Some(ids) = &update.folders {
+            check(!ids.is_empty(), "folders")?;
+            folders(ids)?;
+        }
+        if let Some(capacities) = &update.capacities {
+            if capacities.len() > MAX_CREW_CAPACITIES {
+                return Err(ApiError::too_large("capacities", MAX_CREW_CAPACITIES).into());
+            }
+            for capacity in capacities {
+                line("capacities", Some(&capacity.name))?;
+            }
+        }
+        Ok(())
+    } }
+    DeleteCrewProject { delete => project(&delete.project) }
+    AddCrewMember { add => {
+        key("key", &add.key)?;
+        project(&add.project)?;
+        card(&add.member)
+    } }
+    UpdateCrewMember { update => {
+        project(&update.project)?;
+        member("id", &update.id)?;
+        card(&update.member)
+    } }
+    RemoveCrewMember { remove => {
+        project(&remove.project)?;
+        member("member", &remove.member)
+    } }
+    MoveCrewMember { moved => {
+        project(&moved.project)?;
+        member("member", &moved.member)?;
+        moved.before.as_deref().map_or(Ok(()), |before| member("before", before))
+    } }
+    HoldCrewMember { hold => {
+        project(&hold.project)?;
+        member("member", &hold.member)
+    } }
+    SetCrewMemberImage { set => {
+        project(&set.project)?;
+        member("member", &set.member)?;
+        set.upload.as_deref().map_or(Ok(()), |upload| key("upload", upload))?;
+        check(set.crop.is_none_or(|crop| crop.size > 0), "crop")?;
+        check(set.crop.is_none() || set.upload.is_some(), "crop")
+    } }
+    CrewMemberImageQuery { query => {
+        project(&query.project)?;
+        member("member", &query.member)?;
+        check(query.version.as_deref().is_none_or(is_version), "version")
+    } }
+    GetCrewHandbook { get => project(&get.project) }
+    SetCrewHandbook { set => {
+        project(&set.project)?;
+        bytes("text", &set.text, MAX_CREW_HANDBOOK_BYTES)
+    } }
+    GiveCrewFolder { give => {
+        project(&give.project)?;
+        key("folder", &give.folder)
+    } }
+    CrewLineupsQuery { query => project(&query.project) }
+    ApplyCrewLineup { apply => {
+        lineup(&apply.lineup)?;
+        if let Some(members) = &apply.members {
+            if members.len() > MAX_CREW_LINEUP_CARDS {
+                return Err(ApiError::too_large("members", MAX_CREW_LINEUP_CARDS).into());
+            }
+            members.iter().try_for_each(card)?;
+        }
+        Ok(())
+    } }
+    DismissCrewLineup { dismiss => lineup(&dismiss.lineup) }
+    BeginCrewImage { begin => {
+        match &begin.owner {
+            CrewImageFor::Project { project: id } => project(id)?,
+            CrewImageFor::Goal { goal: id } => goal(id)?,
+            CrewImageFor::Task { task: id } => task(id)?,
+            CrewImageFor::Member { project: id, member: card } => {
+                project(id)?;
+                member("member", card)?;
+            }
+        }
+        if begin.media_type == ImageType::Unknown {
+            return Err(ApiError::unsupported("mediaType").into());
+        }
+        let size = usize::try_from(begin.bytes).unwrap_or(usize::MAX);
+        if size > MAX_IMAGE_BYTES {
+            return Err(ApiError::too_large("bytes", MAX_IMAGE_BYTES).into());
+        }
+        check(size > 0, "bytes")
+    } }
+    FinishCrewImage { finish => key("upload", &finish.upload) }
+}

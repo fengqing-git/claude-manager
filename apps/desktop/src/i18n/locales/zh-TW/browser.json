@@ -47,7 +47,15 @@
         "copied": "已拷貝登入連結"
       },
       "installing": "正在為 {name} 安裝 Chrome…",
-      "installingHint": "下載完成後就會開啟。"
+      "installingHint": "下載完成後就會開啟。",
+      "turnedOn": "帳號瀏覽器已改用沙箱裡的 Google Chrome",
+      "turnedOnHint": "公司開啟了這項設定。網站需要在各帳號的 Chrome 重新登入。",
+      "turnedOff": "帳號瀏覽器已改回內建瀏覽器",
+      "turnedOffHint": "之後連結和登入頁面會在內建瀏覽器開啟。",
+      "offer": {
+        "title": "「{name}」沙箱裡的程式想開啟網頁",
+        "hint": "開啟 Chrome 後就會看到。"
+      }
     }
   },
   "browserLocalServices": {

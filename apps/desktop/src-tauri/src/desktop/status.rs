@@ -106,6 +106,7 @@ impl DesktopStatus {
     }
 
     /// The session it tells of; none for an account id nobody could have sent.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn key(&self) -> Option<AppKey> {
         let instance = self.instance.parse().ok()?;
         Some(AppKey::new(instance, self.app))

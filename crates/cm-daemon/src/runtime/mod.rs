@@ -240,7 +240,7 @@ impl Runtime {
                 fake::FakeRuntime::new(timing.fake_step, services.children.clone())
                     .with_scripted_claude(services.paths.data_dir().join(SCRIPTED_CLAUDE))
                     .with_mcp(Arc::clone(&services.mcp))
-                    .with_guest_browser(services.guest_browser.is_active())
+                    .with_guest_browser(Arc::clone(&services.guest_browser))
                     .with_engines(
                         Arc::clone(&services.engine_places),
                         Arc::clone(&services.unverified),
@@ -396,6 +396,16 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(account) => account.prepare_desktop(app, progress).await,
             Self::Real(account) => account.prepare_desktop(app, progress).await,
+        }
+    }
+
+    /// Makes Google Chrome the browser of everything in the running Linux, or no longer, as
+    /// the team browser switch changed; it is installed in the background when missing.
+    pub(crate) async fn set_guest_browser(&self, enabled: bool) {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.set_guest_browser(enabled),
+            Self::Real(account) => account.set_guest_browser(enabled).await,
         }
     }
 

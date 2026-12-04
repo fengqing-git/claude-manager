@@ -1,9 +1,13 @@
 //! What a phone hears of a conversation that runs nowhere: that nothing runs it
 //! (`cannotSend: notRunning`, unless it gives a reason of its own), so that the phone says so
 //! before anyone types; and whether it can take it up again (`cannotResume`, none when it can),
-//! as the chat service finds it then (`chat/take_up.rs`).
+//! as the chat service finds it then (`chat/take_up.rs`). And of one that could not start, which
+//! sign-in of its account waits for the person at the computer.
 
-use cm_chat_proto::{CannotSend, ChatEvent, ChatEventBody, ChatOpened, ChatRef, ChatStatus};
+use cm_chat_proto::{
+    CannotResume, CannotSend, ChatEvent, ChatEventBody, ChatOpened, ChatRef, ChatStatus,
+    ConversationState,
+};
 
 use crate::chat::ChatService;
 
@@ -36,10 +40,21 @@ fn may_say_why(status: &ChatStatus) -> bool {
     status.cannot_send == Some(CannotSend::NotRunning) && status.cannot_resume.is_none()
 }
 
+/// Why a phone cannot take up again `chat`, which runs nowhere; none when it can.
+pub(super) async fn resume_block(service: &ChatService, chat: &ChatRef) -> Option<CannotResume> {
+    // 協作's own go on through it (`crew.sendGoal`, `crew.send`) alone; which those are is not
+    // known while the daemon starts.
+    let is_hidden = service.hidden.is_hidden(&chat.session.to_ascii_lowercase());
+    if is_hidden || !service.hidden.is_told() {
+        return Some(CannotResume::Unknown);
+    }
+    service.resume_block(chat).await
+}
+
 /// A status that runs nowhere says, besides, whether the phone can take it up again.
 async fn say_whether_it_goes_on(service: &ChatService, chat: &ChatRef, status: &mut ChatStatus) {
     if may_say_why(status) {
-        status.cannot_resume = service.resume_block(chat).await;
+        status.cannot_resume = resume_block(service, chat).await;
     }
 }
 
@@ -65,16 +80,42 @@ async fn say_whether_it_goes_on_at(service: &ChatService, chat: &ChatRef, opened
     }
 }
 
-/// Both, for what a phone is given on opening a conversation.
+/// A conversation whose program could not start says which sign-in waits for the person.
+fn say_engine(service: &ChatService, chat: &ChatRef, status: &mut ChatStatus) {
+    status.engine_block = service
+        .engine_refusal(chat)
+        .filter(|_| !status.is_live || status.state == ConversationState::Failed)
+        .and_then(|error| super::errors::engine_block(&error, chat.instance))
+        .map(Box::new);
+}
+
+fn say_engine_in(service: &ChatService, chat: &ChatRef, events: &mut [ChatEvent]) {
+    for event in events {
+        if let ChatEventBody::StatusChanged { status } = &mut event.body {
+            say_engine(service, chat, status);
+        }
+    }
+}
+
+/// All of it, for what a phone is given on opening a conversation.
 pub(super) async fn say_on(service: &ChatService, chat: &ChatRef, opened: &mut ChatOpened) {
     say_not_running_on(opened);
     say_whether_it_goes_on_at(service, chat, opened).await;
+    match opened {
+        ChatOpened::Snapshot(snapshot) => {
+            let chat = snapshot.chat.clone();
+            say_engine(service, &chat, &mut snapshot.status);
+        }
+        ChatOpened::Events { events, .. } => say_engine_in(service, chat, events),
+        ChatOpened::Unknown => {}
+    }
 }
 
-/// Both, for a batch of a conversation's events.
+/// All of it, for a batch of a conversation's events.
 pub(super) async fn say_in(service: &ChatService, chat: &ChatRef, events: &mut [ChatEvent]) {
     say_not_running_in(events);
     say_whether_it_goes_on_in(service, chat, events).await;
+    say_engine_in(service, chat, events);
 }
 
 #[cfg(test)]
@@ -93,6 +134,7 @@ mod tests {
             cannot_send,
             cannot_resume: None,
             is_unseen: false,
+            engine_block: None,
         }
     }
 

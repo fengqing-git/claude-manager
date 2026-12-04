@@ -3,8 +3,9 @@
 //! display program and its session launcher. Google Chrome, Linux's own browser, is installed
 //! and streamed the same way (`chrome`). One installation at a time per account and app; the
 //! session itself is a plain exec channel whose bytes the daemon relays. Before Claude
-//! Desktop's opens, Linux gets Claude Manager's built-in features for it (`features`). A
-//! graceful stop ends the open sessions before Linux powers off (`ending`).
+//! Desktop's opens, Linux gets Claude Manager's built-in features for it (`features`). Opening
+//! never waits for a newer app: both are updated in the background (`updates`). A graceful
+//! stop ends the open sessions before Linux powers off (`ending`).
 
 mod account;
 mod chrome;
@@ -15,23 +16,26 @@ mod install;
 mod scope;
 mod script;
 mod status;
+mod updates;
 
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bytes::Bytes;
 use cm_model::DesktopApp;
 use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
 
 pub use self::account::DESKTOP_ACCOUNT_HOOK;
 pub(crate) use self::account::watch as watch_account;
 pub use self::chrome::ChromeError;
 pub(crate) use self::chrome::{
-    check_present as check_chrome, install_in_setup as install_chrome_in_setup,
-    keep_installed as keep_chrome_installed,
+    check_present as check_chrome, keep_installed as keep_chrome_installed,
+    update_when_due as update_chrome_when_due,
 };
 pub(crate) use self::ending::{DESKTOP_END_LIMIT, OpenDesktops};
 pub use self::features::{
@@ -39,7 +43,9 @@ pub use self::features::{
     PluginProblem,
 };
 pub(crate) use self::flight::Flights;
-use crate::error::{InstanceError, Result};
+pub(crate) use self::updates::Updates;
+use crate::error::{InstanceError, Result, chain};
+use crate::machine::Machine;
 use crate::runtime::Inner;
 use crate::session::{self, SessionCommand, SessionHandle, SessionRequest};
 
@@ -47,7 +53,7 @@ use crate::session::{self, SessionCommand, SessionHandle, SessionRequest};
 const DISPLAY_PATH: &str = "/usr/local/libexec/cm/cm-desktop-display";
 const LAUNCHER_PATH: &str = "/usr/local/libexec/cm/cm-desktop-session";
 const LAUNCHER: &str = include_str!("cm-desktop-session");
-/// Google Chrome's launcher: as Claude Desktop's, without a keyring.
+/// Google Chrome's launcher: as Claude Desktop's, with the same keyring.
 const CHROME_LAUNCHER_PATH: &str = "/usr/local/libexec/cm/cm-chrome-session";
 /// The display program's file chooser portal, and xdg-desktop-portal's choice of it for the
 /// session's desktop (`XDG_CURRENT_DESKTOP=ClaudeManager`): folder choosers only, the rest
@@ -58,6 +64,9 @@ const PORTALS_CONF_PATH: &str = "/usr/share/xdg-desktop-portal/claudemanager-por
 const PORTALS_CONF: &str = include_str!("claudemanager-portals.conf");
 /// The sha256 of our files as installed, and when apt last looked for a newer Claude Desktop.
 const STATE_PATH: &str = "/var/lib/cm/desktop/state";
+/// Held shared by every open session of Claude Desktop (`cm-desktop-session`), and exclusively
+/// by an update while it installs (`script::update`).
+const LOCK_PATH: &str = "/var/lib/cm/desktop/lock";
 /// What Claude Desktop needs. `libglib2.0-bin` satisfies its trash dependency before apt
 /// would pick KDE's; without recommends, apt leaves out the QEMU that Cowork would use.
 const PACKAGES: [&str; 6] = [
@@ -197,9 +206,9 @@ impl DesktopSession {
         }
     }
 
-    /// The launcher's command line (docs/claude-desktop.md〈介面約定〉). Claude Desktop's
-    /// launcher reads the keyring password from the first line of stdin before the display
-    /// protocol; Google Chrome's reads none.
+    /// The launcher's command line (docs/claude-desktop.md〈介面約定〉). Either launcher reads
+    /// the password of the account's keyring from the first line of stdin before the display
+    /// protocol.
     pub fn argv(&self) -> Vec<String> {
         let launcher = match self.app {
             DesktopApp::Claude => LAUNCHER_PATH,
@@ -293,8 +302,9 @@ pub(crate) async fn is_installed(
     Ok(found.is_current(&payload.hashes))
 }
 
-/// Installs `app`, or brings our files and, once a day, the app itself up to date. Concurrent callers wait for one run and all see its progress; a caller that gives up
-/// does not cut it short.
+/// Installs `app`, or brings our files up to date; never updates the app itself (`updates`).
+/// Concurrent callers wait for one run and all see its progress; a caller that gives up does
+/// not cut it short.
 pub(crate) async fn install(
     inner: &Arc<Inner>,
     assets: &DesktopAssets,
@@ -307,6 +317,36 @@ pub(crate) async fn install(
     }
 }
 
+/// After a boot of a Linux that is set up, and once first-time setup is done: Claude
+/// Desktop's once-a-day update where it is installed, in the background (`updates`).
+pub(crate) fn spawn_update(inner: &Arc<Inner>, machine: &Arc<Machine>) {
+    if machine.was_set_up.load(Ordering::Acquire) {
+        spawn_app_update(inner, &machine.tasks, DesktopApp::Claude);
+    }
+}
+
+/// `app`'s update when it is due, in the background until Linux stops (`tasks`).
+fn spawn_app_update(inner: &Arc<Inner>, tasks: &CancellationToken, app: DesktopApp) {
+    let inner = Arc::clone(inner);
+    let tasks = tasks.clone();
+    tokio::spawn(async move {
+        let updating = async {
+            match app {
+                DesktopApp::Claude => flight::update_when_due(&inner).await,
+                DesktopApp::Chrome => chrome::update_when_due(&inner).await,
+            }
+        };
+        match tasks.run_until_cancelled(updating).await {
+            // Linux stopping under it is no news.
+            None | Some(Ok(()) | Err(InstanceError::NotRunning | InstanceError::ShutDown)) => {}
+            Some(Err(error)) => {
+                let name = install::name(app);
+                inner.warn(format!("cannot update {name}: {}", chain(&error)));
+            }
+        }
+    });
+}
+
 /// Writes Claude Manager's plugin for the Code tab and merges our Chat tab entries.
 pub(crate) async fn prepare(
     inner: &Arc<Inner>,
@@ -315,8 +355,8 @@ pub(crate) async fn prepare(
     features::prepare(inner, preparation).await
 }
 
-/// A desktop app's session: Claude Desktop's launcher reads the keyring password from the first
-/// line of stdin, and the display protocol follows both ways. Counts as activity while it is
+/// A desktop app's session: the launcher reads the keyring password from the first line of
+/// stdin, and the display protocol follows both ways. Counts as activity while it is
 /// open; a graceful stop ends it before Linux powers off.
 pub(crate) async fn open_session(
     inner: &Arc<Inner>,
@@ -330,7 +370,22 @@ pub(crate) async fn open_session(
         is_task: false,
     };
     let (mut handle, machine) = session::open_in_linux(inner, request).await?;
-    handle.on_end(machine.desktops.add(handle.input().clone()));
+    let (ended, has_ended) = machine.desktops.add(handle.input().clone(), session.app);
+    handle.on_end(ended);
+    // Once the app's last session ends, an update its sessions held back installs.
+    let (app, after) = (session.app, Arc::clone(inner));
+    let machine_after = Arc::clone(&machine);
+    tokio::spawn(async move {
+        let tasks = machine_after.tasks.clone();
+        if tasks
+            .run_until_cancelled(has_ended.cancelled())
+            .await
+            .is_some()
+            && !machine_after.desktops.has_open_app(app)
+        {
+            spawn_app_update(&after, &tasks, app);
+        }
+    });
     // A stop that began meanwhile may have ended the sessions it knew of already.
     if machine.tasks.is_cancelled() {
         return Err(InstanceError::NotRunning);
@@ -420,13 +475,18 @@ mod tests {
     }
 
     #[test]
-    fn the_launcher_reads_the_password_before_anything_else() {
-        let first = LAUNCHER
-            .lines()
-            .find(|line| line.contains("read"))
-            .unwrap_or_default();
-        assert_eq!(first, "IFS= read -r secret");
-        assert!(LAUNCHER.contains("unset secret"));
-        assert!(LAUNCHER.contains(DISPLAY_PATH));
+    fn both_launchers_read_the_password_before_anything_else_and_hold_their_lock() {
+        for (launcher, lock) in [(LAUNCHER, LOCK_PATH), (chrome::LAUNCHER, chrome::LOCK_PATH)] {
+            assert!(launcher.contains(&format!("\nlock={lock}\n")));
+            assert!(launcher.contains("\n    exec 9<\"$lock\"\n    flock -s -w 120 9 || true\n"));
+            let first = launcher
+                .lines()
+                .find(|line| line.contains("read") || line.contains("exec"))
+                .unwrap_or_default();
+            assert_eq!(first, "IFS= read -r secret");
+            assert!(launcher.contains("unset secret"));
+            assert!(launcher.contains("mkfifo -m 0600 \"$session/unlock\"\n"));
+            assert!(launcher.contains(DISPLAY_PATH));
+        }
     }
 }

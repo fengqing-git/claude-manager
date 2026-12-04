@@ -86,7 +86,7 @@
 <table>
   <tr>
     <td width="50%" valign="top"><b>Claude 對話</b><br>在 App 裡和每個帳號的 Claude Code 對話。工具的進度、檔案的變更與權限詢問都看得清楚，需要時一鍵切到終端機。</td>
-    <td width="50%" valign="top"><b>帳號瀏覽器</b><br>每個帳號都有自己的瀏覽器：macOS 上是帳號 Linux 裡的官方 Google Chrome（安裝時下載，在 Dock 上是獨立的 App），Windows 上是以 Chromium 為基礎的瀏覽器。登入與歷史紀錄分開保存，連線只經過帳號的網路出口。</td>
+    <td width="50%" valign="top"><b>帳號瀏覽器</b><br>每個帳號都有自己以 Chromium 為基礎的瀏覽器，Cookie、登入與歷史紀錄分開保存，連線只經過帳號的網路出口。</td>
   </tr>
   <tr>
     <td valign="top"><b>桌面版</b><br>一鍵在帳號的沙箱裡安裝 Anthropic 的 Linux 版 Claude Desktop，每個視窗都是這台電腦上的原生視窗。</td>
@@ -211,7 +211,7 @@
 注意事項：
 
 - `just dev` 與 `just bundle` 使用本機的開發用帳號伺服器 `http://127.0.0.1:58080`，它不屬於這個儲存庫。要用 `cmc.moe` 登入，請用 `just bundle-production`；建置時只放進它的公鑰。
-- macOS 版不內附瀏覽器核心。只有 Windows 版需要以 Chromium 為基礎的瀏覽器核心：從 `scripts/browser/` 建置（需要好幾個小時與約 100 GB 磁碟空間），見 [`scripts/browser/build/README.md`](scripts/browser/build/README.md)。
+- `just bundle` 需要以 Chromium 為基礎的瀏覽器核心：從 `scripts/browser/` 建置，放在 `apps/desktop/src-tauri/binaries/browser/`。建置 Chromium 需要好幾個小時與約 100 GB 磁碟空間，見 [`scripts/browser/build/README.md`](scripts/browser/build/README.md)。
 - Windows 版以 `cargo xwin` 建置、由 `scripts/windows/package.py` 打包，見 [`docs/windows/BUILD.md`](docs/windows/BUILD.md)。安裝程式裡的執行環境檔案清單以一把金鑰簽章，它的公鑰內建在 Windows 的執行環境服務裡，所以自己建置 Windows 版需要自己的金鑰對。
 - 正式版以只有維護者持有的金鑰簽章：macOS 的程式碼簽章憑證、Windows 執行環境的金鑰，以及簽署更新與 Linux 映像清單的離線發行金鑰。自己建置的版本以 ad hoc 簽章（或用 `CM_SIGN_IDENTITY` 指定的身分），除非建置時設定 `CM_BUILD_UPDATE_REPO=<owner>/<repo>`，否則不檢查更新；設定時還要以 `CM_BUILD_RELEASE_KEYS` 指定自己的發行金鑰。
 

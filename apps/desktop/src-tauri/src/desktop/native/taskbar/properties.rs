@@ -172,7 +172,7 @@ impl Drop for Variant {
 mod tests {
     use std::path::Path;
 
-    use cm_model::Profile;
+    use cm_model::{DesktopApp, Profile};
     use windows::Win32::System::Com::StructuredStorage::{
         PropVariantToBoolean, PropVariantToStringAlloc,
     };
@@ -185,13 +185,18 @@ mod tests {
 
     use super::super::test_window::TestWindow;
     use super::*;
+    use crate::desktop::status::AppKey;
 
     const ACCOUNT: &str = "0190c3a1-7b2c-7def-8a12-3456789abcde";
 
     fn identity(icon: Option<&str>) -> TaskbarIdentity {
+        identity_of(AppKey::claude(ACCOUNT.parse().unwrap()), icon)
+    }
+
+    fn identity_of(key: AppKey, icon: Option<&str>) -> TaskbarIdentity {
         TaskbarIdentity::with_program(
             Profile::Dev,
-            ACCOUNT.parse().unwrap(),
+            key,
             "帳號 Work",
             Path::new(r"D:\Claude Manager\claude-manager.exe"),
             icon.map(Path::new),
@@ -309,16 +314,49 @@ mod tests {
     }
 
     #[test]
+    fn a_chrome_window_takes_its_own_group_and_relaunch() {
+        with_com(|| {
+            let window = TestWindow::new();
+            let handle = HWND(window.raw());
+            let key = AppKey::new(ACCOUNT.parse().unwrap(), DesktopApp::Chrome);
+            let chrome = identity_of(key, Some(r"C:\icons\work-chrome.ico"));
+            apply_to(handle, &chrome).unwrap();
+            let app_id = text_of(&read(handle, &PKEY_AppUserModel_ID));
+            assert_eq!(app_id, chrome.app_id);
+            assert!(
+                app_id.starts_with("dev.zoe.claude-manager.dev.chrome."),
+                "{app_id}"
+            );
+            assert_ne!(app_id, identity(None).app_id);
+            assert!(
+                text_of(&read(handle, &PKEY_AppUserModel_RelaunchCommand))
+                    .ends_with(&format!(" --chrome {ACCOUNT}"))
+            );
+            assert_eq!(
+                text_of(&read(
+                    handle,
+                    &PKEY_AppUserModel_RelaunchDisplayNameResource
+                )),
+                "Chrome · 帳號 Work"
+            );
+            clear_from(handle).unwrap();
+            window.destroy();
+        });
+    }
+
+    #[test]
     fn windows_reads_the_relaunch_command_back_into_the_same_arguments() {
-        for program in [r"D:\Claude Manager\claude-manager.exe", r"D:\odd\"] {
-            let identity = TaskbarIdentity::with_program(
-                Profile::Prod,
-                ACCOUNT.parse().unwrap(),
-                "Work",
-                Path::new(program),
-                None,
-            )
-            .unwrap();
+        let account = ACCOUNT.parse().unwrap();
+        let cases = [
+            (r"D:\Claude Manager\claude-manager.exe", DesktopApp::Claude),
+            (r"D:\odd\", DesktopApp::Claude),
+            (r"D:\Claude Manager\claude-manager.exe", DesktopApp::Chrome),
+        ];
+        for (program, app) in cases {
+            let key = AppKey::new(account, app);
+            let identity =
+                TaskbarIdentity::with_program(Profile::Prod, key, "Work", Path::new(program), None)
+                    .unwrap();
             let line: Vec<u16> = identity
                 .relaunch_command
                 .encode_utf16()
@@ -339,11 +377,12 @@ mod tests {
                 LocalFree(array.cast());
                 parsed
             };
-            assert_eq!(parsed, [program, super::super::RELAUNCH_FLAG, ACCOUNT]);
-            assert_eq!(
-                super::super::relaunch_instance(&parsed),
-                Some(ACCOUNT.parse().unwrap())
-            );
+            let flag = match app {
+                DesktopApp::Claude => super::super::RELAUNCH_FLAG,
+                DesktopApp::Chrome => super::super::CHROME_RELAUNCH_FLAG,
+            };
+            assert_eq!(parsed, [program, flag, ACCOUNT]);
+            assert_eq!(super::super::relaunch_target(&parsed), Some(key));
         }
     }
 }

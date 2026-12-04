@@ -93,7 +93,24 @@ impl Crew {
         task.view(about)
     }
 
-    pub(super) fn open_view(&self, id: &str) -> Option<CrewTask> {
+    /// Open tasks that wait for the person, the longest waiting first.
+    pub(crate) fn needing_person(&self) -> Vec<CrewTask> {
+        let state = self.state();
+        let mut needing: Vec<CrewTask> = state
+            .tasks
+            .values()
+            .map(|task| task.view(state.about(task, self.is_live(&task.worker))))
+            .filter(|task| task.next == cm_proto::CrewNext::You)
+            .collect();
+        needing.sort_by(|left, right| {
+            left.since
+                .cmp(&right.since)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        needing
+    }
+
+    pub(crate) fn open_view(&self, id: &str) -> Option<CrewTask> {
         let state = self.state();
         let task = state.tasks.get(id)?;
         let is_live = self.is_live(&task.worker);

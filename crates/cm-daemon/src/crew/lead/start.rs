@@ -58,7 +58,7 @@ const MAX_TRIES: usize = 8;
 /// Why a lead could not take the goal up.
 enum Failed {
     /// Its folder could not be given to it; said with what to do.
-    Folder(String),
+    Folder(share::Why),
     Start(ApiError),
 }
 
@@ -86,7 +86,7 @@ impl Leads {
             folders: &folders,
         };
         let mut order = first_order(&goal, handover);
-        let mut refused: Option<(Lead, String)> = None;
+        let mut refused: Option<(Lead, share::Why)> = None;
         for _ in 0..MAX_TRIES {
             let lead = match self.choose(daemon, slot, &wanted, &cards, &order).await {
                 Choice::Take(lead) => lead,
@@ -96,7 +96,8 @@ impl Leads {
                             reason: CrewGoalWaitReason::FolderNotShared,
                             worker: Some(lead.named()),
                             until: waiting.until,
-                            detail: Some(why),
+                            detail: Some(why.words),
+                            why: why.why,
                             short: None,
                             wider: waiting.wider,
                         };
@@ -130,8 +131,11 @@ impl Leads {
             match failed {
                 Failed::Folder(why) => {
                     tracing::warn!(goal = goal.id, instance = %lead.account, "a goal's folder could not be shared with its lead");
-                    self.book
-                        .unavailable(account::key(daemon, &lead), Some(why.clone()), now);
+                    self.book.unavailable(
+                        account::key(daemon, &lead),
+                        Some(why.words.clone()),
+                        now,
+                    );
                     refused = Some((lead, why));
                 }
                 Failed::Start(error) => {

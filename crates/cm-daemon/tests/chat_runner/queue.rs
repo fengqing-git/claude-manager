@@ -171,7 +171,7 @@ async fn an_image_goes_to_linux_then_its_words_then_enter() {
         &host.id,
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION})),
-            event(json!({"kind": "user", "text": "[Image #1] what is this", "origin": "prompt", "images": 1})),
+            event(json!({"kind": "user", "text": "[Image #1] what is this", "origin": "composer", "images": 1})),
         ],
     );
     viewer

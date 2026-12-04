@@ -20,7 +20,7 @@ from patch_edits import INPUTS, edit_sources
 
 SOURCE = Path(os.environ.get(
     "CM_PRODUCT_PATCH_SOURCE",
-    HERE.parents[2] / "target/browser-src-156/pristine/chromium-156.0.8078.48"))
+    HERE.parents[2] / "target/browser-src-158/pristine/chromium-158.0.8127.108"))
 
 
 class DevToolsContractTests(unittest.TestCase):

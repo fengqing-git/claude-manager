@@ -124,16 +124,29 @@ base::span<const uint8_t> ImageDataBuffer::PixelData() const {""")
   }
 
   idle_task_status_ = kIdleTaskNotSupported;""")
+    if path.endswith("webaudio/offline_audio_context.h"):
+        return replace_once(content, "  uint32_t committed_frames_ = 0;\n",
+            "  uint32_t committed_frames_ = 0;\n\n"
+            "  // Frames already handed to script, across every rendered chunk.\n"
+            "  uint64_t account_rendered_frames_ = 0;\n")
     if path.endswith("webaudio/offline_audio_context.cc"):
         content = include(content, PLATFORM + "account_fingerprint.h")
-        return replace_once(content, "    DispatchEvent(*OfflineAudioCompletionEvent::Create(rendered_buffer));", """    if (const auto* fingerprint = CurrentAccountFingerprint()) {
-      for (unsigned channel = 0; channel < rendered_buffer->numberOfChannels();
-           ++channel) {
-        CHECK(fingerprint->PerturbAudio(
-            rendered_buffer->getChannelData(channel)->AsSpan(), channel));
-      }
+        # A chunk reaches script through its own promise before any complete event.
+        return replace_once(content, """  // Keep the target queued across `Resolve()` so synchronous thenable getters
+  // can enqueue more chunks without starting a duplicate render.
+  resolver->Resolve(rendered_buffer.Get());""", """  if (const auto* fingerprint = CurrentAccountFingerprint()) {
+    for (unsigned channel = 0; channel < rendered_buffer->numberOfChannels();
+         ++channel) {
+      CHECK(fingerprint->PerturbAudio(
+          rendered_buffer->getChannelData(channel)->AsSpan(), channel,
+          account_rendered_frames_));
     }
-    DispatchEvent(*OfflineAudioCompletionEvent::Create(rendered_buffer));""")
+  }
+  account_rendered_frames_ += rendered_buffer->length();
+
+  // Keep the target queued across `Resolve()` so synchronous thenable getters
+  // can enqueue more chunks without starting a duplicate render.
+  resolver->Resolve(rendered_buffer.Get());""")
     if path == audio_patch.PATH:
         return audio_patch.transform(content)
     raise ValueError("Unknown native fingerprint patch target")
@@ -148,6 +161,7 @@ TARGETS = [
     PLATFORM + "graphics/image_data_buffer.h",
     PLATFORM + "graphics/image_data_buffer.cc",
     "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc",
+    "third_party/blink/renderer/modules/webaudio/offline_audio_context.h",
     "third_party/blink/renderer/modules/webaudio/offline_audio_context.cc",
     audio_patch.PATH,
 ]

@@ -13,6 +13,7 @@ use super::plan::Plan;
 use super::{Leads, pictures};
 use crate::chat::Live;
 use crate::crew::lead_port::LeadGoal;
+use crate::crew::words;
 use crate::daemon::Daemon;
 
 /// What the daemon put into the conversation, waiting to see that it went in.
@@ -129,8 +130,8 @@ impl Leads {
             .filter_map(|bytes| daemon.chat.images.hold(instance, bytes).ok())
             .collect();
         let key = key_of(&waiting.what);
-        let mut words = waiting.words(count - images.len());
         let has_pictures = !images.is_empty();
+        let mut words = words::takeable(&waiting.words(count - images.len()), has_pictures);
         let put = daemon
             .chat
             .send_images_as_daemon(live, key.clone(), words.clone(), images)
@@ -138,7 +139,7 @@ impl Leads {
         match put {
             Err(error) if has_pictures && error.code != ErrorCode::Busy => {
                 tracing::info!(goal, code = %error.code, "a goal's conversation did not take a message's pictures; its words go alone");
-                words = waiting.words(count);
+                words = words::takeable(&waiting.words(count), false);
                 daemon
                     .chat
                     .send_as_daemon(live, key.clone(), words.clone())

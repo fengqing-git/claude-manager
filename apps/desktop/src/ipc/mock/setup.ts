@@ -11,8 +11,6 @@ const MB = 1000 * KB;
 export const CLAUDE_CODE_BYTES = 102_117_787;
 /** What apt fetches when the packages that ship with the app cannot be used. */
 export const APT_DOWNLOAD_BYTES = 19_412_336;
-/** About the size of Google Chrome and the packages it brings. */
-export const CHROME_DOWNLOAD_BYTES = 134_500_000;
 
 const SETUP_STEPS: readonly SetupStep[] = ['system', 'packages', 'claudeCode'];
 
@@ -65,12 +63,6 @@ const USUAL: Plan = {
     { kind: 'download', size: CLAUDE_CODE_BYTES, rate: wander(8.2 * MB, 9.9 * MB) },
     { kind: 'unpack', seconds: 2 },
   ],
-  // Not played on Windows, which has no Google Chrome in Linux.
-  browser: [
-    { kind: 'fetch', seconds: 1, rate: speeds([64 * KB]) },
-    { kind: 'download', size: CHROME_DOWNLOAD_BYTES, rate: wander(9 * MB, 14 * MB, 2) },
-    { kind: 'unpack', seconds: 3 },
-  ],
 };
 
 /** A slow connection: apt fetches the packages over the network, then Claude Code crawls in. */
@@ -85,11 +77,6 @@ const SLOW: Plan = {
     { kind: 'fetch', seconds: 2, rate: wander(18 * KB, 34 * KB, 2) },
     { kind: 'download', size: CLAUDE_CODE_BYTES, rate: wander(0.3 * MB, 1.1 * MB, 3) },
     { kind: 'unpack', seconds: 3 },
-  ],
-  browser: [
-    { kind: 'fetch', seconds: 2, rate: wander(18 * KB, 34 * KB, 1) },
-    { kind: 'download', size: CHROME_DOWNLOAD_BYTES, rate: wander(0.4 * MB, 1.2 * MB, 2) },
-    { kind: 'unpack', seconds: 5 },
   ],
 };
 
@@ -166,10 +153,7 @@ export class MockSetup {
     const run = { cancelled: false };
     this.runs.set(id, run);
     const plan = this.slow.has(id) ? SLOW : USUAL;
-    const steps: readonly SetupStep[] = this.runtime.usesGuestBrowser()
-      ? [...SETUP_STEPS, 'browser']
-      : SETUP_STEPS;
-    for (const step of steps) {
+    for (const step of SETUP_STEPS) {
       if (!(await this.runStep(entry, run, step, plan[step]))) return;
     }
     this.runs.delete(id);

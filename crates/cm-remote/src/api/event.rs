@@ -7,6 +7,7 @@ use super::accounts::AccountsEvent;
 use super::capability::PhoneCapabilities;
 use super::codec::{self, EncodeError};
 use super::computer::Account;
+use super::crew::{CrewChange, CrewTaskEvents};
 use crate::channel::{Body, SubscriptionId};
 
 /// The stream every session has from its start, without asking.
@@ -95,6 +96,10 @@ pub enum StreamKind {
     Chat,
     /// `accounts.watch`'s.
     Accounts,
+    /// `crew.watch`'s.
+    Crew,
+    /// `crew.followTask`'s.
+    CrewTask,
 }
 
 /// Its `Debug` output names only the stream, but for the session's own events.
@@ -104,6 +109,8 @@ pub enum ApiEvent {
     Computer(ComputerEvent),
     Chat(ChatEventBatch),
     Accounts(AccountsEvent),
+    Crew(CrewChange),
+    CrewTask(CrewTaskEvents),
 }
 
 impl fmt::Debug for ApiEvent {
@@ -113,6 +120,8 @@ impl fmt::Debug for ApiEvent {
             Self::Computer(_) => formatter.write_str("Computer(..)"),
             Self::Chat(_) => formatter.write_str("Chat(..)"),
             Self::Accounts(_) => formatter.write_str("Accounts(..)"),
+            Self::Crew(_) => formatter.write_str("Crew(..)"),
+            Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
         }
     }
 }
@@ -124,6 +133,8 @@ impl ApiEvent {
             Self::Computer(_) => StreamKind::Computer,
             Self::Chat(_) => StreamKind::Chat,
             Self::Accounts(_) => StreamKind::Accounts,
+            Self::Crew(_) => StreamKind::Crew,
+            Self::CrewTask(_) => StreamKind::CrewTask,
         }
     }
 
@@ -133,6 +144,8 @@ impl ApiEvent {
             Self::Computer(event) => codec::encode(event),
             Self::Chat(batch) => codec::encode(batch),
             Self::Accounts(event) => codec::encode(event),
+            Self::Crew(change) => codec::encode(change),
+            Self::CrewTask(batch) => codec::encode(batch),
         }
     }
 
@@ -143,6 +156,8 @@ impl ApiEvent {
             StreamKind::Computer => Self::Computer(serde_json::from_slice(body)?),
             StreamKind::Chat => Self::Chat(serde_json::from_slice(body)?),
             StreamKind::Accounts => Self::Accounts(serde_json::from_slice(body)?),
+            StreamKind::Crew => Self::Crew(serde_json::from_slice(body)?),
+            StreamKind::CrewTask => Self::CrewTask(serde_json::from_slice(body)?),
         })
     }
 }

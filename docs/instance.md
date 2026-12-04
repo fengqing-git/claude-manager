@@ -189,6 +189,8 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
 | 驗證 | 使用者 | `~/.local/bin/claude --version` 要成功並印出版本；固定了版本時必須是那個版本 |
 | 標記 | root | 寫 `/var/lib/cm/provisioned` |
 
+團隊瀏覽器的 Google Chrome 不是佈建的步驟：標記寫好、狀態變成 `Done` 之後，才和之後的開機一樣在背景安裝（`guest_browser::spawn`），Claude 工作階段不等它，失敗只記警告（`docs/browser.md`〈團隊瀏覽器〉）。
+
 - 安裝指令依 2026-10-14 的官方文件（code.claude.com/docs/en/setup）確認。原生安裝會把啟動檔放在 `~/.local/bin/claude`，並在背景經代理自動更新。
 - `Packages` 的離線安裝與從 Debian 下載各有 20 分鐘上限（光是等 apt-daily 與 dpkg 鎖就可能各 10 分鐘）；輸出每行（最多 2000 字元）都變成 `InstanceEvent::Log`，不寫進 tracing。
 - 錯誤與警告裡引用的 guest 輸出只取結尾，去掉控制字元，最多 600 字元。

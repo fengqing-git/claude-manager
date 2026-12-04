@@ -213,4 +213,8 @@ pub struct Snapshot {
     /// Desktop apps wanted on screen that nothing has opened yet (`desktop.wanted`).
     #[serde(default)]
     pub desktop_wanted: Vec<crate::DesktopWanted>,
+    /// Whether the accounts' browser is Google Chrome in their Linux, the team browser
+    /// (`browser.guest`); otherwise this computer's account browser.
+    #[serde(default)]
+    pub guest_browser: bool,
 }

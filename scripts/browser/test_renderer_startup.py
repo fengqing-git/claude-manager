@@ -1,7 +1,7 @@
 """Offline contracts for renderer startup configuration and Windows elevation.
 
 Chromium is never built or run. Pinned-source checks need CM_PRODUCT_PATCH_SOURCE
-(a pristine 156.0.8078.48 checkout); everything else uses fixtures.
+(a pristine 158.0.8127.108 checkout); everything else uses fixtures.
 """
 
 import importlib.util

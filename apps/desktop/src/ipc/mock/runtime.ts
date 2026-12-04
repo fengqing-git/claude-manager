@@ -27,6 +27,14 @@ export interface RuntimeOptions {
   sampleConversations?: boolean;
   /** A conversation a phone started, run by the background service with no tab (`phoneChats.ts`). */
   phoneChat?: MockPhoneChat;
+  /** The signed-in person's team browser is on from the start (`?guestBrowser` in the preview). */
+  guestBrowser?: boolean;
+}
+
+/** Development only: `?guestBrowser` opens the browser preview with the team browser on. */
+export function guestBrowserFromUrl(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).has('guestBrowser');
 }
 
 /** Shared plumbing for the mock: state, events, timers, and lookups. */
@@ -38,10 +46,17 @@ export class MockRuntime {
   private readonly connectionListeners = new Set<(state: ConnectionState) => void>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private connection: ConnectionState = 'connecting';
+  /** The team browser switch staff keep on the server for whoever is signed in. */
+  private teamBrowser: boolean;
+  /** Accounts whose Google Chrome the shell has open (`MockDesktopApp`). */
+  private readonly chromeOpen = new Set<string>();
+  /** Accounts whose Linux asked for a page while their Chrome was closed. */
+  private readonly chromeOffers = new Set<string>();
 
   constructor(state: MockState, options: RuntimeOptions) {
     this.state = state;
     this.options = options;
+    this.teamBrowser = options.guestBrowser ?? false;
   }
 
   now(): number {
@@ -167,8 +182,13 @@ export class MockRuntime {
       components: this.state.components,
       logins: this.state.logins,
       authorizations: this.state.authorizations,
-      desktopWanted: [],
+      desktopWanted: [...this.chromeOffers].map((instance) => ({
+        instance,
+        app: 'chrome' as const,
+        fromGuest: true,
+      })),
       browsers: this.sortedInstances().map((entry) => this.browserStatus(entry.instance.id)),
+      guestBrowser: this.isGuestBrowserActive(),
     });
   }
 
@@ -215,12 +235,58 @@ export class MockRuntime {
   }
 
   /**
-   * Whether web pages open in the Google Chrome inside the account's Linux: everywhere but on
-   * Windows. `browserTestMode` plays the old browser of this computer instead, as the daemon's
-   * `legacy_host_browser` option does.
+   * Whether web pages open in the Google Chrome inside the account's Linux: while the team
+   * browser is on, everywhere but on Windows. `browserTestMode` keeps the browser of this
+   * computer, as the daemon's `GuestBrowserChoice::Never` does.
    */
-  usesGuestBrowser(): boolean {
-    return !isWindows() && !this.options.browserTestMode;
+  isGuestBrowserActive(): boolean {
+    return this.teamBrowser && !isWindows() && !this.options.browserTestMode;
+  }
+
+  /**
+   * Staff turn the team browser on or off. Clients hear when the accounts' browser changes, and
+   * turning to Google Chrome closes the browsers of this computer, as the daemon does.
+   */
+  setTeamBrowser(isOn: boolean): void {
+    const before = this.isGuestBrowserActive();
+    this.teamBrowser = isOn;
+    const isActive = this.isGuestBrowserActive();
+    if (isActive === before) return;
+    this.emit({ event: 'browser.guest', data: { isActive } });
+    if (!isActive) {
+      // Nothing waits for Chrome any more.
+      this.chromeOffers.clear();
+      return;
+    }
+    for (const [instance, status] of this.browsers) {
+      if (status.state !== 'stopped') this.stopBrowser(instance);
+    }
+  }
+
+  /**
+   * A program in the account's Linux asks for a page. Chrome that is open shows it; otherwise it
+   * waits, and the app is told without opening anything (`desktop.wanted` with `fromGuest`).
+   */
+  pageFromLinux(instance: string): void {
+    if (!this.isGuestBrowserActive() || this.chromeOpen.has(instance)) return;
+    this.chromeOffers.add(instance);
+    this.emit({ event: 'desktop.wanted', data: { instance, app: 'chrome', fromGuest: true } });
+  }
+
+  /** The person asked for the account's Chrome (`browser.open`): the shell opens it. */
+  showChrome(instance: string): void {
+    this.chromeOffers.delete(instance);
+    this.emit({ event: 'desktop.wanted', data: { instance, app: 'chrome' } });
+  }
+
+  /** The shell opened or closed the account's Chrome; open, it takes what waited. */
+  chromeChanged(instance: string, isOpen: boolean): void {
+    if (isOpen) {
+      this.chromeOpen.add(instance);
+      this.chromeOffers.delete(instance);
+    } else {
+      this.chromeOpen.delete(instance);
+    }
   }
 
   /**
@@ -228,7 +294,7 @@ export class MockRuntime {
    * Chrome reaches Claude Code's own listener, so the page returns there instead.
    */
   signInPage(manual: string): string {
-    if (!this.usesGuestBrowser() || !isMac()) return manual;
+    if (!this.isGuestBrowserActive() || !isMac()) return manual;
     return manual.replace(
       encodeURIComponent('https://platform.claude.com/oauth/code/callback'),
       encodeURIComponent('http://localhost:54545/callback'),

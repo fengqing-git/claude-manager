@@ -8,7 +8,8 @@
 # (which it takes away first).
 #
 # Given a second folder, it also leaves Claude Code's record there as Claude Code would in its
-# `~/.claude/projects`: each person's message it prints (`user` with `origin: prompt`, in the
+# `~/.claude/projects`: each person's message it prints (`user` of an origin the engine takes for
+# the person's, `cm_chat::conversation::PERSON_ORIGINS`, in the
 # session the last `hello` or `turn_start` named) becomes a line of
 # `<folder>/<project code of its working directory>/<session>.jsonl`, and then says its id
 # (`user_ref`) as the plugin does once Claude Code wrote it. Nothing else is recorded: the record
@@ -30,6 +31,7 @@ my $json = JSON::PP->new->canonical;
 my $bytes = JSON::PP->new->utf8->canonical;
 my $session;
 my %parents;
+my %is_person = map { $_ => 1 } qw(composer bridge plugin_user);
 
 sub keep {
     my ($name, $text) = @_;
@@ -112,7 +114,7 @@ sub heard {
     my $kind = $event->{kind} // '';
     if ($kind eq 'turn_start' && defined $event->{session}) {
         $session = $event->{session};
-    } elsif ($kind eq 'user' && ($event->{origin} // '') eq 'prompt' && defined $event->{text}) {
+    } elsif ($kind eq 'user' && $is_person{$event->{origin} // ''} && defined $event->{text}) {
         record($event->{text});
     }
 }

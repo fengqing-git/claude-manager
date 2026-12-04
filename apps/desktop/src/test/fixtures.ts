@@ -38,6 +38,7 @@ export function sampleSnapshot(): Snapshot {
     browsers: [],
     authorizations: [],
     desktopWanted: [],
+    guestBrowser: false,
   };
 }
 

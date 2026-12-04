@@ -7,6 +7,7 @@
 //! reading, kept for code built on it. See `docs/daemon-chat/push-format.md`.
 
 mod build;
+mod crew;
 mod envelope;
 mod fields;
 mod frame;
@@ -28,6 +29,7 @@ use crate::keys::KEY_LEN;
 use crate::random;
 
 pub use build::{PushTarget, PushTrigger};
+pub use crew::{PushCrew, PushCrewNeed};
 pub use envelope::{computer_of_collapse_id, push_collapse_id};
 pub use message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,

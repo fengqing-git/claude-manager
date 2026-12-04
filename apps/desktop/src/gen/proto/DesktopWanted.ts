@@ -7,4 +7,9 @@ import type { InstanceId } from "./InstanceId";
  * each one still waiting in [`crate::Snapshot::desktop_wanted`]. The client that shows
  * desktop apps opens it (`desktop.open`) or brings it forward.
  */
-export type DesktopWanted = { instance: InstanceId, app: DesktopApp, };
+export type DesktopWanted = { instance: InstanceId, app: DesktopApp, 
+/**
+ * Only programs in the account's Linux asked, not the person: the client offers to open
+ * it rather than opening it by itself.
+ */
+fromGuest?: boolean, };

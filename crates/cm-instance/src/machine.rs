@@ -83,8 +83,9 @@ pub(crate) struct Machine {
     pub tasks: CancellationToken,
     shutdown: CancellationToken,
     pub retry_provisioning: Notify,
-    /// `/var/lib/cm/provisioned` was there when this boot prepared Linux: provisioning then only
-    /// puts the Claude Code release the account is held to in place.
+    /// `/var/lib/cm/provisioned` was there when this boot prepared Linux, or first-time setup
+    /// wrote it since: provisioning then only puts the Claude Code release the account is held
+    /// to in place.
     pub was_set_up: AtomicBool,
     /// This boot wrote the guest browser's wiring (`guest_browser`).
     pub is_browser_wired: AtomicBool,

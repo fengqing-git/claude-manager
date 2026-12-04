@@ -1,4 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
+import { useChromeOffers } from '@/features/accounts/browser/useChromeOffers';
+import { useGuestBrowserToasts } from '@/features/accounts/browser/useGuestBrowserToasts';
 import { useDeliveryToasts } from '@/features/accounts/delivery/useDeliveryToasts';
 import { MailboxRenewalReminder } from '@/features/accounts/mailboxRenewal/MailboxRenewalReminder';
 import { AuthGate } from '@/features/auth/AuthGate';
@@ -13,7 +15,7 @@ import { useMenuActions } from './useMenuActions';
 
 /**
  * The app behind the gate, with what only the main window has: menu items, sign-in links, word
- * of an account's Chrome that could not open,
+ * of an account's Chrome that could not open or that Linux asked for a page of,
  * word of accounts the company delivers, which may arrive during the first-run flow too, and
  * the reminder to renew a team-managed seat's mailbox.
  */
@@ -21,6 +23,7 @@ function MainWindowContent() {
   useMenuActions();
   useLoginLinkToasts();
   useChromeFailures();
+  useChromeOffers();
   useDeliveryToasts();
   return (
     <>
@@ -33,9 +36,11 @@ function MainWindowContent() {
 /**
  * The main window: a required update comes first, then signing in, before every page, the
  * first-run flow included. Quitting works either way, and so does waiting for turns to end
- * before updating.
+ * before updating. Word that the accounts' browser changed comes either way too: signing in or
+ * out may change it.
  */
 export function MainWindowLayout() {
+  useGuestBrowserToasts();
   const gate = useAuthGate();
   const { data: update } = useUpdateStatus();
   return (

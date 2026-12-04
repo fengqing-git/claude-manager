@@ -110,9 +110,10 @@ def apply(path: str, source: str) -> str:
   str->resize(buf_len);''')
     if path == "chrome/app/chrome_exe_main_mac.cc":
         source = once(source, '#include <memory>', '#include <memory>\n#include <string_view>')
-        source = once(source, '[[noreturn]] void FatalError(const char* format, ...) {',
-                      '#if defined(HELPER_EXECUTABLE)\n' + EARLY_ROLE +
-                      '#endif\n\n[[noreturn]] void FatalError(const char* format, ...) {')
+        fatal = ('[[clang::not_tail_called]] [[noreturn]] void FatalError(const char* format,\n'
+                 '                                                        ...) {')
+        source = once(source, fatal, '#if defined(HELPER_EXECUTABLE)\n' + EARLY_ROLE +
+                      '#endif\n\n' + fatal)
         source = once(source, '#include "sandbox/mac/seatbelt_exec.h"  // nogncheck', '''#include "sandbox/mac/seatbelt_exec.h"  // nogncheck
 #include "sandbox/mac/seatbelt.h"  // nogncheck
 #include "sandbox/mac/cm_network_policy.h"  // nogncheck''')
@@ -215,7 +216,7 @@ NotificationPlatformBridgeMac::NotificationPlatformBridgeMac(''')
 #if BUILDFLAG(IS_MAC)
 #include "base/process/cm_spawn_broker_mac.h"
 #endif''')
-        return once(source, '  DCHECK_CURRENTLY_ON(BrowserThread::UI);', '''  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+        return once(source, '  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);', '''  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
 #if BUILDFLAG(IS_MAC)
   if (base::IsCmControlledProcess() && item_type == OPEN_FILE) {
     if (callback) {

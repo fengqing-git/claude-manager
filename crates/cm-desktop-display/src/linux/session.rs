@@ -31,9 +31,9 @@ use crate::linux::output::Output;
 use crate::linux::seat::Seat;
 use crate::linux::state::{Ending, State};
 use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper};
+use crate::stopping::{self, Ask, Stopping};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
-const STOP_GRACE: Duration = Duration::from_secs(5);
 const SOCKET_NAME: &str = "wayland-0";
 
 pub(crate) fn run(
@@ -222,20 +222,12 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
     if ending == Ending::AppExited {
         state.host.flush(Duration::from_secs(2));
     }
-    let grace = match ending {
-        Ending::AppExited => Duration::from_secs(1),
-        Ending::HostGone | Ending::Failed => STOP_GRACE,
-    };
-    let deadline = Instant::now() + grace;
-    if state.app.kind.spec().stops_main_first {
-        stop_main(event_loop, state, deadline);
-    }
-    if reaper::signal_descendants(Signal::TERM) {
-        while reaper::has_descendants() && Instant::now() < deadline {
-            serve_while_stopping(event_loop, state);
-        }
-    }
-    reaper::kill_descendants();
+    let spec = state.app.kind.spec();
+    stopping::stop(
+        &mut Finishing { event_loop, state },
+        spec,
+        ending == Ending::AppExited,
+    );
     state.transfers.remove_all();
     match ending {
         Ending::Failed => ExitCode::from(1),
@@ -243,25 +235,60 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
     }
 }
 
-/// Asks the app's main process alone to quit and waits for it, so that it saves its profile
-/// and ends its helpers itself.
-fn stop_main(event_loop: &mut EventLoop<'static, State>, state: &mut State, deadline: Instant) {
-    let Some(program) = state.app.program.clone() else {
-        return;
-    };
-    let kind = state.app.kind;
-    for (pid, _) in reaper::main_processes(&program, kind) {
-        if let Some(pid) = Pid::from_raw(pid) {
-            let _ = rustix::process::kill_process(pid, Signal::TERM);
+/// The session while it stops its app (`stopping`): the app's main processes are those of its
+/// program, which only Google Chrome names (Claude Desktop is never asked alone).
+struct Finishing<'a> {
+    event_loop: &'a mut EventLoop<'static, State>,
+    state: &'a mut State,
+}
+
+impl Finishing<'_> {
+    fn main_processes(&self) -> Vec<(i32, u64)> {
+        match &self.state.app.program {
+            Some(program) => reaper::main_processes(program, self.state.app.kind),
+            None => Vec::new(),
         }
-    }
-    while !reaper::main_processes(&program, kind).is_empty() && Instant::now() < deadline {
-        serve_while_stopping(event_loop, state);
     }
 }
 
-fn serve_while_stopping(event_loop: &mut EventLoop<'static, State>, state: &mut State) {
-    let _ = event_loop.dispatch(Some(Duration::from_millis(50)), state);
-    state.flush_clients();
-    state.reap();
+impl Stopping for Finishing<'_> {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn is_main_running(&mut self) -> bool {
+        !self.main_processes().is_empty()
+    }
+
+    fn ask_main(&mut self, ask: Ask) {
+        let signal = match ask {
+            Ask::Quit => Signal::INT,
+            Ask::Stop => Signal::TERM,
+        };
+        for (pid, _) in self.main_processes() {
+            if let Some(pid) = Pid::from_raw(pid) {
+                let _ = rustix::process::kill_process(pid, signal);
+            }
+        }
+    }
+
+    fn terminate_rest(&mut self) -> bool {
+        reaper::signal_descendants(Signal::TERM)
+    }
+
+    fn has_rest(&mut self) -> bool {
+        reaper::has_descendants()
+    }
+
+    fn kill_rest(&mut self) {
+        reaper::kill_descendants();
+    }
+
+    fn serve(&mut self) {
+        let _ = self
+            .event_loop
+            .dispatch(Some(Duration::from_millis(50)), self.state);
+        self.state.flush_clients();
+        self.state.reap();
+    }
 }

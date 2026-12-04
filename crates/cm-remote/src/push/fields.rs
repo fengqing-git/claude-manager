@@ -31,6 +31,11 @@ pub(super) const LINE: u8 = IGNORABLE | 10;
 // Room is left below for fields of the cards' kinds.
 pub(super) const QUOTA_WINDOW: u8 = IGNORABLE | 0x10;
 pub(super) const QUOTA_UNTIL: u8 = IGNORABLE | 0x11;
+pub(super) const CREW_PROJECT: u8 = IGNORABLE | 0x20;
+pub(super) const CREW_GOAL: u8 = IGNORABLE | 0x21;
+pub(super) const CREW_TASK: u8 = IGNORABLE | 0x22;
+pub(super) const CREW_MEMBER: u8 = IGNORABLE | 0x23;
+pub(super) const CREW_NEED: u8 = IGNORABLE | 0x24;
 
 /// What a reader of only [`PushNotification`](super::PushNotification) knows.
 pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
@@ -43,7 +48,7 @@ pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
     COLLAPSE_ID,
     CREATED_AT,
 ];
-pub(super) const MESSAGE_FIELDS: [u8; 21] = [
+pub(super) const MESSAGE_FIELDS: [u8; 26] = [
     KIND,
     COMPUTER,
     ACCOUNT,
@@ -65,6 +70,11 @@ pub(super) const MESSAGE_FIELDS: [u8; 21] = [
     LINE,
     QUOTA_WINDOW,
     QUOTA_UNTIL,
+    CREW_PROJECT,
+    CREW_GOAL,
+    CREW_TASK,
+    CREW_MEMBER,
+    CREW_NEED,
 ];
 
 pub(super) const KIND_NEEDS_YOU: u8 = 1;
@@ -73,6 +83,10 @@ pub(super) const KIND_FAILED: u8 = 3;
 pub(super) const KIND_WITHDRAW: u8 = 4;
 pub(super) const KIND_QUOTA_REACHED: u8 = 5;
 pub(super) const KIND_QUOTA_RESTORED: u8 = 6;
+pub(super) const KIND_CREW_TASK: u8 = 7;
+pub(super) const KIND_CREW_GOAL: u8 = 8;
+pub(super) const KIND_CREW_WORKER: u8 = 9;
+pub(super) const KIND_CREW_REPLY: u8 = 10;
 
 pub(super) const NEED_APPROVAL: u8 = 1;
 pub(super) const NEED_QUESTION: u8 = 2;
@@ -88,3 +102,4 @@ pub(super) const CUT_EXPLANATION: u16 = 1 << 3;
 pub(super) const CUT_QUESTION: u16 = 1 << 4;
 pub(super) const CUT_ERROR: u16 = 1 << 5;
 pub(super) const CUT_LINE: u16 = 1 << 6;
+pub(super) const CUT_MEMBER: u16 = 1 << 7;

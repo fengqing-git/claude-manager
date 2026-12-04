@@ -105,6 +105,7 @@
       "finishCli": "完成登录",
       "reopen": "再打开一次",
       "guestNote": "在 Chrome 中点击同意后，这一步会自动完成，无需粘贴验证码。",
+      "guestLost": "Chrome 里的页面不见了？点“{reopen}”即可，无需取消重来。",
       "code": "验证码",
       "codePlaceholder": "粘贴页面显示的验证码",
       "submit": "提交",

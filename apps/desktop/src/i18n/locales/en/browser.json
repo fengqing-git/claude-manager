@@ -47,7 +47,15 @@
         "copied": "Sign-in link copied"
       },
       "installing": "Installing Chrome for {name}…",
-      "installingHint": "It opens when the download finishes."
+      "installingHint": "It opens when the download finishes.",
+      "turnedOn": "Accounts now use Google Chrome in their sandbox",
+      "turnedOnHint": "Your company turned this on. Sign in to websites again in each account’s Chrome.",
+      "turnedOff": "Accounts use the built-in browser again",
+      "turnedOffHint": "Links and sign-in pages open there from now on.",
+      "offer": {
+        "title": "A program in {name}’s sandbox wants to open a web page",
+        "hint": "It shows once Chrome opens."
+      }
     }
   },
   "browserLocalServices": {

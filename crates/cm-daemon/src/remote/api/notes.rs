@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use cm_chat_proto::ChatRef;
-use cm_remote::api::{NotificationPrefs, SeenDigest};
+use cm_remote::api::{NotificationPrefs, SeenDigest, Visible};
 
 use crate::remote::secrets::PhoneId;
 
@@ -24,7 +24,7 @@ pub(crate) struct Notified {
 #[derive(Default)]
 struct Note {
     /// Shown in the foreground while the session that said so lasts.
-    visible: Option<ChatRef>,
+    visible: Visible,
     prefs: Option<NotificationPrefs>,
     /// The cards its notifications named, by conversation and card id.
     notified: HashMap<(ChatRef, String), Notified>,
@@ -43,12 +43,16 @@ impl Notes {
         self.notes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn set_visible(&self, phone: PhoneId, chat: Option<ChatRef>) {
-        self.notes().entry(phone).or_default().visible = chat;
+    pub(crate) fn set_visible(&self, phone: PhoneId, visible: Visible) {
+        self.notes().entry(phone).or_default().visible = visible;
     }
 
-    pub(crate) fn visible(&self, phone: PhoneId) -> Option<ChatRef> {
-        self.notes().get(&phone)?.visible.clone()
+    /// The conversation, the goal or the task it shows; nothing of one that shows none.
+    pub(crate) fn visible(&self, phone: PhoneId) -> Visible {
+        self.notes()
+            .get(&phone)
+            .map(|note| note.visible.clone())
+            .unwrap_or_default()
     }
 
     pub(crate) fn set_prefs(&self, phone: PhoneId, prefs: NotificationPrefs) {
@@ -104,7 +108,7 @@ impl Notes {
     /// The session ended: it shows nothing any more.
     pub(crate) fn session_ended(&self, phone: PhoneId) {
         if let Some(note) = self.notes().get_mut(&phone) {
-            note.visible = None;
+            note.visible = Visible::default();
         }
     }
 

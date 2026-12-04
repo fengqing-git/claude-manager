@@ -92,6 +92,8 @@ pub(super) struct Run<'a> {
     next_seq: Option<(String, u64)>,
     /// An end found among events that fell behind.
     late_end: Option<End>,
+    /// The model and effort last said to the crew.
+    settings: (Option<String>, Option<String>),
 }
 
 fn is_turn(state: ConversationState) -> bool {
@@ -154,6 +156,7 @@ impl<'a> Run<'a> {
             watchdog: watchdog(),
             next_seq: None,
             late_end: None,
+            settings: (None, None),
         }
     }
 
@@ -341,6 +344,7 @@ impl<'a> Run<'a> {
                 }
             }
             ChatOpened::Snapshot(snapshot) => {
+                self.controls(&snapshot.controls).await;
                 let is_again = self.next_seq.is_some();
                 self.next_seq = Some((snapshot.epoch.clone(), snapshot.next));
                 if is_again && self.is_turn_on && !is_turn(snapshot.status.state) {

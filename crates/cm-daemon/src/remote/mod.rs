@@ -9,6 +9,7 @@ mod actor;
 pub(crate) mod api;
 mod audit;
 pub(crate) mod awake;
+pub(crate) mod crew;
 pub(crate) mod handlers;
 mod limits;
 mod link;

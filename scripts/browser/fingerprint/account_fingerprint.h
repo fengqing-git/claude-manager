@@ -38,7 +38,11 @@ class PLATFORM_EXPORT AccountFingerprint {
                           bool is_bgra,
                           int origin_x = 0,
                           int origin_y = 0) const;
-  bool PerturbAudio(base::span<float> samples, uint32_t channel) const;
+  // `first_frame` places a chunk in its rendering, so chunks and one whole
+  // buffer agree sample for sample.
+  bool PerturbAudio(base::span<float> samples,
+                    uint32_t channel,
+                    uint64_t first_frame = 0) const;
   bool PerturbCanvasPixels(base::span<uint8_t> pixels,
                            int width,
                            int height,

@@ -43,7 +43,7 @@ fn fill(session: &str, index: usize) -> Vec<Value> {
         lines.extend([
             event(json!({"kind": "turn_start", "turn": name, "session": session})),
             event(json!({"kind": "user", "text": format!("message {at} {}",
-                words(seed + at as u64, 40)), "origin": "prompt", "images": 0})),
+                words(seed + at as u64, 40)), "origin": "composer", "images": 0})),
             event(
                 json!({"kind": "text", "turn": name, "block": format!("{name}-b"),
                 "text": words(seed ^ at as u64, 200)}),

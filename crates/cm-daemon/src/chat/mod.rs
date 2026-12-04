@@ -29,6 +29,7 @@ mod images;
 mod keys;
 pub(crate) mod known_controls;
 mod known_recall;
+mod last_line;
 pub(crate) mod launch;
 mod list;
 mod monitor;
@@ -64,6 +65,7 @@ mod worktree_start;
 pub(crate) use archive::{Archive, DaemonArchive};
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use archive::{Location, RecentPage, RecordPlace};
+pub(crate) use hidden::Left;
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use owners::Sharing;
 pub(crate) use queue::ChatPush as ViewerPush;

@@ -10,7 +10,7 @@ use crate::auth::AuthStatus;
 use crate::chat_host::ChatHost;
 use crate::components::ComponentInfo;
 use crate::delivery::DeliveryUpdate;
-use crate::desktop_app::DesktopWanted;
+use crate::desktop_app::{DesktopWanted, GuestBrowserState};
 use crate::feedback::{ClaudeFeedbackSummary, FeedbackProgress};
 use crate::login::{LoginFinished, LoginRequest};
 use crate::proxy::ProxyHealthChanged;
@@ -74,6 +74,11 @@ pub enum Event {
     /// a client that starts later learns of them too.
     #[serde(rename = "desktop.wanted")]
     DesktopWanted(DesktopWanted),
+    /// The accounts' browser changed: Google Chrome in their Linux (the team browser) or this
+    /// computer's account browser. `Snapshot::guest_browser` has it for a client that starts
+    /// later.
+    #[serde(rename = "browser.guest")]
+    GuestBrowser(GuestBrowserState),
     #[serde(rename = "notice")]
     Notice(Notice),
     /// Signing in or out, the connection to the server, or the profile changed.
@@ -192,6 +197,7 @@ impl Event {
             | Self::PrefsChanged(_)
             | Self::ComponentChanged(_)
             | Self::AuthChanged(_)
+            | Self::GuestBrowser(_)
             | Self::UpdateChanged(_)
             | Self::TeamAgents(_)
             // A project spans several accounts.
@@ -355,6 +361,7 @@ mod tests {
         let event = Event::DesktopWanted(DesktopWanted {
             instance,
             app: cm_model::DesktopApp::Chrome,
+            from_guest: false,
         });
         assert_eq!(event.instance(), Some(instance));
         let wire = serde_json::to_value(&event).unwrap();

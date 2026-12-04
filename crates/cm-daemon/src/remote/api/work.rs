@@ -22,6 +22,8 @@ pub(crate) enum Job {
     Free(JobFuture),
     /// Runs after the commands before it.
     Ordered(JobFuture),
+    /// Runs after the words for 協作 before it.
+    Speech(JobFuture),
 }
 
 pub(crate) struct Work {
@@ -29,32 +31,22 @@ pub(crate) struct Work {
     finished: mpsc::UnboundedSender<Finished>,
     results: mpsc::UnboundedReceiver<Finished>,
     lane: mpsc::UnboundedSender<(RequestId, JobFuture)>,
+    speech: mpsc::UnboundedSender<(RequestId, JobFuture)>,
     wake: Wake,
 }
 
 impl Work {
     pub(crate) fn new(wake: Wake) -> Self {
         let (finished, results) = mpsc::unbounded_channel();
-        let (lane, mut queued) = mpsc::unbounded_channel::<(RequestId, JobFuture)>();
         let mut tasks = JoinSet::new();
-        {
-            let finished = finished.clone();
-            let wake = wake.clone();
-            tasks.spawn(async move {
-                while let Some((id, job)) = queued.recv().await {
-                    let result = job.await;
-                    if finished.send(Finished { id, result }).is_err() {
-                        return;
-                    }
-                    wake.wake();
-                }
-            });
-        }
+        let lane = one_by_one(&mut tasks, &finished, &wake);
+        let speech = one_by_one(&mut tasks, &finished, &wake);
         Self {
             tasks,
             finished,
             results,
             lane,
+            speech,
             wake,
         }
     }
@@ -62,12 +54,12 @@ impl Work {
     pub(crate) fn run(&mut self, id: RequestId, job: Job) {
         match job {
             Job::Ordered(future) => {
-                if self.lane.send((id, future)).is_err() {
-                    let _ = self.finished.send(Finished {
-                        id,
-                        result: Err(ApiError::Internal),
-                    });
-                }
+                let sent = self.lane.send((id, future)).is_ok();
+                self.queued(id, sent);
+            }
+            Job::Speech(future) => {
+                let sent = self.speech.send((id, future)).is_ok();
+                self.queued(id, sent);
             }
             Job::Free(future) => {
                 let finished = self.finished.clone();
@@ -79,6 +71,15 @@ impl Work {
                     }
                 });
             }
+        }
+    }
+
+    fn queued(&self, id: RequestId, was_sent: bool) {
+        if !was_sent {
+            let _ = self.finished.send(Finished {
+                id,
+                result: Err(ApiError::Internal),
+            });
         }
     }
 
@@ -96,4 +97,24 @@ impl Work {
         }
         finished
     }
+}
+
+/// A lane whose jobs run one after the other, in the order they came.
+fn one_by_one(
+    tasks: &mut JoinSet<()>,
+    finished: &mpsc::UnboundedSender<Finished>,
+    wake: &Wake,
+) -> mpsc::UnboundedSender<(RequestId, JobFuture)> {
+    let (lane, mut queued) = mpsc::unbounded_channel::<(RequestId, JobFuture)>();
+    let (finished, wake) = (finished.clone(), wake.clone());
+    tasks.spawn(async move {
+        while let Some((id, job)) = queued.recv().await {
+            let result = job.await;
+            if finished.send(Finished { id, result }).is_err() {
+                return;
+            }
+            wake.wake();
+        }
+    });
+    lane
 }

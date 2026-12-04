@@ -1,6 +1,7 @@
-//! The password of each account's keyring in Linux, where Claude Desktop keeps its sign-in.
-//! It lives in this computer's keychain, made the first time, and reaches Linux only as the
-//! first line of the session's stdin. Account copies carry it (`crate::account_archive`).
+//! The password of each account's keyring in Linux, where Claude Desktop keeps its sign-in and
+//! Google Chrome the key to its cookies and saved passwords. It lives in this computer's
+//! keychain, made the first time, and reaches Linux only as the first line of either app's
+//! session's stdin. Account copies carry it (`crate::account_archive`).
 
 use std::sync::Arc;
 
@@ -38,10 +39,10 @@ pub(super) async fn password_line(
         .and_then(|found| found);
     found.map_err(|error| {
         // Never the password itself; the error only says what went wrong.
-        tracing::warn!(%instance, error = %Chain(&error), "the keyring password for Claude Desktop is unavailable");
+        tracing::warn!(%instance, error = %Chain(&error), "the password of the keyring in Linux is unavailable");
         ApiError::new(
             ErrorCode::DesktopKeyringFailed,
-            "the password of Claude Desktop's keyring could not be read or saved",
+            "the password of the keyring in the account's Linux could not be read or saved",
         )
     })
 }

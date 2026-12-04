@@ -137,18 +137,17 @@ async fn simulated_accounts_set_up_claude_code_like_real_ones() {
         step,
         progress: None,
     };
-    let mut expected = vec![
-        SetupState::Pending,
-        running(SetupStep::System),
-        running(SetupStep::Packages),
-        running(SetupStep::ClaudeCode),
-    ];
-    // Google Chrome in Linux is macOS's alone.
-    if cfg!(target_os = "macos") {
-        expected.push(running(SetupStep::Browser));
-    }
-    expected.push(SetupState::Done);
-    assert_eq!(steps, expected);
+    // Google Chrome, where Linux has it, comes after setup is done.
+    assert_eq!(
+        steps,
+        [
+            SetupState::Pending,
+            running(SetupStep::System),
+            running(SetupStep::Packages),
+            running(SetupStep::ClaudeCode),
+            SetupState::Done,
+        ]
+    );
     assert!(has_progress, "the download shows its progress");
     let (seen, _) = run(&daemon, claude(), project.path()).await;
     assert_eq!(seen, [Seen::Ready], "no waiting once set up");

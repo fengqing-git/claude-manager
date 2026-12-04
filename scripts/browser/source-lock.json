@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "verified_at": "2026-10-31",
+  "verified_at": "2026-12-02",
   "chromium_repository": "https://chromium.googlesource.com/chromium/src.git",
   "depot_tools": {
     "repository": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
-    "revision": "b52fe87d04af61df3dd07748ff2c2c0b649dca09"
+    "revision": "b86fc981b72ab966f8260f73b4eca600b3b12677"
   },
   "platforms": {
     "macos-arm64": {
-      "version": "156.0.8078.48",
-      "revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "version": "158.0.8127.108",
+      "revision": "5ff9b21a37fbc784561076fb23670ae4694bb605",
       "target_os": "mac",
       "target_cpu": "arm64",
       "release_metadata": "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Mac&num=1"
     },
     "windows-x64": {
-      "version": "156.0.8078.48",
-      "revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "version": "158.0.8127.108",
+      "revision": "5ff9b21a37fbc784561076fb23670ae4694bb605",
       "target_os": "win",
       "target_cpu": "x64",
       "release_metadata": "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Windows&num=1"

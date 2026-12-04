@@ -4,7 +4,7 @@
 mod lead;
 mod lead_answers;
 mod lead_schema;
-mod member;
+pub(super) mod member;
 
 use std::sync::Arc;
 

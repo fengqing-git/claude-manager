@@ -65,6 +65,12 @@ export class MockDesktopApp implements DesktopAppBridge {
     this.isSupported = mode !== 'unsupported';
     this.timing = runtime.options.live ? LIVE : QUIET;
     runtime.subscribe((event) => {
+      // As the shell does: Chrome the person asked for opens; what only Linux asked for waits.
+      if (event.event === 'desktop.wanted') {
+        const { instance, app, fromGuest } = event.data;
+        if (app === 'chrome' && !fromGuest) this.open(instance, app).catch(() => {});
+        return;
+      }
       if (event.event !== 'instance.status') return;
       this.followAccount(event.data.instance, event.data.status);
     });
@@ -87,6 +93,7 @@ export class MockDesktopApp implements DesktopAppBridge {
         throw new DaemonError(apiError('invalid_request', 'Google Chrome is not available here'));
       }
       this.chrome.add(id);
+      this.runtime.chromeChanged(id, true);
       this.send({ instance: id, app, phase: 'running' });
       return;
     }
@@ -147,7 +154,9 @@ export class MockDesktopApp implements DesktopAppBridge {
   }
 
   private closeChrome(instance: InstanceId): void {
-    if (this.chrome.delete(instance)) this.send({ instance, app: 'chrome', phase: 'closed' });
+    if (!this.chrome.delete(instance)) return;
+    this.runtime.chromeChanged(instance, false);
+    this.send({ instance, app: 'chrome', phase: 'closed' });
   }
 
   private async run(instance: InstanceId, run: Run): Promise<void> {

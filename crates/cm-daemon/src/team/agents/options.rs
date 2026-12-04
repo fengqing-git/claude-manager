@@ -81,6 +81,13 @@ impl Offered {
         self.read = Some((Instant::now(), models));
     }
 
+    /// The models it last listed that its sign-in takes; none until it did.
+    pub(in crate::team) fn models(&self) -> Vec<AgentModel> {
+        let read = self.read.as_ref();
+        read.map(|(_, models)| self.usable(models))
+            .unwrap_or_default()
+    }
+
     /// Whether it ever listed its models.
     pub(in crate::team) fn is_read(&self) -> bool {
         self.read.is_some()
@@ -175,9 +182,14 @@ impl Team {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let offered = options.entry(key).or_default();
+        let before = offered.models();
         offered.signed_in(sign_in);
-        let usable = offered.usable(&models);
         offered.read = Some((Instant::now(), models));
+        let usable = offered.models();
+        drop(options);
+        if usable != before {
+            self.model_lists.send_replace(());
+        }
         Ok(usable)
     }
 

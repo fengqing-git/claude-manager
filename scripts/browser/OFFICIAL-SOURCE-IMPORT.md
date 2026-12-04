@@ -13,6 +13,15 @@ retain `receipt.json`, including each ordinary member's size, executable bit and
 SHA-256. The supplied archive and stage are checked as data; nothing in them is
 executed by the importer.
 
+For a new Chromium pin, download the archive to
+`target/browser-engine/source-archives/<name>.part` and derive the lock from it.
+The tool compares Google's published size and MD5, the pinned DEPS/VERSION bytes
+and, when Git delivered WebRTC, every archived WebRTC file with that checkout:
+
+```sh
+python3 -B scripts/browser/lock_archive.py --write
+```
+
 Verify the existing stage without writing files:
 
 ```sh

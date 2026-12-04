@@ -207,7 +207,7 @@ class GpuHelperTests(unittest.TestCase):
         self.assertEqual(actual, defaults)
 
     def test_gl_enumerants_are_the_pinned_khronos_values(self):
-        headers = "\n".join((SOURCE / "third_party/khronos" / path).read_text()
+        headers = "\n".join((SOURCE / "third_party/angle/include" / path).read_text()
                             for path in ("GLES2/gl2.h", "GLES2/gl2ext.h", "GLES3/gl3.h"))
         for name, value in {"GL_RGBA": 0x1908, "GL_RGB": 0x1907, "GL_HALF_FLOAT": 0x140b,
                             "GL_HALF_FLOAT_OES": 0x8d61, "GL_UNSIGNED_SHORT_5_6_5": 0x8363,

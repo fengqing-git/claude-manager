@@ -40,11 +40,16 @@ pub struct Whole {
     folder: TempDir,
 }
 
-/// A daemon on `dir`, its conversations on scripted runners from its start.
-async fn launch(dir: TempDir) -> (TestDaemon, ScriptedRunners) {
+/// The conversations of the daemon that starts next on `dir` run on these.
+pub fn scripted(dir: &TempDir) -> ScriptedRunners {
     cm_daemon::testing::forget_memory();
     let (kept, tick) = (Duration::from_millis(400), Duration::from_millis(100));
-    let runners = script_next_chats(&dir.path().join("data"), kept, tick);
+    script_next_chats(&dir.path().join("data"), kept, tick)
+}
+
+/// A daemon on `dir`, its conversations on scripted runners from its start.
+async fn launch(dir: TempDir) -> (TestDaemon, ScriptedRunners) {
+    let runners = scripted(&dir);
     let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
     let home = shortcuts.home.clone();
     let daemon = TestDaemon::launch_with(dir, move |paths, secrets, open_app| Options {
@@ -56,7 +61,7 @@ async fn launch(dir: TempDir) -> (TestDaemon, ScriptedRunners) {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        legacy_host_browser: false,
+        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await;
     (daemon, runners)
@@ -100,6 +105,11 @@ pub fn commit(worktree: &Path, file: &str, text: &str) {
 impl Whole {
     pub async fn start() -> Self {
         let (daemon, runners) = launch(TempDir::new().unwrap()).await;
+        Self::on(daemon, runners).await
+    }
+
+    /// The accounts, Codex and the repository on `daemon`.
+    pub async fn on(daemon: TestDaemon, runners: ScriptedRunners) -> Self {
         let cli = daemon.client().await;
         let boss = ready_instance(&cli, "Boss").await.instance.id;
         let lucky = ready_instance(&cli, "Lucky").await.instance.id;
@@ -475,6 +485,11 @@ pub fn answer(result: Value) -> Result<Value, String> {
 
 /// Reports a task done over its own tools.
 pub async fn report(tools: &mut LeadConnection, summary: &str) {
-    let arguments = json!({"outcome": "succeeded", "summary": summary});
+    report_with(tools, summary, &[]).await;
+}
+
+/// The same, naming `files`.
+pub async fn report_with(tools: &mut LeadConnection, summary: &str, files: &[&str]) {
+    let arguments = json!({"outcome": "succeeded", "summary": summary, "files": files});
     answer(tools.call("report", arguments).await.unwrap()).unwrap();
 }

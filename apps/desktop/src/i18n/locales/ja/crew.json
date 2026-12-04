@@ -115,6 +115,15 @@
       "seats_full": "監督は全員作業中、空きしだい始まります",
       "folder_not_shared": "フォルダが {name} と共有されていません",
       "claude_not_ready": "{name} の Claude Code の準備ができていません",
+      "why": {
+        "trust_prompt": "Claude Code がこのフォルダを信頼するか尋ねていますが、Claude Manager は代わりに答えられませんでした。",
+        "code_mode": "Claude Code が Code Mode をオンにするか尋ねています。{name}のチャットで一度答えてから、もう一度試してください。",
+        "timed_out": "Claude Code は起動後、時間内に準備ができませんでした。",
+        "gone": "{name}はもうありません。",
+        "wider_folder": "プロジェクトはより広い共有フォルダの中にあるため、許可がなければ渡しません。",
+        "not_the_projects": "このフォルダはもうプロジェクトのものではないため、監督に渡していません。プロジェクトに戻すか、{name}と共有してください。",
+        "not_shared": "このフォルダはもう共有フォルダの中にありません。"
+      },
       "paused": "すべて一時停止中",
       "plain": "監督を待っています",
       "lineup": "編成を開く",
@@ -342,6 +351,15 @@
         "discarded": "破棄済み",
         "plain": "終了"
       }
+    },
+    "runs": {
+      "defaultModel": "デフォルトのモデル",
+      "effort": "推論：{effort}",
+      "defaultEffort": "推論：デフォルト",
+      "default": "デフォルト",
+      "label": "モデル：{model}、推論レベル：{effort}",
+      "labelNoEffort": "モデル：{model}",
+      "noReasoning": "推論なし"
     },
     "task": {
       "panel": "タスク：{title}",
@@ -579,6 +597,7 @@
       "queue_full": "未読のメッセージが多すぎます。監督が読んでから送ってください",
       "archived": "このゴールはアーカイブ済みのため、送れません",
       "command": "コマンドは、監督の会話が動いているときに送れます",
+      "control": "制御文字は使用できません",
       "crew_unreadable": "コラボレーションのデータを読み込めません。何も変更していません"
     },
     "stage": {

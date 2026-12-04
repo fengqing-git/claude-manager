@@ -60,6 +60,8 @@ pub(super) struct User {
     pub(super) username: String,
     pub(super) avatar_id: Option<String>,
     pub(super) banned: bool,
+    /// The team browser staff turned on (`Me::team_browser`).
+    pub(super) team_browser: bool,
     /// In registration order.
     pub(super) accounts: Vec<Account>,
 }

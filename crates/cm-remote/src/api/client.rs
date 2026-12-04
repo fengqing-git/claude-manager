@@ -7,6 +7,7 @@ use super::accounts::{AccountsEvent, WatchAccounts};
 use super::capability::PhoneCapabilities;
 use super::codec::EncodeError;
 use super::computer::WatchComputer;
+use super::crew::{CrewChange, CrewTaskEvents, WatchCrew};
 use super::error::ApiError;
 use super::event::{ApiEvent, ComputerEvent, SessionEvent};
 use super::followed::{Followed, Observed, Resync};
@@ -32,6 +33,8 @@ struct Pending<T> {
     method: Method,
     /// The conversation a `chat.open` or `chat.close` is about, and the epoch asked for.
     chat: Option<(ChatRef, Option<String>)>,
+    /// The task a `crew.followTask` or `crew.unfollowTask` is about.
+    task: Option<String>,
     origin: Origin<T>,
 }
 
@@ -48,7 +51,8 @@ pub enum Reply<T> {
     },
     /// The answer to a resync the client sent itself, to apply as that request's answer. After
     /// the computer's stream, read `computer.get` and `chat.list` again; after the accounts',
-    /// `accounts.overview`.
+    /// `accounts.overview`; after the crew's, `crew.overview`; after a task's, `crew.transcript`
+    /// with `after`.
     Resynced(Result<ApiResponse, CallError>),
 }
 
@@ -58,6 +62,9 @@ pub enum Delivery {
     Computer(ComputerEvent),
     Chat(ChatEventBatch),
     Accounts(AccountsEvent),
+    Crew(CrewChange),
+    /// Where it starts may be past where the phone stands: `crew.transcript` fills the gap.
+    CrewTask(CrewTaskEvents),
     /// Events went missing: send this; its answer comes back as [`Reply::Resynced`].
     Resync(Message),
     Dropped,
@@ -79,6 +86,8 @@ impl fmt::Debug for Delivery {
             Self::Computer(_) => formatter.write_str("Computer(..)"),
             Self::Chat(_) => formatter.write_str("Chat(..)"),
             Self::Accounts(_) => formatter.write_str("Accounts(..)"),
+            Self::Crew(_) => formatter.write_str("Crew(..)"),
+            Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
             Self::Resync(message) => formatter.debug_tuple("Resync").field(message).finish(),
             Self::Dropped => formatter.write_str("Dropped"),
         }
@@ -169,11 +178,15 @@ impl<T> PhoneClient<T> {
             Observed::Deliver(ApiEvent::Computer(event)) => Delivery::Computer(event),
             Observed::Deliver(ApiEvent::Chat(batch)) => Delivery::Chat(batch),
             Observed::Deliver(ApiEvent::Accounts(event)) => Delivery::Accounts(event),
+            Observed::Deliver(ApiEvent::Crew(change)) => Delivery::Crew(change),
+            Observed::Deliver(ApiEvent::CrewTask(batch)) => Delivery::CrewTask(batch),
             Observed::Resync(resync) => {
                 let request = match resync {
                     Resync::Computer => ApiRequest::WatchComputer(WatchComputer {}),
                     Resync::Chat(open) => ApiRequest::OpenChat(open),
                     Resync::Accounts => ApiRequest::WatchAccounts(WatchAccounts {}),
+                    Resync::Crew => ApiRequest::WatchCrew(WatchCrew {}),
+                    Resync::CrewTask(follow) => ApiRequest::FollowCrewTask(follow),
                 };
                 match self.start(request, Origin::Resync, deadline) {
                     Ok((_, message)) => Delivery::Resync(message),
@@ -237,20 +250,36 @@ impl<T> PhoneClient<T> {
     ) -> Result<(RequestId, Message), ClientError> {
         let body = request.encode()?;
         let method = request.method();
-        let chat = match request {
-            ApiRequest::OpenChat(open) => Some((open.chat, open.epoch)),
-            ApiRequest::CloseChat(close) => Some((close.chat, None)),
-            _ => None,
+        let (chat, task) = match request {
+            ApiRequest::OpenChat(open) => (Some((open.chat, open.epoch)), None),
+            ApiRequest::CloseChat(close) => (Some((close.chat, None)), None),
+            ApiRequest::FollowCrewTask(follow) => (None, Some(follow.task)),
+            ApiRequest::UnfollowCrewTask(unfollow) => (None, Some(unfollow.task)),
+            _ => (None, None),
         };
         let pending = Pending {
             method,
             chat,
+            task,
             origin,
         };
         Ok(self.requests.start(method.name(), body, deadline, pending))
     }
 
     fn apply(&mut self, pending: &Pending<T>, result: &Result<ApiResponse, CallError>) {
+        if let Some(task) = &pending.task {
+            match result {
+                Ok(ApiResponse::FollowCrewTask(following)) => {
+                    self.followed.follow_task(task.clone(), following);
+                }
+                Ok(ApiResponse::UnfollowCrewTask(_)) => self.followed.unfollow_task(task),
+                // One that cannot be followed again no longer is.
+                Err(_) if matches!(pending.origin, Origin::Resync) => {
+                    self.followed.unfollow_task(task);
+                }
+                _ => {}
+            }
+        }
         match (result, &pending.chat) {
             (Ok(ApiResponse::GetComputer(info)), _) => {
                 self.computer = Some(Described {
@@ -265,6 +294,8 @@ impl<T> PhoneClient<T> {
                 self.followed.follow_accounts(watching);
             }
             (Ok(ApiResponse::UnwatchAccounts(_)), _) => self.followed.unfollow_accounts(),
+            (Ok(ApiResponse::WatchCrew(watching)), _) => self.followed.follow_crew(watching),
+            (Ok(ApiResponse::UnwatchCrew(_)), _) => self.followed.unfollow_crew(),
             (Ok(ApiResponse::OpenChat(watch)), Some((chat, epoch))) => {
                 self.followed
                     .follow_chat(chat.clone(), epoch.clone(), watch);

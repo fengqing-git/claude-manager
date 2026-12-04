@@ -4,8 +4,8 @@
 //! scratch folder in the tests, which run the scripts with stand-ins for apt and friends.
 
 use super::{
-    DISPLAY_PATH, Hashes, LAUNCHER, LAUNCHER_PATH, PACKAGES, PORTAL, PORTAL_PATH, PORTALS_CONF,
-    PORTALS_CONF_PATH, STATE_PATH,
+    DISPLAY_PATH, Hashes, LAUNCHER, LAUNCHER_PATH, LOCK_PATH, PACKAGES, PORTAL, PORTAL_PATH,
+    PORTALS_CONF, PORTALS_CONF_PATH, STATE_PATH,
 };
 use crate::packages::scripts::{AptLine, DOWNLOAD_SIZE, parse_line, settle};
 
@@ -17,6 +17,8 @@ const LIST_PATH: &str = "/etc/apt/sources.list.d/claude-desktop.list";
 /// Relative to apt's own folder, for an update of this list alone.
 const LIST_NAME: &str = "sources.list.d/claude-desktop.list";
 const REPOSITORY: &str = "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main";
+/// Claude Desktop's processes, by their name.
+const PROCESS_NAME: &str = "claude-desktop";
 /// Outside what curl (1–99), apt (100) and the shell (126 and up) exit with.
 pub(super) const EXIT_DAMAGED: u32 = 121;
 pub(super) const EXIT_UNSUPPORTED: u32 = 122;
@@ -24,6 +26,23 @@ pub(super) const EXIT_SIGNING_KEY: u32 = 123;
 /// The marker before a phase's name.
 pub(super) const PHASE: &str = "cm-desktop-phase ";
 pub(super) const DELIMITER: &str = "CM_DESKTOP_END";
+/// An update's line for a newer app it downloaded and left to install once the app is closed.
+pub(super) const PENDING: &str = "cm-desktop-pending";
+/// `place FILE TARGET MODE`: a copy of FILE becomes TARGET at once, through a temporary name
+/// of this run's own beside it. Claude Desktop's and Google Chrome's installers run apart and
+/// place some of the same files (the display program, the portal's). The script's exit trap
+/// removes what a run that ended in between left (`$placing`).
+pub(super) const PLACE: &str = r#"placing=
+place() {
+    placing=$(mktemp "$2.XXXXXX")
+    cat -- "$1" > "$placing"
+    chmod "$3" "$placing"
+    mv -f -- "$placing" "$2"
+    placing=
+}
+"#;
+/// The exit trap's part for [`PLACE`].
+pub(super) const DROP_PLACING: &str = r#"[ -z "${placing:-}" ] || rm -f -- "$placing""#;
 
 /// Where a script is. Only the network phase is watched for stalls: before it the script
 /// may wait for apt's own runs, after it dpkg unpacks for minutes without the network.
@@ -42,11 +61,16 @@ pub(super) enum Line {
     Phase(Phase),
     /// apt will download this many bytes for the install.
     Size(u64),
+    /// The update waits for the app to be closed ([`PENDING`]).
+    Pending,
     /// Anything else, for the log.
     Other,
 }
 
 pub(super) fn parse(line: &str) -> Line {
+    if line == PENDING {
+        return Line::Pending;
+    }
     match line.strip_prefix(PHASE) {
         Some("network") => return Line::Phase(Phase::Network),
         Some("files") => return Line::Phase(Phase::Files),
@@ -72,8 +96,8 @@ pub(super) fn install(root: &str, hashes: &Hashes) -> String {
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 umask 022
-{prelude}work=$(mktemp -d "${{TMPDIR:-/run}}/cm-desktop.XXXXXX")
-trap 'rm -rf -- "$work"' EXIT
+{prelude}{PLACE}work=$(mktemp -d "${{TMPDIR:-/run}}/cm-desktop.XXXXXX")
+trap '{DROP_PLACING}; rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 # Stdin is the display program: take all of it before anything else could read from it.
 cat > "$work/display"
@@ -122,26 +146,22 @@ if [ -n "$missing" ]; then
     apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install -y --no-install-recommends {packages}
 fi
 echo "{PHASE}files"
-install -d -m 0755 "$root/usr/local/libexec/cm"
-install -m 0755 "$work/display" "$root{DISPLAY_PATH}.tmp"
-mv -f "$root{DISPLAY_PATH}.tmp" "$root{DISPLAY_PATH}"
-cat > "$root{LAUNCHER_PATH}.tmp" <<'{DELIMITER}'
+make_lock
+install -d -m 0755 "$root/usr/local/libexec/cm" "$root{portal_folder}"
+place "$work/display" "$root{DISPLAY_PATH}" 0755
+cat > "$work/launcher" <<'{DELIMITER}'
 {LAUNCHER}{DELIMITER}
-chmod 0755 "$root{LAUNCHER_PATH}.tmp"
-printf '%s  %s\n' {launcher} "$root{LAUNCHER_PATH}.tmp" | sha256sum --strict --quiet -c -
-mv -f "$root{LAUNCHER_PATH}.tmp" "$root{LAUNCHER_PATH}"
-install -d -m 0755 "$root{portal_folder}"
-cat > "$root{PORTAL_PATH}.tmp" <<'{DELIMITER}'
+printf '%s  %s\n' {launcher} "$work/launcher" | sha256sum --strict --quiet -c -
+place "$work/launcher" "$root{LAUNCHER_PATH}" 0755
+cat > "$work/portal" <<'{DELIMITER}'
 {PORTAL}{DELIMITER}
-chmod 0644 "$root{PORTAL_PATH}.tmp"
-mv -f "$root{PORTAL_PATH}.tmp" "$root{PORTAL_PATH}"
-cat > "$root{PORTALS_CONF_PATH}.tmp" <<'{DELIMITER}'
+place "$work/portal" "$root{PORTAL_PATH}" 0644
+cat > "$work/portals.conf" <<'{DELIMITER}'
 {PORTALS_CONF}{DELIMITER}
-chmod 0644 "$root{PORTALS_CONF_PATH}.tmp"
-mv -f "$root{PORTALS_CONF_PATH}.tmp" "$root{PORTALS_CONF_PATH}"
+place "$work/portals.conf" "$root{PORTALS_CONF_PATH}" 0644
 stamp
 "#,
-        prelude = prelude(root, hashes),
+        prelude = prelude(root, Some(hashes)),
         display = hashes.display,
         launcher = hashes.launcher,
         settle = settle("apt-daily.service apt-daily-upgrade.service"),
@@ -149,30 +169,52 @@ stamp
     )
 }
 
-/// Asks Claude Desktop's repository alone for a newer Claude Desktop and installs it, then
-/// records the check. Our files are current when this runs.
-pub(super) fn update(root: &str, hashes: &Hashes) -> String {
+/// Asks Claude Desktop's repository alone for a newer Claude Desktop and downloads it, also
+/// while Claude Desktop is open; installs it only while no session is: each holds a shared lock
+/// on [`LOCK_PATH`] (`cm-desktop-session`), and one that opens while this installs waits for
+/// it. Then records the check, keeping what the stamp says of our files. While Claude Desktop
+/// is open it says [`PENDING`] instead and records nothing, and apt keeps the download.
+pub(super) fn update(root: &str) -> String {
     format!(
         r#"# cm-desktop: update
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 umask 022
-{prelude}{settle}echo "{PHASE}network"
+{prelude}make_lock
+exec 9<"$root{LOCK_PATH}"
+{settle}echo "{PHASE}network"
 update -o Dir::Etc::sourcelist={LIST_NAME} -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
 size=$(apt-get -qq --print-uris install --only-upgrade -y --no-install-recommends claude-desktop | awk '{{ size += $3 }} END {{ printf "%d", size }}')
 echo "{DOWNLOAD_SIZE}$size"
-apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install --only-upgrade -y --no-install-recommends claude-desktop
+apt-get -o DPkg::Lock::Timeout=600 install --only-upgrade --download-only -y --no-install-recommends claude-desktop 9<&-
+if ! flock -n -x 9 || desktop_runs; then
+    echo "{PENDING}"
+    echo "Claude Desktop is open; what was downloaded installs once it is closed"
+    exit 0
+fi
+apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install --only-upgrade -y --no-install-recommends claude-desktop 9<&-
 echo "{PHASE}files"
 stamp
 "#,
-        prelude = prelude(root, hashes),
+        prelude = prelude(root, None),
         settle = settle("apt-daily.service apt-daily-upgrade.service"),
     )
 }
 
 /// What both scripts share: where things go, apt's index update (which does not wait for
-/// another apt holding the lists, so it tries a few times), and the stamp.
-fn prelude(root: &str, hashes: &Hashes) -> String {
+/// another apt holding the lists, so it tries a few times), the stamp, which keeps the hashes
+/// of our files unless this run places them, the lock that the sessions hold, and whether a
+/// Claude Desktop started other than by a session runs.
+fn prelude(root: &str, files: Option<&Hashes>) -> String {
+    let hashes = match files {
+        Some(hashes) => format!(
+            "printf 'display=%s\\nlauncher=%s\\nportal=%s\\n' {} {} {}",
+            hashes.display, hashes.launcher, hashes.portal
+        ),
+        None => format!(
+            "if [ -f \"$root{STATE_PATH}\" ]; then grep -v '^checked=' \"$root{STATE_PATH}\" || true; fi"
+        ),
+    };
     format!(
         r#"root={root}
 update() {{
@@ -185,15 +227,23 @@ update() {{
 }}
 stamp() {{
     install -d -m 0755 "$root{state_folder}"
-    printf 'display=%s\nlauncher=%s\nportal=%s\nchecked=%s\n' {display} {launcher} {portal} "$(date +%s)" > "$root{STATE_PATH}.tmp"
+    {{
+        {hashes}
+        printf 'checked=%s\n' "$(date +%s)"
+    }} > "$root{STATE_PATH}.tmp"
     mv -f "$root{STATE_PATH}.tmp" "$root{STATE_PATH}"
+}}
+make_lock() {{
+    install -d -m 0755 "$root{state_folder}"
+    [ -f "$root{LOCK_PATH}" ] || : > "$root{LOCK_PATH}"
+}}
+# A Claude Desktop started other than by a session shows as its processes.
+desktop_runs() {{
+    pgrep -x {PROCESS_NAME} >/dev/null 2>&1
 }}
 "#,
         root = cm_guest::quote(root),
         state_folder = folder_of(STATE_PATH),
-        display = hashes.display,
-        launcher = hashes.launcher,
-        portal = hashes.portal,
     )
 }
 

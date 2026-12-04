@@ -65,6 +65,7 @@ impl Leads {
             worker: Some(lead.named()),
             until: None,
             detail: None,
+            why: None,
             short: Some(short),
             wider: None,
         };

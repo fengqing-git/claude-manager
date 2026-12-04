@@ -93,6 +93,10 @@ impl CrewForLead for Crew {
         self.goal_spoken_to(goal, at);
     }
 
+    fn answered(&self, goal: &str) {
+        let _ = self.answered.send(goal.to_owned());
+    }
+
     fn is_paused(&self) -> bool {
         self.state().paused.is_some()
     }

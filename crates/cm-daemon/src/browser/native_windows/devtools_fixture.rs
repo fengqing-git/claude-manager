@@ -1,5 +1,6 @@
 use super::bundle::Bundle;
 use super::devtools_acceptance::{Config, Result};
+use super::real_core;
 use super::session;
 use crate::browser::devtools::Hub;
 use crate::browser::runtime::{Launch, Session};
@@ -25,6 +26,15 @@ impl Fixture {
                 Err(io::Error::other(format!("fresh fixture launch failed: {failure:?}")).into())
             }
         }
+    }
+
+    /// Profile conversions in this process use the configured core, not the installed one.
+    pub(super) fn convert_with(config: &Config) -> Result<()> {
+        real_core::convert_with(Bundle::load(
+            &config.core,
+            Some(&config.core_manifest_sha256),
+        )?);
+        Ok(())
     }
 
     pub(super) fn hub(&self) -> Result<Arc<Hub>> {

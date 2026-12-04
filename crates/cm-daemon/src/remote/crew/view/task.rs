@@ -1,0 +1,236 @@
+use cm_chat_proto::ChatRef;
+use cm_proto::{CrewTaskDetail, TeamMemberRef};
+use cm_remote::api as phone;
+use cm_remote::api::limits::{
+    CREW_LINE_BYTES, CREW_QUESTION_BYTES, CREW_REPORT_BYTES, CREW_SPEC_BYTES,
+};
+
+use super::text::Places;
+use super::{MAX_FILE_BYTES, View, account, name_of, words, worker};
+
+/// Tasks another waits for, and capacities it takes, a phone is shown.
+const MAX_LISTED: usize = 50;
+const MAX_OPTIONS: usize = 8;
+
+impl View {
+    pub(crate) fn task(&self, task: &cm_proto::CrewTask) -> phone::CrewTask {
+        self.task_in(task, &self.places_of(task))
+    }
+
+    fn task_in(&self, task: &cm_proto::CrewTask, places: &Places) -> phone::CrewTask {
+        let (chat, is_chat_live) = self.task_chat(task);
+        let cm_proto::CrewTask {
+            id,
+            goal,
+            project,
+            title,
+            reference,
+            member,
+            member_name,
+            worker: who,
+            worker_name,
+            // With what else is known of its worker ([`View::runs_with`]).
+            model: _,
+            effort: _,
+            tier: _,
+            state,
+            next,
+            activity,
+            wait,
+            question,
+            stop,
+            outcome,
+            summary,
+            closed,
+            depends_on,
+            uses,
+            workspace,
+            branch,
+            worktree: _,
+            changes,
+            chat: _,
+            host: _,
+            session: _,
+            has_transcript,
+            input,
+            unread,
+            created_at,
+            started_at,
+            settled_at,
+            since,
+        } = task;
+        phone::CrewTask {
+            id: id.clone(),
+            goal: goal.clone(),
+            project: project.clone(),
+            title: places.line(title, CREW_LINE_BYTES),
+            reference: reference.as_deref().map(name_of),
+            member: member.clone(),
+            member_name: name_of(member_name),
+            worker: worker(who),
+            worker_name: name_of(worker_name),
+            runs: self.runs_with(task, places),
+            state: words::task_state(*state),
+            next: words::next(*next),
+            activity: activity.as_ref().map(|activity| phone::CrewActivity {
+                kind: words::activity(activity.kind),
+                text: activity
+                    .text
+                    .as_deref()
+                    .map(|text| places.line(text, CREW_LINE_BYTES)),
+                since: activity.since,
+            }),
+            wait: wait.as_ref().map(|wait| phone::CrewWait {
+                reason: words::wait(wait.reason),
+                tasks: wait.tasks.iter().take(MAX_LISTED).cloned().collect(),
+                capacity: wait.capacity.as_deref().map(name_of),
+                until: wait.until,
+                short: wait.short.map(words::shortage),
+                wider: wait.wider.as_ref().map(|wider| self.wider(wider)),
+            }),
+            question: question.as_ref().map(|question| phone::CrewQuestion {
+                id: question.id.clone(),
+                text: places.text(&question.text, CREW_QUESTION_BYTES),
+                options: question
+                    .options
+                    .iter()
+                    .take(MAX_OPTIONS)
+                    .map(|option| places.line(option, CREW_LINE_BYTES))
+                    .collect(),
+                to: words::question_to(question.to),
+                at: question.at,
+            }),
+            stop: stop.as_ref().map(|stop| phone::CrewStop {
+                reason: words::stop(stop.reason),
+                detail: stop
+                    .detail
+                    .as_deref()
+                    .map(|detail| places.plain(detail, CREW_LINE_BYTES)),
+            }),
+            outcome: outcome.map(words::outcome),
+            summary: summary
+                .as_deref()
+                .map(|summary| places.line(summary, CREW_LINE_BYTES)),
+            closed: closed.as_ref().map(|closed| phone::CrewClosed {
+                how: words::closed(closed.how),
+                commit: closed.commit.clone(),
+                by: words::actor(closed.by),
+                at: closed.at,
+            }),
+            depends_on: depends_on.iter().take(MAX_LISTED).cloned().collect(),
+            uses: uses
+                .iter()
+                .take(MAX_LISTED)
+                .map(|name| name_of(name))
+                .collect(),
+            workspace: words::workspace(*workspace),
+            branch: branch.as_deref().map(name_of),
+            changes: changes.map(|changes| phone::CrewChanges {
+                files: changes.files,
+                insertions: changes.insertions,
+                deletions: changes.deletions,
+            }),
+            chat,
+            is_chat_live,
+            has_transcript: *has_transcript,
+            is_live: input.is_live,
+            can_continue: input.can_continue,
+            unread: *unread,
+            created_at: *created_at,
+            started_at: *started_at,
+            settled_at: *settled_at,
+            since: *since,
+        }
+    }
+
+    /// Its account's conversation: the running one, else its record.
+    fn task_chat(&self, task: &cm_proto::CrewTask) -> (Option<ChatRef>, bool) {
+        if let Some(chat) = &task.chat {
+            return (Some(chat.clone()), true);
+        }
+        let chat = match (&task.worker, &task.session) {
+            (TeamMemberRef::Account(id), Some(session))
+                if self.crew.name_of(&task.worker).is_some() =>
+            {
+                Some(ChatRef {
+                    instance: account(*id),
+                    session: session.to_ascii_lowercase(),
+                })
+            }
+            _ => None,
+        };
+        (chat, false)
+    }
+
+    pub(crate) fn detail(&self, detail: &CrewTaskDetail) -> phone::CrewTaskDetail {
+        let CrewTaskDetail {
+            task,
+            spec,
+            model,
+            effort,
+            tier,
+            report,
+            kept,
+            files,
+            history,
+        } = detail;
+        let places = self.places_of(task);
+        phone::CrewTaskDetail {
+            task: Box::new(self.task_in(task, &places)),
+            spec: places.text(spec, CREW_SPEC_BYTES),
+            model: model.clone(),
+            effort: effort.clone(),
+            tier: tier.clone(),
+            report: report.clone().map(|report| {
+                places.text(&crate::crew::report_for_person(report), CREW_REPORT_BYTES)
+            }),
+            kept: kept
+                .as_deref()
+                .map(|kept| places.plain(kept, CREW_LINE_BYTES)),
+            files: files
+                .iter()
+                .map(|file| phone::CrewChangedFile {
+                    path: places.line(&file.path, MAX_FILE_BYTES),
+                    added: file.added,
+                    removed: file.removed,
+                })
+                .collect(),
+            files_total: None,
+            history: history
+                .iter()
+                .map(|event| phone::CrewHistoryEntry {
+                    at: event.at,
+                    by: event.by.map(words::speaker),
+                    what: words::history(event.what),
+                    // What nobody said, the program did.
+                    text: event.text.as_deref().map(|text| match event.by {
+                        Some(_) => places.line(text, CREW_LINE_BYTES),
+                        None => places.plain(text, CREW_LINE_BYTES),
+                    }),
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn sent(&self, sent: &cm_proto::CrewSent) -> phone::CrewSent {
+        phone::CrewSent {
+            id: sent.id.clone(),
+            when: words::delivery(sent.when),
+            state: words::delivery_state(sent.state),
+            task: Box::new(self.task(&sent.task)),
+        }
+    }
+
+    pub(crate) fn merge(&self, merge: &cm_proto::CrewMerge) -> phone::CrewMerge {
+        let places = self.places_of(&merge.task);
+        phone::CrewMerge {
+            task: self.task_in(&merge.task, &places),
+            result: words::merge_result(merge.result),
+            files: self.files(&merge.files),
+            reason: merge
+                .reason
+                .as_deref()
+                .map(|reason| places.plain(reason, CREW_LINE_BYTES)),
+        }
+    }
+}

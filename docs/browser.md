@@ -1,26 +1,30 @@
 # 帳號專屬瀏覽器
 
-## 現況：帳號 Linux 裡的 Google Chrome（擁有者 2026-12-03 決定）
+## 團隊瀏覽器：帳號 Linux 裡的 Google Chrome（擁有者 2026-12-03 決定）
 
-macOS 上，每個帳號（新的與既有的）唯一的瀏覽器是帳號 Linux 裡的官方 Google Chrome，以自己的 App 出現在 Dock（`docs/claude-desktop.md`〈Google Chrome〉）。自建的主機 Chromium 在 macOS 停用，沒有帳號類型可選。Windows 照舊使用下面描述的主機瀏覽器。
+團隊瀏覽器是帳號伺服器上每位使用者一個的開關，由公司的人員在後台替使用者打開；App 裡沒有開關。打開的人在 macOS 與 Windows 上，每個帳號（新的與既有的）的瀏覽器都是帳號 Linux 裡的官方 Google Chrome，以自己的 App 出現在 Dock／工作列（`docs/claude-desktop.md`〈Google Chrome〉）。其他人照舊使用下面〈主機瀏覽器〉的自建 Chromium，和以前完全相同。
 
-- **開關**：macOS 而且 daemon 沒有用啟動選項 `legacy_host_browser`（預設 `false`，發行的程式從不設它，只給舊主機瀏覽器的測試用）。
-- **既有帳號自動切換**，使用者不必做任何事：Linux 每次開機先寫入設定，再於背景安裝缺少的 Chrome；停著的帳號下次開機時處理。安裝完成前就要開頁面時，開啟 Chrome 的流程先安裝（顯示進度）再顯示頁面。
-- **不搬資料**：舊瀏覽器的 Cookie、登入與歷史不匯入 Chrome，使用者在新的 Chrome 重新登入一次。Chrome 的 profile（`~/.config/google-chrome`）在帳號的 Linux 磁碟裡。
-- **安裝**：首次佈建多一個步驟（`SetupStep` `browser`），從 Google 的 apt 套件庫裝最新的 `google-chrome-stable`（金鑰只認指紋 `EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796`）與字型；失敗只記警告；Claude Code 裝好後 Claude 工作階段就能開始，不等這一步。之後開機或開啟 Chrome 時再試。每天最多檢查一次更新，Chrome 執行中、apt 忙碌或佈建中不更新，更新失敗當天不重試。使用者自己寫的 apt 來源檔只註解掉其中的 Chrome 項目（原檔留成 `.save`）。
-- **Linux 的預設瀏覽器**：http、https 與 HTML 交給我們的 `open-url`（不是 `google-chrome.desktop`），標記是 `/etc/cm/browser`。終端機工作階段的連結照舊走 OSC 7701；沒有終端機的由 `cm-mcp open-url` 經 hub 送給 daemon；`claude://` 連結先交給 daemon，送回執行中的 Claude Desktop。
+- **開關**：daemon 讀 `GET /v1/me` 的 `teamBrowser`（舊伺服器沒有這個欄位、或沒有人登入時都是關），兩次同步之間每 5 分鐘再讀一次，後台改了幾分鐘內生效；最後一次的答案跟著登入保存，daemon 重新啟動時沿用（`docs/membership.md`）。只在 macOS 與 Windows 作用。測試以 daemon 的 `Options::guest_browser`（`GuestBrowserChoice`：`Server`、`Always`、`Never`）固定，發行的程式一律 `Server`。
+- **告訴 App**：快照的 `guestBrowser` 與事件 `browser.guest {isActive}`（`docs/protocol.md`）。
+- **打開時**：執行中帳號的 Linux 立刻改寫設定（見下方〈Linux 的預設瀏覽器〉），缺少的 Chrome 在背景安裝；這台電腦上開著的帳號瀏覽器全部關閉。停著的帳號在下次開機時處理。安裝完成前就要開頁面時，開啟 Chrome 的流程先安裝（顯示進度）再顯示頁面。
+- **關掉時**：連結改回開在這台電腦的帳號瀏覽器；Linux 拿掉設定，已裝的 Chrome 與它的資料留在 Linux 裡，不移除。還在等 Chrome 的網頁不再等；保留 Claude Code `localhost` 回呼的登入請求結束（這台電腦到不了 Linux 裡的回呼），帶手動驗證碼的照舊保留。
+- 已經開著的網頁留在原本的瀏覽器。
+- **不搬資料**：兩邊的 Cookie、登入與歷史互不匯入，第一次用 Chrome 時重新登入。主機瀏覽器的資料原封保留，開關關掉後照舊可用；Chrome 的 profile（`~/.config/google-chrome`）在帳號的 Linux 磁碟裡。
+- **安裝**：首次佈建沒有 Chrome 的步驟：佈建完成（`done`）之後，Chrome 和之後的開機一樣在背景安裝，從 Google 的 apt 套件庫裝最新的 `google-chrome-stable`（金鑰只認指紋 `EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796`）與字型、鑰匙圈等套件；Claude 工作階段不等它。失敗只記警告，下次開機或開啟 Chrome 時再試。安裝的檔案先寫成目標旁這次專用的暫存名稱再改名，Claude Desktop 與 Chrome 的安裝程式放同一個檔案（顯示程式、portal 設定）時不會拿走對方的。使用者自己寫的 apt 來源檔只註解掉其中的 Chrome 項目（原檔留成 `.save`）。
+- **更新**：開啟 Chrome 時從不找新版，也不等更新。每天最多一次，開機後在背景先下載，只在沒有任何 Chrome 工作階段、拿到獨占鎖 `/var/lib/cm/browser/lock` 時才安裝；每個工作階段的啟動程式拿著同一把鎖的共用鎖，安裝途中開啟的最多等 2 分鐘。Chrome 開著時照樣下載、留在 apt 的快取，最後一個 Chrome 視窗關掉時立刻安裝（關掉前又打開就等下一次關掉）；apt 忙碌時排隊等它（和 Claude Desktop 的每日更新共用 `cm-instance` 的 `desktop/updates.rs` 與同一套規則，輪流用 apt）；需要安裝東西的開啟會中止進行中的更新。更新失敗當天不重試（記在 daemon 的記憶體裡，重新啟動就忘）。
+- **Cookie 與密碼**：Chrome 以 `--password-store=gnome-libsecret` 把加密金鑰放在帳號 Linux 的 GNOME 鑰匙圈，和 Claude Desktop 是同一個鑰匙圈；打開它的密碼只存在這台電腦的鑰匙圈，經啟動程式的 stdin 第一行交給 Linux，帳號副本也帶著（`docs/claude-desktop.md`〈介面約定〉）。以前用 `basic` 存的 Cookie 與密碼照樣讀得到，之後寫入的以鑰匙圈的金鑰加密。這台電腦弄丟密碼時鑰匙圈會被移到一旁，Chrome 加密存的 Cookie 與密碼也跟著讀不到，要重新登入。
+- **Linux 的預設瀏覽器**：開關打開時，http、https 與 HTML 交給我們的 `open-url`（不是 `google-chrome.desktop`），標記是 `/etc/cm/browser`；關著時每次開機移除這些設定。終端機工作階段的連結照舊走 OSC 7701；沒有終端機的由 `cm-mcp open-url` 經 hub 送給 daemon；`claude://` 連結先交給 daemon，送回執行中的 Claude Desktop。
 - **主機端開網頁**：`browser.open`、登入連結、引擎授權、終端機與對話裡的連結都開在帳號的 Chrome。串流還沒開時網址先排隊（最多 8 個、約 5 分鐘），daemon 送 `desktop.wanted`（見 `docs/protocol.md`）。`browser.status` 回報 `stopped`，daemon 不啟動主機核心。
 - **登入**：Claude Code 的登入保留它自己的 `localhost` 回呼，在 Linux 裡的 Chrome 按同意後自己完成，通常不用貼驗證碼。Linux 裡還沒有 Chrome（未裝好或裝不起來）時改給手動驗證碼的連結，請求保留著，可拷貝到任何瀏覽器開啟（引擎授權的 `waiting` 以 `isAutomatic` 告訴介面要不要驗證碼欄）。
-- **焦點**：只有使用者要求的頁面會讓 Chrome 取得焦點。Linux 裡的程式要開的頁面（`desktopOpenUri` 帶 `fromGuest`）只開分頁並提示注意；終端機的登入連結只認 `…/oauth/authorize`，每帳號 10 秒最多 5 個。
-- **一併停用**：內建的 Chrome DevTools MCP、區網服務與主機瀏覽器的記憶體上限、主機 profile 裡 Claude 擴充功能的偵測與安裝按鈕。
-- **帳號副本**：不含也不要求舊主機瀏覽器的資料（走「不含瀏覽器資料」的路徑）；匯入含有它的舊副本時安全略過。
-- **舊程式碼與資料**：原始碼暫時保留，刪除是之後的步驟；網址檢查與瀏覽器身分資料列仍在使用。
+- **焦點**：Linux 是不受信任的一方，不能把鍵盤拉進自己的視窗。只有使用者要求的開啟（帳號的瀏覽器按鈕、點的連結、App 自己發起的登入、Dock／工作列圖示、「開啟 Chrome」）會讓 Chrome 取得焦點。Linux 裡的程式要開的頁面、終端機裡的登入（任何程式都能送）與送給 Claude Desktop 的 `claude://`（`desktopOpenUri` 帶 `fromGuest`）只送進去並提示注意，不搶焦點、不叫出小程式。Chrome 沒開時，這類要求也不自己叫出 App 或 Chrome：`desktop.wanted` 帶 `fromGuest`，App 跳通知讓使用者按「開啟 Chrome」。終端機的登入連結只認 `…/oauth/authorize`，每帳號 10 秒最多 5 個。
+- **開著時停用**，關掉後恢復（沒有團隊瀏覽器的人一直可用）：內建的 Chrome DevTools MCP、`host.cm.localhost` 等本機網站（`docs/browser-local-services-design.md`）、每個帳號的瀏覽器指紋、主機瀏覽器的記憶體上限、主機 profile 裡 Claude 擴充功能的偵測與安裝按鈕。
+- **帳號副本**：不論開關，照舊帶主機瀏覽器的資料（除非使用者選擇不含），匯入時也照舊放回，開關關掉後就能接著用；Chrome 的資料在 Linux 磁碟裡，跟著副本走。
 
-## 主機瀏覽器（macOS 已停用，Windows 仍使用）
+## 主機瀏覽器（沒有團隊瀏覽器的人）
 
-以下各節描述自建的主機 Chromium。其中 macOS 的內容只作為紀錄。
+以下各節描述自建的主機 Chromium：沒有團隊瀏覽器的人在 macOS 與 Windows 都用它，App 照舊內附核心；團隊瀏覽器開著時它不啟動。
 
-帳號列表、登入連結、資料庫與 daemon 已接入帳號瀏覽器介面。macOS arm64 已接入受控程序啟動、簽章檢查與私人 IPC，正式核心已通過原生視窗、加密 Cookie、歷史紀錄及關閉重開驗證。Windows 核心與 WFP 的實機驗證尚未完成，產品入口繼續拒絕未通過的啟動；不能將 macOS 結果視為 Windows 已通過。Windows 版規劃見 `docs/browser-windows.md`。
+帳號列表、登入連結、資料庫與 daemon 已接入帳號瀏覽器介面。macOS arm64 已接入受控程序啟動、簽章檢查與私人 IPC，正式核心已通過原生視窗、加密 Cookie、歷史紀錄及關閉重開驗證。Windows 核心與 WFP 的實機驗證尚未完成，產品入口繼續拒絕未通過的啟動；不能將 macOS 結果視為 Windows 已通過。Windows 版規劃見 `docs/browser-windows.md`。核心版本與 156 → 158 的變動見 `docs/browser-chromium-158.md`。
 
 ## macOS 受控啟動
 

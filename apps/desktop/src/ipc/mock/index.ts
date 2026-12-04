@@ -43,7 +43,7 @@ import { portHandlers } from './ports';
 import { reportProxyHealth } from './proxyChecks';
 import { proxyHandlers } from './proxyHandlers';
 import { MockRemote, phoneRemoteFromUrl } from './remote';
-import { MockRuntime, type RuntimeOptions } from './runtime';
+import { guestBrowserFromUrl, MockRuntime, type RuntimeOptions } from './runtime';
 import { createScenarios, type MockScenarios } from './scenarios';
 import { MockSharePages, sharePagesMode } from './sharePages';
 import { shortcutHandlers } from './shortcuts';
@@ -152,6 +152,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     browserTestMode: options.browserTestMode ?? false,
     sampleConversations: options.sampleConversations ?? options.live ?? true,
     phoneChat: options.phoneChat ?? phoneChatFromUrl(),
+    guestBrowser: options.guestBrowser ?? guestBrowserFromUrl(),
   });
   const traffic = new MockTraffic(runtime);
   const lifecycle = new Lifecycle(runtime, traffic);

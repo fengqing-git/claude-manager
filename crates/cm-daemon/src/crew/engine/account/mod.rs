@@ -46,6 +46,11 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     }
     /// The account, or the daemon, is stopping or stopped.
     fn is_stopping(&self, account: InstanceId) -> bool;
+    /// `session` is the crew's from now on, whatever comes of it: known after a restart too.
+    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+        let _ = (goal, session);
+        Box::pin(std::future::ready(Ok(())))
+    }
     /// Starts its Linux if needed and waits until programs can run in it.
     fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>>;
     /// How long Claude Code may take to begin a turn with what it was given.
@@ -106,6 +111,22 @@ impl Accounts for DaemonAccounts {
                     )
                 })
             })
+    }
+
+    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+        let daemon = self.daemon.upgrade();
+        let (goal, session) = (goal.to_owned(), session.to_owned());
+        Box::pin(async move {
+            let daemon = daemon.ok_or("Claude Manager is stopping")?;
+            daemon
+                .store
+                .call(move |store| store.keep_crew_session(&session, &goal))
+                .await
+                .map_err(|error| {
+                    tracing::warn!(code = %error.code, "could not keep which conversation is a member's");
+                    "Claude Manager could not keep its conversation's id".to_owned()
+                })
+        })
     }
 
     fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>> {

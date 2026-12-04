@@ -115,6 +115,15 @@
       "seats_full": "监工都在忙，有空就开始",
       "folder_not_shared": "文件夹没有共享给 {name}",
       "claude_not_ready": "{name} 的 Claude Code 没有准备好",
+      "why": {
+        "trust_prompt": "Claude Code 在问要不要信任这个文件夹，Claude Manager 没能替你回答。",
+        "code_mode": "Claude Code 在问要不要开启 Code Mode。先在{name}的对话里回答一次，再试一次。",
+        "timed_out": "Claude Code 启动后太久没有准备好。",
+        "gone": "{name}已经不在了。",
+        "wider_folder": "项目在更大的共享文件夹里面，要你同意才给。",
+        "not_the_projects": "这个文件夹已经不是项目的，所以没有给监工。把它加回项目，或共享给{name}。",
+        "not_shared": "这个文件夹已经不在共享文件夹里。"
+      },
       "paused": "全部暂停中",
       "plain": "等监工",
       "lineup": "看阵容",
@@ -342,6 +351,15 @@
         "discarded": "已丢掉",
         "plain": "已结束"
       }
+    },
+    "runs": {
+      "defaultModel": "默认模型",
+      "effort": "{effort}强度",
+      "defaultEffort": "默认强度",
+      "default": "默认",
+      "label": "模型：{model}，推理强度：{effort}",
+      "labelNoEffort": "模型：{model}",
+      "noReasoning": "不推理"
     },
     "task": {
       "panel": "任务：{title}",
@@ -579,6 +597,7 @@
       "queue_full": "还没读的消息太多，等监工读了再发",
       "archived": "这个目标已经归档，不能再发消息",
       "command": "命令要在监工的对话开着时发",
+      "control": "不能包含控制字符",
       "crew_unreadable": "读不到协作的数据，什么都没有改动"
     },
     "stage": {

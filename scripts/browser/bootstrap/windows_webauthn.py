@@ -137,7 +137,6 @@ def apply(path, source):
                    "                             client_capabilities::kUserVerifyingPlatformAuthenticator,\n"
                    "                             client_capabilities::kConditionalGet,\n"
                    "                             client_capabilities::kImmediateGet,\n"
-                   "                             client_capabilities::kAmbientGet,\n"
                    "                             client_capabilities::kPasskeyPlatformAuthenticator,\n"
                    "                             client_capabilities::kSignalAllAcceptedCredentials,\n"
                    "                             client_capabilities::kSignalCurrentUserDetails,\n"

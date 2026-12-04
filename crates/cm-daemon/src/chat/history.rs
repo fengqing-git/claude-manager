@@ -108,6 +108,7 @@ pub(super) async fn open(
                         cannot_send: None,
                         cannot_resume: None,
                         is_unseen: false,
+                        engine_block: None,
                     },
                     controls: cm_proto::chat::ChatControls::default(),
                     queue: Vec::new(),

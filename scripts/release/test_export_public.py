@@ -4,6 +4,8 @@ Pushes go to a local bare repository through the test-only CM_EXPORT_TEST_REMOTE
 CM_EXPORT_TEST_GH_LOGIN; nothing here talks to GitHub or runs the real gh.
 """
 
+import contextlib
+import io
 import os
 from pathlib import Path
 import re
@@ -21,6 +23,10 @@ HELPER = HERE / "export_public.py"
 SCRIPT = HERE / "export-public.sh"
 ZOEFIX = {"GIT_AUTHOR_NAME": ex.IDENTITY_NAME, "GIT_AUTHOR_EMAIL": ex.IDENTITY_EMAIL,
           "GIT_COMMITTER_NAME": ex.IDENTITY_NAME, "GIT_COMMITTER_EMAIL": ex.IDENTITY_EMAIL}
+# A pull request merged on GitHub: its author, committed by GitHub.
+MERGED = {"GIT_AUTHOR_NAME": "Contributor", "GIT_AUTHOR_EMAIL": "contributor@example.com",
+          "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@example.com",
+          "GIT_AUTHOR_DATE": "1796290326 +0800", "GIT_COMMITTER_DATE": "1796290326 -0800"}
 # What the scan must find, put together here so this file itself holds none of it.
 KEY_HEADER = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
 TOKEN = "gh" + "p_" + "Ab1" * 12
@@ -168,6 +174,32 @@ class Scan(unittest.TestCase):
             ex.Allowances("src/a.rs\tno reason\n")
 
 
+class ForeignList(unittest.TestCase):
+    def test_full_shas_with_a_date_and_a_reason(self):
+        listed = ex.ForeignCommits(f"# approved\n\n{'a' * 40}\t2026-12-03\tpull request #4\n"
+                                   f"{'b' * 40}\t2026-12-04\tpull request #5\n")
+        self.assertEqual(sorted(listed.reasons), ["a" * 40, "b" * 40])
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertTrue(listed.approves("a" * 40))
+            self.assertTrue(listed.approves("a" * 40))
+            self.assertFalse(listed.approves("c" * 40))
+        self.assertEqual(said.getvalue().count("approved in"), 1)
+        self.assertEqual(ex.ForeignCommits("# none yet\n").reasons, {})
+
+    def test_anything_looser_is_refused(self):
+        for line in ("a" * 12 + "\t2026-12-03\tshort", "A" * 40 + "\t2026-12-03\tupper case",
+                     "a" * 40 + "\t2026-13-03\tno such month", "a" * 40 + "\t2026-12-3\tloose date",
+                     "a" * 40 + "\t2026-12-03", "a" * 40 + "\t2026-12-03\t ", "a" * 40 + " 2026-12-03 spaces",
+                     "a" * 40 + "\t2026-12-03\tx\textra", f"{'a' * 40}\t2026-12-03\tonce\n{'a' * 40}\t2026-12-04\ttwice"):
+            with self.assertRaises(ex.Failure, msg=line):
+                ex.ForeignCommits(line + "\n")
+
+    def test_a_checkout_without_a_list_approves_nothing(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        self.assertEqual(ex.ForeignCommits.of(folder).reasons, {})
+
+
 class Repos(unittest.TestCase):
     """A private repository with private and public files, and a place for the public one."""
 
@@ -207,6 +239,10 @@ class Repos(unittest.TestCase):
         if result.returncode == 0:
             self.assertRegex(result.stdout, r"^[0-9a-f]{40}\n$")
         return result
+
+    def approve(self, *shas):
+        """Lists <shas> in the private checkout's public-foreign-commits.txt (left uncommitted)."""
+        self.write({ex.FOREIGN_FILE: "".join(f"{sha}\t2026-12-03\tmerged pull request\n" for sha in shas)})
 
     def public_log(self, ref="HEAD"):
         return git(self.public, "log", "--format=%H|%an|%ae|%cn|%ce|%B%x00", ref).split("\0")
@@ -326,6 +362,14 @@ class Export(Repos):
         self.assertIn("NOTES.md (1 files)", result.stderr)
         self.assertFalse(self.public.exists())
 
+    def test_a_malformed_foreign_list_stops_check_and_export(self):
+        self.write({ex.FOREIGN_FILE: "0565af0\t2026-12-03\tshort SHA\n"})
+        for command in ("check", "export"):
+            result = self.run_helper(command)
+            self.assertEqual(result.returncode, 1, command)
+            self.assertIn(f"{ex.FOREIGN_FILE}:1: '0565af0' is not a full lowercase commit SHA", result.stderr)
+        self.assertFalse(self.public.exists())
+
 
 class Push(Repos):
     def setUp(self):
@@ -437,6 +481,86 @@ class Push(Repos):
         self.assertEqual(result.returncode, 1)
         self.assertIn("the remote main has", result.stderr)
         self.assertEqual(self.remote_main(), theirs)
+
+    def merge_on_github(self, text="# App, as merged\n"):
+        """A pull request merged into the remote main, then fetched and fast-forwarded into the
+        public main, as after an owner-approved merge on GitHub. Returns its SHA."""
+        clone = self.folder / "contributor"
+        git(self.folder, "clone", "-q", str(self.remote), str(clone))
+        (clone / "README.md").write_text(text)
+        git(clone, "commit", "-q", "-am", "feat: a contribution (#4)", env=MERGED)
+        git(clone, "push", "-q", "origin", "main")
+        merged = git(clone, "rev-parse", "HEAD")
+        git(self.public, "fetch", "-q", str(self.remote), "main")
+        git(self.public, "merge", "-q", "--ff-only", "FETCH_HEAD")
+        self.assertEqual(git(self.public, "rev-parse", "HEAD"), merged)
+        return merged
+
+    def test_an_approved_foreign_commit_is_built_on_and_pushed_over(self):
+        self.assertEqual(self.push().returncode, 0)
+        merged = self.merge_on_github()
+        self.write({"src/lib.rs": "pub fn answer() -> u32 {\n    43\n}\n"})
+        self.commit()
+        refused = self.export(env={ex.TEST_REMOTE: str(self.remote)})
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(f"{merged[:12]} by Contributor <contributor@example.com>, GitHub <noreply@example.com>",
+                      refused.stderr)
+        self.assertEqual(git(self.public, "rev-parse", "HEAD"), merged)
+        self.approve(merged)
+        result = self.export(env={ex.TEST_REMOTE: str(self.remote)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"{merged[:12]} is not zoefix's own; approved in {ex.FOREIGN_FILE}", result.stderr)
+        new = result.stdout.strip()
+        self.assertEqual(git(self.public, "rev-parse", "HEAD^"), merged)
+        pushed = self.push()
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertEqual(self.remote_main(), new)
+        self.assertEqual(git(self.remote, "rev-list", "--count", "main"), "3")
+
+    def test_an_unlisted_foreign_commit_is_refused(self):
+        self.assertEqual(self.push().returncode, 0)
+        merged = self.merge_on_github()
+        self.approve("0" * 40)
+        git(self.public, "commit", "-q", "--allow-empty", "-m", "Claude Manager 0.9.2", env=ZOEFIX)
+        for result in (self.push(), self.export(env={ex.TEST_REMOTE: str(self.remote)})):
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"has {merged[:12]} by Contributor", result.stderr)
+        self.assertEqual(self.remote_main(), merged)
+
+    def test_a_listed_sha_does_not_cover_other_content_with_the_same_metadata(self):
+        self.assertEqual(self.push().returncode, 0)
+        before = self.remote_main()
+        merged = self.merge_on_github()
+        git(self.remote, "update-ref", "refs/heads/main", before)
+        git(self.public, "reset", "-q", "--hard", before)
+        (self.public / "README.md").write_text("# App, as merged\nand something else\n")
+        git(self.public, "commit", "-q", "-am", "feat: a contribution (#4)", env=MERGED)
+        other = git(self.public, "rev-parse", "HEAD")
+        self.assertNotEqual(other, merged)
+        self.assertEqual(git(self.public, "log", "-1", "--format=%an %ae %cn %ce %ad %cd %B", other),
+                         git(self.public, "log", "-1", "--format=%an %ae %cn %ce %ad %cd %B", merged))
+        self.approve(merged)
+        git(self.public, "commit", "-q", "--allow-empty", "-m", "Claude Manager 0.9.2", env=ZOEFIX)
+        result = self.push()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"has {other[:12]} by Contributor", result.stderr)
+        self.assertEqual(self.remote_main(), before)
+
+    def test_an_approved_commit_the_remote_lacks_has_its_tree_scanned(self):
+        self.assertEqual(self.push().returncode, 0)
+        before = self.remote_main()
+        (self.public / "src/leak.rs").write_text(f"// {CODENAME}\n")
+        git(self.public, "add", "src/leak.rs")
+        git(self.public, "commit", "-q", "-m", "feat: a contribution (#4)", env=MERGED)
+        merged = git(self.public, "rev-parse", "HEAD")
+        git(self.public, "rm", "-q", "src/leak.rs")
+        git(self.public, "commit", "-q", "-m", "Claude Manager 0.9.2", env=ZOEFIX)
+        self.approve(merged)
+        result = self.push()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("src/leak.rs:1: codename", result.stderr)
+        self.assertIn(f"in the public main at {merged[:12]}", result.stderr)
+        self.assertEqual(self.remote_main(), before)
 
     def test_the_public_main_is_checked_again_before_it_leaves(self):
         for path, text, expected in (("src/leak.rs", f"// {CODENAME}\n", "src/leak.rs:1: codename"),

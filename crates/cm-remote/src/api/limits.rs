@@ -40,9 +40,11 @@ pub const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 
 /// Conversations one session follows at once.
 pub const MAX_OPEN_CHATS: usize = 8;
-/// Streams one session asks for: the computer's, the accounts' and the conversations'. The
-/// session's own stream comes on top.
-pub const MAX_SUBSCRIPTIONS: usize = 2 + MAX_OPEN_CHATS;
+/// Streams one session asks for: the computer's, the accounts', the crew's, the conversations'
+/// and the crew's tasks'. The session's own stream comes on top.
+pub const MAX_SUBSCRIPTIONS: usize = 3 + MAX_OPEN_CHATS + MAX_FOLLOWED_TASKS;
+/// Tasks of agents one session follows at once (`crew.followTask`).
+pub const MAX_FOLLOWED_TASKS: usize = 4;
 /// Accounts `accounts.overview` lists at most; a computer with more lists the first.
 pub const MAX_OVERVIEW_ACCOUNTS: usize = 100;
 /// Characters of the domain a masked sign-in keeps.
@@ -54,6 +56,50 @@ pub const MAX_BATCH_BYTES: usize = cm_chat_proto::limits::MAX_PHONE_BATCH_BYTES;
 /// When this much waits in the channel, batches go out empty too: the phone catches up with
 /// `chat.open` and `after` instead of the computer piling up more.
 pub const MAX_LAG_BYTES: usize = 512 * 1024;
+
+/// `crew.watch`'s events of one thing go out at most this often.
+pub const CREW_EVENT_INTERVAL: Duration = Duration::from_secs(1);
+/// Goals `crew.overview` lists of one project at most, the newest.
+pub const MAX_OVERVIEW_GOALS: usize = 100;
+/// A page of `crew.overview`, `crew.goals`, `crew.tasks` or `crew.transcript` holds about this
+/// much, as JSON; one thing that is larger goes alone.
+pub const CREW_PAGE_BYTES: usize = 128 * 1024;
+/// Goals per page of `crew.goals`; the default too.
+pub const CREW_GOALS_PAGE: u32 = 50;
+/// Tasks per page of `crew.tasks`; the default too.
+pub const CREW_TASKS_PAGE: u32 = 50;
+/// Events per page of `crew.transcript`; the default too.
+pub const CREW_TRANSCRIPT_PAGE: u32 = 200;
+/// Lineups `crew.lineups` lists at most.
+pub const MAX_CREW_LINEUPS: usize = 20;
+/// Tasks one `crew.mergeTasks` merges.
+pub const MAX_CREW_MERGES: usize = 50;
+/// What a phone writes to 監工 in one message, and to a task.
+pub const MAX_CREW_GOAL_TEXT_BYTES: usize = 64 * 1024;
+pub const MAX_CREW_MESSAGE_BYTES: usize = 16 * 1024;
+pub const MAX_CREW_HANDBOOK_BYTES: usize = 32 * 1024;
+/// A name, a note or another short text a phone writes; the computer's own limits are in
+/// characters and stricter.
+pub const MAX_CREW_LINE_BYTES: usize = 2 * 1024;
+pub const MAX_CREW_FOLDERS: usize = 16;
+pub const MAX_CREW_CAPACITIES: usize = 16;
+pub const MAX_CREW_LINEUP_CARDS: usize = 24;
+/// Characters of a project's, a member's or a capacity's name, and of a member's note.
+pub const MAX_CREW_NAME_CHARS: usize = 32;
+pub const MAX_CREW_NOTE_CHARS: usize = 400;
+/// Tasks a member runs at once.
+pub const MAX_CREW_SEATS: u32 = 256;
+/// As much of each text as a phone is shown at first; `crew.taskText` has the rest of the first
+/// three.
+pub const CREW_QUESTION_BYTES: usize = 4 * 1024;
+pub const CREW_SPEC_BYTES: usize = 16 * 1024;
+pub const CREW_REPORT_BYTES: usize = 32 * 1024;
+/// A text of a transcript's event.
+pub const CREW_EVENT_TEXT_BYTES: usize = 16 * 1024;
+/// A name or an id of what a task works with: a model's, an effort's, a speed's.
+pub const CREW_RUNS_BYTES: usize = 256;
+/// A message that waits for a lead, a summary, a reason, a line of a task's history.
+pub const CREW_LINE_BYTES: usize = 2 * 1024;
 
 /// A notification language tag, as BCP 47 bounds it.
 pub const MAX_LANGUAGE_LEN: usize = 35;

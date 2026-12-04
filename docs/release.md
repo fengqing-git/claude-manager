@@ -150,11 +150,9 @@ Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/w
 
 ### 前置條件
 
-macOS 發行版不再內附自建的瀏覽器核心、`cm-browser-launcher` 與 Chrome DevTools MCP 元件（帳號改用 Linux 裡的 Google Chrome，由帳號安裝時下載，不隨 App 散布，見 `docs/browser.md`），建置 macOS 版也就不需要它們。桌面版小程式有兩個：`Contents/Helpers/Claude.app` 與 `Chrome.app`，簽章與發行檢查兩個都做。Windows 版照舊內附瀏覽器核心。
-
 - macOS：`just`、`pnpm`、`cargo`、`cargo-zigbuild`（Linux 端的 bridge）、`go`（Xray-core；`scripts/xray/build.py` 會換成鎖檔指定的 Go 1.27.3，第一次要下載，原始碼與 Go 模組也是）與 Xcode 命令列工具（QEMU）。第一次建置要連線抓 QEMU 與 glib 的原始碼，約需數分鐘，之後用 `target/qemu/` 的快取（`scripts/macos/build-qemu.sh`）。`just bundle` 會以 `scripts/linux-packages/packages.py stage` 放入 Linux 首次佈建用的 Debian 套件（`Contents/Resources/linux-packages`，約 18.9 MiB；`target/linux-packages/arm64` 沒有時從 deb.debian.org 下載，逐檔比對鎖定的 SHA-256，見 `docs/instance.md`〈內附的 Debian 套件〉）。
 - Windows：`cargo-xwin`、`makensis`、`7zz`（7-Zip，做補丁時解開舊版與新版的安裝程式）、`go`（同上）、`cargo-zigbuild` 與 `zig`，以及 `rustup target add x86_64-unknown-linux-musl`（`package.py` 每次從原始碼建 Linux 端的 bridge 與桌面版顯示程式；三者 `release.sh` 在開始建置前就檢查）、`mingw-w64`（Homebrew，版本須符合 `scripts/windows/qemu-build-lock.json` 的 `toolchain`，否則拒絕建置；`package.py` 以 `scripts/windows/build-qemu.sh` 建置換上的 QEMU，第一次要連線抓原始碼、約 10 分鐘，之後用 `target/qemu-windows/` 的快取，見 `docs/windows/BUILD.md`）、審核過的執行環境資料夾，以及 Windows 執行環境金鑰（`docs/windows/BUILD.md`）。`CM_WINDOWS_BROWSER_STAGE` 指定正式核心資料夾，預設為 `target/windows-browser-core/browser`。核心的 manifest 要把 `network_ipc`、`devtools_ipc`、`local_services_gate`、`profile_crypto`、`profile_rekey`、`lan_access` 都標為 `1`（`scripts/windows/package.py` 的 `BROWSER_FEATURES`；`devtools_ipc` 讓內建 Chrome DevTools MCP 有可用的帳號瀏覽器）。daemon 照樣執行缺項的舊核心，只是關掉那項功能（例如缺 `lan_access` 時，沒開區網的帳號看到的是 Chromium 原本的錯誤頁，不是區網說明頁，見 `docs/browser.md`），所以要在打包時擋下：缺少核心、缺任何一項或是診斷版時，`release.sh` 在改版本號之前就停下，訊息寫出資料夾與缺的項目。
-- `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉），簽章時先簽它再簽 App。
+- `just bundle` 在 `tauri build` 之後以 `scripts/macos/desktop-helper.sh` 放進兩個桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app`（主程式的副本，`docs/claude-desktop.md`〈Dock 與工作列〉、〈Google Chrome〉），簽章時先簽它們再簽 App。
 - `scripts/macos/sign-app.sh` 在登入鑰匙圈有「Claude Manager Code Signing」時用它簽章，否則 ad hoc；`CM_SIGN_IDENTITY` 可指定別的身分或 `-`。`release.sh` 的 macOS 發行版一定要用這張憑證（指紋寫在 `release.sh` 的 `mac_signer_sha1`），找不到就停下。
 - 發布：`gh`（以 `zoefix` 登入且是作用中的帳號）與 `curl`。
 
@@ -182,7 +180,7 @@ macOS 發行版不再內附自建的瀏覽器核心、`cm-browser-launcher` 與 
 
 ## 公開倉庫：匯出與推送
 
-開發在私有倉庫進行，它的歷史不公開。用戶端程式碼以「匯出」發布到公開倉庫 `zoefix/claude-manager`：每次匯出是公開倉庫 `main` 上的一個新 commit，作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`，訊息是 `Claude Manager <版本>`（版本取自那個 rev 的 workspace `Cargo.toml`），沒有任何 trailer（沒有 `Co-Authored-By`、`Signed-off-by`）。公開倉庫的貢獻者因此只有 zoefix。後台不在這個倉庫，也不公開。
+開發在私有倉庫進行，它的歷史不公開。用戶端程式碼以「匯出」發布到公開倉庫 `zoefix/claude-manager`：每次匯出是公開倉庫 `main` 上的一個新 commit，作者與提交者都是 `zoefix <277453498+zoefix@users.noreply.github.com>`，訊息是 `Claude Manager <版本>`（版本取自那個 rev 的 workspace `Cargo.toml`），沒有任何 trailer（沒有 `Co-Authored-By`、`Signed-off-by`）。公開倉庫的貢獻者因此只有 zoefix，專案負責人同意在 GitHub 合併的 pull request 除外（〈負責人同意的外來 commit〉）。後台不在這個倉庫，也不公開。
 
 ```
 export-public.sh export ──▶ 本機公開倉庫的新 commit ──取得同意──▶ export-public.sh push ──▶ GitHub 的 main
@@ -199,7 +197,7 @@ scripts/release/export-public.sh push                                   # 取得
 
 - **每一次推送都要先取得專案負責人的明確同意**，和發布 Release 相同；同意只對那一次有效。`check` 與 `export` 只動本機，不需要。
 - **只能以 `zoefix` 推送。** `push` 一開始就以 `gh api user --jq .login` 確認是 `zoefix`（和 `lib.sh` 的 `github_write` 同樣的檢查），推送前再確認一次；不是就停下。腳本從不執行 `gh auth switch`、`gh auth login` 或 `gh auth logout`。
-- 不強制推送：GitHub 上的 `main` 必須是我們 `main` 的祖先。
+- 不強制推送：GitHub 上的 `main` 必須是我們 `main` 的祖先。GitHub 上合併過 pull request 時，先把本機公開倉庫快轉到 GitHub 的 `main` 再匯出（〈負責人同意的外來 commit〉）。
 
 ### 匯出（`export`）
 
@@ -212,20 +210,30 @@ scripts/release/export-public.sh push                                   # 取得
    - 提到被排除路徑的路徑或連結（從檔案所在的資料夾或倉庫根目錄算起）。
 
    刻意保留的測試資料（假的金鑰、redaction 測試的字串等）寫在 `scripts/release/public-allow.txt`：每行是「路徑 TAB 命中內容要符合的正規式 TAB 原因」，越窄越好；沒用到的項目會提示。訊息裡的權杖只印出開頭。
-3. 公開倉庫：`CM_PUBLIC_REPO`，預設 `/Volumes/Data/Developer/rust/claude-manager-public`。第一次匯出時建立：`git init -b main`、倉庫本身的 `user.name`／`user.email` 設為 zoefix、`origin` 為 `https://github.com/zoefix/claude-manager.git`。之後每次先確認：倉庫設定只有這些、`origin` 正確、在 `main` 上、沒有未提交的變更，而且既有的 commit 全是 zoefix、沒有 trailer。
+3. 公開倉庫：`CM_PUBLIC_REPO`，預設 `/Volumes/Data/Developer/rust/claude-manager-public`。第一次匯出時建立：`git init -b main`、倉庫本身的 `user.name`／`user.email` 設為 zoefix、`origin` 為 `https://github.com/zoefix/claude-manager.git`。之後每次先確認：倉庫設定只有這些、`origin` 正確、在 `main` 上、沒有未提交的變更，而且既有的 commit 全是 zoefix、沒有 trailer（清單裡的外來 commit 除外）。
 4. 把檔案樹完整鏡像進去（`.git` 以外全部換掉，包括被忽略的檔案），以環境變數把作者與提交者設為 zoefix、時間記為 UTC 後 commit（不用全域設定）。檔案樹沒有變化時拒絕。確認新 commit 正好包含匯出的檔案後印出 SHA。
 
 ### 推送（`push`）
 
 1. `gh api user --jq .login` 必須是 `zoefix`（`gh` 用絕對路徑，環境同 `lib.sh`：不讀 `GH_REPO`，`GH_HOST` 固定為 github.com）。
 2. `origin` 的網址（git 展開 `insteadOf` 之後）必須正好是 `https://github.com/zoefix/claude-manager.git`，倉庫設定只能有匯出寫的那幾項。
-3. `main` 上每個 commit 的作者與提交者都必須正好是 zoefix noreply，訊息沒有任何 trailer；`main` 的檔案樹再做一次外洩檢查（用私有倉庫目前的 `public-deny.txt`），也不能含私有路徑。
-4. 抓 GitHub 的 `main`（有的話）：它的每個 commit 同樣必須全是 zoefix、沒有 trailer，而且是我們 `main` 的祖先。已經相同就只印出 SHA。
+3. `main` 上每個 commit 的作者與提交者都必須正好是 zoefix noreply，訊息沒有任何 trailer（清單裡的外來 commit 除外）；`main` 的檔案樹再做一次外洩檢查（用私有倉庫目前的 `public-deny.txt`），也不能含私有路徑。
+4. 抓 GitHub 的 `main`（有的話）：它的每個 commit 同樣必須全是 zoefix、沒有 trailer（清單裡的外來 commit 除外），而且是我們 `main` 的祖先。已經相同就只印出 SHA。GitHub 還沒有的清單 commit，各自的檔案樹也做一次外洩檢查。
 5. 推送 `main`（不帶 `+`、不帶 `--force`、不推 tag），確認 GitHub 的 `main` 就是這個 commit，印出 SHA 給 `release.sh --commit`。
 
 git 一律在隔離的環境執行：`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`、清掉所有 `GIT_*` 環境變數、不詢問帳密，並以 `-c credential.helper= -c credential.helper='!<gh 的絕對路徑> auth git-credential'` 只用 `gh` 的憑證；只允許 https、不執行 hook、不簽章。全域的 `url.*.insteadOf`、SSH 金鑰或鑰匙圈裡其他身分的憑證都用不上。
 
 只給測試用：`CM_EXPORT_TEST_REMOTE` 是取代 GitHub 的本機 bare repository（必須是絕對路徑）；只有和它一起設定時，`CM_EXPORT_TEST_GH_LOGIN` 才能取代 `gh` 的登入檢查。
+
+### 負責人同意的外來 commit
+
+在 GitHub 合併 pull request 會在公開的 `main` 留下不是 zoefix 的 commit（作者是貢獻者，提交者是 GitHub）。專案負責人同意合併的，逐一寫進 `scripts/release/public-foreign-commits.txt`：每行「完整 40 字元的小寫 SHA TAB 同意的日期（`YYYY-MM-DD`）TAB 原因」；格式不對、SHA 不完整或重複時，`check`、`export`、`push` 都停下。
+
+- 只有列出的 SHA 不受「只有 zoefix、沒有 trailer」的限制，沒列的照舊拒絕。SHA 涵蓋內容、父 commit 與訊息，作者、時間、訊息都相同但內容不同的 commit 也不算數。合併的 commit 有兩個父 commit 時，另一邊帶進來的 commit 也要逐一列出。
+- 外洩檢查照舊：`export` 檢查匯出的檔案樹，`push` 檢查 `main` 的檔案樹與 GitHub 還沒有的清單 commit。
+- 清單只從私有倉庫的工作目錄讀（和 `public-deny.txt` 一樣），公開倉庫裡的那份不算數；清單本身照常匯出。
+- 合併之後：本機公開倉庫抓 GitHub 的 `main`（公開倉庫，不必登入），`git merge --ff-only origin/main` 快轉；把 commit 加進清單並提交，再照常 `export`，新的 commit 疊在合併的 commit 上，`push` 不必強制。
+- 目前列出：`0565af0b1bd3…`（2026-12-03，pull request #4）。
 
 ## QEMU 原始碼與授權全文
 
@@ -270,7 +278,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | 發行文件 | 欄位完全符合、`typ`、`v`、版本、平台、檔名、大小、SHA-256 與實際檔案相同、`createdAt` 是 RFC 3339 |
 | 更新指標 | 同上，`typ` 是 `latest`，內容等於這一版的發行文件，說明等於說明檔，`patches` 等於這次做出的補丁；帶過來的上一版指標驗證通過、版本較舊 |
 | 差異補丁 | 舊版檔案的大小與 SHA-256 等於那一版簽章的指標；套用到舊版後和新版逐檔相同（內容、mode、連結）；macOS 結果通過 `codesign --verify --deep --strict` 與正式憑證，Windows 兩版都符合簽章清單、就地更新舊版的複本後和新版相同、安裝程式帶的檔案正是建置時給的；比完整版小；發布後公開網址的大小正確（〈增量更新〉） |
-| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 `identifier "dev.zoe.claude-manager" and certificate root = H"<mac_signer_sha1>"`、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 的簽章符合 `identifier "dev.zoe.claude-manager.desktop"` 與同一張憑證、版本相同，它的程式裡也有伺服器網址 |
+| macOS App | 解開 zip 後 `codesign --verify --deep --strict`、簽章符合 `identifier "dev.zoe.claude-manager" and certificate root = H"<mac_signer_sha1>"`、bundle id 是 `dev.zoe.claude-manager`、`CFBundleShortVersionString` 是這個版本；每個 Mach-O 的最低 macOS 都不高於 App 的 `LSMinimumSystemVersion`（`scripts/macos/check-macos-binary.py app`）；`cm-daemon` 裡有正式伺服器網址、伺服器公鑰、簽章用的發行公鑰與檢查更新的標記（`cm-build: app updates from GitHub Releases`，只有設了 `CM_BUILD_UPDATE_REPO` 的建置才有），主程式裡有伺服器網址（CSP）；桌面版小程式 `Contents/Helpers/Claude.app` 與 `Chrome.app` 的簽章分別符合 `identifier "dev.zoe.claude-manager.desktop"`、`"dev.zoe.claude-manager.chrome"` 與同一張憑證、版本相同，它們的程式裡也有伺服器網址 |
 | Windows | 建置後 `cm-daemon.exe`、`claude-manager.exe` 同上；安裝程式是 Windows 執行檔（`package.py` 另外驗證它簽的執行環境清單） |
 | Xray-core | macOS App 裡的 `Contents/MacOS/xray` 與 Windows 執行環境資料夾裡的 `xray.exe` 都必須是 `scripts/xray/xray-lock.json` 那一份（`build.py verify`；macOS 的程式重新簽過，先把簽章正規化再比對），三個授權檔都在 |
 | Xray-core 原始碼 | 發布（或演練）時先下載鎖檔的 `source.url`（上游該 commit 的原始碼封存），sha256 必須等於鎖檔的 `source.sha256`，否則什麼都不上傳 |
@@ -330,7 +338,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 
 | 測試 | 內容 |
 |---|---|
-| `python3 -I -m unittest discover -s scripts/release -p 'test_*.py'` | 發行腳本的 Python 部分。`export_public.py`：排除規則、外洩檢查的每一類與允許清單、匯出成一個 zoefix commit、沒有變化時拒絕、拒絕 trailer、作者或提交者不是 zoefix、遠端 `main` 不是祖先或有別人的 commit、推送到本機 bare repository。`qemu_source.py`：wrap 檔的讀法、下載比對與快取、同樣輸入產生同樣位元組、`verify`、鎖檔與建置鎖檔一致；`licenses.py`：授權運算式、授權檔的挑選、標準全文、相同全文只印一次、pnpm 的解析、`BUILDS` 與發行腳本一致。`helper.py`：指標與元件清單的位元組與欄位（含 `patches`，沒有補丁時位元組不變）、App 會拒絕的變化、補丁檔名與要從哪幾版做補丁、說明檔、Release 內文、用 OpenSSL 與臨時金鑰簽章及驗證、私鑰檔的條件、草稿沿用規則、GitHub 檔案清單核對、`SHA512SUMS` 與 `disk.raw` 的讀法、鎖檔釘住的映像 |
+| `python3 -I -m unittest discover -s scripts/release -p 'test_*.py'` | 發行腳本的 Python 部分。`export_public.py`：排除規則、外洩檢查的每一類與允許清單、匯出成一個 zoefix commit、沒有變化時拒絕、拒絕 trailer、作者或提交者不是 zoefix、遠端 `main` 不是祖先或有別人的 commit、推送到本機 bare repository；外來 commit 清單的格式、列出的接受、沒列的與內容不同的拒絕、GitHub 還沒有的清單 commit 照樣做外洩檢查。`qemu_source.py`：wrap 檔的讀法、下載比對與快取、同樣輸入產生同樣位元組、`verify`、鎖檔與建置鎖檔一致；`licenses.py`：授權運算式、授權檔的挑選、標準全文、相同全文只印一次、pnpm 的解析、`BUILDS` 與發行腳本一致。`helper.py`：指標與元件清單的位元組與欄位（含 `patches`，沒有補丁時位元組不變）、App 會拒絕的變化、補丁檔名與要從哪幾版做補丁、說明檔、Release 內文、用 OpenSSL 與臨時金鑰簽章及驗證、私鑰檔的條件、草稿沿用規則、GitHub 檔案清單核對、`SHA512SUMS` 與 `disk.raw` 的讀法、鎖檔釘住的映像 |
 | `cm-daemon` 的 `update::release`、`update::version`、`update::choice` 單元測試 | 簽章、欄位、網址與版本比較；指標的 `patches`（舊的欄位組合照樣解析、不合格的清單被忽略）、補丁檔名、要下載補丁還是完整版 |
 | `cargo test -p cm-daemon --features fake --test updates` | 對著假的 GitHub：下載對應這一版的補丁、顯示補丁大小；補丁不符、發行網站沒有補丁、`update.withoutPatch` 時改下載完整版；補丁下載中斷時續傳補丁；別的版本的補丁不下載 |
 | `cargo test -p cm-patch` | 清單的路徑、連結、重複（含 Unicode 組合與分解形式）與欄位規則、`removed`；在小 bundle 上做出並套用補丁（不變、補丁、整檔、刪除、連結、mode、唯讀的檔案與資料夾、去掉隔離標記），同樣輸入產生同樣位元組；複製不經由連結、不覆蓋；已安裝的檔案被改過、版本不符、tar 多或少檔案時失敗且不留東西；Windows 就地更新：stage 後 swap 得到新版並保留安裝程式的紀錄，不變的檔案被改、要補丁的檔案不對、暫存檔被改、換檔中途失敗都不改變已安裝的檔案，控制檔最後換，`discard`，拒絕 Windows 不接受的名稱 |

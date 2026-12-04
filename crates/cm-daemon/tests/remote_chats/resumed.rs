@@ -37,7 +37,7 @@ pub fn turn(computer: &Computer, host: &str, session: &str, turn: &str, said: &s
         host,
         &[
             event(json!({"kind": "turn_start", "turn": turn, "session": session})),
-            event(json!({"kind": "user", "text": said, "origin": "prompt", "images": 0})),
+            event(json!({"kind": "user", "text": said, "origin": "composer", "images": 0})),
             event(json!({"kind": "text", "turn": turn, "block": "b1", "text": reply})),
             event(json!({"kind": "turn_end", "turn": turn, "reason": "end_turn", "detail": ""})),
         ],

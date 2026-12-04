@@ -136,7 +136,7 @@ QEMU 以 `sandbox_init`（deny-default）限制，**套用失敗就不啟動**�
   - 建完以 `scripts/macos/check-macos-binary.py binary` 檢查：最低版本不得高於設定，匯入的函式也不得是 SDK 標頭標示為更新版本才有的；不符就失敗。
 - 修補放在 `scripts/macos/qemu-patches/`：`0001` 處理 macOS pipe kick fd 的 `EBADF`，避免 vhost 共用資料夾啟動失敗；`0002` 讓 VirtIO GPU framebuffer 使用 sandbox 已允許的 POSIX shared memory；`0003` 讓 free page reporting 在 macOS 真的交還記憶體（`MADV_FREE`＋`MADV_FREE_REUSABLE`），並把交還的範圍從 QEMU 自己的頁表拿掉，免得 QEMU 寫過的頁再被用到時算兩次。升級 QEMU 時須重新確認，驗證方式見該目錄的 README。
 - 授權：`COPYING`、`COPYING.LIB`、`edk2-licenses.txt`、glib 的授權、修補檔與 `SOURCE.txt` 跟著 App 放在 `Contents/Resources/qemu/licenses/`。
-- Windows 的 QEMU 由 `scripts/windows/build-qemu.sh` 在 Mac 上以 mingw-w64 交叉建置同一版 QEMU（x86_64、WHPX、沒有 TCG，glib、pixman、zlib 靜態連結），`package.py` 用它換掉 stock 套件的主程式；唯一的修補 `scripts/windows/qemu-patches/0001` 讓 free page reporting 在 Windows 交還記憶體（`DiscardVirtualMemory`）。見 `docs/windows/BUILD.md`。
+- Windows 的 QEMU 由 `scripts/windows/build-qemu.sh` 在 Mac 上以 mingw-w64 交叉建置同一版 QEMU（x86_64、WHPX、沒有 TCG，glib、pixman、zlib 靜態連結），`package.py` 用它換掉 stock 套件的主程式；修補在 `scripts/windows/qemu-patches/`：`0001`、`0002` 讓 free page reporting 在 Windows 交還記憶體並便宜地補回；`0003` 設定工作管理員顯示的名稱與圖示；`0004` 修正部分 AMD 主機上 Linux 開機時除以零（issue #3）：WHPX 原本把 AMD 快取資訊 CPUID 0x80000005／0x80000006 交給 hypervisor 回答，有些主機回報的快取行大小是 0，而 `qemu64` 沒有 TOPOEXT，Linux 會用這兩項計算快取並除以行大小。修補後這兩項仍回傳 hypervisor 的原值，只有在客體廠牌是 AMD 且某個描述非零、行大小卻是 0 時，才整項改用 QEMU CPU 模型的值；Intel 與資料正常的 AMD 主機看到的完全不變。見 `docs/windows/BUILD.md`。
 - App 另外內附的 Xray-core（不是 VM 的一部分，給不是 SOCKS5 的代理用）的授權在 `Contents/Resources/xray-core/licenses/`：MPL 2.0 全文、編進去的 Go 模組授權與原始碼提供說明，見 `docs/proxies.md`。
 
 簽章：QEMU 只有 `com.apple.security.hypervisor`（`macos/qemu.entitlements`），helper 不需要任何 entitlement。
@@ -189,7 +189,7 @@ QEMU 以 `sandbox_init`（deny-default）限制，**套用失敗就不啟動**�
 | 網卡 MAC | profile 的 OUI | 同左 |
 | 網卡類型 | 新 VM：VirtIO modern 或 VMXNET3；type 41 標示為內建乙太網路 | 同左（尚待實機驗收） |
 | 顯示與 USB | 新 VM：VirtIO／Bochs、QEMU／NEC xHCI 可在 PCI 列舉；目前 cloud kernel 無相關驅動，USB／EDID 不可讀 | 同左（尚待實機驗收） |
-| CPU 識別 | 新 VM：六種 ARM MIDR 白名單；ISA 能力仍由 HVF 主機提供 | `qemu64` 的指令能力與 family/vendor 保持原設定；新 VM 品牌字串依 profile 套用（尚待實機驗收） |
+| CPU 識別 | 新 VM：六種 ARM MIDR 白名單；ISA 能力仍由 HVF 主機提供 | `qemu64` 的指令能力與 family/vendor 保持原設定；新 VM 品牌字串依 profile 套用（尚待實機驗收）；AMD 快取資訊只在 hypervisor 回報的行大小為 0 時改用 QEMU 的值（修補 0004） |
 | profile 的實體 GPU／USB ID、EDID、TPM、ACPI OEM ID | 不套用；使用通用 QEMU 裝置，ACPI 表由 QEMU 產生 | 同左 |
 | 磁碟型號／韌體／容量／WWN | 新 VM：NVMe 型號／韌體；Linux WWID 依型號／序號組成；容量依 VM 設定。舊 VM 僅 VirtIO serial | 同左（尚待實機驗收） |
 | Machine ID／SSH host key | 每台不同（原本就是） | 同左 |

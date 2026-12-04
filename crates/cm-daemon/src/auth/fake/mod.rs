@@ -279,6 +279,7 @@ impl FakeAccountServer {
             email,
             avatar_id: None,
             banned: false,
+            team_browser: false,
             accounts: Vec::new(),
         });
         id
@@ -430,6 +431,18 @@ impl FakeAccountServer {
             state.monitoring.copy_allowed.insert(id);
         } else {
             state.monitoring.copy_allowed.remove(&id);
+        }
+    }
+
+    /// Turns the team browser of the user `email` on or off, as staff do in the console; off by
+    /// default. The app learns of it with its next profile.
+    pub fn set_team_browser(&self, email: &str, is_on: bool) {
+        let mut state = self.lock();
+        let Some(id) = state.user_by_email(email).map(|user| user.id.clone()) else {
+            panic!("no user {email}");
+        };
+        if let Some(user) = state.user_mut(&id) {
+            user.team_browser = is_on;
         }
     }
 

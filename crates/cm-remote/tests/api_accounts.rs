@@ -252,6 +252,7 @@ fn pins_the_detail_and_the_answers_to_a_stop() {
                 disk_size: Some(68_719_476_736),
                 measured_at: at(AT),
             }),
+            sign_ins: Vec::new(),
         },
         json!({
             "account": serde_json::to_value(summary()).unwrap(),

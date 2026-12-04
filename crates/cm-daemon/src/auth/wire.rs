@@ -113,6 +113,10 @@ pub(crate) struct Me {
     pub(crate) avatar_id: Option<String>,
     pub(crate) status: UserStatus,
     pub(crate) server_time: Timestamp,
+    /// The team browser the company turned on for this person: the accounts' browser is
+    /// Google Chrome in their own Linux (`docs/browser.md`). Servers from before say nothing.
+    #[serde(default)]
+    pub(crate) team_browser: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

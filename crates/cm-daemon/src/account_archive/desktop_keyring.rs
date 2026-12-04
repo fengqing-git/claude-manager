@@ -1,6 +1,7 @@
-//! The password of Claude Desktop's keyring in the copied Linux (`docs/claude-desktop.md`). The
-//! keyring travels inside the Linux disk, but its password only lives in this computer's secret
-//! store, so a copy carries the password too, inside its password-encrypted manifest.
+//! The password of the account's keyring in the copied Linux (`docs/claude-desktop.md`), which
+//! keeps Claude Desktop's sign-in and the key to Google Chrome's cookies and saved passwords.
+//! The keyring travels inside the Linux disk, but its password only lives in this computer's
+//! secret store, so a copy carries the password too, inside its password-encrypted manifest.
 
 use cm_model::InstanceId;
 use cm_platform::SecretStore;

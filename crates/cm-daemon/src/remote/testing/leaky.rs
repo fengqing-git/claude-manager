@@ -4,9 +4,9 @@
 //! a phone must see whole: the person's and Claude's words and a permission card's whole input.
 
 use cm_chat_proto::{
-    Card, CardAsk, CardState, ChatEvent, ChatEventBody, ChatItem, ImageType, ItemBody, OptionKind,
-    OptionScope, PatchHunk, PermissionOption, Source, TaskEnd, Timestamp, ToolCall, ToolCategory,
-    ToolDetail, ToolState,
+    Card, CardAsk, CardState, ChatEvent, ChatEventBody, ChatItem, CrewCall, CrewCallResult,
+    CrewCallTask, CrewTool, ImageType, ItemBody, OptionKind, OptionScope, PatchHunk,
+    PermissionOption, Source, TaskEnd, Timestamp, ToolCall, ToolCategory, ToolDetail, ToolState,
 };
 use serde_json::json;
 
@@ -46,13 +46,14 @@ fn call(id: &str, name: &str, category: ToolCategory, detail: ToolDetail) -> Ite
         output_total: Some(90_000),
         detail: Some(detail),
         ended_at: Some(at()),
+        crew: None,
     }))
 }
 
 /// The items of the conversation, by id: `u1` the person, `a1` Claude (streaming), `t1`
 /// thinking, `bash`, `edit`, `read` (an image), `fetch` and `search` tool calls, `c1` a slash
 /// command's output, `task-result-1` a background task's end, `request-1` a permission card,
-/// `request-2` a sub-session card.
+/// `request-2` a sub-session card, `merge` and `land` calls of 監工's.
 pub(crate) fn items() -> Vec<ChatItem> {
     vec![
         item(
@@ -213,7 +214,52 @@ pub(crate) fn items() -> Vec<ChatItem> {
                 is_streaming: true,
             },
         ),
+        item("merge", 13, None, crew_call("merge", crew_merge())),
+        item(
+            "land",
+            14,
+            None,
+            crew_call(
+                "land",
+                CrewCall {
+                    tool: CrewTool::Land,
+                    refusal: Some("/Users/me/LAND-SECRET/app could not be read".to_owned()),
+                    ..CrewCall::default()
+                },
+            ),
+        ),
     ]
+}
+
+fn crew_call(name: &str, crew: CrewCall) -> ItemBody {
+    let detail = ToolDetail::Fetch {
+        url: "https://CREW-SECRET.example/".to_owned(),
+        code: None,
+        bytes: None,
+    };
+    let name = format!("mcp__crew__{name}");
+    match call(&name, &name, ToolCategory::Other, detail) {
+        ItemBody::Tool(mut call) => {
+            call.crew = Some(Box::new(crew));
+            ItemBody::Tool(call)
+        }
+        other => other,
+    }
+}
+
+fn crew_merge() -> CrewCall {
+    CrewCall {
+        tool: CrewTool::Merge,
+        tasks: vec![CrewCallTask {
+            id: Some("t4k2az".to_owned()),
+            title: "Login".to_owned(),
+            result: Some(CrewCallResult::Refused),
+            reason: Some("/Users/me/MERGE-SECRET/tree has changes".to_owned()),
+            problem: Some("run by zoe-MAIL-SECRET@example.com".to_owned()),
+            ..CrewCallTask::default()
+        }],
+        ..CrewCall::default()
+    }
 }
 
 pub(crate) fn permission_card() -> Card {

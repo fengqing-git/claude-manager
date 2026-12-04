@@ -3,29 +3,31 @@
 //! program needs, plus that program and Chrome's launcher. It shares the machinery of Claude
 //! Desktop's installation (`install`, `scope`, `flight`) and has a stamp of its own.
 //!
-//! First-time setup and later boots install the packages alone; our files come with the first
-//! [`install`] for a session, which also looks for a newer Chrome once a day. Nothing here
-//! writes the guest browser's wiring (`crate::guest_browser`).
+//! Once Linux is set up, each boot installs the packages alone when they are missing; our files
+//! come with the first [`install`] for a session. A newer Chrome is looked for once a day after
+//! a boot, in the background ([`update_when_due`], `updates`). Nothing here writes the guest
+//! browser's wiring (`crate::guest_browser`).
 
 mod script;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bytes::Bytes;
 use cm_guest::RunOpts;
+use cm_model::DesktopApp;
 use sha2::{Digest, Sha256};
 
 use super::flight;
 use super::install::{self, Job, Target};
 use super::status::Found;
+use super::updates::{self, Opening};
 use super::{DesktopAssets, DesktopProgress, Hashes, hex};
-use crate::error::{InstanceError, Result, chain, excerpt};
-use crate::install::Report;
+use crate::error::{InstanceError, Result, excerpt};
 use crate::runtime::Inner;
 
-const LAUNCHER: &str = include_str!("cm-chrome-session");
+pub(super) const LAUNCHER: &str = include_str!("cm-chrome-session");
 /// Chrome, what the display program needs, and fonts: without DejaVu, `sans-serif` is a
 /// monospaced font.
 const PACKAGES: [&str; 8] = [
@@ -40,6 +42,9 @@ const PACKAGES: [&str; 8] = [
 ];
 /// The sha256 of our files as installed, and when apt last looked for a newer Chrome.
 const STATE_PATH: &str = "/var/lib/cm/browser/state";
+/// Held shared by every open session of Chrome (`cm-chrome-session`), and exclusively by an
+/// update while it installs (`script::update`).
+pub(super) const LOCK_PATH: &str = "/var/lib/cm/browser/lock";
 const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, thiserror::Error)]
@@ -104,8 +109,9 @@ pub(super) async fn is_installed(inner: &Arc<Inner>, assets: &DesktopAssets) -> 
     Ok(read_status(inner).await?.is_current(&hashes))
 }
 
-/// Installs what is missing, or once a day asks for a newer Chrome. One run at a time per
-/// account, as for Claude Desktop (`flight`).
+/// Installs what is missing and our current files. One run at a time per account, as for
+/// Claude Desktop (`flight`); an update in the background gives way to it. Never looks for a
+/// newer Chrome: the window would wait for its download ([`update_when_due`]).
 pub(super) async fn install(
     inner: &Arc<Inner>,
     assets: &DesktopAssets,
@@ -126,84 +132,63 @@ async fn prepare(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<()> {
     if !found.is_supported() {
         return Err(ChromeError::Unsupported(found.architecture).into());
     }
-    if !found.is_current(&payload.hashes) {
-        let needs_apt = !is_present(&found);
-        if needs_apt {
-            // Shown as installing from now on, also while first-time setup finishes.
-            inner.chrome.progress.send_replace(Some(DesktopProgress {
-                received: 0,
-                total: None,
-            }));
-            flight::wait_for_provisioning(inner).await?;
-        }
-        let _apt = match needs_apt {
-            true => Some(inner.apt_turn.lock().await),
-            false => None,
-        };
-        run_install(
-            inner,
-            Target::Chrome,
-            Some(&payload.hashes),
-            payload.display,
-            needs_apt,
-        )
-        .await?;
-        inner.has_chrome.store(true, Ordering::Release);
-        tracing::info!(instance = %inner.spec.id, "Google Chrome is installed");
+    if found.is_current(&payload.hashes) {
         return Ok(());
     }
-    // An update that failed lately is not tried again at every opening.
-    let failed_lately = inner
-        .chrome_update_failed
-        .lock()
-        .is_some_and(|at| at.elapsed() < super::UPDATE_INTERVAL);
-    if found.is_update_due() && !failed_lately {
-        // The installed Chrome opens without waiting: another time, should apt be busy.
-        let Some(_apt) = flight::free_apt_turn(inner) else {
-            return Ok(());
-        };
-        let script = script::update("");
-        match install::run(inner, Target::Chrome, &script, Bytes::new(), Job::Update).await {
-            Ok(()) => tracing::info!(instance = %inner.spec.id, "looked for a newer Google Chrome"),
-            Err(error) => {
-                *inner.chrome_update_failed.lock() = Some(Instant::now());
-                inner.warn(format!("cannot update Google Chrome: {}", chain(&error)));
-            }
-        }
+    let needs_apt = !is_present(&found);
+    // An update in the background gives way: its scope, or apt, is this run's.
+    let _opening = Opening::begin(inner, DesktopApp::Chrome, needs_apt);
+    if needs_apt {
+        // Shown as installing from now on, also while first-time setup finishes.
+        inner.chrome.progress.send_replace(Some(DesktopProgress {
+            received: 0,
+            total: None,
+        }));
+        flight::wait_for_provisioning(inner).await?;
     }
+    let _apt = match needs_apt {
+        true => Some(inner.apt_turn.lock().await),
+        false => None,
+    };
+    run_install(
+        inner,
+        Target::Chrome,
+        Some(&payload.hashes),
+        payload.display,
+        needs_apt,
+    )
+    .await?;
+    inner.has_chrome.store(true, Ordering::Release);
+    tracing::info!(instance = %inner.spec.id, "Google Chrome is installed");
     Ok(())
+}
+
+/// Once a day, a newer Chrome, after a boot of a Linux that has one (`updates`).
+pub(crate) async fn update_when_due(inner: &Arc<Inner>) -> Result<()> {
+    if updates::failed_lately(inner, DesktopApp::Chrome) {
+        return Ok(());
+    }
+    let found = read_status(inner).await?;
+    if !is_present(&found) || !found.is_update_due() {
+        return Ok(());
+    }
+    updates::run(inner, DesktopApp::Chrome, &script::update("")).await
 }
 
 async fn run_install(
     inner: &Arc<Inner>,
-    target: Target<'_>,
+    target: Target,
     files: Option<&Hashes>,
     input: Bytes,
     announce: bool,
 ) -> Result<()> {
     let script = script::install("", files);
-    install::run(inner, target, &script, input, Job::Install { announce }).await
-}
-
-/// First-time setup's own step: the packages, shown as that step's download. The caller is
-/// provisioning, which every other apt of ours waits for.
-pub(crate) async fn install_in_setup(inner: &Arc<Inner>) -> Result<()> {
-    let _apt = inner.apt_turn.lock().await;
-    let report = Report::new(&inner.install_progress);
-    run_install(
-        inner,
-        Target::ChromeSetup(&report),
-        None,
-        Bytes::new(),
-        true,
-    )
-    .await?;
-    inner.has_chrome.store(true, Ordering::Release);
+    install::run(inner, target, &script, input, Job::Install { announce }).await?;
     Ok(())
 }
 
-/// On a later boot: installs the packages when they are not there, once Linux is settled.
-/// Whoever asks for Chrome meanwhile waits for this and sees its download.
+/// After a boot, or once first-time setup is done: installs the packages when they are not
+/// there. Whoever asks for Chrome meanwhile waits for this and sees its download.
 pub(crate) async fn keep_installed(inner: &Arc<Inner>) -> Result<()> {
     let work = {
         let inner = Arc::clone(inner);

@@ -21,6 +21,8 @@ const MAX_SUMMARY_CHARS: usize = 400;
 const MAX_NOTE_CHARS: usize = 300;
 const MAX_OPTIONS: usize = 6;
 const MAX_FILES: usize = 100;
+/// Between a report's words and the files it named, for 監工.
+const FILES: &str = "\n\nFiles:\n";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,10 +98,21 @@ fn whole(report: &Report) -> String {
         .map(|file| format!("- {}", crate::team::stream::clean(file, 300)))
         .collect();
     if !files.is_empty() {
-        text.push_str("\n\nFiles:\n");
+        text.push_str(FILES);
         text.push_str(&files.join("\n"));
     }
     text
+}
+
+/// A report as the person reads it: the files it named, without 監工's heading over them.
+pub(crate) fn for_person(report: String) -> String {
+    let Some((text, files)) = report.rsplit_once(FILES) else {
+        return report;
+    };
+    if files.is_empty() || !files.lines().all(|file| file.starts_with("- ")) {
+        return report;
+    }
+    format!("{text}\n\n{files}")
 }
 
 impl Crew {

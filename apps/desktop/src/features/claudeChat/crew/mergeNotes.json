@@ -1,0 +1,50 @@
+{
+  "secrets": [
+    {
+      "leftOut": [".env"],
+      "reason": "new files that look like secrets (.env) were not committed; they are in its worktree, which stays"
+    },
+    {
+      "leftOut": [".env.local", "certs/dev.pem"],
+      "reason": "new files that look like secrets (.env.local, certs/dev.pem) were not committed; they are in its worktree, which stays"
+    },
+    {
+      "leftOut": [
+        ".env",
+        "certs/01.pem",
+        "certs/02.pem",
+        "certs/03.pem",
+        "certs/04.pem",
+        "certs/05.pem",
+        "certs/06.pem",
+        "certs/07.pem",
+        "certs/08.pem",
+        "certs/09.pem",
+        "certs/10.pem",
+        "certs/11.pem"
+      ],
+      "reason": "new files that look like secrets (.env, certs/01.pem, certs/02.pem, certs/03.pem, certs/04.pem, certs/05.pem, certs/06.pem, certs/07.pem, certs/08.pem, certs/09.pem and 2 more) were not committed; they are in its worktree, which stays"
+    }
+  ],
+  "others": [
+    {
+      "leftOut": [".env"],
+      "nested": ["lib/"],
+      "reason": "new files that look like secrets (.env) and folders that are git repositories of their own (lib/) were not committed; they are in its worktree, which stays"
+    },
+    {
+      "leftOut": [],
+      "nested": ["lib/"],
+      "reason": "folders that are git repositories of their own (lib/) were not committed; they are in its worktree, which stays"
+    }
+  ],
+  "committed": {
+    "branch": "cm/a-t00001",
+    "reason": "it had changes that were not committed: they are committed on cm/a-t00001, which stays"
+  },
+  "unmerged": {
+    "branch": "cm/a-t00001",
+    "reason": "cm/a-t00001 has commits that were not merged; it stays"
+  },
+  "goesOn": "a message came for it meanwhile: it goes on with that"
+}

@@ -144,6 +144,7 @@ impl Crew {
                 run.is_replaced = true;
             }
             task.worker = card.worker;
+            task.live.said = super::board::Said::default();
             task.live.reported = None;
             task.live.transients = 0;
             task.live.failed_starts = 0;

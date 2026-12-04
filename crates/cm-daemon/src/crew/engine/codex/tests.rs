@@ -75,7 +75,8 @@ while True:
         if os.path.exists(LAB + '/notier-thread') and 'serviceTier' in params:
             out({'id': id, 'error': {'code': -32600, 'message': 'Invalid request: unknown service tier'}})
             continue
-        out({'id': id, 'result': {'thread': {'id': THREAD}, 'model': 'gpt-x'}})
+        effort = (params.get('config') or {}).get('model_reasoning_effort', 'medium')
+        out({'id': id, 'result': {'thread': {'id': THREAD}, 'model': 'gpt-x', 'reasoningEffort': effort}})
     elif method == 'turn/start':
         turns += 1
         text = words(params)
@@ -192,6 +193,7 @@ async fn a_thread_starts_with_full_access_its_tools_and_what_its_card_chose() {
     let mut run = codex.start(spec).await;
     assert_eq!(run.session().await, SESSION);
     assert_eq!(run.turn_ended().await.as_deref(), Some("answer to Do it"));
+    assert_eq!(said_effort(&mut run).await.as_deref(), Some("high"));
     run.input.send(Input::Stop).await.unwrap();
     assert_eq!(run.ended().await.0, End::Stopped);
 
@@ -214,6 +216,24 @@ async fn a_thread_starts_with_full_access_its_tools_and_what_its_card_chose() {
     plain.turn_ended().await;
     let bare = codex.asked("thread/start").remove(1);
     assert!(bare["params"].get("serviceTier").is_none() && bare["params"].get("model").is_none());
+    assert_eq!(
+        said_effort(&mut plain).await.as_deref(),
+        Some("medium"),
+        "the one Codex chose itself"
+    );
+}
+
+/// The effort the run said its thread has.
+async fn said_effort(run: &mut Running) -> Option<String> {
+    match run
+        .until("its effort", |output| {
+            matches!(output, Output::Settings { .. })
+        })
+        .await
+    {
+        Output::Settings { effort, .. } => effort,
+        _ => unreachable!(),
+    }
 }
 
 #[tokio::test]

@@ -8,14 +8,15 @@ import { useBrowserStatus } from '@/ipc/queries';
 import type { InstanceId } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
 import { browserHint, browserIsBusy, browserIsUnavailable } from './browserText';
-import { usesGuestBrowser } from './guestBrowser';
+import { useGuestBrowser } from './guestBrowser';
 
 /**
- * The account's browser: its state, opening and closing it. On a Mac it is Google Chrome inside
- * the account's Linux (`isGuest`): `browser.open` shows it, and it has no state or closing here.
+ * The account's browser: its state, opening and closing it. With the team browser it is Google
+ * Chrome inside the account's Linux (`isGuest`): `browser.open` shows it, and it has no state or
+ * closing here.
  */
 export function useAccountBrowser(instance: InstanceId) {
-  const isGuest = usesGuestBrowser();
+  const isGuest = useGuestBrowser();
   const { t } = useTranslation();
   const client = useDaemon();
   const cache = useQueryClient();

@@ -366,18 +366,6 @@ impl Store {
         Ok(())
     }
 
-    /// The conversations accounts work on tasks in, closed ones too.
-    pub fn crew_sessions(&self) -> Result<Vec<String>, StoreError> {
-        let mut statement = self.conn.prepare(
-            "SELECT DISTINCT session FROM crew_tasks WHERE session IS NOT NULL \
-             AND worker LIKE 'account:%'",
-        )?;
-        let sessions = statement
-            .query_map([], |row| row.get(0))?
-            .collect::<Result<_, _>>()?;
-        Ok(sessions)
-    }
-
     /// The task's spec and its latest report.
     pub fn crew_task_texts(
         &self,

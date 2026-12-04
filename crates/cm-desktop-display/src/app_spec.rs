@@ -31,10 +31,15 @@ pub(crate) struct AppSpec {
     /// Files under `~/.cache/cm-desktop`.
     pub log_name: &'static str,
     pub window_size_name: &'static str,
-    /// The sign-in is kept in a keyring this computer holds the password of.
+    /// Secrets (Claude Desktop's sign-in, the key to Chrome's cookies and saved passwords) are
+    /// kept in the account's keyring, whose password this computer holds.
     pub has_keyring: bool,
     /// A restart can leave the old main process behind (see `instances`).
     pub has_lingering: bool,
+    /// Asked first to quit as its own Exit menu item quits it (`stopping`): only then does
+    /// Google Chrome write what it keeps in memory, cookies among them for up to 30 s. The
+    /// SIGTERM that follows otherwise counts for it as the session ending, which skips that.
+    pub asks_to_quit_first: bool,
     /// Stopped by its main process first, which then ends its helpers itself; a signal to all
     /// of them at once would look like a crash to the next start.
     pub stops_main_first: bool,
@@ -59,12 +64,14 @@ const CLAUDE: AppSpec = AppSpec {
     window_size_name: "main-window-size",
     has_keyring: true,
     has_lingering: true,
+    asks_to_quit_first: false,
     stops_main_first: false,
     restart_grace: RESTART_GRACE,
 };
 
 /// The default profile (`~/.config/google-chrome`): one instance per account, which every
-/// later launch hands its pages to.
+/// later launch hands its pages to. Cookies and passwords an earlier `--password-store=basic`
+/// kept stay readable; Chrome encrypts with the keyring's key what it writes from then on.
 const CHROME: AppSpec = AppSpec {
     command: "/usr/bin/google-chrome-stable",
     args: &[
@@ -72,7 +79,7 @@ const CHROME: AppSpec = AppSpec {
         "--enable-wayland-ime",
         "--wayland-text-input-version=3",
         "--disable-gpu",
-        "--password-store=basic",
+        "--password-store=gnome-libsecret",
         "--no-first-run",
         "--no-default-browser-check",
     ],
@@ -86,8 +93,9 @@ const CHROME: AppSpec = AppSpec {
     ],
     log_name: "google-chrome.log",
     window_size_name: "main-window-size-chrome",
-    has_keyring: false,
+    has_keyring: true,
     has_lingering: false,
+    asks_to_quit_first: true,
     stops_main_first: true,
     restart_grace: CHROME_RESTART_GRACE,
 };
@@ -140,11 +148,12 @@ mod tests {
         assert_eq!(spec.log_name, "claude-desktop.log");
         assert_eq!(spec.window_size_name, "main-window-size");
         assert_eq!(spec.restart_grace, RESTART_GRACE);
-        assert!(spec.has_keyring && spec.has_lingering && !spec.stops_main_first);
+        assert!(spec.has_keyring && spec.has_lingering);
+        assert!(!spec.asks_to_quit_first && !spec.stops_main_first);
     }
 
     #[test]
-    fn google_chrome_has_no_keyring_and_files_of_its_own() {
+    fn google_chrome_keeps_its_secrets_in_the_keyring_and_has_files_of_its_own() {
         let (claude, chrome) = (AppKind::Claude.spec(), AppKind::Chrome.spec());
         assert_eq!(chrome.command, "/usr/bin/google-chrome-stable");
         assert_eq!(
@@ -154,7 +163,7 @@ mod tests {
                 "--enable-wayland-ime",
                 "--wayland-text-input-version=3",
                 "--disable-gpu",
-                "--password-store=basic",
+                "--password-store=gnome-libsecret",
                 "--no-first-run",
                 "--no-default-browser-check",
             ]
@@ -162,7 +171,8 @@ mod tests {
         assert_eq!(chrome.program, Some("/opt/google/chrome/chrome"));
         assert_eq!(chrome.package, "google-chrome-stable");
         assert_eq!(chrome.icon_name, "google-chrome");
-        assert!(!chrome.has_keyring && !chrome.has_lingering);
+        assert!(chrome.has_keyring && !chrome.has_lingering);
+        assert!(chrome.asks_to_quit_first && chrome.stops_main_first);
         assert_ne!(chrome.log_name, claude.log_name);
         assert_ne!(chrome.window_size_name, claude.window_size_name);
     }

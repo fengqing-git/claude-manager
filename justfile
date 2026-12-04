@@ -87,7 +87,7 @@ bundle:
     just xray release
     scripts/macos/stage-binaries.sh "{{target_dir}}/release"
     scripts/macos/app-registry.sh unindex "{{target_dir}}/release/bundle"
-    csp="$(just _server-csp)" && cd apps/desktop && pnpm tauri build --no-sign --bundles app --config src-tauri/tauri.bundle.conf.json --config "$csp"
+    csp="$(just _server-csp)" && cd apps/desktop && pnpm tauri build --no-sign --bundles app --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.browser-macos.conf.json --config "$csp"
     scripts/macos/desktop-helper.sh "{{target_dir}}/release/bundle/macos/Claude Manager.app"
     scripts/macos/sign-app.sh "{{target_dir}}/release/bundle/macos/Claude Manager.app"
     scripts/macos/app-registry.sh forget "{{target_dir}}/release/bundle/macos/Claude Manager.app"

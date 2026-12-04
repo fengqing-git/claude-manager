@@ -8,7 +8,8 @@
 //! Kept: the person's words and images, Claude's words, a tool call's name, kind, group, one-line
 //! target, state and file change, a card whole (a permission card's `detail` is what is approved,
 //! so it goes whole), notices, a turn's end, worktree items. Taken out: a message's `ref`,
-//! thinking's text, a tool's input, output and typed detail, a sub-session card's prompt, a slash
+//! thinking's text, a tool's input, output and typed detail (what a call of 監工's tools came to
+//! stays, in 協作's conversations alone), a sub-session card's prompt, a slash
 //! command's output, a background task's summary, and the plain-text fallback of anything that
 //! lost its content. Streamed pieces are kept only for Claude's words this phone was shown
 //! streaming.
@@ -20,7 +21,7 @@ mod stream;
 use cm_chat_proto::{CardAsk, ChatItem, ItemBody};
 
 pub(crate) use controls::controls;
-pub(crate) use items::{command_result, item, page};
+pub(crate) use items::{command_result, item, not_crews, page};
 pub(crate) use stream::{ShownFeed, Streaming};
 
 /// Ids under which only Claude Code's record holds an item, by kind: the person's (`u`) and

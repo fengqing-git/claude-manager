@@ -255,6 +255,7 @@ async fn a_month_old_push_key_is_replaced_saved_before_it_is_offered() {
         machine: Arc::new(FakeMachine::default()),
         notes: Arc::new(Notes::default()),
         accounts: Arc::new(crate::remote::accounts::NoAccounts::default()),
+        crews: Arc::new(crate::remote::crew::NoCrews::default()),
         answers: crate::remote::api::Answers::default(),
     });
     let mut harness = Harness::with(Options {

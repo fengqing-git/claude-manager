@@ -9,6 +9,6 @@ import type { RemoteOutcome } from "./RemoteOutcome";
  */
 export type RemoteActivity = { at: string, action: RemoteAction, instance?: InstanceId, 
 /**
- * The Claude Code session id.
+ * The Claude Code session id; of an action in 協作, the id of what it was about.
  */
 conversation?: string, outcome: RemoteOutcome, };

@@ -181,6 +181,26 @@ TEST(AccountFingerprintTest, VersionOneAudioVectorDoesNotDrift) {
   EXPECT_EQ((std::bit_cast<std::array<uint32_t, 8>>(samples)), expected);
 }
 
+TEST(AccountFingerprintTest, AudioChunksMatchTheWholeRendering) {
+  const AccountFingerprint fingerprint(Seed(3));
+  std::vector<float> whole(1000, 0.125f);
+  ASSERT_TRUE(fingerprint.PerturbAudio(whole, 1));
+  for (size_t chunk : {size_t{1}, size_t{31}, size_t{32}, size_t{33},
+                       size_t{128}, size_t{999}}) {
+    std::vector<float> pieces(whole.size(), 0.125f);
+    for (size_t frame = 0; frame < pieces.size(); frame += chunk) {
+      const size_t count = std::min(chunk, pieces.size() - frame);
+      ASSERT_TRUE(fingerprint.PerturbAudio(
+          base::span(pieces).subspan(frame, count), 1, frame));
+    }
+    EXPECT_EQ(pieces, whole);
+  }
+  std::array<float, 64> last;
+  last.fill(0.125f);
+  EXPECT_TRUE(fingerprint.PerturbAudio(
+      last, 1, std::numeric_limits<uint64_t>::max() - 16));
+}
+
 TEST(AccountFingerprintTest, SilenceAndSpecialAudioSamplesAreUnchanged) {
   AccountFingerprint fingerprint(Seed(8));
   std::array<float, 5> samples = {0.0f, -0.0f,

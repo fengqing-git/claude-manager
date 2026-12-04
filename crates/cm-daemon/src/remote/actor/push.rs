@@ -16,14 +16,14 @@ use crate::remote::push::policy::Happened;
 use crate::remote::push::send::{
     FAILED_TTL, FINISHED_TTL, NEEDS_YOU_TTL, OutgoingPush, PushKind, PushRefusal, WITHDRAW_TTL,
 };
-use crate::remote::push::{Pending, Trigger, allow, collapse, words};
+use crate::remote::push::{Held, Pending, Trigger, allow, collapse, words};
 use crate::remote::secrets::PhoneId;
 
 use super::link::short_phone;
 use super::push_prefs::prefs_of;
 
 /// The push state of a phone the server said has no push token.
-const UNREGISTERED: &str = "unregistered";
+pub(super) const UNREGISTERED: &str = "unregistered";
 
 impl Actor {
     pub(super) fn on_chat_change(
@@ -79,8 +79,12 @@ impl Actor {
                 self.notify(&chat, Trigger::NeedsYou, now);
             }
         }
-        for (phone, _, pending) in self.pushes.throttle.due(now) {
-            self.push_soon(phone, pending);
+        self.tick_crew(now);
+        for (phone, _, held) in self.pushes.throttle.due(now) {
+            match held {
+                Held::Chat(pending) => self.push_soon(phone, pending),
+                Held::Crew(pending) => self.push_crew_soon(phone, pending),
+            }
         }
         let dropped = self.pushes.throttle.take_dropped();
         if dropped > 0 {
@@ -97,12 +101,13 @@ impl Actor {
                     .shared
                     .notes
                     .visible(*phone)
+                    .chat
                     .is_some_and(|shown| shown.session == chat.session)
         })
     }
 
     /// The phones a notification may go to: paired, with a push token as far as is known.
-    fn push_phones(&self) -> Vec<PhoneId> {
+    pub(super) fn push_phones(&self) -> Vec<PhoneId> {
         let Some(pairings) = self.pairings() else {
             return Vec::new();
         };
@@ -145,7 +150,10 @@ impl Actor {
                 chat: chat.clone(),
                 trigger,
             };
-            if let Some(pending) = self.pushes.throttle.offer(phone, tag.clone(), pending, now) {
+            let held = Held::Chat(pending);
+            if let Some(Held::Chat(pending)) =
+                self.pushes.throttle.offer(phone, tag.clone(), held, now)
+            {
                 self.push_soon(phone, pending);
             }
         }
@@ -195,7 +203,10 @@ impl Actor {
                 chat: chat.clone(),
                 trigger: Trigger::Withdraw,
             };
-            if let Some(pending) = self.pushes.throttle.offer(phone, tag.clone(), pending, now) {
+            let held = Held::Chat(pending);
+            if let Some(Held::Chat(pending)) =
+                self.pushes.throttle.offer(phone, tag.clone(), held, now)
+            {
                 self.push_soon(phone, pending);
             }
         }
@@ -338,19 +349,6 @@ impl Actor {
         };
         let outgoing =
             OutgoingPush::new(keys.device, kind, message.collapse_id.clone(), sealed, ttl);
-        let alert = if kind == PushKind::Dismiss {
-            if let Some(phones) = self.pushes.delivered.get_mut(&tag) {
-                phones.remove(&phone);
-            }
-            None
-        } else {
-            self.pushes
-                .delivered
-                .entry(tag.clone())
-                .or_default()
-                .insert(phone);
-            Some(tag)
-        };
         if let (Some((id, card, _)), Some(_)) = (&waiting, &message.card) {
             self.shared.notes.set_notified(
                 phone,
@@ -363,7 +361,31 @@ impl Actor {
                 },
             );
         }
-        tracing::debug!(phone = %short_phone(phone), kind = ?message.kind, "a notification goes out");
+        self.post_push(phone, tag, outgoing, message.kind);
+    }
+
+    /// Hands a sealed notification of `tag` to the server.
+    pub(super) fn post_push(
+        &mut self,
+        phone: PhoneId,
+        tag: String,
+        outgoing: OutgoingPush,
+        said: PushMessageKind,
+    ) {
+        let alert = if outgoing.kind == PushKind::Dismiss {
+            if let Some(phones) = self.pushes.delivered.get_mut(&tag) {
+                phones.remove(&phone);
+            }
+            None
+        } else {
+            self.pushes
+                .delivered
+                .entry(tag.clone())
+                .or_default()
+                .insert(phone);
+            Some(tag)
+        };
+        tracing::debug!(phone = %short_phone(phone), kind = ?said, "a notification goes out");
         let server = Arc::clone(&self.server);
         let internal = self.internal.clone();
         tokio::spawn(async move {

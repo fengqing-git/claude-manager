@@ -81,7 +81,7 @@ async fn launch(releases: ReleaseConfig, server: &FakeAccountServer) -> TestDaem
             ..Endpoints::unchecked()
         },
         open_app,
-        legacy_host_browser: false,
+        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await
 }

@@ -110,6 +110,9 @@
     "phonePairings": {
       "title": "スマートフォンのペアリングを読み書きできません"
     },
+    "chromeKeyring": {
+      "title": "Google Chrome のサインイン情報を守るパスワードを読み書きできませんでした"
+    },
     "desktopHelperLeft": {
       "title": "ここからデスクトップ版を閉じられませんでした",
       "hint": "アップデート前から動いている古い版かもしれません。Dock の Claude アイコンを右クリックして終了してから、もう一度お試しください。"

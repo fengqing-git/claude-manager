@@ -37,7 +37,7 @@ async fn a_tab_and_a_phone_stay_on_one_conversation_until_the_tab_closes() {
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": chat.session})),
             event(
-                json!({"kind": "user", "text": "while the app is away", "origin": "prompt",
+                json!({"kind": "user", "text": "while the app is away", "origin": "composer",
                 "images": 0}),
             ),
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),

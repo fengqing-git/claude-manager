@@ -212,7 +212,7 @@ pub(super) fn inert(text: &str) -> String {
             '@' => Some('\u{ff20}'),
             '\t' => Some(' '),
             '\n' => Some('\n'),
-            '\u{2028}' | '\u{2029}' => None,
+            '\u{2028}' | '\u{2029}' | '\u{feff}' => None,
             character => (!character.is_control()).then_some(character),
         })
         .collect();
@@ -314,6 +314,7 @@ mod tests {
             "[Claude Manager] See ＠/etc/hosts[31m\n ok"
         );
         assert_eq!(inert("/clear"), "[Claude Manager] /clear");
+        assert_eq!(inert("\u{feff}/clear"), "[Claude Manager] /clear");
     }
 
     #[test]

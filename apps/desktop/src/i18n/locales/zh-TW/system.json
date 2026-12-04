@@ -110,6 +110,9 @@
     "phonePairings": {
       "title": "無法讀取或儲存手機的配對"
     },
+    "chromeKeyring": {
+      "title": "無法讀取或儲存保護 Google Chrome 登入資料的密碼"
+    },
     "desktopHelperLeft": {
       "title": "沒辦法從這裡關掉桌面版",
       "hint": "它可能是更新前開的舊版本。請在 Dock 上的 Claude 圖示按右鍵選「結束」，再試一次。"

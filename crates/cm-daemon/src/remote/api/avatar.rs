@@ -28,7 +28,7 @@ pub(super) fn fetch(shared: &Shared, request: AccountAvatarQuery) -> Result<Job,
             .avatar(request.account)
             .await
             .map_err(|error| to_phone(&error))?;
-        Ok(Answer::Ready(ApiResponse::AccountAvatar(for_phone(
+        Ok(Answer::ready(ApiResponse::AccountAvatar(for_phone(
             made,
             request.version.as_deref(),
         ))))

@@ -61,6 +61,7 @@ pub(super) struct Run<'a> {
     rpc: Option<Rpc>,
     thread: String,
     model: Option<String>,
+    effort: Option<String>,
     /// The service tier it asks for; forgotten once it was refused.
     tier: Option<String>,
     turn: Option<Turn>,
@@ -105,6 +106,7 @@ impl<'a> Run<'a> {
             rpc: Some(opened.rpc),
             thread: opened.thread,
             model: opened.model,
+            effort: opened.effort,
             tier: None,
             turn: None,
             expecting: HashMap::new(),
@@ -150,6 +152,13 @@ impl<'a> Run<'a> {
             model: self.model.clone(),
         };
         self.say(started).await;
+        if self.effort.is_some() {
+            self.say(Output::Settings {
+                model: None,
+                effort: self.effort.clone(),
+            })
+            .await;
+        }
         self.say(Output::Items(vec![TeamJobItem::Started {
             model: self.model.clone(),
             session: Some(self.thread.clone()),

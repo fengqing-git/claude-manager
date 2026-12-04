@@ -128,8 +128,24 @@ impl ChatService {
 
     /// `chat.seen`: the person saw the conversation; every viewer is told at once.
     pub(crate) async fn seen(&self, chat: &ChatRef) -> Result<(), ApiError> {
-        let live = self.live(&self.resolve(chat))?;
-        live.runner.seen().await.map_err(gone)
+        let mut record = self.resolve(chat);
+        let live = self.live(&record);
+        record.session.make_ascii_lowercase();
+        let is_hidden = self.hidden.is_hidden(&record.session);
+        let live = match live {
+            Ok(live) => live,
+            // What the crew told of it is seen, though nothing runs it any more.
+            Err(_) if is_hidden => {
+                self.tell_hidden_seen(record);
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        live.runner.seen().await.map_err(gone)?;
+        if is_hidden || live.is_teams() {
+            self.tell_hidden_seen(live.chat());
+        }
+        Ok(())
     }
 
     /// Why a command to `chat` would not be carried out because it is not live here; `None`

@@ -112,7 +112,7 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": session})),
             event(
-                json!({"kind": "user", "text": "hello from the phone", "origin": "prompt", "images": 0}),
+                json!({"kind": "user", "text": "hello from the phone", "origin": "composer", "images": 0}),
             ),
             event(json!({"kind": "text", "turn": "t1", "block": "b1", "text": "Hi, phone!"})),
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),

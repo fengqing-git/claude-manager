@@ -5,7 +5,7 @@ import { useBrowserStatus } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
-import { usesGuestBrowser } from '../browser/guestBrowser';
+import { useGuestBrowser } from '../browser/guestBrowser';
 import { isExportRestricted, useCopyRestrictionText } from '../copyRestriction';
 import { CreateAccountArchiveSheet } from '../transfer/CreateAccountArchiveSheet';
 import { ImportAccountArchiveSheet } from '../transfer/ImportAccountArchiveSheet';
@@ -18,6 +18,7 @@ export function TransferSection({ view }: { view: InstanceView }) {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const browser = useBrowserStatus(view.instance.id);
+  const isGuest = useGuestBrowser();
   const restriction = useCopyRestrictionText();
   const browserClosed = browser.data?.state === 'stopped' || browser.data?.state === 'blocked';
   // The company's rule outranks the account's state: stopping it would not help.
@@ -38,7 +39,7 @@ export function TransferSection({ view }: { view: InstanceView }) {
               : t(
                   ready
                     ? 'accountTransfer.exportHint'
-                    : usesGuestBrowser()
+                    : isGuest
                       ? 'accountTransfer.guest.stopFirst'
                       : 'accountTransfer.stopFirst',
                 )

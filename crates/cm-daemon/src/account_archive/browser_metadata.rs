@@ -5,7 +5,10 @@ use zeroize::Zeroizing;
 use super::error::{Result, require};
 
 pub(super) const PROFILE_FORMAT_VERSION: u32 = 1;
-pub(super) const CHROMIUM_MAJOR: u32 = 156;
+/// The bundled core's major version, written into every export.
+pub(super) const CHROMIUM_MAJOR: u32 = 158;
+/// The oldest core whose exported profiles the bundled core still opens.
+const OLDEST_CHROMIUM_MAJOR: u32 = 156;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,7 +30,7 @@ impl ArchivedBrowser {
             cm_store::is_supported_browser_fingerprint_version(self.algorithm_version)
                 && self.encryption_version == cm_store::BROWSER_ENCRYPTION_VERSION
                 && self.profile_format_version == PROFILE_FORMAT_VERSION
-                && self.chromium_major == CHROMIUM_MAJOR,
+                && (OLDEST_CHROMIUM_MAJOR..=CHROMIUM_MAJOR).contains(&self.chromium_major),
             "unsupported browser identity or profile format",
         )
     }
@@ -127,6 +130,20 @@ mod tests {
             let mut original = metadata(false);
             original.algorithm_version = version;
             assert!(original.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn accepts_profiles_from_older_cores_but_never_from_newer_ones() {
+        for (major, accepted) in [
+            (OLDEST_CHROMIUM_MAJOR - 1, false),
+            (OLDEST_CHROMIUM_MAJOR, true),
+            (CHROMIUM_MAJOR, true),
+            (CHROMIUM_MAJOR + 1, false),
+        ] {
+            let mut original = metadata(true);
+            original.chromium_major = major;
+            assert_eq!(original.validate().is_ok(), accepted, "{major}");
         }
     }
 

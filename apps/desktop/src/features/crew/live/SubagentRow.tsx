@@ -6,6 +6,7 @@ import type { ToolChild } from '@/features/claudeChat/chatModel';
 import { DotsSpinner } from '@/features/claudeChat/kit/DotsSpinner';
 import { ICON_SM } from '@/features/claudeChat/kit/icons';
 import { Markdown } from '@/features/claudeChat/Markdown';
+import { modelLabel } from '@/features/claudeChat/modelCatalog';
 import { ThinkingRow } from '@/features/claudeChat/ThinkingRow';
 import { toolTitle } from '@/features/claudeChat/toolActivity';
 import { isQuietTool } from '@/features/claudeChat/toolSummary';
@@ -13,6 +14,7 @@ import { CallMeta } from '@/features/claudeChat/tools/CallMeta';
 import { RowHead } from '@/features/claudeChat/tools/RowHead';
 import { ToolRow } from '@/features/claudeChat/tools/ToolRow';
 import { useHost } from '@/ipc/DaemonProvider';
+import { CLAUDE_MODELS } from '../lineup/model/choices';
 import styles from './LiveRows.module.css';
 import type { SubagentStep } from './liveModel';
 
@@ -24,8 +26,15 @@ function field(input: unknown, key: string): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
+/** The model a subagent was asked to use; null when it goes on with its helper's. */
+function modelOf(input: unknown): string | null {
+  const model = field(input, 'model');
+  return model && model !== 'inherit' ? modelLabel(model, CLAUDE_MODELS) : null;
+}
+
 /**
- * A subagent the helper started, on one line like any call: what it is for and how far it got.
+ * A subagent the helper started, on one line like any call: what it is for, the model it was
+ * given, and how far it got.
  * Opened, its instructions, every step it took in the tasks panel's quiet look, and its answer.
  */
 export function SubagentRow({
@@ -48,6 +57,7 @@ export function SubagentRow({
     ? t('crewLive.subagent.title', { title: purpose })
     : t('crewLive.subagent.untitled');
   const prompt = field(call.input, 'prompt');
+  const model = modelOf(call.input);
   const shown = steps.filter((step) => step.kind !== 'call' || !isQuietTool(step.call.tool));
   const calls = shown.filter((step) => step.kind === 'call').length;
   const isRunning = call.state === 'running';
@@ -68,6 +78,7 @@ export function SubagentRow({
         title={title}
         meta={
           <>
+            {model && <span title={t('crew.runs.labelNoEffort', { model })}>{model}</span>}
             <span>{t('crewLive.subagent.steps', { count: calls })}</span>
             <CallMeta item={call} stats={null} isReasonShown />
           </>

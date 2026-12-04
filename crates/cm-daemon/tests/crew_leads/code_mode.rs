@@ -150,6 +150,7 @@ async fn refused_either_way_the_goal_says_claude_codes_own_words() {
     again.asks_code_mode();
     let waiting = crew.until_waiting(GOAL).await.waiting.unwrap();
     assert_eq!(waiting.reason, CrewGoalWaitReason::Unavailable);
+    assert_eq!(waiting.why, None, "Claude Code's own words");
     let words = waiting.detail.unwrap();
     assert!(
         words.starts_with("This session was started in Code Mode"),

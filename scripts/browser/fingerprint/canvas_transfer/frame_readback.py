@@ -30,8 +30,8 @@ def apply(path, source):
     source = once(source, '         VideoFrameLayout dest_layout, bool success) {', '''         VideoFrameLayout dest_layout, std::optional<gfx::Point> origin,
          gfx::Rect rect, bool success) {
         if (success) success = AccountCanvasVideoReadback(origin, rect, dest_layout, contents.ByteSpanShared());''')
-    source = once(source, '               MakeUnwrappingCrossThreadHandle(resolver), dest_layout);', '''               MakeUnwrappingCrossThreadHandle(resolver), dest_layout,
-               frame->metadata().account_canvas_origin, frame->visible_rect());''')
+    source = once(source, '          MakeUnwrappingCrossThreadHandle(resolver), dest_layout)));', '''          MakeUnwrappingCrossThreadHandle(resolver), dest_layout,
+          frame->metadata().account_canvas_origin, frame->visible_rect())));''')
     source = once(source, '''  return ToResolvedPromise<IDLSequence<PlaneLayout>>(
       script_state, ConvertLayout(dest_layout));''', '''  if (!AccountCanvasVideoReadback(local_frame->metadata().account_canvas_origin,
                                   src_rect, dest_layout, buffer)) {

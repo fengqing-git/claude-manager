@@ -37,6 +37,8 @@ def app_bound(source, before):
 def apply(path, source):
     if path == MAIN:
         return once(source, """  bool os_crypt_init = os_crypt_async::Init(local_state);
+  // TODO(crbug.com/574803658): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
   DCHECK(os_crypt_init);
 """, """  // An account-key profile keeps every value under cm1, so it must not gain a
   // machine-bound key that a later copy would have to carry or discard.

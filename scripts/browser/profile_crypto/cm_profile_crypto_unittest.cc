@@ -302,6 +302,7 @@ TEST_F(CmProfileCrypto, RekeysEncryptedSessionFramesBookmarksAndNigori) {
   auto session_file = Write("Default/Sessions_Encrypted/Session_1", session);
   auto bookmarks = Write("Default/EncryptedBookmarks2", Encrypt("{\"roots\":{}}"));
   auto nigori = Write("Default/Sync Data/Nigori.bin", Encrypt("nigori-synthetic-proto"));
+  auto domains = Write("Default/local_domains_data.pb", Encrypt("domains-synthetic-proto"));
   Result result;
   ASSERT_TRUE(RewriteFiles(Root(), "a", "a", *old_, *target_, result));
   auto new_session = Read(session_file, kMaxFile);
@@ -312,6 +313,8 @@ TEST_F(CmProfileCrypto, RekeysEncryptedSessionFramesBookmarksAndNigori) {
   ASSERT_TRUE(restored);
   EXPECT_EQ(*restored, original);
   std::string plaintext;
+  EXPECT_TRUE(target_->DecryptString(*Read(domains, kMaxFile), &plaintext));
+  EXPECT_EQ(plaintext, "domains-synthetic-proto");
   EXPECT_TRUE(target_->DecryptString(*Read(bookmarks, kMaxFile), &plaintext));
   EXPECT_EQ(plaintext, "{\"roots\":{}}");
   EXPECT_TRUE(target_->DecryptString(*Read(nigori, kMaxFile), &plaintext));

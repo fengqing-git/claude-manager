@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
-import { isManualSignIn, usesGuestBrowser } from '@/features/accounts/browser/guestBrowser';
+import { isManualSignIn, readGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { isOver } from '@/features/engines/authorizations';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { openAccountBrowser } from '@/ipc/browser';
@@ -13,9 +13,9 @@ import type { BrowserStatus, EngineAuthorization, LoginRequest } from '@/ipc/typ
 import { showToast, toastQueue } from '@/ui/Toast';
 
 /**
- * The daemon opens sign-in pages; the interface explains failures and offers explicit retry. On a
- * Mac the page opens in the account's own Chrome and signs in by itself: nothing to paste, and no
- * account browser on this computer to speak of.
+ * The daemon opens sign-in pages; the interface explains failures and offers explicit retry. With
+ * the team browser the page opens in the account's own Chrome and signs in by itself: nothing to
+ * paste, and no account browser on this computer to speak of.
  */
 export function useLoginLinkToasts(): void {
   const { t } = useTranslation();
@@ -39,7 +39,7 @@ export function useLoginLinkToasts(): void {
       const signIns = cache.getQueryData<EngineAuthorization[]>(queryKeys.authorizations) ?? [];
       if (signIns.some((each) => each.instance === request.instance && !isOver(each.state))) return;
       const view = instances?.find((candidate) => candidate.instance.id === request.instance);
-      const isGuest = usesGuestBrowser();
+      const isGuest = readGuestBrowser(cache);
       // The daemon keeps no state for an account's Chrome.
       const known = isGuest ? null : status;
       const blocked = browserIsUnavailable(known);
@@ -118,6 +118,16 @@ export function useLoginLinkToasts(): void {
         event.data,
         cache.getQueryData<BrowserStatus | null>(queryKeys.browser(event.data.instance)) ?? null,
       );
+      return;
+    }
+    if (event.event === 'browser.guest') {
+      // The requests still waiting now open in the other browser: their words change with it.
+      for (const request of cache.getQueryData<LoginRequest[]>(queryKeys.logins) ?? []) {
+        announce(
+          request,
+          cache.getQueryData<BrowserStatus | null>(queryKeys.browser(request.instance)) ?? null,
+        );
+      }
       return;
     }
     if (event.event !== 'browser.status') return;

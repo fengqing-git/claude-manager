@@ -5,7 +5,6 @@ from local_services import cache
 PATHS = (
     "third_party/blink/public/mojom/fetch/fetch_api_response.mojom",
     "content/browser/cache_storage/cache_storage_cache.cc",
-    "content/common/background_fetch/background_fetch_types.cc",
     "content/browser/cache_storage/cache_storage_manager_unittest.cc",
     "content/browser/cache_storage/cache_storage_cache_unittest.cc",
 )
@@ -19,10 +18,6 @@ def apply(path, source, once):
   // persisted. CacheStorage fills it from the actual entry on every read.
   url.mojom.Url? cm_cache_request_url;
 ''')
-    if path.endswith("/background_fetch_types.cc"):
-        return once(source, "response->request_include_credentials, response->timing_allow_passed);",
-                    "response->request_include_credentials, response->timing_allow_passed,\n"
-                    "      /*cm_cache_request_url=*/std::nullopt);")
     if path.endswith("_unittest.cc"):
         source = once(source, "        /*timing_allow_passed=*/true);",
                       "        /*timing_allow_passed=*/true,\n"

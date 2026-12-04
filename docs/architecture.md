@@ -6,7 +6,7 @@ Claude Manager 讓一台 Mac 同時使用多個 Claude Code 帳號。每個帳�
 - 一個指定的代理：VM 的所有流量只能經由它出去。SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
 - 使用者授權的共用資料夾：在 VM 內的路徑與 Mac 上相同。
 - 一個 `claudeN` 指令：可以從任何 Mac 終端機使用。
-- 一個瀏覽器：macOS 上是帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock）；Windows 上是原生 Chromium（獨立資料目錄與固定指紋，由同帳號的網路閘道連線，開啟時不需啟動 Linux VM）。見 `docs/browser.md`。
+- 一個原生 Chromium 瀏覽器：使用獨立資料目錄與固定指紋，由同帳號的網路閘道連線；開啟時不需啟動 Linux VM。公司替使用者打開團隊瀏覽器時，改用帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列）。平台驗證狀態與團隊瀏覽器見 `docs/browser.md`。
 
 ## 程序模型
 
@@ -135,7 +135,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 1. VM 內的 `BROWSER`／`xdg-open` 輸出一段帶 token 的 OSC 7701 序列。
 2. 主機端在轉送給任何終端之前，先攔截並移除這段序列。
-3. daemon 把連結的 `redirect_uri` 從 `localhost` 回呼換成 Claude 的驗證碼頁，交給同帳號的 `browser.open`。啟動受阻時保留要求並顯示原因，不改開系統瀏覽器。macOS 上不換 `redirect_uri`，開在 Linux 裡的 Google Chrome，登入自己完成（`docs/browser.md`）；下一步只適用 Windows。
+3. daemon 把連結的 `redirect_uri` 從 `localhost` 回呼換成 Claude 的驗證碼頁，交給同帳號的 `browser.open`。啟動受阻時保留要求並顯示原因，不改開系統瀏覽器。團隊瀏覽器開著時不換 `redirect_uri`，開在 Linux 裡的 Google Chrome，登入自己完成，不用第 4 步（`docs/browser.md`）。
 4. 使用者在帳號的原生瀏覽器登入，再把頁面顯示的驗證碼貼回 Claude 分頁；daemon 不讀取驗證碼。
 
 ### 主機的 MCP 伺服器

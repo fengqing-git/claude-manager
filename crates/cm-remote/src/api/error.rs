@@ -1,7 +1,8 @@
-use cm_chat_proto::InstanceId;
+use cm_chat_proto::{EngineBlock, InstanceId};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapability;
+use super::crew::CrewRefusal;
 use crate::channel::{ErrorCode, MAX_ERROR_MESSAGE_LEN, RemoteError};
 
 /// Why the computer refused a request. It travels as a [`RemoteError`] whose code is the nearest
@@ -47,6 +48,21 @@ pub enum ApiError {
     /// A part's running hash did not match: it was not taken.
     #[error("the uploaded bytes do not match their hash")]
     UploadHash,
+    /// 協作 refuses it; `field` is what of the request, and `line` which line of it, when the
+    /// reason is about one.
+    #[error("the crew refuses it ({reason:?})")]
+    Crew {
+        #[serde(default)]
+        reason: CrewRefusal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<u32>,
+    },
+    /// The sign-in it would work with waits for the person at the computer. An older phone reads
+    /// it as any other refusal of its category.
+    #[error("a sign-in waits for the person at the computer")]
+    EngineBlocked { block: EngineBlock },
     #[error("the computer failed")]
     Internal,
     /// One this version cannot read, from a newer computer: only its category is known.
@@ -68,7 +84,7 @@ pub enum BusyReason {
     InUse,
     /// As many images as a session may upload at once are on their way.
     Uploads,
-    /// As many conversations as a session may follow are open.
+    /// As many conversations, or tasks, as a session may follow are open.
     Subscriptions,
     /// The card was not answered while Claude Code let it wait: it moved to the computer's
     /// terminal, where Claude Code asks it now. The answer was not taken; keep it, and say to
@@ -90,6 +106,13 @@ pub enum Missing {
     Upload,
     /// An item's whole text, which the computer cannot read now: the item stays as it is.
     Text,
+    /// Of 協作. Older phones never ask for one.
+    Project,
+    Member,
+    Worker,
+    Goal,
+    Task,
+    Lineup,
     #[serde(other)]
     Unknown,
 }
@@ -119,13 +142,16 @@ impl ApiError {
         match self {
             Self::NotAllowed { .. } => ErrorCode::Forbidden,
             Self::Busy { .. } | Self::RateLimited { .. } => ErrorCode::Busy,
-            Self::AccountStopped { .. } | Self::AccountStarting { .. } => ErrorCode::Unavailable,
+            Self::AccountStopped { .. }
+            | Self::AccountStarting { .. }
+            | Self::EngineBlocked { .. } => ErrorCode::Unavailable,
             Self::NotFound { .. } => ErrorCode::NotFound,
             Self::TooLarge { .. }
             | Self::Unsupported { .. }
             | Self::Invalid { .. }
             | Self::UploadOffset { .. }
-            | Self::UploadHash => ErrorCode::BadRequest,
+            | Self::UploadHash
+            | Self::Crew { .. } => ErrorCode::BadRequest,
             Self::UnknownMethod { .. } => ErrorCode::UnknownMethod,
             Self::Internal => ErrorCode::Internal,
             Self::Unrecognized { category } => *category,

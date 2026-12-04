@@ -40,11 +40,20 @@ pub(super) async fn sleep_until(deadline: Option<Instant>) {
     }
 }
 
-pub(super) async fn next_chat_change(
-    changes: &mut Option<broadcast::Receiver<crate::remote::api::ChatChange>>,
-) -> Result<crate::remote::api::ChatChange, broadcast::error::RecvError> {
+pub(super) async fn next_chat_change<T: Clone>(
+    changes: &mut Option<broadcast::Receiver<T>>,
+) -> Result<T, broadcast::error::RecvError> {
     match changes {
         Some(changes) => changes.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+pub(super) async fn next_crew_news(
+    news: &mut Option<mpsc::UnboundedReceiver<crate::remote::push::crew::News>>,
+) -> Option<crate::remote::push::crew::News> {
+    match news {
+        Some(news) => news.recv().await,
         None => std::future::pending().await,
     }
 }

@@ -79,6 +79,8 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()>;
     /// The person spoke in the goal's conversation; they sent it at `at`.
     fn person_spoke(&self, goal: &str, at: Timestamp);
+    /// The turn that read the person's words ended well.
+    fn answered(&self, _goal: &str) {}
     fn is_paused(&self) -> bool;
     /// Until when `account` rests at a usage limit (`None` inside: not known), or `None` when it
     /// does not: what members met, and what its readings say, count too. `recheck` follows when

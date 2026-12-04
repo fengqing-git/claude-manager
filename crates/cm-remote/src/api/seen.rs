@@ -50,6 +50,10 @@ fn kind_label(kind: PushMessageKind) -> String {
         // Labelled as a version before them reads them, so that both work out the same digest.
         PushMessageKind::QuotaReached => "other-5".to_owned(),
         PushMessageKind::QuotaRestored => "other-6".to_owned(),
+        PushMessageKind::CrewTask => "other-7".to_owned(),
+        PushMessageKind::CrewGoal => "other-8".to_owned(),
+        PushMessageKind::CrewWorker => "other-9".to_owned(),
+        PushMessageKind::CrewReply => "other-10".to_owned(),
         PushMessageKind::Other(code) => format!("other-{code}"),
     }
 }
@@ -173,6 +177,7 @@ mod tests {
                 explanation: text(""),
             }),
             quota: None,
+            crew: None,
             actions: crate::push::PushActions::NONE,
             fallback: "等你核准".to_owned(),
             collapse_id: "c.t".to_owned(),

@@ -29,7 +29,7 @@ from network import windows_mdns, windows_p2p
 
 MAC, WIN = product_layers.MACOS, product_layers.WINDOWS
 SPAWN_PATHS = {p for r in macos_spawn_patch.RECIPES for p in r.PATHS} | set(macos_spawn_patch.ADDITIONS)
-WINDOWS_PATHS = {windows_geolocation.PATH, windows_regional.PATH, *windows_p2p.PATHS,
+WINDOWS_PATHS = {windows_geolocation.PATH, *windows_regional.PATHS, *windows_p2p.PATHS,
                  *windows_control.PATHS, *windows_shell.PATHS, *windows_crash.PATHS,
                  *windows_mdns.PATHS, *windows_host_state.PATHS,
                  *windows_direct_network.PATHS, *windows_launch.PATHS,
@@ -57,7 +57,7 @@ class PlatformHandleImpl : public PlatformHandle {
   }
 };
 '''
-LOCALE_FIXTURE = '''std::string GetApplicationLocaleInternalNonMac(std::string_view pref_locale) {
+LOCALE_FIXTURE = '''std::string GetApplicationLocaleInternal(std::string_view pref_locale) {
   for (const LanguageTag& candidate : GetCandidates()) {
   }
 }
@@ -73,13 +73,16 @@ void ShowItemInFolder(Profile* profile, const base::FilePath& full_path) {
 }
 void PlatformOpenVerifiedItem(const base::FilePath& path, OpenItemType type) {
 }
+void OpenFileWithDialog(const base::FilePath& full_path) {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+}
 void OpenExternal(const GURL& url) {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
 }
 '''
 SHELL_COMMON_FIXTURE = '''#include "build/build_config.h"
 void OpenItem() {
-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
 }
 '''
 CRASH_FIXTURE = '''void ChromeCrashReporterClient::InitializeCrashReportingForProcess() {
@@ -157,7 +160,7 @@ class LayerInventoryTests(unittest.TestCase):
                           | set(crypto.PATHS) | set(crypto.ADDITIONS)) - mac)
         self.assertEqual(mac - windows, crypto.MAC_ONLY | set(crypto.EXCLUDED))
         self.assertFalse(set(ui_frame_diagnostics.PATHS) & mac)
-        self.assertIn(windows_regional.PATH, mac)
+        self.assertNotIn(windows_regional.PATH, mac)
         with self.assertRaises(ValueError):
             product_layers.recipes("linux-x64")
 
@@ -205,6 +208,22 @@ class WindowsRecipeTests(unittest.TestCase):
         moved = windows_regional.ANCHOR + "\n" + LOCALE_FIXTURE.replace(windows_regional.ANCHOR, "")
         with self.assertRaises(ValueError):
             windows_regional.apply(windows_regional.PATH, moved)
+
+    def test_form_text_never_uses_the_hosts_region(self):
+        forms = windows_regional.apply(windows_regional.FORMS, '''#include "base/check_op.h"
+  if (DeprecatedEqualIgnoringCase(locale_language_code,
+                                  user_default_language_code))
+  bool defaults_for_locale = WebTestSupport::IsRunningWebTest();
+''')
+        self.assertEqual(forms.count('HasSwitch("cm-browser-timezone")'), 2)
+        proxy = windows_regional.apply(windows_regional.PROXY, '''#include "base/containers/span.h"
+  if (base::EqualsCaseInsensitiveASCII(locale_language_code,
+                                       default_language_code)) {
+''')
+        self.assertIn('HasSwitch("cm-browser-account-geolocation") &&', proxy)
+        for path, text in ((windows_regional.FORMS, forms), (windows_regional.PROXY, proxy)):
+            with self.assertRaises(ValueError):
+                windows_regional.apply(path, text)
 
     def test_webrtc_udp_is_denied_only_for_a_managed_windows_service(self):
         header = windows_p2p.apply(windows_p2p.SERVICE_H, SERVICE_H_FIXTURE)
@@ -257,7 +276,7 @@ class WindowsLaunchAndControlTests(unittest.TestCase):
 
     def test_shell_launches_are_refused_only_when_managed(self):
         result = windows_shell.apply(windows_shell.WIN, SHELL_WIN_FIXTURE)
-        self.assertEqual(result.count("if (cm_browser::IsManaged()) {\n    return;\n  }"), 3)
+        self.assertEqual(result.count("if (cm_browser::IsManaged()) {\n    return;\n  }"), 4)
         self.assertIn('#include "chrome/common/cm_browser_mode.h"', result)
         common = windows_shell.apply(windows_shell.COMMON, SHELL_COMMON_FIXTURE)
         self.assertIn("#if BUILDFLAG(IS_WIN)\n  if (cm_browser::IsManaged()) {", common)
@@ -386,6 +405,7 @@ bool MediaRouterEnabled(content::BrowserContext* context) {
         auth = results[direct.AUTH]
         self.assertIn('scheme != "basic" && scheme != "digest"', auth)
         self.assertIn("patterns_allowed_to_use_all_schemes.clear()", auth)
+        self.assertIn("patterns_allowed_to_use_all_schemes_for_proxies.clear()", auth)
         files = results[direct.FILES]
         self.assertEqual(files.count("ERR_ACCESS_DENIED"), 2)
         self.assertNotIn("file_path.IsNetwork()", files)

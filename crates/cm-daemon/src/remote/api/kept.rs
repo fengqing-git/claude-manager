@@ -3,7 +3,8 @@
 //! and nothing is done a second time (`chat.resume`, `account.stop`). The same request twice at
 //! once waits for the first. The work runs in a task of its own, so that a session that ends
 //! before it answers (the usual way an answer is lost) still leaves the answer for the resend.
-//! A refusal is not kept: nothing was done, and the next try asks again.
+//! A refusal is not kept: nothing was done, and the next try asks again. A key names one thing:
+//! where a request says what it is about, the key sent with another is refused.
 
 use std::collections::VecDeque;
 use std::future::Future;
@@ -23,9 +24,14 @@ pub(crate) struct KeptAnswers<K, T> {
 
 struct Kept<K, T> {
     key: K,
+    /// What the request was about.
+    of: Of,
     at: Instant,
     answer: Arc<OnceCell<T>>,
 }
+
+/// What a request asks, as a hash.
+pub(crate) type Of = [u8; 32];
 
 impl<K, T> Default for KeptAnswers<K, T> {
     fn default() -> Self {
@@ -42,12 +48,23 @@ impl<K: PartialEq, T: Clone + Send + Sync + 'static> KeptAnswers<K, T> {
     where
         W: Future<Output = Result<T, ApiError>> + Send + 'static,
     {
-        let cell = self.cell(key, Instant::now());
+        self.answer_of(key, Of::default(), work).await
+    }
+
+    /// [`Self::answer`] to a request about `of`; refused when `key` got an answer about another.
+    pub(crate) async fn answer_of<W>(&self, key: K, of: Of, work: W) -> Result<T, ApiError>
+    where
+        W: Future<Output = Result<T, ApiError>> + Send + 'static,
+    {
+        let cell = self
+            .cell(key, of, Instant::now())
+            .ok_or_else(another_request)?;
         let task = tokio::spawn(async move { cell.get_or_try_init(|| work).await.cloned() });
         task.await.unwrap_or(Err(ApiError::Internal))
     }
 
-    fn cell(&self, key: K, now: Instant) -> Arc<OnceCell<T>> {
+    /// `None` where `key` is another request's.
+    fn cell(&self, key: K, of: Of, now: Instant) -> Option<Arc<OnceCell<T>>> {
         // Plain values; whole after any panic.
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         while kept
@@ -56,8 +73,16 @@ impl<K: PartialEq, T: Clone + Send + Sync + 'static> KeptAnswers<K, T> {
         {
             kept.pop_front();
         }
-        if let Some(found) = kept.iter().find(|kept| kept.key == key) {
-            return Arc::clone(&found.answer);
+        if let Some(found) = kept.iter_mut().find(|kept| kept.key == key) {
+            if found.of != of {
+                if found.answer.initialized() {
+                    return None;
+                }
+                // Nothing came of the first, as far as is known.
+                found.of = of;
+                found.answer = Arc::default();
+            }
+            return Some(Arc::clone(&found.answer));
         }
         if kept.len() >= KEPT_KEYS {
             kept.pop_front();
@@ -65,10 +90,18 @@ impl<K: PartialEq, T: Clone + Send + Sync + 'static> KeptAnswers<K, T> {
         let answer = Arc::new(OnceCell::new());
         kept.push_back(Kept {
             key,
+            of,
             at: now,
             answer: Arc::clone(&answer),
         });
-        answer
+        Some(answer)
+    }
+}
+
+/// The key was sent with something else before.
+pub(crate) fn another_request() -> ApiError {
+    ApiError::Invalid {
+        field: "key".to_owned(),
     }
 }
 
@@ -105,6 +138,19 @@ mod tests {
         let refused = kept.answer("k", async { Err(ApiError::Internal) }).await;
         assert_eq!(refused, Err(ApiError::Internal));
         assert_eq!(kept.answer("k", async { Ok(3) }).await, Ok(3));
+    }
+
+    #[tokio::test]
+    async fn a_key_is_one_requests_alone() {
+        let kept = KeptAnswers::<&str, u32>::default();
+        let refused = kept.answer_of("k", [1; 32], async { Err(ApiError::Internal) });
+        assert_eq!(refused.await, Err(ApiError::Internal));
+        let other = kept.answer_of("k", [2; 32], async { Ok(2) });
+        assert_eq!(other.await, Ok(2), "nothing came of the first");
+        let first = kept.answer_of("k", [1; 32], async { Ok(1) });
+        assert_eq!(first.await, Err(another_request()));
+        let again = kept.answer_of("k", [2; 32], async { Ok(3) });
+        assert_eq!(again.await, Ok(2));
     }
 
     #[tokio::test]

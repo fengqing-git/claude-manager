@@ -120,7 +120,9 @@ async fn starts_the_bridge_then_claude_and_types_only_what_the_engine_asks() {
         &host.id,
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION})),
-            event(json!({"kind": "user", "text": "hello there", "origin": "prompt", "images": 0})),
+            event(
+                json!({"kind": "user", "text": "hello there", "origin": "composer", "images": 0}),
+            ),
             event(json!({"kind": "text", "turn": "t1", "block": "b1", "text": "Hi!"})),
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),
         ],

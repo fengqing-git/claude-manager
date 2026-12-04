@@ -101,12 +101,10 @@ impl Session {
             NativeEventKind::Rescaled => {
                 // Windows draws the window's icons at the new scale's sizes.
                 #[cfg(windows)]
-                if self.kind.is_claude()
-                    && let Some(window) = self.window(toplevel).cloned()
-                {
-                    let (app, instance) = (self.app.clone(), self.instance);
+                if let Some(window) = self.window(toplevel).cloned() {
+                    let (app, key) = (self.app.clone(), self.key());
                     let _ = self.app.run_on_main_thread(move || {
-                        crate::desktop::icon_store::dress_window_now(&app, instance, &window);
+                        crate::desktop::icon_store::dress_window_now(&app, key, &window);
                     });
                 }
                 self.read_state(toplevel);

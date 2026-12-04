@@ -8,11 +8,23 @@ const LEFT_BEHIND =
 
 const copy = <T>(value: T): T => structuredClone(value);
 
+/** What a conversation would never take is refused before anything waits for it. */
+function checkWords(text: string) {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what is looked for.
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
+    throw refused('invalid_request', 'control characters', { field: 'text', reason: 'control' });
+  }
+  if (text.trim().startsWith('/')) {
+    throw refused('invalid_request', 'not a command', { reason: 'command' });
+  }
+}
+
 export function workHandlers(crew: CrewState) {
   return {
     'crew.goals': ({ project }) => copy(crew.goals.filter((goal) => goal.project === project)),
     'crew.startGoal': ({ project: id, text, images, folder }) => {
       const project = crew.project(id);
+      checkWords(text);
       const at = crew.runtime.timestamp();
       const lead = project.members.find((member) => member.isLead);
       const session = `0192f7a0-0008-7000-8000-${String(crew.goals.length).padStart(12, '0')}`;
@@ -53,9 +65,7 @@ export function workHandlers(crew: CrewState) {
       if (goal.isArchived) {
         throw refused('invalid_request', 'the goal is archived', { reason: 'archived' });
       }
-      if (text.trim().startsWith('/')) {
-        throw refused('invalid_request', 'not a command', { reason: 'command' });
-      }
+      checkWords(text);
       if (!crew.heard.has(key)) {
         crew.heard.add(key);
         if (goal.state === 'idle') crew.delays.takeUp(goal);
@@ -199,6 +209,10 @@ export function workHandlers(crew: CrewState) {
       task.memberName = card.name;
       task.worker = card.worker;
       task.workerName = card.workerName;
+      // The new member starts from its own card.
+      task.model = card.model;
+      task.effort = card.effort;
+      task.tier = card.tier;
       return crew.goOn(task);
     },
     'crew.mergeTasks': ({ tasks }) =>

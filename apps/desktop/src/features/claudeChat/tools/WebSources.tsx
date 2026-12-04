@@ -11,8 +11,8 @@ import { hostOf, openableUrl } from './webLinks';
 type FetchDetail = Extract<ToolDetail, { kind: 'fetch' }>;
 
 /**
- * A web page's address that opens in the person's browser, or on a Mac in the account's own; any
- * other address stays text.
+ * A web page's address that opens in the person's browser, or with the team browser in the
+ * account's own; any other address stays text.
  */
 function PageLink({
   url,

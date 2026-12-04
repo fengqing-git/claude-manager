@@ -14,6 +14,7 @@ use super::codec::{DecodeError, PhoneRequest, parse, parse_chat};
 use super::command::PhoneCommand;
 use super::computer::{GetComputer, StartAccount, WatchComputer};
 use super::conversation::{Forget, ListFolders, ResumeConversation, StartConversation, Visible};
+use super::crew;
 use super::error::ApiError;
 use super::limits::{
     IMAGE_PART_BYTES, ITEMS_PAGE, LIST_PAGE, MAX_AVATAR_VERSION_LEN, MAX_IMAGE_BYTES,
@@ -312,6 +313,8 @@ impl PhoneRequest for Visible {
         if let Some(chat) = &visible.chat {
             check_chat(chat)?;
         }
+        visible.goal.as_deref().map_or(Ok(()), crew::check_goal)?;
+        visible.task.as_deref().map_or(Ok(()), crew::check_task)?;
         Ok(visible)
     }
 }

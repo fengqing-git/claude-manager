@@ -47,7 +47,15 @@
         "copied": "已复制登录链接"
       },
       "installing": "正在为 {name} 安装 Chrome…",
-      "installingHint": "下载完成后就会打开。"
+      "installingHint": "下载完成后就会打开。",
+      "turnedOn": "账号浏览器已改用沙箱里的 Google Chrome",
+      "turnedOnHint": "公司开启了这项设置。网站需要在各账号的 Chrome 里重新登录。",
+      "turnedOff": "账号浏览器已改回内置浏览器",
+      "turnedOffHint": "之后链接和登录页面会在内置浏览器打开。",
+      "offer": {
+        "title": "“{name}”沙箱里的程序想打开网页",
+        "hint": "打开 Chrome 后就能看到。"
+      }
     }
   },
   "browserLocalServices": {

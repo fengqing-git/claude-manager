@@ -2,17 +2,18 @@
 //! in its own task, so a caller that gives up never cuts apt short, and whoever waits sees the
 //! progress of the run ahead of it. A run that finds everything in place returns at once.
 //! Runs that need apt also take the account's apt turn (`Inner::apt_turn`), after first-time
-//! setup is over, so that the two apps' apt never meet.
+//! setup is over, so that the two apps' apt never meet. Updates run apart (`updates`).
 
 use std::future::Future;
 use std::sync::Arc;
 
-use bytes::Bytes;
+use cm_model::DesktopApp;
 use tokio::sync::watch;
 
 use super::install::{self, Job, Target};
+use super::updates::{self, Opening};
 use super::{DesktopAssets, DesktopError, DesktopProgress, script, status};
-use crate::error::{InstanceError, Result, chain};
+use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 use crate::state::{InstanceState, Provisioning};
 
@@ -107,65 +108,52 @@ where
     flights.run(held, progress).await
 }
 
-/// Installs what is missing, or once a day asks for a newer Claude Desktop; an update that
-/// fails leaves the installed one in place.
+/// Installs what is missing and our current files; never looks for a newer Claude Desktop,
+/// which the window would wait for (`update_when_due`).
 async fn prepare(inner: &Arc<Inner>, assets: &DesktopAssets) -> Result<()> {
     let payload = assets.load_blocking().await?;
     let found = status::read(inner).await?;
     if !found.is_supported() {
         return Err(DesktopError::Unsupported(found.architecture).into());
     }
-    if !found.is_current(&payload.hashes) {
-        let needs_apt = !found.has_packages();
-        if needs_apt {
-            // Shown as installing from now on, also while first-time setup finishes.
-            inner.desktop.progress.send_replace(Some(DesktopProgress {
-                received: 0,
-                total: None,
-            }));
-            wait_for_provisioning(inner).await?;
-        }
-        let script = script::install("", &payload.hashes);
-        let job = Job::Install {
-            announce: needs_apt,
-        };
-        let _apt = match needs_apt {
-            true => Some(inner.apt_turn.lock().await),
-            false => None,
-        };
-        install::run(inner, Target::Claude, &script, payload.display, job).await?;
-        tracing::info!(instance = %inner.spec.id, "Claude Desktop is installed");
+    if found.is_current(&payload.hashes) {
         return Ok(());
     }
-    if found.is_update_due() {
-        // The installed app opens without waiting: another time, should apt be busy.
-        let Some(_apt) = free_apt_turn(inner) else {
-            return Ok(());
-        };
-        let script = script::update("", &payload.hashes);
-        match install::run(inner, Target::Claude, &script, Bytes::new(), Job::Update).await {
-            Ok(()) => {
-                tracing::info!(instance = %inner.spec.id, "looked for a newer Claude Desktop")
-            }
-            Err(error) => inner.warn(format!("cannot update Claude Desktop: {}", chain(&error))),
-        }
+    let needs_apt = !found.has_packages();
+    // An update in the background gives way: its scope, or apt, is this run's.
+    let _opening = Opening::begin(inner, DesktopApp::Claude, needs_apt);
+    if needs_apt {
+        // Shown as installing from now on, also while first-time setup finishes.
+        inner.desktop.progress.send_replace(Some(DesktopProgress {
+            received: 0,
+            total: None,
+        }));
+        wait_for_provisioning(inner).await?;
     }
+    let script = script::install("", &payload.hashes);
+    let job = Job::Install {
+        announce: needs_apt,
+    };
+    let _apt = match needs_apt {
+        true => Some(inner.apt_turn.lock().await),
+        false => None,
+    };
+    install::run(inner, Target::Claude, &script, payload.display, job).await?;
+    tracing::info!(instance = %inner.spec.id, "Claude Desktop is installed");
     Ok(())
 }
 
-/// The apt turn for what can wait for another time (an update of an installed app): `None`
-/// while first-time setup or an installation runs apt.
-pub(super) fn free_apt_turn(inner: &Inner) -> Option<tokio::sync::MutexGuard<'_, ()>> {
-    let is_setting_up = matches!(
-        &*inner.state.borrow(),
-        InstanceState::Ready {
-            provisioning: Provisioning::Pending | Provisioning::Running(_),
-        }
-    );
-    if is_setting_up {
-        return None;
+/// Once a day, a newer Claude Desktop where it is installed, after a boot of a Linux that is
+/// set up or once first-time setup is done (`updates`).
+pub(super) async fn update_when_due(inner: &Arc<Inner>) -> Result<()> {
+    if updates::failed_lately(inner, DesktopApp::Claude) {
+        return Ok(());
     }
-    inner.apt_turn.try_lock().ok()
+    let found = status::read(inner).await?;
+    if !found.has_packages() || !found.is_update_due() {
+        return Ok(());
+    }
+    updates::run(inner, DesktopApp::Claude, &script::update("")).await
 }
 
 /// apt must not race the first-time setup's own apt: `apt-get update` does not wait for the

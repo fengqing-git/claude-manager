@@ -161,6 +161,7 @@ pub(crate) struct DaemonParts {
 fn start_remote(
     parts: &DaemonParts,
     chat: &Arc<crate::chat::ChatService>,
+    crews: &Arc<crate::remote::crew::daemon::DaemonCrews>,
 ) -> (
     crate::remote::Remote,
     Arc<crate::remote::api::machine::daemon::DaemonMachine>,
@@ -202,6 +203,7 @@ fn start_remote(
         machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
         notes: Arc::new(Notes::default()),
         accounts: Arc::clone(&accounts) as Arc<dyn crate::remote::accounts::Accounts>,
+        crews: Arc::clone(crews) as Arc<dyn crate::remote::crew::Crews>,
         answers: crate::remote::api::Answers::default(),
     });
     let remote = Remote::start(Setup {
@@ -290,8 +292,16 @@ impl Daemon {
             engines: Arc::clone(&chat_engines) as Arc<dyn crate::chat::engines::Engines>,
             archive: Arc::clone(&chat_archive) as Arc<dyn crate::chat::Archive>,
         });
+        // Until `crew::start` is done.
+        chat.hidden.wait();
         crate::chat::follow(&chat, parts.events.clone(), parts.shutdown.child_token());
-        let (remote, machine, desk_input, remote_accounts) = start_remote(&parts, &chat);
+        let remote_crews = Arc::new(crate::remote::crew::daemon::DaemonCrews::new(
+            parts.mcp.home().to_owned(),
+            parts.events.clone(),
+            crew.answered(),
+        ));
+        let (remote, machine, desk_input, remote_accounts) =
+            start_remote(&parts, &chat, &remote_crews);
         let closing = CancellationToken::new();
         {
             let (closing, cores) = (closing.clone(), Arc::clone(&parts.proxy_cores));
@@ -406,6 +416,7 @@ impl Daemon {
         daemon.browsers.bind_daemon(Arc::downgrade(&daemon));
         chat_engines.bind(Arc::downgrade(&daemon));
         machine.bind(&daemon);
+        remote_crews.bind(&daemon);
         let chat = Arc::downgrade(&daemon.chat);
         tokio::spawn(async move {
             if let Some(chat) = chat.upgrade() {

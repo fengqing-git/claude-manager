@@ -1,7 +1,7 @@
 import { isCancelledError, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { ids, sampleSnapshot } from '@/test/fixtures';
-import { applyEvent, type DeliveryMap, type ProgressMap } from './events';
+import { applyChromeWant, applyEvent, type DeliveryMap, type ProgressMap } from './events';
 import type { ProxyReport, ProxyReports } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import type {
@@ -11,6 +11,7 @@ import type {
   LoginRequest,
   ProxyServer,
   SessionInfo,
+  Snapshot,
   SshServer,
 } from './types';
 
@@ -103,6 +104,52 @@ describe('applyEvent', () => {
     ]);
     expect(client.getQueryData(queryKeys.proxies)).toEqual(snapshot.proxies);
     expect(client.getQueryData(queryKeys.preferences)).toEqual(snapshot.preferences);
+  });
+
+  it('keeps which browser the accounts use, from the snapshot and each change', () => {
+    const client = new QueryClient();
+    expect(client.getQueryData(queryKeys.guestBrowser)).toBeUndefined();
+    applyEvent(client, { event: 'snapshot', data: { ...sampleSnapshot(), guestBrowser: true } });
+    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(true);
+    applyEvent(client, { event: 'browser.guest', data: { isActive: false } });
+    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(false);
+    applyEvent(client, { event: 'browser.guest', data: { isActive: true } });
+    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(true);
+    // A daemon that leaves it out has it off.
+    const { guestBrowser: _left, ...older } = sampleSnapshot();
+    applyEvent(client, { event: 'snapshot', data: older as Snapshot });
+    expect(client.getQueryData(queryKeys.guestBrowser)).toBe(false);
+  });
+
+  it('offers to open Chrome only for what programs in Linux asked for', () => {
+    const client = new QueryClient();
+    const offers = () => client.getQueryData(queryKeys.chromeOffers);
+    applyEvent(client, {
+      event: 'snapshot',
+      data: {
+        ...sampleSnapshot(),
+        guestBrowser: true,
+        desktopWanted: [
+          { instance: ids.work, app: 'chrome', fromGuest: true },
+          { instance: ids.personal, app: 'chrome' },
+          { instance: ids.clientA, app: 'claude', fromGuest: true },
+        ],
+      },
+    });
+    expect(offers()).toEqual([ids.work]);
+    const linux = { instance: ids.research, app: 'chrome', fromGuest: true } as const;
+    applyEvent(client, { event: 'desktop.wanted', data: linux });
+    applyEvent(client, { event: 'desktop.wanted', data: linux });
+    expect(offers()).toEqual([ids.work, ids.research]);
+    // The person asked for Work's Chrome: the shell opens it, so there is nothing to offer.
+    applyEvent(client, { event: 'desktop.wanted', data: { instance: ids.work, app: 'chrome' } });
+    expect(offers()).toEqual([ids.research]);
+    applyEvent(client, { event: 'instance.removed', data: { id: ids.research } });
+    expect(offers()).toEqual([]);
+    applyEvent(client, { event: 'desktop.wanted', data: linux });
+    applyEvent(client, { event: 'browser.guest', data: { isActive: false } });
+    expect(offers()).toEqual([]);
+    expect(applyChromeWant(undefined, { instance: ids.work, app: 'claude' })).toEqual([]);
   });
 
   it('upserts changed accounts and keeps them in display order', () => {

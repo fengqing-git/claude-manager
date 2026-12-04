@@ -5,6 +5,9 @@
 
 pub(crate) mod allow;
 pub(crate) mod collapse;
+pub(crate) mod crew;
+pub(crate) mod crew_said;
+pub(crate) mod crew_words;
 pub(crate) mod desk;
 pub(crate) mod pace;
 pub(crate) mod policy;
@@ -55,11 +58,26 @@ pub(crate) struct Pending {
     pub(crate) trigger: Trigger,
 }
 
+/// A notification of 協作: to be told, or taken down.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CrewPending {
+    pub(crate) subject: crew::Subject,
+    pub(crate) is_withdrawal: bool,
+}
+
+/// What waits for a phone's turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Held {
+    Chat(Pending),
+    Crew(CrewPending),
+}
+
 /// The notifications' state in the subsystem's task.
 #[derive(Default)]
 pub(crate) struct Pushes {
     pub(crate) policy: policy::Policy,
-    pub(crate) throttle: pace::Throttle<String, Pending>,
+    pub(crate) crew: crew::CrewPolicy,
+    pub(crate) throttle: pace::Throttle<String, Held>,
     /// The open conversations' entries, for their titles.
     pub(crate) entries: HashMap<ChatRef, ChatListEntry>,
     /// The phones each collapse tag's notification went to, so a withdrawal reaches them only.
@@ -70,10 +88,14 @@ pub(crate) struct Pushes {
 
 impl Pushes {
     pub(crate) fn next_deadline(&self) -> Option<tokio::time::Instant> {
-        [self.policy.next_deadline(), self.throttle.next_deadline()]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            self.policy.next_deadline(),
+            self.crew.next_deadline(),
+            self.throttle.next_deadline(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     pub(crate) fn forget(&mut self, phone: PhoneId) {

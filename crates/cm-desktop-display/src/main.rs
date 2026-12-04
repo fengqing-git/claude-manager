@@ -26,6 +26,7 @@ mod positioner;
 mod presence;
 mod repaint;
 mod roles;
+mod stopping;
 mod timing;
 mod toplevel_states;
 mod transfers;

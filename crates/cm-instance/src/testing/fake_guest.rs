@@ -23,6 +23,7 @@ use crate::InstalledPlugin;
 
 /// Claude Desktop's session launcher, as `DesktopSession::argv` runs it.
 const DESKTOP_SESSION: &str = "/usr/local/libexec/cm/cm-desktop-session";
+const CHROME_SESSION: &str = "/usr/local/libexec/cm/cm-chrome-session";
 
 /// What lives on the fake disk and what the guest was asked to do.
 #[derive(Debug, Default)]
@@ -133,6 +134,8 @@ pub struct GuestOs {
     pub usage_probes: u64,
     /// Claude Desktop's sessions running now, and at each poweroff request.
     pub desktops_running: usize,
+    /// Google Chrome's sessions running now.
+    pub chromes_running: usize,
     pub desktops_at_poweroff: Vec<usize>,
     /// How long a Claude Desktop session takes to end once its input ends.
     pub desktop_end_delay: Duration,
@@ -148,9 +151,35 @@ pub struct GuestOs {
     pub chrome_failures: u32,
     /// How long installing Google Chrome takes, when longer than any other step.
     pub chrome_install_time: Duration,
+    /// The hashes of our files the last installation that placed them stamped, as the
+    /// stamp's `display=…`, `launcher=…` and `portal=…` lines.
+    pub chrome_files: Option<String>,
+    /// A day went by since apt last looked for a newer Google Chrome.
+    pub is_chrome_update_due: bool,
+    /// How long an update of Google Chrome takes, when longer than any other step.
+    pub chrome_update_time: Duration,
+    /// Claude Desktop's packages are installed.
+    pub is_claude_desktop_installed: bool,
+    /// As `chrome_files`, for Claude Desktop.
+    pub claude_desktop_files: Option<String>,
+    /// A day went by since apt last looked for a newer Claude Desktop.
+    pub is_claude_desktop_update_due: bool,
+    /// How long an update of Claude Desktop takes, when longer than any other step.
+    pub claude_desktop_update_time: Duration,
+    /// The next N updates of Claude Desktop fail as a download that broke off does.
+    pub claude_desktop_update_failures: u32,
+    /// How long asking whether Claude Desktop is there takes.
+    pub claude_desktop_status_delay: Duration,
 }
 
 impl GuestOs {
+    fn end_desktop(&mut self, is_chrome: bool) {
+        match is_chrome {
+            true => self.chromes_running -= 1,
+            false => self.desktops_running -= 1,
+        }
+    }
+
     pub fn count(&self, needle: &str) -> usize {
         self.scripts
             .iter()
@@ -227,8 +256,9 @@ struct FakeGuest {
     copying: HashMap<ChannelId, String>,
     /// Sessions running the conversation query helper.
     helpers: HashMap<ChannelId, FakeHelper>,
-    /// Claude Desktop's sessions, which end some time after their input does.
-    desktops: HashMap<ChannelId, ()>,
+    /// Desktop sessions, which end some time after their input does, and whether each is
+    /// Google Chrome's.
+    desktops: HashMap<ChannelId, bool>,
 }
 
 impl FakeGuest {
@@ -292,8 +322,13 @@ impl FakeGuest {
                 Ok(())
             }
             Some(DESKTOP_SESSION) => {
-                self.desktops.insert(channel, ());
+                self.desktops.insert(channel, false);
                 self.vm.os.lock().unwrap().desktops_running += 1;
+                Ok(())
+            }
+            Some(CHROME_SESSION) => {
+                self.desktops.insert(channel, true);
+                self.vm.os.lock().unwrap().chromes_running += 1;
                 Ok(())
             }
             // Like Claude Code copying a selection: each input (a key, a mouse release) copies
@@ -562,12 +597,12 @@ impl server::Handler for FakeGuest {
                 (os.desktops_ignore_eof, os.desktop_end_delay)
             };
             if !ignores {
-                self.desktops.remove(&channel);
+                let is_chrome = self.desktops.remove(&channel).unwrap_or(false);
                 let (vm, handle) = (Arc::clone(&self.vm), session.handle());
                 // Like the display program: the app stops, then the session exits.
                 tokio::spawn(async move {
                     tokio::time::sleep(delay).await;
-                    vm.os.lock().unwrap().desktops_running -= 1;
+                    vm.os.lock().unwrap().end_desktop(is_chrome);
                     let _ = handle.exit_status_request(channel, 0).await;
                     let _ = handle.eof(channel).await;
                     let _ = handle.close(channel).await;
@@ -621,8 +656,8 @@ impl server::Handler for FakeGuest {
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.end_helper(channel);
-        if self.desktops.remove(&channel).is_some() {
-            self.vm.os.lock().unwrap().desktops_running -= 1;
+        if let Some(is_chrome) = self.desktops.remove(&channel) {
+            self.vm.os.lock().unwrap().end_desktop(is_chrome);
         }
         Ok(())
     }

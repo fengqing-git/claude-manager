@@ -1,12 +1,9 @@
-"""Create narrowly anchored edits for the two approved Chromium revisions."""
+"""Create narrowly anchored edits for the approved Chromium revision."""
 
 from collections.abc import Mapping
 
 
-PINS = {
-    "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
-    "1aa07b638799e59656559ae6c6649d4b197f555e",
-}
+PINS = {"5ff9b21a37fbc784561076fb23670ae4694bb605"}
 INPUTS = (
     "content/public/browser/content_browser_client.h",
     "content/public/browser/content_browser_client.cc",
@@ -82,6 +79,11 @@ def edit_sources(originals: Mapping[str, str], source_names: list[str],
          "    CHECK(!params->cm_browser_endpoint.is_valid());\n"
          "  }\n\n"
          "  initialized_ = true;\n")
+    # The resolver must not start with its own DNS client before the
+    # configuration below turns it off.
+    edit(service, "  host_resolver_options.insecure_dns_mode = params->initial_insecure_dns_mode;\n",
+         "  host_resolver_options.insecure_dns_mode = cm_browser_managed_\n"
+         "      ? net::InsecureDnsMode::kDisabled : params->initial_insecure_dns_mode;\n")
     marker = "  host_resolver_factory_ = std::make_unique<net::HostResolver::Factory>();\n"
     edit(service, marker, marker + "\n"
          "  if (cm_browser_managed_) {\n"

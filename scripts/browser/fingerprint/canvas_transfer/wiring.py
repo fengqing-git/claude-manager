@@ -81,7 +81,9 @@ def apply(path, source):
             for name in ("//skia/public/mojom", "//ui/gfx/geometry/mojom", "//ui/gfx/mojom"):
                 if body.count('"' + name + '"') != 1:
                     raise ValueError("The exact native bitmap Mojo import dependency changed")
-            return body
+            # //ui/gfx/mojom no longer re-exports the HDR metadata import.
+            return once(body, '    "//ui/gfx/mojom",\n',
+                        '    "//ui/gfx/mojom",\n    "//ui/gfx/mojom:hdr_metadata",\n')
         return within(source, 'mojom("mojom_core") {', '  if (is_android) {', checked_core)
     if path == HDR:
         def shared_hdr(body):
@@ -111,10 +113,8 @@ component("shared_mojom_traits") {''')
             '#include "base/component_export.h"\n#include "skia/public/mojom/hdr_metadata_mojom_traits.h"')
         source = once(source, '#include "ui/gfx/mojom/hdr_metadata.mojom.h"',
             '#include "ui/gfx/mojom/hdr_metadata.mojom-shared.h"')
-        for name in ("HdrMetadataExtendedRange", "HDRMetadata"):
-            source = once(source, "struct StructTraits<gfx::mojom::" + name + "DataView,",
-                "struct COMPONENT_EXPORT(GFX_HDR_METADATA_SHARED_MOJOM_TRAITS)\n    StructTraits<gfx::mojom::" + name + "DataView,")
-        return source
+        return once(source, "struct StructTraits<gfx::mojom::HDRMetadataDataView,",
+            "struct COMPONENT_EXPORT(GFX_HDR_METADATA_SHARED_MOJOM_TRAITS)\n    StructTraits<gfx::mojom::HDRMetadataDataView,")
     if path == RENDERING_MAIN:
         source = once(source, '#include "base/test/test_suite.h"',
             '#include "base/test/test_suite.h"\n#include "mojo/core/embedder/embedder.h"')
@@ -126,10 +126,10 @@ component("shared_mojom_traits") {''')
     if path == METADATA_TEST:
         anchor = "  for (const size_t size : std::array<size_t, 4>{0, 1, 7, wire.size() - 1}) {"
         return once(source, anchor, '''  VideoFrameMetadata unchanged = input;
-  unchanged.capture_counter = 47;
+  unchanged.capture.counter = 47;
   EXPECT_TRUE(mojom::VideoFrameMetadata::Deserialize(nullptr, 0, &unchanged));
   EXPECT_EQ(unchanged.account_canvas_origin, input.account_canvas_origin);
-  EXPECT_EQ(unchanged.capture_counter, 47);
+  EXPECT_EQ(unchanged.capture.counter, 47);
   for (const size_t size : std::array<size_t, 3>{1, 7, wire.size() - 1}) {
     SCOPED_TRACE(size);''')
     raise ValueError("Unknown native Canvas build target")

@@ -1,0 +1,124 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { i18n } from '@/i18n';
+import type { AgentOptions, CrewTask, HostAgent } from '@/ipc/types';
+import { runsWith, runsWithWords } from './runsWith';
+
+type Shown = Pick<CrewTask, 'worker' | 'model' | 'effort' | 'tier'>;
+
+const account: Shown = { worker: { account: '00000000-0000-4000-8000-000000000001' } };
+const codexTask: Shown = { worker: { agent: 'a1cx' } };
+
+const codex: HostAgent = {
+  id: 'a1cx',
+  name: 'Codex',
+  kind: 'codex',
+  program: '/bin/codex',
+  args: [],
+  concurrency: 1,
+};
+
+const options: AgentOptions = {
+  models: [
+    {
+      id: 'gpt-5.5-codex',
+      label: 'GPT-5.5-Codex',
+      efforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEffort: 'medium',
+      tiers: [{ id: 'ultrafast', label: 'Ultrafast!' }],
+      isDefault: true,
+    },
+    { id: 'gpt-5.5-mini', label: 'GPT-5.5-Mini', efforts: [], isDefault: false },
+  ],
+};
+
+const t = i18n.t.bind(i18n);
+
+function shown(task: Shown, agent?: HostAgent, read?: AgentOptions) {
+  const runs = runsWith(task, agent, read);
+  return { ...runsWithWords(runs, t), speed: runs.speed };
+}
+
+beforeAll(async () => {
+  await i18n.changeLanguage('zh-TW');
+});
+
+describe('what a task works with', () => {
+  it('reads as the default while only its account’s Claude Code knows', () => {
+    expect(shown(account)).toEqual({
+      model: '預設模型',
+      effort: '預設強度',
+      sentence: '模型：預設，推理強度：預設',
+      speed: null,
+    });
+    expect(shown({ ...account, model: 'default', effort: 'auto' }).model).toBe('預設模型');
+  });
+
+  it('names a Claude model however it is spelled, and the effort by the lineup’s word', () => {
+    expect(shown({ ...account, model: 'claude-opus-5-5[1m]', effort: 'xhigh' })).toEqual({
+      model: 'Opus 5.5',
+      effort: '極高強度',
+      sentence: '模型：Opus 5.5，推理強度：極高',
+      speed: null,
+    });
+    expect(shown({ ...account, model: 'sonnet' }).model).toBe('Sonnet 5.5');
+    // No speed for an account, whatever came along.
+    expect(shown({ ...account, tier: 'priority' }).speed).toBeNull();
+  });
+
+  it('takes a Codex model by its own name, with its speed', () => {
+    expect(
+      shown(
+        { ...codexTask, model: 'gpt-5.5-codex', effort: 'high', tier: 'ultrafast' },
+        codex,
+        options,
+      ),
+    ).toEqual({
+      model: 'GPT-5.5-Codex',
+      effort: '高強度',
+      sentence: '模型：GPT-5.5-Codex，推理強度：高',
+      speed: 'Ultrafast!',
+    });
+    expect(shown({ ...codexTask, tier: 'default' }, codex, options).speed).toBeNull();
+    expect(shown({ ...codexTask, tier: 'priority' }, codex).speed).toBe('Fast');
+  });
+
+  it('fills what the task does not say from the agent and its list', () => {
+    expect(shown(codexTask, codex, options)).toMatchObject({
+      model: 'GPT-5.5-Codex',
+      effort: '中強度',
+    });
+    const set = { ...codex, model: 'gpt-5.5-mini-x', effort: 'low' };
+    expect(shown(codexTask, set)).toMatchObject({ model: 'gpt-5.5-mini-x', effort: '低強度' });
+    // Nothing read yet, nothing set: its own default.
+    expect(shown(codexTask, codex)).toMatchObject({ model: '預設模型', effort: '預設強度' });
+    expect(shown(codexTask)).toMatchObject({ model: '預設模型', effort: '預設強度' });
+  });
+
+  it('leaves the effort out for a model that takes none, and says when reasoning is off', () => {
+    expect(shown({ ...codexTask, model: 'gpt-5.5-mini' }, codex, options)).toEqual({
+      model: 'GPT-5.5-Mini',
+      effort: null,
+      sentence: '模型：GPT-5.5-Mini',
+      speed: null,
+    });
+    expect(shown({ ...codexTask, model: 'gpt-5.5-codex', effort: 'none' }, codex, options)).toEqual(
+      {
+        model: 'GPT-5.5-Codex',
+        effort: '不推理',
+        sentence: '模型：GPT-5.5-Codex，推理強度：不推理',
+        speed: null,
+      },
+    );
+  });
+
+  it('says it in every language', async () => {
+    await i18n.changeLanguage('en');
+    expect(shown({ ...account, model: 'opus', effort: 'max' })).toMatchObject({
+      model: 'Opus 5.5',
+      effort: 'Max effort',
+      sentence: 'Model: Opus 5.5, effort: Max',
+    });
+    expect(shown(account).model).toBe('Default model');
+    await i18n.changeLanguage('zh-TW');
+  });
+});

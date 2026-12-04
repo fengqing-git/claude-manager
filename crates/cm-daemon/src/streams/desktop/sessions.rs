@@ -53,6 +53,8 @@ struct Waiting {
     pages: VecDeque<(Instant, Link)>,
     /// When the app was last asked to show Google Chrome; none once a stream took the account.
     wanted: Option<Instant>,
+    /// The person asked for it since, not only programs in Linux: the app may open it at once.
+    is_persons: bool,
 }
 
 impl Waiting {
@@ -63,6 +65,7 @@ impl Waiting {
         }
         if self.wanted.is_some_and(is_old) {
             self.wanted = None;
+            self.is_persons = false;
         }
     }
 
@@ -82,8 +85,17 @@ pub(crate) enum Shown {
     Running,
     /// A stream is opening Google Chrome; the page goes to it once it runs.
     Opening,
-    /// No stream: the page waits, and the app has to be asked for one.
-    Wanted,
+    /// No stream: the page waits, and the app has to be asked for one; `is_persons` once the
+    /// person asked for something while it waits, not only programs in Linux.
+    Wanted { is_persons: bool },
+}
+
+/// An account whose Google Chrome the app is asked to show (`desktop.wanted`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WantedChrome {
+    pub(crate) instance: InstanceId,
+    /// The person asked for it, not only programs in Linux.
+    pub(crate) is_persons: bool,
 }
 
 impl DesktopSessions {
@@ -146,6 +158,16 @@ impl DesktopSessions {
     /// a few a minute, no repeats. False when it has none, is behind, or does not let it
     /// through.
     pub(crate) fn hand_link(&self, instance: InstanceId, link: String) -> bool {
+        self.hand(instance, link, false)
+    }
+
+    /// [`Self::hand_link`] for a link a program in Linux asked for: Claude Desktop gets it
+    /// without the keyboard focus.
+    pub(crate) fn hand_link_from_guest(&self, instance: InstanceId, link: String) -> bool {
+        self.hand(instance, link, true)
+    }
+
+    fn hand(&self, instance: InstanceId, link: String, from_guest: bool) -> bool {
         let mut state = self.state();
         let Some(sink) = state.open.get_mut(&(instance, DesktopApp::Claude)) else {
             return false;
@@ -156,7 +178,7 @@ impl DesktopSessions {
         sink.sender
             .try_send(Link {
                 url: link,
-                from_guest: false,
+                from_guest,
             })
             .is_ok()
     }
@@ -181,6 +203,7 @@ impl DesktopSessions {
         if !is_opening {
             waiting.expire(now);
         }
+        let is_persons = page.as_ref().is_none_or(|page| !page.from_guest);
         if let Some(page) = page {
             waiting.push(page, now);
         }
@@ -188,28 +211,39 @@ impl DesktopSessions {
             return Shown::Opening;
         }
         waiting.wanted = Some(now);
-        Shown::Wanted
+        waiting.is_persons |= is_persons;
+        Shown::Wanted {
+            is_persons: waiting.is_persons,
+        }
     }
 
     /// The accounts whose Google Chrome the app is asked to show and no stream opens yet.
-    pub(crate) fn wanted(&self) -> Vec<InstanceId> {
+    pub(crate) fn wanted(&self) -> Vec<WantedChrome> {
         let now = Instant::now();
         let mut state = self.state();
-        let mut wanted: Vec<InstanceId> = state
+        let mut wanted: Vec<WantedChrome> = state
             .chrome
             .iter_mut()
             .filter_map(|(instance, waiting)| {
                 waiting.expire(now);
-                waiting.wanted.map(|_| *instance)
+                waiting.wanted.map(|_| WantedChrome {
+                    instance: *instance,
+                    is_persons: waiting.is_persons,
+                })
             })
             .collect();
-        wanted.sort_unstable();
+        wanted.sort_unstable_by_key(|wanted| wanted.instance);
         wanted
     }
 
     /// The account stopped or is gone: what waited for its Google Chrome is not shown any more.
     pub(crate) fn forget(&self, instance: InstanceId) {
         self.state().chrome.remove(&instance);
+    }
+
+    /// The accounts' browser is no longer Google Chrome: nothing waits for it any more.
+    pub(crate) fn forget_all_pages(&self) {
+        self.state().chrome.clear();
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -267,8 +301,17 @@ mod tests {
     async fn pages_wait_for_google_chrome_and_reach_it_once_it_runs() {
         let sessions = DesktopSessions::default();
         let instance = InstanceId::generate();
-        assert_eq!(sessions.show_page(instance, page(0)), Shown::Wanted);
-        assert_eq!(sessions.wanted(), [instance]);
+        assert_eq!(
+            sessions.show_page(instance, page(0)),
+            Shown::Wanted { is_persons: true }
+        );
+        assert_eq!(
+            sessions.wanted(),
+            [WantedChrome {
+                instance,
+                is_persons: true
+            }]
+        );
         // A stream takes the account: the app is no longer asked, and what comes meanwhile
         // waits too.
         let (_claim, mut links) = sessions.claim(instance, DesktopApp::Chrome).unwrap();
@@ -342,6 +385,57 @@ mod tests {
         assert_eq!(sessions.show_page(instance, page(1)), Shown::Opening);
         sessions.running(instance, DesktopApp::Chrome);
         assert_eq!(taken(&mut links), [page(0).unwrap(), page(1).unwrap()]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_only_linux_asked_for_is_not_the_persons_until_they_ask() {
+        let sessions = DesktopSessions::default();
+        let instance = InstanceId::generate();
+        let wanted = |is_persons| {
+            vec![WantedChrome {
+                instance,
+                is_persons,
+            }]
+        };
+        assert_eq!(
+            sessions.show_page(instance, page(1)),
+            Shown::Wanted { is_persons: false }
+        );
+        assert_eq!(sessions.wanted(), wanted(false));
+        assert_eq!(
+            sessions.show_page(instance, None),
+            Shown::Wanted { is_persons: true }
+        );
+        assert_eq!(
+            sessions.show_page(instance, page(3)),
+            Shown::Wanted { is_persons: true },
+            "the person's stays"
+        );
+        assert_eq!(sessions.wanted(), wanted(true));
+        tokio::time::advance(PAGE_LIFETIME).await;
+        assert_eq!(
+            sessions.show_page(instance, page(5)),
+            Shown::Wanted { is_persons: false },
+            "an old want is not the person's any more"
+        );
+        sessions.forget_all_pages();
+        assert!(sessions.wanted().is_empty());
+    }
+
+    #[test]
+    fn a_link_from_linux_reaches_claude_desktop_without_the_focus() {
+        let sessions = DesktopSessions::default();
+        let instance = InstanceId::generate();
+        let (_claude, mut claude) = sessions.claim(instance, DesktopApp::Claude).unwrap();
+        sessions.running(instance, DesktopApp::Claude);
+        assert!(sessions.hand_link_from_guest(instance, "claude://login/callback?code=one".into()));
+        assert_eq!(
+            taken(&mut claude),
+            [Link {
+                url: "claude://login/callback?code=one".into(),
+                from_guest: true
+            }]
+        );
     }
 
     #[test]

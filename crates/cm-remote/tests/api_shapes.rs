@@ -141,10 +141,13 @@ fn pins_the_requests_this_contract_defines() {
         json!({ "upload": "u1" }),
     );
     pins(
-        &Visible { chat: Some(chat()) },
+        &Visible {
+            chat: Some(chat()),
+            ..Visible::default()
+        },
         json!({ "chat": chat_json() }),
     );
-    pins(&Visible { chat: None }, json!({}));
+    pins(&Visible::default(), json!({}));
     pins(
         &NotificationPrefs::new("zh-Hant-TW"),
         json!({ "language": "zh-Hant-TW", "isDetailed": true, "kinds": ["needsYou", "finished", "failed"] }),
@@ -439,6 +442,7 @@ fn every_answer_goes_through_the_codec_and_back() {
         ApiResponse::AccountDetail(cm_remote::api::AccountDetail {
             account: Box::new(api_support::summary()),
             resources: None,
+            sign_ins: Vec::new(),
         }),
         ApiResponse::StopAccount(cm_remote::api::AccountStop::Changed {
             work: api_support::work(),
@@ -462,7 +466,7 @@ fn every_answer_goes_through_the_codec_and_back() {
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 28);
+    assert_eq!(Method::ALL.len(), 75);
 }
 
 #[test]
@@ -477,6 +481,9 @@ fn every_event_goes_through_the_codec_and_back() {
         }),
         ApiEvent::Computer(ComputerEvent::RecentChanged),
         ApiEvent::Chat(batch),
+        ApiEvent::CrewTask(from_json(
+            json!({ "task": "t4k2az", "events": [], "from": 3, "to": 3 }),
+        )),
     ] {
         let body = event.encode().unwrap();
         assert_eq!(ApiEvent::decode(event.kind(), &body).unwrap(), event);

@@ -1,7 +1,7 @@
 //! The sign-in's background work while the daemon runs: syncing with the server every 30
-//! minutes (every minute while it can't be reached), saving a renewed sign-in the secret
-//! store refused, and stopping the accounts that run once nobody is signed in any more
-//! (signed out here, or the server ended the session).
+//! minutes (every minute while it can't be reached) and reading the profile alone every five,
+//! saving a renewed sign-in the secret store refused, and stopping the accounts that run once
+//! nobody is signed in any more (signed out here, or the server ended the session).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -31,6 +31,8 @@ async fn run(daemon: Arc<Daemon>) {
     let mut ticks = tokio::time::interval(intervals.tick);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut next_sync = Instant::now();
+    let reads_profile = intervals.profile < intervals.refresh;
+    let mut next_profile = Instant::now() + intervals.profile;
     let mut stopping = HashSet::new();
     loop {
         tokio::select! {
@@ -38,6 +40,11 @@ async fn run(daemon: Arc<Daemon>) {
             () = tokio::time::sleep_until(next_sync) => {
                 let reached = remote.sync().await;
                 next_sync = Instant::now() + if reached { intervals.refresh } else { intervals.retry };
+                next_profile = Instant::now() + intervals.profile;
+            }
+            () = tokio::time::sleep_until(next_profile), if reads_profile => {
+                remote.refresh_profile().await;
+                next_profile = Instant::now() + intervals.profile;
             }
             changed = wakeups.changed() => {
                 if changed.is_err() {

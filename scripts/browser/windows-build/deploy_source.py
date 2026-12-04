@@ -36,6 +36,10 @@ def package_files():
     return result
 
 
+def evidence_name():
+    return "source-" + source_pin()["version"].split(".", 1)[0]
+
+
 def roots(run_id):
     if not re.fullmatch(r"[0-9a-f]{32}", run_id):
         raise ValueError("Invalid toolchain workspace ID")
@@ -114,7 +118,7 @@ def create(run_id):
         "[pscustomobject]@{root=$root;owner_only_acl=$true;package_files=" + str(len(files)) +
         ";free_bytes=([IO.DriveInfo]::new('D:')).AvailableFreeSpace}|ConvertTo-Json -Compress",
     ]
-    output = HERE / ".build" / run_id / "source-156" / "creation.json"
+    output = HERE / ".build" / run_id / evidence_name() / "creation.json"
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     (output.parent / "package-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(remote("\n".join(script), output, timeout=300).strip())
@@ -131,7 +135,7 @@ def update(run_id, policy=None):
     ]
     script += write_files(files) + write_files({"package-manifest.json": (json.dumps(manifest, indent=2) + "\n").encode()})
     script += ["[pscustomobject]@{root=$root;package_files=" + str(len(files)) + ";previous_manifest_preserved=$true}|ConvertTo-Json -Compress"]
-    output = HERE / ".build" / run_id / "source-156" / ("update-" + stamp + ".json")
+    output = HERE / ".build" / run_id / evidence_name() / ("update-" + stamp + ".json")
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     (output.parent / ("package-manifest-" + stamp + ".json")).write_text(json.dumps(manifest, indent=2) + "\n")
     print(remote("\n".join(script), output, timeout=300).strip())
@@ -147,17 +151,20 @@ def start(run_id, tool, arguments, policy=None):
     log = root + "\\logs\\" + stamp + "-" + tool + ".log"
     python = previous + "\\runtime\\python\\python.exe"
     entry = root + "\\r\\scripts\\browser\\windows-build\\tool_entry.py"
+    # Chromium's test suites refuse to run below normal priority; builds yield to the desktop.
+    testing = tool == "native-run" and arguments[arguments.index("--stage") + 1] == "test"
+    priority = "32" if testing else "16384"
     inner = '"' + python + '" -u "' + entry + '" ' + " ".join([tool, *arguments])
     command = 'cmd.exe /d /v:on /c "' + inner + ' > "' + log + '" 2>&1 & echo tool_entry_exit=!errorlevel! >> "' + log + '""'
     script = preamble(previous, root) + free_space_check(policy) + [
         "if(Test-Path -LiteralPath " + quote(log) + "){throw 'Preserve the existing log'}",
-        "$startup=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0}",
+        "$startup=New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0;PriorityClass=[uint32]" + priority + "}",
         "$result=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=" + quote(command) +
         ";CurrentDirectory=$root;ProcessStartupInformation=$startup}",
         "if($result.ReturnValue -ne 0){throw ('Detached start failed: '+$result.ReturnValue)}",
         "[pscustomobject]@{pid=$result.ProcessId;log=" + quote(log) + "}|ConvertTo-Json -Compress",
     ]
-    output = HERE / ".build" / run_id / "source-156" / (stamp + "-" + tool + "-start.json")
+    output = HERE / ".build" / run_id / evidence_name() / (stamp + "-" + tool + "-start.json")
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     print(remote("\n".join(script), output, timeout=60).strip())
 

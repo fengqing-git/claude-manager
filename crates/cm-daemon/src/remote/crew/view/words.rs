@@ -1,0 +1,176 @@
+//! Each word of 協作 as a phone reads it. Every variant is named, so that one added to the local
+//! protocol is decided here.
+
+use cm_proto as local;
+use cm_remote::api as phone;
+
+macro_rules! same {
+    ($($name:ident: $from:ident => $to:ident { $($variant:ident)* })*) => {$(
+        pub(crate) fn $name(word: local::$from) -> phone::$to {
+            match word {
+                $(local::$from::$variant => phone::$to::$variant,)*
+            }
+        }
+    )*};
+}
+
+same! {
+    worker_kind: TeamWorkerKind => CrewWorkerKind {
+        Account Codex ClaudeCode Gemini Antigravity Custom Cli
+    }
+    worker_state: CrewWorkerState => CrewWorkerState { Ready Working Resting Unavailable }
+    problem: CrewProblem => CrewProblem {
+        SignedOut ProgramMissing VersionNotAllowed NeedsAuthorization CannotStart
+    }
+    quota_window: TeamQuotaWindow => CrewQuotaWindow { FiveHour Weekly }
+    quota_source: TeamQuotaSource => CrewQuotaSource { ClaudeCode CodexRecords AgentCommand Vendor }
+    icon: TeamRoleIcon => CrewIcon {
+        Lead Research Product Architecture Design Code Review Test Debug Acceptance Operations
+        Docs Security Performance Data Translate Writing Marketing
+    }
+    color: TeamColor => CrewColor {
+        Slate Red Orange Amber Green Teal Blue Indigo Violet Pink
+    }
+    actor: TeamActor => CrewActor { User Lead }
+    goal_state: CrewGoalState => CrewGoalState { Starting Running Idle Waiting }
+    goal_wait: CrewGoalWaitReason => CrewGoalWaitReason {
+        NoLead SeatsFull Resting SignedOut NeedsAuthorization Held FolderNotShared ClaudeNotReady
+        Unavailable Paused Memory
+    }
+    goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
+        TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared
+    }
+    goal_delay: CrewGoalDelayReason => CrewGoalDelayReason { Linux Claude Handover Compacting }
+    handover: TeamHandoverCause => CrewHandoverCause {
+        WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
+        Rerouted Escalated
+    }
+    landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
+    landing_problem: CrewLandingProblem => CrewLandingProblem {
+        Dirty BranchChanged Conflict AskFirst Git
+    }
+    task_state: CrewTaskState => CrewTaskState { Waiting Working Asking Stopped Done Closed }
+    next: CrewNext => CrewNext { Itself Member Lead You Nobody }
+    activity: CrewActivityKind => CrewActivityKind { Starting Thinking Command Tool Retrying }
+    wait: CrewWaitReason => CrewWaitReason {
+        Dependency Seat Resting Memory Capacity Paused Folder
+    }
+    shortage: CrewShortage => CrewShortage { Computer Linux Connections Files }
+    question_to: CrewQuestionTo => CrewQuestionTo { Lead You }
+    stop: CrewStopReason => CrewStopReason {
+        Quiet Exited Error Refused CannotStart ByLead ByYou Update
+    }
+    outcome: CrewOutcome => CrewOutcome { Succeeded Failed }
+    closed: CrewClosedHow => CrewClosedHow { Merged Accepted Kept Discarded }
+    workspace: CrewWorkspace => CrewWorkspace { Own Goal }
+    speaker: CrewSpeaker => CrewSpeaker { You Lead Member }
+    history: CrewEventKind => CrewHistoryKind {
+        Created Started Resumed Asked Answered Messaged Note Rested Retried Nudged Stopped
+        Reported Moved Merged MergeConflict Closed Kept
+    }
+    delivery: CrewDelivery => CrewDelivery { NextStep Interrupts TurnEnd Resumes WithStart }
+    delivery_state: TeamDeliveryState => CrewDeliveryState { Queued Sent Delivered Failed }
+    merge_result: CrewMergeResult => CrewMergeResult { Merged Nothing Conflict Refused }
+    lineup_state: TeamLineupState => CrewLineupState { Pending Applied Dismissed Superseded }
+    transcript_speaker: TeamSpeaker => CrewTranscriptSpeaker {
+        Leader User Helper Check Reviewer
+    }
+    output_stream: TeamOutputStream => CrewOutputStream { Stdout Stderr }
+    todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
+}
+
+/// What a phone writes; its reading refused what this version does not know.
+macro_rules! back {
+    ($($name:ident: $from:ident => $to:ident { $($variant:ident)* })*) => {$(
+        pub(crate) fn $name(word: phone::$from) -> Option<local::$to> {
+            match word {
+                $(phone::$from::$variant => Some(local::$to::$variant),)*
+                phone::$from::Unknown => None,
+            }
+        }
+    )*};
+}
+
+back! {
+    icon_from: CrewIcon => TeamRoleIcon {
+        Lead Research Product Architecture Design Code Review Test Debug Acceptance Operations
+        Docs Security Performance Data Translate Writing Marketing
+    }
+    color_from: CrewColor => TeamColor {
+        Slate Red Orange Amber Green Teal Blue Indigo Violet Pink
+    }
+    closed_from: CrewClosedHow => CrewClosedHow { Merged Accepted Kept Discarded }
+}
+
+pub(crate) fn engine(engine: local::ClaudeEngine) -> cm_chat_proto::EngineId {
+    engine.into()
+}
+
+pub(crate) fn engine_from(engine: cm_chat_proto::EngineId) -> Option<local::ClaudeEngine> {
+    match engine {
+        cm_chat_proto::EngineId::Cli => Some(local::ClaudeEngine::Cli),
+        cm_chat_proto::EngineId::Desktop => Some(local::ClaudeEngine::Desktop),
+        cm_chat_proto::EngineId::Unknown => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Serialize;
+
+    use super::*;
+
+    /// The wire words are the same on both sides.
+    fn spells<L: Serialize, P: Serialize>(local: L, phone: P) {
+        assert_eq!(
+            serde_json::to_value(local).unwrap(),
+            serde_json::to_value(phone).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_word_is_spelled_as_the_computer_spells_it() {
+        for word in phone::CrewIcon::ALL {
+            spells(icon_from(*word).unwrap(), icon(icon_from(*word).unwrap()));
+            spells(icon_from(*word).unwrap(), *word);
+        }
+        for word in phone::CrewColor::ALL {
+            spells(color_from(*word).unwrap(), *word);
+        }
+        for word in phone::CrewClosedHow::ALL {
+            spells(closed_from(*word).unwrap(), *word);
+        }
+        spells(
+            local::CrewGoalWaitReason::FolderNotShared,
+            goal_wait(local::CrewGoalWaitReason::FolderNotShared),
+        );
+        spells(
+            local::CrewGoalWaitWhy::NotTheProjects,
+            goal_wait_why(local::CrewGoalWaitWhy::NotTheProjects),
+        );
+        spells(
+            local::CrewProblem::VersionNotAllowed,
+            problem(local::CrewProblem::VersionNotAllowed),
+        );
+        spells(
+            local::CrewEventKind::MergeConflict,
+            history(local::CrewEventKind::MergeConflict),
+        );
+        spells(
+            local::CrewDelivery::TurnEnd,
+            delivery(local::CrewDelivery::TurnEnd),
+        );
+        spells(
+            local::TeamHandoverCause::FiveHourLimit,
+            handover(local::TeamHandoverCause::FiveHourLimit),
+        );
+        spells(
+            local::TeamTodoStatus::InProgress,
+            todo(local::TeamTodoStatus::InProgress),
+        );
+        spells(
+            local::ClaudeEngine::Desktop,
+            engine(local::ClaudeEngine::Desktop),
+        );
+    }
+}

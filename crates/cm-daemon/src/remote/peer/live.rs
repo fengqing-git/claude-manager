@@ -179,7 +179,7 @@ impl Live {
     /// What a deferred request answers, once the dispatcher's part of it is done too.
     fn answer(&mut self, finished: Finished) -> Result<Body, RemoteError> {
         let response = match finished.result {
-            Ok(Answer::Ready(response)) => response,
+            Ok(Answer::Ready(response)) => *response,
             Ok(Answer::Described(mut info)) => {
                 info.methods = cm_remote::api::Method::ALL
                     .iter()

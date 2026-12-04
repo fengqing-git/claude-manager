@@ -146,7 +146,8 @@ bool AccountFingerprint::PerturbOpaqueRgba8(base::span<uint8_t> pixels,
 }
 
 bool AccountFingerprint::PerturbAudio(base::span<float> samples,
-                                      uint32_t channel) const {
+                                      uint32_t channel,
+                                      uint64_t first_frame) const {
   static_assert(sizeof(float) == sizeof(uint32_t));
   static_assert(std::numeric_limits<float>::is_iec559);
   if (samples.size() >
@@ -157,8 +158,11 @@ bool AccountFingerprint::PerturbAudio(base::span<float> samples,
     return true;
   }
   for (size_t offset = 0; offset < samples.size();) {
-    const auto mask = Mask(true, channel, static_cast<uint32_t>(offset / 32));
-    const size_t count = std::min(size_t{32}, samples.size() - offset);
+    // An endless rendering may wrap; the mask then repeats.
+    const uint64_t frame = first_frame + offset;
+    const size_t skipped = static_cast<size_t>(frame % 32);
+    const auto mask = Mask(true, channel, static_cast<uint32_t>(frame / 32));
+    const size_t count = std::min(32 - skipped, samples.size() - offset);
     auto block = samples.subspan(offset, count);
     for (size_t index = 0; index < block.size(); ++index) {
       const uint32_t bits = std::bit_cast<uint32_t>(block[index]);
@@ -166,7 +170,7 @@ bool AccountFingerprint::PerturbAudio(base::span<float> samples,
       // Keep silence, subnormals, NaN and infinity bit-for-bit unchanged.
       if (exponent != 0 && exponent != 0x7f800000) {
         block[index] = std::bit_cast<float>((bits & ~uint32_t{3}) |
-                                            (mask[index] & uint32_t{3}));
+                                            (mask[skipped + index] & uint32_t{3}));
       }
     }
     offset += count;

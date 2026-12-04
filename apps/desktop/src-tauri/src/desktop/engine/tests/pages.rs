@@ -1,6 +1,6 @@
 //! Google Chrome's sessions: web pages, and windows as browsing opens them.
 
-use cm_desktop_wire::{Role, ToGuest, ToHost, VERSION, encode};
+use cm_desktop_wire::{Role, ToGuest, ToHost, VERSION, WindowAction, encode};
 use cm_model::DesktopApp;
 use tokio::time::Instant;
 
@@ -97,26 +97,75 @@ async fn chrome_takes_web_pages_only_and_only_a_few_at_once() {
     assert!((8..=32).contains(&taken), "{taken}");
 }
 
+fn created(effects: &[Effect], id: u32) -> Option<(bool, bool)> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Native(created, Native::Create { focus, awaited, .. }) if *created == id => {
+            Some((*focus, *awaited))
+        }
+        _ => None,
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn chrome_the_person_opened_comes_forward_though_linuxs_page_came_first() {
+    // Opened for the person, as every session starts; a page from Linux reaches it first.
+    let mut chrome = engine(DesktopApp::Chrome);
+    chrome.opened(Instant::now());
+    assert!(chrome.guest_link("https://example.com/a".into(), Instant::now()));
+    greet(&mut chrome);
+    assert!(receive(&mut chrome, &toplevel(1)));
+    assert_eq!(created(&chrome.take_effects(), 1), Some((true, true)));
+
+    // A first install outlasts the moment the focus is allowed: the window is still the one
+    // the person waits for, which comes forward if they are still in this app.
+    let mut chrome = engine(DesktopApp::Chrome);
+    chrome.opened(Instant::now());
+    assert!(chrome.guest_link("https://example.com/a".into(), Instant::now()));
+    tokio::time::advance(std::time::Duration::from_secs(120)).await;
+    greet(&mut chrome);
+    assert!(receive(&mut chrome, &toplevel(1)));
+    assert_eq!(created(&chrome.take_effects(), 1), Some((false, true)));
+    // Only the first: what opens next is Chrome's own.
+    assert!(receive(&mut chrome, &toplevel(2)));
+    assert_eq!(created(&chrome.take_effects(), 2), Some((false, false)));
+}
+
 #[tokio::test(start_paused = true)]
 async fn pages_asked_for_in_linux_never_raise_or_focus_the_session() {
     let mut chrome = engine(DesktopApp::Chrome);
-    // Opened for the person, as every session starts; only Linux's page arrives.
     chrome.opened(Instant::now());
-    assert!(chrome.guest_link("https://example.com/a".into(), Instant::now()));
-    assert!(chrome.is_quiet());
     greet(&mut chrome);
     assert!(receive(&mut chrome, &toplevel(1)));
-    let effects = chrome.take_effects();
-    assert!(effects.iter().any(|effect| matches!(
-        effect,
-        Effect::Native(1, Native::Create { focus: false, .. })
-    )));
+    chrome.take_effects();
+    tokio::time::advance(std::time::Duration::from_secs(60)).await;
+    // Neither raised nor focused: the window only asks for attention.
     assert!(chrome.guest_link("https://example.com/b".into(), Instant::now()));
     let effects = chrome.take_effects();
     assert!(!effects.contains(&Effect::Raise));
     assert!(effects.contains(&Effect::Native(1, Native::Attention)));
+    assert!(effects.contains(&Effect::Guest(page("https://example.com/b"))));
+    // Chrome bringing its window up for the page does not either.
+    assert!(receive(
+        &mut chrome,
+        &ToHost::Request {
+            id: 1,
+            action: WindowAction::Activate,
+        }
+    ));
+    assert_eq!(
+        chrome.take_effects(),
+        [Effect::Native(1, Native::Attention)]
+    );
+    // Every window closed, Chrome still running: one it opens for Linux's page stays behind,
+    // even with the person in this app.
+    assert!(receive(&mut chrome, &ToHost::Closed { id: 1 }));
+    assert!(chrome.guest_link("https://example.com/c".into(), Instant::now()));
+    assert!(receive(&mut chrome, &toplevel(2)));
+    let effects = chrome.take_effects();
+    assert_eq!(created(&effects, 2), Some((false, false)));
+    assert!(!effects.contains(&Effect::Raise));
     // The person's own page raises.
-    assert!(chrome.link("https://example.com/c".into(), Instant::now()));
+    assert!(chrome.link("https://example.com/d".into(), Instant::now()));
     assert!(chrome.take_effects().contains(&Effect::Raise));
 }
 

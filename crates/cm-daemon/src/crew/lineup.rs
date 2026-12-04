@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewLineup, CrewLineupCard, CrewMember, Event, MAX_CREW_LINEUP,
+    ApiError, CrewLineup, CrewLineupCard, CrewMember, CrewWorker, Event, MAX_CREW_LINEUP,
     MAX_CREW_LINEUP_CHARS, NewCrewMember, TeamActor, TeamLineupState,
 };
 use cm_store::CrewLineupRecord;
@@ -156,16 +156,19 @@ impl Crew {
     }
 
     async fn tell_lineup(&self, record: CrewLineupRecord) -> Result<CrewLineup, ApiError> {
-        let lineup = self.lineup_view(record).await?;
+        let lineup = self.lineup_view(record, self.workers().await?)?;
         self.events
             .publish(Event::CrewLineup(Box::new(lineup.clone())));
         Ok(lineup)
     }
 
-    async fn lineup_view(&self, record: CrewLineupRecord) -> Result<CrewLineup, ApiError> {
+    fn lineup_view(
+        &self,
+        record: CrewLineupRecord,
+        workers: Vec<CrewWorker>,
+    ) -> Result<CrewLineup, ApiError> {
         let body: Body = from_json(&record.body)
             .ok_or_else(|| ApiError::internal("the lineup could not be read"))?;
-        let workers = self.workers().await?;
         let project = self.project(&record.project)?;
         Ok(CrewLineup {
             cards: body
@@ -203,11 +206,41 @@ impl Crew {
             .store
             .call(move |store| store.crew_lineups(&wanted, since))
             .await?;
-        let mut lineups = Vec::with_capacity(records.len());
-        for record in records {
-            lineups.push(self.lineup_view(record).await?);
+        let workers = self.workers().await?;
+        records
+            .into_iter()
+            .map(|record| self.lineup_view(record, workers.clone()))
+            .collect()
+    }
+
+    /// Those that wait for the person, in every project, newest first in each.
+    pub(crate) async fn pending_lineups(&self) -> Result<Vec<CrewLineup>, ApiError> {
+        let projects: Vec<String> = self
+            .projects()
+            .into_iter()
+            .map(|project| project.id)
+            .collect();
+        let pending = word(&TeamLineupState::Pending);
+        let records = self
+            .store
+            .call(move |store| {
+                let mut records = Vec::new();
+                for project in projects {
+                    let listed = store.crew_lineups(&project, Timestamp::now())?;
+                    records.extend(listed.into_iter().filter(|one| one.state == pending));
+                }
+                Ok(records)
+            })
+            .await?;
+        if records.is_empty() {
+            return Ok(Vec::new());
         }
-        Ok(lineups)
+        let workers = self.workers().await?;
+        // One that cannot be read, or whose project just went, keeps no other from being seen.
+        Ok(records
+            .into_iter()
+            .filter_map(|record| self.lineup_view(record, workers.clone()).ok())
+            .collect())
     }
 
     async fn pending(&self, lineup: &str) -> Result<CrewLineupRecord, ApiError> {

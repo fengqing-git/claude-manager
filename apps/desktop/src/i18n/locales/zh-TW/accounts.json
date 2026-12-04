@@ -401,11 +401,11 @@
       }
     },
     "guest": {
-      "includesList": "沙箱與其中的資料（包含 Google Chrome 的登入資料與 Cookie）、代理伺服器設定",
-      "browserNote": "Google Chrome 的資料在沙箱裡，會隨副本保留；部分網站可能要求重新驗證登入。",
+      "includesList": "沙箱與其中的資料（包含 Google Chrome 的登入資料與 Cookie）、內建瀏覽器的登入資料、Cookie、分頁與指紋、代理伺服器設定",
+      "browserNote": "Google Chrome 的資料在沙箱裡，會隨副本保留；內建瀏覽器的登入資料也照常一起保留。部分網站可能要求重新驗證登入。",
       "stopFirst": "先停止帳號並關閉工作階段",
-      "importBrowserNote": "Chrome 的資料在沙箱裡，會隨副本帶過去；舊版內建瀏覽器的資料不會匯入。",
-      "browserSkipped": "不會匯入（舊版內建瀏覽器）"
+      "importBrowserNote": "Google Chrome 的資料在沙箱裡，會隨副本帶過去；副本裡的內建瀏覽器資料也照常匯入。",
+      "browser": "內建瀏覽器"
     }
   },
   "ports": {

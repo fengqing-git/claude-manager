@@ -142,7 +142,7 @@ impl Actor {
             }
             Err(Failure::Connect(error)) => {
                 let next = after_refusal(&error, true);
-                tracing::info!(error = %crate::errors::Chain(&error), ?next, "the phone relay refused the socket");
+                tracing::info!(error = %crate::errors::Chain(&error), ?next, "the phone relay socket did not open");
                 self.apply(next);
             }
         }

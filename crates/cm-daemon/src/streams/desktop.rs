@@ -174,16 +174,18 @@ async fn run(daemon: &Daemon, mut sink: Sink, mut frames: Frames, mut admitted: 
     relay_session(daemon, &admitted, sink, frames, opened, early, links).await;
 }
 
-/// Starts the account, installs the app when needed and opens its session; Claude Desktop's
-/// with the keyring password as the first line, which Google Chrome has none of.
+/// Starts the account, installs the app when needed and opens its session, with the password
+/// of the account's keyring in Linux as the first line: both apps keep their secrets there.
 async fn open(daemon: &Daemon, admitted: &Admitted, sink: &mut Sink) -> Result<Opened, ApiError> {
     let instance = &admitted.instance;
     let app = admitted.app;
     // Before anything starts: a locked keychain is better found now than after a download.
-    let password = match app {
-        DesktopApp::Claude => Some(keyring::password_line(&daemon.secrets, instance.id).await?),
-        DesktopApp::Chrome => None,
-    };
+    let password = keyring::password_line(&daemon.secrets, instance.id)
+        .await
+        .map_err(|error| match app {
+            DesktopApp::Claude => error,
+            DesktopApp::Chrome => error.with_param("app", app.as_str()),
+        })?;
     bring_up(&admitted.handle, app, sink).await?;
     let hold = admitted
         .handle
@@ -198,18 +200,20 @@ async fn open(daemon: &Daemon, admitted: &Admitted, sink: &mut Sink) -> Result<O
         .ok_or_else(|| not_running(instance))?;
     install(&account, app, sink).await?;
     let io = account.open_desktop(app, buttons()).await?;
-    if let Some(password) = password {
-        io.input
-            .send(SessionInput::Data(Bytes::copy_from_slice(&password)))
-            .await
-            .map_err(|_| {
-                ApiError::new(
-                    ErrorCode::GuestUnreachable,
-                    "Claude Desktop ended before it started",
-                )
-                .with_param("account", instance.slot.command())
-            })?;
-    }
+    io.input
+        .send(SessionInput::Data(Bytes::copy_from_slice(&password)))
+        .await
+        .map_err(|_| {
+            let error = ApiError::new(
+                ErrorCode::GuestUnreachable,
+                format!("{} ended before it started", name(app)),
+            )
+            .with_param("account", instance.slot.command());
+            match app {
+                DesktopApp::Claude => error,
+                DesktopApp::Chrome => error.with_param("app", app.as_str()),
+            }
+        })?;
     Ok(Opened { io, _hold: hold })
 }
 
@@ -332,9 +336,10 @@ async fn relay_session(
     let mut links = relay::Links { receiver: links };
     let hand = |link: String| daemon.desktop.hand_link(instance.id, link);
     // The account browser on this computer is watched for Claude Desktop's sign-in links only
-    // while its stream lasts. Google Chrome in Linux hands them over by itself
-    // (`crate::guest_browser`).
-    let watches_browser = app == DesktopApp::Claude && !daemon.guest_browser.is_active();
+    // while its stream lasts, whichever browser the accounts use now: the team browser may be
+    // turned off meanwhile, and without a browser here the watch finds nothing. Google Chrome in
+    // Linux hands them over by itself (`crate::guest_browser`).
+    let watches_browser = app == DesktopApp::Claude;
     let watch = async {
         if watches_browser {
             sign_in::watch(&daemon.browsers, instance.id, &hand).await;

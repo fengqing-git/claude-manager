@@ -10,8 +10,8 @@
 
 use cm_model::InstanceId;
 use cm_proto::{
-    ClaudeEngine, CrewGoalWaitReason, CrewGoalWaiting, CrewMember, CrewProblem, CrewWiderFolder,
-    TeamHandoverCause, TeamMemberName, TeamMemberRef,
+    ClaudeEngine, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewMember, CrewProblem,
+    CrewWiderFolder, TeamHandoverCause, TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 
@@ -106,6 +106,7 @@ struct Blocked {
     reason: CrewGoalWaitReason,
     until: Option<Timestamp>,
     detail: Option<String>,
+    why: Option<CrewGoalWaitWhy>,
     wider: Option<CrewWiderFolder>,
 }
 
@@ -115,6 +116,7 @@ impl Blocked {
             reason,
             until: None,
             detail: None,
+            why: None,
             wider: None,
         }
     }
@@ -189,6 +191,7 @@ impl Leads {
                 worker: Some(lead.named()),
                 until: blocked.until,
                 detail: blocked.detail,
+                why: blocked.why,
                 short: None,
                 wider,
             },
@@ -197,6 +200,7 @@ impl Leads {
                 worker: None,
                 until: None,
                 detail: None,
+                why: None,
                 short: None,
                 wider: None,
             },
@@ -213,6 +217,7 @@ impl Leads {
         if account::is_gone(daemon, lead.account) {
             return Some(Blocked {
                 detail: Some(format!("{} is gone", lead.account_name)),
+                why: Some(CrewGoalWaitWhy::Gone),
                 ..Blocked::because(CrewGoalWaitReason::Unavailable)
             });
         }
@@ -240,6 +245,7 @@ impl Leads {
                 },
                 until: Some(away.until),
                 detail: away.detail,
+                why: None,
                 wider: None,
             });
         }
@@ -253,7 +259,8 @@ impl Leads {
         match share::access(daemon, lead.account, folder, wanted.folders).await {
             share::Access::Writable | share::Access::Shareable => None,
             share::Access::Wider(folder, path) => Some(Blocked {
-                detail: Some(share::wider_words(&path)),
+                detail: Some(share::wider(&path).words),
+                why: Some(CrewGoalWaitWhy::WiderFolder),
                 wider: Some(CrewWiderFolder {
                     folder,
                     path,
@@ -263,7 +270,8 @@ impl Leads {
                 ..Blocked::because(CrewGoalWaitReason::FolderNotShared)
             }),
             share::Access::Refused(why) => Some(Blocked {
-                detail: Some(why),
+                detail: Some(why.words),
+                why: why.why,
                 ..Blocked::because(CrewGoalWaitReason::FolderNotShared)
             }),
         }

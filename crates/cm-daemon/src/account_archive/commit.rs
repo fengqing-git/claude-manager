@@ -39,7 +39,7 @@ struct Journal {
     /// The proxy is an ordinary one whose node went to the secret store.
     #[serde(default)]
     proxy_core: bool,
-    /// The digest of Claude Desktop's keyring password the copy brought, which goes to the
+    /// The digest of the account keyring's password the copy brought, which goes to the
     /// secret store under the new account; older journals and copies without one leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desktop_keyring: Option<String>,

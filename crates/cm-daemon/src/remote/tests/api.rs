@@ -39,6 +39,15 @@ pub(super) async fn connected() -> Api {
 
 /// As [`connected`], with the accounts' overview from `accounts`.
 pub(super) async fn connected_with(accounts: Arc<dyn crate::remote::accounts::Accounts>) -> Api {
+    let crews = Arc::new(crate::remote::crew::NoCrews::default());
+    connected_to(accounts, crews).await
+}
+
+/// As [`connected_with`], with 協作 from `crews`.
+pub(super) async fn connected_to(
+    accounts: Arc<dyn crate::remote::accounts::Accounts>,
+    crews: Arc<dyn crate::remote::crew::Crews>,
+) -> Api {
     let chats = Arc::new(FakeChats::default());
     let machine = Arc::new(FakeMachine::default());
     let notes = Arc::new(Notes::default());
@@ -47,6 +56,7 @@ pub(super) async fn connected_with(accounts: Arc<dyn crate::remote::accounts::Ac
         machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
         notes: Arc::clone(&notes),
         accounts,
+        crews,
         answers: crate::remote::api::Answers::default(),
     });
     let mut harness = Harness::with(Options {
@@ -373,7 +383,7 @@ async fn serves_each_method_its_ordinary_way() {
     api.call("viewer.visible", json!({"chat": chat_json()}))
         .await
         .unwrap();
-    assert_eq!(api.notes.visible(api.id), Some(chat()));
+    assert_eq!(api.notes.visible(api.id).chat, Some(chat()));
     api.call(
         "push.setPrefs",
         json!({"language": "zh-Hant-TW", "isDetailed": true, "kinds": ["needsYou"]}),

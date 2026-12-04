@@ -1,9 +1,13 @@
-//! The links the daemon hands a session, by its app. Claude Desktop gets a sign-in's return
+//! The links the daemon hands a session, by its app. Claude Desktop gets `claude://` links
 //! (`sign_in`). Google Chrome gets web pages: whatever in the account asks for its browser, and
 //! Claude Code's own sign-in first of all. Those open as new tabs and arrive before there is any
 //! window, so they go to Linux as soon as it was greeted, and Linux starts Chrome with the ones
 //! that come before it runs. The daemon limits them already; only a few a second pass here too.
 //! Never logged.
+//!
+//! What the person asked for may bring the session forward; what only a program in Linux asked
+//! for never does, nor does it take back what the person asked for: Chrome the person opened
+//! still comes forward when Linux's page reached it first.
 
 use std::time::Duration;
 
@@ -33,11 +37,12 @@ impl Engine {
         }
     }
 
-    /// A page a program in Linux asked for: Google Chrome opens it, but the session neither
-    /// comes forward nor takes the focus for it. Only Google Chrome gets these.
+    /// A link a program in Linux asked for: a web page for Google Chrome, a `claude://` link
+    /// for Claude Desktop. The app takes it, but the session neither comes forward nor takes
+    /// the focus for it.
     pub(in crate::desktop) fn guest_link(&mut self, url: String, now: Instant) -> bool {
         match self.app {
-            DesktopApp::Claude => false,
+            DesktopApp::Claude => self.guest_uri(url, now),
             DesktopApp::Chrome => self.open_page(url, true, now),
         }
     }
@@ -57,10 +62,6 @@ impl Engine {
         if !from_guest {
             // The person asks for the browser: the session may come forward.
             self.opened(now);
-            self.has_person_page = true;
-        } else if self.toplevels.is_empty() && !self.has_person_page {
-            self.intent.withdraw_open();
-            self.is_quiet = true;
         }
         // Greeted: `hello` has gone to Linux, which is what it reads first.
         if self.output.is_some() {

@@ -74,6 +74,8 @@ pub(crate) struct Team {
     agent_problems: Mutex<HashMap<String, Option<agents::Problem>>>,
     /// The models each agent program offered, by kind and program, and when it said so.
     agent_options: Mutex<HashMap<(String, PathBuf), agents::options::Offered>>,
+    /// Who wants to hear that one of them listed others.
+    model_lists: tokio::sync::watch::Sender<()>,
     /// Sub-sessions Claude opened in each account, while they are open.
     sub_sessions: Arc<SubSessions>,
     /// What each account has left of its usage.
@@ -114,6 +116,7 @@ impl Team {
             language,
             agent_problems: Mutex::default(),
             agent_options: Mutex::default(),
+            model_lists: tokio::sync::watch::Sender::default(),
             sub_sessions: Arc::default(),
             quota: Mutex::default(),
             probes: Mutex::default(),

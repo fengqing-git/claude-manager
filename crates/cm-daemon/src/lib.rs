@@ -91,7 +91,9 @@ use tokio_util::task::TaskTracker;
 
 pub use auth::{Intervals, Membership, MonitoringIntervals, ServerConfig, SigningKeys};
 pub use logging::{LogFeed, LoggingError, LoggingGuard};
-pub use options::{AppOpener, Endpoints, Options, RuntimeChoice, ShortcutOptions, Timing};
+pub use options::{
+    AppOpener, Endpoints, GuestBrowserChoice, Options, RuntimeChoice, ShortcutOptions, Timing,
+};
 pub use releases::{ReleaseConfig, ReleaseConfigError};
 #[cfg(all(feature = "fake", unix))]
 pub use runtime::SCRIPTED_CLAUDE;
@@ -164,7 +166,7 @@ pub async fn serve(
         shortcuts: shortcut_options,
         endpoints,
         open_app,
-        legacy_host_browser,
+        guest_browser: guest_browser_choice,
     } = options;
     tracing::info!(
         profile = %paths.profile(),
@@ -264,11 +266,13 @@ pub async fn serve(
     ));
     let engine_places = Arc::<engines::Places>::default();
     let unverified = engines::Unverified::new(store.clone(), unverified);
-    // Google Chrome in Linux is the accounts' browser on a Mac; its Dock app is macOS only.
+    // Google Chrome in Linux is the accounts' browser for whoever has the team browser; the
+    // accounts start with the switch as it was last heard.
     let guest_browser = guest_browser::GuestBrowser::new(
         events.clone(),
         Arc::clone(&logins),
-        cfg!(target_os = "macos") && !legacy_host_browser,
+        guest_browser_choice,
+        *auth.team_browser().borrow(),
     );
     mcp.bind_guest_browser(Arc::clone(&guest_browser));
     let services = Services {
@@ -370,6 +374,7 @@ pub async fn serve(
     port_forward::follow(&daemon);
     guard::follow(&daemon);
     auth::follow(&daemon);
+    guest_browser::follow(&daemon);
     engines::seen::follow(&daemon);
     monitoring::follow(&daemon);
     update::follow(&daemon);

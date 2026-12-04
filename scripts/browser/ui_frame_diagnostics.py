@@ -69,21 +69,21 @@ def host_edits():
         ("  const bool was_layer_visible = layer()->visible();\n",
          """  const bool was_layer_visible = layer()->visible();
   CmUiFirstFrameDiagnostic(
-      "host_compositor_visibility", visible, -1,
+      "host_compositor_visibility", layer_visible, -1,
       content_bounds_in_screen_.width(), content_bounds_in_screen_.height(),
       -1, -1, display_.device_scale_factor(), -1, -1, -1, -1);
 """),
-        ("    compositor_->Unsuspend();\n    if (!was_layer_visible)",
+        ("    compositor_->Unsuspend();\n    if (compositor_->compositor()->IsVisible() &&",
          """    compositor_->Unsuspend();
     CmUiFirstFrameDiagnostic(
-        "host_unsuspend", visible, 0, content_bounds_in_screen_.width(),
+        "host_unsuspend", layer_visible, 0, content_bounds_in_screen_.width(),
         content_bounds_in_screen_.height(), -1, -1,
         display_.device_scale_factor(), -1, -1, -1, -1);
-    if (!was_layer_visible)"""),
+    if (compositor_->compositor()->IsVisible() &&"""),
         ("      compositor_->Suspend();\n",
          """      compositor_->Suspend();
       CmUiFirstFrameDiagnostic(
-          "host_suspend", visible, 1, content_bounds_in_screen_.width(),
+          "host_suspend", layer_visible, 1, content_bounds_in_screen_.width(),
           content_bounds_in_screen_.height(), -1, -1,
           display_.device_scale_factor(), -1, -1, -1, -1);
 """),

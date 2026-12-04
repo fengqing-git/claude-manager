@@ -9,7 +9,7 @@ use tokio::time::Instant;
 use crate::fixture::{Fixture, collect};
 
 /// How long a stop waits for Claude Desktop, as `InstanceRuntime::extra_stop_time` says.
-const DESKTOP_LIMIT: Duration = Duration::from_secs(10);
+const DESKTOP_LIMIT: Duration = Duration::from_secs(15);
 
 async fn with_desktop(configure: impl FnOnce(&mut cm_instance::testing::GuestOs)) -> Fixture {
     let fixture = Fixture::new().ready().await;

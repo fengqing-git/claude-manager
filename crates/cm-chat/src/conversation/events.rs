@@ -40,10 +40,12 @@ fn prompt_key(text: &str) -> String {
     cm_chat_proto::limits::cut_chars(&joined, MAX_REF_KEY_CHARS).to_owned()
 }
 
-/// Whether a prompt is the person's, typed here or in the terminal, as the plugin names where it
-/// came from (`isPersonRow`): not a scheduled wake-up, a delivery or another session's message.
+/// Where a prompt of the person's comes from, typed here or in the terminal, as the plugin names
+/// it (`isPersonRow`): not a scheduled wake-up, a delivery or another session's message.
+pub const PERSON_ORIGINS: [&str; 3] = ["composer", "bridge", "plugin_user"];
+
 fn is_persons(origin: &str) -> bool {
-    matches!(origin, "composer" | "bridge" | "plugin_user")
+    PERSON_ORIGINS.contains(&origin)
 }
 
 impl Conversation {

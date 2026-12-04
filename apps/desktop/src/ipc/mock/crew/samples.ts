@@ -220,6 +220,23 @@ export function sampleWorkers(now: number): CrewWorker[] {
   }));
 }
 
+/**
+ * What a task works with as the daemon says it: its card's choice, then once started what its
+ * program said (Claude Code's own model name, the model Codex opened its thread with).
+ */
+function settingsOf(who: CrewMember | undefined, isStarted: boolean): Partial<CrewTask> {
+  const chosen: Partial<CrewTask> = {
+    ...(who?.model ? { model: who.model } : {}),
+    ...(who?.effort ? { effort: who.effort } : {}),
+    ...(who?.tier ? { tier: who.tier } : {}),
+  };
+  if (!isStarted || !who) return chosen;
+  if ('account' in who.worker) {
+    return { ...chosen, model: 'claude-opus-5-5', effort: who.effort ?? 'high' };
+  }
+  return who.worker.agent === 'a1cx' ? { ...chosen, model: 'gpt-5.5-codex' } : chosen;
+}
+
 export function sampleTasks(now: number): CrewTask[] {
   const at = (minutesAgo: number) => new Date(now - minutesAgo * MINUTE).toISOString();
   const later = (minutes: number) => new Date(now + minutes * MINUTE).toISOString();
@@ -248,6 +265,7 @@ export function sampleTasks(now: number): CrewTask[] {
       workspace: 'own',
       input: { isLive: true, canContinue: true },
       hasTranscript: isAgent && isStarted,
+      ...settingsOf(who, isStarted),
       createdAt: at(minutesAgo),
       since: at(Math.max(1, minutesAgo - 3)),
       ...(isStarted

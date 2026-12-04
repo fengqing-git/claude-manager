@@ -37,8 +37,8 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         lan_access: instance.lan_access,
         build_place: instance.build_place,
         claude_version: instance.claude_version,
-        // As the shipped daemon has it; the runtime applies the `legacy_host_browser` option.
-        guest_browser: cfg!(target_os = "macos"),
+        // The runtime sets it from the team browser switch (`crate::guest_browser`).
+        guest_browser: false,
         projects: Vec::new(),
         session_sharing: SessionSharing::Off,
         idle_minutes: 0,
@@ -92,7 +92,6 @@ pub(crate) fn setup(
                 ProvisionStep::System => SetupStep::System,
                 ProvisionStep::Packages => SetupStep::Packages,
                 ProvisionStep::ClaudeCode => SetupStep::ClaudeCode,
-                ProvisionStep::Browser => SetupStep::Browser,
             },
             progress: progress.filter(|_| *step != ProvisionStep::System),
         },

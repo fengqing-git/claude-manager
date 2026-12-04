@@ -21,6 +21,13 @@ printf '\n' >> "$CM_TEST_LOG"
 case "$command" in
     systemctl) exit 3 ;;
     sleep) ;;
+    pgrep) [ -e "$CM_TEST_ROOT/desktop-running" ] || exit 1 ;;
+    flock)
+        # An open session holds the lock shared, so it cannot be had exclusively.
+        case " $* " in
+            *" -x "*) [ ! -e "$CM_TEST_ROOT/session-open" ] || exit 1 ;;
+        esac
+        ;;
     dpkg)
         [ "$1" = --print-architecture ] && printf '%s\n' "$CM_TEST_ARCH"
         exit 0
@@ -43,6 +50,9 @@ case "$command" in
     apt-get)
         case " $* " in
             *" --print-uris "*) echo "'https://downloads.claude.ai/x.deb' x.deb 184000000 SHA256:00" ;;
+            *" --download-only "*)
+                [ ! -e "$CM_TEST_ROOT/opens-during-download" ] || : > "$CM_TEST_ROOT/session-open"
+                ;;
             *" APT::Status-Fd=1 "*) echo "pmstatus:claude-desktop:50:Installing claude-desktop" ;;
         esac
         ;;
@@ -72,6 +82,8 @@ impl Scratch {
         for name in [
             "systemctl",
             "sleep",
+            "pgrep",
+            "flock",
             "dpkg",
             "dpkg-query",
             "sha256sum",
@@ -111,6 +123,7 @@ impl Scratch {
             )
             .env("TMPDIR", self.directory.path().join("tmp"))
             .env("CM_TEST_LOG", &log)
+            .env("CM_TEST_ROOT", self.root())
             .env("CM_TEST_INSTALLED", installed)
             .env("CM_TEST_ARCH", arch)
             .env("CM_TEST_GPG", gpg)
@@ -200,6 +213,7 @@ fn installs_from_anthropics_repository_once_the_key_is_the_pinned_one() {
     let display = scratch.path(DISPLAY_PATH);
     assert_eq!(std::fs::read(&display).unwrap(), DISPLAY);
     assert_eq!(mode(&display), 0o755);
+    assert!(scratch.path(LOCK_PATH).is_file(), "for the launcher");
     let launcher = scratch.path(LAUNCHER_PATH);
     assert_eq!(std::fs::read_to_string(&launcher).unwrap(), LAUNCHER);
     assert_eq!(mode(&launcher), 0o755);
@@ -300,6 +314,52 @@ fn with_every_package_installed_only_our_files_change() {
     assert!(!run.stdout().contains("cm-desktop-phase network"));
 }
 
+/// Google Chrome's installer places the display program and the portal's files too: a name
+/// it may be writing at the time is never taken, and nothing of this run's is left.
+#[test]
+fn files_are_placed_through_names_of_the_runs_own() {
+    let scratch = Scratch::new();
+    let others = [DISPLAY_PATH, PORTAL_PATH, PORTALS_CONF_PATH].map(|linux| {
+        let other = scratch.path(&format!("{linux}.tmp"));
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "half of what the other installer writes").unwrap();
+        other
+    });
+    let run = scratch.install(&PACKAGES.join(" "), "arm64", "");
+    assert_eq!(run.code(), Some(0), "{}", run.log);
+    assert_eq!(std::fs::read(scratch.path(DISPLAY_PATH)).unwrap(), DISPLAY);
+    assert_eq!(
+        std::fs::read_to_string(scratch.path(PORTAL_PATH)).unwrap(),
+        PORTAL
+    );
+    let mut names = Vec::new();
+    for (other, target) in others
+        .iter()
+        .zip([DISPLAY_PATH, PORTAL_PATH, PORTALS_CONF_PATH])
+    {
+        assert_eq!(
+            std::fs::read_to_string(other).unwrap(),
+            "half of what the other installer writes"
+        );
+        for entry in std::fs::read_dir(other.parent().unwrap()).unwrap() {
+            names.push(entry.unwrap().path());
+        }
+        assert!(scratch.path(target).is_file());
+    }
+    names.sort();
+    names.dedup();
+    let mut expected = vec![
+        scratch.path(DISPLAY_PATH),
+        scratch.path(LAUNCHER_PATH),
+        scratch.path(PORTAL_PATH),
+        scratch.path(PORTALS_CONF_PATH),
+        scratch.path(folder_of(PORTAL_PATH)),
+    ];
+    expected.extend(others);
+    expected.sort();
+    assert_eq!(names, expected);
+}
+
 /// xdg-desktop-portal reads both files as root left them: the portal for the file chooser,
 /// and the session desktop's choice of it for that interface alone.
 fn assert_portal_files(scratch: &Scratch) {
@@ -331,7 +391,8 @@ fn assert_portal_files(scratch: &Scratch) {
 #[test]
 fn updates_ask_claude_desktops_repository_alone_then_record_the_check() {
     let scratch = Scratch::new();
-    let script = update(scratch.root().to_str().unwrap(), &hashes());
+    write_old_stamp(&scratch);
+    let script = update(scratch.root().to_str().unwrap());
     let run = scratch.run(&script, b"", &PACKAGES.join(" "), "arm64", "");
     assert_eq!(run.code(), Some(0), "{}", run.log);
     let refresh = run
@@ -349,8 +410,85 @@ fn updates_ask_claude_desktops_repository_alone_then_record_the_check() {
         "{}",
         run.log
     );
-    assert!(scratch.path(STATE_PATH).is_file());
     assert!(run.stdout().contains("cm-download-size 184000000"));
+    // Downloaded first; installed only once no session holds the lock, which stays for them.
+    let position = |needle: &str| {
+        run.log
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle}: {}", run.log))
+    };
+    let download = position("<install> <--only-upgrade> <--download-only>");
+    let locked = run.log[download..]
+        .find("flock <-n> <-x> <9>")
+        .map(|at| at + download);
+    assert!(locked.is_some(), "{}", run.log);
+    assert!(locked < Some(position("<APT::Status-Fd=1> <install> <--only-upgrade>")));
+    assert_eq!(std::fs::read(scratch.path(LOCK_PATH)).unwrap(), b"");
+    assert_eq!(mode(&scratch.path(LOCK_PATH)), 0o644);
+    // The check is recorded; what the stamp said of our files stays.
+    let stamp = std::fs::read_to_string(scratch.path(STATE_PATH)).unwrap();
+    assert!(
+        stamp.starts_with("display=abc\nlauncher=def\nportal=123\nchecked="),
+        "{stamp}"
+    );
+    assert!(!stamp.contains("checked=1\n"), "{stamp}");
+}
+
+/// The stamp a first installation left, a day ago.
+fn write_old_stamp(scratch: &Scratch) {
+    let stamp = scratch.path(STATE_PATH);
+    std::fs::create_dir_all(stamp.parent().unwrap()).unwrap();
+    std::fs::write(&stamp, "display=abc\nlauncher=def\nportal=123\nchecked=1\n").unwrap();
+}
+
+#[test]
+fn while_claude_desktop_is_open_the_update_downloads_and_leaves_the_install_for_later() {
+    for marker in ["session-open", "desktop-running"] {
+        let scratch = Scratch::new();
+        write_old_stamp(&scratch);
+        std::fs::write(scratch.root().join(marker), "").unwrap();
+        let script = update(scratch.root().to_str().unwrap());
+        let run = scratch.run(&script, b"", &PACKAGES.join(" "), "arm64", "");
+        assert_eq!(run.code(), Some(0), "{marker}: {}", run.log);
+        assert!(
+            run.log.contains("<--download-only>"),
+            "{marker}: {}",
+            run.log
+        );
+        assert!(
+            !run.log.contains("<APT::Status-Fd=1>"),
+            "{marker}: {}",
+            run.log
+        );
+        assert!(
+            run.stdout()
+                .lines()
+                .any(|line| parse(line) == Line::Pending)
+        );
+        assert_eq!(
+            std::fs::read_to_string(scratch.path(STATE_PATH)).unwrap(),
+            "display=abc\nlauncher=def\nportal=123\nchecked=1\n",
+            "{marker}: looked at again once it is closed"
+        );
+    }
+}
+
+/// apt keeps what it downloaded, so the run after the session installs it at once.
+#[test]
+fn a_session_that_opens_while_the_update_downloads_keeps_the_claude_desktop_it_has() {
+    let scratch = Scratch::new();
+    write_old_stamp(&scratch);
+    std::fs::write(scratch.root().join("opens-during-download"), "").unwrap();
+    let script = update(scratch.root().to_str().unwrap());
+    let run = scratch.run(&script, b"", &PACKAGES.join(" "), "arm64", "");
+    assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
+    assert!(run.log.contains("<--download-only>"), "{}", run.log);
+    assert!(!run.log.contains("<APT::Status-Fd=1>"), "{}", run.log);
+    assert!(
+        std::fs::read_to_string(scratch.path(STATE_PATH))
+            .unwrap()
+            .ends_with("checked=1\n")
+    );
 }
 
 #[test]
@@ -361,6 +499,7 @@ fn reads_the_phases_and_the_download_size() {
     );
     assert_eq!(parse("cm-desktop-phase files"), Line::Phase(Phase::Files));
     assert_eq!(parse("cm-desktop-phase other"), Line::Other);
+    assert_eq!(parse("cm-desktop-pending"), Line::Pending);
     assert_eq!(
         parse("pmstatus:fonts-noto-cjk:12.5:Unpacking fonts-noto-cjk"),
         Line::Phase(Phase::Unpacking)
@@ -382,7 +521,7 @@ fn the_launcher_fits_in_its_heredoc_and_the_scripts_name_themselves() {
     let script = install("", &hashes());
     assert!(script.starts_with("# cm-desktop: install\n"));
     assert!(script.contains("\nroot=''\n"));
-    assert!(update("", &hashes()).starts_with("# cm-desktop: update\n"));
+    assert!(update("").starts_with("# cm-desktop: update\n"));
 }
 
 /// Holds dpkg's frontend lock under `root` for `seconds`, as an apt that an ended attempt left
@@ -415,7 +554,7 @@ fn waits_for_the_dpkg_lock_an_ended_attempt_left_behind() {
     let scratch = Scratch::new();
     let mut holder = hold_dpkg_lock(&scratch.root(), 1.5);
     let started = std::time::Instant::now();
-    let script = update(scratch.root().to_str().unwrap(), &hashes());
+    let script = update(scratch.root().to_str().unwrap());
     let run = scratch.run(&script, b"", &PACKAGES.join(" "), "arm64", "");
     assert_eq!(run.code(), Some(0), "{:?}\n{}", run.output, run.log);
     assert!(

@@ -189,8 +189,7 @@
     "step": {
       "system": "システムを準備",
       "packages": "必要なパッケージをインストール",
-      "claudeCode": "Claude Code をダウンロードしてインストール",
-      "browser": "Google Chrome をダウンロードしてインストール"
+      "claudeCode": "Claude Code をダウンロードしてインストール"
     },
     "retrying": "前回の試行が完了しませんでした。もう一度試しています…",
     "versionUnavailable": "Claude Code {version} は存在しません。ほかのバージョンか最新版を選択してください。",

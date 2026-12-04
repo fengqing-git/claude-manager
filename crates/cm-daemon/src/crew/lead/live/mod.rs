@@ -425,7 +425,10 @@ impl Follow<'_> {
                 None
             }
             ItemBody::TurnEnd { reason, .. } => {
-                self.is_person_heard = false;
+                let was_heard = std::mem::take(&mut self.is_person_heard);
+                if was_heard && *reason == TurnEndReason::Done {
+                    self.leads.core.answered(&self.slot.goal);
+                }
                 let error = self.last_error.take();
                 let trouble = (*reason == TurnEndReason::Error)
                     .then(|| error.as_deref().and_then(limits::trouble))

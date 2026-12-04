@@ -1,8 +1,11 @@
 //! Each item, page and answer as a phone may see it: built anew, field by field.
 
 use cm_chat_proto::{
-    Card, CardAsk, CardState, ChatCommandResult, ChatItem, ChatItemsPage, ItemBody, ToolCall,
+    Card, CardAsk, CardState, ChatCommandResult, ChatItem, ChatItemsPage, CrewCall, ItemBody,
+    ToolCall,
 };
+
+use crate::remote::crew::view::text::Places;
 
 /// `item` as a phone may see it.
 pub(crate) fn item(item: ChatItem) -> ChatItem {
@@ -31,7 +34,7 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
             text_total,
             images,
             from_queue,
-            is_automatic: _,
+            is_automatic,
             reference: _,
         } => (
             ItemBody::User {
@@ -39,7 +42,7 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
                 text_total,
                 images,
                 from_queue,
-                is_automatic: false,
+                is_automatic,
                 reference: None,
             },
             true,
@@ -149,6 +152,7 @@ fn tool(call: ToolCall) -> ToolCall {
         output_total: _,
         detail: _,
         ended_at,
+        crew,
     } = call;
     ToolCall {
         call,
@@ -164,7 +168,28 @@ fn tool(call: ToolCall) -> ToolCall {
         output_total: None,
         detail: None,
         ended_at,
+        crew: crew.map(|crew| Box::new(crew_call(*crew))),
     }
+}
+
+/// An item of a conversation that is none of 協作's: a server of the person's own may have the
+/// name 監工's tools have, and what its calls were given is not a phone's.
+pub(crate) fn not_crews(mut item: ChatItem) -> ChatItem {
+    if let ItemBody::Tool(call) = &mut item.body {
+        call.crew = None;
+    }
+    item
+}
+
+/// A call of 監工's tools: what the computer said of it names no place of its own.
+fn crew_call(mut call: CrewCall) -> CrewCall {
+    let plain = |text: String| Places::default().plain(&text, usize::MAX);
+    call.refusal = call.refusal.map(plain);
+    for task in &mut call.tasks {
+        task.reason = task.reason.take().map(plain);
+        task.problem = task.problem.take().map(plain);
+    }
+    call
 }
 
 /// A card as a phone answers it: a permission card's whole `detail` is what it approves.
@@ -242,10 +267,14 @@ fn card_of(card: Card) -> (Card, bool) {
     (Card { ask, state }, is_whole)
 }
 
-pub(crate) fn page(page: ChatItemsPage) -> ChatItemsPage {
+pub(crate) fn page(page: ChatItemsPage, is_crews: bool) -> ChatItemsPage {
     let ChatItemsPage { items, earlier } = page;
+    let shown = |given| {
+        let shown = item(given);
+        if is_crews { shown } else { not_crews(shown) }
+    };
     ChatItemsPage {
-        items: items.into_iter().map(item).collect(),
+        items: items.into_iter().map(shown).collect(),
         earlier,
     }
 }

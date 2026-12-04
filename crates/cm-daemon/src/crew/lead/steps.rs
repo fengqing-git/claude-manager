@@ -14,6 +14,7 @@ use super::pick::Lead;
 use super::run::Command;
 use super::{By, Leads, goal_not_found, lock};
 use crate::crew::lead_port::{LeadGoal, LeadSteps};
+use crate::crew::words;
 use crate::team::live::images::Image;
 
 /// How long starting and opening a goal wait for a lead to be chosen.
@@ -173,12 +174,7 @@ impl LeadSteps for Leads {
                     "the message is empty or too long",
                 ));
             }
-            if text.trim_start().starts_with('/') {
-                return Err(ApiError::invalid_request(
-                    "a slash command goes to the goal's conversation, not to the goal",
-                )
-                .with_param("reason", "command"));
-            }
+            words::no_command(&text)?;
             if !self.keep_said(&goal.id, key, text, pictures).await? {
                 return Ok(());
             }

@@ -73,6 +73,7 @@ impl Cdp {
 }
 
 /// Processes named Claude, the Mac app the `claude:` scheme belongs to on this Mac.
+#[cfg(target_os = "macos")]
 fn claude_processes() -> Result<Vec<String>> {
     let output = cm_platform::std_child_output(
         std::process::Command::new("/usr/bin/pgrep").args(["-x", "Claude"]),
@@ -80,6 +81,26 @@ fn claude_processes() -> Result<Vec<String>> {
     Ok(String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(str::to_owned)
+        .collect())
+}
+
+/// What a launched `claude:` link would start on Windows: Claude, or the system's app chooser.
+#[cfg(windows)]
+fn claude_processes() -> Result<Vec<String>> {
+    let output = cm_platform::std_child_output(
+        std::process::Command::new(cm_platform::command_prompt()?.with_file_name("tasklist.exe"))
+            .args(["/FO", "CSV", "/NH"]),
+    )?;
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(',');
+            let name = fields.next()?.trim_matches('"').to_ascii_lowercase();
+            let pid = fields.next()?.trim_matches('"');
+            ["claude.exe", "openwith.exe"]
+                .contains(&name.as_str())
+                .then(|| format!("{name} {pid}"))
+        })
         .collect())
 }
 

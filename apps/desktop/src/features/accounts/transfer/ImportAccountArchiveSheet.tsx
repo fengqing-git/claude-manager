@@ -16,7 +16,7 @@ import { SecureField } from '@/ui/SecureField';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
-import { usesGuestBrowser } from '../browser/guestBrowser';
+import { useGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
@@ -39,6 +39,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
   const format = useFormat();
   const host = useHost();
   const cache = useQueryClient();
+  const isGuest = useGuestBrowser();
   const projectLinksExcluded = isWindows()
     ? 'accountTransfer.windows.projectLinksExcluded'
     : 'accountTransfer.projectLinksExcluded';
@@ -159,7 +160,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
         {!refused && (
           <p className={styles.note}>
             {t(
-              usesGuestBrowser()
+              isGuest
                 ? 'accountTransfer.guest.importBrowserNote'
                 : isWindows()
                   ? 'accountTransfer.windows.importBrowserNote'
@@ -244,27 +245,22 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
                 )}
               </span>
             </SettingsRow>
-            {usesGuestBrowser() ? (
-              summary.includesBrowser && (
-                <SettingsRow label={t('accountTransfer.browser')}>
-                  <span className={styles.value}>{t('accountTransfer.guest.browserSkipped')}</span>
-                </SettingsRow>
-              )
-            ) : (
-              <SettingsRow label={t('accountTransfer.browser')}>
-                <span className={styles.value}>
-                  {t(
-                    summary.schema < 3
-                      ? 'accountTransfer.browserExcluded'
-                      : !summary.includesBrowser
-                        ? 'accountTransfer.browserLeftOut'
-                        : isWindows()
-                          ? 'accountTransfer.windows.browserIncluded'
-                          : 'accountTransfer.browserIncluded',
-                  )}
-                </span>
-              </SettingsRow>
-            )}
+            {/* This computer's browser goes with the copy whichever browser the accounts use. */}
+            <SettingsRow
+              label={t(isGuest ? 'accountTransfer.guest.browser' : 'accountTransfer.browser')}
+            >
+              <span className={styles.value}>
+                {t(
+                  summary.schema < 3
+                    ? 'accountTransfer.browserExcluded'
+                    : !summary.includesBrowser
+                      ? 'accountTransfer.browserLeftOut'
+                      : isWindows()
+                        ? 'accountTransfer.windows.browserIncluded'
+                        : 'accountTransfer.browserIncluded',
+                )}
+              </span>
+            </SettingsRow>
           </SettingsGroup>
         )}
         {summary && !pending && <p className={styles.note}>{t(projectLinksExcluded)}</p>}

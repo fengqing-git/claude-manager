@@ -110,6 +110,9 @@
     "phonePairings": {
       "title": "Can’t read or save the phone pairings"
     },
+    "chromeKeyring": {
+      "title": "Couldn’t read or save the password that protects Google Chrome’s sign-ins"
+    },
     "desktopHelperLeft": {
       "title": "Couldn’t close Claude Desktop from here",
       "hint": "It may still be running from before an update. Quit Claude from its icon in the Dock, then try again."

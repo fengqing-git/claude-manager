@@ -29,6 +29,7 @@ fn message(kind: PushMessageKind, detail: Option<PushMessageDetail>) -> PushMess
         title: said("修正登入頁"),
         detail,
         quota: None,
+        crew: None,
         actions: PushActions::NONE,
         fallback: "需要你 · 修正登入頁".to_owned(),
         collapse_id: push_collapse_id(&COMPUTER_ID, "Qm9vazEyMzQ1Njc4OTAx").unwrap(),
@@ -200,7 +201,7 @@ fn an_older_computers_notification_reads_as_its_kind_without_detail() {
         (PushKind::Finished, PushMessageKind::Finished),
         (PushKind::Failed, PushMessageKind::Failed),
         (PushKind::Withdraw, PushMessageKind::Withdraw),
-        (PushKind::Other(9), PushMessageKind::Other(9)),
+        (PushKind::Other(99), PushMessageKind::Other(99)),
     ] {
         let older = PushNotification {
             kind,

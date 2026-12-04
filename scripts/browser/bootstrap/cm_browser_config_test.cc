@@ -6,9 +6,8 @@
 
 #include "base/json/json_writer.h"
 #include "base/i18n/icubridge/default_icu_locale.h"
-#include "base/i18n/rtl.h"
+#include "base/i18n/tag_converters.h"
 #include "base/i18n/test/scoped_icu_locale.h"
-#include "base/test/scoped_command_line.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "build/build_config.h"
@@ -143,15 +142,13 @@ TEST(CmBrowserConfiguration, RequiresCanonicalLanguageAndKnownTimezone) {
 
 TEST(CmBrowserConfiguration, AccountLocaleNeverUsesHostSpanishRegion) {
   base::i18n::ScopedDefaultIcuLocale restore(base::i18n::GetKnownLanguageTag("es-ES"));
-  base::test::ScopedCommandLine command;
-  command.GetProcessCommandLine()->AppendSwitchASCII("cm-browser-timezone", "UTC");
   for (const char* language : {"es-419", "zh-Hant-TW", "en-US"}) {
-    base::i18n::SetICUDefaultLocale(language);
+    const auto tag = base::i18n::GetLanguageTagFromString(language);
+    ASSERT_TRUE(tag);
+    EXPECT_EQ(tag->tag_string(), language);
+    base::i18n::ScopedDefaultIcuLocale account(*tag);
     EXPECT_EQ(base::i18n::GetDefaultIcuLocale().tag_string(), language);
   }
-  command.GetProcessCommandLine()->RemoveSwitch("cm-browser-timezone");
-  base::i18n::SetICUDefaultLocale("es-419");
-  EXPECT_EQ(base::i18n::GetDefaultIcuLocale().tag_string(), "es-MX");
 }
 
 TEST(CmBrowserConfiguration, RejectsMissingOrUnsafeRegionalFields) {

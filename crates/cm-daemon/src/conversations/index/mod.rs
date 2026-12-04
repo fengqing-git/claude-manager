@@ -277,7 +277,13 @@ async fn build(
     let mut read = read?;
     // The crew's conversations never show in an account's list (`docs/crew.md`).
     let hidden = daemon.chat.hidden.all();
-    read.found.retain(|found| !hidden.contains(&found.session));
+    read.found.retain(|found| {
+        !hidden.contains(&found.session)
+            && !daemon
+                .chat
+                .hidden
+                .is_left(&found.session, &found.cwd, None, found.updated_at)
+    });
     Ok(assemble(Parts {
         instance: id,
         source: read.source,

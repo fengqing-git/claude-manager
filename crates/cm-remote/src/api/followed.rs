@@ -4,6 +4,7 @@ use cm_chat_proto::{ChatEventBatch, ChatOpened, ChatRef, OpenChat};
 
 use super::accounts::AccountsEvent;
 use super::conversation::ChatWatch;
+use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents, FollowCrewTask};
 use super::event::{ApiEvent, ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
 use crate::channel::{Event, SubscriptionId};
 use crate::rpc::{EventOrder, Subscriptions};
@@ -23,6 +24,9 @@ enum Stream {
     Computer,
     Chat(ChatPosition),
     Accounts,
+    Crew,
+    /// A task's transcript.
+    CrewTask(String),
 }
 
 struct ChatPosition {
@@ -46,6 +50,10 @@ pub(crate) enum Resync {
     Chat(OpenChat),
     /// `accounts.watch` again, then the overview.
     Accounts,
+    /// `crew.watch` again, then the overview.
+    Crew,
+    /// `crew.followTask` again, then `crew.transcript` with `after`.
+    CrewTask(FollowCrewTask),
 }
 
 impl ChatPosition {
@@ -118,13 +126,39 @@ impl Followed {
     }
 
     pub(crate) fn unfollow_accounts(&mut self) {
-        let followed: Vec<SubscriptionId> = self
+        self.drop_streams(|stream| matches!(stream, Stream::Accounts));
+    }
+
+    pub(crate) fn follow_crew(&mut self, watching: &Watching) {
+        self.unfollow_crew();
+        let id = watching.subscription_id();
+        self.streams.insert(id, Stream::Crew);
+        self.order.track(id, watching.sequence);
+    }
+
+    pub(crate) fn unfollow_crew(&mut self) {
+        self.drop_streams(|stream| matches!(stream, Stream::Crew));
+    }
+
+    pub(crate) fn follow_task(&mut self, task: String, following: &CrewFollowing) {
+        self.unfollow_task(&task);
+        let id = following.subscription_id();
+        self.streams.insert(id, Stream::CrewTask(task));
+        self.order.track(id, following.sequence);
+    }
+
+    pub(crate) fn unfollow_task(&mut self, task: &str) {
+        self.drop_streams(|stream| matches!(stream, Stream::CrewTask(one) if one == task));
+    }
+
+    fn drop_streams(&mut self, is_dropped: impl Fn(&Stream) -> bool) {
+        let dropped: Vec<SubscriptionId> = self
             .streams
             .iter()
-            .filter(|(_, stream)| matches!(stream, Stream::Accounts))
+            .filter(|(_, stream)| is_dropped(stream))
             .map(|(id, _)| *id)
             .collect();
-        for id in followed {
+        for id in dropped {
             self.streams.remove(&id);
             self.order.forget(id);
         }
@@ -139,18 +173,9 @@ impl Followed {
     }
 
     pub(crate) fn unfollow_chat(&mut self, chat: &ChatRef) {
-        let followed: Vec<SubscriptionId> = self
-            .streams
-            .iter()
-            .filter(
-                |(_, stream)| matches!(stream, Stream::Chat(position) if position.chat == *chat),
-            )
-            .map(|(id, _)| *id)
-            .collect();
-        for id in followed {
-            self.streams.remove(&id);
-            self.order.forget(id);
-        }
+        self.drop_streams(
+            |stream| matches!(stream, Stream::Chat(position) if position.chat == *chat),
+        );
     }
 
     pub(crate) fn observe(&mut self, event: &Event) -> Observed {
@@ -175,6 +200,21 @@ impl Followed {
                 serde_json::from_slice(&event.body).unwrap_or(AccountsEvent::Unknown),
             )),
             (EventOrder::Gap { .. }, Stream::Accounts) => Observed::Resync(Resync::Accounts),
+            (EventOrder::Deliver, Stream::Crew) => Observed::Deliver(ApiEvent::Crew(
+                serde_json::from_slice(&event.body).unwrap_or(CrewChange::Unknown),
+            )),
+            (EventOrder::Gap { .. }, Stream::Crew) => Observed::Resync(Resync::Crew),
+            (EventOrder::Deliver, Stream::CrewTask(task)) => {
+                match serde_json::from_slice::<CrewTaskEvents>(&event.body) {
+                    Ok(batch) if batch.task == *task => {
+                        Observed::Deliver(ApiEvent::CrewTask(batch))
+                    }
+                    _ => Observed::Drop,
+                }
+            }
+            (EventOrder::Gap { .. }, Stream::CrewTask(task)) => {
+                Observed::Resync(Resync::CrewTask(FollowCrewTask { task: task.clone() }))
+            }
             (EventOrder::Duplicate | EventOrder::AwaitingResend | EventOrder::Unknown, _) => {
                 Observed::Drop
             }

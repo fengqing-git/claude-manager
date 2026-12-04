@@ -1,6 +1,8 @@
 //! A computer reduced to answers a test can predict, and one sound request for every method.
 #![allow(dead_code)]
 
+pub mod crew;
+
 use std::fmt::Debug;
 
 use cm_chat_proto::{
@@ -12,12 +14,13 @@ use cm_chat_proto::{
 use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
     AccountQuota, AccountRun, AccountState, AccountStop, AccountSummary, AccountWork,
-    AccountsOverview, ApiError, ApiRequest, BeginImage, CancelImage, ChatResumed, Computer,
-    ComputerInfo, ComputerPlatform, ComputerSummary, FinishImage, Folder, FolderList, Forget,
-    GetAccountDetail, GetComputer, GetOverview, ImagePart, ListFolders, Missing, ModeChoice,
-    NotificationPrefs, PhoneCommand, ResumeConversation, SeenDigest, StartAccount,
-    StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedImage, Visible,
-    WatchAccounts, WatchComputer, limits, running_hash,
+    AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage, CancelImage,
+    ChatResumed, Computer, ComputerInfo, ComputerPlatform, ComputerSummary, CrewImageAdded,
+    CrewProject, FinishImage, Folder, FolderList, FollowCrewTask, Forget, GetAccountDetail,
+    GetComputer, GetOverview, ImagePart, ListFolders, Missing, ModeChoice, NotificationPrefs,
+    PhoneCommand, ResumeConversation, SeenDigest, SetCrewMemberImage, StartAccount,
+    StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedCrewImage, UploadedImage,
+    Visible, WatchAccounts, WatchComputer, limits, running_hash,
 };
 use pretty_assertions::assert_eq;
 use serde::Serialize;
@@ -139,7 +142,7 @@ pub fn sound_requests() -> Vec<ApiRequest> {
         protocol: 1,
         capabilities: Capability::V1.to_vec(),
     };
-    vec![
+    let mut requests = vec![
         ApiRequest::GetComputer(GetComputer { chat: hello }),
         ApiRequest::WatchComputer(WatchComputer {}),
         ApiRequest::StartAccount(StartAccount {
@@ -181,7 +184,10 @@ pub fn sound_requests() -> Vec<ApiRequest> {
         ApiRequest::CancelImage(CancelImage {
             upload: "u1".to_owned(),
         }),
-        ApiRequest::SetVisible(Visible { chat: Some(chat()) }),
+        ApiRequest::SetVisible(Visible {
+            chat: Some(chat()),
+            ..Visible::default()
+        }),
         ApiRequest::SetNotifications(NotificationPrefs::new("zh-Hant-TW")),
         ApiRequest::Forget(Forget {}),
         ApiRequest::AccountOptions(AccountOptionsQuery {
@@ -207,7 +213,9 @@ pub fn sound_requests() -> Vec<ApiRequest> {
             version: Some("00000000aaaaaaaa".to_owned()),
         }),
         ApiRequest::ResumeChat(resume(false)),
-    ]
+    ];
+    requests.extend(crew::sound_requests());
+    requests
 }
 
 /// What runs in the fake computer's one account.
@@ -300,6 +308,9 @@ pub struct FakeComputer {
     /// What each command said the phone's notification showed, in their order.
     pub seen: Vec<Option<SeenDigest>>,
     pub images: Vec<UploadedImage>,
+    /// What was asked of 協作, and the pictures for it.
+    pub crew: Vec<ApiRequest>,
+    pub crew_images: Vec<UploadedCrewImage>,
     pub visible: Option<Visible>,
     pub prefs: Option<NotificationPrefs>,
     pub is_forgotten: bool,
@@ -552,6 +563,7 @@ impl Computer for FakeComputer {
         Ok(AccountDetail {
             account: Box::new(summary()),
             resources: None,
+            sign_ins: Vec::new(),
         })
     }
 
@@ -570,5 +582,58 @@ impl Computer for FakeComputer {
         Ok(AccountStop::Stopping {
             account: Box::new(summary()),
         })
+    }
+
+    fn crew(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.calls.push("crew");
+        self.crew.push(request.clone());
+        Ok(crew::answer(request.method()))
+    }
+
+    fn watch_crew(&mut self) -> Result<(), ApiError> {
+        self.calls.push("watchCrew");
+        Ok(())
+    }
+
+    fn unwatch_crew(&mut self) {
+        self.calls.push("unwatchCrew");
+    }
+
+    fn follow_task(&mut self, request: &FollowCrewTask) -> Result<(), ApiError> {
+        self.calls.push("followTask");
+        if request.task == crew::TASK || request.task.starts_with("t0000") {
+            Ok(())
+        } else {
+            Err(ApiError::NotFound {
+                what: Missing::Task,
+            })
+        }
+    }
+
+    fn unfollow_task(&mut self, _task: &str) {
+        self.calls.push("unfollowTask");
+    }
+
+    fn begin_crew_image(&mut self, _request: &BeginCrewImage) -> Result<(), ApiError> {
+        self.calls.push("beginCrewImage");
+        Ok(())
+    }
+
+    fn add_crew_image(&mut self, image: UploadedCrewImage) -> Result<CrewImageAdded, ApiError> {
+        self.calls.push("addCrewImage");
+        self.crew_images.push(image);
+        Ok(CrewImageAdded {
+            id: "i_1".to_owned(),
+        })
+    }
+
+    fn set_member_image(
+        &mut self,
+        _request: SetCrewMemberImage,
+        picture: Option<UploadedCrewImage>,
+    ) -> Result<CrewProject, ApiError> {
+        self.calls.push("setMemberImage");
+        self.crew_images.extend(picture);
+        Ok(crew::project())
     }
 }

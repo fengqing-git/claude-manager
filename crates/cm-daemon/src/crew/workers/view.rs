@@ -55,6 +55,19 @@ impl Crew {
             .collect())
     }
 
+    /// What keeps the worker from working at all, as `crew.workers` says it.
+    pub(crate) fn problem_of(&self, worker: &TeamMemberRef) -> Option<CrewProblem> {
+        let name = self.name_of(worker)?;
+        let view = self.worker_view(
+            worker.clone(),
+            name,
+            TeamWorkerKind::Account,
+            Timestamp::now(),
+        );
+        view.problem
+            .filter(|_| view.state == CrewWorkerState::Unavailable)
+    }
+
     /// The sign-in a worker is shown as: an account's second where Claude Code itself has none.
     fn shown_as(&self, worker: &TeamMemberRef) -> SignIn {
         let TeamMemberRef::Account(account) = worker else {

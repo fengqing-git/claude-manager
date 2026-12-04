@@ -1,0 +1,421 @@
+//! What a phone already out there reads of a newer computer: its types as they were in the
+//! version it was built with (500334af8, the first Android beta), read from what this version
+//! writes. They are copied here as they were and stay so.
+#![allow(clippy::unwrap_used, dead_code)]
+
+use cm_chat_proto::{
+    ChatStatus as NewStatus, ItemBody, QueuedMessage as NewQueued, ToolCall as NewCall,
+};
+use cm_remote::api::{
+    ApiError as NewError, CrewRefusal, Method, Missing as NewMissing, NotificationPrefs,
+    PhoneCapabilities, SessionEvent as NewSession,
+};
+use cm_remote::{
+    ComputerId, ErrorCode, PushCrewNeed, PushKey, PushKind, PushMessage, PushTarget, PushTrigger,
+};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+const INSTANCE: &str = "0194e3a0-0000-7000-8000-000000000001";
+const AT: &str = "2026-11-21T08:00:00Z";
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(
+    tag = "code",
+    content = "params",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum OldError {
+    NotAllowed { capability: OldCapability },
+    Busy { reason: Value },
+    AccountStopped { account: String },
+    AccountStarting { account: String },
+    NotFound { what: OldMissing },
+    TooLarge { field: String, limit: u64 },
+    RateLimited { retry_after_seconds: u32 },
+    Unsupported { what: String },
+    UnknownMethod { method: String },
+    Invalid { field: String },
+    UploadOffset { expected: u32 },
+    UploadHash,
+    Internal,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldCapability {
+    View,
+    Send,
+    Answer,
+    FullAccess,
+    StartStop,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldMissing {
+    Account,
+    Conversation,
+    Item,
+    Card,
+    Image,
+    Folder,
+    Upload,
+    Text,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OldStatus {
+    state: OldState,
+    #[serde(default)]
+    need: Option<OldNeed>,
+    #[serde(default)]
+    is_live: bool,
+    #[serde(default)]
+    turn_tokens: u32,
+    #[serde(default)]
+    cannot_send: Option<OldCannotSend>,
+    #[serde(default)]
+    is_unseen: bool,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldState {
+    NeedsApproval,
+    NeedsAnswer,
+    NeedsPlanReview,
+    Replying,
+    Idle,
+    Finished,
+    Failed,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum OldNeed {
+    Approval {
+        tool: String,
+        subject: String,
+    },
+    Questions {
+        count: u8,
+    },
+    PlanReview,
+    Terminal {
+        reason: OldReason,
+        #[serde(default)]
+        is_expired: bool,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldReason {
+    Question,
+    Plan,
+    Permission,
+    Elicitation,
+    Dialog,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldCannotSend {
+    InTerminal,
+    QueueFull,
+    InUse,
+    NotRunning,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OldQueued {
+    id: String,
+    key: String,
+    text: String,
+    #[serde(default)]
+    images: Vec<Value>,
+    #[serde(default)]
+    is_failed: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OldCall {
+    call: String,
+    name: String,
+    category: Value,
+    group: String,
+    #[serde(default)]
+    target: Option<String>,
+    state: Value,
+    #[serde(default)]
+    is_blocked: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OldDetail {
+    account: Value,
+    #[serde(default)]
+    resources: Option<Value>,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum OldSession {
+    Parting {
+        reason: OldParting,
+    },
+    CapabilitiesChanged {
+        capabilities: Vec<OldCapability>,
+    },
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OldParting {
+    Asleep,
+    RemoteOff,
+    SigningOut,
+    Removed,
+    #[serde(other)]
+    Unknown,
+}
+
+/// What this version writes, as the older one reads it.
+#[track_caller]
+fn old<T: DeserializeOwned>(written: &impl serde::Serialize) -> T {
+    serde_json::from_slice(&serde_json::to_vec(written).unwrap()).unwrap()
+}
+
+fn new<T: DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).unwrap()
+}
+
+/// As `ApiError::from_remote` reads a refusal: one it cannot read keeps its category.
+fn refusal(error: &NewError) -> Result<OldError, ErrorCode> {
+    let remote = error.to_remote();
+    assert!(!remote.message.is_empty());
+    serde_json::from_str(&remote.message).map_err(|_| remote.code)
+}
+
+#[test]
+fn a_refusal_it_does_not_know_keeps_its_category() {
+    let block = new(json!({
+        "account": INSTANCE, "engine": "desktop", "state": "needsAuthorization",
+        "reason": "key", "identity": "z•••@example.com",
+    }));
+    assert_eq!(
+        refusal(&NewError::EngineBlocked { block }),
+        Err(ErrorCode::Unavailable)
+    );
+    let crew = NewError::Crew {
+        reason: CrewRefusal::Paused,
+        field: None,
+        line: None,
+    };
+    assert_eq!(refusal(&crew), Err(ErrorCode::BadRequest));
+    for what in [
+        NewMissing::Project,
+        NewMissing::Member,
+        NewMissing::Worker,
+        NewMissing::Goal,
+        NewMissing::Task,
+        NewMissing::Lineup,
+    ] {
+        assert_eq!(
+            refusal(&NewError::NotFound { what }),
+            Ok(OldError::NotFound {
+                what: OldMissing::Unknown
+            })
+        );
+    }
+}
+
+#[test]
+fn a_conversations_new_fields_are_left_aside() {
+    let status: NewStatus = new(json!({
+        "state": "failed", "isLive": false, "need": { "kind": "terminal", "reason": "menu" },
+        "cannotSend": "notRunning",
+        "engineBlock": { "account": INSTANCE, "engine": "cli", "state": "ended" },
+    }));
+    assert!(status.engine_block.is_some());
+    let read: OldStatus = old(&status);
+    assert_eq!(read.state, OldState::Failed);
+    assert_eq!(
+        read.need,
+        Some(OldNeed::Terminal {
+            reason: OldReason::Unknown,
+            is_expired: false
+        })
+    );
+    assert_eq!(read.cannot_send, Some(OldCannotSend::NotRunning));
+    let queued: NewQueued =
+        new(json!({ "id": "q", "key": "k", "text": "x", "stage": "backgrounding" }));
+    let read: OldQueued = old(&queued);
+    assert_eq!(read.text, "x");
+    let call: NewCall = new(json!({
+        "call": "c", "name": "mcp__crew__start", "category": "other", "group": "c",
+        "state": "done", "crew": { "tool": "start", "tasks": [{ "title": "x" }] },
+    }));
+    assert!(call.crew.is_some());
+    let read: OldCall = old(&call);
+    assert_eq!(read.name, "mcp__crew__start");
+    let user: ItemBody = new(json!({ "kind": "user", "text": "x", "isAutomatic": true }));
+    let read: Value = old(&user);
+    assert_eq!(read["text"], "x");
+}
+
+#[test]
+fn an_accounts_sign_ins_are_left_aside() {
+    let detail: cm_remote::api::AccountDetail = new(json!({
+        "account": {
+            "id": INSTANCE, "name": "Work", "run": { "state": { "kind": "running" }, "since": AT },
+        },
+        "signIns": [{
+            "engine": "desktop", "state": "signedOut", "identity": { "masked": "z•••@e.com" },
+            "isInUse": true,
+        }],
+    }));
+    assert_eq!(detail.sign_ins.len(), 1);
+    let read: OldDetail = old(&detail);
+    assert_eq!(read.account["name"], "Work");
+}
+
+#[test]
+fn a_sessions_events_are_all_ones_it_knows() {
+    let changed = NewSession::CapabilitiesChanged {
+        capabilities: PhoneCapabilities::all(),
+    };
+    let read: OldSession = old(&changed);
+    let OldSession::CapabilitiesChanged { capabilities } = read else {
+        panic!("{read:?}");
+    };
+    assert!(!capabilities.contains(&OldCapability::Unknown));
+    use cm_remote::api::PartingReason as New;
+    for reason in [New::Asleep, New::RemoteOff, New::SigningOut, New::Removed] {
+        let read: OldSession = old(&NewSession::Parting { reason });
+        assert!(
+            matches!(&read, OldSession::Parting { reason } if *reason != OldParting::Unknown),
+            "{read:?}"
+        );
+    }
+}
+
+/// It calls only the methods it knows, and none of those went or changed its name.
+#[test]
+fn every_method_it_calls_is_there() {
+    for name in [
+        "computer.get",
+        "computer.watch",
+        "account.start",
+        "folder.list",
+        "chat.list",
+        "chat.open",
+        "chat.close",
+        "chat.items",
+        "chat.itemText",
+        "chat.image",
+        "chat.command",
+        "chat.start",
+        "image.begin",
+        "image.part",
+        "image.finish",
+        "image.cancel",
+        "viewer.visible",
+        "push.setPrefs",
+        "phone.forget",
+        "account.options",
+        "chat.seen",
+        "accounts.overview",
+        "accounts.watch",
+        "accounts.unwatch",
+        "account.detail",
+        "account.stop",
+        "account.avatar",
+        "chat.resume",
+    ] {
+        assert!(Method::from_name(name).is_some(), "{name}");
+    }
+}
+
+/// The eight fields it needs are as they were; the kinds of 協作 read as another kind, with the
+/// title and the line to show.
+#[test]
+fn notifications_of_the_crew_show_their_title_and_line() {
+    let key = PushKey::generate().unwrap();
+    let capabilities = PhoneCapabilities::default();
+    let triggers = [
+        PushTrigger::CrewTask {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            task: "t4k2az",
+            member: "前端",
+            need: PushCrewNeed::Question,
+            question: Some("A 還是 B？"),
+        },
+        PushTrigger::CrewGoal {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            need: PushCrewNeed::AskFirst,
+        },
+        PushTrigger::CrewWorker {
+            need: PushCrewNeed::SignedOut,
+        },
+        PushTrigger::CrewReply {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            summary: Some("做完了"),
+        },
+    ];
+    for (trigger, code) in triggers.into_iter().zip(7..) {
+        let target = PushTarget {
+            computer: ComputerId::from_bytes([1; 16]),
+            account: [0; 16],
+            conversation: None,
+            title: "登入頁",
+            collapse_tag: "abc",
+            created_at_millis: 5,
+            capabilities: &capabilities,
+        };
+        let prefs = NotificationPrefs::new("zh-Hant-TW");
+        let message = PushMessage::build(trigger, &target, &prefs, |_, _| "一行".to_owned())
+            .unwrap()
+            .unwrap();
+        let mut ring = cm_remote::PushKeyRing::new(PushKey::from_bytes(key.as_bytes()).unwrap());
+        let read = ring.open(&message.seal(&key).unwrap()).unwrap();
+        assert_eq!(read.kind, PushKind::Other(code));
+        assert_eq!(
+            (read.title.as_str(), read.body.as_str()),
+            ("登入頁", "一行")
+        );
+        assert_eq!(read.collapse_id, message.collapse_id);
+    }
+}

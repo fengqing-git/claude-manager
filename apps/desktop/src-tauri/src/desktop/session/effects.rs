@@ -88,9 +88,10 @@ impl Session {
             width,
             height,
             focus,
+            awaited,
         } = native
         {
-            self.create_window(toplevel, (width, height), focus);
+            self.create_window(toplevel, (width, height), focus, awaited);
             return;
         }
         let Some(window) = self.window(toplevel).cloned() else {
@@ -136,16 +137,16 @@ impl Session {
         }
     }
 
-    fn create_window(&mut self, toplevel: WindowId, size: (u32, u32), focus: bool) {
+    fn create_window(&mut self, toplevel: WindowId, size: (u32, u32), focus: bool, awaited: bool) {
         let Some(label) = self.sessions().add_route(self.key(), self.number, toplevel) else {
             return;
         };
         let generation = self.next_generation;
         self.next_generation += 1;
-        // A first install takes minutes: if the person is still in this app, the first window
-        // comes forward; from another app it only asks for attention.
-        let focus =
-            focus || (self.windows.is_empty() && !self.engine.is_quiet() && self.app_is_in_front());
+        // A first install takes minutes: if the person is still in this app, the window they
+        // asked for comes forward; from another app it only asks for attention. A window only
+        // Linux asked for never comes forward this way.
+        let focus = focus || (awaited && self.app_is_in_front());
         if focus {
             self.want_focus();
         }

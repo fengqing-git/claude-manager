@@ -22,7 +22,8 @@ bool Database(std::string_view name) {
 bool Cipher(std::string_view name) {
   return name == "EncryptedBookmarks2" || name == "EncryptedAccountBookmarks2" ||
          name == "EncryptedBookmarks" || name == "EncryptedAccountBookmarks" ||
-         name == "EncryptedBookmarks2.bak" || name == "EncryptedAccountBookmarks2.bak";
+         name == "EncryptedBookmarks2.bak" || name == "EncryptedAccountBookmarks2.bak" ||
+         name == "local_domains_data.pb";
 }
 StorePath Network(std::string_view name) {
   if (name == "Cookies") { return StorePath::kDatabase; }

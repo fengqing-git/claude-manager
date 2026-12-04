@@ -115,6 +115,15 @@
       "seats_full": "Every lead is busy; it starts when one is free",
       "folder_not_shared": "The folder isn’t shared with {name}",
       "claude_not_ready": "{name}’s Claude Code wasn’t ready",
+      "why": {
+        "trust_prompt": "Claude Code asks whether to trust this folder, which Claude Manager couldn’t answer for you.",
+        "code_mode": "Claude Code asks whether to turn on Code Mode. Answer it once in a conversation of {name}’s, then try again.",
+        "timed_out": "Claude Code took too long to get ready after it started.",
+        "gone": "{name} is gone.",
+        "wider_folder": "The project is inside a wider shared folder, so it’s given only if you agree.",
+        "not_the_projects": "This folder is no longer one of the project’s, so it isn’t given to its leads. Add it to the project again, or share it with {name}.",
+        "not_shared": "This folder is no longer in a shared folder."
+      },
       "paused": "All work is paused",
       "plain": "Waiting for a lead",
       "lineup": "Open the lineup",
@@ -342,6 +351,15 @@
         "discarded": "Discarded",
         "plain": "Closed"
       }
+    },
+    "runs": {
+      "defaultModel": "Default model",
+      "effort": "{effort} effort",
+      "defaultEffort": "Default effort",
+      "default": "default",
+      "label": "Model: {model}, effort: {effort}",
+      "labelNoEffort": "Model: {model}",
+      "noReasoning": "No reasoning"
     },
     "task": {
       "panel": "Task: {title}",
@@ -579,6 +597,7 @@
       "queue_full": "Too many unread messages. Send again once the lead has read them.",
       "archived": "This goal is archived and takes no messages",
       "command": "Commands need the lead’s conversation to be running",
+      "control": "Remove the control characters and send it again",
       "crew_unreadable": "The collaboration data can’t be read. Nothing was changed."
     },
     "stage": {

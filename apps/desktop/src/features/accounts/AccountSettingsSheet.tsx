@@ -27,7 +27,7 @@ import { type ModalProps, Sheet } from '@/ui/Sheet';
 import styles from './AccountSettingsSheet.module.css';
 import { AccountSettingsNavigation } from './accountSettingsNavigation';
 import { ACCOUNT_SETTINGS_SECTIONS, type AccountSettingsSection } from './accountSettingsSections';
-import { usesGuestBrowser } from './browser/guestBrowser';
+import { useGuestBrowser } from './browser/guestBrowser';
 import { ConnectionSection } from './settings/ConnectionSection';
 import { ConversationsSection } from './settings/ConversationsSection';
 import { FoldersSection } from './settings/FoldersSection';
@@ -81,6 +81,7 @@ export function AccountSettingsSheet({
   const client = useDaemon();
   const showError = useErrorToast();
   const view = useInstanceById(instanceId);
+  const isGuest = useGuestBrowser();
   const [section, setSection] = useState<AccountSettingsSection>(initialSection);
   const nav = useRef<HTMLDivElement>(null);
   // The section that asked unmounts, so focus moves to the tab now selected.
@@ -91,9 +92,7 @@ export function AccountSettingsSheet({
   if (!view) return null;
   const { name } = view.instance;
   // 本機網站 is the account browser's; Chrome inside Linux needs none.
-  const sections = ACCOUNT_SETTINGS_SECTIONS.filter(
-    (id) => id !== 'localServices' || !usesGuestBrowser(),
-  );
+  const sections = ACCOUNT_SETTINGS_SECTIONS.filter((id) => id !== 'localServices' || !isGuest);
   const selected = sections.includes(section) ? section : 'general';
   const { pendingRestart, state } = view.status;
   const restart = () =>

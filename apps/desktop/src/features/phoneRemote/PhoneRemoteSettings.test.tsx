@@ -243,14 +243,16 @@ describe('設定 › 手機', () => {
     const fullAccess = within(sheet).getByRole('switch', { name: '使用完整訪問權限' });
     expect(fullAccess).not.toBeChecked();
     expect(fullAccess).toHaveAccessibleDescription(
-      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。',
+      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能指揮協作：對監工與成員說話、派工、合併、修改專案與成員。',
     );
     await user.click(fullAccess);
     let confirm = await screen.findByRole('alertdialog', {
       name: '要讓「Zoe 的 iPhone」使用完整訪問權限嗎？',
     });
     expect(
-      within(confirm).getByText(/Claude 會不經確認就修改檔案、執行指令。$/),
+      within(confirm).getByText(
+        /Claude 會不經確認就修改檔案、執行指令。它也能指揮協作：.*，監工與成員會照做。$/,
+      ),
     ).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: '取消' })).toHaveFocus();
     await user.click(within(confirm).getByRole('button', { name: '取消' }));
@@ -314,10 +316,11 @@ describe('設定 › 手機', () => {
     const activity = await within(sheet).findByRole('region', { name: '最近的操作' });
     expect(await within(activity).findByText('回答核准或提問')).toBeInTheDocument();
     expect(within(activity).getByText('接續已結束的對話')).toBeInTheDocument();
+    expect(within(activity).getByText('回答成員的問題')).toBeInTheDocument();
     expect(within(activity).getByText('已拒絕')).toBeInTheDocument();
     expect(within(activity).getAllByText(/^Work · /)).not.toHaveLength(0);
     expect(within(activity).queryByText('配對')).toBeNull();
-    await user.click(within(activity).getByRole('button', { name: '顯示全部（15）' }));
+    await user.click(within(activity).getByRole('button', { name: '顯示全部（16）' }));
     expect(within(activity).getByText('配對')).toBeInTheDocument();
     expect(within(activity).getByText('停止帳號')).toBeInTheDocument();
     expect(within(activity).getByText('失敗')).toBeInTheDocument();

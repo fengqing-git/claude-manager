@@ -215,7 +215,8 @@ async fn takes_the_focus_only_while_the_person_uses_the_session() {
         Native::Create {
             width: 800,
             height: 600,
-            focus: true
+            focus: true,
+            awaited: false
         }
     )));
     tokio::time::advance(Duration::from_secs(10)).await;
@@ -225,7 +226,8 @@ async fn takes_the_focus_only_while_the_person_uses_the_session() {
         Native::Create {
             width: 800,
             height: 600,
-            focus: false
+            focus: false,
+            awaited: false
         }
     )));
 }
@@ -285,6 +287,51 @@ async fn closes_a_window_here_when_linux_ignores_a_second_request() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn hands_claude_desktop_linuxs_own_claude_links_without_coming_forward() {
+    let link = |path: &str| format!("claude://claude.ai/new?q={path}");
+    let mut linux = Linux::new();
+    assert!(
+        !linux.engine.guest_link(link("early"), Instant::now()),
+        "no window yet"
+    );
+    linux.open(1);
+    for refused in ["https://claude.ai/login", "claude://", "file:///etc/passwd"] {
+        assert!(
+            !linux.engine.guest_link(refused.to_owned(), Instant::now()),
+            "{refused}"
+        );
+    }
+    assert!(linux.engine.guest_link(link("1"), Instant::now()));
+    assert_eq!(
+        linux.effects(),
+        [Effect::Guest(ToGuest::OpenUri { url: link("1") })],
+        "neither raised nor focused"
+    );
+    // Claude Desktop bringing its window up for it only asks for attention.
+    linux
+        .send(&ToHost::Request {
+            id: 1,
+            action: WindowAction::Activate,
+        })
+        .unwrap();
+    assert_eq!(linux.effects(), [Effect::Native(1, Native::Attention)]);
+    // Linux's links have a limit of their own, and never use up the person's sign-ins.
+    assert!(linux.engine.guest_link(link("2"), Instant::now()));
+    assert!(linux.engine.guest_link(link("3"), Instant::now()));
+    assert!(!linux.engine.guest_link(link("4"), Instant::now()));
+    linux.effects();
+    let sign_in = "claude://login/google-auth?code=1".to_owned();
+    assert!(linux.engine.open_uri(sign_in.clone(), Instant::now()));
+    assert_eq!(
+        linux.effects(),
+        [
+            Effect::Guest(ToGuest::OpenUri { url: sign_in }),
+            Effect::Raise
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn hands_linux_only_claude_links_while_it_runs_a_few_a_minute() {
     let link = |path: &str| format!("claude://login/google-auth?code={path}");
     let mut linux = Linux::new();
@@ -332,7 +379,8 @@ async fn hands_linux_only_claude_links_while_it_runs_a_few_a_minute() {
         Native::Create {
             width: 800,
             height: 600,
-            focus: true
+            focus: true,
+            awaited: false
         }
     )));
 }

@@ -11,19 +11,21 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use zeroize::Zeroizing;
 
 use super::PushKey;
+use super::crew::PushCrew;
 use super::envelope::computer_of_collapse_id;
 use super::fields::{
     ACCOUNT, ACTIONS, BODY, CARD, COLLAPSE_ID, COMMAND, COMPUTER, CONVERSATION, CREATED_AT, CUT,
     CUT_COMMAND, CUT_ERROR, CUT_EXPLANATION, CUT_LINE, CUT_QUESTION, CUT_TITLE, CUT_TOOL, ERROR,
-    EXPLANATION, ID_LEN, KIND, KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED,
-    KIND_QUOTA_RESTORED, KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL,
-    NEED_PLAN_REVIEW, NEED_QUESTION, QUESTION, QUESTION_COUNT, QUOTA_UNTIL, QUOTA_WINDOW, TITLE,
-    TOOL,
+    EXPLANATION, ID_LEN, KIND, KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK, KIND_CREW_WORKER,
+    KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED, KIND_QUOTA_RESTORED,
+    KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL, NEED_PLAN_REVIEW, NEED_QUESTION,
+    QUESTION, QUESTION_COUNT, QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL,
 };
 use super::frame::{self, MAX_PADDED_LEN, PREFIX_LEN};
 use super::limits::{
-    MAX_CARD_ID_LEN, MAX_COMMAND_LEN, MAX_CONVERSATION_TITLE_LEN, MAX_ERROR_LEN,
-    MAX_EXPLANATION_LEN, MAX_FALLBACK_LEN, MAX_LINE_LEN, MAX_QUESTION_LEN, MAX_TOOL_LEN,
+    MAX_CARD_ID_LEN, MAX_COMMAND_LEN, MAX_CONVERSATION_TITLE_LEN, MAX_CREW_ID_LEN, MAX_ERROR_LEN,
+    MAX_EXPLANATION_LEN, MAX_FALLBACK_LEN, MAX_LINE_LEN, MAX_MEMBER_LEN, MAX_QUESTION_LEN,
+    MAX_TOOL_LEN,
 };
 use super::message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,
@@ -63,7 +65,10 @@ pub(super) const MAX_FIELDS_LEN: usize = field_len(1)
     + field_len(2)
     + MAX_DETAIL_LEN
     + field_len(MAX_QUOTA_KIND_LEN)
-    + field_len(8);
+    + field_len(8)
+    + 3 * field_len(MAX_CREW_ID_LEN)
+    + field_len(MAX_MEMBER_LEN)
+    + field_len(1);
 // What is left is for fields a newer computer adds.
 const _: () = assert!(PREFIX_LEN + MAX_FIELDS_LEN <= MAX_PADDED_LEN);
 
@@ -79,11 +84,15 @@ impl PushMessageKind {
             Self::Withdraw => (KIND_WITHDRAW, None),
             Self::QuotaReached => (KIND_QUOTA_REACHED, None),
             Self::QuotaRestored => (KIND_QUOTA_RESTORED, None),
+            Self::CrewTask => (KIND_CREW_TASK, None),
+            Self::CrewGoal => (KIND_CREW_GOAL, None),
+            Self::CrewWorker => (KIND_CREW_WORKER, None),
+            Self::CrewReply => (KIND_CREW_REPLY, None),
             Self::Other(code) => (code, None),
         }
     }
 
-    fn read(kind: u8, need: Option<u8>, names_card: bool) -> Self {
+    fn read(kind: u8, need: Option<u8>, names_card: bool, crew: &PushCrew) -> Self {
         match (kind, need) {
             (KIND_NEEDS_YOU, Some(NEED_APPROVAL)) if names_card => Self::Approval,
             (KIND_NEEDS_YOU, Some(NEED_QUESTION)) if names_card => Self::Question,
@@ -94,7 +103,7 @@ impl PushMessageKind {
             (KIND_WITHDRAW, _) => Self::Withdraw,
             (KIND_QUOTA_REACHED, _) => Self::QuotaReached,
             (KIND_QUOTA_RESTORED, _) => Self::QuotaRestored,
-            (other, _) => Self::Other(other),
+            (other, _) => Self::of_crew(other, crew).unwrap_or(Self::Other(other)),
         }
     }
 }
@@ -158,6 +167,9 @@ impl PushMessage {
                 fields.field_u64(QUOTA_UNTIL, until)?;
             }
         }
+        if let Some(crew) = &self.crew {
+            crew.write(&mut fields)?;
+        }
         frame::pad(&fields.into_bytes())
     }
 
@@ -178,11 +190,12 @@ impl PushMessage {
             Some(PushMessageDetail::Error { reason }) => mark(reason, CUT_ERROR),
             Some(PushMessageDetail::Line { text }) => mark(text, CUT_LINE),
         };
-        mark(&self.title, CUT_TITLE) | detail
+        let crew = self.crew.as_ref().map_or(0, PushCrew::cut_mark);
+        mark(&self.title, CUT_TITLE) | detail | crew
     }
 
     fn check(&self) -> Result<(), FormatError> {
-        if matches!(self.kind, PushMessageKind::Other(code) if code <= KIND_QUOTA_RESTORED) {
+        if matches!(self.kind, PushMessageKind::Other(code) if code <= KIND_CREW_REPLY) {
             return Err(FormatError::Value("the kind"));
         }
         check_text(
@@ -217,6 +230,11 @@ impl PushMessage {
             (None, false) => {}
             _ => return Err(FormatError::Value("the quota")),
         }
+        match &self.crew {
+            Some(crew) if crew.fits(self.kind) => crew.check()?,
+            None if !self.kind.is_crew() => {}
+            _ => return Err(FormatError::Value("the crew")),
+        }
         if self.actions.within(self.ceiling()) != self.actions {
             return Err(FormatError::Value("the actions"));
         }
@@ -248,7 +266,10 @@ impl PushMessage {
                 said(command, MAX_COMMAND_LEN, "the command")?;
                 shown(explanation, MAX_EXPLANATION_LEN, "the explanation")
             }
-            (PushMessageKind::Question, PushMessageDetail::Question { count, first }) => {
+            (
+                PushMessageKind::Question | PushMessageKind::CrewTask,
+                PushMessageDetail::Question { count, first },
+            ) => {
                 if *count == 0 {
                     return Err(FormatError::Value("the question count"));
                 }
@@ -257,9 +278,10 @@ impl PushMessage {
             (PushMessageKind::Failed, PushMessageDetail::Error { reason }) => {
                 said(reason, MAX_ERROR_LEN, "the error")
             }
-            (PushMessageKind::Finished, PushMessageDetail::Line { text }) => {
-                said(text, MAX_LINE_LEN, "the line")
-            }
+            (
+                PushMessageKind::Finished | PushMessageKind::CrewReply,
+                PushMessageDetail::Line { text },
+            ) => said(text, MAX_LINE_LEN, "the line"),
             _ => Err(FormatError::Value("the detail")),
         }
     }
@@ -287,7 +309,9 @@ impl PushMessage {
             .map(Field::u16)
             .transpose()?
             .unwrap_or(0);
-        let kind = PushMessageKind::read(code, need, card.is_some() && conversation.is_some());
+        let crew = PushCrew::read(&fields, cut)?;
+        let kind =
+            PushMessageKind::read(code, need, card.is_some() && conversation.is_some(), &crew);
         let mut message = Self {
             kind,
             computer: ComputerId::from_bytes(fields.required(COMPUTER, "the computer")?.array()?),
@@ -302,6 +326,7 @@ impl PushMessage {
             },
             detail: read_detail(&fields, kind, cut)?,
             quota: read_quota(&fields, kind)?,
+            crew: kind.is_crew().then_some(crew),
             actions: PushActions::NONE,
             fallback: fields
                 .required(BODY, "the fallback")?
@@ -397,11 +422,13 @@ fn read_detail(
             command,
             explanation: explanation.unwrap_or_default(),
         }),
-        PushMessageKind::Question => count
+        PushMessageKind::Question | PushMessageKind::CrewTask => count
             .zip(question)
             .map(|(count, first)| PushMessageDetail::Question { count, first }),
         PushMessageKind::Failed => error.map(|reason| PushMessageDetail::Error { reason }),
-        PushMessageKind::Finished => line.map(|text| PushMessageDetail::Line { text }),
+        PushMessageKind::Finished | PushMessageKind::CrewReply => {
+            line.map(|text| PushMessageDetail::Line { text })
+        }
         _ => None,
     })
 }
@@ -413,3 +440,7 @@ mod tests;
 #[cfg(test)]
 #[path = "quota_tests.rs"]
 mod quota_tests;
+
+#[cfg(test)]
+#[path = "crew_tests.rs"]
+mod crew_tests;

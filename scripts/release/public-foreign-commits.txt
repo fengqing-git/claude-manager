@@ -1,0 +1,7 @@
+# Commits on the public main that are not zoefix's own exports and that the owner approved:
+# pull requests merged on GitHub. export-public.sh accepts exactly these full SHAs in the public
+# and the remote main although they are not by zoefix alone or have trailer lines; every other
+# commit must still be zoefix's, and the trees still pass the leak checks (docs/release.md).
+# <full commit SHA> TAB <date approved, YYYY-MM-DD> TAB <reason>
+
+0565af0b1bd36b978dd720aae6965d8d92386d89	2026-12-03	pull request #4 (Google Chrome in each account's Linux), merged on GitHub with the owner's approval

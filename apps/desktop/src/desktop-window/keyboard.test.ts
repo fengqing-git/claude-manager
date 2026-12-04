@@ -272,6 +272,154 @@ describe('Keyboard', () => {
   });
 });
 
+describe('Keyboard with an input method that takes modifiers (issue #2)', () => {
+  /** Holds `modifier` with Sogou Pinyin's keyCode, or ABC's, taps `name` and lets go. */
+  function chord(platform: Platform, modifier: 'ShiftLeft' | 'ControlLeft', name: string) {
+    return (keyCode: number) => {
+      const { board, keys } = keyboard(platform, true);
+      const flags: Keys = modifier === 'ShiftLeft' ? { shift: true } : { ctrl: true };
+      const down = key(modifier, { ...flags, keyCode });
+      board.keydown(down);
+      board.keydown(key(name, flags));
+      board.keyup(key(name, flags));
+      board.keyup(key(modifier, { keyCode }));
+      expect(down.prevented).toBe(true);
+      return keys();
+    };
+  }
+
+  const sequences: [Platform, 'ShiftLeft' | 'ControlLeft', string, string[]][] = [
+    ['macos', 'ShiftLeft', 'Enter', ['+42', '+28', '-28', '-42']],
+    ['macos', 'ShiftLeft', 'ArrowLeft', ['+42', '+105', '-105', '-42']],
+    ['macos', 'ControlLeft', 'Enter', ['+29', '+28', '-28', '-29']],
+    ['windows', 'ShiftLeft', 'Enter', ['+42', '+28', '-28', '-42']],
+    ['windows', 'ControlLeft', 'Enter', ['+29', '+28', '-28', '-29']],
+  ];
+
+  it.each(sequences)(
+    'on %s sends %s marked 229 after a commit with %s, as ABC does',
+    (platform, modifier, name, expected) => {
+      const sogou = chord(platform, modifier, name)(229);
+      const abc = chord(platform, modifier, name)(modifier === 'ShiftLeft' ? 16 : 17);
+      expect(sogou).toEqual(expected);
+      expect(abc).toEqual(expected);
+    },
+  );
+
+  it('presses Shift before a key that has it when the input method kept its keydown', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('Enter', { shift: true }));
+    board.keyup(key('Enter', { shift: true }));
+    board.keyup(key('ShiftLeft', { keyCode: 229 }));
+    expect(keys()).toEqual(['+42', '+28', '-28', '-42']);
+  });
+
+  it('presses Control before a key that has it when the input method kept its keydown', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('Enter', { ctrl: true }));
+    board.keyup(key('Enter', { ctrl: true }));
+    board.keyup(key('ControlLeft'));
+    expect(keys()).toEqual(['+29', '+28', '-28', '-29']);
+  });
+
+  it('lets go of a modifier pressed for its key with the other Shift’s keyup too', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('ArrowLeft', { shift: true }));
+    board.keyup(key('ArrowLeft', { shift: true }));
+    board.keyup(key('ShiftRight'));
+    expect(keys()).toEqual(['+42', '+105', '-105', '-42']);
+  });
+
+  it('lets go of a modifier whose keyup the input method kept, before the next key', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('ShiftLeft', { shift: true, keyCode: 229 }));
+    board.keydown(key('ArrowLeft'));
+    board.keyup(key('ArrowLeft'));
+    expect(keys()).toEqual(['+42', '-42', '+105', '-105']);
+  });
+
+  it('lets go of a modifier whose keyup was kept when another key comes up without it', () => {
+    const { board, keys } = keyboard('windows', true);
+    board.keydown(key('Enter', { shift: true }));
+    board.keyup(key('Enter'));
+    expect(keys()).toEqual(['+42', '+28', '-28', '-42']);
+  });
+
+  it('leaves no modifier pressed for a key once the window loses focus', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('Enter', { shift: true, ctrl: true }));
+    board.releaseAll();
+    board.keyup(key('Enter', { shift: true, ctrl: true }));
+    board.keyup(key('ShiftLeft', { ctrl: true }));
+    board.keyup(key('ControlLeft'));
+    expect(keys()).toEqual(['+42', '+29', '+28', '-42', '-29', '-28']);
+  });
+
+  it('still leaves the composition and the keys confirming a candidate to the input method', () => {
+    const { board, keys } = keyboard('macos', true);
+    const events = [
+      key('KeyN', { keyCode: 229 }),
+      key('KeyI', { composing: true, keyCode: 229 }),
+      key('ShiftLeft', { shift: true, composing: true, keyCode: 229 }),
+      key('Enter', { shift: true, composing: true, keyCode: 229 }),
+      key('Space', { composing: true, keyCode: 229 }),
+      key('Digit1', { composing: true, keyCode: 229 }),
+      key('Comma', { keyCode: 229 }),
+    ];
+    for (const event of events) board.keydown(event);
+    board.keyup(key('ShiftLeft', { keyCode: 229 }));
+    expect(keys()).toEqual([]);
+    expect(events.some((event) => event.prevented)).toBe(false);
+  });
+
+  it('queues Option the input method kept, as its own keydown, until the key it goes with', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('ShiftLeft', { shift: true, alt: true, keyCode: 229 }));
+    expect(keys()).toEqual(['+42']);
+    board.keydown(key('ArrowLeft', { shift: true, alt: true }));
+    board.keyup(key('ArrowLeft', { shift: true, alt: true }));
+    board.keyup(key('ShiftLeft', { alt: true }));
+    board.keyup(key('AltLeft'));
+    expect(keys()).toEqual(['+42', '+56', '+105', '-105', '-42', '-56']);
+  });
+
+  it('still types Option characters through the text field', () => {
+    const { board, keys } = keyboard('macos', true);
+    const typed = key('KeyA', { alt: true, key: 'å' });
+    board.keydown(key('AltLeft', { alt: true, keyCode: 229 }));
+    board.keydown(typed);
+    board.keyup(key('KeyA', { alt: true }));
+    board.keyup(key('AltLeft'));
+    expect(keys()).toEqual([]);
+    expect(typed.prevented).toBe(false);
+  });
+
+  it('keeps ⌘ shortcuts as they were when ⌘’s keydown never came', () => {
+    const { board, keys } = keyboard('macos', true);
+    const hide = key('KeyH', { meta: true });
+    board.keydown(key('KeyW', { meta: true }));
+    board.keydown(key('KeyV', { meta: true }));
+    board.keydown(hide);
+    expect(keys()).toEqual(['close', 'paste']);
+    expect(hide.prevented).toBe(false);
+  });
+
+  it('presses ⌘ as Ctrl before a key that has it, and taps the key as with ⌘ held', () => {
+    const { board, keys } = keyboard('macos', true);
+    board.keydown(key('KeyA'));
+    board.keydown(key('KeyZ', { meta: true }));
+    board.keyup(key('MetaLeft'));
+    expect(keys()).toEqual(['+30', '-30', '+29', '+44', '-44', '-29']);
+  });
+
+  it('leaves the Windows key to its own keydown on Windows', () => {
+    const { board, keys } = keyboard('windows', true);
+    board.keydown(key('KeyE', { meta: true }));
+    board.keyup(key('KeyE'));
+    expect(keys()).toEqual(['+18', '-18']);
+  });
+});
+
 describe('linuxKeyCode', () => {
   it('maps the US keyboard to evdev codes', () => {
     const expected: Record<string, number> = {
@@ -399,5 +547,85 @@ describe('Keyboard in a Chrome window', () => {
     command(board);
     board.keydown(key('BracketLeft', { meta: true }));
     expect(keys()).toEqual(['+29', '+26', '-26']);
+  });
+});
+
+describe('Keyboard in a Chrome window on Windows', () => {
+  const FLAGS = { ControlLeft: 'ctrl', ShiftLeft: 'shift', AltLeft: 'alt' } as const;
+  type Modifier = keyof typeof FLAGS;
+  const chrome = () => keyboard('windows', false, 'chrome');
+  const code = (name: string) => linuxKeyCode(name, 'windows');
+
+  /** Holds `modifiers` in turn, taps `name` and lets go; whether every event was prevented. */
+  function chord(board: Keyboard, modifiers: Modifier[], name: string): boolean {
+    const held: Keys = {};
+    const events: ReturnType<typeof key>[] = [];
+    const send = (event: ReturnType<typeof key>, isDown: boolean) => {
+      events.push(event);
+      if (isDown) board.keydown(event);
+      else board.keyup(event);
+    };
+    for (const modifier of modifiers) {
+      held[FLAGS[modifier]] = true;
+      send(key(modifier, { ...held }), true);
+    }
+    send(key(name, { ...held }), true);
+    send(key(name, { ...held }), false);
+    for (const modifier of [...modifiers].reverse()) {
+      held[FLAGS[modifier]] = false;
+      send(key(modifier, { ...held }), false);
+    }
+    return events.every((event) => event.prevented);
+  }
+
+  const browserKeys: [Modifier[], string][] = [
+    [['ControlLeft'], 'KeyW'],
+    [['ControlLeft'], 'KeyT'],
+    [['ControlLeft', 'ShiftLeft'], 'KeyT'],
+    [['ControlLeft'], 'KeyL'],
+    [['ControlLeft'], 'KeyR'],
+    [['ControlLeft'], 'KeyF'],
+    [['ControlLeft'], 'KeyN'],
+    [['ControlLeft'], 'Tab'],
+    [['ControlLeft', 'ShiftLeft'], 'Tab'],
+    [['ControlLeft', 'ShiftLeft'], 'KeyW'],
+    [['ControlLeft'], 'BracketLeft'],
+    [['AltLeft'], 'ArrowLeft'],
+    [['AltLeft'], 'ArrowRight'],
+    [[], 'F5'],
+    [[], 'F11'],
+    [[], 'BrowserBack'],
+  ];
+
+  it.each(browserKeys)('sends %j with %s to Linux’s Chrome as it is', (modifiers, name) => {
+    const { board, keys } = chrome();
+    expect(chord(board, modifiers, name)).toBe(true);
+    expect(keys()).toEqual([
+      ...modifiers.map((modifier) => `+${code(modifier)}`),
+      `+${code(name)}`,
+      `-${code(name)}`,
+      ...[...modifiers].reverse().map((modifier) => `-${code(modifier)}`),
+    ]);
+  });
+
+  it('closes the window with Alt+F4 and pastes this computer’s clipboard with Ctrl+V', () => {
+    const { board, keys } = chrome();
+    board.keydown(key('AltLeft', { alt: true }));
+    board.keydown(key('F4', { alt: true }));
+    board.keyup(key('F4', { alt: true }));
+    board.keyup(key('AltLeft'));
+    board.keydown(key('ControlLeft', { ctrl: true }));
+    board.keydown(key('KeyV', { ctrl: true }));
+    expect(keys()).toEqual(['+56', 'close', '-56', '+29', '-29', 'paste', '+29']);
+  });
+
+  it('leaves a dialog of the page its keys, Ctrl+W and Alt+arrows among them', () => {
+    const { board, keys } = chrome();
+    const closeTab = key('KeyW', { ctrl: true });
+    expect(board.windowShortcut(closeTab)).toBe(false);
+    expect(closeTab.prevented).toBe(false);
+    expect(board.windowShortcut(key('ArrowLeft', { alt: true }))).toBe(false);
+    expect(board.windowShortcut(key('F4', { alt: true }))).toBe(true);
+    expect(keys()).toEqual(['close']);
   });
 });

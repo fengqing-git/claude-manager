@@ -1,6 +1,6 @@
 //! The contract a phone and its computer follow inside a [`Channel`](crate::Channel): the methods
-//! a phone calls to remote-control the chat conversations on the computer, the events it follows,
-//! and what both carry. Nothing here reaches past conversations: no method carries a path to
+//! a phone calls to remote-control the chat conversations and 協作 on the computer, the events it
+//! follows, and what both carry. Nothing here reaches past them: no method carries a path to
 //! read, a command to run, terminal bytes or any setting of the computer.
 //!
 //! Bodies are UTF-8 JSON in camelCase, as in `cm-chat-proto`, whose types they carry wherever the
@@ -22,7 +22,7 @@
 //! # Events
 //!
 //! Subscription 0 ([`SESSION_STREAM`]) carries [`SessionEvent`]s from the session's start;
-//! `computer.watch` and `chat.open` each answer with a subscription and the sequence number of
+//! `computer.watch`, `accounts.watch`, `crew.watch`, `crew.followTask` and `chat.open` each answer with a subscription and the sequence number of
 //! its next event. Sequence numbers count up by one from 1. When
 //! [`Subscriptions`](crate::Subscriptions) reports a gap, the phone sends the request that
 //! opened the stream again, which answers with the same subscription, a fresh starting point and
@@ -38,6 +38,7 @@ mod codec;
 mod command;
 mod computer;
 mod conversation;
+mod crew;
 mod dispatch;
 mod error;
 mod event;
@@ -60,9 +61,9 @@ use crate::version::ProtocolVersions;
 
 pub use accounts::{
     AccountDetail, AccountFault, AccountIdentity, AccountProxy, AccountResources, AccountRun,
-    AccountSeat, AccountStop, AccountSummary, AccountWork, AccountsEvent, AccountsOverview,
-    ComputerSummary, ComputerTask, GetAccountDetail, GetOverview, ProxyState, SeatRenewal,
-    StartStep, StopAccount, StopSeen, UnwatchAccounts, WatchAccounts, mask_email,
+    AccountSeat, AccountSignIn, AccountStop, AccountSummary, AccountWork, AccountsEvent,
+    AccountsOverview, ComputerSummary, ComputerTask, GetAccountDetail, GetOverview, ProxyState,
+    SeatRenewal, StartStep, StopAccount, StopSeen, UnwatchAccounts, WatchAccounts, mask_email,
 };
 pub use avatar::{AccountAvatar, AccountAvatarQuery, AvatarPicture};
 pub use capability::{PhoneCapabilities, PhoneCapability};
@@ -76,6 +77,33 @@ pub use computer::{
 pub use conversation::{
     ChatResumed, ChatWatch, Done, Folder, FolderList, Forget, ListFolders, ResumeConversation,
     StartConversation, Visible,
+};
+pub use crew::{
+    AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CREW_STANDARD_TIER,
+    CloseCrewTask, CreateCrewProject, CrewActivity, CrewActivityKind, CrewActor, CrewAvatar,
+    CrewCapacity, CrewChange, CrewChangedFile, CrewChanges, CrewChoices, CrewChoicesQuery,
+    CrewClosed, CrewClosedHow, CrewColor, CrewCounts, CrewCrop, CrewDelivery, CrewDeliveryState,
+    CrewEngineChoice, CrewFolder, CrewFolders, CrewFollowing, CrewGoal, CrewGoalDelay,
+    CrewGoalDelayReason, CrewGoalNeed, CrewGoalPage, CrewGoalState, CrewGoalWaitReason,
+    CrewGoalWaitWhy, CrewGoalWaiting, CrewGoalsQuery, CrewHandbook, CrewHandoverCause,
+    CrewHistoryEntry, CrewHistoryKind, CrewHostUsage, CrewIcon, CrewImageAdded, CrewImageFor,
+    CrewLanding, CrewLandingProblem, CrewLandingState, CrewLeadChange, CrewLineup, CrewLineupCard,
+    CrewLineupState, CrewLineups, CrewLineupsQuery, CrewMember, CrewMemberDraft,
+    CrewMemberImageQuery, CrewMerge, CrewMergeResult, CrewMerges, CrewModelChoice, CrewNext,
+    CrewOutcome, CrewOutputStream, CrewOverview, CrewPause, CrewProblem, CrewProject, CrewQuestion,
+    CrewQuestionTo, CrewQuota, CrewQuotaSource, CrewQuotaWindow, CrewRefusal, CrewRunsWith,
+    CrewSent, CrewShortage, CrewSpeaker, CrewStanding, CrewStop, CrewStopReason, CrewTask,
+    CrewTaskDetail, CrewTaskEvents, CrewTaskPage, CrewTaskState, CrewTaskTextQuery, CrewTasksQuery,
+    CrewText, CrewTextOf, CrewTierChoice, CrewTodo, CrewTodoStatus, CrewTranscript,
+    CrewTranscriptEvent, CrewTranscriptItem, CrewTranscriptQuery, CrewTranscriptSpeaker, CrewWait,
+    CrewWaitReason, CrewWaitingMessage, CrewWiderFolder, CrewWorker, CrewWorkerKind,
+    CrewWorkerName, CrewWorkerRef, CrewWorkerState, CrewWorkspace, DeleteCrewProject,
+    DismissCrewLineup, EndCrewRest, FinishCrewImage, FollowCrewTask, GetCrewGoal, GetCrewHandbook,
+    GetCrewHostUsage, GetCrewOverview, GetCrewTask, GiveCrewFolder, HoldCrewMember, LandCrewGoal,
+    ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask, NewCrewCapacity, NewCrewMember,
+    OpenCrewGoal, PauseCrew, RemoveCrewMember, ResumeCrew, SendCrewGoal, SendCrewTask,
+    SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal, StopCrewTask,
+    UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, WatchCrew,
 };
 pub use dispatch::{CapabilitiesApplied, Computer, Dispatcher};
 pub use error::{ApiError, BusyReason, Missing};
@@ -97,8 +125,8 @@ pub use rate::{RateClass, RateLimits};
 pub use seen::SeenDigest;
 pub use streams::Streams;
 pub use upload::{
-    BeginImage, CancelImage, FinishImage, ImagePart, ImageParts, ImageUpload, OutgoingImage,
-    PartReceived, UploadedImage, running_hash,
+    BeginImage, CancelImage, FinishImage, ImagePart, ImageParts, ImageUpload, OutgoingCrewImage,
+    OutgoingImage, PartReceived, UploadedCrewImage, UploadedImage, running_hash,
 };
 pub use uploads::Uploads;
 

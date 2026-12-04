@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use cm_chat_proto::{InstanceId, Timestamp};
+use cm_chat_proto::{EngineId, EngineStanding, InstanceId, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::codec::{DecodeError, PhoneRequest, parse};
@@ -300,6 +300,27 @@ pub struct AccountDetail {
     /// What its Linux uses now; absent while it does not run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<AccountResources>,
+    /// An account with two sign-ins: each, Claude Code's own first. Empty for one with a single
+    /// sign-in, and from an older computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sign_ins: Vec<AccountSignIn>,
+}
+
+/// One of an account's two sign-ins (`docs/engines.md`). A phone can neither sign in nor
+/// authorize: that is done at the computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSignIn {
+    #[serde(default, deserialize_with = "super::lenient::or_unknown")]
+    pub engine: EngineId,
+    #[serde(default, deserialize_with = "super::lenient::or_unknown")]
+    pub state: EngineStanding,
+    /// Whose it is, masked as [`AccountSummary::identity`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<AccountIdentity>,
+    /// A new conversation that chooses none works with it.
+    #[serde(default)]
+    pub is_in_use: bool,
 }
 
 /// What the account's Linux costs this computer, measured for the request. A figure the

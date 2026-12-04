@@ -81,6 +81,8 @@ pub(super) struct Live {
     pub(super) held_answer: Option<(String, String)>,
     /// What it last said, for 監工.
     pub(super) last_words: Option<String>,
+    /// The model and effort its program last said it works with.
+    pub(super) said: Said,
     /// Transient errors, and failed starts, since a turn last ended.
     pub(super) transients: u32,
     pub(super) failed_starts: u32,
@@ -88,6 +90,13 @@ pub(super) struct Live {
     pub(super) is_retry: bool,
     /// When a failed run is tried again.
     pub(super) retry_at: Option<Instant>,
+}
+
+/// What a program said of how it works; either may be unsaid.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Said {
+    pub(super) model: Option<String>,
+    pub(super) effort: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -147,6 +156,11 @@ pub(super) enum Stage {
 }
 
 impl Task {
+    /// The question of that id, while it waits for its answer.
+    pub(super) fn open_question(&self, id: &str) -> Option<&CrewQuestion> {
+        self.question.as_ref().filter(|question| question.id == id)
+    }
+
     /// The run under way, unless it was told to end.
     pub(super) fn usable_run(&self) -> Option<&Run> {
         self.live.run.as_ref().filter(|run| !run.is_ending)

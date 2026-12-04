@@ -9,6 +9,7 @@ mod avatar;
 mod chat_service;
 mod chats;
 mod command;
+pub(crate) mod crew;
 mod deferred;
 mod errors;
 mod events;
@@ -52,6 +53,8 @@ pub(crate) struct Shared {
     pub(crate) notes: Arc<Notes>,
     /// The accounts' overview.
     pub(crate) accounts: Arc<dyn crate::remote::accounts::Accounts>,
+    /// 協作.
+    pub(crate) crews: Arc<dyn crate::remote::crew::Crews>,
     /// The first answers to keyed requests, across a phone's sessions.
     pub(crate) answers: Answers,
 }
@@ -66,6 +69,8 @@ pub(crate) struct Answers {
         (PhoneId, cm_chat_proto::InstanceId, String),
         cm_remote::api::AccountStop,
     >,
+    /// What a phone had 協作 make or say, by phone, method and key.
+    crew: kept::KeptAnswers<(PhoneId, cm_remote::api::Method, String), cm_remote::api::ApiResponse>,
 }
 
 /// Opens the remote methods for each established session.

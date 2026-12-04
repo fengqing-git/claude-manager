@@ -7,6 +7,7 @@
 //! lead step runs 監工's (`lead_port`), git runs in an account's Linux (`git`).
 
 mod actions;
+mod answers;
 mod board;
 pub(crate) mod convert;
 mod directory;
@@ -26,15 +27,17 @@ mod messages;
 mod news;
 mod pause;
 mod persist;
+pub(crate) mod person;
 mod port;
 mod prompt;
 mod run;
 mod schedule;
 mod stops;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod tools;
 mod transcript;
+pub(crate) mod words;
 mod workers;
 
 use std::collections::{BTreeMap, HashMap};
@@ -44,7 +47,7 @@ use std::time::Duration;
 
 use cm_model::{InstanceId, Language};
 use cm_proto::{ApiError, ClaudeEngine, CrewClosedHow, Event, Removed, TeamMemberRef};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -55,17 +58,22 @@ use self::git::Repos;
 use self::goals::Goal;
 use self::lead_port::LeadSteps;
 use self::workers::{SignIn, Worker};
+use crate::chat::Left;
 use crate::daemon::Daemon;
 use crate::events::EventBus;
 use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
 pub(crate) use self::grants::LeadAdmission;
+pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
     LEAD_ALLOW_RULE, LEAD_SERVER_NAME, LEAD_SERVER_PREFIX, TASK_ALLOW_RULE, TASK_SERVER_NAME,
     TASK_SERVER_PREFIX, serve_lead, serve_task,
 };
+pub(crate) use self::workers::AgentReading;
 
+/// What an earlier version had running may go on this long while it ends.
+const LEFT_GRACE: SignedDuration = SignedDuration::from_mins(10);
 /// How long stopping waits for running tasks to end and be kept.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
@@ -85,6 +93,13 @@ pub(crate) async fn take_over(daemon: &Arc<Daemon>) {
     let is_converted = converted.is_ok();
     let sessions = daemon.store.call(move |store| {
         let mut sessions = store.crew_sessions()?;
+        let left = Left {
+            ids: store.crew_work_ids()?,
+            before: store
+                .crew_sessions_since(Timestamp::now())?
+                .checked_add(LEFT_GRACE)
+                .ok(),
+        };
         // Not the crew's tasks yet: their conversations stay out of the lists as before.
         if !is_converted {
             let jobs = store.list_team_jobs()?;
@@ -93,10 +108,11 @@ pub(crate) async fn take_over(daemon: &Arc<Daemon>) {
                 .filter(|job| job.team.is_some() && !job.is_legacy);
             sessions.extend(of_teams.filter_map(|job| job.session_id));
         }
-        Ok(sessions)
+        Ok((sessions, left))
     });
     match sessions.await {
-        Ok(sessions) => {
+        Ok((sessions, left)) => {
+            daemon.chat.hidden.set_left(left);
             for session in sessions {
                 daemon.chat.hidden.add_member(&session);
             }
@@ -112,10 +128,12 @@ pub(crate) async fn take_over(daemon: &Arc<Daemon>) {
 pub(crate) async fn start(daemon: &Arc<Daemon>) {
     if daemon.crew.check().is_err() {
         lead::hide(daemon).await;
+        daemon.chat.hidden.told();
         return;
     }
     let core = Arc::clone(&daemon.crew) as Arc<dyn lead_port::CrewForLead>;
     let leads = lead::spawn(daemon, core).await;
+    daemon.chat.hidden.told();
     let steps = Arc::clone(&leads) as Arc<dyn LeadSteps>;
     let _ = daemon.crew_leads.set(leads);
     daemon.crew.set_lead(&steps);
@@ -142,6 +160,7 @@ struct State {
     linux: Option<Arc<dyn Linux>>,
     /// Accounts' and agents' names as they are now.
     names: HashMap<TeamMemberRef, String>,
+    agents: HashMap<String, AgentReading>,
     paused: Option<Timestamp>,
     next_run: u64,
 }
@@ -210,6 +229,8 @@ pub(crate) struct Crew {
     trouble: OnceLock<&'static str>,
     stops: stops::Stops,
     sweeps: actions::Sweeps,
+    /// Goals whose 監工 finished a turn that read the person's words.
+    answered: tokio::sync::broadcast::Sender<String>,
 }
 
 impl std::fmt::Debug for Crew {
@@ -262,6 +283,7 @@ impl Crew {
             trouble: OnceLock::new(),
             stops: stops::Stops::default(),
             sweeps: actions::Sweeps::default(),
+            answered: tokio::sync::broadcast::channel(64).0,
         })
     }
 
@@ -304,6 +326,30 @@ impl Crew {
         self.closing.is_cancelled()
     }
 
+    /// The state holds all the store keeps.
+    pub(crate) fn was_loaded(&self) -> bool {
+        self.is_loaded.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Where goals whose 監工 answered the person are told.
+    pub(crate) fn answered(&self) -> tokio::sync::broadcast::Sender<String> {
+        self.answered.clone()
+    }
+
+    /// The worker's name as it is now, while it is there.
+    pub(crate) fn name_of(&self, worker: &TeamMemberRef) -> Option<String> {
+        self.state().worker_name(worker)
+    }
+
+    /// Which of its sign-ins an account works with itself, once its Linux was read.
+    pub(crate) fn engine_of(&self, worker: &TeamMemberRef) -> Option<ClaudeEngine> {
+        let TeamMemberRef::Account(account) = worker else {
+            return None;
+        };
+        let standing = self.linux.engine(*account, None)?;
+        standing.state.map(|_| standing.engine)
+    }
+
     /// What a new project's lead card is called.
     fn lead_name(&self) -> &'static str {
         convert::preset_name("lead", (self.language)())
@@ -313,6 +359,7 @@ impl Crew {
     pub(crate) async fn load(&self) -> Result<(), ApiError> {
         self.reload_projects().await?;
         self.reload_names().await?;
+        self.reload_agents().await?;
         let read = self
             .store
             .call(|store| {
@@ -407,6 +454,7 @@ impl Crew {
     /// Starts the crew's loops until the daemon stops.
     pub(crate) fn start(self: &Arc<Self>, shutdown: &CancellationToken) {
         self.follow_names(shutdown.child_token());
+        self.follow_agents(shutdown.child_token());
         self.start_scheduler(shutdown.child_token());
         self.start_telling(shutdown.child_token());
         self.start_worker_checks(shutdown.child_token());

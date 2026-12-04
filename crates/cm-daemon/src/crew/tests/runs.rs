@@ -56,6 +56,11 @@ async fn a_task_starts_in_its_place_works_and_reports() {
     assert_eq!(view.summary.as_deref(), Some("Did it."));
     let detail = fixture.crew.task_detail(&task).await.unwrap();
     assert_eq!(detail.report.as_deref(), Some("# All\n\nFiles:\n- a.rs"));
+    assert_eq!(
+        crate::crew::report_for_person(detail.report.unwrap()),
+        "# All\n\n- a.rs",
+        "the person's has no heading of 監工's"
+    );
     let view = fixture
         .until_that(&task, |view| view.changes.is_some())
         .await;
@@ -716,4 +721,69 @@ async fn after_a_limit_nobody_knows_the_end_of_one_task_tries_first() {
     .await;
     let other = fixture.engines.next().await;
     assert_ne!(run.spec.task, other.spec.task);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_row_says_what_its_program_works_with_and_else_what_was_chosen() {
+    let fixture = fixture().await;
+    let task = fixture
+        .start_with("Front", json!({"model": "opus", "effort": "high"}))
+        .await;
+    let mut run = fixture.engines.next().await;
+    assert_eq!(
+        (run.spec.model.as_deref(), run.spec.effort.as_deref()),
+        (Some("opus"), Some("high"))
+    );
+    let view = fixture.view(&task).await;
+    assert_eq!(
+        (view.model.as_deref(), view.effort.as_deref()),
+        (Some("opus"), Some("high"))
+    );
+    run.started("s-1").await;
+    run.say(Output::Settings {
+        model: Some("claude-opus-5-5".into()),
+        effort: None,
+    })
+    .await;
+    let view = fixture
+        .until_that(&task, |view| {
+            view.model.as_deref() == Some("claude-opus-5-5")
+        })
+        .await;
+    assert_eq!(
+        view.effort.as_deref(),
+        Some("high"),
+        "unsaid stays as chosen"
+    );
+    run.say(Output::Settings {
+        model: Some(" \u{7} ".into()),
+        effort: Some("max".into()),
+    })
+    .await;
+    let view = fixture
+        .until_that(&task, |view| view.effort.as_deref() == Some("max"))
+        .await;
+    assert_eq!(view.model.as_deref(), Some("claude-opus-5-5"));
+
+    // Another member goes on with its own card's: nothing of the first one's is shown.
+    fixture
+        .lead("move", json!({"task": task, "member": "Codex"}))
+        .await
+        .unwrap();
+    let view = fixture.view(&task).await;
+    assert_eq!((view.model, view.effort), (None, None));
+    assert!(matches!(run.heard().await, Input::Stop));
+    run.end(End::Stopped);
+    let next = fixture.engines.next().await;
+    next.say(Output::Started {
+        session: Some("s-2".into()),
+        chat: None,
+        host: None,
+        model: Some("gpt-x".into()),
+    })
+    .await;
+    let view = fixture
+        .until_that(&task, |view| view.model.as_deref() == Some("gpt-x"))
+        .await;
+    assert_eq!(view.effort, None, "its worker's own default");
 }

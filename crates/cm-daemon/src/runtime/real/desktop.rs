@@ -75,6 +75,12 @@ impl RealAccount {
     }
 
     /// Not knowing leaves what was last seen.
+    pub(crate) async fn set_guest_browser(&self, enabled: bool) {
+        if let Err(error) = self.runtime.set_guest_browser(enabled).await {
+            tracing::warn!(instance = %self.id, enabled, %error, "cannot change Linux's browser; its next start does");
+        }
+    }
+
     pub(crate) async fn check_browser(&self) {
         if let Err(error) = self.runtime.check_chrome().await {
             tracing::debug!(instance = %self.id, %error, "cannot tell whether Linux has Google Chrome");

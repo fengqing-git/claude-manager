@@ -1,8 +1,18 @@
 #!/bin/sh
-# Google Chrome for one window session of Claude Manager. All of stdin and stdout carry the
-# display protocol (cm-desktop-wire). Arguments go to the display program.
+# Google Chrome for one window session of Claude Manager. The first line of stdin is the
+# password of the keyring that keeps the key to Chrome's cookies and saved passwords, the one
+# Claude Desktop's launcher gets; the rest of stdin and all of stdout carry the display protocol
+# (cm-desktop-wire). Arguments go to the display program.
 set -eu
 umask 077
+IFS= read -r secret
+# Held for as long as the session is open: Chrome is not updated meanwhile, and an update that
+# is installing makes this wait until it is done.
+lock=/var/lib/cm/browser/lock
+if [ -r "$lock" ]; then
+    exec 9<"$lock"
+    flock -s -w 120 9 || true
+fi
 runtime="${XDG_RUNTIME_DIR:-}"
 if [ -z "$runtime" ] || [ ! -d "$runtime" ] || [ ! -w "$runtime" ]; then
     runtime="/tmp/cm-desktop-$(id -u)"
@@ -11,8 +21,12 @@ if [ -z "$runtime" ] || [ ! -d "$runtime" ] || [ ! -w "$runtime" ]; then
 fi
 export XDG_RUNTIME_DIR="$runtime"
 session=$(mktemp -d "$runtime/cm-chrome.XXXXXX")
-# The session bus and the services it starts (portals, dconf) inherit the standard descriptors
-# and may print to them: they get /dev/null, and the display program gets the real stdin, stdout
-# (the display protocol) and stderr on 4, 5 and 3.
+mkfifo -m 0600 "$session/unlock"
+# The display program opens the fifo first thing, so this writer never waits for long.
+( printf '%s' "$secret" > "$session/unlock" ) &
+unset secret
+# The session bus and the services it starts (portals, dconf, the keyring) inherit the
+# standard descriptors and may print to them: they get /dev/null, and the display program gets
+# the real stdin, stdout (the display protocol) and stderr on 4, 5 and 3.
 exec 3>&2 4<&0 5>&1 0</dev/null 1>/dev/null 2>/dev/null
 exec dbus-run-session -- /usr/local/libexec/cm/cm-desktop-display session --app chrome --dir "$session" --stderr-fd 3 --stdin-fd 4 --stdout-fd 5 "$@"

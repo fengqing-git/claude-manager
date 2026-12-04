@@ -5,9 +5,10 @@ use cm_chat_proto::{ChatEventBatch, ChatOpened, ChatRef};
 use super::accounts::AccountsEvent;
 use super::codec::{self, EncodeError};
 use super::conversation::ChatWatch;
+use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents};
 use super::error::{ApiError, BusyReason};
 use super::event::{ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
-use super::limits::{MAX_BATCH_BYTES, MAX_LAG_BYTES, MAX_OPEN_CHATS};
+use super::limits::{MAX_BATCH_BYTES, MAX_FOLLOWED_TASKS, MAX_LAG_BYTES, MAX_OPEN_CHATS};
 use crate::channel::{Body, Event, Message, SubscriptionId};
 
 const FIRST_SEQUENCE: u64 = 1;
@@ -21,6 +22,8 @@ pub struct Streams {
     computer: Option<Stream>,
     chats: HashMap<ChatRef, Stream>,
     accounts: Option<Stream>,
+    crew: Option<Stream>,
+    tasks: HashMap<String, Stream>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +40,8 @@ impl Default for Streams {
             computer: None,
             chats: HashMap::new(),
             accounts: None,
+            crew: None,
+            tasks: HashMap::new(),
         }
     }
 }
@@ -102,6 +107,97 @@ impl Streams {
         Ok(Some(next_event(stream, body)))
     }
 
+    /// Asking again, as after a gap, keeps the subscription and its numbering.
+    pub fn watch_crew(&mut self) -> Watching {
+        let stream = match self.crew {
+            Some(stream) => stream,
+            None => {
+                let stream = self.allocate();
+                self.crew = Some(stream);
+                stream
+            }
+        };
+        Watching {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        }
+    }
+
+    pub fn unwatch_crew(&mut self) -> Option<SubscriptionId> {
+        self.crew.take().map(|stream| stream.id)
+    }
+
+    pub fn is_watching_crew(&self) -> bool {
+        self.crew.is_some()
+    }
+
+    /// The message to send, unless the phone does not follow 協作. Nothing is left out for a
+    /// phone that lags: whoever sends holds changes back while [`MAX_LAG_BYTES`] wait, and then
+    /// says each thing as it is.
+    pub fn crew_event(&mut self, change: &CrewChange) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.crew.as_mut() else {
+            return Ok(None);
+        };
+        let body = codec::encode(change)?;
+        Ok(Some(next_event(stream, body)))
+    }
+
+    /// Follows a task's transcript. Asking again keeps the subscription and its numbering.
+    pub fn follow_task(&mut self, task: &str) -> Result<CrewFollowing, ApiError> {
+        let stream = match self.tasks.get(task) {
+            Some(stream) => *stream,
+            None if self.tasks.len() >= MAX_FOLLOWED_TASKS => {
+                return Err(ApiError::Busy {
+                    reason: BusyReason::Subscriptions,
+                });
+            }
+            None => {
+                let stream = self.allocate();
+                self.tasks.insert(task.to_owned(), stream);
+                stream
+            }
+        };
+        Ok(CrewFollowing {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        })
+    }
+
+    pub fn unfollow_task(&mut self, task: &str) -> Option<SubscriptionId> {
+        self.tasks.remove(task).map(|stream| stream.id)
+    }
+
+    pub fn is_following_task(&self, task: &str) -> bool {
+        self.tasks.contains_key(task)
+    }
+
+    /// The message to send, unless the phone does not follow the task. A batch over
+    /// [`MAX_BATCH_BYTES`], or one while more than [`MAX_LAG_BYTES`] wait in the channel, goes
+    /// out empty: the phone fetches it with `crew.transcript`.
+    pub fn task_events(
+        &mut self,
+        batch: &CrewTaskEvents,
+        queued_bytes: usize,
+    ) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.tasks.get_mut(&batch.task) else {
+            return Ok(None);
+        };
+        let whole = if queued_bytes > MAX_LAG_BYTES {
+            None
+        } else {
+            match codec::encode(batch) {
+                Ok(body) if body.len() <= MAX_BATCH_BYTES => Some(body),
+                Ok(_) | Err(EncodeError::TooLarge { .. }) => None,
+                Err(error) => return Err(error),
+            }
+        };
+        let body = match whole {
+            Some(body) => body,
+            None => codec::encode(&batch.emptied())?,
+        };
+        Ok(Some(next_event(stream, body)))
+    }
+
     /// Whether `chat` may be opened: it is open already, or there is room for one more.
     pub fn check_open(&self, chat: &ChatRef) -> Result<(), ApiError> {
         if self.chats.contains_key(chat) || self.chats.len() < MAX_OPEN_CHATS {
@@ -144,6 +240,8 @@ impl Streams {
     pub fn close_all(&mut self) -> Vec<ChatRef> {
         self.computer = None;
         self.accounts = None;
+        self.crew = None;
+        self.tasks.clear();
         self.chats.drain().map(|(chat, _)| chat).collect()
     }
 

@@ -3,6 +3,7 @@
 mod accounts;
 mod api;
 mod checks;
+mod crew;
 mod link;
 mod logs;
 mod notices;

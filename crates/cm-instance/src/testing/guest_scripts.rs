@@ -95,6 +95,10 @@ enum Script {
     BrowserLeftover,
     BrowserStatus,
     BrowserInstall,
+    BrowserUpdate,
+    DesktopStatus,
+    DesktopInstall,
+    DesktopUpdate,
     AptStop,
 }
 
@@ -123,6 +127,10 @@ impl Script {
             (Self::BrowserUnwire, "# cm-browser: unwire\n"),
             (Self::BrowserStatus, "# cm-browser: status\n"),
             (Self::BrowserInstall, "# cm-browser: install\n"),
+            (Self::BrowserUpdate, "# cm-browser: update\n"),
+            (Self::DesktopStatus, "# cm-desktop: status\n"),
+            (Self::DesktopInstall, "# cm-desktop: install\n"),
+            (Self::DesktopUpdate, "# cm-desktop: update\n"),
             (Self::AptStop, "# cm-desktop: stop\n"),
             (Self::PluginStatus, "# cm-plugins: status\n"),
             (Self::PluginInstall, "# cm-plugins: install\n"),
@@ -197,6 +205,7 @@ impl Script {
                 | Self::SignIns
                 | Self::EnginePlace
                 | Self::BrowserStatus
+                | Self::DesktopStatus
         )
     }
 }
@@ -475,11 +484,12 @@ pub(super) fn answer(
             os.is_browser_wired = false;
             Reply::ok("")
         }
-        Script::BrowserStatus => Reply::ok(if os.is_chrome_installed {
-            "arch arm64\nstamp checked=100\nnow 200\n"
-        } else {
-            "arch arm64\nmissing google-chrome-stable\nnow 200\n"
-        }),
+        Script::BrowserStatus if os.is_chrome_installed => {
+            let files = os.chrome_files.as_deref().unwrap_or("");
+            let now = if os.is_chrome_update_due { 86_500 } else { 200 };
+            Reply::ok(format!("arch arm64\n{files}stamp checked=100\nnow {now}\n"))
+        }
+        Script::BrowserStatus => Reply::ok("arch arm64\nmissing google-chrome-stable\nnow 200\n"),
         // Fails before the download starts, so it is not tried again.
         Script::BrowserInstall if os.chrome_failures > 0 => {
             os.chrome_failures -= 1;
@@ -490,8 +500,65 @@ pub(super) fn answer(
         }
         Script::BrowserInstall => {
             os.is_chrome_installed = true;
+            if let Some(files) = stamped_files(script) {
+                os.chrome_files = Some(files);
+            }
             Reply {
                 delay: STEP_DELAY.max(os.chrome_install_time),
+                ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
+            }
+        }
+        Script::DesktopStatus if os.is_claude_desktop_installed => {
+            let files = os.claude_desktop_files.as_deref().unwrap_or("");
+            let now = if os.is_claude_desktop_update_due {
+                86_500
+            } else {
+                200
+            };
+            Reply {
+                delay: os.claude_desktop_status_delay,
+                ..Reply::ok(format!("arch arm64\n{files}stamp checked=100\nnow {now}\n"))
+            }
+        }
+        Script::DesktopStatus => Reply::ok("arch arm64\nmissing claude-desktop\nnow 200\n"),
+        Script::DesktopInstall => {
+            os.is_claude_desktop_installed = true;
+            if let Some(files) = stamped_files(script) {
+                os.claude_desktop_files = Some(files);
+            }
+            Reply {
+                delay: STEP_DELAY,
+                ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
+            }
+        }
+        Script::DesktopUpdate if os.claude_desktop_update_failures > 0 => {
+            os.claude_desktop_update_failures -= 1;
+            Reply {
+                stdout: "cm-desktop-phase network\n".into(),
+                stderr: "E: Failed to fetch https://downloads.claude.ai/x.deb\n".into(),
+                ..Reply::code(100)
+            }
+        }
+        // Downloaded; installed only once no session is open.
+        Script::DesktopUpdate if os.desktops_running > 0 => Reply {
+            delay: STEP_DELAY,
+            ..Reply::ok("cm-desktop-phase network\ncm-desktop-pending\n")
+        },
+        Script::DesktopUpdate => {
+            os.is_claude_desktop_update_due = false;
+            Reply {
+                delay: STEP_DELAY.max(os.claude_desktop_update_time),
+                ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
+            }
+        }
+        Script::BrowserUpdate if os.chromes_running > 0 => Reply {
+            delay: STEP_DELAY,
+            ..Reply::ok("cm-desktop-phase network\ncm-desktop-pending\n")
+        },
+        Script::BrowserUpdate => {
+            os.is_chrome_update_due = false;
+            Reply {
+                delay: STEP_DELAY.max(os.chrome_update_time),
                 ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
             }
         }
@@ -816,4 +883,20 @@ fn sha256_bytes(data: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// The stamp lines of the hashes an installation of Google Chrome that places our files
+/// writes (`printf 'display=%s\nlauncher=%s\nportal=%s\n' D L P`); `None` for one that does not.
+fn stamped_files(script: &str) -> Option<String> {
+    let (_, rest) = script.split_once("portal=%s\\n")?;
+    let (_, rest) = rest.split_once(' ')?;
+    let hashes: Vec<&str> = rest.split_whitespace().take(3).collect();
+    let [display, launcher, portal] = hashes[..] else {
+        return None;
+    };
+    let is_hash =
+        |hash: &str| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+    hashes.iter().all(|hash| is_hash(hash)).then(|| {
+        format!("stamp display={display}\nstamp launcher={launcher}\nstamp portal={portal}\n")
+    })
 }

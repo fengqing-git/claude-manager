@@ -238,10 +238,11 @@ pub(crate) async fn snapshot(
         .desktop
         .wanted()
         .into_iter()
-        .filter(|instance| only.is_none_or(|id| *instance == id))
-        .map(|instance| DesktopWanted {
-            instance,
+        .filter(|wanted| only.is_none_or(|id| wanted.instance == id))
+        .map(|wanted| DesktopWanted {
+            instance: wanted.instance,
             app: DesktopApp::Chrome,
+            from_guest: !wanted.is_persons,
         })
         .collect();
     Ok(Snapshot {
@@ -260,6 +261,7 @@ pub(crate) async fn snapshot(
             .filter(|authorization| only.is_none_or(|id| authorization.instance == id))
             .collect(),
         desktop_wanted,
+        guest_browser: daemon.guest_browser.is_active(),
     })
 }
 

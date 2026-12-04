@@ -2,7 +2,6 @@
 //! BROWSER_DEVTOOLS_ACCEPTANCE_CONFIG names a dedicated config; output must not exist.
 //! Uses only new profiles and owned fixture pages. No OS focus, keyboard or mouse input.
 
-#[cfg(target_os = "macos")]
 #[path = "devtools_acceptance_claude_links.rs"]
 mod claude_links;
 #[path = "devtools_acceptance_console.rs"]
@@ -19,6 +18,8 @@ mod mcp;
 mod protocol;
 #[path = "devtools_acceptance_renderer_stress.rs"]
 mod renderer_stress;
+#[path = "devtools_acceptance_upgrade.rs"]
+mod upgrade;
 
 use super::devtools_fixture::Fixture;
 use crate::browser::runtime::Launch;

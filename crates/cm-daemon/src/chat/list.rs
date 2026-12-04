@@ -72,7 +72,14 @@ impl ChatService {
                 let is_elsewhere = wanted.is_some_and(|instance| {
                     known.running.is_some_and(|running| running != instance)
                 });
-                if !is_elsewhere && !hidden.contains(&entry.chat.session) && keep(&entry) {
+                let is_hidden = hidden.contains(&entry.chat.session)
+                    || self.hidden.is_left(
+                        &entry.chat.session,
+                        &entry.project,
+                        entry.worktree.as_deref(),
+                        entry.updated_at,
+                    );
+                if !is_elsewhere && !is_hidden && keep(&entry) {
                     recent.push(entry);
                 }
             }

@@ -5,7 +5,7 @@ import { toApiError } from '@/ipc/errors';
 import { useClaudeLaunchOptions } from '@/ipc/queries';
 import type { ClaudeLaunchOption, InstanceView } from '@/ipc/types';
 import { SettingsGroup } from '@/ui/SettingsGroup';
-import { usesGuestBrowser } from '../../browser/guestBrowser';
+import { useGuestBrowser } from '../../browser/guestBrowser';
 import { usePendingInstancePatch } from '../usePendingInstancePatch';
 import { ChromeExtensionPanel } from './ChromeExtensionPanel';
 import { LaunchOptionRow } from './LaunchOptionRow';
@@ -35,9 +35,9 @@ export function LaunchOptionsGroup({
   const [asking, setAsking] = useState<ClaudeLaunchOption | null>(null);
   const [isAsking, setIsAsking] = useState(false);
 
-  // Claude in Chrome needs the extension in the account browser, which a Mac no longer has: it is
-  // not offered there, only shown while still on so that it can be turned off.
-  const isGuest = usesGuestBrowser();
+  // Claude in Chrome needs the extension in the account browser, which the team browser replaces:
+  // it is not offered then, only shown while still on so that it can be turned off.
+  const isGuest = useGuestBrowser();
 
   const turn = (option: ClaudeLaunchOption, isOn: boolean) =>
     onChange(withOption(enabled, option.id, isOn));

@@ -36,7 +36,7 @@ pub(super) fn clean(text: &str) -> String {
         .filter_map(|character| match character {
             '\t' => Some(' '),
             '\n' => Some('\n'),
-            '\u{2028}' | '\u{2029}' => None,
+            '\u{2028}' | '\u{2029}' | '\u{feff}' => None,
             character => (!character.is_control()).then_some(character),
         })
         .collect();
@@ -110,6 +110,7 @@ mod tests {
         );
         assert_eq!(inert("\u{1b}[31mred\u{1b}[0m\u{7}\tx"), "[31mred[0m x");
         assert_eq!(inert("\u{1b}/clear"), "[Claude Manager] /clear");
+        assert_eq!(inert("\u{feff}/clear"), "[Claude Manager] /clear");
         assert_eq!(
             inert("see @src/a.rs（@b"),
             "see \u{ff20}src/a.rs（\u{ff20}b"

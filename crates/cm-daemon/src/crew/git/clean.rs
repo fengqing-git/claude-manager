@@ -13,6 +13,15 @@ use crate::team::git::failed;
 use crate::team::leftovers::Aside;
 use crate::team::worktrees::WORKTREE_LIMIT;
 
+// The app and the phones read these sentences (`mergeNotes.json`).
+fn committed_on(branch: &str) -> String {
+    format!("it had changes that were not committed: they are committed on {branch}, which stays")
+}
+
+fn not_merged(branch: &str) -> String {
+    format!("{branch} has commits that were not merged; it stays")
+}
+
 impl LinuxRepos {
     pub(super) async fn clean_closed(
         &self,
@@ -70,9 +79,7 @@ impl LinuxRepos {
                     return Ok(Cleaned::kept(shown));
                 }
                 if left.is_committed {
-                    kept = Some(format!(
-                        "it had changes that were not committed: they are committed on {branch}, which stays"
-                    ));
+                    kept = Some(committed_on(&branch));
                 }
                 self.remove_worktree(site, &worktree).await?;
             }
@@ -118,9 +125,7 @@ impl LinuxRepos {
         if let Some(into) = merged_into {
             let head = repo.branch_commit(into).await?.unwrap_or_default();
             if head.is_empty() || !repo.is_ancestor(&tip, &head).await? {
-                return Ok(Some(format!(
-                    "{branch} has commits that were not merged; it stays"
-                )));
+                return Ok(Some(not_merged(branch)));
             }
         }
         let ran = repo
@@ -237,5 +242,20 @@ impl LinuxRepos {
                 Err(problem)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn what_stays_of_a_branch_is_said_as_the_app_reads_it() {
+        let notes = crate::crew::git::merge_notes();
+        let branch = notes["committed"]["branch"].as_str().unwrap();
+        assert_eq!(committed_on(branch), notes["committed"]["reason"]);
+        assert_eq!(not_merged(branch), notes["unmerged"]["reason"]);
     }
 }

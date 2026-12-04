@@ -5,7 +5,6 @@
 //! has it open a blank window.
 
 use cm_model::DesktopApp;
-#[cfg(target_os = "macos")]
 use cm_proto::method::SystemSnapshot;
 use cm_proto::{DesktopWanted, Event};
 use tauri::{AppHandle, Manager};
@@ -37,9 +36,11 @@ fn wanted_by(event: &Event) -> Vec<AppKey> {
     wanted.iter().filter_map(key_of).collect()
 }
 
-/// Claude Desktop is opened by the person alone.
+/// Claude Desktop is opened by the person alone. What only programs in Linux asked for is not
+/// opened here either: the client offers to open it (`DesktopWanted::from_guest`).
 fn key_of(wanted: &DesktopWanted) -> Option<AppKey> {
-    (wanted.app == DesktopApp::Chrome).then(|| AppKey::new(wanted.instance, wanted.app))
+    (wanted.app == DesktopApp::Chrome && !wanted.from_guest)
+        .then(|| AppKey::new(wanted.instance, wanted.app))
 }
 
 fn show(app: &AppHandle, key: AppKey) {
@@ -68,9 +69,9 @@ fn show(app: &AppHandle, key: AppKey) {
     });
 }
 
-/// A helper left right after it was raised: it may have been ending already, and what it was
-/// raised for still waits. The daemon says whether it does.
-#[cfg(target_os = "macos")]
+/// A helper left, or a session in this program ended, right after it was raised: it may have
+/// been ending already, and what it was raised for still waits. The daemon says whether it
+/// does.
 pub(super) fn check_again(app: &AppHandle, key: AppKey) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -107,6 +108,7 @@ mod tests {
         let chrome = DesktopWanted {
             instance,
             app: DesktopApp::Chrome,
+            from_guest: false,
         };
         assert_eq!(
             wanted_by(&Event::DesktopWanted(chrome)),
@@ -115,7 +117,19 @@ mod tests {
         let claude = DesktopWanted {
             instance,
             app: DesktopApp::Claude,
+            from_guest: false,
         };
         assert!(wanted_by(&Event::DesktopWanted(claude)).is_empty());
+    }
+
+    #[test]
+    fn leaves_what_only_linux_asked_for_to_the_offer() {
+        let instance = InstanceId::generate();
+        let asked_in_linux = DesktopWanted {
+            instance,
+            app: DesktopApp::Chrome,
+            from_guest: true,
+        };
+        assert!(wanted_by(&Event::DesktopWanted(asked_in_linux)).is_empty());
     }
 }

@@ -20,7 +20,7 @@
 
 | 號碼 | 欄位 | 值 | 必有 | 上限（位元組） |
 |---|---|---|---|---|
-| 0x01 | kind | u8：1 需要你、2 完成、3 失敗、4 收回、5 額度用完、6 額度恢復、7 以上＝較新的種類 | 是 | — |
+| 0x01 | kind | u8：1 需要你、2 完成、3 失敗、4 收回、5 額度用完、6 額度恢復、7 協作的任務、8 協作的目標、9 協作的成員、10 監工的回覆、11 以上＝較新的種類 | 是 | — |
 | 0x02 | computer | 16 位元組 `ComputerId` | 是 | — |
 | 0x03 | account | 帳號 UUID 16 位元組 | 是 | — |
 | 0x04 | conversation | 對話（Claude Code session）UUID 16 位元組 | 卡片類必有 | — |
@@ -31,7 +31,7 @@
 | 0x80 | need | u8：1 核准、2 提問、3 計畫審閱（只在 kind=1 時有意義） | 卡片類 | — |
 | 0x81 | card | 卡片 id（聊天合約的 item id），`[A-Za-z0-9._-]` | 卡片類必有 | 64 |
 | 0x82 | actions | u8 位元：1 允許、2 拒絕 | 有動作時 | — |
-| 0x83 | cut | u16 位元：哪些文字被電腦截斷（1 標題、2 工具、4 指令、8 說明、16 問題、32 錯誤、64 一行） | 有截斷時 | — |
+| 0x83 | cut | u16 位元：哪些文字被電腦截斷（1 標題、2 工具、4 指令、8 說明、16 問題、32 錯誤、64 一行、128 協作的成員） | 有截斷時 | — |
 | 0x84 | tool | 核准的工具名，例如 `Bash` | 選填 | 64 |
 | 0x85 | command | 要核准的指令或對象 | 核准的細節 | 512 |
 | 0x86 | explanation | Claude 的說明 | 選填 | 512 |
@@ -41,11 +41,18 @@
 | 0x8A | line | 完成時的一行 | 完成的細節 | 512 |
 | 0x90 | quota window | Claude Code 的額度視窗名稱（`five_hour`、`seven_day`、`seven_day_opus`…，`[a-z0-9_]`） | 額度類必有 | 48 |
 | 0x91 | quota until | u64，毫秒：恢復的時間 | 額度用完時（知道的話） | — |
+| 0xA0 | crew project | 專案 id，`[A-Za-z0-9._-]` | 協作的任務、目標、回覆 | 16 |
+| 0xA1 | crew goal | 目標 id | 協作的任務、目標、回覆必有 | 16 |
+| 0xA2 | crew task | 任務 id | 協作的任務必有 | 16 |
+| 0xA3 | crew member | 成員卡的名稱 | 協作的任務（有的話） | 128 |
+| 0xA4 | crew need | u8：1 問你、2 成員要處理、3 任務要給資料夾、4 合併前問我、5 停在選單上、6 要授權一次、7 目標要給資料夾、8 沒有監工能接、9 合不進去、10 要重新登入、11 找不到程式、12 組織不允許這個版本、13 要授權一次（成員）、14 啟動不了 | 協作的任務、目標、成員 | — |
 
 - 種類：`PushMessageKind` = kind＋need。核准／提問／計畫審閱是 kind 1 加 need 1／2／3 **而且**有 card 與 conversation；缺一個就讀成一般的「需要你」。
 - 細節（0x84–0x8A）只在手機的通知偏好 `isDetailed` 開著時才帶；電腦沒帶就是沒有。每則最多一組細節。
 - 只有這些欄位：沒有檔案內容、路徑清單、環境變數、token。失敗原因只寫錯誤是什麼，不貼它印出的內容。
 - **額度類**（2026-11-22，`remote.md`〈額度通知〉）：kind 5「額度用完」、6「額度恢復」。沒有對話與卡片（0x04 省略），**標題是帳號名稱**，視窗與恢復時間在 0x90、0x91：它們就是這則通知要說的事，不算細節，手機關掉細節也照帶。用完與恢復共用同一個 collapse id（每個帳號每個視窗一個），恢復取代用完。偏好的種類是 `quotaReached`、`quotaRestored`；fallback 例如「5 小時額度用完了，14:20 恢復 · MacBook Pro」「本週 Opus 額度恢復了，可以繼續使用 · MacBook Pro」（時間是電腦的時區）。舊手機讀成 `Other(5)`／`Other(6)`，顯示標題（帳號）＋fallback。
+
+- **協作類**（2026-12-03，`remote.md`〈協作〉）：沒有對話與卡片（0x04 省略），account 是做事的帳號（本機 agent 為 0），標題是任務、目標或成員的名稱。0xA0–0xA4 是這則通知要說的事，不算細節，手機關掉細節也照帶；問題本身（0x87、0x88）與監工回覆的一行（0x8A）是細節。7–9 的偏好是 `needsYou`、10 是 `finished`。id 不是對話，手機據它打開那個任務或目標。不能從通知回答（沒有動作）。缺了必有的 id 就讀成 `Other`。
 
 ## 動作（允許／拒絕）
 
@@ -69,7 +76,7 @@
 
 ## 大小
 
-- 寫出的最大明文 1,709 位元組 → 補到 1,792；封好後 2,443 字元。額度類的兩個欄位最多 62 位元組，而且不和細節同時出現，最大值不變。
+- 寫出的最大明文 1,709 位元組 → 補到 1,792；封好後 2,443 字元。額度類的兩個欄位最多 62 位元組，而且不和細節同時出現；協作類最多帶一組提問或一行的細節，沒有卡片與對話：最大值不變。
 - 解讀的上限是 2,048 位元組 → 2,784 字元（`MAX_PUSH_TEXT_LEN`），低於伺服器的 3,000（`SERVER_PAYLOAD_LIMIT`），加上 APNs／FCM 外層仍遠低於 4,096（`PUSH_SERVICE_LIMIT`）。多出的 339 位元組留給之後的新欄位。
 - 長度只露出「幾個 256 位元組區塊」，短的通知都是 256。
 
@@ -77,8 +84,8 @@
 
 - 舊讀法（`PushNotification`，只認 0x01–0x08）讀新內容：0x80 以上全部略過；核准、提問、計畫審閱看成「需要你」，標題照舊，fallback 就是它的內文。
 - 新讀法（`PushMessage`）讀舊內容：同種類、沒有 card、沒有細節、沒有動作；標題與內文照舊可到 256／1280。
-- 較新的電腦：不認得的 kind 讀成 `Other(code)`（這一版以前的手機看 5、6 也是）、新的 need 讀成 `NeedsYou`，兩者都顯示標題＋fallback，沒有動作；新欄位要讓舊手機略過就用 0x80 以上的號碼（0x8B–0x8F 留給卡片類）。
-- `SeenDigest` 把 5、6 照舊版的讀法標成 `other-5`、`other-6`，0x90、0x91 不在雜湊裡，所以新舊手機算出同一個值（額度類沒有卡片，本來也不會拿來回答）。
+- 較新的電腦：不認得的 kind 讀成 `Other(code)`（這一版以前的手機看 5、6 也是，2026-12-03 以前的看 7–10 也是）、新的 need 讀成 `NeedsYou`，兩者都顯示標題＋fallback，沒有動作；新欄位要讓舊手機略過就用 0x80 以上的號碼（0x8B–0x8F 留給卡片類）。
+- `SeenDigest` 把 5–10 照舊版的讀法標成 `other-5`…`other-10`，0x90、0x91、0xA0–0xA4 不在雜湊裡，所以新舊手機算出同一個值（額度類與協作類沒有卡片，本來也不會拿來回答）。
 - 每個欄位單獨嚴格檢查（長度、字元、題數 ≥ 1），一個不合整則拒絕，手機顯示固定的預設文字；欄位之間的組合寬鬆：不屬於這個種類的欄位忽略，動作截成允許的範圍。
 - 框架版本只有 1；版本 2 是不同的框架，舊手機一律拒絕。
 
@@ -86,7 +93,7 @@
 
 ```rust
 let message = PushMessage::build(
-    PushTrigger::Card { id: &item.id, card: &card },   // 或 NeedsYou、Finished{summary}、Failed{reason}、Withdraw
+    PushTrigger::Card { id: &item.id, card: &card },   // 或 NeedsYou、Finished{summary}、Failed{reason}、Withdraw、CrewTask{..}、CrewGoal{..}、CrewWorker{..}、CrewReply{..}
     &PushTarget { computer, account, conversation, title, collapse_tag, created_at_millis, capabilities: &phone.capabilities },
     &phone.prefs,
     |message, language| words(message, language),       // 依手機語言寫 fallback；只拿得到允許的細節

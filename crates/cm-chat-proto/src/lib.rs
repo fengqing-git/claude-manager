@@ -15,6 +15,7 @@
 
 mod card;
 mod command;
+mod crew_call;
 pub mod desktop;
 mod engine;
 mod event;
@@ -42,7 +43,8 @@ pub use command::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
     ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
 };
-pub use engine::ClaudeEngine;
+pub use crew_call::{CrewCall, CrewCallResult, CrewCallTask, CrewTool};
+pub use engine::{ClaudeEngine, EngineBlock, EngineId, EngineObstacle, EngineStanding};
 pub use event::{
     ChatEndReason, ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot, CloseChat,
     OpenChat,

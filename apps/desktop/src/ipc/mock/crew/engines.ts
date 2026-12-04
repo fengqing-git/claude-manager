@@ -41,9 +41,18 @@ function waitingTask(state: CrewState, account: string): CrewTask | null {
     .find((project) => project.id === crewIds.app)
     ?.members.find((member) => !member.isLead && workerKey(member.worker) === `account:${account}`);
   if (!like || !card) return null;
-  const { dependsOn: _dependsOn, uses: _uses, ...base } = structuredClone(like);
+  const {
+    dependsOn: _dependsOn,
+    uses: _uses,
+    model: _model,
+    effort: _effort,
+    tier: _tier,
+    ...base
+  } = structuredClone(like);
   return {
     ...base,
+    ...(card.model ? { model: card.model } : {}),
+    ...(card.effort ? { effort: card.effort } : {}),
     id: WAITING_TASK,
     title: '登入頁無障礙檢查',
     member: card.id,

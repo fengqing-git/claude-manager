@@ -1,8 +1,8 @@
 //! Desktop apps in a simulated account: the first opening "installs" one in timed steps, and
-//! its session is an in-process stand-in. Claude Desktop's takes the keyring password from the
-//! first line, as the launcher in Linux does, and answers with that line's sha256 so tests can
-//! tell which password arrived; Google Chrome's takes none. Both then echo every byte. Sent [`STOP_READING`], it reads no
-//! more input until it is ended, like a display program that hangs. Each opening decides
+//! its session is an in-process stand-in. It takes the keyring password from the first line,
+//! as either launcher in Linux does, and answers with that line's sha256 so tests can tell
+//! which password arrived, then echoes every byte. Sent [`STOP_READING`], it reads no more
+//! input until it is ended, like a display program that hangs. Each opening decides
 //! Claude Manager's features as a real one does and keeps what Linux would have been given
 //! and the launcher's command line, for tests (`testing::desktop_launch`); the simulated
 //! Linux has no build guard. A test may make Google Chrome fail to install.
@@ -79,9 +79,8 @@ impl FakeAccount {
         let terminate = CancellationToken::new();
         let open = OpenStandIn::new(&self.runtime, self.id);
         let ending = terminate.clone();
-        let takes_password = app == DesktopApp::Claude;
         tokio::spawn(async move {
-            stand_in(input_queue, output_queue, ending, takes_password).await;
+            stand_in(input_queue, output_queue, ending).await;
             drop(open);
         });
         SessionIo {
@@ -155,17 +154,9 @@ async fn stand_in(
     mut input: mpsc::Receiver<SessionInput>,
     output: mpsc::Sender<SessionOutput>,
     terminate: CancellationToken,
-    takes_password: bool,
 ) {
     let mut line = BytesMut::new();
-    let mut has_password = !takes_password;
-    if !takes_password {
-        let _ = output
-            .send(SessionOutput::Stderr(Bytes::from_static(
-                b"stand-in: ready\n",
-            )))
-            .await;
-    }
+    let mut has_password = false;
     let exit = loop {
         let message = tokio::select! {
             () = terminate.cancelled() => break ExitStatus::Code(0),

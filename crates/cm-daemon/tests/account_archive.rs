@@ -71,8 +71,12 @@ async fn a_named_export_and_inspection_report_their_stages_and_bytes() {
         .await
         .unwrap();
     let reports = reports_until(&mut events, &export, ArchiveStage::Verifying).await;
-    // Where Linux has the browser (macOS), there is no stage for this computer's.
     let mut planned = vec![ArchiveStage::Preparing];
+    // This computer's browser profile goes with a copy also while the accounts use Chrome in
+    // their Linux (this daemon's choice), for when the team browser is turned off again.
+    if cfg!(target_os = "macos") {
+        planned.push(ArchiveStage::Browser);
+    }
     planned.extend([
         ArchiveStage::Scanning,
         ArchiveStage::Writing,
@@ -434,56 +438,6 @@ async fn claude_desktops_keyring_password_goes_with_the_copy_under_the_new_accou
             .map(Vec::as_slice),
         Some(PASSWORD),
         "the source keeps its own"
-    );
-    destination.stop().await;
-    source.stop().await;
-}
-
-/// Google Chrome in Linux is the account's browser on a Mac: the old browser's folder on this
-/// computer is neither read nor copied, and it stays where it is.
-#[cfg(target_os = "macos")]
-#[tokio::test]
-async fn the_old_browser_folder_stays_on_this_computer() {
-    let _archive_test = ARCHIVE_TEST.lock().await;
-    let source = TestDaemon::start().await;
-    let client = source.client().await;
-    let instance = create_instance(&client, "Kept", None).await.instance;
-    let cookies = source
-        .paths
-        .instance_dir(instance.id)
-        .join("browser/Default/Cookies");
-    std::fs::create_dir_all(cookies.parent().unwrap()).unwrap();
-    std::fs::write(&cookies, b"from before").unwrap();
-    let files = tempfile::tempdir().unwrap();
-    let path = std::fs::canonicalize(files.path())
-        .unwrap()
-        .join("kept.cmaccount");
-    let created = client
-        .call::<method::AccountArchiveCreate>(CreateAccountArchive {
-            instance_id: instance.id,
-            path: path.to_str().unwrap().into(),
-            password: open(&path).password,
-            overwrite: false,
-            without_browser: false,
-            operation: None,
-        })
-        .await
-        .unwrap();
-    assert!(!created.summary.includes_browser);
-    assert_eq!(std::fs::read(&cookies).unwrap(), b"from before");
-
-    let destination = TestDaemon::start().await;
-    let target = destination.client().await;
-    let imported = target
-        .call::<method::AccountArchiveImport>(open(&path))
-        .await
-        .unwrap();
-    assert!(
-        !destination
-            .paths
-            .instance_dir(imported.id)
-            .join("browser")
-            .exists()
     );
     destination.stop().await;
     source.stop().await;

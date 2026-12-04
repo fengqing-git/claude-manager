@@ -22,6 +22,7 @@ def fixture_sources() -> dict[str, str]:
                    '  bool quic_disabled_ = false;\n',
         service: '#include "services/network/network_service.h"\n'
                  '  initialized_ = true;\n'
+                 '  host_resolver_options.insecure_dns_mode = params->initial_insecure_dns_mode;\n'
                  '  host_resolver_factory_ = std::make_unique<net::HostResolver::Factory>();\n'
                  'void NetworkService::SetParams(mojom::NetworkServiceParamsPtr params) {\n'
                  '    const std::vector<net::IPEndPoint>& fallback_doh_nameservers) {\n'
@@ -41,7 +42,7 @@ def fixture_sources() -> dict[str, str]:
 
 
 class GeneratePatchTest(unittest.TestCase):
-    def test_accepts_both_pins_and_does_not_change_the_inputs(self):
+    def test_accepts_the_pin_and_does_not_change_the_inputs(self):
         original = fixture_sources()
         baseline = dict(original)
         for revision in PINS:

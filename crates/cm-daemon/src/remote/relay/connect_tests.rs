@@ -88,6 +88,29 @@ async fn a_refusal_brings_the_servers_code_and_wait() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_handshake_cut_short_is_a_lost_connection() {
+    for answered in [
+        b"".as_slice(),
+        b"HTTP/1.1 101 Swi",
+        b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n",
+    ] {
+        let (transport, mut fake) = relay::pair();
+        fake.answer_next(Answer::Cut(answered));
+        let connecting = tokio::spawn(async move {
+            let token = Zeroizing::new("token".to_owned());
+            let credentials = Credentials {
+                token: &token,
+                device: "d",
+            };
+            connect(&transport, &url(), credentials).await.map(drop)
+        });
+        assert!(fake.accept().await.is_none());
+        let error = connecting.await.unwrap().unwrap_err();
+        assert!(matches!(error, ConnectError::Unreachable(_)), "{error:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_unanswered_dial_times_out() {
     let (transport, _fake) = relay::pair();
     let token = Zeroizing::new("token".to_owned());

@@ -64,11 +64,14 @@ pub(in crate::desktop) struct Listing {
 #[derive(Debug, PartialEq)]
 pub(in crate::desktop) enum Native {
     /// In logical pixels, before fitting the screen; with the focus, or only asking for
-    /// attention.
+    /// attention. `awaited`: the window the person asked for while there was none, which they
+    /// may still be waiting for in this app after the focus allowed passed (a first install
+    /// takes minutes).
     Create {
         width: u32,
         height: u32,
         focus: bool,
+        awaited: bool,
     },
     /// Linux wants the window seen, but the person is elsewhere.
     Attention,

@@ -27,13 +27,13 @@ import { Menu, MenuItem, MenuSection, MenuSeparator } from '@/ui/Menu';
 import { useMemberStanding } from '../chat/useCrewMentions';
 import { needsAuthorization } from '../model/engines';
 import { taskLine } from '../model/taskWords';
-import { tierLabel } from '../model/tiers';
 import { isAccount } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { TaskFace } from '../people/TaskFace';
 import { useRecentTasks } from '../recentTasks';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { TalkButton } from '../ui/TalkButton';
+import { useRunsWith } from '../useRunsWith';
 import { useWordContext } from '../useWordContext';
 import styles from './TaskHeader.module.css';
 import { hasWorkToMerge, offersOf } from './taskModel';
@@ -74,7 +74,8 @@ export function TaskHeader({
   const member = context.memberOf(task.member);
   const { text, tone } = taskLine(task, context, t, true);
   const { data: detail } = useCrewTask(task.id);
-  const tier = tierLabel(detail?.tier);
+  const runs = useRunsWith({ ...task, tier: task.tier ?? detail?.tier });
+  const tier = runs.speed;
   const who = [task.memberName, task.workerName].filter(Boolean).join(' · ');
   return (
     <header className={styles.header} data-at={at}>
@@ -116,6 +117,15 @@ export function TaskHeader({
           </h2>
           <p className={styles.line} data-tone={tone}>
             <span className={styles.name}>{who}</span>
+            <span className={styles.state} title={text}>
+              {text}
+            </span>
+          </p>
+          <p className={styles.setup}>
+            <span className={styles.runs} title={runs.words.sentence} aria-hidden="true">
+              {[runs.words.model, runs.words.effort].filter(Boolean).join(' · ')}
+            </span>
+            <span className="visually-hidden">{runs.words.sentence}</span>
             {tier && (
               <span className={styles.tier}>
                 <Zap aria-hidden="true" />
@@ -123,9 +133,6 @@ export function TaskHeader({
                 {tier}
               </span>
             )}
-            <span className={styles.state} title={text}>
-              {text}
-            </span>
           </p>
         </div>
         {task.state === 'waiting' &&

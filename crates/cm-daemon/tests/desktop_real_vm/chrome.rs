@@ -77,7 +77,7 @@ printf 'sources=%s\n' "$(grep -ls 'dl\.google\.com/linux/chrome' /etc/apt/source
 /// Chrome's processes; the path is put together so the script never matches itself.
 const PROCESSES: &str = r#"c="/opt/google"; c="$c/chrome/chrome"
 for p in /proc/[0-9]*; do
-  a=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+  a=$(tr '\0' ' ' 2>/dev/null <"$p/cmdline") || continue
   case "$a" in "$c"*) printf '%s %.160s\n' "${p#/proc/}" "$a";; esac
 done"#;
 
@@ -243,9 +243,11 @@ async fn pages(
 ) {
     let watcher = Client::connect(&daemon.options()).await.unwrap();
     let mut events = watcher.subscribe(Some(account.to_string())).await.unwrap();
+    // Only Linux asked: the app is offered Chrome rather than told to open it.
     let wanted = DesktopWanted {
         instance: account,
         app: DesktopApp::Chrome,
+        from_guest: true,
     };
 
     // No Chrome stream yet: the page waits and the app is asked for one.

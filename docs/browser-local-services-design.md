@@ -1,6 +1,6 @@
 # 帳號瀏覽器的 Linux／主機本機網站
 
-> **macOS 已停用**：macOS 的帳號改用帳號 Linux 裡的官方 Google Chrome（`docs/browser.md`），`localhost` 本來就是帳號自己的 Linux；這套本機網站機制在 macOS 不再作用，`browser.localServices.*` 回 `invalid_request`，既有規則保留不用。以下對 Windows 仍適用。
+> **團隊瀏覽器開著時不作用**：團隊瀏覽器（`docs/browser.md`）讓帳號改用帳號 Linux 裡的官方 Google Chrome，`localhost` 本來就是帳號自己的 Linux；開關開著時這套本機網站機制不作用，`browser.localServices.*` 回 `invalid_request`，既有規則保留，關掉後照舊生效。沒有團隊瀏覽器的人在 macOS 與 Windows 照舊使用以下內容。
 
 狀態：2026-11-03（美西時間）。**Mac 私有環境的完整 Host 與兩個真正 VZ guest 案例已通過**，使用核心 `16effaa8…`、官方 MCP 1.12.0／32 tools，涵蓋帳號隔離、本機 HTTP／WebSocket、SW／快取／撤權及離線 Vite HMR。先前的錯誤碼、Worker 與 SW 錯誤回覆問題已修正；HMR 最後的失敗是測試頁重複加入 Vite base，修正 fixture 後已實測更新成功。仍未測「舊瀏覽器保持存活時直接切換 VM 世代」競態；Windows 的結果見 [Windows 帳號瀏覽器](browser-windows.md)的「2026-11-04 Windows 對等驗收」。這份結果不代表 Mac 已安裝替換或公開發佈。
 

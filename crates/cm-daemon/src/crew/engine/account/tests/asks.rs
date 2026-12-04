@@ -36,6 +36,17 @@ async fn it_says_when_someone_watches_and_clear_is_another_session() {
     )
     .await;
     assert!(member.world.chat.hidden.is_hidden(next));
+    // Both are the goal's for good, the first from before it ran.
+    let first = conversation.started_with()["session"].clone();
+    let kept = member.world.kept.lock().unwrap().clone().unwrap();
+    let goal = || "o1a2b3".to_owned();
+    assert_eq!(
+        kept,
+        [
+            (goal(), first.as_str().unwrap().to_owned()),
+            (goal(), next.to_owned())
+        ]
+    );
 }
 
 #[tokio::test]

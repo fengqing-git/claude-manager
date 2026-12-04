@@ -73,6 +73,7 @@ pub(crate) fn call_body(
         output_total: total,
         detail: None,
         ended_at: None, // chat:
+        crew: None,
     };
     Ok(Joined {
         body: ItemBody::Tool(Box::new(call)),

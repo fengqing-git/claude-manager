@@ -1,6 +1,7 @@
 //! Claude Code's first-time setup, simulated: the steps a real account reports (packages
 //! from the app's own copies, so without a download), with the installer's download progress
-//! once a second, Google Chrome where it is the account's browser, then done for good.
+//! once a second, then done for good. Google Chrome, where it is the account's browser, comes
+//! once setup is done, as after a later boot: here at once.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -82,16 +83,9 @@ async fn simulate(simulation: &Simulation) {
         });
         tokio::time::sleep(PROGRESS_INTERVAL.min(simulation.step - elapsed)).await;
     }
-    // As for a real account, a failure here does not hold anything else back.
-    if simulation.installs_chrome {
-        simulation.set(SetupState::Running {
-            step: SetupStep::Browser,
-            progress: None,
-        });
-        tokio::time::sleep(simulation.step).await;
-        if !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
-            lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
-        }
+    // A Chrome that cannot be installed holds nothing back.
+    if simulation.installs_chrome && !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
+        lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
     }
     lock(&simulation.runtime.provisioned).insert(simulation.id);
     simulation.set(SetupState::Done);

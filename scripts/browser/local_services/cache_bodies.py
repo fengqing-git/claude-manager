@@ -108,9 +108,9 @@ def _body(source, once):
     end = source.index("\n// Use a Create() method", start)
     before = source[start:end]
     after = before.replace("    buffer_->EndLoading();\n", "    if (!buffer_->CheckCmLocalServiceAccess()) { return; }\n    buffer_->EndLoading();\n")
-    after = once(after, "    client_->DidFetchDataStartedDataPipe(std::move(data_pipe));\n",
+    after = once(after, "    client_->DidFetchDataStartedDataPipe(std::move(data_pipe),\n",
                  "    if (!buffer_->CheckCmLocalServiceAccess()) { return; }\n"
-                 "    client_->DidFetchDataStartedDataPipe(std::move(data_pipe));\n")
+                 "    client_->DidFetchDataStartedDataPipe(std::move(data_pipe),\n")
     if after == before:
         raise ValueError("The body loader completion paths were not updated")
     source = once(source, before, after)
@@ -147,6 +147,26 @@ def _body(source, once):
                     "    (*branch2)->BindCmLocalServiceAccess(access);\n"
                     "  }\n")
     source = cache.function(source, "BodyStreamBuffer::Tee", tee, once)
+    def proxy(text):
+        # "Create a proxy" hands the same body to a new buffer.
+        text = once(text, "  BytesConsumer* consumer = ReleaseHandle(exception_state);\n",
+                    "  if (!CheckCmLocalServiceAccess()) {\n"
+                    "    exception_state.ThrowSecurityError(\n"
+                    "        \"Local service access is not allowed\");\n"
+                    "    return nullptr;\n  }\n"
+                    "  BytesConsumer* consumer = ReleaseHandle(exception_state);\n")
+        text = once(text, "  if (!made_from_readable_stream_) {\n    return proxy;\n",
+                    "  for (auto& access : cm_local_accesses_) {\n"
+                    "    proxy->BindCmLocalServiceAccess(access);\n  }\n"
+                    "  if (!made_from_readable_stream_) {\n    return proxy;\n")
+        return once(text, "  return MakeGarbageCollected<BodyStreamBuffer>(\n"
+                    "      script_state_, proxy->Stream(), /*cached_metadata_handler=*/nullptr);\n",
+                    "  auto* stream_proxy = MakeGarbageCollected<BodyStreamBuffer>(\n"
+                    "      script_state_, proxy->Stream(), /*cached_metadata_handler=*/nullptr);\n"
+                    "  for (auto& access : cm_local_accesses_) {\n"
+                    "    stream_proxy->BindCmLocalServiceAccess(access);\n  }\n"
+                    "  return stream_proxy;\n")
+    source = cache.function(source, "BodyStreamBuffer::CreateProxy", proxy, once)
     def pull(text):
         brace = text.index("{\n") + 2
         return text[:brace] + "  if (!CheckCmLocalServiceAccess()) { return ToResolvedUndefinedPromise(GetScriptState()); }\n" + text[brace:]

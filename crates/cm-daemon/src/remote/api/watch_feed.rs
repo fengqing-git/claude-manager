@@ -75,7 +75,7 @@ impl WatchFeed {
     /// The status said again, when whether the conversation can go on changed.
     async fn looked_again(&mut self) -> Option<ChatPush> {
         let about = self.standing.waiting()?.clone();
-        let now = self.service.resume_block(&about).await;
+        let now = not_running::resume_block(&self.service, &about).await;
         self.standing.again(&self.chat, now).map(ChatPush::Events)
     }
 }

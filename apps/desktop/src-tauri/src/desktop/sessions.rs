@@ -31,6 +31,12 @@ const SHUTDOWN_WAIT: Duration = Duration::from_millis(500);
 /// ending Claude Desktop take seconds (`session::CLOSE_WAIT`, `QUIT_WAIT`); past this it is
 /// stuck on its way out.
 pub(crate) const CLOSE_LIMIT: Duration = Duration::from_secs(20);
+/// How long opening an app waits for its last session to be over: a page wanted, or a pinned
+/// taskbar icon clicked, right as the app quit opens it again rather than being lost.
+const REOPEN_WAIT: Duration = Duration::from_secs(10);
+/// A session that ends this soon after it was only raised for the daemon may have been on its
+/// way out already: the daemon is asked whether the app is still wanted.
+pub(crate) const RAISED_LATELY: Duration = Duration::from_secs(15);
 
 pub(crate) struct DesktopSessions {
     inner: Mutex<Inner>,
@@ -60,6 +66,8 @@ struct Entry {
     task: Option<JoinHandle<()>>,
     /// True once the session is over; dropped with an entry that closed.
     ended: watch::Sender<bool>,
+    /// When the running session was last raised for the daemon (`show`).
+    raised_at: Option<tokio::time::Instant>,
 }
 
 enum Opening {
@@ -124,14 +132,45 @@ impl DesktopSessions {
     }
 
     /// Opens the account's session of an app, or only raises the windows it has: the daemon
-    /// wants it seen, which must never have the app open a window of its own.
+    /// wants it seen, which must never have the app open a window of its own. One still ending
+    /// is waited for first, since what the app is wanted for waits in the daemon.
     pub(super) async fn show(
         &self,
         app: &AppHandle,
         link: &DaemonLink,
         key: AppKey,
     ) -> Result<(), ApiError> {
+        self.until_over(key).await?;
         self.open_with(app, link, key, Command::Raise).await
+    }
+
+    /// As [`Self::open`], once a session of the app still ending is over.
+    #[cfg(windows)]
+    pub(super) async fn open_once_over(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        key: AppKey,
+    ) -> Result<(), ApiError> {
+        self.until_over(key).await?;
+        self.open(app, link, key).await
+    }
+
+    /// Waits up to [`REOPEN_WAIT`] for a session of `key` on its way out to be over.
+    async fn until_over(&self, key: AppKey) -> Result<(), ApiError> {
+        let ending = self
+            .lock()
+            .sessions
+            .get(&key)
+            .filter(|entry| entry.is_ending)
+            .map(|entry| entry.ended.subscribe());
+        let Some(mut ended) = ending else {
+            return Ok(());
+        };
+        tokio::time::timeout(REOPEN_WAIT, ended.wait_for(|over| *over))
+            .await
+            .map(|_| ())
+            .map_err(|_| status::about(key.app, still_closing()))
     }
 
     /// Raises the windows of a session that runs; opens nothing. For a desktop helper, whose
@@ -157,6 +196,9 @@ impl DesktopSessions {
     ) -> Result<(), ApiError> {
         let (number, commands) = match self.begin(key) {
             Opening::Running(running) => {
+                if matches!(again, Command::Raise) {
+                    self.raised(key);
+                }
                 return running
                     .send(again)
                     .await
@@ -168,9 +210,7 @@ impl DesktopSessions {
         };
         self.emit(app, &DesktopStatus::starting(key, None));
         #[cfg(windows)]
-        if key.app.is_claude() {
-            super::icon_store::prepare(app, key.instance);
-        }
+        super::icon_store::prepare(app, key);
         let (reader, writer) = match transport::open(link.options(), key).await {
             Ok(opened) => opened,
             Err(error) => {
@@ -225,6 +265,7 @@ impl DesktopSessions {
             is_ending: false,
             task: None,
             ended: watch::Sender::new(false),
+            raised_at: None,
         };
         inner.sessions.insert(key, entry);
         Opening::New(number, receiver)
@@ -235,12 +276,14 @@ impl DesktopSessions {
     /// with none open there is nothing to do.
     pub(crate) async fn close(&self, key: AppKey) -> Result<(), ApiError> {
         let (commands, mut ended) = {
-            let inner = self.lock();
-            let Some(entry) = inner.sessions.get(&key) else {
+            let mut inner = self.lock();
+            let Some(entry) = inner.sessions.get_mut(&key) else {
                 drop(inner);
                 self.close_early(key);
                 return Ok(());
             };
+            // The person closes it: nothing brings it back.
+            entry.raised_at = None;
             (entry.commands.clone(), entry.ended.subscribe())
         };
         let over = async move {
@@ -367,9 +410,30 @@ impl DesktopSessions {
 
     /// A session ended, closed or failed.
     pub(super) fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
+        let was_raised = status.phase == Phase::Closed && self.was_raised_lately(key, number);
         if self.settle(key, number, status.clone()) {
             self.emit(app, &status);
+            // A helper's own sessions leave that to Claude Manager, which sees the helper go.
+            if was_raised && self.hosted.is_none() {
+                super::wanted::check_again(app, key);
+            }
         }
+    }
+
+    fn raised(&self, key: AppKey) {
+        if let Some(entry) = self.lock().sessions.get_mut(&key) {
+            entry.raised_at = Some(tokio::time::Instant::now());
+        }
+    }
+
+    /// Whether the session was raised for the daemon just before it ended.
+    fn was_raised_lately(&self, key: AppKey, number: u64) -> bool {
+        self.lock()
+            .sessions
+            .get(&key)
+            .filter(|entry| entry.number == number)
+            .and_then(|entry| entry.raised_at)
+            .is_some_and(|at| at.elapsed() < RAISED_LATELY)
     }
 
     /// Records how a session ended; false for one already replaced.
@@ -583,6 +647,86 @@ mod tests {
         assert_eq!(sessions.statuses(), [failed]);
         assert!(!sessions.settle(key, number + 1, DesktopStatus::new(key, Phase::Closed)));
         assert!(matches!(sessions.begin(key), Opening::New(..)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn showing_waits_for_a_session_on_its_way_out() {
+        let sessions = std::sync::Arc::new(DesktopSessions::new());
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        // Nothing open, or one running: nothing to wait for.
+        sessions.until_over(key).await.unwrap();
+        let Opening::New(number, _commands) = sessions.begin(key) else {
+            panic!("a first session");
+        };
+        sessions.until_over(key).await.unwrap();
+        sessions.ending(key, number);
+        let session = std::sync::Arc::clone(&sessions);
+        let over = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            session.settle(key, number, DesktopStatus::new(key, Phase::Closed));
+        });
+        let started = tokio::time::Instant::now();
+        sessions.until_over(key).await.unwrap();
+        let waited = started.elapsed();
+        assert!(
+            waited >= Duration::from_secs(2) && waited < REOPEN_WAIT,
+            "{waited:?}"
+        );
+        over.await.unwrap();
+        assert!(matches!(sessions.begin(key), Opening::New(..)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn showing_gives_up_on_a_session_stuck_on_its_way_out() {
+        let sessions = DesktopSessions::new();
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        let Opening::New(number, _commands) = sessions.begin(key) else {
+            panic!("a first session");
+        };
+        sessions.ending(key, number);
+        let error = sessions.until_over(key).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::Busy);
+        assert!(error.message.contains("Google Chrome"), "{}", error.message);
+        // The other app of the account waits for nothing.
+        sessions
+            .until_over(AppKey::claude(key.instance))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_that_ends_right_after_it_was_raised_is_checked_again() {
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        for (wait, expected) in [(Duration::ZERO, true), (RAISED_LATELY, false)] {
+            let sessions = DesktopSessions::new();
+            let Opening::New(number, _commands) = sessions.begin(key) else {
+                panic!("a first session");
+            };
+            assert!(!sessions.was_raised_lately(key, number));
+            sessions.raised(key);
+            tokio::time::advance(wait).await;
+            assert_eq!(sessions.was_raised_lately(key, number), expected);
+            assert!(!sessions.was_raised_lately(key, number + 1), "a later one");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_the_person_closes_is_not_brought_back() {
+        let sessions = std::sync::Arc::new(DesktopSessions::new());
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        let Opening::New(number, mut commands) = sessions.begin(key) else {
+            panic!("a first session");
+        };
+        sessions.raised(key);
+        let session = std::sync::Arc::clone(&sessions);
+        let quitting = tokio::spawn(async move {
+            assert!(matches!(commands.recv().await, Some(Command::Quit)));
+            assert!(!session.was_raised_lately(key, number));
+            session.ending(key, number);
+            session.settle(key, number, DesktopStatus::new(key, Phase::Closed));
+        });
+        sessions.close(key).await.unwrap();
+        quitting.await.unwrap();
     }
 
     #[test]

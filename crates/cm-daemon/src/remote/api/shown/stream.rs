@@ -9,7 +9,8 @@ use cm_chat_proto::{
 };
 
 use super::super::chats::{ChatFeed, ChatPush};
-use super::{controls, item};
+use super::super::machine::folder_name;
+use super::{controls, item, not_crews};
 
 /// Streaming items a feed remembers at most, as the service's own redaction does.
 const MAX_STREAMING: usize = 64;
@@ -21,9 +22,18 @@ const MAX_STREAMING: usize = 64;
 #[derive(Debug, Default)]
 pub(crate) struct Streaming {
     words: VecDeque<String>,
+    /// Of 協作's: where it works is not a phone's to know.
+    is_crews: bool,
 }
 
 impl Streaming {
+    pub(crate) fn of(is_crews: bool) -> Self {
+        Self {
+            is_crews,
+            ..Self::default()
+        }
+    }
+
     fn saw(&mut self, item: &ChatItem) {
         self.words.retain(|id| *id != item.id);
         if matches!(
@@ -41,7 +51,10 @@ impl Streaming {
     }
 
     fn shown(&mut self, given: ChatItem) -> ChatItem {
-        let shown = item(given);
+        let mut shown = item(given);
+        if !self.is_crews {
+            shown = not_crews(shown);
+        }
         self.saw(&shown);
         shown
     }
@@ -128,7 +141,7 @@ impl Streaming {
             epoch,
             next,
             title,
-            cwd,
+            cwd: if self.is_crews { repository(&cwd) } else { cwd },
             status,
             controls: controls(controls_given),
             queue,
@@ -136,6 +149,17 @@ impl Streaming {
             earlier,
         }
     }
+}
+
+/// The name of the repository that `cwd`, a worktree of it or a folder itself, is of.
+fn repository(cwd: &str) -> String {
+    let repository = cwd
+        .split_once("/.claude/worktrees/")
+        .map_or(cwd, |(repository, _)| repository);
+    if repository.is_empty() {
+        return String::new();
+    }
+    folder_name(repository)
 }
 
 /// A conversation's feed as a phone receives it.

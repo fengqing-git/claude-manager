@@ -61,8 +61,9 @@ key material, or row contents. When the copy left sign-ins out, the frame adds
 and leading dots removed, lowercase, `[a-z0-9.-]` only) so the person knows where to
 sign in again. The daemon shows them to the person and never logs them.
 
-`CM Profile Key` contains a format-1, Chromium-major-156 marker encrypted with the
-copy key. Its proof includes the operation nonce and source preference device ID.
+`CM Profile Key` contains a format-1 marker encrypted with the copy key. Its
+`chromium_major` 156 is part of that format and stays 156 in newer cores; the newest
+profile a core opens is `kNewestProfileMajor` in `cm_profile_crypto_entry.cc`. Its proof includes the operation nonce and source preference device ID.
 The encrypted account label must match the source configuration before any
 profile loading or rekey. Import may assign a new target account UUID; only a
 successful rekey writes that new account into the marker. A missing marker is allowed only for an empty

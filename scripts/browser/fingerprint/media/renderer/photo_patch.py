@@ -11,7 +11,7 @@ def apply(path, source):
     source = include(source, path.replace(".cc", ".h"), M + "mediastream/account_capture_capabilities.h")
     source = within(source, "ScriptPromise<Blob> ImageCapture::takePhoto(", "ScriptPromise<ImageBitmap> ImageCapture::grabFrame(",
         lambda body: once(body, "  if (!service_.is_bound()) {", """  if (""" + GUARD + """ ) {
-    if (!frame_grabber_) frame_grabber_ = std::make_unique<ImageCaptureFrameGrabber>();
+    if (!frame_grabber_) frame_grabber_ = base::MakeRefCounted<ImageCaptureFrameGrabber>();
     AccountTakePhoto(*frame_grabber_, stream_track_->Component(), resolver, photo_settings,
         ExecutionContext::From(script_state)->GetTaskRunner(TaskType::kDOMManipulation), grab_frame_timeout_);
     return promise;

@@ -1,6 +1,7 @@
 //! Accounts and agents as the crew sees them: at a usage limit, or unable to work at all
 //! (`docs/crew.md`〈失敗〉). Their tasks wait meanwhile and go on by themselves.
 
+mod agents;
 mod sign_in;
 mod view;
 
@@ -17,6 +18,7 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::agents::AgentReading;
 pub(crate) use self::sign_in::SignIn;
 use self::sign_in::is_persons;
 use super::board::record::{from_word, word};

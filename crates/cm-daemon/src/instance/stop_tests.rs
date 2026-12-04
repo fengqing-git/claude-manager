@@ -20,7 +20,7 @@ use crate::runtime::{Account, Runtime, SessionIo};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 /// What a simulated account with Claude Desktop open adds, as a real one does.
-const DESKTOP_END_TIME: Duration = Duration::from_secs(10);
+const DESKTOP_END_TIME: Duration = Duration::from_secs(15);
 
 fn registry(dir: &std::path::Path) -> InstanceRegistry {
     let timing = Timing::default();

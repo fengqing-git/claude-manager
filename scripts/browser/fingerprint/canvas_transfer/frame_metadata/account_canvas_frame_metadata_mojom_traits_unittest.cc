@@ -18,12 +18,12 @@ bool RoundTrip(VideoFrameMetadata input, VideoFrameMetadata* output) {
 
 TEST(AccountCanvasFrameMetadataMojomTest, UnmarkedAndSignedOriginsRoundTrip) {
   VideoFrameMetadata input;
-  input.capture_counter = 23;
+  input.capture.counter = 23;
   input.frame_duration = base::Milliseconds(10);
   VideoFrameMetadata output;
   ASSERT_TRUE(RoundTrip(input, &output));
   EXPECT_FALSE(output.account_canvas_origin);
-  EXPECT_EQ(output.capture_counter, 23);
+  EXPECT_EQ(output.capture.counter, 23);
   EXPECT_EQ(output.frame_duration, base::Milliseconds(10));
   constexpr int limit = limits::kMaxDimension * 2;
   for (const gfx::Point origin :
@@ -31,7 +31,7 @@ TEST(AccountCanvasFrameMetadataMojomTest, UnmarkedAndSignedOriginsRoundTrip) {
     input.account_canvas_origin = origin;
     ASSERT_TRUE(RoundTrip(input, &output));
     EXPECT_EQ(output.account_canvas_origin, origin);
-    EXPECT_EQ(output.capture_counter, 23);
+    EXPECT_EQ(output.capture.counter, 23);
   }
 }
 

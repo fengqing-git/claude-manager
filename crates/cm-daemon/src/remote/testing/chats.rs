@@ -1,7 +1,7 @@
 //! A chat service and a computer in memory, scripted by the tests: conversations as they stand,
 //! what each call answers, and a record of every call that reached them.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -46,6 +46,7 @@ pub(crate) fn live(mode: PermissionModeId) -> ChatState {
             cannot_send: None,
             cannot_resume: None,
             is_unseen: false,
+            engine_block: None,
         },
         controls: ChatControls {
             mode: Some(mode),
@@ -106,6 +107,9 @@ struct State {
     items: Vec<ChatItem>,
     /// What the next commands answer, oldest first; `done` once none are left.
     results: VecDeque<ChatCommandResult>,
+    /// Conversations of 協作's.
+    crews: HashSet<ChatRef>,
+    are_crews_unknown: bool,
 }
 
 pub(crate) struct FakeChats {
@@ -155,6 +159,16 @@ impl FakeChats {
         let _ = self.changes.send(change);
     }
 
+    /// The conversation is one of 協作's.
+    pub(crate) fn give_to_crew(&self, chat: ChatRef) {
+        self.state().crews.insert(chat);
+    }
+
+    /// The daemon starts: which are 協作's cannot be told, or can again.
+    pub(crate) fn crews_unknown(&self, are_unknown: bool) {
+        self.state().are_crews_unknown = are_unknown;
+    }
+
     /// Every method that reached the service, in order.
     pub(crate) fn calls(&self) -> Vec<&'static str> {
         self.state().calls.clone()
@@ -197,6 +211,14 @@ impl ChatFeed for Feed {
 
 #[async_trait]
 impl Chats for FakeChats {
+    fn is_crews(&self, chat: &ChatRef) -> bool {
+        self.state().crews.contains(chat)
+    }
+
+    fn are_crews_known(&self) -> bool {
+        !self.state().are_crews_unknown
+    }
+
     async fn open(
         &self,
         _viewer: &PhoneViewer,

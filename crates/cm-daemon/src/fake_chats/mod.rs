@@ -144,6 +144,12 @@ mod tests {
     }
 
     #[test]
+    fn the_record_holds_what_the_engine_takes_for_the_persons() {
+        let persons = cm_chat::conversation::PERSON_ORIGINS.join(" ");
+        assert!(BRIDGE.contains(&format!("qw({persons})")), "{persons}");
+    }
+
+    #[test]
     fn each_host_gets_a_folder_of_its_own() {
         let root = tempfile::tempdir().unwrap();
         let program = bridge(root.path(), None)("0123456789abcdef");

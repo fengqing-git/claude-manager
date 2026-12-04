@@ -27,6 +27,7 @@ Claude Manager 要先登入才能建立或啟動帳號：email 與驗證碼，�
 
 - `AuthStatus` 另有 `user?`（個人資料的 id、email、名稱與頭像；還不知道是誰時省略）、`offlineSince?`、`server {url, turnstileUrl}`、`announcements`，以及沒有人登入時、在瀏覽器登入還在等或失敗了的 `webSignIn? {method, state, problem?}`（見下方〈在瀏覽器登入〉）。
 - 連不上伺服器時 `offlineSince` 有值（第一次失敗的時間），恢復後清除。只是資訊，不影響能做的事。
+- `GET /v1/me` 的 `teamBrowser`（舊伺服器沒有時當成 `false`）：公司在後台替這位使用者打開的團隊瀏覽器，帳號的瀏覽器因此是帳號 Linux 裡的 Google Chrome（`docs/browser.md`）。跟著個人資料存在 `state.json`，daemon 重新啟動後沿用；沒有人登入時當成關。
 - `GET /v1/me` 仍帶 `plan`（`null`）、`expiresAt`（`2100-01-01T00:00:00Z`）與 `accounts {used, limit}`，是伺服器留給舊版 App 的；這個版本一個都不讀。
 - 每次狀態有任何變化都送 `auth.changed`（內容同 `auth.status`）。
 
@@ -58,6 +59,7 @@ Claude Manager 要先登入才能建立或啟動帳號：email 與驗證碼，�
 | 時機 | 做什麼 |
 |---|---|
 | daemon 啟動、之後每 30 分鐘（連不上時每 1 分鐘重試）；登入、註冊後；新增帳號、匯入帳號副本、還原備份後盡快 | 同步：取公告；有人登入時再依序送出待辦的帳號刪除與改名、`GET /v1/me`、登記伺服器沒有的帳號並把名稱不同的排進改名（見下方〈帳號登記、改名、刪除〉）、取頭像 |
+| 有人登入時，兩次同步之間每 5 分鐘 | 只讀 `GET /v1/me`，後台替使用者改的開關幾分鐘內生效（例如 `teamBrowser`，帳號的瀏覽器換了時送 `browser.guest`） |
 | 登入後、之後每 `refreshSeconds` 秒（伺服器給的，限制在 1 分鐘到 1 小時；失敗時 1 分鐘後重試，舊版伺服器沒有這個端點時 5 分鐘後） | `GET /v1/monitoring`：團隊納管席位的加鹽雜湊清單，見 `docs/monitoring.md` |
 | 有待送的狀態事件時每 10 秒；有追蹤中的席位時至少每 60 秒（心跳） | `POST /v1/monitoring/events`，見 `docs/monitoring.md` |
 | 使用者送出回饋問題或建議時 | `POST /v1/feedback`、`PUT /v1/feedback/{id}/content`、`POST /v1/feedback/{id}/complete`（取消時 `DELETE`），見 `docs/feedback.md` |

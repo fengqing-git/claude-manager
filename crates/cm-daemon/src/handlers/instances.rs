@@ -533,8 +533,8 @@ pub(crate) async fn restart(
 pub(crate) async fn stop_all(daemon: &Daemon, params: StopAll) -> Result<(), ApiError> {
     let _paused = daemon.browsers.pause().await;
     daemon.browsers.close_all().await?;
-    for id in daemon.desktop.wanted() {
-        daemon.desktop.forget(id);
+    for wanted in daemon.desktop.wanted() {
+        daemon.desktop.forget(wanted.instance);
     }
     let handles = daemon.instances.all();
     let stops = handles.iter().map(|handle| handle.stop(params.force));

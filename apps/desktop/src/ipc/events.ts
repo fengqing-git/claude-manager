@@ -10,6 +10,7 @@ import type {
   ComponentInfo,
   DaemonEvent,
   DeliveryUpdate,
+  DesktopWanted,
   EngineAuthorization,
   FolderView,
   InstanceId,
@@ -99,6 +100,19 @@ export function applyDelivery(map: DeliveryMap | undefined, update: DeliveryUpda
   return rest;
 }
 
+/**
+ * The accounts whose Chrome the window offers to open: only what programs in Linux asked for.
+ * What the person asked for the shell opens by itself, so it ends the offer.
+ */
+export function applyChromeWant(
+  offers: readonly InstanceId[] | undefined,
+  wanted: DesktopWanted,
+): InstanceId[] {
+  const rest = (offers ?? []).filter((instance) => instance !== wanted.instance);
+  if (wanted.app !== 'chrome') return offers ? [...offers] : [];
+  return wanted.fromGuest ? [...rest, wanted.instance] : rest;
+}
+
 /** Writes one daemon event into the query cache. */
 export function applyEvent(client: QueryClient, event: DaemonEvent): void {
   const instances = client.getQueryData<InstanceView[]>(queryKeys.instances);
@@ -124,6 +138,11 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.setQueryData(queryKeys.components, data.components);
       client.setQueryData(queryKeys.logins, data.logins);
       client.setQueryData(queryKeys.authorizations, data.authorizations ?? []);
+      client.setQueryData(queryKeys.guestBrowser, data.guestBrowser ?? false);
+      client.setQueryData(
+        queryKeys.chromeOffers,
+        (data.desktopWanted ?? []).reduce<InstanceId[]>(applyChromeWant, []),
+      );
       hydrateBrowsers(client, data.instances, data.browsers ?? []);
       client.setQueryData<ProgressMap>(queryKeys.progress, {});
       // A delivery still under way reports again; one that ended while disconnected must not linger.
@@ -157,6 +176,9 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.removeQueries({ queryKey: queryKeys.browser(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.instanceAvatarRoot(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.conversationIndex(event.data.id) });
+      client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, (offers) =>
+        offers?.filter((instance) => instance !== event.data.id),
+      );
       return;
     case 'browser.status': {
       const instances = client.getQueryData<InstanceView[]>(queryKeys.instances);
@@ -266,6 +288,18 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
     case 'engine.authorization':
       client.setQueryData<EngineAuthorization[]>(queryKeys.authorizations, (list) =>
         upsertBy(list, event.data, (authorization) => authorization.id),
+      );
+      return;
+    case 'browser.guest':
+      // The word of it comes from useGuestBrowserToasts.
+      client.setQueryData(queryKeys.guestBrowser, event.data.isActive);
+      // Turned off, nothing waits for Chrome any more.
+      if (!event.data.isActive) client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, []);
+      return;
+    case 'desktop.wanted':
+      // The offer itself is useChromeOffers'; the shell opens what the person asked for.
+      client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, (offers) =>
+        applyChromeWant(offers, event.data),
       );
       return;
     case 'notice':

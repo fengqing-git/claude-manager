@@ -25,4 +25,9 @@ authorizations: Array<EngineAuthorization>,
 /**
  * Desktop apps wanted on screen that nothing has opened yet (`desktop.wanted`).
  */
-desktopWanted: Array<DesktopWanted>, };
+desktopWanted: Array<DesktopWanted>, 
+/**
+ * Whether the accounts' browser is Google Chrome in their Linux, the team browser
+ * (`browser.guest`); otherwise this computer's account browser.
+ */
+guestBrowser: boolean, };

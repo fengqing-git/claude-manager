@@ -92,6 +92,7 @@ pub(super) fn register(
         email,
         avatar_id: None,
         banned: false,
+        team_browser: false,
         accounts: Vec::new(),
     });
     Ok(start_session(state, &user_id, &request.device.id))

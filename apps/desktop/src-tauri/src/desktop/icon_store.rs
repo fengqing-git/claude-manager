@@ -9,8 +9,8 @@
 //!
 //! macOS: the desktop helper's Dock icon (a composed PNG kept as `<account>-dock.png`, or
 //! `<account>-chrome-dock.png`).
-//! Windows: each of the account's windows (`native::taskbar`), and an `.ico` for a pinned
-//! taskbar icon.
+//! Windows: each of the app's windows for the account (`native::taskbar`), and an `.ico` for a
+//! pinned taskbar icon (`<account>.ico`, or `<account>-chrome.ico`).
 
 mod look;
 
@@ -196,18 +196,14 @@ pub(crate) fn received(app: &AppHandle, key: AppKey, png: Vec<u8>) {
     });
 }
 
-/// Windows, on the main thread, before the window shows: its taskbar group and icon, so it
-/// never appears under Claude Manager's. Not known yet: a group of its own named Claude, and
-/// the rest follows when it is drawn.
+/// Windows, on the main thread, before the window shows: the taskbar group of its app for the
+/// account, and its icon, so it never appears under Claude Manager's (nor Google Chrome's
+/// under Claude Desktop's). Not known yet: a group of its own named after the app, and the
+/// rest follows when it is drawn.
 #[cfg(windows)]
-pub(crate) fn dress_window_now(
-    app: &AppHandle,
-    instance: InstanceId,
-    window: &tauri::WebviewWindow,
-) {
-    let key = AppKey::claude(instance);
+pub(crate) fn dress_window_now(app: &AppHandle, key: AppKey, window: &tauri::WebviewWindow) {
     let known = known(app, key);
-    windows::dress_now(instance, known.as_ref(), window);
+    windows::dress_now(key, known.as_ref(), window);
     if known.is_none() {
         refresh(app, key);
     }
@@ -216,8 +212,7 @@ pub(crate) fn dress_window_now(
 /// Windows: an account's desktop app opens; its icon is drawn while Linux starts, ready for
 /// the first window.
 #[cfg(windows)]
-pub(crate) fn prepare(app: &AppHandle, instance: InstanceId) {
-    let key = AppKey::claude(instance);
+pub(crate) fn prepare(app: &AppHandle, key: AppKey) {
     if known(app, key).is_none() {
         refresh(app, key);
     }
@@ -354,24 +349,20 @@ async fn update(app: &AppHandle, key: AppKey, base: Option<Arc<RgbaImage>>) {
             super::helper::show_dock_icon(&png);
         });
     }
-    // Only Claude Desktop's windows are dressed: Google Chrome is macOS only.
     #[cfg(windows)]
     {
-        if key.app.is_claude() {
-            let instance = key.instance;
-            let windows: Vec<tauri::WebviewWindow> = app
-                .try_state::<super::DesktopSessions>()
-                .map(|sessions| sessions.labels_of(key))
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|label| app.get_webview_window(label))
-                .collect();
-            let _ = app.run_on_main_thread(move || {
-                for window in &windows {
-                    windows::dress_now(instance, Some(&known), window);
-                }
-            });
-        }
+        let windows: Vec<tauri::WebviewWindow> = app
+            .try_state::<super::DesktopSessions>()
+            .map(|sessions| sessions.labels_of(key))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|label| app.get_webview_window(label))
+            .collect();
+        let _ = app.run_on_main_thread(move || {
+            for window in &windows {
+                windows::dress_now(key, Some(&known), window);
+            }
+        });
     }
 }
 
@@ -394,10 +385,12 @@ fn compose(key: AppKey, look: &AccountLook, base: Option<&RgbaImage>) -> Compose
     }
     #[cfg(windows)]
     {
-        let ico = icon::encode_ico(base, look).ok().and_then(|bytes| {
-            let path = file(key, ".ico")?;
-            write_private(&path, &bytes).then_some(path)
-        });
+        let ico = icon::encode_ico(key.app, base, look)
+            .ok()
+            .and_then(|bytes| {
+                let path = file(key, ".ico")?;
+                write_private(&path, &bytes).then_some(path)
+            });
         Composed { dock: None, ico }
     }
     #[cfg(not(any(target_os = "macos", windows)))]
@@ -464,21 +457,22 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> bool {
 
 #[cfg(windows)]
 mod windows {
-    use cm_model::InstanceId;
     use tauri::WebviewWindow;
 
     use super::Known;
     use crate::desktop::icon;
     use crate::desktop::native::taskbar::{self, TaskbarIdentity};
+    use crate::desktop::status::AppKey;
 
-    /// The account's taskbar group, and its icon once known, on `window`. On the main thread.
-    pub(super) fn dress_now(instance: InstanceId, known: Option<&Known>, window: &WebviewWindow) {
+    /// The taskbar group of `key`'s app for its account, and its icon once known, on `window`.
+    /// On the main thread.
+    pub(super) fn dress_now(key: AppKey, known: Option<&Known>, window: &WebviewWindow) {
         let profile = cm_client::Paths::from_env()
             .map(|paths| paths.profile())
             .unwrap_or(cm_model::Profile::Prod);
         let name = known.map_or("", |known| known.look.name.as_str());
         let ico = known.and_then(|known| known.ico.as_deref());
-        match TaskbarIdentity::new(profile, instance, name, ico) {
+        match TaskbarIdentity::new(profile, key, name, ico) {
             Ok(identity) => {
                 if let Err(error) = taskbar::apply(window, &identity) {
                     tracing::debug!(%error, "could not give a desktop window its taskbar group");
@@ -489,14 +483,7 @@ mod windows {
         let Some(known) = known else {
             return;
         };
-        let draw = |side: u32| {
-            icon::compose(
-                cm_model::DesktopApp::Claude,
-                known.base.as_deref(),
-                &known.look,
-                side,
-            )
-        };
+        let draw = |side: u32| icon::compose(key.app, known.base.as_deref(), &known.look, side);
         if let Err(error) = taskbar::set_window_icon(window, &draw) {
             tracing::debug!(%error, "could not give a desktop window its icon");
         }

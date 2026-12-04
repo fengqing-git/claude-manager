@@ -88,7 +88,9 @@ async fn a_tab_runs_on_the_daemons_runner_from_its_start_to_its_first_turn() {
         &host,
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": session})),
-            event(json!({"kind": "user", "text": "hello there", "origin": "prompt", "images": 0})),
+            event(
+                json!({"kind": "user", "text": "hello there", "origin": "composer", "images": 0}),
+            ),
             event(json!({"kind": "text", "turn": "t1", "block": "b1", "text": "Hi!"})),
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),
         ],

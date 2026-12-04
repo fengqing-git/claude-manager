@@ -236,6 +236,14 @@ impl Host {
         }
     }
 
+    /// Why its terminal's program could not start, or broke.
+    pub(crate) fn terminal_failure(&self) -> Option<cm_proto::ApiError> {
+        match &self.lock().terminal.as_ref()?.state {
+            cm_proto::ChatHostRoleState::Failed { error } => Some(error.clone()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, HostState> {
         // Every change leaves the state whole before anything could panic.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)

@@ -233,6 +233,14 @@ pub(super) trait Repos: Send + Sync {
     ) -> BoxFuture<'_, Result<(), String>>;
 }
 
+/// What comes with a merge, as it is said, for the tests of each end that says or reads it.
+#[cfg(test)]
+pub(in crate::crew) fn merge_notes() -> serde_json::Value {
+    const NOTES: &str =
+        include_str!("../../../../../apps/desktop/src/features/claudeChat/crew/mergeNotes.json");
+    serde_json::from_str(NOTES).expect("JSON")
+}
+
 /// Git in the accounts' Linux.
 pub(super) struct LinuxRepos {
     store: StoreHandle,

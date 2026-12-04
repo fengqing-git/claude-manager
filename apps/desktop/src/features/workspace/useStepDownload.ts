@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { isIdle, type TrafficReading } from '@/ipc/traffic';
 import type { SetupProgress, SetupState, SetupStep } from '@/ipc/types';
 
-/** Steps that can download: apt when the bundled packages can't be used, Claude Code, Chrome. */
-const DOWNLOADING_STEPS: ReadonlySet<SetupStep> = new Set(['packages', 'claudeCode', 'browser']);
+/** Steps that can download: apt when the bundled packages can't be used, and Claude Code. */
+const DOWNLOADING_STEPS: ReadonlySet<SetupStep> = new Set(['packages', 'claudeCode']);
 
 export interface StepDownload {
   step: SetupStep;

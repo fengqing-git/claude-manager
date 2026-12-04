@@ -6,13 +6,14 @@
 //! friends.
 
 use super::super::script::{
-    DELIMITER, EXIT_DAMAGED, EXIT_SIGNING_KEY, EXIT_UNSUPPORTED, PHASE, folder_of,
+    DELIMITER, DROP_PLACING, EXIT_DAMAGED, EXIT_SIGNING_KEY, EXIT_UNSUPPORTED, PENDING, PHASE,
+    PLACE, folder_of,
 };
 use super::super::{
     CHROME_LAUNCHER_PATH, DISPLAY_PATH, Hashes, PORTAL, PORTAL_PATH, PORTALS_CONF,
     PORTALS_CONF_PATH,
 };
-use super::{LAUNCHER, PACKAGES, STATE_PATH};
+use super::{LAUNCHER, LOCK_PATH, PACKAGES, STATE_PATH};
 use crate::packages::scripts::{DOWNLOAD_SIZE, settle};
 
 const KEY_URL: &str = "https://dl.google.com/linux/linux_signing_key.pub";
@@ -34,7 +35,7 @@ const MAX_STAMP_BYTES: usize = 1024;
 
 /// Installs whatever of Chrome and its packages is missing. With `files`, also our files: the
 /// display program from stdin (checked against `files`), Chrome's launcher and the portal's
-/// files. Then the stamp.
+/// files, and the lock its sessions take. Then the stamp.
 pub(super) fn install(root: &str, files: Option<&Hashes>) -> String {
     let packages = PACKAGES.join(" ");
     let (receive, place) = match files {
@@ -83,8 +84,11 @@ echo "{PHASE}files"
     )
 }
 
-/// Asks Google's repository alone for a newer Chrome and installs it, with the signing key
-/// taken afresh (Google rotates its subkeys), then records the check. Not while Chrome runs.
+/// Asks Google's repository alone for a newer Chrome, with the signing key taken afresh
+/// (Google rotates its subkeys), and downloads it, also while Chrome is open; installs it only
+/// while no session of Chrome is: each holds a shared lock on [`LOCK_PATH`]
+/// (`cm-chrome-session`), and one that opens while this installs waits for it. Then records
+/// the check. While Chrome is open it says [`PENDING`] instead and records nothing.
 pub(super) fn update(root: &str) -> String {
     format!(
         r#"# cm-browser: update
@@ -92,17 +96,21 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 umask 022
 {prelude}arch=$(dpkg --print-architecture)
-if pgrep -f '{PROCESS_PATTERN}' >/dev/null 2>&1; then
-    echo "Google Chrome is running; it is updated another time"
-    exit 0
-fi
+make_lock
+exec 9<"$root{LOCK_PATH}"
 {settle}echo "{PHASE}network"
 trust_google
 drop_package_sources
 update -o Dir::Etc::sourcelist={LIST_NAME} -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
 size=$(apt-get -qq --print-uris install --only-upgrade -y --no-install-recommends google-chrome-stable | awk '{{ size += $3 }} END {{ printf "%d", size }}')
 echo "{DOWNLOAD_SIZE}$size"
-apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install --only-upgrade -y --no-install-recommends google-chrome-stable
+apt-get -o DPkg::Lock::Timeout=600 install --only-upgrade --download-only -y --no-install-recommends google-chrome-stable 9<&-
+if ! flock -n -x 9 || chrome_runs; then
+    echo "{PENDING}"
+    echo "Google Chrome is open; what was downloaded installs once it is closed"
+    exit 0
+fi
+apt-get -o DPkg::Lock::Timeout=600 -o APT::Status-Fd=1 install --only-upgrade -y --no-install-recommends google-chrome-stable 9<&-
 drop_package_sources
 echo "{PHASE}files"
 stamp
@@ -112,10 +120,11 @@ stamp
     )
 }
 
-/// What both scripts share: the work folder; apt's index update (tried a few times, as it does
-/// not wait for another apt holding the lists); the pinned key and our source; removing what the
-/// package adds of its own, which would clash with ours and trust the key for every repository;
-/// and the stamp, which keeps the hashes of our files unless this run places them.
+/// What both scripts share: the work folder; placing files (`place`); apt's index update (tried
+/// a few times, as it does not wait for another apt holding the lists); the pinned key and our
+/// source; removing what the package adds of its own, which would clash with ours and trust the
+/// key for every repository; the stamp, which keeps the hashes of our files unless this run
+/// places them; and whether a Chrome started other than by a session runs.
 fn prelude(root: &str, files: Option<&Hashes>) -> String {
     let hashes = match files {
         Some(hashes) => format!(
@@ -129,9 +138,9 @@ fn prelude(root: &str, files: Option<&Hashes>) -> String {
     format!(
         r##"root={root}
 work=$(mktemp -d "${{TMPDIR:-/run}}/cm-chrome.XXXXXX")
-trap 'drop_package_sources; rm -rf -- "$work"' EXIT
+trap '{DROP_PLACING}; drop_package_sources; rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-update() {{
+{PLACE}update() {{
     tries=1
     until apt-get -o DPkg::Lock::Timeout=600 "$@" update; do
         [ "$tries" -lt 3 ] || return 1
@@ -200,6 +209,14 @@ stamp() {{
     }} > "$root{STATE_PATH}.tmp"
     mv -f "$root{STATE_PATH}.tmp" "$root{STATE_PATH}"
 }}
+make_lock() {{
+    install -d -m 0755 "$root{state_folder}"
+    [ -f "$root{LOCK_PATH}" ] || : > "$root{LOCK_PATH}"
+}}
+# A Chrome started other than by a session shows as its processes.
+chrome_runs() {{
+    pgrep -f '{PROCESS_PATTERN}' >/dev/null 2>&1
+}}
 "##,
         root = cm_guest::quote(root),
         keyring_folder = folder_of(KEYRING_PATH),
@@ -225,23 +242,19 @@ printf '%s  %s\n' {display} "$work/display" | sha256sum --strict --quiet -c - ||
 
 fn place_files(hashes: &Hashes) -> String {
     format!(
-        r#"install -d -m 0755 "$root{programs}"
-install -m 0755 "$work/display" "$root{DISPLAY_PATH}.tmp"
-mv -f "$root{DISPLAY_PATH}.tmp" "$root{DISPLAY_PATH}"
-cat > "$root{CHROME_LAUNCHER_PATH}.tmp" <<'{DELIMITER}'
+        r#"make_lock
+install -d -m 0755 "$root{programs}" "$root{portal_folder}"
+place "$work/display" "$root{DISPLAY_PATH}" 0755
+cat > "$work/launcher" <<'{DELIMITER}'
 {LAUNCHER}{DELIMITER}
-chmod 0755 "$root{CHROME_LAUNCHER_PATH}.tmp"
-printf '%s  %s\n' {launcher} "$root{CHROME_LAUNCHER_PATH}.tmp" | sha256sum --strict --quiet -c -
-mv -f "$root{CHROME_LAUNCHER_PATH}.tmp" "$root{CHROME_LAUNCHER_PATH}"
-install -d -m 0755 "$root{portal_folder}"
-cat > "$root{PORTAL_PATH}.tmp" <<'{DELIMITER}'
+printf '%s  %s\n' {launcher} "$work/launcher" | sha256sum --strict --quiet -c -
+place "$work/launcher" "$root{CHROME_LAUNCHER_PATH}" 0755
+cat > "$work/portal" <<'{DELIMITER}'
 {PORTAL}{DELIMITER}
-chmod 0644 "$root{PORTAL_PATH}.tmp"
-mv -f "$root{PORTAL_PATH}.tmp" "$root{PORTAL_PATH}"
-cat > "$root{PORTALS_CONF_PATH}.tmp" <<'{DELIMITER}'
+place "$work/portal" "$root{PORTAL_PATH}" 0644
+cat > "$work/portals.conf" <<'{DELIMITER}'
 {PORTALS_CONF}{DELIMITER}
-chmod 0644 "$root{PORTALS_CONF_PATH}.tmp"
-mv -f "$root{PORTALS_CONF_PATH}.tmp" "$root{PORTALS_CONF_PATH}"
+place "$work/portals.conf" "$root{PORTALS_CONF_PATH}" 0644
 "#,
         programs = folder_of(DISPLAY_PATH),
         portal_folder = folder_of(PORTAL_PATH),

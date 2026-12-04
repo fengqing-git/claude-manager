@@ -118,6 +118,12 @@ function sampleActivity(now: number, pairedAgo: number, isBusy: boolean): Remote
       outcome: 'succeeded',
     },
     {
+      at: at(now, 7 * MINUTE),
+      action: 'crewAnswer',
+      conversation: 't4k2az',
+      outcome: 'succeeded',
+    },
+    {
       at: at(now, 9 * MINUTE),
       action: 'fullAccess',
       instance: ids.work,

@@ -17,10 +17,13 @@ fn each_item_keeps_only_what_a_phone_may_see() {
         let shown = item(given);
         assert_eq!(leaks(&json(&shown)), Vec::<String>::new(), "{id}");
     }
-    let page = page(ChatItemsPage {
-        items: leaky::items(),
-        earlier: Some("o3".to_owned()),
-    });
+    let page = page(
+        ChatItemsPage {
+            items: leaky::items(),
+            earlier: Some("o3".to_owned()),
+        },
+        true,
+    );
     assert!(has_what_a_phone_sees(&json(&page)));
     assert_eq!(page.earlier.as_deref(), Some("o3"));
 }
@@ -175,4 +178,67 @@ fn whole_texts_and_images_are_only_the_persons_claudes_and_what_a_card_asks() {
     for id in ["read", "toolu_1", "c-1", ""] {
         assert!(!may_read_image(id), "{id}");
     }
+}
+
+#[test]
+fn a_crews_conversation_is_named_after_its_repository_not_where_it_works() {
+    let opened = |streaming: &mut Streaming, cwd: &str| {
+        let opened = streaming.opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
+            chat: crate::remote::testing::chats::chat(),
+            epoch: "e1".to_owned(),
+            next: 1,
+            title: String::new(),
+            cwd: cwd.to_owned(),
+            status: crate::remote::testing::chats::live(cm_chat_proto::PermissionModeId::Bypass)
+                .status,
+            controls: cm_chat_proto::ChatControls::default(),
+            queue: Vec::new(),
+            items: Vec::new(),
+            earlier: None,
+        })));
+        match opened {
+            ChatOpened::Snapshot(snapshot) => snapshot.cwd,
+            other => panic!("{other:?}"),
+        }
+    };
+    for (cwd, shown) in [
+        ("/Users/me/Dev/app/.claude/worktrees/cm-login-t1a2b3", "app"),
+        ("/Users/me/Dev/app", "app"),
+        ("", ""),
+    ] {
+        assert_eq!(opened(&mut Streaming::of(true), cwd), shown);
+    }
+    let others = "/Users/me/Dev/app";
+    assert_eq!(opened(&mut Streaming::of(false), others), others);
+}
+
+#[test]
+fn a_call_of_a_server_called_as_the_crews_says_nothing_in_another_conversation() {
+    let said = |is_crews: bool| {
+        let items: Vec<ChatItem> = leaky::items()
+            .into_iter()
+            .filter(|item| matches!(&item.body, ItemBody::Tool(call) if call.crew.is_some()))
+            .collect();
+        assert!(!items.is_empty(), "a call of the crew's tools");
+        let events = items.clone().into_iter().map(|item| ChatEvent {
+            seq: 1,
+            at: leaky::items()[0].at,
+            body: ChatEventBody::ItemChanged { item },
+        });
+        let mut streaming = Streaming::of(is_crews);
+        let mut shown: Vec<ChatItem> = events
+            .filter_map(|event| match streaming.event(event).body {
+                ChatEventBody::ItemChanged { item } => Some(item),
+                _ => None,
+            })
+            .collect();
+        let earlier = None;
+        shown.extend(page(ChatItemsPage { items, earlier }, is_crews).items);
+        shown
+            .iter()
+            .filter(|item| matches!(&item.body, ItemBody::Tool(call) if call.crew.is_some()))
+            .count()
+    };
+    assert!(said(true) >= 2);
+    assert_eq!(said(false), 0);
 }

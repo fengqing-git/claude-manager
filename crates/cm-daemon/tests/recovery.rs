@@ -187,7 +187,7 @@ async fn a_start_refused_by_a_newer_database_is_not_reported_as_a_crash() {
         shortcuts: common::test_shortcuts(dir.path(), "/bin/zsh"),
         endpoints: cm_daemon::Endpoints::unchecked(),
         open_app: common::AppRequests::default().opener(),
-        legacy_host_browser: false,
+        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     };
     let refused = cm_daemon::serve(
         options,

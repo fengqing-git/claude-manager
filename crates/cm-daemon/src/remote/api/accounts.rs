@@ -151,7 +151,7 @@ impl Session {
                 .overview(&language)
                 .await
                 .map_err(|error| to_phone(&error))?;
-            Ok(Answer::Ready(ApiResponse::AccountsOverview(overview)))
+            Ok(Answer::ready(ApiResponse::AccountsOverview(overview)))
         })))
     }
 
@@ -187,7 +187,7 @@ impl Session {
                 .detail(request.account, &language)
                 .await
                 .map_err(|error| to_phone(&error))?;
-            Ok(Answer::Ready(ApiResponse::AccountDetail(detail)))
+            Ok(Answer::ready(ApiResponse::AccountDetail(detail)))
         })))
     }
 
@@ -239,7 +239,7 @@ impl Session {
                 }
                 None => work.await,
             };
-            Ok(Answer::Ready(ApiResponse::StopAccount(stopped?)))
+            Ok(Answer::ready(ApiResponse::StopAccount(stopped?)))
         })))
     }
 

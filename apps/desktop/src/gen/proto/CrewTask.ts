@@ -28,7 +28,20 @@ member?: string,
 /**
  * The card's name as it was.
  */
-memberName: string, worker: TeamMemberRef, workerName: string, state: CrewTaskState, 
+memberName: string, worker: TeamMemberRef, workerName: string, 
+/**
+ * The model it works with: as its program last said, else as 監工 or its card chose;
+ * `None` leaves it to its worker's own default, not said yet.
+ */
+model?: string, 
+/**
+ * Its reasoning effort, the same way.
+ */
+effort?: string, 
+/**
+ * The speed it asks Codex for, when the card or 監工 named one.
+ */
+tier?: string, state: CrewTaskState, 
 /**
  * Whose move it is, and what.
  */

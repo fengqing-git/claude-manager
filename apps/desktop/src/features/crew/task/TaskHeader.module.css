@@ -153,6 +153,29 @@
   text-overflow: ellipsis;
 }
 
+/* What it works with, under who does it: the model and effort, and a faster speed. */
+.setup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 0 0;
+  white-space: nowrap;
+}
+
+.runs {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 16px;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 500 10.5px / 16px var(--font-ui);
+  text-overflow: ellipsis;
+}
+
 /* A speed above the standard one. */
 .tier {
   display: inline-flex;

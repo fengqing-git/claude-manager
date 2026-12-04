@@ -10,8 +10,8 @@ use cm_chat_proto::{ChatAction, ChatCommandResult};
 use cm_remote::api::{ApiError, BusyReason, PhoneCommand};
 
 use super::chats::{CARD_CHANGED, Chats, MODE_CHANGED};
-use super::deferred::defuse_command;
-use super::errors::to_phone;
+use super::deferred::{defuse_command, starting};
+use super::errors::{to_phone, to_phone_of};
 use super::gate;
 use super::notes::Notes;
 use super::session::{Allowed, allowed_now, viewer_of};
@@ -50,6 +50,13 @@ impl Commander {
                 }
                 _ => None,
             };
+            let is_stop = matches!(command.action, ChatAction::Stop);
+            if !is_stop && !self.chats.are_crews_known() {
+                return Err(starting());
+            }
+            if self.chats.is_crews(&command.chat) {
+                gate::check_crews(&capabilities, &command.action)?;
+            }
             gate::check_command(
                 &capabilities,
                 state.as_ref(),
@@ -70,7 +77,7 @@ impl Commander {
                         field: "seen".to_owned(),
                     });
                 }
-                Err(error) => return Err(to_phone(&error)),
+                Err(error) => return Err(to_phone_of(&error, command.chat.instance)),
             }
         }
         Err(ApiError::Busy {

@@ -127,7 +127,8 @@ async fn opens_a_native_window_per_toplevel_and_draws_its_popups_in_its_page() {
                 Native::Create {
                     width: 800,
                     height: 600,
-                    focus: false
+                    focus: false,
+                    awaited: false
                 }
             ),
             Effect::Running
@@ -167,7 +168,8 @@ async fn opens_a_native_window_per_toplevel_and_draws_its_popups_in_its_page() {
             Native::Create {
                 width: 800,
                 height: 600,
-                focus: false
+                focus: false,
+                awaited: false
             }
         )],
         "running only once"
@@ -199,7 +201,8 @@ async fn splits_the_stream_at_any_byte() {
             Native::Create {
                 width: 800,
                 height: 600,
-                focus: false
+                focus: false,
+                awaited: false
             }
         )
     );

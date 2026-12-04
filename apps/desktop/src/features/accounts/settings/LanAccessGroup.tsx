@@ -5,7 +5,7 @@ import type { InstanceView } from '@/ipc/types';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { Switch } from '@/ui/Switch';
 import { useShowAccountSettingsSection } from '../accountSettingsNavigation';
-import { usesGuestBrowser } from '../browser/guestBrowser';
+import { useGuestBrowser } from '../browser/guestBrowser';
 import styles from './sections.module.css';
 import { usePendingInstancePatch } from './usePendingInstancePatch';
 
@@ -22,8 +22,9 @@ export function LanAccessGroup({
   const showSection = useShowAccountSettingsSection();
   const pending = usePendingInstancePatch()(view.instance.id);
   const lanAccess = pending.lanAccess ?? view.instance.lanAccess;
+  const isGuest = useGuestBrowser();
   // No account browser to speak of where Chrome is inside the sandbox.
-  const words = usesGuestBrowser() ? 'accountSettings.lan.guest' : 'accountSettings.lan';
+  const words = isGuest ? 'accountSettings.lan.guest' : 'accountSettings.lan';
   const label = t(`${words}.switch`);
   return (
     <SettingsGroup

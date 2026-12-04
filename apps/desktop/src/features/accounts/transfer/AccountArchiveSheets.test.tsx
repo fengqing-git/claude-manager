@@ -389,6 +389,38 @@ describe('account environment archive sheets', () => {
     unmount();
   });
 
+  it('carries the built-in browser as usual with the team browser on, Chrome inside the sandbox', async () => {
+    const guest = () => {
+      const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
+      const original = connection.client.call.bind(connection.client);
+      connection.client.call = ((method: string, params: unknown) => {
+        if (method === 'account.archive.inspect') return Promise.resolve({ ...SUMMARY, schema: 3 });
+        return original(method as never, params as never);
+      }) as DaemonClient['call'];
+      return connection;
+    };
+    const exporting = renderWithProviders(
+      <CreateAccountArchiveSheet instanceId={ids.work} isOpen onOpenChange={vi.fn()} />,
+      { connection: guest() },
+    );
+    expect(await screen.findByText(/內建瀏覽器的登入資料、Cookie、分頁與指紋/)).toBeVisible();
+    expect(screen.getByText(/內建瀏覽器的登入資料也照常一起保留/)).toBeVisible();
+    exporting.unmount();
+
+    const { user, unmount } = renderWithProviders(
+      <ImportAccountArchiveSheet isOpen onOpenChange={vi.fn()} />,
+      { connection: guest() },
+    );
+    expect(await screen.findByText(/副本裡的內建瀏覽器資料也照常匯入/)).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: '選擇檔案…' }));
+    await user.type(await screen.findByLabelText('密碼'), PASSWORD);
+    await user.click(screen.getByRole('button', { name: '繼續' }));
+    expect(await screen.findByText('保留登入資料、Cookie、分頁與原指紋')).toBeVisible();
+    expect(screen.getByText('內建瀏覽器')).toBeVisible();
+    expect(screen.queryByText(/不會匯入/)).not.toBeInTheDocument();
+    unmount();
+  });
+
   it('explains the retained Linux environment without old project paths in English', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const original = connection.client.call.bind(connection.client);

@@ -265,7 +265,8 @@ constexpr SkFontStyle::Slant ConvertToFontStyle(mojom::TypefaceSlant slant) {"""
   if (local_font_matcher_) {""", """                                FontDataServiceIPC::kMatchLocalFont);
 
 #if BUILDFLAG(IS_WIN)
-  // This disabled path reports only a file, not the family the mask needs.
+  // Held off by cm_browser::Initialize(): this path reports only a file, not
+  // the family the mask needs.
   if (blink::ManagedWindowsFontsEnabled()) {
     std::move(callback).Run(nullptr);
     return;

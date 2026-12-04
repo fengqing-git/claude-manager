@@ -413,7 +413,7 @@ impl OwnedDaemon {
                 },
                 endpoints: Endpoints::unchecked(),
                 open_app: Arc::new(|_| Ok(())),
-                legacy_host_browser: false,
+                guest_browser: cm_daemon::GuestBrowserChoice::Always,
             },
             lock,
             LogFeed::new(),

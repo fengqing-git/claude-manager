@@ -79,6 +79,7 @@ impl Kept {
             machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
             notes: Arc::clone(&notes),
             accounts: Arc::new(crate::remote::accounts::NoAccounts::default()),
+            crews: Arc::new(crate::remote::crew::NoCrews::default()),
             answers: crate::remote::api::Answers::default(),
         });
         let mut harness = Harness::with(Options {

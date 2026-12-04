@@ -19,7 +19,7 @@ use tokio::sync::broadcast;
 use super::Accounts;
 use super::alerts::{Alerts, QuotaAlert};
 use super::stop::{self, Stopped};
-use super::summary::{Facts, language_of, summary_of};
+use super::summary::{Facts, language_of, sign_ins_of, summary_of};
 use crate::chat_host::HostSignal;
 use crate::daemon::Daemon;
 use crate::team::SessionLimit;
@@ -151,9 +151,16 @@ impl Accounts for DaemonAccounts {
         } else {
             None
         };
+        let sign_ins = crate::views::instance_views(&daemon)
+            .await?
+            .iter()
+            .find(|view| view.instance.id.as_uuid() == account.as_uuid())
+            .map(sign_ins_of)
+            .unwrap_or_default();
         Ok(AccountDetail {
             account: Box::new(summary),
             resources,
+            sign_ins,
         })
     }
 

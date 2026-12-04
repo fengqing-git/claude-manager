@@ -42,6 +42,18 @@ impl Remote {
         reached
     }
 
+    /// The profile alone, between syncs: switches staff turn in the console, such as the team
+    /// browser, reach the app within minutes.
+    pub(super) async fn refresh_profile(&self) {
+        if !self.is_signed_in() {
+            return;
+        }
+        if let Ok(me) = self.authed::<Me>(Call::get("/v1/me")).await {
+            self.update_me(me);
+        }
+        self.publish();
+    }
+
     /// Registers the accounts this computer has and the server lacks, and queues a rename for
     /// those it knows under another name. Registering an id again changes nothing, so a
     /// sync cut short only leaves work for the next one.

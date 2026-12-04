@@ -35,7 +35,7 @@ async fn start_daemon() -> TestDaemon {
         shortcuts,
         endpoints: Endpoints::unchecked(),
         open_app,
-        legacy_host_browser: false,
+        guest_browser: cm_daemon::GuestBrowserChoice::Always,
     })
     .await
 }

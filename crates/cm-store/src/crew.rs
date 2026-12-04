@@ -138,6 +138,7 @@ impl Store {
             [crate::crew_tasks::OLD_AGREED, id],
         )?;
         tx.execute("DELETE FROM crew_meta WHERE key = ?1", [before_key(id)])?;
+        crate::crew_sessions::forget_sessions(&tx, id)?;
         let is_there = tx.execute("DELETE FROM crew_projects WHERE id = ?1", [id])? > 0;
         tx.commit()?;
         Ok(is_there)

@@ -25,6 +25,23 @@ pub struct OpenDesktopApp {
 pub struct DesktopWanted {
     pub instance: InstanceId,
     pub app: DesktopApp,
+    /// Only programs in the account's Linux asked, not the person: the client offers to open
+    /// it rather than opening it by itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub from_guest: bool,
+}
+
+/// Which browser the accounts use: the `browser.guest` event, and
+/// [`crate::Snapshot::guest_browser`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GuestBrowserState {
+    /// Google Chrome in each account's Linux, shown as a desktop app of its own: the team
+    /// browser the server turned on for whoever is signed in. Otherwise this computer's
+    /// account browser.
+    pub is_active: bool,
 }
 
 /// Result of `desktop.open`: `progress` and `desktopInstalling` events while the account starts
@@ -92,10 +109,19 @@ mod tests {
         let wanted = DesktopWanted {
             instance,
             app: DesktopApp::Chrome,
+            from_guest: false,
         };
         assert_eq!(
             serde_json::to_value(wanted).unwrap(),
             json!({"instance": instance, "app": "chrome"})
+        );
+        let asked_in_linux = DesktopWanted {
+            from_guest: true,
+            ..wanted
+        };
+        assert_eq!(
+            serde_json::to_value(asked_in_linux).unwrap(),
+            json!({"instance": instance, "app": "chrome", "fromGuest": true})
         );
     }
 

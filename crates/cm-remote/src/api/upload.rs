@@ -10,6 +10,7 @@ use cm_chat_proto::{ImageType, InstanceId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::crew::{BeginCrewImage, CrewImageFor, FinishCrewImage};
 use super::error::ApiError;
 use super::limits::{IMAGE_PART_BYTES, MAX_IMAGE_BYTES};
 use crate::redact::Length;
@@ -83,6 +84,25 @@ pub struct UploadedImage {
     pub bytes: Vec<u8>,
 }
 
+/// A whole upload for 協作, as [`UploadedImage`]. `Debug` gives its length.
+#[derive(Clone, PartialEq, Eq)]
+pub struct UploadedCrewImage {
+    pub owner: CrewImageFor,
+    pub media_type: ImageType,
+    pub bytes: Vec<u8>,
+}
+
+impl fmt::Debug for UploadedCrewImage {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("UploadedCrewImage")
+            .field("owner", &self.owner)
+            .field("media_type", &self.media_type)
+            .field("bytes", &Length(self.bytes.len()))
+            .finish()
+    }
+}
+
 impl fmt::Debug for ImagePart {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -110,6 +130,15 @@ impl fmt::Debug for OutgoingImage {
         formatter
             .debug_struct("OutgoingImage")
             .field("account", &self.account)
+            .field("image", &self.image)
+            .finish()
+    }
+}
+
+impl fmt::Debug for ImageBytes {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ImageBytes")
             .field("media_type", &self.media_type)
             .field("data", &Length(self.data.len()))
             .finish()
@@ -149,45 +178,40 @@ pub(crate) fn has_signature(media_type: ImageType, bytes: &[u8]) -> bool {
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutgoingImage {
     account: InstanceId,
+    image: ImageBytes,
+}
+
+/// [`OutgoingImage`] for 協作.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutgoingCrewImage {
+    owner: CrewImageFor,
+    image: ImageBytes,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct ImageBytes {
     media_type: ImageType,
     data: Vec<u8>,
 }
 
-impl OutgoingImage {
+impl ImageBytes {
     /// Refuses what the computer would: an empty or oversized image, or one whose bytes are not
     /// of its type.
-    pub fn new(
-        account: InstanceId,
-        media_type: ImageType,
-        data: Vec<u8>,
-    ) -> Result<Self, ApiError> {
+    fn new(media_type: ImageType, data: Vec<u8>) -> Result<Self, ApiError> {
         if data.len() > MAX_IMAGE_BYTES {
             return Err(ApiError::too_large("bytes", MAX_IMAGE_BYTES));
         }
         if data.is_empty() || !has_signature(media_type, &data) {
             return Err(ApiError::invalid("data"));
         }
-        Ok(Self {
-            account,
-            media_type,
-            data,
-        })
+        Ok(Self { media_type, data })
     }
 
-    pub fn begin(&self) -> BeginImage {
-        BeginImage {
-            account: self.account,
-            media_type: self.media_type,
-            bytes: u32::try_from(self.data.len()).unwrap_or(u32::MAX),
-        }
+    fn len(&self) -> u32 {
+        u32::try_from(self.data.len()).unwrap_or(u32::MAX)
     }
 
-    pub fn parts<'image>(&'image self, upload: &'image ImageUpload) -> ImageParts<'image> {
-        self.parts_from(upload, 0)
-    }
-
-    /// The parts from `offset` on, as after [`ApiError::UploadOffset`].
-    pub fn parts_from<'image>(
+    fn parts_from<'image>(
         &'image self,
         upload: &'image ImageUpload,
         offset: u32,
@@ -203,9 +227,83 @@ impl OutgoingImage {
             hasher: Sha256::new_with_prefix(&self.data[..offset]),
         }
     }
+}
+
+impl OutgoingImage {
+    /// Refuses what the computer would: an empty or oversized image, or one whose bytes are not
+    /// of its type.
+    pub fn new(
+        account: InstanceId,
+        media_type: ImageType,
+        data: Vec<u8>,
+    ) -> Result<Self, ApiError> {
+        let image = ImageBytes::new(media_type, data)?;
+        Ok(Self { account, image })
+    }
+
+    pub fn begin(&self) -> BeginImage {
+        BeginImage {
+            account: self.account,
+            media_type: self.image.media_type,
+            bytes: self.image.len(),
+        }
+    }
+
+    pub fn parts<'image>(&'image self, upload: &'image ImageUpload) -> ImageParts<'image> {
+        self.parts_from(upload, 0)
+    }
+
+    /// The parts from `offset` on, as after [`ApiError::UploadOffset`].
+    pub fn parts_from<'image>(
+        &'image self,
+        upload: &'image ImageUpload,
+        offset: u32,
+    ) -> ImageParts<'image> {
+        self.image.parts_from(upload, offset)
+    }
 
     pub fn finish(upload: &ImageUpload) -> FinishImage {
         FinishImage {
+            upload: upload.upload.clone(),
+        }
+    }
+}
+
+impl OutgoingCrewImage {
+    /// Refuses what the computer would, as [`OutgoingImage::new`].
+    pub fn new(
+        owner: CrewImageFor,
+        media_type: ImageType,
+        data: Vec<u8>,
+    ) -> Result<Self, ApiError> {
+        let image = ImageBytes::new(media_type, data)?;
+        Ok(Self { owner, image })
+    }
+
+    pub fn begin(&self) -> BeginCrewImage {
+        BeginCrewImage {
+            owner: self.owner.clone(),
+            media_type: self.image.media_type,
+            bytes: self.image.len(),
+        }
+    }
+
+    pub fn parts<'image>(&'image self, upload: &'image ImageUpload) -> ImageParts<'image> {
+        self.parts_from(upload, 0)
+    }
+
+    /// The parts from `offset` on, as after [`ApiError::UploadOffset`].
+    pub fn parts_from<'image>(
+        &'image self,
+        upload: &'image ImageUpload,
+        offset: u32,
+    ) -> ImageParts<'image> {
+        self.image.parts_from(upload, offset)
+    }
+
+    /// Not for a member's picture: `crew.setMemberImage` takes its upload.
+    pub fn finish(upload: &ImageUpload) -> FinishCrewImage {
+        FinishCrewImage {
             upload: upload.upload.clone(),
         }
     }

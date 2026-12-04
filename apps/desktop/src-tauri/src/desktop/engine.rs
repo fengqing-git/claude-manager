@@ -118,13 +118,14 @@ pub(super) struct Engine {
     new_surfaces: Bucket,
     new_toplevels: Bucket,
     sign_in_links: Bucket,
+    /// `claude://` links programs in Linux asked for, apart from the person's sign-ins.
+    guest_claude_links: Bucket,
     page_links: Bucket,
     /// Google Chrome's pages that came before Linux was greeted.
     waiting_pages: Vec<String>,
-    /// A page the person asked for arrived.
-    has_person_page: bool,
-    /// Something in Linux alone started this session: its first window takes no focus.
-    is_quiet: bool,
+    /// The person asked for the app while it had no window: the next one is theirs. Nothing
+    /// Linux asks for sets it.
+    is_awaited: bool,
     frames: Frames,
     stats: FrameStats,
     keys_down: BTreeSet<u32>,
@@ -179,10 +180,10 @@ impl Engine {
             new_surfaces,
             new_toplevels,
             sign_in_links: sign_in::links(),
+            guest_claude_links: sign_in::links(),
             page_links: pages::links(),
             waiting_pages: Vec::new(),
-            has_person_page: false,
-            is_quiet: false,
+            is_awaited: false,
             frames: Frames::default(),
             stats: FrameStats::default(),
             keys_down: BTreeSet::new(),
@@ -296,15 +297,11 @@ impl Engine {
             .min()
     }
 
-    /// The person opened the desktop app: its windows may come forward for a moment.
+    /// The person opened the desktop app: its windows may come forward for a moment, and with
+    /// none yet, the next one is the window they wait for.
     pub(super) fn opened(&mut self, now: Instant) {
         self.intent.opened(now);
-        self.is_quiet = false;
-    }
-
-    /// Whether the session's first window is to stay behind what the person is doing.
-    pub(super) fn is_quiet(&self) -> bool {
-        self.is_quiet
+        self.is_awaited = self.toplevels.is_empty();
     }
 
     fn send_surface(&mut self, toplevel: WindowId, id: WindowId) {

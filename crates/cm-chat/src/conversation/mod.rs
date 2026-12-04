@@ -56,6 +56,7 @@ use cm_chat_proto::{
 pub use desktop::{Announcements, Desktop, OrgStatus, SessionModes, UltracodeReply};
 pub use desktop_command::{DesktopOutcome, DesktopSwitch, SwitchResult};
 pub use effects::{CommandOutcome, CommandRefused, Effects, Request, TimerId};
+pub use events::PERSON_ORIGINS;
 pub use history::HistoryBoundary;
 pub use input::{
     Checked, Config, DialogOption, Fact, Input, Observation, PersonMessages, SessionWorktree,

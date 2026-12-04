@@ -2,11 +2,13 @@
 
 use cm_model::InstanceId;
 use cm_proto::{
-    AgentTier, HostAgentKind, TeamMemberRef, TeamQuotaReading, TeamQuotaSource, TeamQuotaWindow,
+    AgentModel, AgentTier, ApiError, HostAgentKind, TeamMemberRef, TeamQuotaReading,
+    TeamQuotaSource, TeamQuotaWindow,
 };
 
 use super::Team;
 use super::agent_quota::window::{Snapshot, Window};
+use super::agents::options::Offered;
 use super::agents::{Agent, kind_name};
 use super::quota::Reading;
 use super::quota::scoped::kind_of_scope;
@@ -135,6 +137,30 @@ impl Team {
         Some(listed.map(|model| model.tiers.clone()).unwrap_or_default())
     }
 
+    /// Every registered agent with the models it listed when last asked, which nothing here does.
+    pub(crate) async fn agents_and_models(
+        &self,
+    ) -> Result<Vec<(Agent, Vec<AgentModel>)>, ApiError> {
+        let records = self.store.call(|store| store.list_host_agents()).await?;
+        let options = self
+            .agent_options
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let agents = records.into_iter().filter_map(Agent::from_record);
+        Ok(agents
+            .map(|agent| {
+                let key = (kind_name(agent.kind).to_owned(), agent.program.clone());
+                let models = options.get(&key).map(Offered::models).unwrap_or_default();
+                (agent, models)
+            })
+            .collect())
+    }
+
+    /// Changes whenever an agent lists other models than before.
+    pub(crate) fn model_lists(&self) -> tokio::sync::watch::Receiver<()> {
+        self.model_lists.subscribe()
+    }
+
     async fn known_agent(&self, agent: &str) -> Option<Agent> {
         let wanted = agent.to_owned();
         self.store
@@ -193,5 +219,6 @@ impl Team {
             .entry(("codex".to_owned(), "/usr/bin/true".into()))
             .or_default()
             .set_read(models);
+        self.model_lists.send_replace(());
     }
 }

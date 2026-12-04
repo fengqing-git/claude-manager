@@ -86,7 +86,7 @@
 <table>
   <tr>
     <td width="50%" valign="top"><b>Claude との会話</b><br>App の中で、各アカウントの Claude Code と会話できます。ツールの進み具合、ファイルの変更、権限の確認がはっきり見え、必要なときはワンクリックでターミナルに切り替えられます。</td>
-    <td width="50%" valign="top"><b>アカウントのブラウザ</b><br>アカウントごとに専用のブラウザがあります。macOS ではアカウントの Linux 内の公式 Google Chrome（セットアップ時にダウンロードされ、Dock では独立したアプリ）、Windows では Chromium ベースのブラウザです。サインイン状態と履歴は別々に保存され、通信はアカウントのネットワークの出口だけを経由します。</td>
+    <td width="50%" valign="top"><b>アカウントのブラウザ</b><br>アカウントごとに Chromium ベースの専用ブラウザがあり、Cookie、サインイン状態、履歴は別々に保存され、通信はアカウントのネットワークの出口だけを経由します。</td>
   </tr>
   <tr>
     <td valign="top"><b>デスクトップ版</b><br>ワンクリックで、Anthropic の Linux 版 Claude Desktop をアカウントのサンドボックスにインストールできます。どのウインドウもこのコンピュータのネイティブなウインドウとして表示されます。</td>
@@ -211,7 +211,7 @@ Intel プロセッサの Mac と Arm プロセッサの Windows PC には対応�
 知っておくこと：
 
 - `just dev` と `just bundle` は、ローカルの開発用アカウントサーバ `http://127.0.0.1:58080` を使います。これはこのリポジトリに含まれていません。`cmc.moe` でサインインするには `just bundle-production` を使ってください。組み込まれるのはその公開鍵だけです。
-- macOS 版にはブラウザコアを同梱しません。Chromium ベースのブラウザコアが必要なのは Windows 版だけです。`scripts/browser/` からビルドします（何時間もかかり、約 100 GB のディスクが必要です）。[`scripts/browser/build/README.md`](scripts/browser/build/README.md) をご覧ください。
+- `just bundle` には Chromium ベースのブラウザコアが必要です。`scripts/browser/` からビルドし、`apps/desktop/src-tauri/binaries/browser/` に置きます。Chromium のビルドには何時間もかかり、約 100 GB のディスクが必要です。[`scripts/browser/build/README.md`](scripts/browser/build/README.md) をご覧ください。
 - Windows 版は `cargo xwin` でビルドし、`scripts/windows/package.py` でパッケージにします。[`docs/windows/BUILD.md`](docs/windows/BUILD.md) をご覧ください。インストーラ内の実行環境のファイル一覧は、公開鍵が Windows の実行環境サービスに組み込まれた鍵で署名されるため、Windows 版を自分でビルドするには自分の鍵ペアが必要です。
 - 正式版は、メンテナだけが持つ鍵で署名されています。macOS のコード署名証明書、Windows の実行環境の鍵、そしてアップデートと Linux イメージの一覧に署名するオフラインのリリース鍵です。自分でビルドしたものはアドホック署名（または `CM_SIGN_IDENTITY` で指定した ID）になり、`CM_BUILD_UPDATE_REPO=<owner>/<repo>` を設定してビルドしない限りアップデートを確認しません。設定する場合は、`CM_BUILD_RELEASE_KEYS` で自分のリリース鍵も指定してください。
 

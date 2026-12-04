@@ -23,7 +23,7 @@ import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
 import { useEngineOf } from '../useWorkers';
 import styles from './GoalWaitPanel.module.css';
-import { goalWaitWords } from './goalWords';
+import { goalWaitDetail, goalWaitWords } from './goalWords';
 
 const ICONS: Readonly<Record<CrewGoalWaitReason, ReactNode>> = {
   no_lead: <UsersRound />,
@@ -70,6 +70,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   const reason = goal.waiting?.reason ?? 'unavailable';
   const wider = goal.waiting?.wider;
   const isFolder = reason === 'folder_not_shared' && wider !== undefined;
+  const detail = goalWaitDetail(goal.waiting, t);
   const worker = goal.waiting?.worker?.worker;
   const engineOf = useEngineOf();
   const { data: projects } = useCrewProjects();
@@ -90,7 +91,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         {ICONS[reason]}
       </span>
       <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t)}</h3>
-      {goal.waiting?.detail && !isFolder && <p className={styles.body}>{goal.waiting.detail}</p>}
+      {detail && !isFolder && <p className={styles.body}>{detail}</p>}
       {wider && <GiveFolder project={goal.project} wider={wider} />}
       <div className={styles.actions}>
         {LINEUP.has(reason) && (

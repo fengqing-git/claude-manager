@@ -27,7 +27,7 @@ const PLUGIN_FILES: [&str; 3] = [
 /// never matches itself.
 const PROCESSES: &str = r#"e="claude"; e="$e-desktop"
 for p in /proc/[0-9]*; do
-  c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+  c=$(tr '\0' ' ' 2>/dev/null <"$p/cmdline") || continue
   case "$c" in
     *"/usr/lib/$e/"*)
       kind=$(printf '%s' "$c" | grep -o -- '--type=[a-z-]*' | head -n 1)

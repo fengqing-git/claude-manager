@@ -13,14 +13,14 @@ namespace {
 TEST(AccountCanvasFrameMetadataTest, DefaultAndUnmarkedCopiesRemainUnmarked) {
   VideoFrameMetadata original;
   EXPECT_FALSE(original.account_canvas_origin);
-  original.capture_counter = 17;
+  original.capture.counter = 17;
   VideoFrameMetadata copied(original);
   VideoFrameMetadata assigned;
   assigned = original;
   EXPECT_FALSE(copied.account_canvas_origin);
   EXPECT_FALSE(assigned.account_canvas_origin);
-  EXPECT_EQ(copied.capture_counter, 17);
-  EXPECT_EQ(assigned.capture_counter, 17);
+  EXPECT_EQ(copied.capture.counter, 17);
+  EXPECT_EQ(assigned.capture.counter, 17);
 }
 
 TEST(AccountCanvasFrameMetadataTest,

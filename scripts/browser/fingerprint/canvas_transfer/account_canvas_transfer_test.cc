@@ -102,8 +102,8 @@ TEST_F(AccountCanvasTransferTest,
   const auto bytes =
       std::bit_cast<std::array<uint8_t, sizeof(components)>>(components);
   gfx::HDRMetadata hdr;
-  hdr.SetNDWL(203.f);
-  hdr.extended_range = gfx::HdrMetadataExtendedRange(4.f, 4.f);
+  hdr.SetHdrReferenceWhite(203.f);
+  hdr.SetExtendedRangeWithHeadroom(2.f);
   auto info =
       SkImageInfo::Make(2, 1, kRGBA_F16_SkColorType, kUnpremul_SkAlphaType,
                         SkColorSpace::MakeSRGBLinear());

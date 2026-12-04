@@ -49,13 +49,14 @@ by the license of the project they change.
 The source files that `scripts/browser/` adds to Chromium carry their own
 `SPDX-License-Identifier: Apache-2.0` line.
 
-## Downloaded by each account's Linux (not redistributed)
+## Downloaded inside accounts' Linux (not redistributed)
 
 ### Google Chrome
 
-- **What**: on macOS, each account's browser is the official `google-chrome-stable`, installed
-  inside the account's Linux from Google's apt repository (`https://dl.google.com/linux/chrome/deb/`)
-  during setup, and updated from there.
+- **What**: the official `google-chrome-stable`, installed only for the accounts of people whose
+  organization turned on the team browser for them: inside each such account's Linux, from Google's
+  apt repository (`https://dl.google.com/linux/chrome/deb/`), and updated from there. It is then
+  that account's browser.
 - **License**: proprietary, under Google's terms for Google Chrome. Claude Manager does not ship,
   mirror or modify it. Google Chrome is a trademark of Google LLC.
 
@@ -63,8 +64,8 @@ The source files that `scripts/browser/` adds to Chromium carry their own
 
 ### Chromium (browser core)
 
-- **What**: on Windows (the macOS app no longer includes it), each account's browser is a Chromium build, version 156.0.8078.48 (revision
-  `d0c02bfad08ec92a6ffcf989e53cd995e6381a4c`), with the changes in `scripts/browser/`.
+- **What**: each account's browser is a Chromium build, version 158.0.8127.108 (revision
+  `5ff9b21a37fbc784561076fb23670ae4694bb605`), with the changes in `scripts/browser/`.
   Pinned in `scripts/browser/source-lock.json`; the WebRTC source comes from Chromium's official
   release archive, pinned in `scripts/browser/archive-lock.json`.
 - **License**: Chromium's BSD-3-Clause license. Chromium includes many third-party components
@@ -72,7 +73,7 @@ The source files that `scripts/browser/` adds to Chromium carry their own
   Chromium lists them all on its credits page, which its build generates from the source tree.
 - **Source**: <https://chromium.googlesource.com/chromium/src> at the revision above, or the
   official archive
-  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz>,
+  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz>,
   plus `scripts/browser/`. How to build it: `scripts/browser/build/README.md`.
 
 ### QEMU (each account's Linux virtual machine)
@@ -230,10 +231,10 @@ The same sources are available upstream:
   packages the app installs. Every version of every package's source is kept at
   <https://snapshot.debian.org/> (`https://snapshot.debian.org/binary/<package>/` leads from a
   package to its source) and can be browsed at <https://sources.debian.org/>.
-- **Browser core**: Chromium 156.0.8078.48, the official release archive
-  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz>
+- **Browser core**: Chromium 158.0.8127.108, the official release archive
+  <https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz>
   (or <https://chromium.googlesource.com/chromium/src> at revision
-  `d0c02bfad08ec92a6ffcf989e53cd995e6381a4c`), with the changes in `scripts/browser/`.
+  `5ff9b21a37fbc784561076fb23670ae4694bb605`), with the changes in `scripts/browser/`.
 
 ## Trademarks and logos
 

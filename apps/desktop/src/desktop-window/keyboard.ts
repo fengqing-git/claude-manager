@@ -30,8 +30,27 @@ const HISTORY_KEYS: Readonly<Record<History, number>> = {
   forward: LINUX_KEY.arrowRight,
 };
 
-const COMMAND_KEYS = new Set(['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight']);
-const OPTION_KEYS = new Set(['AltLeft', 'AltRight']);
+/** A modifier as a key event's flag tells it, and its keys; the first stands in for the rest. */
+interface Modifier {
+  readonly flag: 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey';
+  readonly codes: readonly [string, ...string[]];
+}
+
+const SHIFT: Modifier = { flag: 'shiftKey', codes: ['ShiftLeft', 'ShiftRight'] };
+const CONTROL: Modifier = { flag: 'ctrlKey', codes: ['ControlLeft', 'ControlRight'] };
+const ALT: Modifier = { flag: 'altKey', codes: ['AltLeft', 'AltRight'] };
+const COMMAND: Modifier = {
+  flag: 'metaKey',
+  codes: ['MetaLeft', 'MetaRight', 'OSLeft', 'OSRight'],
+};
+/** ⌘ is Linux's Ctrl on a Mac; the Windows key, Linux's Super, is sent only as it comes. */
+const MODIFIERS: Readonly<Record<Platform, readonly Modifier[]>> = {
+  macos: [SHIFT, CONTROL, ALT, COMMAND],
+  windows: [SHIFT, CONTROL, ALT],
+};
+const COMMAND_KEYS: ReadonlySet<string> = new Set(COMMAND.codes);
+const OPTION_KEYS: ReadonlySet<string> = new Set(ALT.codes);
+
 /** Left to the system on a Mac: hide, hide others, next window, full screen. */
 const MAC_SYSTEM: ReadonlySet<string> = new Set([
   '⌘KeyH',
@@ -61,7 +80,10 @@ export class Keyboard {
     private readonly sink: KeyboardSink,
     /** Whether Linux has a text field that takes composed text, which the IME then feeds. */
     private readonly isTextActive: () => boolean,
-    /** Chrome's windows on a Mac keep a browser's own shortcuts. */
+    /**
+     * Chrome's windows on a Mac keep a browser's own shortcuts. On Windows they are Linux's
+     * Chrome's already: Ctrl and Alt reach it as they are, Alt+F4 and Ctrl+V aside.
+     */
     private readonly app: DesktopApp = 'claude',
   ) {}
 
@@ -70,7 +92,7 @@ export class Keyboard {
     // ⌘ shortcuts are never the input method's, even mid-composition: unprevented, the app's
     // own menu would take them (⌘W, ⌘Q).
     const isCommand = isMac && event.metaKey;
-    if (!isCommand && (event.isComposing || event.keyCode === 229)) return;
+    if (!isCommand && isInputMethods(event)) return;
     if (this.isComposedText(event)) return;
     if (isMac && MAC_SYSTEM.has(chord(event))) return;
     event.preventDefault();
@@ -99,6 +121,8 @@ export class Keyboard {
       if (isTap && !this.held.has(code)) this.tap(linux);
       return;
     }
+    this.releaseStaleModifiers(event);
+    this.pressMissingModifiers(event, code);
     if (isMac && OPTION_KEYS.has(code)) {
       this.option.add(code);
       return;
@@ -119,6 +143,7 @@ export class Keyboard {
     }
     this.option.delete(code);
     this.release(code);
+    this.releaseStaleModifiers(event);
   }
 
   /**
@@ -258,6 +283,39 @@ export class Keyboard {
     for (const code of [...this.held.keys()]) if (!isModifierCode(code)) this.release(code);
   }
 
+  /** Lets go of the modifiers the event has up, whose keyup an input method may have kept. */
+  private releaseStaleModifiers(event: KeyLike): void {
+    for (const { flag, codes } of MODIFIERS[this.platform]) {
+      if (event[flag]) continue;
+      for (const code of codes) {
+        this.option.delete(code);
+        this.release(code);
+      }
+    }
+  }
+
+  /**
+   * Presses the modifiers the event has down whose keydown an input method kept to itself, as
+   * their own keydown would: Option on a Mac waits for the key it goes with. The modifier of
+   * `code` itself is left to its own keydown.
+   */
+  private pressMissingModifiers(event: KeyLike, code: string): void {
+    const isMac = this.platform === 'macos';
+    for (const { flag, codes } of MODIFIERS[this.platform]) {
+      if (!event[flag] || codes.includes(code)) continue;
+      if (codes.some((held) => this.held.has(held) || this.option.has(held))) continue;
+      const [stand] = codes;
+      if (isMac && OPTION_KEYS.has(stand)) {
+        this.option.add(stand);
+        continue;
+      }
+      const linux = linuxKeyCode(stand, this.platform);
+      if (linux === null) continue;
+      if (isMac && COMMAND_KEYS.has(stand)) this.releaseKeysWhileCommand();
+      this.press(stand, linux);
+    }
+  }
+
   /** Brings Linux's Caps Lock, and Num Lock for the keypad, to this computer's state. */
   private syncLocks(event: KeyLike, code: string): void {
     const caps = event.getModifierState('CapsLock');
@@ -273,6 +331,15 @@ export class Keyboard {
       this.tap(LINUX_KEY.numLock);
     }
   }
+}
+
+/**
+ * Keys the input method composes with or takes for itself (keyCode 229). Outside a composition
+ * a modifier it marks so is still the person's: Sogou Pinyin marks Shift so after a commit.
+ */
+function isInputMethods(event: KeyLike): boolean {
+  if (event.isComposing) return true;
+  return event.keyCode === 229 && !isModifierCode(event.code);
 }
 
 function chord(event: KeyLike): string {

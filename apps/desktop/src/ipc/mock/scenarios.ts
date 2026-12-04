@@ -265,6 +265,17 @@ export interface MockScenarios {
   engines(slot: number, which: MockEngineCase): void;
   /** How authorizations go from now on. */
   authorizationEnds(end: MockAuthorizationEnd): void;
+  /**
+   * Staff turn the signed-in person's team browser on or off in the admin console: the accounts'
+   * browser becomes Google Chrome in their Linux, or this computer's again (`browser.guest`).
+   * Windows and `browserTestMode` keep this computer's.
+   */
+  guestBrowser(isOn: boolean): void;
+  /**
+   * A program in the account's Linux asks for a web page while its Chrome is closed, with the
+   * team browser on: the app offers to open Chrome.
+   */
+  pageFromLinux(slot: number): void;
 }
 
 export function createScenarios(
@@ -619,7 +630,7 @@ export function createScenarios(
         .then((status) => {
           // Handed to the account's Google Chrome is delivered; the browser of this computer
           // never reads `running` then.
-          if (!runtime.usesGuestBrowser() && status.state !== 'running') return;
+          if (!runtime.isGuestBrowserActive() && status.state !== 'running') return;
           runtime.state.logins = runtime.state.logins.filter(
             (pending) => pending.requestId !== request.requestId,
           );
@@ -764,6 +775,13 @@ export function createScenarios(
     },
     authorizationEnds(end) {
       engines.authorizationEnds(end);
+    },
+    guestBrowser(isOn) {
+      runtime.setTeamBrowser(isOn);
+    },
+    pageFromLinux(slot) {
+      const entry = bySlot(slot);
+      if (entry) runtime.pageFromLinux(entry.instance.id);
     },
   };
 }

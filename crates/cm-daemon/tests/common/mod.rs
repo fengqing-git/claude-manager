@@ -67,8 +67,8 @@ impl TestDaemon {
         Self::start_in(TempDir::new().unwrap(), timing).await
     }
 
-    /// Starts a daemon that keeps this computer's account browser (`legacy_host_browser`),
-    /// for tests of it.
+    /// Starts a daemon whose accounts keep this computer's account browser, whatever the
+    /// team browser switch says, for tests of it.
     pub async fn start_with_host_browser() -> Self {
         let dir = TempDir::new().unwrap();
         let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
@@ -81,7 +81,7 @@ impl TestDaemon {
             shortcuts,
             endpoints: Endpoints::unchecked(),
             open_app,
-            legacy_host_browser: true,
+            guest_browser: cm_daemon::GuestBrowserChoice::Never,
         })
         .await
     }
@@ -109,7 +109,7 @@ impl TestDaemon {
             shortcuts,
             endpoints: Endpoints::unchecked(),
             open_app,
-            legacy_host_browser: false,
+            guest_browser: cm_daemon::GuestBrowserChoice::Always,
         })
         .await
     }

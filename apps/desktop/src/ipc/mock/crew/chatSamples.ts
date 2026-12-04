@@ -98,7 +98,7 @@ function signInLines(): Line[] {
               task: { id: 't00034', title: '登入改版：第 2 項' },
               result: 'merged',
               reason:
-                'new files that look like secrets were not committed (.env.local, certs/dev.pem); they are in its worktree, which stays',
+                'new files that look like secrets (.env.local, certs/dev.pem) were not committed; they are in its worktree, which stays',
             },
           ],
         },

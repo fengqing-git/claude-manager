@@ -1,18 +1,20 @@
-//! Claude Desktop's sessions on one running Linux, so that a graceful stop can end them the
+//! The desktop apps' sessions on one running Linux, so that a graceful stop can end them the
 //! way closing their windows does before Linux powers off: their input ends, and the display
-//! program stops Claude Desktop (SIGTERM, SIGKILL after 5 s), cleans up and exits. Left to
-//! the poweroff instead, whatever in Claude Desktop does not stop at once holds up Linux's
-//! shutdown until the stop is forced.
+//! program stops the app (Google Chrome first gets 5 s to quit as its menu quits it; then
+//! SIGTERM, SIGKILL after 5 s), cleans up and exits. Left to the poweroff instead, whatever of
+//! the app does not stop at once holds up Linux's shutdown until the stop is forced, and Google
+//! Chrome loses the cookies it has not written yet.
 
 use std::time::Duration;
 
 use cm_guest::SessionInput;
+use cm_model::DesktopApp;
 use parking_lot::Mutex;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-/// How long a stop waits for Claude Desktop's sessions to end: the display program's 5 s
-/// before it kills what is left, its cleanup, and a slower Linux.
-pub(crate) const DESKTOP_END_LIMIT: Duration = Duration::from_secs(10);
+/// How long a stop waits for the desktop apps' sessions to end: the display program's 5 s for
+/// Google Chrome to quit and 5 s before it kills what is left, its cleanup, and a slower Linux.
+pub(crate) const DESKTOP_END_LIMIT: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 pub(crate) struct OpenDesktops {
@@ -22,6 +24,7 @@ pub(crate) struct OpenDesktops {
 #[derive(Clone)]
 struct OpenDesktop {
     input: SessionInput,
+    app: DesktopApp,
     ended: CancellationToken,
 }
 
@@ -34,16 +37,22 @@ pub(crate) struct Ended {
 }
 
 impl OpenDesktops {
-    /// Keeps `input` until the returned guard is dropped, which says the session ended.
-    pub(crate) fn add(&self, input: SessionInput) -> DropGuard {
+    /// Keeps `app`'s session's `input` until the returned guard is dropped, which says the
+    /// session ended, as the token does.
+    pub(crate) fn add(
+        &self,
+        input: SessionInput,
+        app: DesktopApp,
+    ) -> (DropGuard, CancellationToken) {
         let ended = CancellationToken::new();
         let mut open = self.open.lock();
         open.retain(|session| !session.ended.is_cancelled());
         open.push(OpenDesktop {
             input,
+            app,
             ended: ended.clone(),
         });
-        ended.drop_guard()
+        (ended.clone().drop_guard(), ended)
     }
 
     pub(crate) fn has_open(&self) -> bool {
@@ -51,6 +60,13 @@ impl OpenDesktops {
             .lock()
             .iter()
             .any(|session| !session.ended.is_cancelled())
+    }
+
+    pub(crate) fn has_open_app(&self, app: DesktopApp) -> bool {
+        self.open
+            .lock()
+            .iter()
+            .any(|session| session.app == app && !session.ended.is_cancelled())
     }
 
     /// Ends the input of every open session and waits, at most `limit`, until all of them

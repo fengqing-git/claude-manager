@@ -39,6 +39,39 @@ pub(super) fn unread(record: CrewMessageRecord) -> Unread {
     }
 }
 
+/// What a message is, as the task's history says it.
+enum What {
+    Message(String),
+    /// To that question, while it is open.
+    Answer {
+        question: String,
+        words: String,
+    },
+}
+
+impl What {
+    fn question(&self) -> Option<&str> {
+        match self {
+            Self::Message(_) => None,
+            Self::Answer { question, .. } => Some(question),
+        }
+    }
+
+    fn note(self) -> (CrewEventKind, String) {
+        match self {
+            Self::Message(words) => (CrewEventKind::Messaged, words),
+            Self::Answer { words, .. } => (CrewEventKind::Answered, words),
+        }
+    }
+}
+
+fn answered_already() -> ApiError {
+    ApiError::invalid_request(
+        "that question is not open any more: it was answered, or the task went on",
+    )
+    .with_param("reason", "answered")
+}
+
 /// How a message reached its task.
 enum Reach {
     /// Given to the run under way.
@@ -77,8 +110,8 @@ impl Crew {
                 .take(id, images)
                 .map_err(|reason| invalid("images", "gone", reason))?
         };
-        let note = (CrewEventKind::Messaged, text.clone());
-        match self.put(id, from, &text, pictures, interrupt, note).await {
+        let what = What::Message(text.clone());
+        match self.put(id, from, &text, pictures, interrupt, what).await {
             Ok(sent) => Ok(sent),
             Err(error) => {
                 self.drop_if_closed(id);
@@ -94,7 +127,7 @@ impl Crew {
         text: &str,
         pictures: Vec<Image>,
         interrupt: bool,
-        note: (CrewEventKind, String),
+        what: What,
     ) -> Result<CrewSent, ApiError> {
         let message = message_id();
         let record = CrewMessageRecord {
@@ -131,6 +164,7 @@ impl Crew {
             },
             is_live,
             interrupt,
+            what.question(),
         );
         let reach = match reach {
             Ok(reach) => reach,
@@ -143,10 +177,15 @@ impl Crew {
                 return Err(error);
             }
         };
+        if what.question().is_some() {
+            // Answered from here on, whatever becomes of the daemon.
+            self.keep(id).await;
+        }
         if was_closed {
             self.reopened(id);
         }
-        self.note(id, note.0, Some(from), Some(note.1)).await;
+        let (kind, words) = what.note();
+        self.note(id, kind, Some(from), Some(words)).await;
         self.record_message(id, &message, from, text, views);
         let (when, state) = match reach {
             Reach::Now(when) => {
@@ -177,29 +216,41 @@ impl Crew {
         })
     }
 
-    /// Adds the message to the task's unread ones, and moves the task on when it must.
+    /// Adds the message to the task's unread ones, and moves the task on when it must. The
+    /// question it `answers` is open until this step, which no other answer gets into.
     fn reach(
         &self,
         id: &str,
         message: Unread,
         is_live: bool,
         interrupt: bool,
+        answers: Option<&str>,
     ) -> Result<Reach, ApiError> {
         self.edit(id, |task| {
+            let not_now = |why| refused(&Refused(why));
             if task.is_read_only {
-                return Err(Refused(
+                return Err(not_now(
                     "the task is a record from before 協作 was rewritten and can only be read",
                 ));
             }
+            if answers.is_some_and(|question| task.open_question(question).is_none()) {
+                return Err(answered_already());
+            }
             if task.live.unread.len() >= MAX_UNREAD {
-                return Err(Refused(
+                return Err(not_now(
                     "the task has too many messages it has not read; wait until it reads them",
                 ));
             }
             let run = task.usable_run().cloned();
             let reach = match task.state {
                 // How that ends decides when it is read.
-                _ if task.live.is_closing => Reach::Held(CrewDelivery::WithStart),
+                _ if task.live.is_closing => {
+                    if answers.is_some() {
+                        task.apply(Event::Wait, Timestamp::now())
+                            .map_err(|error| refused(&error))?;
+                    }
+                    Reach::Held(CrewDelivery::WithStart)
+                }
                 CrewTaskState::Working => match run.filter(|run| run.is_started) {
                     // Between turns it starts the next one.
                     Some(run) if !run.is_in_turn => Reach::Now(CrewDelivery::NextStep),
@@ -213,7 +264,8 @@ impl Crew {
                 | CrewTaskState::Stopped
                 | CrewTaskState::Done
                 | CrewTaskState::Closed => {
-                    task.apply(Event::Wait, Timestamp::now())?;
+                    task.apply(Event::Wait, Timestamp::now())
+                        .map_err(|error| refused(&error))?;
                     Reach::GoesOn
                 }
             };
@@ -221,7 +273,6 @@ impl Crew {
             Ok(reach)
         })
         .ok_or_else(|| task_not_found(id))?
-        .map_err(|error| refused(&error))
     }
 
     /// Hands held messages to the run under way, when its member can read them now: between
@@ -368,7 +419,8 @@ impl Crew {
         }
     }
 
-    /// Answers the task's question: words for the same conversation.
+    /// Answers the task's question: words for the same conversation. Of several answers one
+    /// counts; the others hear that it was answered.
     pub(super) async fn answer(
         self: &Arc<Self>,
         params: AnswerCrewTask,
@@ -384,15 +436,9 @@ impl Crew {
                 .tasks
                 .get(&params.task)
                 .ok_or_else(|| task_not_found(&params.task))?;
-            task.question
-                .clone()
-                .filter(|question| question.id == params.question)
-                .ok_or_else(|| {
-                    ApiError::invalid_request(
-                        "that question is not open any more: it was answered, or the task went on",
-                    )
-                    .with_param("reason", "answered")
-                })?
+            task.open_question(&params.question)
+                .cloned()
+                .ok_or_else(answered_already)?
         };
         let is_held_open = self.edit(&params.task, |task| {
             task.usable_run().is_some() && task.live.is_held_open
@@ -403,9 +449,12 @@ impl Crew {
         } else {
             framed.clone()
         };
-        let note = (CrewEventKind::Answered, answer);
+        let what = What::Answer {
+            question: question.id,
+            words: answer,
+        };
         let sent = self
-            .put(&params.task, from, &text, Vec::new(), false, note)
+            .put(&params.task, from, &text, Vec::new(), false, what)
             .await?;
         if is_held_open {
             self.edit(&params.task, |task| {

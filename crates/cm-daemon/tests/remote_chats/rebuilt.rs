@@ -98,7 +98,7 @@ fn turn(turn: &str, asked: &str, reference: &str, thinking: &str, reply: &str) -
             .collect::<Vec<_>>()
     };
     let mut lines = vec![
-        event(json!({"kind": "user", "text": asked, "origin": "prompt", "images": 0})),
+        event(json!({"kind": "user", "text": asked, "origin": "composer", "images": 0})),
         event(json!({"kind": "user_ref", "ref": reference, "text": asked})),
         event(json!({"kind": "turn_start", "turn": turn, "session": SESSION})),
     ];
@@ -380,7 +380,7 @@ async fn a_phone_streamed_through_a_rebuild_gets_what_fits_and_only_what_it_may(
     hello_again(served, &host, 2, 2).await;
     let mut lines = vec![
         event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION})),
-        event(json!({"kind": "user", "text": "go", "origin": "prompt", "images": 0})),
+        event(json!({"kind": "user", "text": "go", "origin": "composer", "images": 0})),
         event(json!({"kind": "user_ref", "ref": REF, "text": "go"})),
         event(json!({"kind": "thinking", "turn": "t1", "block": "th1", "text": "secret "})),
         event(json!({"kind": "thinking", "turn": "t1", "block": "th1", "text": "zebra"})),

@@ -55,7 +55,7 @@ impl Running {
                 },
                 endpoints: Endpoints::unchecked(),
                 open_app: Arc::new(|_| Ok(())),
-                legacy_host_browser: true,
+                guest_browser: cm_daemon::GuestBrowserChoice::Never,
             },
             lock,
             LogFeed::new(),

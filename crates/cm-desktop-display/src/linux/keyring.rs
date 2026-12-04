@@ -1,7 +1,9 @@
-//! The login keyring that keeps Claude Desktop's sign-in, unlocked with the password this
-//! computer keeps for the account. A keyring made with another password (this computer lost
-//! its copy) is moved aside rather than left to ask the person in a window of its own; Claude
-//! then asks them to sign in again.
+//! The login keyring that keeps Claude Desktop's sign-in and the key to Google Chrome's cookies
+//! and saved passwords, unlocked with the password this computer keeps for the account. Each
+//! session runs a keyring daemon of its own on its own bus; the two apps' sessions share the
+//! keyring's file, which the daemons read again before they search or add. A keyring made with
+//! another password (this computer lost its copy) is moved aside rather than left to ask the
+//! person in a window of its own; Claude then asks them to sign in again, and Chrome's sites do.
 
 use std::fs::File;
 use std::io::{Read, Write};

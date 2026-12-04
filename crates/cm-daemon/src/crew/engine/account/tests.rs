@@ -36,6 +36,8 @@ struct World {
     turn_wait: Mutex<Duration>,
     has_code_mode: AtomicBool,
     code_modes: super::CodeModes,
+    /// The goals' sessions that were kept, or why none can be.
+    kept: Mutex<Result<Vec<(String, String)>, String>>,
     /// Closed, conversations do not start.
     gate: Arc<Semaphore>,
     _preferences: watch::Sender<Preferences>,
@@ -53,6 +55,16 @@ impl Accounts for World {
     }
     fn is_stopping(&self, _: InstanceId) -> bool {
         false
+    }
+    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+        let kept = self.kept.lock().unwrap().as_mut().map_or_else(
+            |problem| Err(problem.clone()),
+            |kept| {
+                kept.push((goal.to_owned(), session.to_owned()));
+                Ok(())
+            },
+        );
+        Box::pin(std::future::ready(kept))
     }
     fn prepare(&self, _: InstanceId) -> BoxFuture<'static, Result<(), String>> {
         let prepared = self.prepare.lock().unwrap().clone();
@@ -143,6 +155,7 @@ impl Member {
                 turn_wait: Mutex::new(super::TURN_WAIT),
                 has_code_mode: AtomicBool::new(false),
                 code_modes: super::CodeModes::default(),
+                kept: Mutex::new(Ok(Vec::new())),
                 gate,
                 _preferences: preferences,
             }),
@@ -252,6 +265,38 @@ async fn takes(conversation: &ScriptedConversation, text: &str) {
 }
 
 #[tokio::test]
+async fn a_members_conversation_that_was_seen_is_told_to_the_crew_alone() {
+    let member = Member::new();
+    let service = &member.world.chat;
+    let mut told = service.subscribe_hidden_seen();
+    let mut listed = service.subscribe();
+    let mut run = member.start(member.spec(fresh("Fix it")));
+    run.until("a start", |output| {
+        matches!(output, Output::Started { chat: Some(_), .. })
+    })
+    .await;
+    let chat = service.lives()[0].chat();
+    assert!(
+        told.try_recv().is_err(),
+        "one that starts was seen by nobody"
+    );
+    service.seen(&chat).await.unwrap();
+    assert_eq!(told.try_recv().unwrap(), chat);
+
+    // A record nothing runs is seen too, when it is the crew's.
+    let record = cm_proto::chat::ChatRef {
+        session: "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f".into(),
+        ..chat
+    };
+    assert!(service.seen(&record).await.is_err());
+    service.hidden.add_member(&record.session);
+    service.seen(&record).await.unwrap();
+    assert_eq!(told.try_recv().unwrap(), record);
+    assert!(listed.try_recv().is_err(), "no list hears of any");
+    run.input.send(Input::Stop).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_member_is_a_conversation_of_its_own_with_full_access_and_its_task_server() {
     let member = Member::new();
     let mut spec = member.spec(fresh("/clear is broken"));
@@ -324,6 +369,53 @@ async fn it_says_what_it_does_and_how_its_turn_ended() {
     assert_eq!(run.turn_ended().await.as_deref(), Some("All done."));
     run.input.send(Input::Stop).await.unwrap();
     assert_eq!(run.ended().await.0, End::Stopped);
+}
+
+#[tokio::test]
+async fn it_says_the_model_and_effort_claude_code_works_with() {
+    let member = Member::new();
+    let (mut run, conversation) = member.started(fresh("Do it")).await;
+    takes(&conversation, "Do it").await;
+    let settings = |model: &str, effort: Option<&str>| {
+        event(json!({ "kind": "step", "model": model, "effort": effort }))
+    };
+    conversation.lines([turn_start("t1"), settings("claude-opus-5-5", Some("high"))]);
+    let said = run
+        .until("what it works with", |output| {
+            matches!(output, Output::Settings { .. })
+        })
+        .await;
+    assert!(
+        matches!(
+            &said,
+            Output::Settings { model: Some(model), effort: Some(effort) }
+                if model == "claude-opus-5-5" && effort == "high"
+        ),
+        "{said:?}"
+    );
+    // The same again is not said again; a switch is.
+    conversation.lines([
+        settings("claude-opus-5-5", Some("high")),
+        settings("claude-sonnet-5-5", Some("max")),
+    ]);
+    let said = run
+        .until("the switch", |output| {
+            matches!(output, Output::Settings { .. })
+        })
+        .await;
+    assert!(
+        matches!(&said, Output::Settings { model: Some(model), .. } if model == "claude-sonnet-5-5"),
+        "{said:?}"
+    );
+    run.input.send(Input::Stop).await.unwrap();
+    let (end, rest) = run.ended().await;
+    assert_eq!(end, End::Stopped);
+    assert!(
+        !rest
+            .iter()
+            .any(|output| matches!(output, Output::Settings { .. })),
+        "{rest:?}"
+    );
 }
 
 #[tokio::test]

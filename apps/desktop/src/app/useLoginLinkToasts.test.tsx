@@ -108,9 +108,9 @@ describe('account browser sign-in requests', () => {
     }
   });
 
-  it('tells to sign in in the account’s Chrome on a Mac, with nothing to paste', async () => {
+  it('tells to sign in in the account’s Chrome with the team browser, with nothing to paste', async () => {
     pretendPlatform('mac');
-    const connection = createMockConnection({ live: false, latency: 0 });
+    const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
     const call = vi.spyOn(connection.client, 'call');
     const external = vi.spyOn(connection.host, 'openExternal');
     const { user, unmount, queryClient } = await renderListener({ connection });
@@ -126,6 +126,22 @@ describe('account browser sign-in requests', () => {
         expect(call.mock.calls.filter(([method]) => method === 'browser.open')).toHaveLength(2),
       );
       expect(external).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+    }
+  });
+
+  it('words a request still waiting anew when the team browser turns on', async () => {
+    const { connection, unmount } = await renderListener();
+    try {
+      connection.scenarios.signInLink(1);
+      const blocked = 'Work 的登入瀏覽器尚無法開啟';
+      await findToast(blocked);
+      connection.scenarios.guestBrowser(true);
+      // Chrome in Linux takes the page; this link shows a code, which still works anywhere.
+      const toast = await findToast('請在 Work 的 Chrome 登入');
+      expect(toast.getByRole('button', { name: '拷貝登入連結' })).toBeVisible();
+      await waitFor(() => expect(screen.queryByText(blocked)).toBeNull());
     } finally {
       unmount();
     }

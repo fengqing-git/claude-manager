@@ -217,12 +217,14 @@ impl Engine {
                     (geometry.width, geometry.height)
                 };
                 let focus = self.intent.allows_focus(now, self.focused.is_some());
+                let awaited = std::mem::take(&mut self.is_awaited);
                 self.native(
                     id,
                     Native::Create {
                         width,
                         height,
                         focus,
+                        awaited,
                     },
                 );
                 if !self.has_run {

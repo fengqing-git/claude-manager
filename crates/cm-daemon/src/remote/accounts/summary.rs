@@ -5,11 +5,16 @@
 
 use std::collections::BTreeMap;
 
+use cm_chat_proto::EngineStanding;
 use cm_model::Language;
-use cm_proto::{BootPhase, InstanceState, InstanceView, ProxyHealth, SetupState};
+use cm_proto::{
+    BootPhase, ClaudeEngine, ClaudeEngineStanding, InstanceState, InstanceView, ProxyHealth,
+    SetupState,
+};
 use cm_remote::api::{
-    AccountFault, AccountIdentity, AccountProxy, AccountRun, AccountSeat, AccountState,
-    AccountSummary, AccountWork, ComputerTask, ProxyState, SeatRenewal, StartStep, mask_email,
+    AccountFault, AccountIdentity, AccountProxy, AccountRun, AccountSeat, AccountSignIn,
+    AccountState, AccountSummary, AccountWork, ComputerTask, ProxyState, SeatRenewal, StartStep,
+    mask_email,
 };
 
 use super::quota::quota_of;
@@ -66,6 +71,41 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
             .map(|error| fault_of(error, &names_of(facts), facts.language)),
         avatar: view.instance.avatar.clone(),
         chat_start_blocked: None,
+    }
+}
+
+/// An account's two sign-ins, each as it stands; none of one whose Claude Desktop is signed in
+/// as Claude Code is, or to nothing.
+pub(super) fn sign_ins_of(view: &InstanceView) -> Vec<AccountSignIn> {
+    let Some(engines) = view.status.engines.as_deref() else {
+        return Vec::new();
+    };
+    if engines.is_one_sign_in || engines.desktop.state == ClaudeEngineStanding::SignedOut {
+        return Vec::new();
+    }
+    let in_use = engines.resolve(None, view.instance.engine);
+    ClaudeEngine::ALL
+        .into_iter()
+        .map(|engine| {
+            let found = engines.of(engine);
+            AccountSignIn {
+                engine: engine.into(),
+                state: standing_of(found.state),
+                identity: found.email.as_deref().map(|email| AccountIdentity {
+                    masked: mask_email(email),
+                }),
+                is_in_use: engine == in_use,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn standing_of(standing: ClaudeEngineStanding) -> EngineStanding {
+    match standing {
+        ClaudeEngineStanding::Ready => EngineStanding::Ready,
+        ClaudeEngineStanding::NeedsAuthorization => EngineStanding::NeedsAuthorization,
+        ClaudeEngineStanding::Ended => EngineStanding::Ended,
+        ClaudeEngineStanding::SignedOut => EngineStanding::SignedOut,
     }
 }
 

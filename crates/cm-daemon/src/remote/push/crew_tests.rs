@@ -1,0 +1,281 @@
+use pretty_assertions::assert_eq;
+
+use super::*;
+use crate::remote::testing::crew as sample;
+
+const TASK: &str = "t1a2b3";
+const GOAL: &str = "o1a2b3";
+
+/// A policy of a daemon that started before anything of the samples.
+fn policy() -> CrewPolicy {
+    let mut policy = CrewPolicy {
+        started: "2026-11-01T00:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    policy.seed(&[], &[]);
+    policy
+}
+
+fn asks(question: &str) -> CrewTask {
+    let mut task = sample::task(TASK, "asking", "you");
+    if let Some(asked) = &mut task.question {
+        asked.id = question.into();
+    }
+    task
+}
+
+fn works() -> CrewTask {
+    let mut task = sample::task(TASK, "working", "member");
+    task.question = None;
+    task
+}
+
+fn task() -> Subject {
+    Subject::Task(TASK.into())
+}
+
+fn goal() -> Subject {
+    Subject::Goal(GOAL.into())
+}
+
+const NOW: Duration = Duration::from_secs(5);
+
+#[test]
+fn a_need_is_told_once_after_five_seconds_and_settled_once() {
+    let (mut policy, now) = (policy(), Instant::now());
+    assert_eq!(policy.task(&asks("q1"), now), None);
+    assert_eq!(policy.next_deadline(), Some(now + NOW));
+    assert_eq!(policy.due(now + NOW / 2), []);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    assert_eq!(policy.task(&asks("q1"), now + NOW), None, "the same need");
+    assert_eq!(policy.due(now + NOW * 20), []);
+    assert_eq!(policy.task(&works(), now + NOW), Some(task()));
+    assert_eq!(policy.task(&works(), now + NOW), None);
+    // It comes back as it was, as after a restart of its run.
+    policy.task(&asks("q1"), now + NOW);
+    assert_eq!(policy.due(now + NOW * 20), [], "told already");
+}
+
+#[test]
+fn another_question_is_another_need() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    policy.task(&asks("q2"), now + NOW);
+    assert_eq!(policy.due(now + NOW * 2), [task()]);
+}
+
+#[test]
+fn what_is_settled_in_time_is_not_told() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    policy.task(&works(), now + NOW / 2);
+    assert_eq!(policy.due(now + NOW * 2), []);
+}
+
+#[test]
+fn what_needed_the_person_before_the_daemon_started_is_no_news() {
+    let mut policy = CrewPolicy::default();
+    let old = asks("q1");
+    let waits = waiting("no_lead");
+    policy.seed(std::slice::from_ref(&old), std::slice::from_ref(&waits));
+    assert!(policy.is_seeded());
+    let now = Instant::now();
+    policy.task(&old, now);
+    policy.goal(&waits, now);
+    assert_eq!(policy.due(now + NOW * 2), []);
+    assert_eq!(
+        policy.task(&works(), now),
+        Some(task()),
+        "taken down all the same"
+    );
+}
+
+fn waiting(reason: &str) -> CrewGoal {
+    let mut goal = sample::goal_json(GOAL);
+    goal["waiting"] = serde_json::json!({ "reason": reason });
+    goal["landing"] = serde_json::Value::Null;
+    serde_json::from_value(goal).unwrap()
+}
+
+fn idle() -> CrewGoal {
+    let mut goal = waiting("no_lead");
+    goal.state = cm_proto::CrewGoalState::Idle;
+    goal.waiting = None;
+    goal
+}
+
+#[test]
+fn a_goal_is_told_of_once_for_each_thing_it_waits_for() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let asked = waiting("needs_authorization");
+    assert_eq!(policy.goal(&asked, now), []);
+    policy.goal(&asked, now + NOW / 2);
+    assert_eq!(policy.due(now + NOW), [goal()]);
+    policy.goal(&waiting("no_lead"), now + NOW);
+    assert_eq!(policy.due(now + NOW * 2), [goal()], "another need");
+    assert_eq!(policy.goal(&idle(), now + NOW * 2), [goal()]);
+    assert_eq!(policy.goal(&idle(), now + NOW * 2), []);
+    // What it waits for by itself needs nobody.
+    policy.goal(&waiting("paused"), now + NOW * 2);
+    policy.goal(&waiting("resting"), now + NOW * 2);
+    assert_eq!(policy.due(now + NOW * 4), []);
+}
+
+/// A daemon that starts again after `told` was kept, its goals idle until they are taken up.
+fn started_again(told: &Told) -> CrewPolicy {
+    let mut policy = CrewPolicy {
+        started: "2026-11-01T00:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    policy.restore(told.clone());
+    policy.seed(&[], &[idle()]);
+    policy
+}
+
+#[test]
+fn what_a_goal_waits_for_is_told_once_however_often_the_daemon_starts() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let asked = waiting("needs_authorization");
+    policy.goal(&asked, now);
+    assert_eq!(policy.take_told(), None, "not told yet");
+    assert_eq!(policy.due(now + NOW), [goal()]);
+    let told = policy.take_told().expect("to be kept");
+    assert_eq!(told, Told::from([(GOAL.into(), CrewGoalNeed::Authorize)]));
+    assert_eq!(policy.take_told(), None, "kept");
+
+    let mut again = started_again(&told);
+    again.goal(&idle(), now);
+    again.goal(&asked, now);
+    assert_eq!(again.due(now + NOW * 2), [], "told before");
+    again.goal(&waiting("no_lead"), now);
+    assert_eq!(again.due(now + NOW * 2), [goal()], "another need");
+    assert_eq!(
+        again.take_told(),
+        Some(Told::from([(GOAL.into(), CrewGoalNeed::NoLead)]))
+    );
+
+    // It went on meanwhile, so that it waits for it anew.
+    let mut again = started_again(&told);
+    let mut runs = idle();
+    runs.state = cm_proto::CrewGoalState::Running;
+    again.goal(&runs, now);
+    assert_eq!(again.take_told(), Some(Told::new()));
+    again.goal(&asked, now);
+    assert_eq!(again.due(now + NOW * 2), [goal()]);
+    again.goal(&idle(), now + NOW);
+    assert_eq!(again.take_told(), Some(Told::new()), "settled");
+
+    // A goal that is no more is not kept.
+    let mut again = CrewPolicy::default();
+    again.restore(told);
+    again.seed(&[], &[]);
+    assert_eq!(again.take_told(), Some(Told::new()));
+}
+
+#[test]
+fn a_worker_that_falls_out_is_told_of_and_one_that_was_out_is_not() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let out = [sample::worker("unavailable")];
+    let back = [sample::worker("ready")];
+    let subject = Subject::Worker(out[0].worker.clone());
+    assert_eq!(policy.workers(&out, now), []);
+    assert_eq!(policy.due(now + NOW * 2), [], "it was when first looked at");
+    assert_eq!(
+        policy.workers(&back, now),
+        std::slice::from_ref(&subject),
+        "back: whatever was told is taken down"
+    );
+    policy.workers(&out, now);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&subject));
+    policy.workers(&[], now + NOW);
+    assert!(!policy.still_holds(&subject), "it is gone");
+    policy.workers(&back, now + NOW);
+    policy.workers(&out, now + NOW);
+    policy.workers(&back, now + NOW);
+    assert_eq!(policy.due(now + NOW * 4), [], "back within five seconds");
+}
+
+#[test]
+fn a_project_that_goes_settles_what_is_of_it() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    policy.goal(&waiting("no_lead"), now);
+    assert_eq!(policy.project_removed("g99999"), []);
+    let mut settled = policy.project_removed("g1a2b3");
+    settled.sort();
+    assert_eq!(settled, [task(), goal(), Subject::Reply(GOAL.into())]);
+    assert_eq!(policy.due(now + NOW * 2), []);
+}
+
+#[test]
+fn missed_events_are_made_up_for_from_what_needs_the_person_now() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    let mut other = asks("q9");
+    other.id = "t99999".into();
+    assert_eq!(policy.missed(&[other], &[], now), [task()]);
+    assert_eq!(policy.due(now + NOW), [Subject::Task("t99999".into())]);
+}
+
+#[test]
+fn a_goal_that_went_while_events_were_missed_is_taken_down() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let mut other = waiting("no_lead");
+    other.id = "o99999".into();
+    policy.goal(&waiting("no_lead"), now);
+    policy.answered("o99999", "g1a2b3", now);
+    assert_eq!(policy.due(now + NOW).len(), 2);
+    // The one was archived meanwhile, the other came to wait.
+    let settled = policy.missed(&[], std::slice::from_ref(&other), now + NOW);
+    assert_eq!(settled, [goal(), Subject::Reply(GOAL.into())]);
+    assert_eq!(
+        policy.due(now + NOW * 2),
+        [Subject::Goal("o99999".into())],
+        "what it waits for is news"
+    );
+    assert_eq!(
+        policy.missed(&[], &[], now + NOW * 2).len(),
+        2,
+        "its need and its answer"
+    );
+}
+
+#[test]
+fn an_answer_goes_with_its_project_though_the_goal_needs_nothing() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.answered(GOAL, "g1a2b3", now);
+    let reply = Subject::Reply(GOAL.into());
+    assert_eq!(policy.due(now + SEEN_AFTER), std::slice::from_ref(&reply));
+    assert_eq!(policy.project_removed("g99999"), []);
+    assert_eq!(policy.project_removed("g1a2b3"), [reply]);
+    assert_eq!(policy.project_removed("g1a2b3"), [], "once");
+}
+
+#[test]
+fn an_answer_is_looked_at_shortly_after_its_turn() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.answered(GOAL, "g1a2b3", now);
+    assert_eq!(policy.due(now), []);
+    let reply = Subject::Reply(GOAL.into());
+    assert_eq!(policy.due(now + SEEN_AFTER), std::slice::from_ref(&reply));
+    let mut archived = idle();
+    archived.is_archived = true;
+    policy.answered(GOAL, "g1a2b3", now);
+    assert_eq!(policy.goal(&archived, now), std::slice::from_ref(&reply));
+    assert_eq!(policy.due(now + SEEN_AFTER), []);
+}
+
+#[test]
+fn each_subject_has_a_tag_of_its_own() {
+    let subjects = [
+        task(),
+        goal(),
+        Subject::Reply(GOAL.into()),
+        Subject::Goal(TASK.into()),
+        Subject::Worker(sample::worker("ready").worker),
+    ];
+    let ids: HashSet<[u8; 16]> = subjects.iter().map(Subject::id).collect();
+    assert_eq!(ids.len(), subjects.len());
+    assert_eq!(task().id(), task().id());
+}

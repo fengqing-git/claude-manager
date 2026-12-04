@@ -1,3 +1,4 @@
+use cm_chat_proto::EngineId;
 use cm_model::{Color, Environment, Instance, InstanceId, InstanceName, Resources, Slot};
 use cm_proto::{ApiError, ErrorCode, InstanceStatus, MailboxRenewal};
 use cm_remote::api::QuotaState;
@@ -239,4 +240,33 @@ fn a_row_carries_the_pictures_version_and_nothing_in_the_way_of_conversations() 
     assert!(shown.chat_start_blocked.is_none());
     let bare = summary_of(&facts(&view(InstanceState::Stopped), &[]));
     assert!(bare.avatar.is_none() && bare.chat_start_blocked.is_none());
+}
+
+#[test]
+fn an_account_with_two_sign_ins_says_each_with_its_address_masked() {
+    let mut view = view(InstanceState::Stopped);
+    assert_eq!(sign_ins_of(&view), [], "not read yet");
+    let engines = serde_json::json!({
+        "cli": {"state": "ready", "email": EMAIL},
+        "desktop": {"state": "needs_authorization", "email": "second.login@example.com"},
+        "auto": "cli",
+    });
+    let mut engines: cm_proto::ClaudeEngines = serde_json::from_value(engines).unwrap();
+    view.status.engines = Some(Box::new(engines.clone()));
+    let said = sign_ins_of(&view);
+    assert_eq!(
+        said.iter()
+            .map(|one| (one.engine, one.state, one.is_in_use))
+            .collect::<Vec<_>>(),
+        [
+            (EngineId::Cli, EngineStanding::Ready, true),
+            (EngineId::Desktop, EngineStanding::NeedsAuthorization, false),
+        ]
+    );
+    let written = serde_json::to_string(&said).unwrap();
+    assert!(!written.contains("second.login") && !written.contains("work.account"));
+    assert!(written.contains("s•••@example.com"), "{written}");
+    engines.is_one_sign_in = true;
+    view.status.engines = Some(Box::new(engines));
+    assert_eq!(sign_ins_of(&view), [], "one sign-in is the summary's own");
 }

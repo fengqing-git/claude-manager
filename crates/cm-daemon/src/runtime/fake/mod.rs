@@ -36,7 +36,7 @@ const DRAIN_GRACE: Duration = Duration::from_secs(1);
 /// Each simulated setup step lasts this many boot steps: a few seconds in development.
 const SETUP_STEPS_PER_STEP: u32 = 25;
 /// What a real account adds to a stop's budget while Claude Desktop is open.
-const DESKTOP_END_TIME: Duration = Duration::from_secs(10);
+const DESKTOP_END_TIME: Duration = Duration::from_secs(15);
 
 pub(crate) struct FakeRuntime {
     step: Duration,
@@ -54,8 +54,8 @@ pub(crate) struct FakeRuntime {
     chrome_launches: Mutex<HashMap<InstanceId, Vec<String>>>,
     /// Accounts whose Google Chrome does not install, where a test says.
     no_chrome: Mutex<HashSet<InstanceId>>,
-    /// The accounts' browser is Google Chrome in their Linux, which gets it as they run.
-    has_guest_browser: bool,
+    /// Whether the accounts' browser is Google Chrome in their Linux, which gets it as they run.
+    guest_browser: Option<Arc<crate::guest_browser::GuestBrowser>>,
     /// This computer's MCP servers, which decide Claude Desktop's features as for a real one.
     mcp: Option<Arc<crate::mcp::McpHost>>,
     /// Runs as `claude` instead of the built-in stand-in while it is an executable file, so
@@ -108,7 +108,7 @@ impl FakeRuntime {
             desktop_launches: Mutex::new(HashMap::new()),
             chrome_launches: Mutex::default(),
             no_chrome: Mutex::default(),
-            has_guest_browser: false,
+            guest_browser: None,
             mcp: None,
             scripted_claude: None,
             sign_ins: Mutex::new(HashMap::new()),
@@ -126,10 +126,19 @@ impl FakeRuntime {
         self
     }
 
-    /// The accounts' browser is Google Chrome in their Linux.
-    pub(crate) fn with_guest_browser(mut self, has_guest_browser: bool) -> Self {
-        self.has_guest_browser = has_guest_browser;
+    /// Follows whether the accounts' browser is Google Chrome in their Linux.
+    pub(crate) fn with_guest_browser(
+        mut self,
+        guest_browser: Arc<crate::guest_browser::GuestBrowser>,
+    ) -> Self {
+        self.guest_browser = Some(guest_browser);
         self
+    }
+
+    fn has_guest_browser(&self) -> bool {
+        self.guest_browser
+            .as_ref()
+            .is_some_and(|browser| browser.is_active())
     }
 
     pub(crate) fn with_engines(
@@ -183,7 +192,7 @@ impl FakeAccount {
         let ended = CancellationToken::new();
         if lock(&runtime.provisioned).contains(&self.id) {
             // A Linux set up before it had Google Chrome gets it at its next start.
-            if runtime.has_guest_browser && !lock(&runtime.no_chrome).contains(&self.id) {
+            if runtime.has_guest_browser() && !lock(&runtime.no_chrome).contains(&self.id) {
                 lock(&runtime.desktops).insert((self.id, DesktopApp::Chrome));
             }
             self.set_setup(SetupState::Done);
@@ -194,7 +203,7 @@ impl FakeAccount {
                 setup::Simulation {
                     runtime: Arc::clone(runtime),
                     id: self.id,
-                    installs_chrome: runtime.has_guest_browser,
+                    installs_chrome: runtime.has_guest_browser(),
                     report: Arc::clone(&self.report),
                     setup: self.setup.clone(),
                     pause: runtime.step,
@@ -224,6 +233,16 @@ impl FakeAccount {
             forced.insert(self.id);
         } else {
             forced.remove(&self.id);
+        }
+    }
+
+    /// The team browser switch changed while Linux runs: turned on, Chrome comes as it would
+    /// after a boot of a Linux set up before; turned off, it stays installed.
+    pub(crate) fn set_guest_browser(&self, enabled: bool) {
+        let is_ready = lock(&self.runtime.booted).contains(&self.id)
+            && lock(&self.runtime.provisioned).contains(&self.id);
+        if enabled && is_ready && !lock(&self.runtime.no_chrome).contains(&self.id) {
+            lock(&self.runtime.desktops).insert((self.id, DesktopApp::Chrome));
         }
     }
 

@@ -21,6 +21,7 @@ pub(super) fn initial() -> ChatStatus {
         cannot_send: None,
         cannot_resume: None,
         is_unseen: false,
+        engine_block: None,
     }
 }
 
@@ -115,6 +116,7 @@ impl Conversation {
             cannot_send: self.send_refusal(),
             cannot_resume: None,
             is_unseen: self.turn.has_unseen_end,
+            engine_block: None,
         }
     }
 }

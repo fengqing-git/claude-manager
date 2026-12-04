@@ -16,7 +16,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use super::script::{self, EXIT_DAMAGED, EXIT_SIGNING_KEY, EXIT_UNSUPPORTED, Line, Phase};
 use super::{ChromeError, DesktopError, DesktopProgress, scope};
 use crate::error::{InstanceError, Result, excerpt};
-use crate::install::{FileProgress, INSTALL_DEADLINE, Report, pause_after};
+use crate::install::{INSTALL_DEADLINE, pause_after};
 use crate::packages::scripts::EXIT_LOCKED;
 use crate::progress::{LinkMeter, STALL_MIN_BYTES, STALL_WINDOW, Samples};
 use crate::runtime::{Inner, VM_LINK};
@@ -50,20 +50,21 @@ impl Job {
 
 /// Whose installation a run is, and who hears how far it is.
 #[derive(Clone, Copy)]
-pub(super) enum Target<'a> {
+pub(super) enum Target {
     /// Claude Desktop, for those who asked for it.
     Claude,
     /// Google Chrome, for those who asked for it.
     Chrome,
-    /// Google Chrome as a step of first-time setup, shown as that step's download.
-    ChromeSetup(&'a Report<'a>),
+    /// An app's update in the background, which nobody waits for.
+    Background(DesktopApp),
 }
 
-impl Target<'_> {
+impl Target {
     fn app(self) -> DesktopApp {
         match self {
             Self::Claude => DesktopApp::Claude,
-            Self::Chrome | Self::ChromeSetup(_) => DesktopApp::Chrome,
+            Self::Chrome => DesktopApp::Chrome,
+            Self::Background(app) => app,
         }
     }
 
@@ -83,15 +84,23 @@ impl Target<'_> {
     }
 }
 
-fn name(app: DesktopApp) -> &'static str {
+pub(super) fn name(app: DesktopApp) -> &'static str {
     match app {
         DesktopApp::Claude => "Claude Desktop",
         DesktopApp::Chrome => "Google Chrome",
     }
 }
 
-enum Ended {
+/// How a run that succeeded ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ran {
     Done,
+    /// An update downloaded what is newer and leaves it to install once the app is closed.
+    Pending,
+}
+
+enum Ended {
+    Done(Ran),
     /// Worth another attempt: the download stalled or failed.
     Retryable(String),
     Refused(DesktopError),
@@ -102,11 +111,11 @@ enum Ended {
 /// Runs `script` as root with `input` on its stdin until it succeeds or there is no point.
 pub(super) async fn run(
     inner: &Arc<Inner>,
-    target: Target<'_>,
+    target: Target,
     script: &str,
     input: Bytes,
     job: Job,
-) -> Result<()> {
+) -> Result<Ran> {
     let (deadline, attempts) = match job {
         Job::Install { .. } => (Instant::now() + INSTALL_DEADLINE, MAX_ATTEMPTS),
         Job::Update => (Instant::now() + UPDATE_DEADLINE, 1),
@@ -114,22 +123,17 @@ pub(super) async fn run(
     let app = target.app();
     // Taken after `apt_turn`, never before it.
     let _scope = match app {
-        DesktopApp::Claude => None,
-        DesktopApp::Chrome => Some(inner.chrome_scope.lock().await),
+        DesktopApp::Claude => inner.desktop_scope.lock().await,
+        DesktopApp::Chrome => inner.chrome_scope.lock().await,
     };
     // What an earlier daemon's attempt left running would hold apt's locks.
     let mut is_clear = scope::stop(inner, app).await?;
     let mut attempt = 1;
     loop {
         let why = if is_clear {
-            let publisher = Publisher {
-                inner,
-                target,
-                job,
-                attempt,
-            };
+            let publisher = Publisher { inner, target, job };
             match attempt_once(publisher, script, &input, deadline).await {
-                Ended::Done => return Ok(()),
+                Ended::Done(ran) => return Ok(ran),
                 Ended::Refused(error) => return Err(target.error(error)),
                 Ended::Lost(error) => return Err(error),
                 Ended::Retryable(why) => why,
@@ -150,9 +154,6 @@ pub(super) async fn run(
             job.action(app),
             pause.as_secs()
         ));
-        if let Target::ChromeSetup(report) = target {
-            report.retrying(attempt, pause);
-        }
         tokio::time::sleep(pause).await;
         attempt += 1;
     }
@@ -164,9 +165,7 @@ async fn attempt_once(
     input: &Bytes,
     deadline: Instant,
 ) -> Ended {
-    let Publisher {
-        inner, target, job, ..
-    } = publisher;
+    let Publisher { inner, target, job } = publisher;
     let app = target.app();
     let client = match inner.ready_machine() {
         Ok(machine) => match machine.connected_client().await {
@@ -187,14 +186,10 @@ async fn attempt_once(
     let run = client.run_with_input_ended_on_drop(&scoped, input.clone(), options);
     tokio::pin!(run);
     if job == (Job::Install { announce: true }) {
-        publisher.publish(
-            DesktopProgress {
-                received: 0,
-                total: None,
-            },
-            0,
-            0,
-        );
+        publisher.publish(DesktopProgress {
+            received: 0,
+            total: None,
+        });
     }
     let now = Instant::now();
     let mut download: Option<Download> = None;
@@ -214,8 +209,7 @@ async fn attempt_once(
                 }
                 let Some(download) = download.as_mut() else { continue };
                 download.samples.record(now, download.meter.update(&inner.net.flows()));
-                let progress = download.progress(size);
-                publisher.publish(progress, download.samples.bytes(), download.samples.rate(now));
+                publisher.publish(download.progress(size));
                 if phase == Phase::Network && download.samples.is_stalled(now) {
                     tracing::warn!(instance = %inner.spec.id, bytes = download.samples.bytes(), "the {} download stalled", name(app));
                     return Ended::Retryable(format!(
@@ -235,6 +229,7 @@ async fn attempt_once(
 struct Seen {
     phase: Phase,
     size: Option<u64>,
+    is_pending: bool,
     /// The last few lines on stderr, for errors.
     tail: VecDeque<String>,
 }
@@ -244,6 +239,7 @@ impl Default for Seen {
         Self {
             phase: Phase::Preparing,
             size: None,
+            is_pending: false,
             tail: VecDeque::with_capacity(TAIL_LINES),
         }
     }
@@ -264,6 +260,10 @@ fn follow(inner: &Inner, app: DesktopApp, seen: Arc<Mutex<Seen>>) -> cm_guest::L
             Line::Size(size) => {
                 tracing::info!(%instance, size, "{} download", name(app));
                 seen.size = Some(size);
+                return;
+            }
+            Line::Pending => {
+                seen.is_pending = true;
                 return;
             }
             Line::Other => {}
@@ -299,7 +299,10 @@ fn finished(
         Err(error) => return Ended::Lost(error.into()),
     };
     if output.status.is_success() {
-        return Ended::Done;
+        return Ended::Done(match seen.is_pending {
+            true => Ran::Pending,
+            false => Ran::Done,
+        });
     }
     let tail: Vec<&str> = seen.tail.iter().map(String::as_str).collect();
     let why = format!("{:?}: {}", output.status, excerpt(&tail.join(" / ")));
@@ -358,25 +361,16 @@ impl Download {
 #[derive(Clone, Copy)]
 struct Publisher<'a> {
     inner: &'a Arc<Inner>,
-    target: Target<'a>,
+    target: Target,
     job: Job,
-    attempt: u32,
 }
 
 impl Publisher<'_> {
-    /// `bytes` and `rate`: what this attempt received so far, and how fast lately.
-    fn publish(&self, progress: DesktopProgress, bytes: u64, rate: u64) {
+    fn publish(&self, progress: DesktopProgress) {
         let flights = match self.target {
             Target::Claude => &self.inner.desktop,
             Target::Chrome => &self.inner.chrome,
-            Target::ChromeSetup(report) => {
-                let file = progress.total.map(|total| FileProgress {
-                    done: progress.received,
-                    total,
-                });
-                report.running(self.attempt, bytes, rate, file);
-                return;
-            }
+            Target::Background(_) => return,
         };
         let is_shown = match self.job {
             Job::Install { announce } => announce || progress.total.is_some(),
@@ -401,6 +395,7 @@ mod tests {
         Seen {
             phase,
             size: None,
+            is_pending: false,
             tail: stderr.iter().map(|line| (*line).to_owned()).collect(),
         }
     }
@@ -458,7 +453,13 @@ mod tests {
         assert!(matches!(dpkg, Ended::Refused(DesktopError::Failed(why)) if why.contains("dpkg")));
         assert!(matches!(
             finished(exited(0), &seen(Phase::Files, &[]), job, DesktopApp::Claude),
-            Ended::Done
+            Ended::Done(Ran::Done)
+        ));
+        let mut downloaded = seen(Phase::Network, &[]);
+        downloaded.is_pending = true;
+        assert!(matches!(
+            finished(exited(0), &downloaded, Job::Update, DesktopApp::Claude),
+            Ended::Done(Ran::Pending)
         ));
         let locked = finished(
             exited(EXIT_LOCKED),

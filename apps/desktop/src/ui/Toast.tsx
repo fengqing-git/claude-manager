@@ -57,15 +57,21 @@ class LeavingToastQueue<T> extends ToastQueue<T> {
 
 export const toastQueue = new LeavingToastQueue<ToastMessage>({ maxVisibleToasts: 3 });
 
-/** Shows a brief notification in the bottom-right corner. */
-export function showToast(message: ToastMessage, options: { timeout?: number } = {}): string {
+/**
+ * Shows a brief notification in the bottom-right corner. `onClose` hears when it goes, however it
+ * goes: its time is up, it is closed, or its button pressed.
+ */
+export function showToast(
+  message: ToastMessage,
+  options: { timeout?: number; onClose?: () => void } = {},
+): string {
   // Toasts with a button stay longer so there is time to reach it.
   const timeout = options.timeout ?? (message.action ? 9000 : 5000);
   // The same words again take the place of the one showing instead of piling up under it.
   for (const shown of toastQueue.visibleToasts) {
     if (isSame(shown.content, message)) toastQueue.replace(shown.key);
   }
-  return toastQueue.add(message, { timeout });
+  return toastQueue.add(message, { timeout, onClose: options.onClose });
 }
 
 function isSame(a: ToastMessage, b: ToastMessage): boolean {

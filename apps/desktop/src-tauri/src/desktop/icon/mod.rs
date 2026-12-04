@@ -99,6 +99,7 @@ pub(crate) fn compose(
 }
 
 /// Claude Desktop's icon in a given layout.
+#[cfg(test)]
 fn compose_with(
     base: Option<&RgbaImage>,
     badge: Option<&BadgeLook>,

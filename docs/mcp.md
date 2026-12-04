@@ -36,7 +36,7 @@
 
 內建 `host` 的權限檢查與控制需要 daemon 和目前登入同一個畫面工作階段；WindowServer 重新啟動後留下的舊 daemon 由 `host.status` 的 `isGuiSessionLost` 告知，App 提供「重新啟動背景服務」，沒有帳號在執行時連線當下就自動重新啟動（見 `docs/host-control.md`〈權限與系統限制〉）。
 
-macOS 上帳號瀏覽器改為 Linux 裡的 Google Chrome 後（`docs/browser.md`），不提供內建帳號瀏覽器 MCP；以下相關內容只適用 Windows。
+團隊瀏覽器開著時（帳號瀏覽器是 Linux 裡的 Google Chrome，`docs/browser.md`），不提供內建帳號瀏覽器 MCP；以下相關內容適用於沒有團隊瀏覽器的人，macOS 與 Windows 都一樣。
 
 內建帳號瀏覽器的條目固定可見；缺少執行元件時顯示問題並拒絕啟動，不要求使用者自行安裝 Node 或 npm 套件，也不改用一般 Chrome。
 清單的 `problem: null` 是設定與元件存在檢查，不代表實際 MCP 工作階段已完成握手；執行時另會核對完整 inventory、簽章、帳號權限與目錄身分。驗收必須保留實際初始化及工具呼叫結果。

@@ -1,7 +1,8 @@
 //! First-time setup over SSH: packages (from the app's own copies when possible, see
 //! `packages`), then Claude Code through its official native installer (which keeps it
 //! updated through the proxy afterwards; see `install` for how a slow or stalled download
-//! is handled). Where Linux's browser is its own (`guest_browser`), Google Chrome follows.
+//! is handled). Where Linux's browser is its own, Google Chrome comes once setup is done, in
+//! the background as after a later boot (`guest_browser`); so do the desktop apps' updates.
 //!
 //! Every step is idempotent and `/var/lib/cm/provisioned` records success. A Linux set up
 //! before runs only the Claude Code step again, when the release it is held to is not the one
@@ -42,7 +43,7 @@ pub(crate) fn spawn(inner: &Arc<Inner>, machine: &Arc<Machine>) {
     });
 }
 
-async fn provision_until_done(inner: &Arc<Inner>, machine: &Machine) {
+async fn provision_until_done(inner: &Arc<Inner>, machine: &Arc<Machine>) {
     let mut health = inner.net.health();
     loop {
         // A recovery that happens while this attempt runs still triggers the next one.
@@ -51,6 +52,8 @@ async fn provision_until_done(inner: &Arc<Inner>, machine: &Machine) {
             Ok(version) => {
                 tracing::info!(instance = %inner.spec.id, %version, "provisioning finished");
                 set_provisioning(inner, Provisioning::Done);
+                crate::guest_browser::spawn(inner, machine);
+                crate::desktop::spawn_update(inner, machine);
                 return;
             }
             Err(InstanceError::ClaudeVersionUnreleased(version)) => {
@@ -153,13 +156,7 @@ async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
             detail: excerpt(&marker.stderr_text()),
         });
     }
-    // After the marker: a boot cut short in here finds Linux set up and installs Chrome in
-    // the background. Failing, it leaves setup done.
-    let has_guest_browser = inner.settings.lock().guest_browser;
-    if has_guest_browser {
-        set_provisioning(inner, Provisioning::Running(ProvisionStep::Browser));
-        crate::guest_browser::install_during_setup(inner).await;
-    }
+    machine.was_set_up.store(true, Ordering::Release);
     Ok(version)
 }
 
@@ -231,8 +228,7 @@ fn set_provisioning(inner: &Inner, next: Provisioning) {
     }
 }
 
-/// Waits until Claude Code is installed, asking for one retry after a failure. Setup's last
-/// step, Google Chrome, is not waited for: Claude Code is installed and recorded by then.
+/// Waits until Claude Code is installed, asking for one retry after a failure.
 pub(crate) async fn wait_done(inner: &Inner) -> Result<()> {
     let mut state = inner.state.subscribe();
     let mut has_retried = false;
@@ -240,7 +236,7 @@ pub(crate) async fn wait_done(inner: &Inner) -> Result<()> {
         let current = state.borrow_and_update().clone();
         match current {
             InstanceState::Ready {
-                provisioning: Provisioning::Done | Provisioning::Running(ProvisionStep::Browser),
+                provisioning: Provisioning::Done,
             } => return Ok(()),
             InstanceState::Ready {
                 provisioning: Provisioning::Unreleased(version),

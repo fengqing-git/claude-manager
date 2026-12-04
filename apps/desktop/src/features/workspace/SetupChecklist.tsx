@@ -1,7 +1,6 @@
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
-import { usesGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useProxy, useTraffic } from '@/ipc/queries';
 import type { InstanceView, SetupState, SetupStep } from '@/ipc/types';
@@ -11,23 +10,13 @@ import { SetupDownload } from './SetupDownload';
 import { StartupPanel, type StartupStep, stepStatus } from './StartupPanel';
 import { useStepDownload } from './useStepDownload';
 
+/** Google Chrome, with the team browser, installs in the background after these. */
 const SETUP_STEPS: readonly SetupStep[] = ['system', 'packages', 'claudeCode'];
-/** With the browser inside Linux, it gets Google Chrome as well. */
-const GUEST_SETUP_STEPS: readonly SetupStep[] = [...SETUP_STEPS, 'browser'];
-
-/** The steps the account's setup goes through; one Linux reports is always among them. */
-export function setupSteps(isGuest: boolean, setup?: SetupState): readonly SetupStep[] {
-  const isInstallingBrowser = setup?.kind === 'running' && setup.step === 'browser';
-  return isGuest || isInstallingBrowser ? GUEST_SETUP_STEPS : SETUP_STEPS;
-}
 
 /** The step setup is on; a failed attempt starts over from the first one when it retries. */
-export function setupStepIndex(
-  setup: SetupState | undefined,
-  steps: readonly SetupStep[] = SETUP_STEPS,
-): number {
-  if (setup?.kind === 'running') return steps.indexOf(setup.step);
-  return setup?.kind === 'done' ? steps.length : 0;
+export function setupStepIndex(setup: SetupState | undefined): number {
+  if (setup?.kind === 'running') return SETUP_STEPS.indexOf(setup.step);
+  return setup?.kind === 'done' ? SETUP_STEPS.length : 0;
 }
 
 interface SetupChecklistProps {
@@ -43,13 +32,12 @@ export function SetupChecklist({ view, onOpenShell }: SetupChecklistProps) {
   const proxy = useProxy(view.instance.proxyId);
   const traffic = useTraffic(view.instance.id);
   const { setup, proxyHealth } = view.status;
-  const order = setupSteps(usesGuestBrowser(), setup);
-  const current = setupStepIndex(setup, order);
+  const current = setupStepIndex(setup);
   const download = useStepDownload(setup, traffic);
   const attempt = download?.progress?.attempt ?? 1;
   const steps: StartupStep[] = [
     { id: 'linux', label: t('setup.linuxStarted'), status: 'done' },
-    ...order.map((step, index): StartupStep => {
+    ...SETUP_STEPS.map((step, index): StartupStep => {
       const label = t(`setup.step.${step}`);
       const isDownloading = download?.step === step;
       return {

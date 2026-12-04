@@ -185,6 +185,7 @@ impl PhoneSession for Session {
                 Err(error) => tracing::warn!(%error, "an account's overview did not fit"),
             }
         }
+        messages.extend(self.take_crew_events(streams, queued_bytes));
         while let Ok((chat, push)) = self.pushes.receiver.try_recv() {
             let Some(batch) = self.batch_of(&chat, push) else {
                 continue;
@@ -210,7 +211,7 @@ impl PhoneSession for Session {
     }
 }
 
-fn message_len(message: &Message) -> usize {
+pub(super) fn message_len(message: &Message) -> usize {
     match message {
         Message::Event(event) => event.body.len(),
         _ => 0,

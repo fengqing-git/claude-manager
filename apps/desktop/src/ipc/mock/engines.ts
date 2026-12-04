@@ -255,7 +255,7 @@ export class MockEngines {
     });
     this.openBrowser(authorization.instance);
     if (this.next === 'expired') this.later(2500, () => this.end(authorization, 'expired'));
-    else if (this.runtime.usesGuestBrowser()) {
+    else if (this.runtime.isGuestBrowserActive()) {
       this.later(2500, () => this.finishByItself(authorization));
     }
   }

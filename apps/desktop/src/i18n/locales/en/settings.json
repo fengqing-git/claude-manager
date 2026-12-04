@@ -235,12 +235,12 @@
         "canAnswer": "“{name}” can now answer approvals and questions",
         "canStartStop": "“{name}” can now start and stop accounts"
       },
-      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving.",
+      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members.",
       "canStartStop": "Start and stop accounts",
       "canStartStopNote": "Can start an account that is stopped, or stop one that runs. Stopping ends the conversations going on in that account; the phone says how many first and asks you to confirm.",
       "fullAccess": {
         "title": "Let “{name}” use full access?",
-        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking.",
+        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members, and they do as it says.",
         "confirm": "Give full access",
         "granted": "“{name}” can now use full access"
       },
@@ -266,7 +266,24 @@
           "startChat": "Started a conversation",
           "resumeChat": "Continued an ended conversation",
           "startAccount": "Started an account",
-          "stopAccount": "Stopped an account"
+          "stopAccount": "Stopped an account",
+          "crewSend": "Sent a message in collaboration",
+          "crewStartGoal": "Started a collaboration goal",
+          "crewAnswer": "Answered a member’s question",
+          "crewStop": "Stopped a task or a goal",
+          "crewPause": "Paused all collaboration",
+          "crewResume": "Resumed all collaboration",
+          "crewHold": "Paused or resumed a member",
+          "crewGoal": "Opened or changed a goal",
+          "crewLand": "Landed on the work branch",
+          "crewMove": "Gave a task to another member",
+          "crewMerge": "Merged tasks",
+          "crewClose": "Closed a task",
+          "crewProject": "Changed a collaboration project",
+          "crewFolder": "Let an account use a folder",
+          "crewMember": "Changed a member",
+          "crewRest": "Tried a resting member again",
+          "crewLineup": "Decided a lineup proposal"
         }
       },
       "remove": {

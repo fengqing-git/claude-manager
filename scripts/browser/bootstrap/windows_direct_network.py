@@ -75,6 +75,7 @@ def apply(path, source):
                     return scheme != "basic" && scheme != "digest";
                   });
     auth_dynamic_params->patterns_allowed_to_use_all_schemes.clear();
+    auth_dynamic_params->patterns_allowed_to_use_all_schemes_for_proxies.clear();
   }
 #endif
 ''' + anchor)

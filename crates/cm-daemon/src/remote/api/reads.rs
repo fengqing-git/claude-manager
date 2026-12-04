@@ -26,7 +26,7 @@ pub(super) fn open(chats: Arc<dyn Chats>, viewer: PhoneViewer, request: OpenChat
             .open(&viewer, request)
             .await
             .map_err(|error| to_phone(&error))?;
-        let mut streaming = Streaming::default();
+        let mut streaming = Streaming::of(chats.is_crews(&chat));
         let opened = streaming.opened(opened);
         let epoch = match &opened {
             ChatOpened::Snapshot(snapshot) => snapshot.epoch.clone(),
@@ -43,11 +43,13 @@ pub(super) fn open(chats: Arc<dyn Chats>, viewer: PhoneViewer, request: OpenChat
 
 pub(super) fn items(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ChatItemsQuery) -> Job {
     Job::Free(Box::pin(async move {
+        let is_crews = chats.is_crews(&query.chat);
         let page = chats
             .items(&viewer, query)
             .await
             .map_err(|error| to_phone(&error))?;
-        Ok(Answer::Ready(ApiResponse::ChatItems(shown::page(page))))
+        let page = shown::page(page, is_crews);
+        Ok(Answer::ready(ApiResponse::ChatItems(page)))
     }))
 }
 
@@ -65,7 +67,7 @@ pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemT
             .item_text(&viewer, query)
             .await
             .map_err(|error| to_phone(&error))?;
-        Ok(Answer::Ready(ApiResponse::ItemText(smaller_text(
+        Ok(Answer::ready(ApiResponse::ItemText(smaller_text(
             offset, page,
         )?)))
     }))
@@ -81,7 +83,7 @@ pub(super) fn image(chats: Arc<dyn Chats>, query: ChatImageQuery) -> Result<Job,
     Ok(Job::Free(Box::pin(async move {
         let offset = query.offset;
         let chunk = chats.image(query).await.map_err(|error| to_phone(&error))?;
-        Ok(Answer::Ready(ApiResponse::ChatImage(smaller_chunk(
+        Ok(Answer::ready(ApiResponse::ChatImage(smaller_chunk(
             offset, chunk,
         )?)))
     })))
@@ -94,6 +96,6 @@ pub(super) fn seen(chats: Arc<dyn Chats>, request: MarkChatSeen) -> Job {
             .seen(&request.chat)
             .await
             .map_err(|error| to_phone(&error))?;
-        Ok(Answer::Ready(ApiResponse::MarkSeen(Done {})))
+        Ok(Answer::ready(ApiResponse::MarkSeen(Done {})))
     }))
 }

@@ -31,7 +31,7 @@ scoped_refptr<media::VideoFrame> Camera(
   frame->set_color_space(space);
   frame->metadata().capture_begin_time = base::TimeTicks::Now();
   frame->metadata().capture_end_time = base::TimeTicks::Now();
-  frame->metadata().source_size = size;
+  frame->metadata().capture.source_size = size;
   frame->metadata().device_scale_factor = 2;
   return frame;
 }
@@ -54,7 +54,7 @@ TEST(AccountCameraCaptureTest,
     EXPECT_EQ(frame->format(), media::PIXEL_FORMAT_I420);
     EXPECT_EQ(frame->ColorSpace(), expected);
     EXPECT_FALSE(frame->ColorSpace().IsHDR());
-    EXPECT_FALSE(frame->metadata().source_size.has_value());
+    EXPECT_FALSE(frame->metadata().capture.source_size.has_value());
     EXPECT_FALSE(frame->metadata().capture_begin_time.has_value());
     EXPECT_FALSE(frame->metadata().capture_end_time.has_value());
     EXPECT_FALSE(frame->metadata().device_scale_factor.has_value());
@@ -141,14 +141,14 @@ TEST(AccountCameraCaptureTest,
   std::ranges::fill(frame->writable_span(1), 128);
   frame->set_color_space(gfx::ColorSpace::CreateREC709());
   frame->metadata().capture_begin_time = base::TimeTicks::Now();
-  frame->metadata().source_size = size;
+  frame->metadata().capture.source_size = size;
   media::VideoFramePool pool;
   media::VideoFrameConverter converter;
   auto output = AccountCameraCapture::Convert(frame, pool, converter);
   ASSERT_TRUE(output);
   EXPECT_EQ(output->format(), media::PIXEL_FORMAT_I420);
   EXPECT_EQ(output->coded_size(), gfx::Size(640, 480));
-  EXPECT_FALSE(output->metadata().source_size.has_value());
+  EXPECT_FALSE(output->metadata().capture.source_size.has_value());
   EXPECT_FALSE(output->metadata().capture_begin_time.has_value());
   EXPECT_GT(output->data_span(0)[100], 70);
   EXPECT_LT(output->data_span(0)[100], 130);

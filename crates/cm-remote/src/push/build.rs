@@ -7,10 +7,12 @@ use std::fmt;
 
 use cm_chat_proto::{Card, CardAsk, CardState};
 
+use super::crew::{PushCrew, PushCrewNeed};
 use super::envelope::push_collapse_id;
 use super::limits::{
     MAX_CARD_ID_LEN, MAX_COMMAND_LEN, MAX_CONVERSATION_TITLE_LEN, MAX_ERROR_LEN,
-    MAX_EXPLANATION_LEN, MAX_FALLBACK_LEN, MAX_LINE_LEN, MAX_QUESTION_LEN, MAX_TOOL_LEN,
+    MAX_EXPLANATION_LEN, MAX_FALLBACK_LEN, MAX_LINE_LEN, MAX_MEMBER_LEN, MAX_QUESTION_LEN,
+    MAX_TOOL_LEN,
 };
 use super::message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,
@@ -49,6 +51,31 @@ pub enum PushTrigger<'a> {
     },
     /// The account whose limit of `window` was reached may work again.
     QuotaRestored { window: &'a str },
+    /// A task of 協作 needs the person; `question` is its member's, when that is what it needs.
+    /// The target's title is the task's, its account the worker's (zeros for an agent), and its
+    /// collapse tag the task's.
+    CrewTask {
+        project: &'a str,
+        goal: &'a str,
+        task: &'a str,
+        member: &'a str,
+        need: PushCrewNeed,
+        question: Option<&'a str>,
+    },
+    /// A goal of 協作 itself waits for the person. The target's title is the goal's.
+    CrewGoal {
+        project: &'a str,
+        goal: &'a str,
+        need: PushCrewNeed,
+    },
+    /// A worker of 協作 cannot work at all. The target's title is its name.
+    CrewWorker { need: PushCrewNeed },
+    /// 監工 finished the turn that read the person's message; `summary` is one line of it.
+    CrewReply {
+        project: &'a str,
+        goal: &'a str,
+        summary: Option<&'a str>,
+    },
 }
 
 /// Which phone a notification goes to, and what it is about.
@@ -98,6 +125,7 @@ impl PushMessage {
             title: PushText::default(),
             detail: None,
             quota: None,
+            crew: None,
             actions: PushActions::NONE,
             fallback: String::new(),
             collapse_id: push_collapse_id(&target.computer, target.collapse_tag)?,
@@ -122,6 +150,7 @@ impl PushMessage {
         message.kind = about.kind;
         message.card = about.card;
         message.quota = about.quota;
+        message.crew = about.crew;
         message.title = cut(target.title, MAX_CONVERSATION_TITLE_LEN);
         if prefs.is_detailed {
             message.detail = about.detail;
@@ -140,6 +169,7 @@ struct About {
     card: Option<String>,
     detail: Option<PushMessageDetail>,
     quota: Option<PushQuota>,
+    crew: Option<PushCrew>,
     is_answerable: bool,
 }
 
@@ -163,7 +193,56 @@ impl About {
             PushTrigger::QuotaRestored { window } => {
                 Self::quota(PushMessageKind::QuotaRestored, window, None)
             }
+            PushTrigger::CrewTask {
+                project,
+                goal,
+                task,
+                member,
+                need,
+                question,
+            } => {
+                let member = cut(member, MAX_MEMBER_LEN);
+                let crew = PushCrew::of(
+                    Some(project),
+                    Some(goal),
+                    Some(task),
+                    Some(member),
+                    Some(need),
+                );
+                let detail = said(question, MAX_QUESTION_LEN)
+                    .map(|first| PushMessageDetail::Question { count: 1, first });
+                Some(Self::crew(PushMessageKind::CrewTask, crew, detail))
+            }
+            PushTrigger::CrewGoal {
+                project,
+                goal,
+                need,
+            } => {
+                let crew = PushCrew::of(Some(project), Some(goal), None, None, Some(need));
+                Some(Self::crew(PushMessageKind::CrewGoal, crew, None))
+            }
+            PushTrigger::CrewWorker { need } => {
+                let crew = PushCrew::of(None, None, None, None, Some(need));
+                Some(Self::crew(PushMessageKind::CrewWorker, crew, None))
+            }
+            PushTrigger::CrewReply {
+                project,
+                goal,
+                summary,
+            } => {
+                let crew = PushCrew::of(Some(project), Some(goal), None, None, None);
+                let detail =
+                    said(summary, MAX_LINE_LEN).map(|text| PushMessageDetail::Line { text });
+                Some(Self::crew(PushMessageKind::CrewReply, crew, detail))
+            }
             PushTrigger::Withdraw => None,
+        }
+    }
+
+    fn crew(kind: PushMessageKind, crew: PushCrew, detail: Option<PushMessageDetail>) -> Self {
+        Self {
+            crew: Some(crew),
+            ..Self::plain(kind, detail)
         }
     }
 
@@ -185,6 +264,7 @@ impl About {
             card: Some(id.to_owned()),
             detail,
             quota: None,
+            crew: None,
             is_answerable,
         };
         Some(match &card.ask {
@@ -236,6 +316,7 @@ impl About {
             card: None,
             detail,
             quota: None,
+            crew: None,
             is_answerable: false,
         }
     }
@@ -296,6 +377,10 @@ impl fmt::Debug for PushTrigger<'_> {
             Self::Withdraw => "Withdraw",
             Self::QuotaReached { .. } => "QuotaReached(..)",
             Self::QuotaRestored { .. } => "QuotaRestored(..)",
+            Self::CrewTask { .. } => "CrewTask(..)",
+            Self::CrewGoal { .. } => "CrewGoal(..)",
+            Self::CrewWorker { .. } => "CrewWorker(..)",
+            Self::CrewReply { .. } => "CrewReply(..)",
         })
     }
 }

@@ -211,15 +211,11 @@ async fn create_stopped(
         .await
         .map_err(api)?
     };
-    // With the browser in the account's Linux, whose disk the copy holds, a profile left on
-    // this computer from before stays here: the copy neither reads it nor needs the old browser.
-    let browser_off = crate::browser::is_off(&daemon);
-    let without_browser = (params.without_browser || browser_off) && manifest.browser.is_some();
+    // This computer's browser profile goes with the copy whichever browser the accounts use
+    // now (the team browser may be turned off again); Chrome's is on the Linux disk.
+    let without_browser = params.without_browser && manifest.browser.is_some();
     if without_browser {
-        tracing::info!(
-            browser_off,
-            "an account is exported without this computer's browser profile"
-        );
+        tracing::info!("an account is exported without its browser profile, as asked");
     }
     let cost = daemon.backup_work_factor;
     let preparation_root = root.clone();
@@ -401,16 +397,11 @@ pub(crate) async fn inspect(
     );
     let password = params.password.clone();
     let accept = accepting(daemon.auth.copies().restricted());
-    let browser_off = crate::browser::is_off(daemon);
     tokio::task::spawn_blocking(move || {
         let _admission = admission;
         let _registration = registration;
-        codec::read_accepting(&path, &password, None, &token, &progress, &accept).map(|m| {
-            let mut summary = m.summary();
-            // An import would leave it out.
-            summary.includes_browser &= !browser_off;
-            summary
-        })
+        codec::read_accepting(&path, &password, None, &token, &progress, &accept)
+            .map(|m| m.summary())
     })
     .await
     .map_err(api)?
@@ -556,9 +547,6 @@ async fn import_with(
         let conversion_parent = conversions.path();
         #[cfg(not(windows))]
         let conversion_parent = stage.path();
-        if crate::browser::is_off(&daemon) {
-            browser_import::leave_out(&mut manifest, stage.path()).await?;
-        }
         if manifest
             .browser
             .as_ref()

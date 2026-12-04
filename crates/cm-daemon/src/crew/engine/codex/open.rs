@@ -23,6 +23,8 @@ pub(super) struct Opened {
     pub(super) rpc: Rpc,
     pub(super) thread: String,
     pub(super) model: Option<String>,
+    /// The reasoning effort it said the thread has.
+    pub(super) effort: Option<String>,
 }
 
 pub(super) enum Failed {
@@ -85,7 +87,12 @@ impl Opening<'_> {
             .map_err(Failed::End)?;
         let mut rpc = Rpc::new(Program::new(process));
         match self.greet(&mut rpc, tier).await {
-            Ok((thread, model)) => Ok(Opened { rpc, thread, model }),
+            Ok((thread, model, effort)) => Ok(Opened {
+                rpc,
+                thread,
+                model,
+                effort,
+            }),
             Err(failed) => {
                 rpc.end().await;
                 Err(failed)
@@ -97,7 +104,7 @@ impl Opening<'_> {
         &mut self,
         rpc: &mut Rpc,
         tier: Option<&str>,
-    ) -> Result<(String, Option<String>), Failed> {
+    ) -> Result<(String, Option<String>, Option<String>), Failed> {
         let hello = json!({
             "clientInfo": {
                 "name": "claude-manager",
@@ -137,11 +144,13 @@ impl Opening<'_> {
             .filter(|id| crate::team::stream::is_session_id(id))
             .ok_or_else(|| Failed::Unsupported("it gave its thread no id".into()))?
             .to_owned();
-        let model = answer
-            .get("model")
-            .and_then(Value::as_str)
-            .map(|model| crate::team::stream::clean(model, 100));
-        Ok((thread, model))
+        let said = |key: &str, most| {
+            answer
+                .get(key)
+                .and_then(Value::as_str)
+                .map(|value| crate::team::stream::clean(value, most))
+        };
+        Ok((thread, said("model", 100), said("reasoningEffort", 20)))
     }
 
     /// `thread/start` or `thread/resume`: full access and nobody to ask, the instructions, and

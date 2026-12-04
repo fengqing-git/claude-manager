@@ -2,10 +2,13 @@
 
 The public repository gets one new commit per export, by zoefix only and without trailers; its
 tree is `git archive` of the private revision without the paths in public-exclude.txt, and only
-after the leak checks pass. Python's standard library only. docs/release.md describes the steps.
+after the leak checks pass. The only other commits its main may hold are the ones the owner
+approved by full SHA in public-foreign-commits.txt. Python's standard library only.
+docs/release.md describes the steps.
 """
 
 import argparse
+import datetime
 import os
 import posixpath
 import re
@@ -24,6 +27,7 @@ DEFAULT_PUBLIC = "/Volumes/Data/Developer/rust/claude-manager-public"
 EXCLUDE_FILE = "scripts/release/public-exclude.txt"
 ALLOW_FILE = "scripts/release/public-allow.txt"
 DENY_FILE = "scripts/release/public-deny.txt"
+FOREIGN_FILE = "scripts/release/public-foreign-commits.txt"
 # Test-only: a local bare repository standing in for GitHub, and the gh login to assume with it.
 TEST_REMOTE = "CM_EXPORT_TEST_REMOTE"
 TEST_LOGIN = "CM_EXPORT_TEST_GH_LOGIN"
@@ -160,6 +164,48 @@ class Allowances:
 
     def unused(self):
         return [entry["line"] for entry in self.entries if not entry["used"]]
+
+
+class ForeignCommits:
+    """public-foreign-commits.txt: <full commit SHA> TAB <YYYY-MM-DD> TAB <reason>, the commits on
+    the public main the owner approved although they are not by zoefix alone or have trailers
+    (pull requests merged on GitHub). Read from the private checkout, never from a public tree."""
+
+    def __init__(self, text):
+        self.reasons = {}
+        self.announced = set()
+        for number, raw in enumerate(text.splitlines(), 1):
+            if not raw.strip() or raw.lstrip().startswith("#"):
+                continue
+            fields = raw.split("\t")
+            if len(fields) != 3 or not all(field.strip() for field in fields):
+                fail(f"{FOREIGN_FILE}:{number}: expected <commit>, <date> and <reason> separated by tabs")
+            sha, day, reason = (field.strip() for field in fields)
+            if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                fail(f"{FOREIGN_FILE}:{number}: {sha!r} is not a full lowercase commit SHA")
+            try:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
+                    raise ValueError(day)
+                datetime.date.fromisoformat(day)
+            except ValueError:
+                fail(f"{FOREIGN_FILE}:{number}: {day!r} is not a date (YYYY-MM-DD)")
+            if sha in self.reasons:
+                fail(f"{FOREIGN_FILE}:{number}: {sha[:12]} is listed twice")
+            self.reasons[sha] = f"{day}, {reason}"
+
+    @classmethod
+    def of(cls, private):
+        """The private checkout's list; none approved when it has no list."""
+        path = Path(private, FOREIGN_FILE)
+        return cls(path.read_text(encoding="utf-8") if path.is_file() else "")
+
+    def approves(self, sha):
+        if sha not in self.reasons:
+            return False
+        if sha not in self.announced:
+            self.announced.add(sha)
+            say(f"note: {sha[:12]} is not zoefix's own; approved in {FOREIGN_FILE} ({self.reasons[sha]})")
+        return True
 
 
 def deny_rules(text):
@@ -435,8 +481,9 @@ def message_trailers(git, message):
     return bool(parsed.stdout.strip())
 
 
-def check_history(git, ref, what):
-    """Every commit reachable from <ref> is by zoefix alone and has no trailers."""
+def check_history(git, ref, what, foreign):
+    """Every commit reachable from <ref> is by zoefix alone and has no trailers, or is one that
+    <foreign> lists by its full SHA."""
     log = git.run("log", "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e", ref).stdout.decode("utf-8", "replace")
     count = 0
     for record in log.split("\x1e"):
@@ -445,6 +492,8 @@ def check_history(git, ref, what):
             continue
         sha, author, author_email, committer, committer_email, message = record.split("\x1f", 5)
         count += 1
+        if foreign.approves(sha):
+            continue
         people = {(author, author_email), (committer, committer_email)}
         if people != {(IDENTITY_NAME, IDENTITY_EMAIL)}:
             names = ", ".join(sorted(f"{name} <{email}>" for name, email in people))
@@ -552,11 +601,12 @@ def export(private, public, rev, message):
         fail("the public tree would be empty")
     say(f"{sha[:12]}: {len(kept)} files to publish; left out {sum(map(len, excluded.values()))} "
         f"under {len(excluded)} private paths")
+    foreign = ForeignCommits.of(private)
     git = open_public(public, create=True)
     local_config(git, {REMOTE, test_remote() or REMOTE})
     head = public_head(git)
     if head:
-        check_history(git, "HEAD", "the public main")
+        check_history(git, "HEAD", "the public main", foreign)
     changes = git.text("status", "--porcelain", "--untracked-files=all")
     if changes:
         fail(f"{public} has uncommitted changes; commit or remove them first:\n{changes}")
@@ -577,7 +627,7 @@ def export(private, public, rev, message):
     git.run("commit", "--quiet", "--no-verify", "--cleanup=verbatim", "-F", "-",
             data=(message + "\n").encode("utf-8"), extra_env=people)
     new = git.text("rev-parse", "HEAD")
-    check_history(git, "HEAD", "the public main")
+    check_history(git, "HEAD", "the public main", foreign)
     listed = git.run("ls-files", "-z").stdout.decode("utf-8").split("\0")
     if sorted(filter(None, listed)) != sorted(kept):
         fail(f"the new commit {new[:12]} does not hold exactly the exported files")
@@ -588,6 +638,7 @@ def export(private, public, rev, message):
 
 def check(private, rev):
     sha = resolve(private, rev)
+    ForeignCommits.of(private)
     kept, excluded = public_tree(private, sha)
     say(f"{sha[:12]}: {len(kept)} files would be published; the leak checks pass. Left out:")
     for root in sorted(excluded):
@@ -626,14 +677,14 @@ def rescan(private, git, head):
     excludes = Excludes(files[EXCLUDE_FILE].decode("utf-8"))
     private_paths = sorted(path for path in files if excludes.root(path))
     if private_paths:
-        fail(f"the public main holds private paths: {', '.join(private_paths[:5])}")
+        fail(f"the public main at {head[:12]} holds private paths: {', '.join(private_paths[:5])}")
     rules = [(name, re.compile(pattern)) for name, pattern in GENERIC_RULES]
     rules += deny_rules(deny.read_text(encoding="utf-8"))
     problems = scan(files, rules, {}, Allowances(files[ALLOW_FILE].decode("utf-8")))
     if problems:
         for problem in problems:
             say(f"  {problem}")
-        fail(f"{len(problems)} finding(s) in the public main; it is not pushed")
+        fail(f"{len(problems)} finding(s) in the public main at {head[:12]}; it is not pushed")
 
 
 def push(private, public, gh):
@@ -652,7 +703,8 @@ def push(private, public, gh):
     head = public_head(git)
     if not head:
         fail(f"{public} has no commits; export first")
-    count = check_history(git, "refs/heads/main", "the public main")
+    foreign = ForeignCommits.of(private)
+    count = check_history(git, "refs/heads/main", "the public main", foreign)
     rescan(private, git, head)
     theirs = remote_main(git, remote)
     if theirs == head:
@@ -660,9 +712,14 @@ def push(private, public, gh):
         print(head)
         return
     if theirs:
-        check_history(git, "refs/remotes/origin/main", "the remote main")
+        check_history(git, "refs/remotes/origin/main", "the remote main", foreign)
         if git.run("merge-base", "--is-ancestor", theirs, head, check=False).returncode != 0:
             fail(f"the remote main {theirs[:12]} is not an ancestor of ours {head[:12]}; nothing is forced")
+    # An approved commit the remote does not have yet would become public with this push, and no
+    # export scanned its tree.
+    for sha in git.text("rev-list", head, *([f"^{theirs}"] if theirs else [])).split():
+        if sha != head and sha in foreign.reasons:
+            rescan(private, git, sha)
     if login != github_login(gh):
         fail("gh's account changed during the checks")
     git.run("push", "--porcelain", "--no-verify", remote, f"{head}:refs/heads/main")

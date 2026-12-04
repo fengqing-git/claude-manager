@@ -60,6 +60,16 @@ export const queryKeys = {
   shortcuts: ['shortcuts'] as const,
   components: ['components'] as const,
   logins: ['logins'] as const,
+  /**
+   * Whether the accounts' browser is Google Chrome in their Linux (the team browser); only the
+   * snapshot and `browser.guest` say, and until then it is not.
+   */
+  guestBrowser: ['guestBrowser'] as const,
+  /**
+   * Accounts whose Linux asked for a web page while their Chrome is closed (`desktop.wanted` with
+   * `fromGuest`): the window offers to open it. One the person put away leaves.
+   */
+  chromeOffers: ['chromeOffers'] as const,
   authorizations: ['authorizations'] as const,
   diskUsage: ['diskUsage'] as const,
   guard: ['guard'] as const,

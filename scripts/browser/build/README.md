@@ -92,7 +92,7 @@ controlled-spawn recipe is refused by both layer tools for the same reason.
 `modified.py` and `inspect_bundle.py` remain macOS-only.
 
 The initial application rejects existing state, foreign source pins, unexpected
-tracked edits and altered files. The `hooks` stage runs only four local upstream
+tracked edits and altered files. The `hooks` stage runs only five local upstream
 version/header generators; it does not run the network/download/cleanup hooks.
 Every stage defaults to the existing 70 GiB shared task budget, 32 GiB free headroom and
 5 GiB margin. The guard terminates only the process group it started. Build

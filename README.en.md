@@ -86,7 +86,7 @@
 <table>
   <tr>
     <td width="50%" valign="top"><b>Claude conversations</b><br>Talk with each account's Claude Code in the app. Tool progress, file changes and permission requests are easy to follow, and the terminal is one click away.</td>
-    <td width="50%" valign="top"><b>Account browser</b><br>Each account has its own browser: on macOS, the official Google Chrome inside the account's Linux (downloaded at setup, its own app in the Dock); on Windows, a Chromium-based browser. Sign-ins and history are kept apart, and it connects only through the account's network exit.</td>
+    <td width="50%" valign="top"><b>Account browser</b><br>A Chromium-based browser for each account, with its own cookies, sign-ins and history, connecting only through the account's network exit.</td>
   </tr>
   <tr>
     <td valign="top"><b>Claude Desktop</b><br>Install Anthropic's Claude Desktop for Linux in an account's sandbox with one click; each of its windows shows up as a native window on your computer.</td>
@@ -211,7 +211,7 @@ You need:
 Things to know:
 
 - `just dev` and `just bundle` use a local development account server at `http://127.0.0.1:58080`, which isn't part of this repository. Use `just bundle-production` to sign in with `cmc.moe`; only its public key is built in.
-- The macOS app includes no browser core. Only the Windows version needs the Chromium-based core, built from `scripts/browser/` (many hours and about 100 GB of disk); see [`scripts/browser/build/README.md`](scripts/browser/build/README.md).
+- `just bundle` needs the Chromium-based browser core, built from `scripts/browser/` and staged in `apps/desktop/src-tauri/binaries/browser/`. Building Chromium takes many hours and about 100 GB of disk; see [`scripts/browser/build/README.md`](scripts/browser/build/README.md).
 - The Windows version is built with `cargo xwin` and packaged by `scripts/windows/package.py`; see [`docs/windows/BUILD.md`](docs/windows/BUILD.md). The installer's list of runtime files is signed with a key whose public half is built into the Windows runtime service, so a Windows build of your own needs your own key pair.
 - Official releases are signed with keys only the maintainer has: the macOS code signing certificate, the Windows runtime key, and the offline release key that signs the update and Linux image manifests. Builds of your own are signed ad hoc (or with `CM_SIGN_IDENTITY`) and don't check for updates unless you build them with `CM_BUILD_UPDATE_REPO=<owner>/<repo>`, and then also `CM_BUILD_RELEASE_KEYS` with your own release key.
 

@@ -110,6 +110,9 @@
     "phonePairings": {
       "title": "无法读取或保存手机的配对"
     },
+    "chromeKeyring": {
+      "title": "无法读取或保存保护 Google Chrome 登录信息的密码"
+    },
     "desktopHelperLeft": {
       "title": "无法从这里关掉桌面版",
       "hint": "它可能是更新前打开的旧版本。请在 Dock 上的 Claude 图标点右键选择“退出”，再试一次。"

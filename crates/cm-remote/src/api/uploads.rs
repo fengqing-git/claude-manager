@@ -7,13 +7,14 @@ use base64::engine::general_purpose::STANDARD;
 use cm_chat_proto::{ImageType, InstanceId};
 use sha2::{Digest, Sha256};
 
+use super::crew::{BeginCrewImage, CrewImageFor};
 use super::error::{ApiError, BusyReason, Missing};
 use super::limits::{
     IMAGE_PART_BYTES, MAX_CONCURRENT_UPLOADS, MAX_IMAGE_BYTES, MAX_IMAGE_PARTS, UPLOAD_IDLE,
 };
 use super::upload::{
-    BeginImage, FinishImage, ImagePart, ImageUpload, PartReceived, UploadedImage, has_signature,
-    hex,
+    BeginImage, FinishImage, ImagePart, ImageUpload, PartReceived, UploadedCrewImage,
+    UploadedImage, has_signature, hex,
 };
 use crate::redact::Length;
 
@@ -26,8 +27,15 @@ pub struct Uploads {
     active: HashMap<String, Upload>,
 }
 
+/// Whose an upload is: one finishes only as what it was begun for.
+#[derive(Debug, Clone)]
+enum Owner {
+    Account(InstanceId),
+    Crew(CrewImageFor),
+}
+
 struct Upload {
-    account: InstanceId,
+    owner: Owner,
     media_type: ImageType,
     total: usize,
     data: Vec<u8>,
@@ -55,14 +63,35 @@ impl Uploads {
 
     /// Takes a request strict reading has already checked.
     pub fn begin(&mut self, request: &BeginImage, now: Instant) -> Result<ImageUpload, ApiError> {
-        let total = usize::try_from(request.bytes).unwrap_or(usize::MAX);
+        let owner = Owner::Account(request.account);
+        self.start(owner, request.media_type, request.bytes, now)
+    }
+
+    /// [`Uploads::begin`] for 協作.
+    pub fn begin_crew(
+        &mut self,
+        request: &BeginCrewImage,
+        now: Instant,
+    ) -> Result<ImageUpload, ApiError> {
+        let owner = Owner::Crew(request.owner.clone());
+        self.start(owner, request.media_type, request.bytes, now)
+    }
+
+    fn start(
+        &mut self,
+        owner: Owner,
+        media_type: ImageType,
+        bytes: u32,
+        now: Instant,
+    ) -> Result<ImageUpload, ApiError> {
+        let total = usize::try_from(bytes).unwrap_or(usize::MAX);
         if total > MAX_IMAGE_BYTES {
             return Err(ApiError::too_large("bytes", MAX_IMAGE_BYTES));
         }
         if total == 0 {
             return Err(ApiError::invalid("bytes"));
         }
-        if request.media_type == ImageType::Unknown {
+        if media_type == ImageType::Unknown {
             return Err(ApiError::unsupported("mediaType"));
         }
         if self.active.len() >= MAX_CONCURRENT_UPLOADS {
@@ -73,8 +102,8 @@ impl Uploads {
         self.next_id += 1;
         let id = format!("u{}", self.next_id);
         let upload = Upload {
-            account: request.account,
-            media_type: request.media_type,
+            owner,
+            media_type,
             total,
             data: Vec::new(),
             hasher: Sha256::new(),
@@ -127,23 +156,51 @@ impl Uploads {
     /// The whole image. An upload still missing bytes stays, so that its parts can follow; one
     /// whose bytes are not of its type is dropped.
     pub fn finish(&mut self, request: &FinishImage) -> Result<UploadedImage, ApiError> {
-        let upload = self.find(&request.upload)?;
+        let Owner::Account(account) = self.find(&request.upload)?.owner else {
+            return Err(missing());
+        };
+        let upload = self.whole(&request.upload)?;
+        Ok(UploadedImage {
+            account,
+            media_type: upload.media_type,
+            bytes: upload.data,
+        })
+    }
+
+    /// [`Uploads::finish`] for 協作; a `wanted` owner's only.
+    pub fn finish_crew(
+        &mut self,
+        id: &str,
+        wanted: impl FnOnce(&CrewImageFor) -> bool,
+    ) -> Result<UploadedCrewImage, ApiError> {
+        let Owner::Crew(owner) = self.find(id)?.owner.clone() else {
+            return Err(missing());
+        };
+        if !wanted(&owner) {
+            return Err(missing());
+        }
+        let upload = self.whole(id)?;
+        Ok(UploadedCrewImage {
+            owner,
+            media_type: upload.media_type,
+            bytes: upload.data,
+        })
+    }
+
+    fn whole(&mut self, id: &str) -> Result<Upload, ApiError> {
+        let upload = self.find(id)?;
         if upload.data.len() < upload.total {
             return Err(ApiError::UploadOffset {
                 expected: u32::try_from(upload.data.len()).unwrap_or(u32::MAX),
             });
         }
-        let Some(upload) = self.active.remove(&request.upload) else {
+        let Some(upload) = self.active.remove(id) else {
             return Err(missing());
         };
         if !has_signature(upload.media_type, &upload.data) {
             return Err(ApiError::invalid("data"));
         }
-        Ok(UploadedImage {
-            account: upload.account,
-            media_type: upload.media_type,
-            bytes: upload.data,
-        })
+        Ok(upload)
     }
 
     pub fn cancel(&mut self, upload: &str) -> bool {

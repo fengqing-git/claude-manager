@@ -8,11 +8,13 @@ import {
   MessageCircleReply,
   Send,
   UsersRound,
+  Zap,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/features/crew/people/MemberAvatar';
+import { useRunsWith } from '@/features/crew/useRunsWith';
 import type { CrewTask } from '@/ipc/types';
 import { tightenPunctuation } from '@/lib/quotes';
 import { Spinner } from '@/ui/Spinner';
@@ -75,7 +77,39 @@ function dotOf(task: CrewTask): string {
   return task.state === 'stopped' && isMeant ? 'rests' : task.state;
 }
 
-/** A task by its title: pressed it opens beside the conversation, ⌘-pressed in the middle. */
+/** Two bolts for this one, as on its card. */
+const FASTEST = 'ultrafast';
+
+/** What a task works with, quietly after its title; whole in `id` for a screen reader. */
+function ChipRuns({ id, task }: { id: string; task: CrewTask }) {
+  const { t } = useTranslation();
+  const runs = useRunsWith(task);
+  const tip = [
+    runs.words.sentence,
+    runs.speed ? t('crewLineup.speed.is', { tier: runs.speed }) : null,
+  ]
+    .filter(Boolean)
+    .join(t('common.listSeparator'));
+  return (
+    <>
+      <span className={styles.chipRuns} title={tip} aria-hidden="true">
+        <span className={styles.chipRunsText}>
+          {[runs.words.model, runs.words.effort].filter(Boolean).join(' · ')}
+        </span>
+        {runs.speed && <Zap className={styles.chipSpeed} />}
+        {runs.speed && task.tier === FASTEST && <Zap className={styles.chipSpeed} />}
+      </span>
+      <span id={id} className="visually-hidden">
+        {tip}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A task by its title and what it works with: pressed it opens beside the conversation,
+ * ⌘-pressed in the middle.
+ */
 function TaskChip({
   id,
   title,
@@ -88,6 +122,7 @@ function TaskChip({
   problem?: string | null;
 }) {
   const { t } = useTranslation();
+  const runsId = useId();
   const calls = useCrewCalls();
   const task = id ? calls?.taskOf(id) : undefined;
   const card = calls?.project.members.find((each) => each.id === task?.member);
@@ -105,6 +140,7 @@ function TaskChip({
         />
       )}
       <span className={styles.chipTitle}>{shown}</span>
+      {task && <ChipRuns id={runsId} task={task} />}
       {task && <span className={styles.chipDot} data-state={dotOf(task)} />}
     </>
   );
@@ -124,6 +160,7 @@ function TaskChip({
       className={styles.chip}
       data-opens=""
       aria-label={t('crew.call.open', { title: shown })}
+      aria-describedby={task ? runsId : undefined}
       onPress={(event) => calls.open(id, event.metaKey || event.ctrlKey ? 'middle' : 'side')}
     >
       {inside}

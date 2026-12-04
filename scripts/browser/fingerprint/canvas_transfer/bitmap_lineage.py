@@ -32,7 +32,7 @@ def apply(path, source):
   return result;''')
     if path == PATHS[2]:
         return once(source, """  return UnacceleratedStaticBitmapImage::Create(
-      PaintImageForCurrentFrame().GetSwSkImage(), orientation_);""", """  if (AccountCanvasOrigin()) {
+      PaintImageForCurrentFrame().GetSwSkImage(), orientation_, hdr_metadata_);""", """  if (AccountCanvasOrigin()) {
     auto image = UnacceleratedStaticBitmapImage::Create(
         PaintImageForCurrentFrame().GetSwSkImage(), orientation_, GetHdrMetadata());
     if (image) {
@@ -42,5 +42,5 @@ def apply(path, source):
     return image;
   }
   return UnacceleratedStaticBitmapImage::Create(
-      PaintImageForCurrentFrame().GetSwSkImage(), orientation_);""")
+      PaintImageForCurrentFrame().GetSwSkImage(), orientation_, hdr_metadata_);""")
     raise ValueError("Unknown immutable Canvas lineage target")

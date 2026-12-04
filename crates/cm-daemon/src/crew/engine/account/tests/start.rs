@@ -367,3 +367,17 @@ async fn a_conversation_code_mode_keeps_from_resuming_starts_the_other_way_from_
     assert_eq!(code_mode(&conversation).as_deref(), Some("0"));
     drop(run);
 }
+
+/// Else a list would show it once the daemon starts again.
+#[tokio::test]
+async fn a_conversation_that_cannot_be_kept_as_the_crews_does_not_start() {
+    let member = Member::new();
+    *member.world.kept.lock().unwrap() = Err("no room".into());
+    let run = member.start(member.spec(fresh("Do it")));
+    let (end, _) = run.ended().await;
+    assert!(
+        matches!(&end, End::CannotStart { detail } if detail == "no room"),
+        "{end:?}"
+    );
+    member.has_no_host().await;
+}

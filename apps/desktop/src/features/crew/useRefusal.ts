@@ -20,6 +20,7 @@ const REASONS = [
   'queue_full',
   'archived',
   'command',
+  'control',
   'crew_unreadable',
 ] as const;
 

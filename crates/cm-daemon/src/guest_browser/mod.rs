@@ -1,7 +1,10 @@
-//! Google Chrome inside the accounts' Linux, their only browser (`docs/browser.md`). While it
-//! is ([`GuestBrowser::is_active`]: on macOS, unless the daemon was started with
-//! `legacy_host_browser`), this computer's account browser is never started, and whatever would
-//! open a page in an account's browser ends in [`GuestBrowser::show`].
+//! Google Chrome inside the accounts' Linux: the team browser, which the server turns on for
+//! some people (`docs/browser.md`). While it is the accounts' browser
+//! ([`GuestBrowser::is_active`]: the signed-in person has the team browser, on a computer that
+//! shows Linux's apps as its own), this computer's account browser is never started, and
+//! whatever would open a page in an account's browser ends in [`GuestBrowser::show`]. The
+//! switch may turn while accounts run ([`follow`]): their Linux is rewired at once, Chrome is
+//! installed in the background, and this computer's account browsers close.
 //!
 //! - A page goes to the account's Google Chrome stream (`desktop.open`). While none runs it
 //!   waits (a few, for a few minutes), the app is asked to open one (`desktop.wanted`, also in
@@ -16,17 +19,23 @@
 //! nothing from the user. The old account browser's data is not moved.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use cm_model::{InstanceId, SessionId};
-use cm_proto::{DesktopApp, DesktopWanted, Event};
+use cm_proto::{DesktopApp, DesktopWanted, Event, GuestBrowserState};
 use tokio::time::Instant;
 use url::Url;
 
 use crate::events::EventBus;
 use crate::login::Logins;
+use crate::options::GuestBrowserChoice;
 use crate::streams::desktop::{DesktopSessions, Link, Shown};
+
+/// Where Linux's apps are shown as apps of this computer: a Dock app of its own on macOS, a
+/// taskbar group of its own on Windows.
+const IS_SUPPORTED: bool = cfg!(any(target_os = "macos", windows));
 
 /// What Linux may ask for in one account within [`WINDOW`], web pages, `claude://` links and
 /// sign-ins counted apart.
@@ -34,7 +43,8 @@ const FROM_LINUX: usize = 5;
 const WINDOW: Duration = Duration::from_secs(10);
 
 pub(crate) struct GuestBrowser {
-    is_active: bool,
+    choice: GuestBrowserChoice,
+    is_active: AtomicBool,
     desktop: DesktopSessions,
     events: EventBus,
     logins: Arc<Logins>,
@@ -67,9 +77,16 @@ impl Asked {
 }
 
 impl GuestBrowser {
-    pub(crate) fn new(events: EventBus, logins: Arc<Logins>, is_active: bool) -> Arc<Self> {
+    /// `team_browser`: whether the signed-in person has it, as the daemon starts.
+    pub(crate) fn new(
+        events: EventBus,
+        logins: Arc<Logins>,
+        choice: GuestBrowserChoice,
+        team_browser: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            is_active,
+            choice,
+            is_active: AtomicBool::new(wanted(choice, team_browser)),
             desktop: DesktopSessions::default(),
             events,
             logins,
@@ -80,7 +97,19 @@ impl GuestBrowser {
     /// Whether the accounts' browser is Google Chrome in their Linux. Where it is not, this
     /// computer's account browser is used and nothing here does anything.
     pub(crate) fn is_active(&self) -> bool {
-        self.is_active
+        self.is_active.load(Ordering::Acquire)
+    }
+
+    /// Takes the signed-in person's switch as it now is; `Some` with the new state when the
+    /// accounts' browser changes, which clients hear (`browser.guest`).
+    fn follow_switch(&self, team_browser: bool) -> Option<bool> {
+        let is_active = wanted(self.choice, team_browser);
+        if self.is_active.swap(is_active, Ordering::AcqRel) == is_active {
+            return None;
+        }
+        self.events
+            .publish(Event::GuestBrowser(GuestBrowserState { is_active }));
+        Some(is_active)
     }
 
     /// The desktop streams, which this shares with `desktop.open`.
@@ -108,18 +137,22 @@ impl GuestBrowser {
         let shown = self.desktop.show_page(instance, link);
         tracing::debug!(%instance, ?shown, has_page = url.is_some(), "a page for Google Chrome");
         // A page reaches a running Google Chrome by itself; without one, asking for the
-        // browser raises the window it has.
-        let asks = match shown {
-            Shown::Wanted => true,
-            Shown::Running => url.is_none(),
-            Shown::Opening => false,
+        // browser raises the window it has. What only Linux asked for never brings the app or
+        // Chrome up by itself: the app offers to open it.
+        let is_persons = match shown {
+            Shown::Wanted { is_persons } => Some(is_persons),
+            Shown::Running => url.is_none().then_some(true),
+            Shown::Opening => None,
         };
-        if asks {
+        if let Some(is_persons) = is_persons {
             self.events.publish(Event::DesktopWanted(DesktopWanted {
                 instance,
                 app: DesktopApp::Chrome,
+                from_guest: !is_persons,
             }));
-            self.logins.bring_up_app_unless_watched();
+            if is_persons {
+                self.logins.bring_up_app_unless_watched();
+            }
         }
     }
 
@@ -130,7 +163,7 @@ impl GuestBrowser {
         reason = "a link from the guest, not a conversion"
     )]
     pub(crate) fn from_guest(&self, instance: InstanceId, link: &str) {
-        if !self.is_active {
+        if !self.is_active() {
             return;
         }
         let Some(asked) = Asked::read(link) else {
@@ -151,7 +184,7 @@ impl GuestBrowser {
                 self.show_from_guest(instance, &url);
             }
             Asked::Claude(link) => {
-                if !self.desktop.hand_link(instance, link) {
+                if !self.desktop.hand_link_from_guest(instance, link) {
                     tracing::debug!(%instance, "no Claude Desktop took a link from Linux");
                 }
             }
@@ -170,7 +203,7 @@ impl GuestBrowser {
         url: &Url,
         has_chrome: bool,
     ) -> bool {
-        if !self.is_active {
+        if !self.is_active() {
             return self.logins.opened(instance, session, url);
         }
         // A session that signs Claude Code in for the app may ask for its own page alone.
@@ -206,6 +239,76 @@ impl GuestBrowser {
         }
         recent.push_back(now);
         true
+    }
+}
+
+/// Whether Google Chrome in Linux is the accounts' browser, by the daemon's choice and the
+/// signed-in person's switch.
+fn wanted(choice: GuestBrowserChoice, team_browser: bool) -> bool {
+    IS_SUPPORTED
+        && match choice {
+            GuestBrowserChoice::Server => team_browser,
+            GuestBrowserChoice::Always => true,
+            GuestBrowserChoice::Never => false,
+        }
+}
+
+/// Follows the signed-in person's team browser switch until the daemon stops: someone else
+/// signs in, or staff turn it in the console.
+pub(crate) fn follow(daemon: &Arc<crate::daemon::Daemon>) {
+    let mut switch = daemon.auth.team_browser();
+    let daemon = Arc::clone(daemon);
+    tokio::spawn(async move {
+        loop {
+            let team_browser = *switch.borrow_and_update();
+            if let Some(is_active) = daemon.guest_browser.follow_switch(team_browser) {
+                apply(&daemon, is_active).await;
+            }
+            tokio::select! {
+                () = daemon.shutdown.cancelled() => return,
+                changed = switch.changed() => if changed.is_err() {
+                    return;
+                },
+            }
+        }
+    });
+}
+
+/// The accounts' browser changed: every account's Linux is rewired (at once where it runs,
+/// at its next start otherwise), and on turning to Google Chrome this computer's account
+/// browsers close. Pages already shown in either browser stay where they are.
+async fn apply(daemon: &Arc<crate::daemon::Daemon>, is_active: bool) {
+    tracing::info!(
+        is_active,
+        "the accounts' browser changed with the team browser switch"
+    );
+    if !is_active {
+        // Pages and sign-ins that waited for Chrome would only fail now: those sign-ins keep
+        // Claude Code's redirect to its listener in Linux, which this computer cannot reach.
+        daemon.desktop.forget_all_pages();
+        daemon.logins.end_in_linux();
+    }
+    for (id, handle) in daemon.instances.all_with_ids() {
+        if let Some(account) = handle.account().cloned() {
+            let daemon = Arc::clone(daemon);
+            // One change at a time per account, each with the switch as it is by then, so
+            // quick flips end with Linux wired as the last one says.
+            tokio::spawn(async move {
+                let lock = daemon.instance_update_lock(id);
+                let _turn = lock.lock().await;
+                account
+                    .set_guest_browser(daemon.guest_browser.is_active())
+                    .await;
+            });
+        }
+        if is_active
+            && let Err(error) = daemon
+                .browsers
+                .close(id, crate::browser::CloseCause::GuestBrowser)
+                .await
+        {
+            tracing::warn!(instance = %id, code = %error.code, "could not close the account browser");
+        }
     }
 }
 

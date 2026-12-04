@@ -56,6 +56,19 @@ pub struct CrewTask {
     pub member_name: String,
     pub worker: TeamMemberRef,
     pub worker_name: String,
+    /// The model it works with: as its program last said, else as 監工 or its card chose;
+    /// `None` leaves it to its worker's own default, not said yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub model: Option<String>,
+    /// Its reasoning effort, the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub effort: Option<String>,
+    /// The speed it asks Codex for, when the card or 監工 named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub tier: Option<String>,
     pub state: CrewTaskState,
     /// Whose move it is, and what.
     pub next: CrewNext,

@@ -270,6 +270,105 @@ async fn a_question_waits_for_its_answer_in_the_same_conversation() {
     assert!(refused.contains("use send"));
 }
 
+fn answering(task: &str, question: &str, answer: &str) -> AnswerCrewTask {
+    AnswerCrewTask {
+        task: task.into(),
+        question: question.into(),
+        answer: answer.into(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn of_answers_given_at_once_one_counts() {
+    let mut fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    fixture
+        .member(
+            &task,
+            "ask",
+            json!({"question": "Which port?", "to": "you"}),
+        )
+        .await
+        .unwrap();
+    run.turn_ended("asked").await;
+    let question = fixture.view(&task).await.question.unwrap().id;
+    let crew = std::sync::Arc::clone(&fixture.crew);
+    let (one, two, three) = tokio::join!(
+        crew.answer(answering(&task, &question, "80"), CrewSpeaker::You),
+        crew.answer(answering(&task, &question, "8080"), CrewSpeaker::You),
+        crew.answer(answering(&task, &question, "443"), CrewSpeaker::Lead),
+    );
+    let all = [one, two, three];
+    assert_eq!(all.iter().filter(|answer| answer.is_ok()).count(), 1);
+    for error in all.into_iter().filter_map(Result::err) {
+        assert_eq!(error.param("reason"), Some("answered"), "{error:?}");
+    }
+    let (id, _, _) = run.message().await;
+    run.delivered(&id).await;
+    fixture.until_that(&task, |view| view.unread == 0).await;
+    assert!(run.is_quiet(), "one answer went in");
+
+    // So after a restart.
+    run.turn_ended("ok").await;
+    fixture
+        .member(
+            &task,
+            "ask",
+            json!({"question": "Which host?", "to": "you"}),
+        )
+        .await
+        .unwrap();
+    run.turn_ended("asked").await;
+    let question = fixture.view(&task).await.question.unwrap().id;
+    fixture
+        .crew
+        .answer(answering(&task, &question, "This one"), CrewSpeaker::You)
+        .await
+        .unwrap();
+    fixture.restart().await;
+    let late = fixture
+        .crew
+        .answer(answering(&task, &question, "That one"), CrewSpeaker::You)
+        .await
+        .unwrap_err();
+    assert_eq!(late.param("reason"), Some("answered"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_whose_answer_did_not_go_in_is_still_open() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Codex").await;
+    let mut sent = Vec::new();
+    for index in 0..50 {
+        sent.push(send(&fixture, &task, &format!("m{index}"), false).await.id);
+    }
+    fixture
+        .member(
+            &task,
+            "ask",
+            json!({"question": "Which port?", "to": "you"}),
+        )
+        .await
+        .unwrap();
+    let question = fixture.view(&task).await.question.unwrap().id;
+    let full = fixture
+        .crew
+        .answer(answering(&task, &question, "80"), CrewSpeaker::You)
+        .await
+        .unwrap_err();
+    assert_eq!(full.param("reason"), Some("not_now"), "{full:?}");
+    assert_eq!(fixture.view(&task).await.question.unwrap().id, question);
+    // One it read makes room.
+    run.delivered(&sent[0]).await;
+    fixture.until_that(&task, |view| view.unread == 49).await;
+    let answered = fixture
+        .crew
+        .answer(answering(&task, &question, "80"), CrewSpeaker::You)
+        .await
+        .unwrap();
+    assert_eq!(answered.question, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_question_for_the_person_does_not_wake_the_lead() {
     let fixture = fixture().await;
@@ -498,6 +597,49 @@ async fn added(fixture: &Fixture, owner: &str) -> String {
         data: base64::engine::general_purpose::STANDARD.encode(&png),
     };
     fixture.crew.add_image(image).await.unwrap().id
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_conversation_would_never_take_is_not_said_to_a_goal() {
+    let fixture = fixture().await;
+    let project = fixture.crew.goal_view(&fixture.goal).unwrap().project;
+    let start = |text: &str| cm_proto::StartCrewGoal {
+        project: project.clone(),
+        text: text.into(),
+        images: Vec::new(),
+        folder: None,
+        lead: None,
+    };
+    let send = |text: &str| cm_proto::SendCrewGoal {
+        goal: fixture.goal.clone(),
+        key: "k1".into(),
+        text: text.into(),
+        images: Vec::new(),
+    };
+    let goals = fixture.crew.goals(&project).unwrap().len();
+    for (text, reason) in [
+        ("ring\u{7}", "control"),
+        ("out\u{1b}[201~ of the paste", "control"),
+        (" /clear", "command"),
+        ("\u{feff}/clear", "command"),
+    ] {
+        let started = fixture.crew.start_goal(start(text)).await.unwrap_err();
+        assert_eq!(started.param("reason"), Some(reason), "{text:?}");
+        let sent = fixture.crew.send_goal(send(text)).await.unwrap_err();
+        assert_eq!(sent.param("reason"), Some(reason), "{text:?}");
+    }
+    assert_eq!(fixture.crew.goals(&project).unwrap().len(), goals);
+    fixture
+        .crew
+        .start_goal(start("One.\r\nTwo."))
+        .await
+        .unwrap();
+    fixture.crew.send_goal(send("One.\r\nTwo.")).await.unwrap();
+    let asked = fixture.leads.asked.lock().unwrap().join("|");
+    assert!(
+        asked.contains("One.\nTwo.") && !asked.contains('\r'),
+        "{asked}"
+    );
 }
 
 #[tokio::test(start_paused = true)]

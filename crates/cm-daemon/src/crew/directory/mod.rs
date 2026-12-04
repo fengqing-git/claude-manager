@@ -73,6 +73,13 @@ impl Crew {
             .ok_or_else(|| project_not_found(id))
     }
 
+    /// A project's folders; none of one that is gone.
+    pub(crate) fn folders_of(&self, id: &str) -> Vec<String> {
+        let state = self.state();
+        let project = state.project(id);
+        project.map_or_else(Vec::new, |project| project.view.folders.clone())
+    }
+
     /// Reads every project again and tells of those that look different.
     pub(super) async fn reload_projects(&self) -> Result<(), ApiError> {
         let read = self

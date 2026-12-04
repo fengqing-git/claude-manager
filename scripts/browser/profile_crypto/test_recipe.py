@@ -120,6 +120,8 @@ test("cm_browser_bootstrap_unittests") {
     def test_account_key_profile_skips_only_the_machine_key(self):
         output = windows_patch.apply(windows_patch.MAIN, """  // Initialize the OSCrypt.
   bool os_crypt_init = os_crypt_async::Init(local_state);
+  // TODO(crbug.com/574803658): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
   DCHECK(os_crypt_init);
 """)
         self.assertLess(output.index("ProfileEncryptionVersion() != 1"), output.index("os_crypt_async::Init"))

@@ -26,6 +26,10 @@ pub(super) fn rekey_core() -> Option<Arc<Bundle>> {
         .clone()
 }
 
+pub(super) fn convert_with(bundle: Bundle) {
+    *REKEY_CORE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(bundle));
+}
+
 struct DiagnosticLog;
 
 impl Write for DiagnosticLog {

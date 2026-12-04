@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use api_support::{FakeComputer, chat};
 use cm_chat_proto::{ChatHello, OpenChat};
 use cm_remote::api::{
-    ApiError, ApiEvent, ApiRequest, ApiResponse, Call, Dispatcher, GetComputer, Method,
-    PhoneCapabilities, PhoneClient, RateLimits, StreamKind, WatchComputer,
+    ApiError, ApiEvent, ApiRequest, ApiResponse, Call, Dispatcher, FollowCrewTask, GetComputer,
+    Method, PhoneCapabilities, PhoneClient, RateLimits, StreamKind, WatchComputer, WatchCrew,
 };
 use cm_remote::{
     ErrorCode, Event, Message, RemoteError, Request, RequestId, Response, SubscriptionId,
@@ -64,7 +64,8 @@ fn body() -> impl Strategy<Value = Vec<u8>> {
     ]
 }
 
-/// A client that follows the computer (subscription 1) and one conversation (subscription 2).
+/// A client that follows the computer (subscription 1), one conversation (2), 協作 (3) and a
+/// task (4).
 fn following_client() -> PhoneClient<()> {
     let mut client = PhoneClient::new();
     let mut dispatcher = Dispatcher::new(PhoneCapabilities::all());
@@ -101,6 +102,13 @@ fn following_client() -> PhoneClient<()> {
     assert_eq!(<OpenChat as Call>::METHOD, Method::OpenChat);
     let request = client.call(open, deadline, ());
     ask(&mut client, request);
+    let request = client.call(WatchCrew {}, deadline, ());
+    ask(&mut client, request);
+    let follow = FollowCrewTask {
+        task: api_support::crew::TASK.to_owned(),
+    };
+    let request = client.call(follow, deadline, ());
+    ask(&mut client, request);
     client
 }
 
@@ -109,7 +117,14 @@ fn read_everything(body: &[u8]) {
         let _ = ApiRequest::decode(*method, body).map_err(|error| error.to_api_error());
         let _ = ApiResponse::decode(*method, body);
     }
-    for kind in [StreamKind::Session, StreamKind::Computer, StreamKind::Chat] {
+    for kind in [
+        StreamKind::Session,
+        StreamKind::Computer,
+        StreamKind::Chat,
+        StreamKind::Accounts,
+        StreamKind::Crew,
+        StreamKind::CrewTask,
+    ] {
         let _ = ApiEvent::decode(kind, body);
     }
 }
@@ -142,7 +157,7 @@ proptest! {
 
     #[test]
     fn arbitrary_events_never_panic_the_client(
-        subscription in 0u64..4,
+        subscription in 0u64..6,
         sequence in 0u64..6,
         bodies in prop::collection::vec(body(), 1..6),
     ) {

@@ -7,7 +7,7 @@ import { useInstanceMutation } from '@/ipc/mutations';
 import type { ApiError, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
-import { usesGuestBrowser } from '../browser/guestBrowser';
+import { useGuestBrowser } from '../browser/guestBrowser';
 import fields from '../fields.module.css';
 import { LocaleField } from '../LocaleField';
 import { waitForProxyRegionUpdates } from '../proxyRegionUpdates';
@@ -15,7 +15,10 @@ import { TimezoneField } from '../TimezoneField';
 import styles from './EnvironmentSettings.module.css';
 import sections from './sections.module.css';
 
-/** Regional settings are shared by Linux and the account browser; a Mac has only Linux. */
+/**
+ * Regional settings are shared by Linux and the account browser; with the team browser there is
+ * only Linux.
+ */
 export function EnvironmentSettings({
   view,
   compact = false,
@@ -101,7 +104,7 @@ export function EnvironmentSettings({
     </Button>
   );
   const notice = error && <ErrorNotice error={error} instanceId={id} />;
-  const isGuest = usesGuestBrowser();
+  const isGuest = useGuestBrowser();
   const scope = t(
     isGuest
       ? 'accountSettings.environmentEditor.scopeGuest'

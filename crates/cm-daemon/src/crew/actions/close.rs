@@ -15,6 +15,7 @@ use crate::crew::board::state::{Event, Refused};
 use crate::crew::git::{Cleaned, Keeping, Merged, TaskGit};
 use crate::crew::persist::{refused, task_not_found};
 
+// The app and the phones read it (`mergeNotes.json`).
 const GOES_ON: &str = "a message came for it meanwhile: it goes on with that";
 
 /// A task held to be merged or closed, until this goes.
@@ -321,5 +322,15 @@ impl Crew {
         }
         self.kick();
         Ok(Ended::Closed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn that_a_task_goes_on_is_said_as_the_app_reads_it() {
+        assert_eq!(super::GOES_ON, crate::crew::git::merge_notes()["goesOn"]);
     }
 }

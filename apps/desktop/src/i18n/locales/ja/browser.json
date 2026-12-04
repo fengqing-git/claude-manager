@@ -47,7 +47,15 @@
         "copied": "サインインのリンクをコピーしました"
       },
       "installing": "{name} の Chrome をインストールしています…",
-      "installingHint": "ダウンロードが終わると開きます。"
+      "installingHint": "ダウンロードが終わると開きます。",
+      "turnedOn": "アカウントのブラウザがサンドボックス内の Google Chrome になりました",
+      "turnedOnHint": "会社がこの設定をオンにしました。各アカウントの Chrome で Web サイトにもう一度サインインしてください。",
+      "turnedOff": "アカウントのブラウザが内蔵ブラウザに戻りました",
+      "turnedOffHint": "これからはリンクやサインインのページが内蔵ブラウザで開きます。",
+      "offer": {
+        "title": "「{name}」のサンドボックス内のプログラムが Web ページを開こうとしています",
+        "hint": "Chrome を開くと表示されます。"
+      }
     }
   },
   "browserLocalServices": {

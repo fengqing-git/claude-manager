@@ -18,10 +18,11 @@ use cm_proto::RemoteOutcome;
 use cm_remote::RequestId;
 use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
-    AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginImage, ChatResumed,
-    Computer, ComputerInfo, ComputerPlatform, Folder, FolderList, GetAccountDetail, ListFolders,
-    Method, Missing, NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand,
-    ResumeConversation, StartAccount, StartConversation, StopAccount, UploadedImage, Visible,
+    AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage,
+    ChatResumed, Computer, ComputerInfo, ComputerPlatform, CrewImageAdded, CrewProject, Folder,
+    FolderList, FollowCrewTask, GetAccountDetail, ListFolders, Method, Missing, NotificationPrefs,
+    PhoneCapabilities, PhoneCapability, PhoneCommand, ResumeConversation, SetCrewMemberImage,
+    StartAccount, StartConversation, StopAccount, UploadedCrewImage, UploadedImage, Visible,
     limits, mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
@@ -62,6 +63,7 @@ pub(crate) struct Session {
     pub(super) pushes: super::events::Pushes,
     pub(super) computer: Option<super::events::ComputerFeed>,
     pub(super) accounts_feed: Option<super::accounts::AccountsFeed>,
+    pub(super) crew: super::crew::CrewSession,
     is_forgotten: bool,
 }
 
@@ -85,6 +87,7 @@ impl Session {
             pushes: super::events::Pushes::new(),
             computer: None,
             accounts_feed: None,
+            crew: super::crew::CrewSession::default(),
             is_forgotten: false,
         }
     }
@@ -117,7 +120,9 @@ impl Session {
     }
 
     pub(super) fn finished_work(&mut self) -> Vec<Finished> {
-        self.work.take()
+        let finished = self.work.take();
+        self.look_for_overviews(&finished);
+        finished
     }
 
     pub(super) fn forgotten(&self) -> bool {
@@ -150,7 +155,11 @@ impl Session {
                 (Action::StartAccount, Some(start.account), None)
             }
             Ok(ApiRequest::StopAccount(stop)) => (Action::StopAccount, Some(stop.account), None),
-            _ => return,
+            Ok(request) => match super::crew::logged(&request) {
+                Some((action, subject)) => (action, None, subject),
+                None => return,
+            },
+            Err(_) => return,
         };
         let record = audit::action(
             action.code(),
@@ -251,7 +260,7 @@ impl Computer for Session {
                 started,
             )
             .await?;
-            Ok(Answer::Ready(ApiResponse::StartAccount(started)))
+            Ok(Answer::ready(ApiResponse::StartAccount(started)))
         })))
     }
 
@@ -282,7 +291,7 @@ impl Computer for Session {
                     is_read_only: folder.is_read_only,
                 })
                 .collect();
-            Ok(Answer::Ready(ApiResponse::ListFolders(FolderList {
+            Ok(Answer::ready(ApiResponse::ListFolders(FolderList {
                 folders,
             })))
         })))
@@ -292,7 +301,7 @@ impl Computer for Session {
         let chats = Arc::clone(&self.shared.chats);
         self.later(Job::Free(Box::pin(async move {
             let page = chats.list(query).await.map_err(|error| to_phone(&error))?;
-            Ok(Answer::Ready(ApiResponse::ListChats(page)))
+            Ok(Answer::ready(ApiResponse::ListChats(page)))
         })))
     }
 
@@ -336,7 +345,7 @@ impl Computer for Session {
             let conversation = Some(command.command.chat.session.clone());
             let result = commander.carry_out(command).await;
             let result = audited(&keep, phone, action, instance, conversation, result).await?;
-            Ok(Answer::Ready(ApiResponse::Command(result)))
+            Ok(Answer::ready(ApiResponse::Command(result)))
         })))
     }
 
@@ -357,7 +366,7 @@ impl Computer for Session {
             let account = request.account;
             let started = start(chats, machine, &allowed, phone, &name, request).await;
             let started = audited(&keep, phone, action, Some(account), None, started).await?;
-            Ok(Answer::Ready(ApiResponse::StartChat(started)))
+            Ok(Answer::ready(ApiResponse::StartChat(started)))
         })))
     }
 
@@ -387,7 +396,7 @@ impl Computer for Session {
         };
         self.later(Job::Free(Box::pin(async move {
             let resumed = shared.answers.resumed.answer(key, work).await?;
-            Ok(Answer::Ready(ApiResponse::ResumeChat(resumed)))
+            Ok(Answer::ready(ApiResponse::ResumeChat(resumed)))
         })))
     }
 
@@ -418,7 +427,7 @@ impl Computer for Session {
     }
 
     fn set_visible(&mut self, request: Visible) -> Result<(), ApiError> {
-        self.shared.notes.set_visible(self.phone, request.chat);
+        self.shared.notes.set_visible(self.phone, request);
         Ok(())
     }
 
@@ -470,6 +479,42 @@ impl Computer for Session {
     fn account_avatar(&mut self, request: AccountAvatarQuery) -> Result<AccountAvatar, ApiError> {
         let job = super::avatar::fetch(&self.shared, request)?;
         self.later(job)
+    }
+
+    fn crew(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.serve_crew(request)
+    }
+
+    fn watch_crew(&mut self) -> Result<(), ApiError> {
+        self.serve_watch_crew()
+    }
+
+    fn unwatch_crew(&mut self) {
+        self.serve_unwatch_crew();
+    }
+
+    fn follow_task(&mut self, request: &FollowCrewTask) -> Result<(), ApiError> {
+        self.serve_follow_task(request)
+    }
+
+    fn unfollow_task(&mut self, task: &str) {
+        self.serve_unfollow_task(task);
+    }
+
+    fn begin_crew_image(&mut self, request: &BeginCrewImage) -> Result<(), ApiError> {
+        self.serve_begin_crew_image(request)
+    }
+
+    fn add_crew_image(&mut self, image: UploadedCrewImage) -> Result<CrewImageAdded, ApiError> {
+        self.serve_add_crew_image(image)
+    }
+
+    fn set_member_image(
+        &mut self,
+        request: SetCrewMemberImage,
+        picture: Option<UploadedCrewImage>,
+    ) -> Result<CrewProject, ApiError> {
+        self.serve_set_member_image(request, picture)
     }
 }
 

@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::crew_call::CrewCall;
 use crate::item::ImageType;
 
 /// A tool call of the main loop. A subagent's calls are not items: they go to the desktop's tasks.
@@ -46,6 +47,11 @@ pub struct ToolCall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub ended_at: Option<Timestamp>,
+    /// A call of 監工's tools, for a viewer that gets neither `input` nor `output` (a phone):
+    /// what it came to. The desktop reads those itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub crew: Option<Box<CrewCall>>,
 }
 
 /// Which phrase of a group's summary a call counts under.

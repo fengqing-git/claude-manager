@@ -27,6 +27,10 @@ pub const MAX_QUESTION_LEN: usize = 512;
 pub const MAX_ERROR_LEN: usize = 512;
 /// What a finished turn came to, in one line.
 pub const MAX_LINE_LEN: usize = 512;
+/// An id of 協作's, such as a task's: 1 to this many of `[A-Za-z0-9._-]`.
+pub const MAX_CREW_ID_LEN: usize = 16;
+/// A member card's name.
+pub const MAX_MEMBER_LEN: usize = 128;
 /// What follows the computer's id and a dot in a collapse id.
 pub const MAX_COLLAPSE_TAG_LEN: usize = MAX_COLLAPSE_ID_LEN - COMPUTER_ID_TEXT_LEN - 1;
 /// The relay server's limit on the `payload` of `POST /v1/push`, in characters.

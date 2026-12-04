@@ -305,10 +305,14 @@ pub struct CrewGoalWaiting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
-    /// In plain words, when the reason alone does not say.
+    /// In plain words, when the reason alone does not say: English, 監工's and the programs'.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub detail: Option<String>,
+    /// What `detail` says, when it is Claude Manager's own words, to be worded for the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub why: Option<CrewGoalWaitWhy>,
     /// `memory`: what is short.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -338,6 +342,26 @@ pub enum CrewGoalWaitReason {
     Paused,
     /// This computer, or the lead's Linux, has no room to start it (`short` says which).
     Memory,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewGoalWaitWhy {
+    /// `claude_not_ready`: it asks whether to trust the folder, which could not be answered.
+    TrustPrompt,
+    /// `claude_not_ready`: it asks whether to turn on Code Mode.
+    CodeMode,
+    /// `claude_not_ready`: it took too long.
+    TimedOut,
+    /// `unavailable`: the account is gone.
+    Gone,
+    /// `folder_not_shared`: what the lead would need is wider than the project (`wider`).
+    WiderFolder,
+    /// `folder_not_shared`: the folder is none of the project's any more.
+    NotTheProjects,
+    /// `folder_not_shared`: the folder is in no shared folder any more.
+    NotShared,
 }
 
 /// A message of the person's that waits for a lead to take the goal up.

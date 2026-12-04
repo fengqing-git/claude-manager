@@ -12,7 +12,7 @@ import { Button } from '@/ui/Button';
 import { SecureField } from '@/ui/SecureField';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
-import { usesGuestBrowser } from '../browser/guestBrowser';
+import { useGuestBrowser } from '../browser/guestBrowser';
 import { isCopyRestrictedError, isExportRestricted } from '../copyRestriction';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
@@ -70,8 +70,9 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const { t } = useTranslation();
   const host = useHost();
   const view = useInstanceById(instanceId);
-  // Chrome's sign-ins are inside the sandbox's disk; there is no account browser to copy.
-  const isGuest = usesGuestBrowser();
+  // Chrome's data is on the sandbox's disk, which the copy holds; the built-in browser's
+  // profile goes along as usual.
+  const isGuest = useGuestBrowser();
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [submitted, setSubmitted] = useState(false);

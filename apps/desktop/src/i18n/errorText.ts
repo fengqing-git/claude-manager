@@ -242,6 +242,13 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('errorReason.updateDeclined.hint'),
     };
   }
+  // The catalog names Claude Desktop; Google Chrome keeps its secrets in the same keyring.
+  if (error.code === 'desktop_keyring_failed' && error.params?.app === 'chrome') {
+    return {
+      title: t('errorReason.chromeKeyring.title'),
+      hint: catalogEntry('desktop_keyring_failed', language)?.hint ?? '',
+    };
+  }
   // Only the Mac's 桌面版 helper app sends it: one from before an update went away unclosed.
   if (error.code === 'disconnected' && raw === 'desktop_helper_left') {
     return {

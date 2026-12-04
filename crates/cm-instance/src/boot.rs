@@ -121,6 +121,7 @@ pub(crate) async fn run(inner: Arc<Inner>, token: CancellationToken) {
                 );
                 upkeep::spawn(&inner, &machine);
                 crate::guest_browser::spawn(&inner, &machine);
+                crate::desktop::spawn_update(&inner, &machine);
                 late_folders::spawn(&inner, &machine);
                 if needs_provisioning {
                     provision::spawn(&inner, &machine);

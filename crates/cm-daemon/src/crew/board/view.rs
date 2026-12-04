@@ -25,6 +25,7 @@ impl Task {
             activity,
             wait,
             unread,
+            said,
             ..
         } = &self.live;
         let is_waiting = self.state == CrewTaskState::Waiting;
@@ -38,6 +39,9 @@ impl Task {
             member_name: self.member_name.clone(),
             worker: self.worker.clone(),
             worker_name: self.worker_name.clone(),
+            model: said.model.clone().or_else(|| self.model.clone()),
+            effort: said.effort.clone().or_else(|| self.effort.clone()),
+            tier: self.tier.clone(),
             state: self.state,
             next: self.next(about),
             activity: activity
@@ -189,5 +193,35 @@ mod tests {
         let mut task = task("taaaaa");
         task.live.wait = waits(Seat);
         assert_eq!(task.view(no_card).member, None);
+    }
+
+    #[test]
+    fn a_row_says_what_it_works_with_as_its_program_said_else_as_chosen() {
+        let shown = |task: &Task| {
+            let view = task.view(FINE);
+            (view.model, view.effort, view.tier)
+        };
+        let mut task = task("taaaaa");
+        assert_eq!(shown(&task), (None, None, None), "its worker's own default");
+        task.model = Some("opus".into());
+        task.effort = Some("high".into());
+        task.tier = Some("priority".into());
+        let chosen = (
+            Some("opus".into()),
+            Some("high".into()),
+            Some("priority".into()),
+        );
+        assert_eq!(shown(&task), chosen);
+        task.live.said.model = Some("claude-opus-5-5".into());
+        assert_eq!(
+            shown(&task),
+            (
+                Some("claude-opus-5-5".into()),
+                Some("high".into()),
+                Some("priority".into())
+            )
+        );
+        task.live.said.effort = Some("max".into());
+        assert_eq!(shown(&task).1.as_deref(), Some("max"));
     }
 }

@@ -15,6 +15,8 @@ mod accounts;
 mod answers;
 #[path = "remote_chats/computer.rs"]
 mod computer;
+#[path = "remote_chats/engines.rs"]
+mod engines;
 #[path = "remote_chats/flow.rs"]
 mod flow;
 #[allow(dead_code)]
@@ -24,6 +26,9 @@ mod front;
 mod joined;
 #[path = "remote_chats/kept.rs"]
 mod kept;
+#[allow(dead_code)]
+#[path = "remote/link.rs"]
+mod link;
 #[path = "remote_chats/links.rs"]
 mod links;
 #[path = "remote_chats/load.rs"]

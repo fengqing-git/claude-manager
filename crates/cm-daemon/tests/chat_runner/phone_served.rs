@@ -17,7 +17,7 @@ const REF: &str = "00000000-0000-4000-8000-000000000042";
 fn turn(session: &str) -> Vec<Value> {
     vec![
         event(json!({"kind": "turn_start", "turn": "t1", "session": session})),
-        event(json!({"kind": "user", "text": "go", "origin": "prompt", "images": 0})),
+        event(json!({"kind": "user", "text": "go", "origin": "composer", "images": 0})),
         event(json!({"kind": "user_ref", "ref": REF, "text": "go"})),
         event(json!({"kind": "thinking", "turn": "t1", "block": "th1", "text": "secret "})),
         event(json!({"kind": "thinking", "turn": "t1", "block": "th1", "text": "zebra"})),

@@ -33,8 +33,8 @@ scoped_refptr<StaticBitmapImage> Tagged(SkColorType type, bool shared = false) {
   }
   pixels.setImmutable();
   gfx::HDRMetadata hdr;
-  hdr.SetNDWL(203.f);
-  hdr.extended_range = gfx::HdrMetadataExtendedRange(4.f, 4.f);
+  hdr.SetHdrReferenceWhite(203.f);
+  hdr.SetExtendedRangeWithHeadroom(2.f);
   auto image = UnacceleratedStaticBitmapImage::Create(
       pixels.asImage(), ImageOrientationEnum::kOriginRightTop, hdr);
   image->SetAccountCanvasOrigin(gfx::Point(-2, 3));

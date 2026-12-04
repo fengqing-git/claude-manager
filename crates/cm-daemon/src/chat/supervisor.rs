@@ -358,6 +358,7 @@ mod tests {
                 cannot_send: None,
                 cannot_resume: None,
                 is_unseen: false,
+                engine_block: None,
             },
             title: String::new(),
             cwd: "/p".into(),

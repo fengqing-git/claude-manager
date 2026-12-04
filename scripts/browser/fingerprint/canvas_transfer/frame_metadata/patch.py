@@ -34,7 +34,7 @@ MEDIA_EXPORT std::optional<gfx::Point> OffsetAccountCanvasOrigin(
     const gfx::Point& origin, const gfx::Point& offset);
 
 // NOTE: When adding new VideoFrameMetadata fields,""")
-        return once(source, "  std::optional<gfx::Rect> capture_update_rect;", """  std::optional<gfx::Rect> capture_update_rect;
+        return once(source, "  CaptureMetadata capture;", """  CaptureMetadata capture;
 
   // Private coded-pixel origin in the Canvas projection domain.
   std::optional<gfx::Point> account_canvas_origin;""")
@@ -63,8 +63,8 @@ std::optional<gfx::Point> OffsetAccountCanvasOrigin(
 }
 
 VideoFrameMetadata::VideoFrameMetadata() = default;""")
-        return once(source, "  MERGE_OPTIONAL_FIELD(capture_update_rect, metadata_source);",
-                    "  MERGE_OPTIONAL_FIELD(capture_update_rect, metadata_source);\n"
+        return once(source, "  capture.MergeMetadataFrom(metadata_source.capture);",
+                    "  capture.MergeMetadataFrom(metadata_source.capture);\n"
                     "  MERGE_OPTIONAL_FIELD(account_canvas_origin, metadata_source);")
     if path == PATHS[2]:
         return once(source, "  gpu.mojom.VulkanYCbCrInfo? ycbcr_info;\n};", """  gpu.mojom.VulkanYCbCrInfo? ycbcr_info;
@@ -73,14 +73,14 @@ VideoFrameMetadata::VideoFrameMetadata() = default;""")
   gfx.mojom.Point? account_canvas_origin;
 };""")
     if path == PATHS[3]:
-        return once(source, "  static const std::optional<gfx::Rect>& capture_update_rect(", """  static const std::optional<gfx::Point>& account_canvas_origin(
+        return once(source, "  static const media::CaptureMetadata& capture(", """  static const std::optional<gfx::Point>& account_canvas_origin(
       const media::VideoFrameMetadata& input) {
     return input.account_canvas_origin;
   }
 
-  static const std::optional<gfx::Rect>& capture_update_rect(""")
+  static const media::CaptureMetadata& capture(""")
     if path == PATHS[4]:
-        return once(source, "  // int.\n  output->capture_counter = input.capture_counter();", """  std::optional<gfx::Point> account_canvas_origin;
+        return once(source, "  // int.\n  output->frame_sequence = input.frame_sequence();", """  std::optional<gfx::Point> account_canvas_origin;
   if (!input.ReadAccountCanvasOrigin(&account_canvas_origin) ||
       (account_canvas_origin &&
        !media::IsAccountCanvasOriginValid(*account_canvas_origin))) {
@@ -89,5 +89,5 @@ VideoFrameMetadata::VideoFrameMetadata() = default;""")
   output->account_canvas_origin = account_canvas_origin;
 
   // int.
-  output->capture_counter = input.capture_counter();""")
+  output->frame_sequence = input.frame_sequence();""")
     raise ValueError("Unknown private frame metadata target")

@@ -12,6 +12,9 @@ use crate::crew::engine::Output;
 
 /// Longest activity text shown, in characters.
 const MAX_ACTIVITY_CHARS: usize = 200;
+/// Longest model and effort a program's word is taken for, in characters.
+const MAX_MODEL_CHARS: usize = 100;
+const MAX_EFFORT_CHARS: usize = 20;
 
 /// Whether a run that says it has taken in what it began with.
 fn takes_in(said: &Output) -> bool {
@@ -90,6 +93,9 @@ impl Crew {
                     } else if let Some(run) = &mut task.live.run {
                         run.session = session;
                     }
+                    if model.is_some() {
+                        task.live.said.model.clone_from(&model);
+                    }
                     if task.model.is_none() {
                         task.model = model;
                     }
@@ -101,6 +107,7 @@ impl Crew {
                 self.edit(id, |task| task.session = Some(session));
                 self.keep(id).await;
             }
+            Output::Settings { model, effort } => self.said_settings(id, model, effort),
             Output::Items(items) => {
                 if self.edit(id, |task| {
                     !std::mem::replace(&mut task.has_transcript, true)
@@ -145,6 +152,33 @@ impl Crew {
                     self.heard_quota(&sign_in, readings);
                 }
             }
+        }
+    }
+
+    /// What it said it works with shows in its row from now on.
+    fn said_settings(&self, id: &str, model: Option<String>, effort: Option<String>) {
+        let bound = |value: Option<String>, most| {
+            value
+                .map(|value| crate::team::stream::clean(&value, most).trim().to_owned())
+                .filter(|value| !value.is_empty())
+        };
+        let (model, effort) = (
+            bound(model, MAX_MODEL_CHARS),
+            bound(effort, MAX_EFFORT_CHARS),
+        );
+        let is_new = self.edit(id, |task| {
+            let said = &mut task.live.said;
+            let before = said.clone();
+            if model.is_some() {
+                said.model = model;
+            }
+            if effort.is_some() {
+                said.effort = effort;
+            }
+            *said != before
+        });
+        if is_new == Some(true) {
+            self.publish_task(id);
         }
     }
 

@@ -1,13 +1,13 @@
 """Apply account language and timezone through native Chromium initialization."""
 
 INPUTS = (
-    "base/i18n/rtl.cc",
+    "base/i18n/icubridge/default_icu_locale.h",
     "chrome/browser/chrome_content_browser_client.cc",
     "chrome/browser/prefs/chrome_command_line_pref_store.cc",
     "chrome/renderer/chrome_content_renderer_client.cc",
     "ui/base/l10n/l10n_util_mac.mm",
-    "ui/base/l10n/l10n_util.cc",
     "third_party/blink/renderer/core/timezone/timezone_controller.cc",
+    "third_party/blink/renderer/platform/text/locale_mac.mm",
 )
 
 
@@ -45,17 +45,13 @@ def common(source, replace):
 
 
 def edit(path, source, replace):
-    if path == 'base/i18n/rtl.cc':
-        return replace(source, 'void SetICUDefaultLocale(std::string_view locale_string) {',
-                       '''void SetICUDefaultLocale(std::string_view locale_string) {
-  if (base::CommandLine::InitializedForCurrentProcess() &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch("cm-browser-timezone")) {
-    auto language = GetLanguageTagFromString(locale_string);
-    CHECK(language && language->tag_string() == locale_string);
-    SetDefaultIcuLocale(DefaultIcuLocaleSetterKey(), *language);
-    CHECK(GetDefaultIcuLocale() == *language);
-    return;
-  }''')
+    if path == 'base/i18n/icubridge/default_icu_locale.h':
+        source = replace(source, 'namespace blink {\nclass LocaleController;\n}',
+                         'namespace blink {\nclass LocaleController;\n'
+                         'class TimeZoneController;\n}')
+        return replace(source, '  friend class ::blink::LocaleController;\n',
+                       '  friend class ::blink::LocaleController;\n'
+                       '  friend class ::blink::TimeZoneController;\n')
     if path == 'chrome/browser/chrome_content_browser_client.cc':
         source = replace(source, '''    int child_process_id) {
   crash_keys::AppendStringAnnotationsCommandLineSwitch(command_line);''', '''    int child_process_id) {
@@ -97,14 +93,11 @@ def edit(path, source, replace):
                        '    return;\n'
                        '  }\n\n'
                        '  // Chrome really only has one concept of locale,')
-    if path == 'ui/base/l10n/l10n_util.cc':
-        return replace(source,
-                       '  return std::string(preferred_locale_tag->tag_string());\n}\n#endif',
-                       '  return CheckAndResolveLocale(preferred_locale_tag->tag_string()).value_or("en-US");\n}\n#endif')
     if path == 'third_party/blink/renderer/core/timezone/timezone_controller.cc':
         source = replace(source, '#include "base/feature_list.h"',
                          '#include "base/feature_list.h"\n'
-                         '#include "base/i18n/rtl.h"\n'
+                         '#include "base/i18n/icubridge/default_icu_locale.h"\n'
+                         '#include "base/i18n/tag_converters.h"\n'
                          '#include "base/no_destructor.h"')
         return replace(source, 'void TimeZoneController::Init() {',
                        '''void TimeZoneController::Init() {
@@ -112,8 +105,11 @@ def edit(path, source, replace):
   const std::string account_timezone = command->GetSwitchValueASCII("cm-browser-timezone");
   if (!account_timezone.empty()) {
     const std::string account_language = command->GetSwitchValueASCII("lang");
-    CHECK(!account_language.empty());
-    base::i18n::SetICUDefaultLocale(account_language);
+    // The tag must survive unchanged: ICU never remaps it to a host region.
+    const auto language = base::i18n::GetLanguageTagFromString(account_language);
+    CHECK(language && language->tag_string() == account_language);
+    base::i18n::SetDefaultIcuLocale(base::i18n::DefaultIcuLocaleSetterKey(), *language);
+    CHECK(base::i18n::GetDefaultIcuLocale() == *language);
     Thread::MainThread()->Scheduler()->ToMainThreadScheduler()->ForEachMainThreadIsolate(
         [](v8::Isolate* isolate) { isolate->LocaleConfigurationChangeNotification(); });
     auto result = SetTimeZoneOverride(String::FromUtf8(account_timezone));
@@ -123,4 +119,13 @@ def edit(path, source, replace):
         std::move(result.handle));
     CHECK(*account_override);
   }''')
+    if path == 'third_party/blink/renderer/platform/text/locale_mac.mm':
+        # Form controls otherwise use the host's regional settings whenever the host
+        # and the account share a language, and HTML-in-canvas makes them readable.
+        source = replace(source, '#include "base/memory/ptr_util.h"',
+                         '#include "base/command_line.h"\n#include "base/memory/ptr_util.h"')
+        return replace(source, '  if (!WebTestSupport::IsRunningWebTest()) {',
+                       '  if (!WebTestSupport::IsRunningWebTest() &&\n'
+                       '      !base::CommandLine::ForCurrentProcess()->HasSwitch('
+                       '"cm-browser-timezone")) {')
     raise ValueError('Unknown account regional source: ' + path)

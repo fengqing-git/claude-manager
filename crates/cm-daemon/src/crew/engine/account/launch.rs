@@ -79,7 +79,11 @@ pub(super) async fn launch(
     };
     let is_option = accounts.has_code_mode(account).await;
     let code_mode = accounts.code_modes().of(&spec.task, account, is_option);
-    // Hidden before it starts, so that no list ever shows it.
+    // Hidden before it starts, so that no list ever shows it, also once the daemon starts again.
+    accounts
+        .keep_session(&spec.goal, &session)
+        .await
+        .map_err(|detail| End::CannotStart { detail })?;
     chat.hidden.add_member(&session);
     let mut starting = Hosted::start(
         Arc::clone(&chat),

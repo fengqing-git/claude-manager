@@ -122,6 +122,8 @@ pub(crate) struct ChatService {
     /// What each account's conversations reported of the models and modes they start with.
     pub(crate) known: super::known_controls::KnownControls,
     changes: broadcast::Sender<ChatChange>,
+    /// The hidden conversations the person saw, for the crew's notifications alone.
+    hidden_seen: broadcast::Sender<ChatRef>,
     /// `chat.tasks`, apart from `changes`: only the app's windows hear of them.
     pub(super) task_changes: broadcast::Sender<cm_proto::ChatRunningTasks>,
     /// [`ENDED_KEPT`] and [`TICK`], shorter in tests.
@@ -139,6 +141,7 @@ impl ChatService {
     pub(crate) fn new(surroundings: Surroundings) -> Arc<Self> {
         let (changes, _) = broadcast::channel(256);
         let (task_changes, _) = broadcast::channel(256);
+        let (hidden_seen, _) = broadcast::channel(256);
         Arc::new(Self {
             surroundings,
             starter: RwLock::new(Arc::new(Unavailable)),
@@ -149,6 +152,7 @@ impl ChatService {
             history: super::history::Histories::default(),
             known: super::known_controls::KnownControls::default(),
             changes,
+            hidden_seen,
             task_changes,
             timing: RwLock::new((ENDED_KEPT, TICK)),
             recovery: RwLock::default(),
@@ -197,6 +201,11 @@ impl ChatService {
         self.changes.subscribe()
     }
 
+    /// Every hidden conversation the person sees from now on, live or not.
+    pub(crate) fn subscribe_hidden_seen(&self) -> broadcast::Receiver<ChatRef> {
+        self.hidden_seen.subscribe()
+    }
+
     /// The live conversation that runs `session` in the account.
     pub(crate) fn live_session(
         &self,
@@ -223,6 +232,10 @@ impl ChatService {
             return;
         }
         let _ = self.changes.send(change);
+    }
+
+    pub(super) fn tell_hidden_seen(&self, chat: ChatRef) {
+        let _ = self.hidden_seen.send(chat);
     }
 
     fn table(&self) -> MutexGuard<'_, Table> {

@@ -28,7 +28,10 @@ def apply(path, source):
                       '#include "chrome/common/cm_browser_mode.h"')
         for anchor in ("void ShowItemInFolder(Profile* profile, const base::FilePath& full_path) {",
                        "void PlatformOpenVerifiedItem(const base::FilePath& path, OpenItemType type) {",
-                       "void OpenExternal(const GURL& url) {\n  DCHECK_CURRENTLY_ON(BrowserThread::UI);"):
+                       "void OpenFileWithDialog(const base::FilePath& full_path) {\n"
+                       "  CHECK_CURRENTLY_ON(BrowserThread::UI);",
+                       "void OpenExternal(const GURL& url) {\n"
+                       "  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);"):
             source = once(source, anchor, anchor + GUARD)
         return source
     if path == COMMON:
@@ -36,7 +39,7 @@ def apply(path, source):
 #if BUILDFLAG(IS_WIN)
 #include "chrome/common/cm_browser_mode.h"
 #endif''')
-        return once(source, "  DCHECK_CURRENTLY_ON(BrowserThread::UI);", '''  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+        return once(source, "  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);", '''  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
 #if BUILDFLAG(IS_WIN)
   if (cm_browser::IsManaged()) {
     if (callback) {

@@ -401,11 +401,11 @@
       }
     },
     "guest": {
-      "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; proxy settings",
-      "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy. Some websites may require sign-in verification.",
+      "includesList": "Sandbox and its data, Google Chrome’s sign-ins and cookies included; built-in browser sign-ins, cookies, tabs and identity; proxy settings",
+      "browserNote": "Google Chrome’s data is inside the sandbox and is kept in the copy, and so is the built-in browser’s sign-in data, as usual. Some websites may require sign-in verification.",
       "stopFirst": "Stop the account and close its sessions first",
-      "importBrowserNote": "Chrome’s data is inside the sandbox and travels with the copy. Data of the earlier built-in browser is not imported.",
-      "browserSkipped": "Not imported (earlier built-in browser)"
+      "importBrowserNote": "Google Chrome’s data is inside the sandbox and travels with the copy. The built-in browser’s data in the copy is imported as usual.",
+      "browser": "Built-in browser"
     }
   },
   "ports": {

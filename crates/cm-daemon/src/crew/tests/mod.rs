@@ -2,6 +2,7 @@
 // The test Linux runs git and Mac paths.
 #![cfg(unix)]
 
+mod agents;
 mod board;
 mod cut;
 mod directory;
@@ -38,22 +39,22 @@ use crate::store_handle::StoreHandle;
 use crate::team::integration::tests::local::LocalLinux;
 use crate::team::{Linux, Team};
 
-pub(super) struct Fixture {
+pub(crate) struct Fixture {
     _dir: tempfile::TempDir,
-    pub(super) root: PathBuf,
+    pub(crate) root: PathBuf,
     pub(super) repo: PathBuf,
-    pub(super) crew: Arc<Crew>,
+    pub(crate) crew: Arc<Crew>,
     pub(super) team: Arc<Team>,
     pub(super) store: StoreHandle,
-    pub(super) events: EventBus,
+    pub(crate) events: EventBus,
     pub(super) linux: Arc<LocalLinux>,
     pub(super) engines: Arc<Engines>,
     pub(super) places: Arc<Places>,
     pub(super) leads: Arc<Leads>,
     pub(super) account: InstanceId,
     pub(super) other: InstanceId,
-    pub(super) project: String,
-    pub(super) goal: String,
+    pub(crate) project: String,
+    pub(crate) goal: String,
     /// Ends the scheduler of the crew there is now.
     stop: tokio_util::sync::CancellationToken,
 }
@@ -140,7 +141,7 @@ pub(super) fn setup(
 
 /// A project of Lead (an account), Front (an account, live) and Codex (an agent, two seats), and
 /// one goal.
-pub(super) async fn fixture() -> Fixture {
+pub(crate) async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let repo = root.join("repo");
@@ -203,6 +204,11 @@ pub(super) async fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    /// Boss's, the lead's.
+    pub(crate) fn account(&self) -> InstanceId {
+        self.account
+    }
+
     /// A new daemon's crew on the same store, with the same engines, places and leads.
     pub(super) async fn restart(&mut self) {
         let setup = setup(&self.root, &self.store, &self.events, &self.linux);
@@ -237,11 +243,11 @@ impl Fixture {
     }
 
     /// Calls one of the goal's lead tools.
-    pub(super) async fn lead(&self, tool: &str, arguments: Value) -> Result<Value, String> {
+    pub(crate) async fn lead(&self, tool: &str, arguments: Value) -> Result<Value, String> {
         self.crew.call_lead_tool(&self.goal, tool, arguments).await
     }
 
-    pub(super) async fn member(
+    pub(crate) async fn member(
         &self,
         task: &str,
         tool: &str,
@@ -251,7 +257,7 @@ impl Fixture {
     }
 
     /// Hands one task to `member`; its id.
-    pub(super) async fn start(&self, member: &str) -> String {
+    pub(crate) async fn start(&self, member: &str) -> String {
         self.start_with(member, json!({})).await
     }
 
@@ -277,16 +283,16 @@ impl Fixture {
         (task, run)
     }
 
-    pub(super) async fn view(&self, task: &str) -> CrewTask {
+    pub(crate) async fn view(&self, task: &str) -> CrewTask {
         self.crew.task_view(task).await.unwrap()
     }
 
     /// Waits until the task is in `state`.
-    pub(super) async fn until(&self, task: &str, state: CrewTaskState) -> CrewTask {
+    pub(crate) async fn until(&self, task: &str, state: CrewTaskState) -> CrewTask {
         self.until_that(task, |view| view.state == state).await
     }
 
-    pub(super) async fn until_that(
+    pub(crate) async fn until_that(
         &self,
         task: &str,
         is_it: impl Fn(&CrewTask) -> bool,

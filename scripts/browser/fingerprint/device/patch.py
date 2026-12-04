@@ -80,7 +80,8 @@ def apply(path, source):
         return WebGLAny(script_state, vendor);""")
         source = once(source, """  ClearIfComposited(kClearCallerOther);
 
-  uint8_t* data = static_cast<uint8_t*>(pixels->BaseAddressMaybeShared()) +""", """  ClearIfComposited(kClearCallerOther);
+  uint8_t* data =
+      UNSAFE_TODO(static_cast<uint8_t*>(pixels->BaseAddressMaybeShared()) +""", """  ClearIfComposited(kClearCallerOther);
 
   const auto* account = CurrentAccountFingerprint();
   const auto account_format = AccountGpuReadbackColorFormat(format, type);
@@ -99,7 +100,8 @@ def apply(path, source):
   };
   bool readback_failed = false;
 
-  uint8_t* data = static_cast<uint8_t*>(pixels->BaseAddressMaybeShared()) +""")
+  uint8_t* data =
+      UNSAFE_TODO(static_cast<uint8_t*>(pixels->BaseAddressMaybeShared()) +""")
         source = once(source, """    ContextGL()->ReadPixels(x, y, width, height, format, type, data);
   }
 }

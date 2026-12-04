@@ -1,8 +1,51 @@
 //! What a phone reads of the daemon's own errors: their category and the names in them, never
 //! their sentences, which may hold a path or another detail of the computer.
 
+use cm_chat_proto::{EngineBlock, EngineId, EngineObstacle, EngineStanding};
 use cm_proto::ErrorCode;
-use cm_remote::api::{ApiError, BusyReason, Missing};
+use cm_remote::api::{ApiError, BusyReason, Missing, mask_email};
+
+/// [`to_phone`] for what was asked of `account`: a sign-in of its own that waits for the person
+/// is named.
+pub(crate) fn to_phone_of(
+    error: &cm_proto::ApiError,
+    account: cm_chat_proto::InstanceId,
+) -> ApiError {
+    match engine_block(error, account) {
+        Some(block) => ApiError::EngineBlocked { block },
+        None => to_phone(error),
+    }
+}
+
+/// Which sign-in of `account` stands in the way and why, when that is what `error` says; whose
+/// it is only masked.
+pub(crate) fn engine_block(
+    error: &cm_proto::ApiError,
+    account: cm_chat_proto::InstanceId,
+) -> Option<EngineBlock> {
+    let state = match error.code {
+        ErrorCode::EngineNotAuthorized => EngineStanding::NeedsAuthorization,
+        ErrorCode::EngineSignedOut => EngineStanding::SignedOut,
+        ErrorCode::EngineSignInEnded => EngineStanding::Ended,
+        _ => return None,
+    };
+    Some(EngineBlock {
+        account,
+        engine: match error.param("engine") {
+            Some("cli") => EngineId::Cli,
+            Some("desktop") => EngineId::Desktop,
+            _ => EngineId::Unknown,
+        },
+        state,
+        reason: match error.param("reason") {
+            Some("key") => Some(EngineObstacle::Key),
+            Some("link") => Some(EngineObstacle::Link),
+            Some("taken") => Some(EngineObstacle::Taken),
+            _ => None,
+        },
+        identity: error.param("email").map(mask_email),
+    })
+}
 
 pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
     let reason = error.param("reason");
@@ -43,15 +86,19 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
                 what: Missing::Conversation,
             },
             _ => ApiError::Invalid {
-                field: error
-                    .param("field")
-                    .filter(|field| is_name(field))
-                    .unwrap_or("request")
-                    .to_owned(),
+                field: field_of(error).unwrap_or_else(|| "request".to_owned()),
             },
         },
         _ => ApiError::Internal,
     }
+}
+
+/// What of the request the error is about, when it says so plainly.
+pub(super) fn field_of(error: &cm_proto::ApiError) -> Option<String> {
+    error
+        .param("field")
+        .filter(|field| is_name(field))
+        .map(str::to_owned)
 }
 
 fn missing(what: &str) -> Missing {
@@ -178,5 +225,42 @@ mod tests {
                 what: Missing::Item
             }
         );
+    }
+
+    #[test]
+    fn a_sign_in_that_waits_for_the_person_is_named_and_its_address_masked() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let refused = cm_proto::ApiError::new(
+            ErrorCode::EngineNotAuthorized,
+            "a key set in /home/me comes first",
+        )
+        .with_param("engine", "desktop")
+        .with_param("account", "Work")
+        .with_param("email", "zoe.li@example.com")
+        .with_param("reason", "key");
+        let read = to_phone_of(&refused, account);
+        let ApiError::EngineBlocked { block } = &read else {
+            panic!("{read:?}");
+        };
+        assert_eq!(block.account, account);
+        assert_eq!(block.engine, EngineId::Desktop);
+        assert_eq!(block.state, EngineStanding::NeedsAuthorization);
+        assert_eq!(block.reason, Some(EngineObstacle::Key));
+        assert_eq!(block.identity.as_deref(), Some("z•••@example.com"));
+        let written = read.to_remote().message;
+        assert!(
+            !written.contains("zoe.li") && !written.contains("/home"),
+            "{written}"
+        );
+        for (code, state) in [
+            (ErrorCode::EngineSignedOut, EngineStanding::SignedOut),
+            (ErrorCode::EngineSignInEnded, EngineStanding::Ended),
+        ] {
+            let error = cm_proto::ApiError::new(code, "x").with_param("engine", "cli");
+            let block = engine_block(&error, account).unwrap();
+            assert_eq!((block.engine, block.state), (EngineId::Cli, state));
+            assert_eq!((block.reason, block.identity), (None, None));
+        }
+        assert!(engine_block(&cm_proto::ApiError::internal("x"), account).is_none());
     }
 }

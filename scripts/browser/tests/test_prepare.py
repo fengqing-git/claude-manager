@@ -39,9 +39,9 @@ class PreparationTests(unittest.TestCase):
             return prepare.preflight(self.repo, "macos-arm64", None, self.lock, self.digest, self.policy)
 
     def test_source_lock_has_verified_stable_commits(self):
-        self.assertEqual(self.lock["platforms"]["macos-arm64"]["revision"], "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c")
-        self.assertEqual(self.lock["platforms"]["windows-x64"]["revision"], "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c")
-        self.assertEqual(self.lock["depot_tools"]["revision"], "b52fe87d04af61df3dd07748ff2c2c0b649dca09")
+        self.assertEqual(self.lock["platforms"]["macos-arm64"]["revision"], "5ff9b21a37fbc784561076fb23670ae4694bb605")
+        self.assertEqual(self.lock["platforms"]["windows-x64"]["revision"], "5ff9b21a37fbc784561076fb23670ae4694bb605")
+        self.assertEqual(self.lock["depot_tools"]["revision"], "b86fc981b72ab966f8260f73b4eca600b3b12677")
 
     def test_rejects_non_official_repositories(self):
         for field in ("chromium", "depot"):
@@ -137,7 +137,7 @@ class PreparationTests(unittest.TestCase):
         command = prepare.sync_command(Path("depot"), self.lock["platforms"]["macos-arm64"]["revision"])
         self.assertIn("--nohooks", command)
         self.assertIn("--no-history", command)
-        self.assertIn("src@d0c02bfad08ec92a6ffcf989e53cd995e6381a4c", command)
+        self.assertIn("src@5ff9b21a37fbc784561076fb23670ae4694bb605", command)
         self.assertNotIn("--reset", command)
         self.assertNotIn("--delete_unversioned_trees", command)
         self.assertTrue(prepare.sync_command(Path("depot"), "0" * 40, windows=True)[0].endswith("gclient.bat"))

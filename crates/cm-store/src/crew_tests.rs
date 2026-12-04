@@ -224,6 +224,20 @@ fn a_page_lists_newest_first_and_filters_by_state_member_and_words() {
     let (page, total) = store.crew_task_page(&filter).unwrap();
     assert_eq!((page.len(), total), (2, 6));
 
+    let of_both = |project: &str| CrewTaskFilter {
+        project: Some(project.into()),
+        goal: Some("oaaaaa".into()),
+        states: vec!["closed"],
+        limit: 100,
+        ..CrewTaskFilter::default()
+    };
+    assert_eq!(store.crew_task_page(&of_both("gaaaaa")).unwrap().1, 6);
+    assert_eq!(
+        store.crew_task_page(&of_both("gbbbbb")).unwrap().1,
+        0,
+        "the project's and the goal's, both"
+    );
+
     let words = |text: &str| CrewTaskFilter {
         project: Some("gaaaaa".into()),
         text: Some(text.into()),
@@ -535,4 +549,72 @@ fn old_tasks_worktrees_are_listed_until_the_person_agrees() {
     assert_eq!(store.crew_old_worktrees("gaaaaa", 9).unwrap().1, 1);
     store.delete_crew_project("gaaaaa").unwrap();
     assert!(!store.is_crew_cleanup_agreed("gaaaaa").unwrap());
+}
+
+#[test]
+fn an_answer_to_a_phone_is_kept_until_it_is_too_old() {
+    let (_dir, mut store, account) = store();
+    store
+        .keep_crew_answer("k1", "first", at(10), at(0))
+        .unwrap();
+    store
+        .keep_crew_answer("k2", "other", at(20), at(0))
+        .unwrap();
+    assert_eq!(
+        store.crew_answer("k1", at(10)).unwrap().as_deref(),
+        Some("first")
+    );
+    assert_eq!(store.crew_answer("k1", at(11)).unwrap(), None, "too old");
+    assert_eq!(store.crew_answer("k", at(0)).unwrap(), None);
+    store
+        .keep_crew_answer("k1", "again", at(30), at(15))
+        .unwrap();
+    assert_eq!(
+        store.crew_answer("k1", at(0)).unwrap().as_deref(),
+        Some("again")
+    );
+    store.keep_crew_answer("k3", "new", at(40), at(25)).unwrap();
+    assert_eq!(store.crew_answer("k2", at(0)).unwrap(), None, "let go of");
+    // What else is kept beside the projects stays.
+    store.save_crew_project(&project(account)).unwrap();
+    store.agree_crew_cleanup("gaaaaa", at(6)).unwrap();
+    store.keep_crew_answer("k4", "new", at(90), at(80)).unwrap();
+    assert!(store.is_crew_cleanup_agreed("gaaaaa").unwrap());
+}
+
+#[test]
+fn what_phones_were_told_goals_wait_for_is_kept_until_it_is_written_again() {
+    let (_dir, mut store, account) = store();
+    assert_eq!(store.crew_told().unwrap(), None);
+    store.keep_crew_told("{\"oaaaaa\":\"no_lead\"}").unwrap();
+    store.keep_crew_answer("k1", "x", at(90), at(80)).unwrap();
+    assert_eq!(
+        store.crew_told().unwrap().as_deref(),
+        Some("{\"oaaaaa\":\"no_lead\"}")
+    );
+    store.keep_crew_told("{}").unwrap();
+    assert_eq!(store.crew_told().unwrap().as_deref(), Some("{}"));
+    store.erase(&[account], &[]).unwrap();
+    assert_eq!(store.crew_told().unwrap(), None);
+}
+
+#[test]
+fn what_the_crew_opened_is_known_until_its_project_goes() {
+    let (_dir, mut store, account) = with_goal();
+    let mut working = task("taaaaa", "oaaaaa", "working");
+    working.worker = format!("account:{account}");
+    working.session = Some("s1".into());
+    store.add_crew_tasks(&[(working, "Do it.".into())]).unwrap();
+    store.keep_crew_session("S2", "oaaaaa").unwrap();
+    store.keep_crew_session("s2", "oaaaaa").unwrap();
+    store.keep_crew_session("s3", "obbbbb").unwrap();
+    let mut sessions = store.crew_sessions().unwrap();
+    sessions.sort();
+    assert_eq!(sessions, ["s1", "s2", "s3"]);
+    let ids = ["oaaaaa", "taaaaa"].map(str::to_owned);
+    assert_eq!(store.crew_work_ids().unwrap(), ids.into());
+    assert_eq!(store.crew_sessions_since(at(7)).unwrap(), at(7));
+    assert_eq!(store.crew_sessions_since(at(9)).unwrap(), at(7));
+    store.delete_crew_project("gaaaaa").unwrap();
+    assert_eq!(store.crew_sessions().unwrap(), ["s3"], "another's stays");
 }

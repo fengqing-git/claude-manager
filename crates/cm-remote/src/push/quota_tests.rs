@@ -146,6 +146,7 @@ fn both_versions_work_out_the_same_digest() {
     let as_older = PushMessage {
         kind: PushMessageKind::Other(5),
         quota: None,
+        crew: None,
         ..message.clone()
     };
     assert_eq!(SeenDigest::of(&message), SeenDigest::of(&as_older));
@@ -170,6 +171,7 @@ fn a_quota_belongs_to_the_quota_kinds_only() {
     let finished = PushMessage {
         kind: PushMessageKind::Finished,
         quota: None,
+        crew: None,
         ..reached()
     };
     let mut bytes = finished.encode().unwrap().to_vec();

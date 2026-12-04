@@ -17,7 +17,7 @@ fn turn() -> Vec<Value> {
     vec![
         event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION})),
         event(
-            json!({"kind": "user", "text": "fix the login page", "origin": "prompt", "images": 0}),
+            json!({"kind": "user", "text": "fix the login page", "origin": "composer", "images": 0}),
         ),
         event(json!({"kind": "user_ref", "ref": REF, "text": "fix the login page"})),
         event(json!({"kind": "thinking", "turn": "t1", "block": "th1", "text": "THINKING-SECRET"})),

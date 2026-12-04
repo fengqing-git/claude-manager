@@ -9,8 +9,7 @@ import type { SetupStep } from "./SetupStep";
  */
 export type SetupState = { "kind": "pending" } | { "kind": "running", step: SetupStep, 
 /**
- * How the step's download is doing: Claude Code's installer during `claudeCode`, apt
- * during `browser`, and apt during `packages` when the packages that ship with the app
- * could not be used.
+ * How the step's download is doing: Claude Code's installer during `claudeCode`, and
+ * apt during `packages` when the packages that ship with the app could not be used.
  */
 progress?: SetupProgress, } | { "kind": "done" } | { "kind": "failed", error: ApiError, };

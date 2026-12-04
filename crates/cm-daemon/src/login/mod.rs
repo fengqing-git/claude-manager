@@ -259,6 +259,23 @@ impl Logins {
         true
     }
 
+    /// The accounts' browser is no longer in their Linux: sign-ins whose page keeps Claude
+    /// Code's redirect to its listener there cannot finish on this computer and end; those
+    /// with a code to paste work anywhere and stay.
+    pub(crate) fn end_in_linux(&self) {
+        let ended: Vec<LoginRequest> = {
+            let mut state = self.state();
+            let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.pending)
+                .into_iter()
+                .partition(|pending| !urls::is_manual_sign_in(&pending.request.url));
+            state.pending = kept;
+            gone.into_iter().map(|pending| pending.request).collect()
+        };
+        for request in ended {
+            self.ended(&request, LoginOutcome::Expired);
+        }
+    }
+
     /// Counts a window of the app that listens to events until the guard drops.
     pub(crate) fn gui_client(self: &Arc<Self>) -> GuiClient {
         self.gui_clients.fetch_add(1, Ordering::AcqRel);

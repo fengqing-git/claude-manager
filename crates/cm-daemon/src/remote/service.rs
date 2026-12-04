@@ -64,7 +64,7 @@ pub(crate) trait PhoneServices: Send {
 
 /// A deferred method's answer, before the subsystem sends it.
 pub(crate) enum Answer {
-    Ready(ApiResponse),
+    Ready(Box<ApiResponse>),
     /// `chat.open`: the subsystem numbers the stream, then hands the feed back with
     /// [`PhoneSession::attach`].
     Opened {
@@ -75,6 +75,12 @@ pub(crate) enum Answer {
     },
     /// `computer.get`: the subsystem adds the methods and the switches.
     Described(ComputerInfo),
+}
+
+impl Answer {
+    pub(crate) fn ready(response: ApiResponse) -> Self {
+        Self::Ready(Box::new(response))
+    }
 }
 
 pub(crate) struct Finished {
@@ -366,5 +372,47 @@ impl Computer for Served<'_> {
         request: cm_remote::api::ResumeConversation,
     ) -> Result<cm_remote::api::ChatResumed, ApiError> {
         self.0.resume_chat(request)
+    }
+
+    fn crew(&mut self, request: cm_remote::api::ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.0.crew(request)
+    }
+
+    fn watch_crew(&mut self) -> Result<(), ApiError> {
+        self.0.watch_crew()
+    }
+
+    fn unwatch_crew(&mut self) {
+        self.0.unwatch_crew();
+    }
+
+    fn follow_task(&mut self, request: &cm_remote::api::FollowCrewTask) -> Result<(), ApiError> {
+        self.0.follow_task(request)
+    }
+
+    fn unfollow_task(&mut self, task: &str) {
+        self.0.unfollow_task(task);
+    }
+
+    fn begin_crew_image(
+        &mut self,
+        request: &cm_remote::api::BeginCrewImage,
+    ) -> Result<(), ApiError> {
+        self.0.begin_crew_image(request)
+    }
+
+    fn add_crew_image(
+        &mut self,
+        image: cm_remote::api::UploadedCrewImage,
+    ) -> Result<cm_remote::api::CrewImageAdded, ApiError> {
+        self.0.add_crew_image(image)
+    }
+
+    fn set_member_image(
+        &mut self,
+        request: cm_remote::api::SetCrewMemberImage,
+        picture: Option<cm_remote::api::UploadedCrewImage>,
+    ) -> Result<cm_remote::api::CrewProject, ApiError> {
+        self.0.set_member_image(request, picture)
     }
 }

@@ -87,7 +87,7 @@ fn validate(manifest: &Manifest, expected: InstanceId) -> Result<()> {
             && manifest.instance.id == expected
             && manifest.browser.encryption_version == 1
             && manifest.browser.profile_format_version == 1
-            && manifest.browser.chromium_major == 156
+            && (156..=158).contains(&manifest.browser.chromium_major)
             && manifest.browser.profile_present
             && manifest.entries.len() <= 100000,
         "session_archive_manifest",

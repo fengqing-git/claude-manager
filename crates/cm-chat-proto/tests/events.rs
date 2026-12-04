@@ -54,6 +54,7 @@ fn status() -> ChatStatus {
         cannot_send: Some(CannotSend::InTerminal),
         cannot_resume: None,
         is_unseen: false,
+        engine_block: None,
     }
 }
 

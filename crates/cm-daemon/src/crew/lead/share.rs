@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use cm_model::{FolderId, InstanceId};
+use cm_proto::CrewGoalWaitWhy;
 use cm_store::{FolderRecord, TaskShare};
 
 use crate::crew::folder::{self, Need};
@@ -23,13 +24,26 @@ pub(super) enum Access {
     /// What it would need is wider than the project: only the person gives it.
     Wider(FolderId, String),
     /// Why it cannot be given the folder now, said with what to do.
-    Refused(String),
+    Refused(Why),
+}
+
+/// Why a lead cannot change a goal's folder: in words, and for the person's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Why {
+    pub(super) words: String,
+    pub(super) why: Option<CrewGoalWaitWhy>,
+}
+
+impl From<String> for Why {
+    fn from(words: String) -> Self {
+        Self { words, why: None }
+    }
 }
 
 /// Why a lead is not given the folder by itself.
 enum Kept {
     Wider(FolderId, String),
-    Refused(String),
+    Refused(Why),
 }
 
 /// The shared folder `account` is to be given to lead a goal in `folder`, `None` when it may
@@ -44,23 +58,28 @@ fn needed<'a>(
     let is_the_projects = project.iter().any(|found| found == folder);
     match need {
         Need::Nothing => Ok(None),
-        Need::NotShared => Err(Kept::Refused(format!(
-            "{folder} is no longer in a folder shared with accounts"
-        ))),
-        Need::Give(_) | Need::Wider(_) if !is_the_projects => {
-            Err(Kept::Refused(NOT_THE_PROJECTS.to_owned()))
-        }
+        Need::NotShared => Err(Kept::Refused(Why {
+            words: format!("{folder} is no longer in a folder shared with accounts"),
+            why: Some(CrewGoalWaitWhy::NotShared),
+        })),
+        Need::Give(_) | Need::Wider(_) if !is_the_projects => Err(Kept::Refused(Why {
+            words: NOT_THE_PROJECTS.to_owned(),
+            why: Some(CrewGoalWaitWhy::NotTheProjects),
+        })),
         Need::Give(record) => Ok(Some(record)),
         Need::Wider(record) => Err(Kept::Wider(record.folder.id, record.folder.path.clone())),
     }
 }
 
 /// Why a goal waits for a lead that would need the wider folder `path`.
-pub(super) fn wider_words(path: &str) -> String {
-    format!(
-        "the project's folder is inside {path}, which is wider than the project; only the user \
-         lets another account use all of it"
-    )
+pub(super) fn wider(path: &str) -> Why {
+    Why {
+        words: format!(
+            "the project's folder is inside {path}, which is wider than the project; only the \
+             user lets another account use all of it"
+        ),
+        why: Some(CrewGoalWaitWhy::WiderFolder),
+    }
 }
 
 async fn records(daemon: &Daemon) -> Result<Vec<FolderRecord>, String> {
@@ -83,7 +102,7 @@ pub(super) async fn access(
 ) -> Access {
     let records = match records(daemon).await {
         Ok(records) => records,
-        Err(why) => return Access::Refused(why),
+        Err(why) => return Access::Refused(why.into()),
     };
     let record = match needed(folder, project, &records, account) {
         Ok(None) => return Access::Writable,
@@ -93,7 +112,7 @@ pub(super) async fn access(
     };
     match crate::sharing::shareable(daemon, record.clone()).await {
         Ok(()) => Access::Shareable,
-        Err(why) => Access::Refused(why),
+        Err(why) => Access::Refused(why.into()),
     }
 }
 
@@ -104,13 +123,13 @@ pub(super) async fn give(
     account: InstanceId,
     goal: &LeadGoal,
     project: &[String],
-) -> Result<(), String> {
+) -> Result<(), Why> {
     let records = records(daemon).await?;
     let record = match needed(&goal.folder, project, &records, account) {
         Ok(None) => return Ok(()),
         Ok(Some(record)) => record,
         Err(Kept::Refused(why)) => return Err(why),
-        Err(Kept::Wider(_, path)) => return Err(wider_words(&path)),
+        Err(Kept::Wider(_, path)) => return Err(wider(&path)),
     };
     let share = TaskShare {
         leader: account,

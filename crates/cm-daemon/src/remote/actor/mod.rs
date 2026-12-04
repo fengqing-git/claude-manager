@@ -7,6 +7,7 @@ mod answer;
 mod commands;
 mod confirm;
 mod connect;
+mod crew;
 mod frames;
 mod inputs;
 mod link;
@@ -36,7 +37,9 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
-use self::inputs::{changed, next_chat_change, next_power_signal, next_socket_event, sleep_until};
+use self::inputs::{
+    changed, next_chat_change, next_crew_news, next_power_signal, next_socket_event, sleep_until,
+};
 use super::Command;
 use super::api::{ChatChange, Shared};
 use super::awake::{AwakeRule, Turns};
@@ -117,6 +120,12 @@ pub(super) enum Internal {
         pending: super::push::Pending,
         state: Option<Box<super::api::ChatState>>,
     },
+    /// What 監工 answered last, read for a notification of 協作 to `phone`.
+    CrewStood {
+        phone: PhoneId,
+        pending: super::push::CrewPending,
+        line: Option<String>,
+    },
     /// How a try to remove a phone that did not pair went.
     Removed {
         device: cm_remote::DeviceId,
@@ -136,6 +145,11 @@ pub(super) struct Actor {
     /// The usage limits the accounts' overview decided to tell.
     pub(super) quota_alerts:
         Option<tokio::sync::broadcast::Receiver<crate::remote::accounts::QuotaAlert>>,
+    /// The crew's news, and its conversations the person saw.
+    pub(super) crew_news: Option<mpsc::UnboundedReceiver<super::push::crew::News>>,
+    pub(super) crew_seen: Option<tokio::sync::broadcast::Receiver<cm_chat_proto::ChatRef>>,
+    /// Keeps what was told of goals.
+    pub(super) crew_told: mpsc::UnboundedSender<super::push::crew::Told>,
     pub(super) pushes: Pushes,
     pub(super) power: Box<dyn Power>,
     pub(super) internal: mpsc::UnboundedSender<Internal>,
@@ -226,6 +240,12 @@ pub(crate) fn spawn(parts: Parts, commands: mpsc::Receiver<Command>) {
     }
     let chat_changes = Some(shared.chats.subscribe());
     let quota_alerts = Some(shared.accounts.alerts());
+    let crew_news = Some(super::push::crew::follow(
+        &shared.crews,
+        shutdown.child_token(),
+    ));
+    let crew_seen = shared.chats.subscribe_crews_seen();
+    let crew_told = super::push::crew::keeper(&shared.crews, shutdown.child_token());
     let actor = Actor {
         server,
         transport,
@@ -236,6 +256,9 @@ pub(crate) fn spawn(parts: Parts, commands: mpsc::Receiver<Command>) {
         desk,
         chat_changes,
         quota_alerts,
+        crew_news,
+        crew_seen,
+        crew_told,
         pushes: Pushes::default(),
         power,
         internal,
@@ -319,6 +342,15 @@ impl Actor {
                 Ok(()) = self.turns.changed() => self.decide_awake(),
                 change = next_chat_change(&mut self.chat_changes) => self.on_chat_change(change),
                 alert = quota::next_quota_alert(&mut self.quota_alerts) => self.on_quota_alert(alert),
+                news = next_crew_news(&mut self.crew_news) => match news {
+                    Some(news) => self.on_crew_news(news),
+                    None => self.crew_news = None,
+                },
+                seen = next_chat_change(&mut self.crew_seen) => match seen {
+                    Ok(chat) => self.on_crew_seen(&chat),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => self.crew_seen = None,
+                },
                 signal = next_power_signal(&mut self.power_events) => self.on_power(signal),
                 () = wake.notified() => self.collect_events(),
                 () = sleep_until(deadline) => self.on_tick().await,
@@ -385,6 +417,11 @@ impl Actor {
                 pending,
                 state,
             } => self.push_to(phone, &pending, state.as_deref()),
+            Internal::CrewStood {
+                phone,
+                pending,
+                line,
+            } => self.push_crew(phone, &pending, line.as_deref()),
             Internal::Removed { device, outcome } => self.on_removed(device, outcome).await,
         }
     }

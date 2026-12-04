@@ -50,6 +50,16 @@ export function goalWaitWords(
   }
 }
 
+/** What the wait comes to beside that: in the person's words, or as the programs said it. */
+export function goalWaitDetail(
+  waiting: CrewGoalWaiting | undefined,
+  t: TFunction,
+): string | undefined {
+  if (!waiting?.why) return waiting?.detail;
+  const name = waiting.worker?.name ?? t('crew.lead.name');
+  return t(`crew.goalWait.why.${waiting.why}`, { name });
+}
+
 /** What an answer of the goal's lead waits for just now, while it starts or runs. */
 export function delayWords(
   { delay, lead }: Pick<CrewGoal, 'delay' | 'lead'>,

@@ -29,9 +29,9 @@ pub(crate) async fn ensure_for_tools(
     .await
 }
 
-/// Claude Code asked for a sign-in: the person's own (`/login`, or one the app started), so its
-/// page may take the focus. Only Claude's authorization pages become sign-ins, and Linux cannot
-/// flood them (`guest_browser`).
+/// Claude Code asked for a sign-in (`/login`, or one the app started). Only Claude's
+/// authorization pages become sign-ins, and Linux cannot flood them (`guest_browser`); with the
+/// browser in Linux, only one the app started takes the focus (`open_in_linux`).
 pub(crate) async fn open_login(
     daemon: &Daemon,
     request: cm_proto::LoginRequest,
@@ -227,7 +227,13 @@ async fn open_in_linux(
         .as_deref()
         .map(crate::browser::validate_url)
         .transpose()?;
-    daemon.guest_browser.show(id, url.as_ref());
+    // A sign-in the app started may take the focus; one any program in Linux asked for (a
+    // `/login` in a terminal) is shown without it, so Linux cannot pull the keyboard to itself.
+    let is_persons = login.is_none_or(|request| daemon.logins.session_of(request).is_some());
+    match &url {
+        Some(url) if !is_persons => daemon.guest_browser.show_from_guest(id, url),
+        _ => daemon.guest_browser.show(id, url.as_ref()),
+    }
     for waiting in pending {
         let is_this =
             login == Some(waiting.request_id) || params.url.as_deref() == Some(&waiting.url);

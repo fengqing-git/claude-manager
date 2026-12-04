@@ -1,0 +1,84 @@
+whpx: answer AMD cache leaves from the CPU model when a line size is zero
+
+On some AMD Ryzen hosts (seen on a Ryzen 7 7840H and 7840HS with Windows
+build 26300), Linux guests with a CPU model without TOPOEXT, such as
+qemu64, stopped at boot with "Oops: divide error" in
+cpuid4_cache_lookup_regs(). That model leaves Linux to build its cache
+table with amd_cpuid4(), which reads CPUID 0x80000005 and 0x80000006 and
+divides by the line size in bits 7:0 of every non-zero descriptor (L1D and
+L1I in 0x80000005 ECX and EDX, L2 and L3 in 0x80000006 ECX and EDX). Both
+leaves were missing from the CPUID exit list, so the hypervisor answered
+them, and on those hosts one descriptor had a zero line size.
+
+Add both leaves to the exit list. Every answer stays the hypervisor's
+default result, as before, unless the guest's vendor is AMD and a
+descriptor is non-zero with a zero line size: then QEMU's CPU model
+answers the whole leaf, as it does without WHPX. Intel hosts, and AMD hosts
+with valid descriptors, see exactly what they saw before.
+
+--- a/target/i386/whpx/whpx-all.c
++++ b/target/i386/whpx/whpx-all.c
+@@ -2174,8 +2174,33 @@
+         }
+         whpx_set_reg(cpu, WHvRegisterPendingEvent, reg);
+     }
++}
++
++/*
++ * Linux's legacy AMD cache code (amd_cpuid4(), used when the guest has no
++ * TOPOEXT) divides by the line size in bits 7:0 of every non-zero cache
++ * descriptor: L1D and L1I in CPUID 0x80000005 ECX and EDX, L2 and L3 in
++ * 0x80000006 ECX and EDX.
++ */
++static bool whpx_cache_line_size_missing(uint64_t descriptor)
++{
++    return (uint32_t)descriptor != 0 && (descriptor & 0xff) == 0;
+ }
+ 
++/*
++ * The hypervisor answers the AMD cache leaves unless a cache line size Linux
++ * divides by is zero, which has been seen on AMD Ryzen hosts and makes Linux
++ * stop with a divide error. Then QEMU's CPU model answers the whole leaf, as
++ * it does without WHPX.
++ */
++static bool whpx_amd_cache_leaf_from_model(CPUX86State *env,
++    const WHV_X64_CPUID_ACCESS_CONTEXT *access)
++{
++    return IS_AMD_CPU(env) && (uint32_t)access->Rax <= env->cpuid_xlevel
++        && (whpx_cache_line_size_missing(access->DefaultResultRcx)
++            || whpx_cache_line_size_missing(access->DefaultResultRdx));
++}
++
+ int whpx_vcpu_run(CPUState *cpu)
+ {
+     HRESULT hr;
+@@ -2560,6 +2585,17 @@
+                     reg_values[4].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRbx;
+                     break;
+                 }
++            }
++
++            /* CPUID ignores the upper half of RAX. */
++            if (((uint32_t)vcpu->exit_ctx.CpuidAccess.Rax == 0x80000005
++                 || (uint32_t)vcpu->exit_ctx.CpuidAccess.Rax == 0x80000006)
++                && !whpx_amd_cache_leaf_from_model(env,
++                                                   &vcpu->exit_ctx.CpuidAccess)) {
++                reg_values[1].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRax;
++                reg_values[2].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRcx;
++                reg_values[3].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRdx;
++                reg_values[4].Reg64 = vcpu->exit_ctx.CpuidAccess.DefaultResultRbx;
+             }
+ 
+             if (vcpu->exit_ctx.CpuidAccess.Rax == 0x1) {
+@@ -3029,8 +3065,9 @@
+ 
+     UINT32 cpuidExitList[] = {0x0, 0x1, 0x6, 0x7, 0xb, 0xd, 0x14, 0x24, 0x29, 0x1E,
+         0x40000000, 0x40000001, 0x40000010, 0x80000000, 0x80000001,
+-        0x80000002, 0x80000003, 0x80000004, 0x80000007, 0x80000008,
+-        0x8000000A, 0x80000021, 0x80000022, 0xC0000000, 0xC0000001};
++        0x80000002, 0x80000003, 0x80000004, 0x80000005, 0x80000006,
++        0x80000007, 0x80000008, 0x8000000A, 0x80000021, 0x80000022,
++        0xC0000000, 0xC0000001};
+ 
+     X86MachineState *x86ms = X86_MACHINE(ms);
+     bool pic_enabled = false;

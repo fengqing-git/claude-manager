@@ -15,7 +15,7 @@ use jiff::Timestamp;
 use super::board::record::{from_json, from_word, json, word};
 use super::directory::validate::{self, invalid};
 use super::lead_port::LeadUpdate;
-use super::{Crew, ids};
+use super::{Crew, ids, words};
 use crate::team::live::images::Image;
 
 const MAX_TITLE_CHARS: usize = 80;
@@ -235,6 +235,19 @@ impl Crew {
             .ok_or_else(|| goal_not_found(goal))
     }
 
+    /// The goal whose 監工 conversation `session` is now.
+    pub(crate) fn goal_of_session(&self, session: &str) -> Option<String> {
+        self.state()
+            .goals
+            .values()
+            .find(|goal| {
+                goal.session
+                    .as_deref()
+                    .is_some_and(|own| own.eq_ignore_ascii_case(session))
+            })
+            .map(|goal| goal.id.clone())
+    }
+
     /// Changes a goal, keeps it and tells everyone.
     pub(super) async fn change_goal(
         &self,
@@ -300,7 +313,9 @@ impl Crew {
         params: StartCrewGoal,
     ) -> Result<CrewGoal, ApiError> {
         let project = self.project(&params.project)?;
-        let text = validate::text("text", &params.text, MAX_TEXT_BYTES)?;
+        let text = words::plain("text", &params.text)?;
+        words::no_command(&text)?;
+        let text = validate::text("text", &text, MAX_TEXT_BYTES)?;
         if text.is_empty() && params.images.is_empty() {
             return Err(invalid(
                 "text",
@@ -403,9 +418,11 @@ impl Crew {
         let lead = self.lead().ok_or_else(|| {
             ApiError::invalid_request("the goals' conversations are not up yet; try again shortly")
         })?;
+        let text = words::plain("text", &params.text)?;
+        words::no_command(&text)?;
         let pictures = self.take_pictures(&params.goal, &params.images)?;
         let sent_at = Timestamp::now();
-        let said = lead.say(&params.goal, params.key, params.text, pictures.clone());
+        let said = lead.say(&params.goal, params.key, text, pictures.clone());
         if let Err(error) = said.await {
             self.images.put_back(&params.goal, &params.images, pictures);
             return Err(error);

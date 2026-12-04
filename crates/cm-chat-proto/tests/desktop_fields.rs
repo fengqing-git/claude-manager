@@ -101,6 +101,7 @@ fn pins_the_new_fields_of_items() {
         output_total: None,
         detail: None,
         ended_at: Some(at()),
+        crew: None,
     };
     pins(
         &item(ItemBody::Tool(Box::new(call))),
@@ -213,6 +214,7 @@ fn pins_the_new_fields_of_the_status_and_the_controls() {
         cannot_send: None,
         cannot_resume: None,
         is_unseen: true,
+        engine_block: None,
     };
     pins(
         &status,

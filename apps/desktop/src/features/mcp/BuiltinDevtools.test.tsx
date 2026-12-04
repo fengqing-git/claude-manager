@@ -2,13 +2,14 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import { initialMcpServers } from '@/ipc/mock/mcp';
+import { queryKeys } from '@/ipc/queryKeys';
 import type { McpServer } from '@/ipc/types';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { McpPage } from './McpPage';
 
-function connectionWithDevtools(withHost = true) {
-  const connection = createMockConnection({ live: false, latency: 0 });
+function connectionWithDevtools(withHost = true, guestBrowser = false) {
+  const connection = createMockConnection({ live: false, latency: 0, guestBrowser });
   let builtin: McpServer = {
     id: 'builtin:chrome-devtools',
     name: 'cm-chrome-devtools',
@@ -90,12 +91,16 @@ describe('built-in Chrome DevTools MCP', () => {
     },
   );
 
-  it('is not offered on a Mac, which has no account browser to drive', async () => {
+  it('is not offered with the team browser, which leaves no account browser to drive', async () => {
     pretendPlatform('mac');
-    const { connection } = connectionWithDevtools();
-    const { unmount } = renderWithProviders(<McpPage />, { connection });
+    const { connection } = connectionWithDevtools(true, true);
+    const { queryClient, unmount } = renderWithProviders(<McpPage />, { connection });
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.guestBrowser)).toBe(true));
     expect(await screen.findByRole('region', { name: '控制這台電腦' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Chrome DevTools' })).toBeNull();
+    // Turned off again, the account browser is back, and so is the server that drives it.
+    connection.scenarios.guestBrowser(false);
+    expect(await builtinRow()).toBeVisible();
     unmount();
   });
 

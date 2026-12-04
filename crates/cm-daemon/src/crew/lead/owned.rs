@@ -14,8 +14,8 @@ use super::lock;
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 
-/// Sessions one goal keeps at most; the oldest go first.
-const MAX_GOAL_SESSIONS: usize = 64;
+/// Sessions one goal keeps at most; the oldest go first, and show.
+const MAX_GOAL_SESSIONS: usize = 1024;
 const MAX_BYTES: usize = 64 * 1024;
 
 /// By goal, oldest first; the last is the one it runs now.

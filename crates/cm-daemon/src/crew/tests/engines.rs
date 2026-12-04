@@ -269,6 +269,7 @@ async fn a_goal_that_waits_for_an_authorization_needs_the_person() {
             worker: None,
             until: None,
             detail: None,
+            why: None,
             short: None,
             wider: None,
         });

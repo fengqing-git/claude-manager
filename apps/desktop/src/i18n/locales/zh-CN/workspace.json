@@ -189,8 +189,7 @@
     "step": {
       "system": "准备系统",
       "packages": "安装必要的软件包",
-      "claudeCode": "下载并安装 Claude Code",
-      "browser": "下载并安装 Google Chrome"
+      "claudeCode": "下载并安装 Claude Code"
     },
     "retrying": "上次安装未完成，正在重试…",
     "versionUnavailable": "Claude Code 没有 {version} 这个版本，请改选其他版本或最新版。",

@@ -147,6 +147,7 @@ impl Accounts for FakeAccounts {
         Ok(AccountDetail {
             account: Box::new(state.summary.clone()),
             resources: None,
+            sign_ins: Vec::new(),
         })
     }
 

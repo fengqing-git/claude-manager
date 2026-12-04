@@ -37,7 +37,7 @@ async fn the_bounds_and_the_record_are_read_from_the_runner() {
         &host.id,
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION})),
-            event(json!({"kind": "user", "text": "go on", "origin": "prompt", "images": 0})),
+            event(json!({"kind": "user", "text": "go on", "origin": "composer", "images": 0})),
             event(json!({"kind": "user_ref", "ref": REFERENCE, "text": "go on"})),
             event(json!({"kind": "text", "turn": "t1", "block": "b1", "text": piece})),
             event(json!({"kind": "text", "turn": "t1", "block": "b1", "text": piece})),

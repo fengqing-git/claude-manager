@@ -7,6 +7,7 @@
       "binaries/xray-core/": "xray-core/",
       "binaries/linux-bridge/": "linux-bridge/",
       "binaries/linux-desktop/": "linux-desktop/",
+      "binaries/mcp/chrome-devtools/": "mcp/chrome-devtools/",
       "binaries/licenses/THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
       "binaries/licenses/LICENSE": "LICENSE",
       "binaries/licenses/NOTICE": "NOTICE"

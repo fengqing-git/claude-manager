@@ -149,7 +149,7 @@ describe('the Claude extension in the mock', () => {
   });
 
   it('stays missing when the page goes to Google Chrome in Linux', async () => {
-    const connection = quiet();
+    const connection = createMockConnection({ live: false, latency: 0, guestBrowser: true });
     try {
       const status = await connection.client.call('browser.open', {
         instance: ids.research,

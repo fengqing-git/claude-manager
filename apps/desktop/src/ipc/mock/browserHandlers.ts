@@ -35,7 +35,8 @@ export function browserHandlers(runtime: MockRuntime) {
     }
     // The page goes to Google Chrome inside the account's Linux; the account browser on this
     // computer never starts, and the daemon says `stopped` of it.
-    if (runtime.usesGuestBrowser()) {
+    if (runtime.isGuestBrowserActive()) {
+      runtime.showChrome(id);
       return { ...runtime.browserStatus(id), state: 'stopped', unavailable: null, error: null };
     }
     // Once the store page shows, the person adds the extension there, as the mock plays it.

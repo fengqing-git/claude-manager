@@ -533,7 +533,7 @@ async fn apt_processes(daemon: &ChainDaemon, home: &Home, report: &Report) {
     // The names are put together at run time so the script never matches itself.
     let script = r#"a="ap"; a="${a}t-get"; d="dp"; d="${d}kg"
 for p in /proc/[0-9]*; do
-  c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+  c=$(tr '\0' ' ' 2>/dev/null <"$p/cmdline") || continue
   case "$c" in
     *"$a"*|*"$d"*)
       parent=$(cut -d' ' -f4 "$p/stat")
@@ -1041,7 +1041,7 @@ async fn linux_processes(
     // The names are put together at run time so the script never matches itself.
     let script = r#"d="cm-desktop"; d="$d-display"; e="claude"; e="$e-desktop"
 for p in /proc/[0-9]*; do
-  c=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+  c=$(tr '\0' ' ' 2>/dev/null <"$p/cmdline") || continue
   case "$c" in *"$d"*|*"$e"*) printf '%s %.100s\n' "${p#/proc/}" "$c";; esac
 done
 ls "$HOME/.local/share/keyrings" 2>/dev/null | tr '\n' ' '"#;

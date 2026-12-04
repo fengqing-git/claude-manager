@@ -139,7 +139,7 @@ class BootstrapPatchTests(unittest.TestCase):
         timezone = changed["third_party/blink/renderer/core/timezone/timezone_controller.cc"]
         self.assertIn('SetTimeZoneOverride(String::FromUtf8(account_timezone))', timezone)
         self.assertIn('base::NoDestructor<std::unique_ptr<TimeZoneOverride>>', timezone)
-        self.assertLess(timezone.index('SetICUDefaultLocale(account_language)'),
+        self.assertLess(timezone.index('base::i18n::SetDefaultIcuLocale(base::i18n::DefaultIcuLocaleSetterKey(), *language)'),
                         timezone.index('SetTimeZoneOverride(String::FromUtf8(account_timezone))'))
         self.assertNotIn('setenv(', timezone)
         self.assertNotIn('tzset(', timezone)
@@ -188,7 +188,7 @@ class BootstrapPatchTests(unittest.TestCase):
     def test_source_fingerprint_receipts_do_not_contain_private_seed_values(self):
         _, receipt = generate_patch.generate(self.source, "macos-arm64")
         self.assertNotIn("seed", receipt)
-        self.assertEqual(receipt["revision"], "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c")
+        self.assertEqual(receipt["revision"], "5ff9b21a37fbc784561076fb23670ae4694bb605")
         self.assertGreater(len(receipt["limitations"]), 0)
 
 

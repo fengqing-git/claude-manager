@@ -80,6 +80,8 @@ pub(crate) enum CloseCause {
     LinuxStopped,
     /// The account's proxy route changed, and its browser must not outlive the old one.
     ProxyChanged,
+    /// The accounts' browser became Google Chrome in their Linux (`crate::guest_browser`).
+    GuestBrowser,
     /// Every browser closes: the daemon is quitting or resetting.
     All,
 }
@@ -94,14 +96,15 @@ impl CloseCause {
             Self::AccessEnded => "access_ended",
             Self::LinuxStopped => "linux_stopped",
             Self::ProxyChanged => "proxy_changed",
+            Self::GuestBrowser => "guest_browser",
             Self::All => "closing_all",
         }
     }
 }
 
-/// Whether Google Chrome in each account's Linux is its only browser, so that this computer
-/// starts none of its own and keeps nothing of one up (`docs/browser.md`). Browser data from
-/// before stays where it is.
+/// Whether Google Chrome in each account's Linux is its only browser (the team browser), so
+/// that this computer starts none of its own and keeps nothing of one up (`docs/browser.md`).
+/// Browser data from before stays where it is, for when the switch is turned off again.
 pub(crate) fn is_off(daemon: &crate::daemon::Daemon) -> bool {
     daemon.guest_browser.is_active()
 }

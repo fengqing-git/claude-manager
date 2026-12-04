@@ -105,6 +105,7 @@
       "finishCli": "Finish signing in",
       "reopen": "Open again",
       "guestNote": "Once you agree in Chrome, this step finishes by itself. There’s no code to paste.",
+      "guestLost": "Lost the page in Chrome? Choose “{reopen}”. There’s no need to cancel and start over.",
       "code": "Code",
       "codePlaceholder": "Paste the code the page shows",
       "submit": "Submit",

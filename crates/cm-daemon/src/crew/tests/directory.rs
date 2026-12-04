@@ -233,6 +233,41 @@ fn proposal(name: &str, worker: &str) -> serde_json::Value {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_lineup_that_cannot_be_read_keeps_no_other_from_being_seen() {
+    let fixture = fixture().await;
+    let (project, goal) = (fixture.project.clone(), fixture.goal.clone());
+    fixture
+        .lead("propose_lineup", proposal("後端", "agent:a0001"))
+        .await
+        .unwrap();
+    let other = fixture
+        .crew
+        .start_goal(serde_json::from_value(json!({"project": project, "text": "More"})).unwrap())
+        .await
+        .unwrap();
+    let unreadable = cm_store::CrewLineupRecord {
+        id: "lzzzzz".into(),
+        project,
+        goal: other.id,
+        conversation: String::new(),
+        body: "not a lineup".into(),
+        applied: None,
+        state: "pending".into(),
+        decided_by: None,
+        created_at: jiff::Timestamp::now(),
+        decided_at: None,
+    };
+    fixture
+        .store
+        .call(move |store| store.add_crew_lineup(&unreadable))
+        .await
+        .unwrap();
+    let waiting = fixture.crew.pending_lineups().await.unwrap();
+    let goals: Vec<&str> = waiting.iter().map(|one| one.goal.as_str()).collect();
+    assert_eq!(goals, [goal.as_str()]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_lineup_waits_for_the_person_and_the_lead_hears() {
     let fixture = fixture().await;
     let lineups = || fixture.crew.lineups(&fixture.project);

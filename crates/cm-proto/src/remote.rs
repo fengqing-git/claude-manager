@@ -385,7 +385,7 @@ pub struct RemoteActivity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub instance: Option<InstanceId>,
-    /// The Claude Code session id.
+    /// The Claude Code session id; of an action in 協作, the id of what it was about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub conversation: Option<String>,
@@ -415,6 +415,38 @@ pub enum RemoteAction {
     StartAccount,
     /// Stopped an account, after it showed what the stop ends.
     StopAccount,
+    /// Spoke to 監工 or to a member of 協作.
+    CrewSend,
+    /// Started a goal.
+    CrewStartGoal,
+    /// Answered a member's question.
+    CrewAnswer,
+    /// Stopped a task, or a goal with its tasks.
+    CrewStop,
+    /// Paused all of 協作.
+    CrewPause,
+    CrewResume,
+    /// Held a member, or let it go on.
+    CrewHold,
+    /// Opened, renamed or archived a goal.
+    CrewGoal,
+    /// Landed a goal on the work branch.
+    CrewLand,
+    /// Gave a task to another member.
+    CrewMove,
+    /// Merged tasks into their goal.
+    CrewMerge,
+    CrewClose,
+    /// Made, changed or deleted a project, or wrote its handbook.
+    CrewProject,
+    /// Let an account use a folder.
+    CrewFolder,
+    /// Added, changed, moved or removed a member card.
+    CrewMember,
+    /// Had a resting worker tried again.
+    CrewRest,
+    /// Applied or dismissed a lineup.
+    CrewLineup,
 }
 
 /// Something about a phone and the member's account the person should know: a phone signed in

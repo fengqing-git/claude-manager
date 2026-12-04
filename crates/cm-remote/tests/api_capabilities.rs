@@ -249,6 +249,18 @@ fn rows(method: Method) -> Vec<Row> {
                 Expect::Needs(&[View], Some("visible")),
             ),
             row(
+                "viewer.visible a goal",
+                method,
+                json!({ "goal": "o1a2b3" }),
+                Expect::Needs(&[View], Some("visible")),
+            ),
+            row(
+                "viewer.visible a task",
+                method,
+                json!({ "task": "t4k2az" }),
+                Expect::Needs(&[View], Some("visible")),
+            ),
+            row(
                 "viewer.visible none",
                 method,
                 json!({}),
@@ -267,6 +279,77 @@ fn rows(method: Method) -> Vec<Row> {
         Method::AccountAvatar => one(&[View], Some("avatar")),
         // Whatever mode it went on in, the computer decides, falling back to `default`.
         Method::ResumeChat => one(VIEW_SEND, Some("resume")),
+        Method::CrewOverview
+        | Method::CrewGoals
+        | Method::CrewGoal
+        | Method::CrewTasks
+        | Method::CrewTaskDetail
+        | Method::CrewTaskText
+        | Method::CrewTranscript
+        | Method::CrewHandbook
+        | Method::CrewMemberImage
+        | Method::CrewHostUsage
+        | Method::CrewLineups => one(&[View], Some("crew")),
+        Method::WatchCrew => one(&[View], Some("watchCrew")),
+        Method::UnwatchCrew => one(&[], Some("unwatchCrew")),
+        Method::FollowCrewTask => one(&[View], Some("followTask")),
+        Method::UnfollowCrewTask => one(&[], Some("unfollowTask")),
+        Method::CrewFolders
+        | Method::CrewChoices
+        | Method::StopCrewTask
+        | Method::StopCrewGoal
+        | Method::PauseCrew => one(VIEW_SEND, Some("crew")),
+        Method::HoldCrewMember => {
+            let mut goes_on = sound(method);
+            goes_on["isHeld"] = json!(false);
+            vec![
+                row(
+                    "crew.holdMember",
+                    method,
+                    sound(method),
+                    Expect::Needs(VIEW_SEND, Some("crew")),
+                ),
+                row(
+                    "crew.holdMember let go on",
+                    method,
+                    goes_on,
+                    Expect::Needs(SEND_ANSWER_FULL, Some("crew")),
+                ),
+            ]
+        }
+        Method::ResumeCrew
+        | Method::StartCrewGoal
+        | Method::OpenCrewGoal
+        | Method::SendCrewGoal
+        | Method::UpdateCrewGoal
+        | Method::LandCrewGoal
+        | Method::SendCrewTask
+        | Method::AnswerCrewTask
+        | Method::MoveCrewTask
+        | Method::MergeCrewTasks
+        | Method::CloseCrewTask
+        | Method::CreateCrewProject
+        | Method::UpdateCrewProject
+        | Method::DeleteCrewProject
+        | Method::AddCrewMember
+        | Method::UpdateCrewMember
+        | Method::RemoveCrewMember
+        | Method::MoveCrewMember
+        | Method::SetCrewHandbook
+        | Method::GiveCrewFolder
+        | Method::EndCrewRest
+        | Method::ApplyCrewLineup
+        | Method::DismissCrewLineup => one(SEND_ANSWER_FULL, Some("crew")),
+        Method::SetCrewMemberImage => one(SEND_ANSWER_FULL, Some("setMemberImage")),
+        Method::BeginCrewImage => one(SEND_ANSWER_FULL, Some("beginCrewImage")),
+        Method::FinishCrewImage => {
+            let mut rows = one(SEND_ANSWER_FULL, Some("addCrewImage"));
+            rows[0].setup = vec![
+                (Method::BeginCrewImage, sound(Method::BeginCrewImage)),
+                (Method::ImagePart, sound(Method::ImagePart)),
+            ];
+            rows
+        }
     }
 }
 
@@ -669,13 +752,18 @@ fn the_table_has_a_row_for_every_kind_of_action_answer_and_mode() {
 }
 
 /// Full access is needed exactly where a mode or an answer lets Claude run commands without
-/// asking: the rows and the shared rule agree.
+/// asking: the rows and the shared rule agree. 監工 always may, so what makes 協作 move needs it
+/// too, with the switches to send and to answer.
 #[test]
 fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking() {
     for row in every_row() {
         let Expect::Needs(needs, _) = row.expect else {
             continue;
         };
+        if row.method.name().starts_with("crew.") && needs.contains(&FullAccess) {
+            assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
+            continue;
+        }
         let mode = ["/action/mode", "/action/answer/decision/then", "/mode"]
             .iter()
             .find_map(|place| row.body.pointer(place))

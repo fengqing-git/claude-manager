@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::engine::EngineBlock;
 use crate::item::ChatImage;
 
 /// Where a conversation stands, for its header and the list.
@@ -34,6 +35,15 @@ pub struct ChatStatus {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_unseen: bool,
+    /// It could not start: its engine waits for the person at the computer. Said only to phones;
+    /// the desktop reads it off the host.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_unknown"
+    )]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub engine_block: Option<Box<EngineBlock>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

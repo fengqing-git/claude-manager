@@ -201,7 +201,7 @@ async fn a_fork_starts_again_in_its_own_session_never_the_one_it_came_from() {
         &host.id,
         &[
             event(json!({"kind": "turn_start", "turn": "t1", "session": NEXT})),
-            event(json!({"kind": "user", "text": "on my own", "origin": "prompt", "images": 0})),
+            event(json!({"kind": "user", "text": "on my own", "origin": "composer", "images": 0})),
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),
         ],
     );

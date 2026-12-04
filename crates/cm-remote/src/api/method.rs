@@ -17,13 +17,27 @@ use super::accounts::{
     UnwatchAccounts, WatchAccounts,
 };
 use super::avatar::{AccountAvatar, AccountAvatarQuery};
-use super::capability::{PhoneCapability, SEND, START_STOP};
+use super::capability::{PhoneCapability, SEND, SEND_AND_ANSWER_WITH_FULL_ACCESS, START_STOP};
 use super::codec::{self, DecodeError, EncodeError, PhoneRequest};
 use super::command::PhoneCommand;
 use super::computer::{Account, ComputerInfo, GetComputer, StartAccount, WatchComputer};
 use super::conversation::{
     ChatResumed, ChatWatch, Done, FolderList, Forget, ListFolders, ResumeConversation,
     StartConversation, Visible,
+};
+use super::crew::{
+    AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CloseCrewTask,
+    CreateCrewProject, CrewChoices, CrewChoicesQuery, CrewFolders, CrewFollowing, CrewGoal,
+    CrewGoalPage, CrewGoalsQuery, CrewHandbook, CrewHostUsage, CrewImageAdded, CrewLineup,
+    CrewLineups, CrewLineupsQuery, CrewMemberImageQuery, CrewMerges, CrewOverview, CrewPause,
+    CrewProject, CrewSent, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskTextQuery,
+    CrewTasksQuery, CrewTranscript, CrewTranscriptQuery, CrewWorker, DeleteCrewProject,
+    DismissCrewLineup, EndCrewRest, FinishCrewImage, FollowCrewTask, GetCrewGoal, GetCrewHandbook,
+    GetCrewHostUsage, GetCrewOverview, GetCrewTask, GiveCrewFolder, HoldCrewMember, LandCrewGoal,
+    ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask, OpenCrewGoal, PauseCrew,
+    RemoveCrewMember, ResumeCrew, SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage,
+    StartCrewGoal, StopCrewGoal, StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal,
+    UpdateCrewMember, UpdateCrewProject, WatchCrew,
 };
 use super::event::Watching;
 use super::needs::{action_capabilities, mode_capabilities};
@@ -35,6 +49,9 @@ use crate::channel::Body;
 
 const ANYONE: &[PhoneCapability] = &[];
 const VIEW: &[PhoneCapability] = &[PhoneCapability::View];
+/// What makes 監工 or a member move, or changes a project: 監工 works with full access, so it is
+/// what sending a message into a conversation in `bypass` needs.
+const COMMAND_CREW: &[PhoneCapability] = SEND_AND_ANSWER_WITH_FULL_ACCESS;
 
 const REQUEST: &[RateClass] = &[RateClass::Request];
 const UNCOUNTED: &[RateClass] = &[];
@@ -42,6 +59,7 @@ const START_CHAT: &[RateClass] = &[RateClass::Request, RateClass::StartChat];
 const ADD_IMAGE: &[RateClass] = &[RateClass::Request, RateClass::AddImage];
 const START_ACCOUNT: &[RateClass] = &[RateClass::Request, RateClass::StartAccount];
 const SEND_MESSAGE: &[RateClass] = &[RateClass::Send];
+const SPEAK: &[RateClass] = &[RateClass::Request, RateClass::Send];
 
 /// A request type and the method it is the body of.
 pub trait Call: Sized {
@@ -252,6 +270,93 @@ methods! {
     /// What its mode needs the computer checks, once it knows the mode.
     ResumeChat = "chat.resume": ResumeConversation => ChatResumed, needs SEND,
         counts START_CHAT;
+    /// All of 協作 at a glance, in pages.
+    CrewOverview = "crew.overview": GetCrewOverview => CrewOverview, needs VIEW, counts REQUEST;
+    /// Follow the overview.
+    WatchCrew = "crew.watch": WatchCrew => Watching, needs VIEW, counts REQUEST;
+    UnwatchCrew = "crew.unwatch": UnwatchCrew => Done, needs ANYONE, counts REQUEST;
+    CrewGoals = "crew.goals": CrewGoalsQuery => CrewGoalPage, needs VIEW, counts REQUEST;
+    CrewGoal = "crew.goal": GetCrewGoal => CrewGoal, needs VIEW, counts REQUEST;
+    CrewTasks = "crew.tasks": CrewTasksQuery => CrewTaskPage, needs VIEW, counts REQUEST;
+    CrewTaskDetail = "crew.taskDetail": GetCrewTask => CrewTaskDetail, needs VIEW,
+        counts REQUEST;
+    /// A page of one of a task's long texts.
+    CrewTaskText = "crew.taskText": CrewTaskTextQuery => ItemTextPage, needs VIEW,
+        counts REQUEST;
+    /// What an agent on the computer did and said on a task.
+    CrewTranscript = "crew.transcript": CrewTranscriptQuery => CrewTranscript, needs VIEW,
+        counts REQUEST;
+    /// Follow that transcript.
+    FollowCrewTask = "crew.followTask": FollowCrewTask => CrewFollowing, needs VIEW,
+        counts REQUEST;
+    UnfollowCrewTask = "crew.unfollowTask": UnfollowCrewTask => Done, needs ANYONE,
+        counts REQUEST;
+    CrewHandbook = "crew.handbook": GetCrewHandbook => CrewHandbook, needs VIEW, counts REQUEST;
+    CrewMemberImage = "crew.memberImage": CrewMemberImageQuery => AccountAvatar, needs VIEW,
+        counts REQUEST;
+    CrewHostUsage = "crew.hostUsage": GetCrewHostUsage => CrewHostUsage, needs VIEW,
+        counts REQUEST;
+    CrewLineups = "crew.lineups": CrewLineupsQuery => CrewLineups, needs VIEW, counts REQUEST;
+    /// The folders a project may have, as `folder.list` for a conversation.
+    CrewFolders = "crew.folders": ListCrewFolders => CrewFolders, needs SEND, counts REQUEST;
+    /// What a card of one worker may choose, as `account.options` for a conversation.
+    CrewChoices = "crew.memberChoices": CrewChoicesQuery => CrewChoices, needs SEND,
+        counts REQUEST;
+    StopCrewTask = "crew.stopTask": StopCrewTask => CrewTask, needs SEND, counts REQUEST;
+    StopCrewGoal = "crew.stopGoal": StopCrewGoal => CrewGoal, needs SEND, counts REQUEST;
+    PauseCrew = "crew.pauseAll": PauseCrew => CrewPause, needs SEND, counts REQUEST;
+    /// Holding a member; letting it go on needs more.
+    HoldCrewMember = "crew.holdMember": HoldCrewMember => CrewProject, needs SEND,
+        counts REQUEST;
+    ResumeCrew = "crew.resumeAll": ResumeCrew => CrewPause, needs COMMAND_CREW, counts REQUEST;
+    StartCrewGoal = "crew.startGoal": StartCrewGoal => CrewGoal, needs COMMAND_CREW,
+        counts START_CHAT;
+    OpenCrewGoal = "crew.openGoal": OpenCrewGoal => CrewGoal, needs COMMAND_CREW,
+        counts REQUEST;
+    SendCrewGoal = "crew.sendGoal": SendCrewGoal => CrewGoal, needs COMMAND_CREW, counts SPEAK;
+    UpdateCrewGoal = "crew.updateGoal": UpdateCrewGoal => CrewGoal, needs COMMAND_CREW,
+        counts REQUEST;
+    LandCrewGoal = "crew.landGoal": LandCrewGoal => CrewGoal, needs COMMAND_CREW,
+        counts REQUEST;
+    SendCrewTask = "crew.send": SendCrewTask => CrewSent, needs COMMAND_CREW, counts SPEAK;
+    AnswerCrewTask = "crew.answer": AnswerCrewTask => CrewTask, needs COMMAND_CREW,
+        counts SPEAK;
+    MoveCrewTask = "crew.moveTask": MoveCrewTask => CrewTask, needs COMMAND_CREW,
+        counts REQUEST;
+    MergeCrewTasks = "crew.mergeTasks": MergeCrewTasks => CrewMerges, needs COMMAND_CREW,
+        counts REQUEST;
+    CloseCrewTask = "crew.closeTask": CloseCrewTask => CrewTask, needs COMMAND_CREW,
+        counts REQUEST;
+    CreateCrewProject = "crew.createProject": CreateCrewProject => CrewProject,
+        needs COMMAND_CREW, counts REQUEST;
+    UpdateCrewProject = "crew.updateProject": UpdateCrewProject => CrewProject,
+        needs COMMAND_CREW, counts REQUEST;
+    DeleteCrewProject = "crew.deleteProject": DeleteCrewProject => Done, needs COMMAND_CREW,
+        counts REQUEST;
+    AddCrewMember = "crew.addMember": AddCrewMember => CrewProject, needs COMMAND_CREW,
+        counts REQUEST;
+    UpdateCrewMember = "crew.updateMember": UpdateCrewMember => CrewProject, needs COMMAND_CREW,
+        counts REQUEST;
+    RemoveCrewMember = "crew.removeMember": RemoveCrewMember => CrewProject, needs COMMAND_CREW,
+        counts REQUEST;
+    MoveCrewMember = "crew.moveMember": MoveCrewMember => CrewProject, needs COMMAND_CREW,
+        counts REQUEST;
+    SetCrewMemberImage = "crew.setMemberImage": SetCrewMemberImage => CrewProject,
+        needs COMMAND_CREW, counts REQUEST;
+    SetCrewHandbook = "crew.setHandbook": SetCrewHandbook => CrewHandbook, needs COMMAND_CREW,
+        counts REQUEST;
+    GiveCrewFolder = "crew.giveFolder": GiveCrewFolder => Done, needs COMMAND_CREW,
+        counts REQUEST;
+    EndCrewRest = "crew.endRest": EndCrewRest => CrewWorker, needs COMMAND_CREW, counts REQUEST;
+    ApplyCrewLineup = "crew.applyLineup": ApplyCrewLineup => CrewLineup, needs COMMAND_CREW,
+        counts REQUEST;
+    DismissCrewLineup = "crew.dismissLineup": DismissCrewLineup => CrewLineup,
+        needs COMMAND_CREW, counts REQUEST;
+    /// An image for 協作; its parts go up as any upload's.
+    BeginCrewImage = "crew.beginImage": BeginCrewImage => ImageUpload, needs COMMAND_CREW,
+        counts ADD_IMAGE;
+    FinishCrewImage = "crew.finishImage": FinishCrewImage => CrewImageAdded,
+        needs COMMAND_CREW, counts REQUEST;
 }
 
 impl ApiRequest {
@@ -262,7 +367,9 @@ impl ApiRequest {
             Self::Command(command) => action_capabilities(&command.command.action),
             Self::StartChat(start) => mode_capabilities(start.mode),
             // Showing a conversation keeps its notifications from every phone.
-            Self::SetVisible(visible) if visible.chat.is_some() => VIEW,
+            Self::SetVisible(visible) if !visible.is_nothing() => VIEW,
+            // Letting a member go on starts what waits for it.
+            Self::HoldCrewMember(hold) if !hold.is_held => COMMAND_CREW,
             Self::GetComputer(_)
             | Self::WatchComputer(_)
             | Self::StartAccount(_)
@@ -288,6 +395,53 @@ impl ApiRequest {
             | Self::AccountDetail(_)
             | Self::StopAccount(_)
             | Self::AccountAvatar(_)
+            | Self::CrewOverview(_)
+            | Self::WatchCrew(_)
+            | Self::UnwatchCrew(_)
+            | Self::CrewGoals(_)
+            | Self::CrewGoal(_)
+            | Self::CrewTasks(_)
+            | Self::CrewTaskDetail(_)
+            | Self::CrewTaskText(_)
+            | Self::CrewTranscript(_)
+            | Self::FollowCrewTask(_)
+            | Self::UnfollowCrewTask(_)
+            | Self::CrewHandbook(_)
+            | Self::CrewMemberImage(_)
+            | Self::CrewHostUsage(_)
+            | Self::CrewLineups(_)
+            | Self::CrewFolders(_)
+            | Self::CrewChoices(_)
+            | Self::StopCrewTask(_)
+            | Self::StopCrewGoal(_)
+            | Self::PauseCrew(_)
+            | Self::HoldCrewMember(_)
+            | Self::ResumeCrew(_)
+            | Self::StartCrewGoal(_)
+            | Self::OpenCrewGoal(_)
+            | Self::SendCrewGoal(_)
+            | Self::UpdateCrewGoal(_)
+            | Self::LandCrewGoal(_)
+            | Self::SendCrewTask(_)
+            | Self::AnswerCrewTask(_)
+            | Self::MoveCrewTask(_)
+            | Self::MergeCrewTasks(_)
+            | Self::CloseCrewTask(_)
+            | Self::CreateCrewProject(_)
+            | Self::UpdateCrewProject(_)
+            | Self::DeleteCrewProject(_)
+            | Self::AddCrewMember(_)
+            | Self::UpdateCrewMember(_)
+            | Self::RemoveCrewMember(_)
+            | Self::MoveCrewMember(_)
+            | Self::SetCrewMemberImage(_)
+            | Self::SetCrewHandbook(_)
+            | Self::GiveCrewFolder(_)
+            | Self::EndCrewRest(_)
+            | Self::ApplyCrewLineup(_)
+            | Self::DismissCrewLineup(_)
+            | Self::BeginCrewImage(_)
+            | Self::FinishCrewImage(_)
             // The mode is the conversation's, which only the computer knows: it checks it
             // with `resume_mode` and starts in `default` where this phone may not.
             | Self::ResumeChat(_) => ANYONE,

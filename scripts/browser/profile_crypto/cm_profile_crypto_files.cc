@@ -124,7 +124,8 @@ bool RewriteFiles(const base::FilePath& root, const std::string& old_device,
       auto bytes = Read(path, kMaxFile);
       auto rewritten = bytes ? Reencrypt(*bytes, source, target) : std::nullopt;
       if (!rewritten || !Replace(path, *rewritten)) { return result.Fail("file_decrypt_failed"); }
-      result.Count(name == "Nigori.bin" ? "sync_nigori" : "bookmarks");
+      result.Count(name == "Nigori.bin" ? "sync_nigori"
+                   : name == "local_domains_data.pb" ? "trusted_vault" : "bookmarks");
     } else if (kind == StorePath::kSessions) {
       if (!RewriteSession(path, source, target, result)) { return false; }
     }

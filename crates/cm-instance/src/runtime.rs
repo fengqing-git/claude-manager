@@ -105,14 +105,16 @@ pub(crate) struct Inner {
     pub desktop: crate::desktop::Flights,
     /// Google Chrome's, one at a time.
     pub chrome: crate::desktop::Flights,
-    /// Held while one of those, or first-time setup's Chrome step, runs apt.
+    /// Held while one of those, or an update in the background, runs apt.
     pub apt_turn: tokio::sync::Mutex<()>,
     /// Whether Linux was last seen to have Google Chrome; false until it was asked.
     pub has_chrome: AtomicBool,
-    /// When an update of Google Chrome last failed.
-    pub chrome_update_failed: Mutex<Option<std::time::Instant>>,
-    /// Held by whichever run uses Chrome's apt scope: a run begins by ending whatever is there,
-    /// and setup's Chrome step is none of `chrome`'s flights.
+    /// Both apps' updates in the background, which openings that install something end, and
+    /// when they last failed.
+    pub updates: Mutex<crate::desktop::Updates>,
+    /// Held by whichever run uses Claude Desktop's or Chrome's apt scope: a run begins by
+    /// ending whatever is there, and updates in the background are none of the flights.
+    pub desktop_scope: tokio::sync::Mutex<()>,
     pub chrome_scope: tokio::sync::Mutex<()>,
     /// One writing or removal of the guest browser's wiring at a time.
     pub wiring_lock: tokio::sync::Mutex<()>,
@@ -231,9 +233,10 @@ impl InstanceRuntime {
             desktop: crate::desktop::Flights::default(),
             chrome: crate::desktop::Flights::default(),
             apt_turn: tokio::sync::Mutex::new(()),
+            desktop_scope: tokio::sync::Mutex::new(()),
             chrome_scope: tokio::sync::Mutex::new(()),
             has_chrome: AtomicBool::new(false),
-            chrome_update_failed: Mutex::new(None),
+            updates: Mutex::default(),
             wiring_lock: tokio::sync::Mutex::new(()),
             activity: Activity::new(),
             linux_usage: crate::linux_usage::LinuxProbe::default(),
@@ -390,14 +393,15 @@ impl InstanceRuntime {
         crate::desktop::is_installed(&self.inner, assets, app).await
     }
 
-    /// Installs `app` from its maker's repository with our `assets`, or brings them and, once
-    /// a day, the app itself up to date; `progress` hears of downloads. One run at a time per
+    /// Installs `app` from its maker's repository with our `assets`, or brings them up to
+    /// date; `progress` hears of downloads. One run at a time per
     /// account and app: callers meanwhile wait for it and see its progress, and a caller that
     /// gives up does not cut it short. Holds Linux up while it runs; `NotRunning` unless Linux
     /// is ready. This is also what repairs a Chrome that did not install. It never writes the
     /// guest browser's wiring (`set_guest_browser` and every boot do).
     ///
-    /// Google Chrome's refusals are `InstanceError::Chrome`; it is not updated while it runs.
+    /// Google Chrome's refusals are `InstanceError::Chrome`. Opening never waits for a newer
+    /// app: that comes in the background after a boot, and only while the app is not open.
     pub async fn install_desktop(
         &self,
         assets: &crate::DesktopAssets,

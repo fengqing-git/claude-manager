@@ -128,6 +128,12 @@ pub(crate) enum Output {
     /// Its conversation has another id from now on (`/clear`, a fork), or has one now: a new one
     /// has taken what it begins with, and can be resumed.
     Session(String),
+    /// The model and reasoning effort it works with now, as its program said; what is unsaid
+    /// stays as it was said last.
+    Settings {
+        model: Option<String>,
+        effort: Option<String>,
+    },
     /// For the transcript of an agent on this computer; an account's is the chat engine's.
     Items(Vec<TeamJobItem>),
     Activity {

@@ -3,7 +3,7 @@ import { Copy, ExternalLink } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { browserHint, browserIsUnavailable } from '@/features/accounts/browser/browserText';
-import { usesGuestBrowser } from '@/features/accounts/browser/guestBrowser';
+import { useGuestBrowser } from '@/features/accounts/browser/guestBrowser';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { type StartupStep, StartupSteps, stepStatus } from '@/features/workspace/StartupPanel';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -124,7 +124,7 @@ export function EngineSteps({
 }) {
   const { t } = useTranslation();
   const { data: browser = null } = useBrowserStatus(instance);
-  const isGuest = usesGuestBrowser();
+  const isGuest = useGuestBrowser();
   const host = useHost();
   const showError = useErrorToast();
   const { data: logins = [] } = useQuery<LoginRequest[]>({
@@ -146,6 +146,12 @@ export function EngineSteps({
   const agreeing = isAutomatic ? (
     <div className={styles.agree}>
       <p className={styles.note}>{t('engine.auth.guestNote')}</p>
+      {/* A Chrome window closed meanwhile need not cost the sign-in: the page opens again. */}
+      {state?.kind === 'waiting' && (
+        <p className={styles.note}>
+          {t('engine.auth.guestLost', { reopen: t('engine.auth.reopen') })}
+        </p>
+      )}
     </div>
   ) : (
     <div className={styles.agree}>

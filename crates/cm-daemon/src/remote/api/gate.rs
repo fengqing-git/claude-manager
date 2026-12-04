@@ -36,6 +36,31 @@ pub(crate) enum Action {
     StartAccount,
     StopAccount,
     Unqueue,
+    /// In 協作: spoke to 監工 or a member.
+    CrewSend,
+    CrewStartGoal,
+    CrewAnswer,
+    CrewStop,
+    CrewPause,
+    CrewResume,
+    /// Held a member, or let it go on.
+    CrewHold,
+    /// Opened, renamed or archived a goal.
+    CrewGoal,
+    CrewLand,
+    CrewMove,
+    CrewMerge,
+    CrewClose,
+    /// Made, changed or deleted a project, or wrote its handbook.
+    CrewProject,
+    /// Let an account use a folder.
+    CrewFolder,
+    /// Added, changed, moved or removed a member card.
+    CrewMember,
+    /// Had a resting worker tried again.
+    CrewRest,
+    /// Applied or dismissed a lineup.
+    CrewLineup,
 }
 
 impl Action {
@@ -52,6 +77,23 @@ impl Action {
             Self::StartAccount => "startAccount",
             Self::StopAccount => "stopAccount",
             Self::Unqueue => "unqueue",
+            Self::CrewSend => "crewSend",
+            Self::CrewStartGoal => "crewStartGoal",
+            Self::CrewAnswer => "crewAnswer",
+            Self::CrewStop => "crewStop",
+            Self::CrewPause => "crewPause",
+            Self::CrewResume => "crewResume",
+            Self::CrewHold => "crewHold",
+            Self::CrewGoal => "crewGoal",
+            Self::CrewLand => "crewLand",
+            Self::CrewMove => "crewMove",
+            Self::CrewMerge => "crewMerge",
+            Self::CrewClose => "crewClose",
+            Self::CrewProject => "crewProject",
+            Self::CrewFolder => "crewFolder",
+            Self::CrewMember => "crewMember",
+            Self::CrewRest => "crewRest",
+            Self::CrewLineup => "crewLineup",
         }
     }
 
@@ -115,6 +157,15 @@ pub(crate) fn checked_as(state: Option<&ChatState>, command: &ChatCommand) -> Ch
             _ => None,
         },
     }
+}
+
+/// A conversation of 協作's, whatever mode it is in, sets others to work that run commands without
+/// asking: it is commanded as one in full access.
+pub(crate) fn check_crews(
+    capabilities: &PhoneCapabilities,
+    action: &ChatAction,
+) -> Result<(), ApiError> {
+    check_in_mode(action, PermissionModeId::Bypass, capabilities)
 }
 
 /// What `method` needs, against the switches as they are now rather than when it was read.

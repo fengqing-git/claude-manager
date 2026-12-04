@@ -4,13 +4,13 @@
 
 use cm_chat::conversation::WaitingMessage;
 use cm_proto::ApiError;
-use cm_proto::chat::limits::{MAX_LINE_CHARS, cut_chars};
 use cm_proto::chat::{
     CardAsk, CardState, ChatControls, ChatImage, ChatItem, ChatOpened, ChatRef, ChatStatus,
     ItemBody, OpenChat, PermissionModeId, QueuedMessage, Timestamp,
 };
 
-use super::service::{ChatService, gone};
+use super::last_line::last_line;
+use super::service::{ChatService, Found, gone};
 
 /// A conversation as it stands.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,7 +29,7 @@ pub struct ChatNow {
     pub settled: Vec<String>,
     /// The queue, oldest first, each message whole.
     pub queued: Vec<QueuedWhole>,
-    /// The last line of Claude's newest words, at most [`MAX_LINE_CHARS`].
+    /// The last line of Claude's newest words that says anything, plain.
     pub last_line: Option<String>,
     /// Whether any viewer watches it now.
     pub is_watched: bool,
@@ -63,6 +63,17 @@ impl std::fmt::Debug for QueuedWhole {
 }
 
 impl ChatService {
+    /// Why `chat`'s program could not start, when that is its engine's sign-in, which waits for
+    /// the person (`crate::engines`).
+    pub(crate) fn engine_refusal(&self, chat: &ChatRef) -> Option<ApiError> {
+        let Found::Live(live) = self.find(&self.resolve(chat)) else {
+            return None;
+        };
+        live.host
+            .terminal_failure()
+            .filter(|error| crate::engines::choice::is_refusal(error.code))
+    }
+
     /// Where the live conversation `chat` stands now.
     pub(crate) async fn current(&self, chat: &ChatRef) -> Result<ChatNow, ApiError> {
         let chat = self.resolve(chat);
@@ -149,23 +160,10 @@ fn settled_cards(items: &[ChatItem]) -> Vec<String> {
         .collect()
 }
 
-fn last_line(items: &[ChatItem]) -> Option<String> {
-    items
-        .iter()
-        .rev()
-        .find_map(|item| match &item.body {
-            ItemBody::Assistant { text, .. } => text
-                .lines()
-                .rev()
-                .map(str::trim)
-                .find(|line| !line.is_empty()),
-            _ => None,
-        })
-        .map(|line| cut_chars(line, MAX_LINE_CHARS).to_owned())
-}
-
 #[cfg(test)]
 mod tests {
+    use cm_proto::chat::limits::{MAX_LINE_CHARS, cut_chars};
+
     use super::*;
 
     fn item(id: &str, at: &str, body: ItemBody) -> ChatItem {
@@ -215,7 +213,7 @@ mod tests {
         assert_eq!(last_line(&items).as_deref(), Some("Then the end."));
         let long = "x".repeat(MAX_LINE_CHARS + 50);
         let cut = last_line(&[item("a", "2026-11-21T08:00:00Z", assistant(&long))]).unwrap();
-        assert_eq!(cut.chars().count(), MAX_LINE_CHARS);
+        assert_eq!(cut.chars().count(), cm_proto::chat::limits::MAX_LINE_CHARS);
         assert_eq!(last_line(&[]), None);
     }
 

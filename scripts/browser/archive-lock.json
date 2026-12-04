@@ -2,49 +2,49 @@
   "schema_version": 1,
   "imports": {
     "macos-arm64": {
-      "chromium_version": "156.0.8078.48",
-      "source_revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "chromium_version": "158.0.8127.108",
+      "source_revision": "5ff9b21a37fbc784561076fb23670ae4694bb605",
       "dependency_path": "src/third_party/webrtc",
-      "expected_git_revision": "ce13eaa8e5750b09c46b088a35d74bdadbac25dc",
+      "expected_git_revision": "fb1c41a93d92d4188f068f437d80ef2c4b50c3a9",
       "archive": {
-        "filename": "chromium-156.0.8078.48.tar.xz",
-        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz?generation=1792548248290015",
-        "generation": "1792548248290015",
-        "bytes": 4422488124,
-        "md5_base64": "k91vd83ZQSi6KXnwoP1B+A==",
-        "sha256": "534ae40171f394650b89e33716be4a450c78d93a862e2b0e4fae03113e10f90b"
+        "filename": "chromium-158.0.8127.108.tar.xz",
+        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz?generation=1796164161619707",
+        "generation": "1796164161619707",
+        "bytes": 4246775340,
+        "md5_base64": "WQuEPyZ00dB/N56AbT9dbw==",
+        "sha256": "599f17abc63ad485a1aad779ed1f6086273cd0bb3785edd5e3a1a7073c6a71f3"
       },
       "selected_tree": {
-        "files": 7610,
-        "bytes": 105129444,
-        "sha256": "4918c577741ac3861a2b38d3d041d96317566a17ecaa9e4e00b6127eeaba9abe"
+        "files": 7615,
+        "bytes": 78185796,
+        "sha256": "b5f609cbb5366f3ae0a4a1f614c605f0f0db5246be0598e31c894043956d38a6"
       },
       "source_controls": {
-        "DEPS": "3535b3175635f9984c82a3f0c2a8e70f0ed2cfdb2a352f40446c9fddf2490703",
-        "chrome/VERSION": "9012a2e6bd136a54808c73ee0e166385a5bcd27882eac8ead715fdcd85f1111e"
+        "DEPS": "8cd97bf5d05e75580f6e69d24ddbd8cb2a53570e05ff4f58950fd02332c511dc",
+        "chrome/VERSION": "feb49630e6a35269bb2dacf97f53cb88c7a397f2cebaf87104c8e0cc2979c0fa"
       }
     },
     "windows-x64": {
-      "chromium_version": "156.0.8078.48",
-      "source_revision": "d0c02bfad08ec92a6ffcf989e53cd995e6381a4c",
+      "chromium_version": "158.0.8127.108",
+      "source_revision": "5ff9b21a37fbc784561076fb23670ae4694bb605",
       "dependency_path": "src/third_party/webrtc",
-      "expected_git_revision": "ce13eaa8e5750b09c46b088a35d74bdadbac25dc",
+      "expected_git_revision": "fb1c41a93d92d4188f068f437d80ef2c4b50c3a9",
       "archive": {
-        "filename": "chromium-156.0.8078.48.tar.xz",
-        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-156.0.8078.48.tar.xz?generation=1792548248290015",
-        "generation": "1792548248290015",
-        "bytes": 4422488124,
-        "md5_base64": "k91vd83ZQSi6KXnwoP1B+A==",
-        "sha256": "534ae40171f394650b89e33716be4a450c78d93a862e2b0e4fae03113e10f90b"
+        "filename": "chromium-158.0.8127.108.tar.xz",
+        "url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.108.tar.xz?generation=1796164161619707",
+        "generation": "1796164161619707",
+        "bytes": 4246775340,
+        "md5_base64": "WQuEPyZ00dB/N56AbT9dbw==",
+        "sha256": "599f17abc63ad485a1aad779ed1f6086273cd0bb3785edd5e3a1a7073c6a71f3"
       },
       "selected_tree": {
-        "files": 7610,
-        "bytes": 105129444,
-        "sha256": "4918c577741ac3861a2b38d3d041d96317566a17ecaa9e4e00b6127eeaba9abe"
+        "files": 7615,
+        "bytes": 78185796,
+        "sha256": "b5f609cbb5366f3ae0a4a1f614c605f0f0db5246be0598e31c894043956d38a6"
       },
       "source_controls": {
-        "DEPS": "3535b3175635f9984c82a3f0c2a8e70f0ed2cfdb2a352f40446c9fddf2490703",
-        "chrome/VERSION": "9012a2e6bd136a54808c73ee0e166385a5bcd27882eac8ead715fdcd85f1111e"
+        "DEPS": "8cd97bf5d05e75580f6e69d24ddbd8cb2a53570e05ff4f58950fd02332c511dc",
+        "chrome/VERSION": "feb49630e6a35269bb2dacf97f53cb88c7a397f2cebaf87104c8e0cc2979c0fa"
       }
     }
   }

@@ -235,12 +235,12 @@
         "canAnswer": "已讓「{name}」回答核准與提問",
         "canStartStop": "已讓「{name}」啟動與停止帳號"
       },
-      "fullAccessNote": "可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。",
+      "fullAccessNote": "可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能指揮協作：對監工與成員說話、派工、合併、修改專案與成員。",
       "canStartStop": "啟動與停止帳號",
       "canStartStopNote": "可以啟動停著的帳號，或停止執行中的帳號。停止會中斷那個帳號裡進行中的對話，手機會先說有幾段並請你確認。",
       "fullAccess": {
         "title": "要讓「{name}」使用完整訪問權限嗎？",
-        "body": "這支手機能把對話切到「自動」或「完整訪問權限」並在其中繼續，也能在核准時選「之後都允許」；Claude 會不經確認就修改檔案、執行指令。",
+        "body": "這支手機能把對話切到「自動」或「完整訪問權限」並在其中繼續，也能在核准時選「之後都允許」；Claude 會不經確認就修改檔案、執行指令。它也能指揮協作：對監工與成員說話、派工、合併任務、修改專案與成員，監工與成員會照做。",
         "confirm": "開啟完整訪問權限",
         "granted": "已讓「{name}」使用完整訪問權限"
       },
@@ -266,7 +266,24 @@
           "startChat": "開始新對話",
           "resumeChat": "接續已結束的對話",
           "startAccount": "啟動帳號",
-          "stopAccount": "停止帳號"
+          "stopAccount": "停止帳號",
+          "crewSend": "在協作裡送出訊息",
+          "crewStartGoal": "開始協作目標",
+          "crewAnswer": "回答成員的問題",
+          "crewStop": "停下協作任務或目標",
+          "crewPause": "暫停所有協作",
+          "crewResume": "繼續所有協作",
+          "crewHold": "暫停或恢復成員",
+          "crewGoal": "打開或修改協作目標",
+          "crewLand": "合進工作分支",
+          "crewMove": "把任務交給別人",
+          "crewMerge": "合併任務",
+          "crewClose": "收掉任務",
+          "crewProject": "修改協作專案",
+          "crewFolder": "讓帳號使用資料夾",
+          "crewMember": "修改成員",
+          "crewRest": "再試一次休息中的成員",
+          "crewLineup": "決定陣容建議"
         }
       },
       "remove": {

@@ -22,6 +22,18 @@ namespace {
 
 constexpr char kControl[] = "cm-browser-control-handle";
 constexpr char kNetwork[] = "cm-browser-network-handle";
+// Mac: the first moves network data under Network/, which an older core can't
+// follow; the rest stop frames, and so page screenshots, while the screen is
+// locked or the window is covered or on another space.
+// Windows: answers local() through a service path the account mask refuses.
+#if BUILDFLAG(IS_MAC)
+constexpr char kHeldFeatures[] =
+    "TriggerNetworkDataMigration,CADisplayLinkInGpu,"
+    "DetectSpaceChangeViaOcclusion,NotifyCompositorOfSpaceVisibilityOnMacOs,"
+    "NotifyCompositorOfWindowOcclusionOnMacOs";
+#elif BUILDFLAG(IS_WIN)
+constexpr char kHeldFeatures[] = "FontDataServiceForCSSLocalFonts";
+#endif
 
 struct State {
   base::Lock endpoints_lock;
@@ -105,6 +117,11 @@ bool Initialize() {
   command->RemoveSwitch(kNetwork);
   command->AppendSwitch("no-first-run");
   command->AppendSwitch("no-default-browser-check");
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+  // An unbranded build applies Chromium's testing trials, so a core update
+  // could otherwise switch these on for existing accounts.
+  command->AppendSwitchASCII("disable-features", kHeldFeatures);
+#endif
 #if BUILDFLAG(CM_BROWSER_GATE_BUILD) && BUILDFLAG(IS_MAC)
   command->AppendSwitch("use-mock-keychain");
 #endif

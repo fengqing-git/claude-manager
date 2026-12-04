@@ -38,7 +38,7 @@ fn words(seed: u64, length: usize) -> String {
 fn turn(session: &str, name: &str, said: String, answered: String) -> [Value; 4] {
     [
         event(json!({"kind": "turn_start", "turn": name, "session": session})),
-        event(json!({"kind": "user", "text": said, "origin": "prompt", "images": 0})),
+        event(json!({"kind": "user", "text": said, "origin": "composer", "images": 0})),
         event(
             json!({"kind": "text", "turn": name, "block": format!("{name}-b"), "text": answered}),
         ),

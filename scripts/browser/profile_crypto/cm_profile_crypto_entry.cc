@@ -25,6 +25,9 @@
 
 namespace cm_browser {
 namespace {
+// Newest Chromium major whose profile formats this core reads and converts.
+constexpr uint32_t kNewestProfileMajor = 158;
+
 scoped_refptr<os_crypt_async::Encryptor> Encryptor(const ProfileEncryption& spec) {
   ProfileKey key;
   key.bytes = spec.key.bytes;
@@ -67,7 +70,7 @@ std::optional<int> RunProfilePreflight() {
   if (base::PathExists(version_path)) {
     auto last = profile_crypto::Read(version_path, 8192);
     base::Version version(last ? std::string(base::TrimWhitespaceASCII(*last, base::TRIM_ALL)) : "");
-    if (!version.IsValid() || version.components().front() > 156) {
+    if (!version.IsValid() || version.components().front() > kNewestProfileMajor) {
       return Fail("profile_version_unsupported");
     }
   }

@@ -22,7 +22,7 @@ def select_targets():
     receipt = json.loads((STATE / "patch-receipt.json").read_text())
     sources = {file["path"] for record in receipt["patches"] if record["applied"]
                for file in record["files"] if file["path"].endswith((".cc", ".mm"))
-               and not file["path"].endswith(("_test.cc", "_unittest.cc", "_test_support.cc", "_test_main.cc"))
+               and not file["path"].endswith(("_test.cc", "_unittest.cc", "_unittest.mm", "_test_support.cc", "_test_main.cc"))
                and file["path"] not in DISABLED_SOURCES}
     source_pattern = "|".join(re.escape(path) for path in sorted(sources))
     pattern = r"^build [^:]+: (cxx|objcxx) \.\./\.\./(" + source_pattern + r")( |$)"

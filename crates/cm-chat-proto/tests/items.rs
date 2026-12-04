@@ -176,6 +176,7 @@ fn call(detail: Option<ToolDetail>) -> ToolCall {
         output_total: Some(40_000),
         detail,
         ended_at: None,
+        crew: None,
     }
 }
 

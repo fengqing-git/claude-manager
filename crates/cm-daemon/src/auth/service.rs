@@ -45,6 +45,8 @@ pub(crate) struct Remote {
     pub(super) wakeups: watch::Sender<u64>,
     /// Told when the server answers `update_required`.
     minimum: Arc<watch::Sender<Option<String>>>,
+    /// Told whether the signed-in person has the team browser (`Me::team_browser`).
+    team_browser: Arc<watch::Sender<bool>>,
     /// The server's latest answer to `/v1/auth/options` was an explicit "no Turnstile", and
     /// no code sent without a token was refused since.
     pub(super) is_turnstile_off: AtomicBool,
@@ -92,6 +94,7 @@ enum Renewal {
 
 pub(super) struct RemoteParts {
     pub(super) minimum: Arc<watch::Sender<Option<String>>>,
+    pub(super) team_browser: Arc<watch::Sender<bool>>,
     pub(super) interface_language: InterfaceLanguageFn,
     pub(super) http: Http,
     pub(super) device: Device,
@@ -157,6 +160,7 @@ impl Remote {
         }
         let (changes, _) = watch::channel(0);
         let (wakeups, _) = watch::channel(0);
+        parts.team_browser.send_replace(has_team_browser(&inner));
         Self {
             http: parts.http,
             device: parts.device,
@@ -173,6 +177,7 @@ impl Remote {
             changes,
             wakeups,
             minimum: parts.minimum,
+            team_browser: parts.team_browser,
             is_turnstile_off: AtomicBool::new(false),
             web: super::web::WebSignIns::default(),
             interface_language: parts.interface_language,
@@ -508,10 +513,14 @@ impl Remote {
         }
     }
 
-    /// Tells clients about the current status if it changed.
+    /// Tells clients about the current status if it changed, and the daemon whether the
+    /// signed-in person has the team browser.
     pub(super) fn publish(&self) {
         let status = self.status();
         let mut inner = self.lock();
+        let team_browser = has_team_browser(&inner);
+        self.team_browser
+            .send_if_modified(|current| std::mem::replace(current, team_browser) != team_browser);
         if inner.published.as_ref() == Some(&status) {
             return;
         }
@@ -525,6 +534,11 @@ impl Remote {
     pub(super) fn wake(&self) {
         self.wakeups.send_modify(|count| *count += 1);
     }
+}
+
+/// The team browser goes with the person: nobody signed in, nobody has it.
+fn has_team_browser(inner: &Inner) -> bool {
+    inner.signed_in && inner.me.as_ref().is_some_and(|me| me.team_browser)
 }
 
 /// Sends a renewal and keeps the rotated sign-in it brings before anyone may use the tokens

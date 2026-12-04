@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use super::relay::ConnectError;
 use super::relay::backoff::random_up_to;
 
-/// After a program error (ours or the relay's), and after the relay's member limit.
+/// After a program error the relay named (ours or its own), and after its member limit.
 pub(crate) const PROGRAM_ERROR_WAIT: Duration = Duration::from_secs(5 * 60);
 /// While the server has phone remote control off and does not say how long.
 const PHONE_REMOTE_OFF_WAIT: Duration = Duration::from_secs(60 * 60);
@@ -73,12 +73,8 @@ pub(crate) fn after_refusal(error: &ConnectError, has_renewed: bool) -> Next {
         retry_after,
     } = error
     else {
-        return match error {
-            ConnectError::Protocol(_) => {
-                Next::After(PROGRAM_ERROR_WAIT, RemoteLinkReason::Rejected)
-            }
-            _ => Next::Backoff,
-        };
+        // Nothing here is the relay's own no: a handshake cut short, as by its restart, included.
+        return Next::Backoff;
     };
     match (status, code.as_deref()) {
         (401, Some("unauthorized")) if !has_renewed => Next::RenewNow,
@@ -100,11 +96,12 @@ pub(crate) fn after_refusal(error: &ConnectError, has_renewed: bool) -> Next {
                 .max(PROGRAM_ERROR_WAIT),
             RemoteLinkReason::PhoneRemoteOff,
         ),
-        (429 | 503, _) => Next::After(
+        // With neither, it is something before the server that answers while that restarts.
+        (429 | 503, code) if code.is_some() || retry_after.is_some() => Next::After(
             retry_after.unwrap_or(Duration::from_secs(30)),
             RemoteLinkReason::ServerBusy,
         ),
-        (400, _) => Next::After(PROGRAM_ERROR_WAIT, RemoteLinkReason::Rejected),
+        (400, Some(_)) => Next::After(PROGRAM_ERROR_WAIT, RemoteLinkReason::Rejected),
         _ => Next::Backoff,
     }
 }
@@ -252,8 +249,32 @@ mod tests {
             after_refusal(&refused(500, "internal", None), false),
             Next::Backoff
         );
+    }
+
+    #[test]
+    fn what_the_server_did_not_say_backs_off_as_a_lost_connection_does() {
+        use tokio_tungstenite::tungstenite::Error as WsError;
+        use tokio_tungstenite::tungstenite::error::ProtocolError;
+
         let unreachable = ConnectError::Unreachable(std::io::ErrorKind::TimedOut.into());
-        assert_eq!(after_refusal(&unreachable, false), Next::Backoff);
+        assert_eq!(after_refusal(&unreachable, true), Next::Backoff);
+        for error in [
+            WsError::Protocol(ProtocolError::HandshakeIncomplete),
+            WsError::Protocol(ProtocolError::MissingUpgradeWebSocketHeader),
+            WsError::ConnectionClosed,
+            WsError::AttackAttempt,
+        ] {
+            let error = ConnectError::Protocol(error);
+            assert_eq!(after_refusal(&error, true), Next::Backoff, "{error:?}");
+        }
+        for status in [400, 403, 429, 502, 503, 504] {
+            let error = ConnectError::Refused {
+                status,
+                code: None,
+                retry_after: None,
+            };
+            assert_eq!(after_refusal(&error, true), Next::Backoff, "{status}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // What the person says to 監工 is read at once, and where each message is shows until it is
 // (docs/crew.md, 規則 8).
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
 import { apiError, DaemonError } from '@/ipc/errors';
@@ -169,6 +169,23 @@ describe('a message to 監工', () => {
     expect(box).toHaveValue('/compact');
   });
 
+  it('says why a lead’s Claude Code is not ready in the person’s language', async () => {
+    const { lead } = await open((crew) =>
+      crew.changeGoal(goalIds.signIn, {
+        state: 'waiting',
+        chat: undefined,
+        waiting: {
+          reason: 'claude_not_ready',
+          worker: { worker: { account: '1' }, name: 'Work' },
+          detail: "Work's Claude Code did not get ready within 90 seconds of starting",
+          why: 'timed_out',
+        },
+      }),
+    );
+    expect(await within(lead).findByText('Claude Code 啟動後太久沒有準備好。')).toBeInTheDocument();
+    expect(lead).not.toHaveTextContent('90 seconds');
+  });
+
   it.each([
     ['refused', apiError('invalid_request', 'too many', { reason: 'queue_full' })],
     ['cut off', apiError('disconnected', 'the connection was lost')],
@@ -196,6 +213,39 @@ describe('a message to 監工', () => {
       expect(keys[0]).toBe(keys[1]);
     },
   );
+
+  it('with a control character says why, and stays in the box', async () => {
+    const { lead, box, user } = await open();
+    const words = '\u001b[31m紅字';
+    fireEvent.change(box, { target: { value: words } });
+    await user.type(box, '{Enter}');
+    expect(await screen.findByText('不能包含控制字元')).toBeInTheDocument();
+    await waitFor(() => expect(box).toHaveValue(words));
+    expect(within(lead).queryByRole('region', { name: '還沒讀的訊息' })).toBeNull();
+  });
+
+  it('that starts a goal is no command, and stays in the box', async () => {
+    const { connection, crew } = crewMock();
+    dispose = connection.dispose;
+    const goals = crew.goals.length;
+    const { user } = renderWithProviders(<CrewPage />, {
+      path: '/team?goal=new',
+      route: '/team',
+      connection,
+    });
+    const box = await screen.findByRole('textbox', { name: '跟監工說新目標' });
+    for (const [words, why] of [
+      ['/clear', '指令要在監工的對話開著時傳'],
+      ['\u0007響', '不能包含控制字元'],
+    ] as const) {
+      fireEvent.change(box, { target: { value: words } });
+      await user.type(box, '{Enter}');
+      expect(await screen.findByText(why)).toBeInTheDocument();
+      expect(box).toHaveValue(words);
+    }
+    expect(crew.goals).toHaveLength(goals);
+    fireEvent.change(box, { target: { value: '' } });
+  });
 
   it('that waits with the goal shows once, from whichever window, until the conversation has it', async () => {
     const { lead, crew, say } = await open((each, goal) => {

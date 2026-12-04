@@ -9,7 +9,7 @@ use cm_proto::{
 use serde_json::json;
 
 use crate::crew_chat::{entered, said, took, turn_end};
-use crate::support::{Whole, answer, commit, git, report, try_git};
+use crate::support::{Whole, answer, commit, git, report, report_with, try_git};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
@@ -111,7 +111,7 @@ async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
     // Both change the same file and report.
     commit(Path::new(&server_tree), "app.txt", "hello, server\n");
     commit(Path::new(&page_tree), "app.txt", "hello, page\n");
-    report(&mut tools, "The page is blue").await;
+    report_with(&mut tools, "The page is blue", &["app.txt"]).await;
     codex.tell("say", "Done.");
     let mut lucky_tools = whole.member_tools(whole.lucky, &lucky).await;
     report(&mut lucky_tools, "The server answers").await;
@@ -122,7 +122,18 @@ async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
     lead.hears("The server answers").await;
     let changed = whole.detail(page).await;
     assert_eq!(changed.files.len(), 1);
-    assert_eq!(changed.report.as_deref(), Some("The page is blue"));
+    assert_eq!(
+        changed.report.as_deref(),
+        Some("The page is blue\n\n- app.txt")
+    );
+    let read = lead.call("read", json!({"task": page})).await;
+    assert!(
+        read["report"]
+            .as_str()
+            .unwrap()
+            .contains("Files:\n- app.txt"),
+        "the lead's is as it was: {read}"
+    );
 
     // The second does not merge: the lead sends it back to solve the conflict.
     let merged = lead.call("merge", json!({"tasks": [server, page]})).await;
