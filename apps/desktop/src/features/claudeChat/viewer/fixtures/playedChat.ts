@@ -1,6 +1,7 @@
 // Test support: a chat tab whose conversation a small stand-in for the daemon runs, for views that
 // need the real viewer behind them. It runs a turn when told, queues a `send` while one runs, gives
-// an entry back, and takes pictures (`failImages` makes them fail). Only tests import this.
+// an entry back, and takes pictures and files (`failImages`, `failFiles` make them fail). Only
+// tests import this.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatImage, QueuedMessage } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
@@ -17,6 +18,7 @@ export async function openPlayedChat(cwd = '/work') {
   const log = new DaemonLog();
   const actions: Action[] = [];
   let images = 0;
+  let files = 0;
   let sends = 0;
   const isRunning = () => log.status.state !== 'idle';
   const imageOf = (id: string): ChatImage => ({ id, mediaType: 'image/png', bytes: 1 });
@@ -28,6 +30,11 @@ export async function openPlayedChat(cwd = '/work') {
     .answer('chat.addImage', () => {
       const id = `img-${++images}`;
       return { id, image: imageOf(id) };
+    })
+    // Whole in one request, as the small files of the tests go.
+    .answer('chat.addFile', (params) => {
+      const id = `file-${++files}`;
+      return { id, path: `/home/claude/files/${id}/${(params as { name: string }).name}` };
     })
     .answer('chat.command', (params) => {
       const { key, action } = params as { key: string; action: Action };
@@ -90,6 +97,11 @@ export async function openPlayedChat(cwd = '/work') {
     failImages() {
       fake.answer('chat.addImage', () => {
         throw new Error('no room');
+      });
+    },
+    failFiles(error: Error = new Error('no room')) {
+      fake.answer('chat.addFile', () => {
+        throw error;
       });
     },
     /** What the session's desktop frame says, over the default one. */

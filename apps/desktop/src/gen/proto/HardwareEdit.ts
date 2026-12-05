@@ -2,17 +2,11 @@
 
 /**
  * What a client may change. Absent fields keep their value; the result is validated as a
- * whole, so a hand-edited serial can never smuggle in a control character.
+ * whole, so a hand-edited value can never smuggle in a control character.
  *
- * The card's MAC address is deliberately absent: the account's seed pins it in the guest's
- * network configuration, so it stays for the account's lifetime.
+ * The model, serial numbers and UUIDs are fixed once the account exists: older clients may
+ * still send them, and only their current values are accepted. The card's MAC address is
+ * deliberately absent: the account's seed pins it in the guest's network configuration, so it
+ * stays for the account's lifetime.
  */
-export type HardwareEdit = { 
-/**
- * Another catalog entry for the same architecture; regenerates every generated value.
- */
-preset?: string, 
-/**
- * New serials and identifiers for the current preset.
- */
-reseed?: boolean, cpuBrand?: string, boardSerial?: string, boardAssetTag?: string, biosVersion?: string, biosReleaseDate?: string, systemSerial?: string, systemSku?: string, systemUuid?: string, chassisSerial?: string, diskSerial?: string, diskWwn?: string, gpuSerial?: string, gpuUuid?: string, };
+export type HardwareEdit = { cpuBrand?: string, boardAssetTag?: string, biosVersion?: string, biosReleaseDate?: string, systemSku?: string, diskWwn?: string, };

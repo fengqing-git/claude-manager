@@ -1,5 +1,7 @@
 import { memo, type ReactNode } from 'react';
+import { splitAttachedFiles } from '../attachmentNote';
 import { MessageActions } from '../branch/MessageActions';
+import { ChatFiles } from '../ChatFiles';
 import { ChatImages } from '../ChatImages';
 import styles from '../ChatTranscript.module.css';
 import { CrewCallCard } from '../crew/CrewCallCard';
@@ -53,6 +55,37 @@ export function LeadNotes({
       ))}
       {isSaid && children({ ...row, text: said })}
     </>
+  );
+}
+
+/** What the person sent: its pictures and files above its words. */
+function UserMessage({
+  tabId,
+  row,
+  copy,
+}: {
+  tabId: string;
+  row: UserRow;
+  copy: (text: string) => void;
+}) {
+  const { words, files } = splitAttachedFiles(row.text);
+  return (
+    <div className={styles.user} data-item-id={row.id} data-from-queue={row.fromQueue || undefined}>
+      <ChatImages tabId={tabId} images={row.images} saved={row.savedImages} />
+      <ChatFiles files={files} />
+      {words && (
+        <div className={styles.bubbleRow}>
+          <div className={styles.bubble}>{words}</div>
+        </div>
+      )}
+      <MessageActions
+        tabId={tabId}
+        text={row.text}
+        target={{ kind: 'prompt', id: row.id, ref: row.ref }}
+        className={styles.actions}
+        onCopy={copy}
+      />
+    </div>
   );
 }
 
@@ -134,27 +167,7 @@ export const RowView = memo(function RowView({
         }
       }
       // A message that waited for its turn arrives in the waiting look and settles into its own.
-      return (
-        <div
-          className={styles.user}
-          data-item-id={row.id}
-          data-from-queue={row.fromQueue || undefined}
-        >
-          <ChatImages tabId={tabId} images={row.images} saved={row.savedImages} />
-          {row.text && (
-            <div className={styles.bubbleRow}>
-              <div className={styles.bubble}>{row.text}</div>
-            </div>
-          )}
-          <MessageActions
-            tabId={tabId}
-            text={row.text}
-            target={{ kind: 'prompt', id: row.id, ref: row.ref }}
-            className={styles.actions}
-            onCopy={copy}
-          />
-        </div>
-      );
+      return <UserMessage tabId={tabId} row={row} copy={copy} />;
     case 'assistant':
       return (
         <div className={styles.assistant} data-item-id={row.id}>

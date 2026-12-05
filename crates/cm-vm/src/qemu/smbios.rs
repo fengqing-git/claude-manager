@@ -208,13 +208,13 @@ mod tests {
         let broken = profile
             .edited(
                 &HardwareEdit {
-                    system_serial: Some("contains\nnewline".into()),
+                    system_sku: Some("contains\nnewline".into()),
                     ..HardwareEdit::default()
                 },
                 [0; 32],
             )
             .unwrap_err();
-        assert!(broken.to_string().contains("system.serial"));
+        assert!(broken.to_string().contains("system.sku"));
     }
 
     #[test]

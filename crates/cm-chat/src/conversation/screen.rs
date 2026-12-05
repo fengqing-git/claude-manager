@@ -12,7 +12,7 @@ impl Conversation {
     /// - `Dialog` while a switch of the model, the effort or fast mode watches for the CLI's
     ///   confirmation, while one waits for the person, or until one seen has closed.
     /// - `ModelDialog` while `/model` is opened to be read.
-    /// - `ImageMarkers` while a message's images are saved and attached.
+    /// - `ImageMarkers` while a picture's path pasted into the box is waited for.
     /// - `Fast` while fast mode is switched.
     /// - `Ultracode` while the session is active: a reply that names no outcome is taken up from
     ///   words drawn just before it, as when the person typed `/effort ultracode` in the terminal.

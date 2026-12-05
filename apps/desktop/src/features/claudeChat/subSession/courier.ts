@@ -51,7 +51,7 @@ export function canTake(tabId: string): boolean {
   }
   if (chat.items.some((item) => item.kind === 'request' && item.state === 'pending')) return false;
   const draft = readDraft(tabId);
-  return draft.text.trim() === '' && draft.images.length === 0;
+  return draft.text.trim() === '' && draft.images.length === 0 && draft.files.length === 0;
 }
 
 function schedule(tabId: string, delay: number): void {

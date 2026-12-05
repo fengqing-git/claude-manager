@@ -61,16 +61,8 @@ pub(super) fn edit(
     edit: &HardwareEdit,
     seed: &[u8; 32],
 ) -> Result<HardwareProfile, HardwareError> {
-    let mut next = match (&edit.preset, edit.reseed.unwrap_or(false)) {
-        (Some(id), _) if id != &profile.preset => {
-            from_preset(catalog::require(id, profile.arch)?, seed)
-        }
-        (_, true) => from_preset(catalog::require(&profile.preset, profile.arch)?, seed),
-        _ => profile.clone(),
-    };
-    // The address is part of the seed's network configuration and never changes.
-    next.nic.mac.clone_from(&profile.nic.mac);
-    next.presentation.clone_from(&profile.presentation);
+    check_fixed(profile, edit)?;
+    let mut next = profile.clone();
     if let Some(value) = &edit.cpu_brand {
         // x86 `-cpu` splits its options on every comma without an escape, so a comma would
         // end `model-id` and start another CPU property.
@@ -83,10 +75,6 @@ pub(super) fn edit(
         && presentation.chassis_type.is_some()
     {
         presentation.align_cpu(&next.cpu.brand, seed)?;
-        presentation.chassis_type = Some(next.chassis.kind);
-    }
-    if let Some(value) = &edit.board_serial {
-        next.board.serial.clone_from(value);
     }
     if let Some(value) = &edit.board_asset_tag {
         next.board.asset_tag.clone_from(value);
@@ -97,24 +85,8 @@ pub(super) fn edit(
     if let Some(value) = &edit.bios_release_date {
         next.bios.release_date.clone_from(value);
     }
-    if let Some(value) = &edit.system_serial {
-        next.system.serial.clone_from(value);
-    }
     if let Some(value) = &edit.system_sku {
         next.system.sku.clone_from(value);
-    }
-    if let Some(value) = &edit.system_uuid {
-        next.system.uuid = parse_uuid("system.uuid", value)?;
-    }
-    if let Some(value) = &edit.chassis_serial {
-        next.chassis.serial.clone_from(value);
-    }
-    if let Some(value) = &edit.disk_serial {
-        let disk = next
-            .disks
-            .first_mut()
-            .ok_or_else(|| field("disk", "is missing"))?;
-        disk.serial.clone_from(value);
     }
     if let Some(value) = &edit.disk_wwn {
         let disk = next
@@ -123,18 +95,54 @@ pub(super) fn edit(
             .ok_or_else(|| field("disk", "is missing"))?;
         disk.wwn.clone_from(value);
     }
-    if let Some(value) = &edit.gpu_serial {
-        next.gpu.serial.clone_from(value);
-    }
-    if let Some(value) = &edit.gpu_uuid {
-        next.gpu.uuid = parse_uuid("gpu.uuid", value)?;
-    }
     next.validate()?;
     Ok(next)
 }
 
-fn parse_uuid(name: &'static str, value: &str) -> Result<Uuid, HardwareError> {
-    Uuid::parse_str(value.trim()).map_err(|_| field(name, "must be a UUID"))
+/// The model, serial numbers and UUIDs stay for the account's lifetime; a request may only
+/// repeat them.
+fn check_fixed(profile: &HardwareProfile, edit: &HardwareEdit) -> Result<(), HardwareError> {
+    const REASON: &str = "cannot be changed once the account exists";
+    for (name, asked, current) in [
+        ("preset", &edit.preset, Some(&profile.preset)),
+        (
+            "board.serial",
+            &edit.board_serial,
+            Some(&profile.board.serial),
+        ),
+        (
+            "system.serial",
+            &edit.system_serial,
+            Some(&profile.system.serial),
+        ),
+        (
+            "chassis.serial",
+            &edit.chassis_serial,
+            Some(&profile.chassis.serial),
+        ),
+        (
+            "disk.serial",
+            &edit.disk_serial,
+            profile.disks.first().map(|disk| &disk.serial),
+        ),
+        ("gpu.serial", &edit.gpu_serial, Some(&profile.gpu.serial)),
+    ] {
+        if asked.is_some() && asked.as_ref() != current {
+            return Err(field(name, REASON));
+        }
+    }
+    for (name, asked, current) in [
+        ("system.uuid", &edit.system_uuid, profile.system.uuid),
+        ("gpu.uuid", &edit.gpu_uuid, profile.gpu.uuid),
+    ] {
+        if asked
+            .as_ref()
+            .is_some_and(|value| Uuid::parse_str(value.trim()).ok() != Some(current))
+        {
+            return Err(field(name, REASON));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn from_preset(preset: &Preset, seed: &[u8; 32]) -> HardwareProfile {
@@ -368,48 +376,5 @@ mod tests {
                 generate(HardwareArch::X86_64, &[seed; 32], &taken, None).expect("catalog");
             assert_eq!(profile.preset, presets[presets.len() - 1]);
         }
-    }
-
-    #[test]
-    fn reseeding_keeps_the_preset_and_changes_the_serials() {
-        let profile = generate(HardwareArch::Aarch64, &[3u8; 32], &[], None).expect("catalog");
-        let edit = HardwareEdit {
-            reseed: Some(true),
-            ..HardwareEdit::default()
-        };
-        let next = profile.edited(&edit, [4u8; 32]).expect("edit");
-        assert_eq!(next.preset, profile.preset);
-        assert_eq!(next.cpu, profile.cpu);
-        assert_eq!(next.nic.mac, profile.nic.mac);
-        assert_ne!(next.system.uuid, profile.system.uuid);
-    }
-
-    #[test]
-    fn switching_preset_regenerates_and_refuses_the_other_architecture() {
-        let profile = generate(HardwareArch::X86_64, &[5u8; 32], &[], None).expect("catalog");
-        let other = catalog::for_arch(HardwareArch::X86_64)
-            .expect("catalog")
-            .iter()
-            .find(|preset| preset.id != profile.preset)
-            .expect("two presets");
-        let edit = HardwareEdit {
-            preset: Some(other.id.clone()),
-            ..HardwareEdit::default()
-        };
-        let next = profile.edited(&edit, [6u8; 32]).expect("edit");
-        assert_eq!(next.preset, other.id);
-
-        let wrong = HardwareEdit {
-            preset: Some(
-                catalog::for_arch(HardwareArch::Aarch64).expect("catalog")[0]
-                    .id
-                    .clone(),
-            ),
-            ..HardwareEdit::default()
-        };
-        assert!(matches!(
-            profile.edited(&wrong, [6u8; 32]),
-            Err(HardwareError::WrongArch { .. })
-        ));
     }
 }

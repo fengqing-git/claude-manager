@@ -287,9 +287,14 @@ async fn claude_sessions_bring_the_build_guard_once_linux_has_it_in_place() {
     daemon.hypervisor.os.lock().unwrap().build_install_failures = 1;
     let (output, status, _) = session_output(&daemon, chat(), project.path(), true).await;
     assert_eq!(status, ExitStatus::Code(0));
+    // Reading attached files is allowed all the same.
+    let attachments = serde_json::json!({"allow": ["Read(~/.cache/cm/attachments/**)"]});
     assert_eq!(
         printed_settings(&output),
-        serde_json::json!({"env": {"CM_RENDEZVOUS": "/home/u/.cache/cm/s-1.json"}})
+        serde_json::json!({
+            "env": {"CM_RENDEZVOUS": "/home/u/.cache/cm/s-1.json"},
+            "permissions": attachments,
+        })
     );
     assert!(!last_claude_command(&daemon).contains("CLAUDE_CODE_SHELL_PREFIX"));
     client
@@ -319,6 +324,7 @@ async fn claude_sessions_bring_the_build_guard_once_linux_has_it_in_place() {
         settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
         format!("{GUARD} bash")
     );
+    assert_eq!(settings["permissions"], attachments);
     assert!(last_claude_command(&daemon).contains(SHELL_PREFIX));
     let place = daemon.hypervisor.os.lock().unwrap().build_place.clone();
     assert_eq!(place.as_deref(), Some("host"));

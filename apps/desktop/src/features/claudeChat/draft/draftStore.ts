@@ -1,18 +1,26 @@
 // What is written in a tab's message box, kept outside React so it survives the box being
 // unmounted (chat and terminal switches, tab switches, a reopened session). It belongs to the tab
 // and goes when the tab closes. Previews are object URLs: whoever drops an image releases it.
+// Files have none: they are only their bytes.
 import { create } from 'zustand';
 import type { Draft } from '../branch/branchActions';
 import type { QueuedPrompt } from '../chatModel';
-import { MAX_IMAGES, MAX_PROMPT_CHARS, type PendingImage } from '../composerFiles';
+import {
+  MAX_FILES,
+  MAX_IMAGES,
+  MAX_PROMPT_CHARS,
+  type PendingFile,
+  type PendingImage,
+} from '../composerFiles';
 import { releaseImage } from '../kit/imageBlobs';
 
 export interface ComposerDraft {
   text: string;
   images: readonly PendingImage[];
+  files: readonly PendingFile[];
 }
 
-export const EMPTY_DRAFT: ComposerDraft = { text: '', images: [] };
+export const EMPTY_DRAFT: ComposerDraft = { text: '', images: [], files: [] };
 
 export const useDraftStore = create<{ drafts: Record<string, ComposerDraft> }>()(() => ({
   drafts: {},
@@ -25,7 +33,7 @@ function release(images: readonly PendingImage[]): void {
 function write(tabId: string, draft: ComposerDraft): void {
   useDraftStore.setState((state) => {
     const { [tabId]: _previous, ...others } = state.drafts;
-    const isEmpty = draft.text === '' && draft.images.length === 0;
+    const isEmpty = draft.text === '' && draft.images.length === 0 && draft.files.length === 0;
     return { drafts: isEmpty ? others : { ...others, [tabId]: draft } };
   });
 }
@@ -57,6 +65,21 @@ export function addDraftImages(tabId: string, images: readonly PendingImage[]): 
   return refused.length;
 }
 
+/** Adds files after those already there; returns how many found no room. */
+export function addDraftFiles(tabId: string, files: readonly PendingFile[]): number {
+  const current = readDraft(tabId);
+  const room = Math.max(0, MAX_FILES - current.files.length);
+  const added = files.slice(0, room);
+  if (added.length > 0) write(tabId, { ...current, files: [...current.files, ...added] });
+  return files.length - added.length;
+}
+
+export function removeDraftFile(tabId: string, id: string): void {
+  const current = readDraft(tabId);
+  const files = current.files.filter((file) => file.id !== id);
+  if (files.length < current.files.length) write(tabId, { ...current, files });
+}
+
 export function removeDraftImage(tabId: string, id: string): void {
   const current = readDraft(tabId);
   const removed = current.images.filter((image) => image.id === id);
@@ -71,7 +94,7 @@ export function forgetDraft(tabId: string): void {
   write(tabId, EMPTY_DRAFT);
 }
 
-/** Empties the box without releasing anything: the caller now holds the images. */
+/** Empties the box without releasing anything: the caller now holds the images and files. */
 export function takeDraft(tabId: string): ComposerDraft {
   const draft = readDraft(tabId);
   write(tabId, EMPTY_DRAFT);
@@ -79,8 +102,10 @@ export function takeDraft(tabId: string): ComposerDraft {
 }
 
 /**
- * Puts text and images back ahead of whatever the box holds now: the text before it, joined by
- * `separator`, the images before its own. Images past the limit are released; returns how many.
+ * Puts text, images and files back ahead of whatever the box holds now: the text before it,
+ * joined by `separator`, the images and files before its own. Images past the limit are released;
+ * returns how many. Files all stay, past their limit too, so none goes unseen: the box does not
+ * send more than the limit.
  */
 export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\n'): number {
   const current = readDraft(tabId);
@@ -90,6 +115,7 @@ export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\
   write(tabId, {
     text: text.slice(0, MAX_PROMPT_CHARS),
     images: images.slice(0, MAX_IMAGES),
+    files: [...draft.files, ...current.files],
   });
   return Math.max(0, images.length - MAX_IMAGES);
 }
@@ -104,10 +130,12 @@ export function restoreWaiting(tabId: string, waiting: readonly QueuedPrompt[]):
     .map((entry) => entry.text)
     .filter((part) => part !== '')
     .join('\n\n');
-  restoreDraft(tabId, { text, images: waiting.flatMap((entry) => entry.images) }, '\n\n');
+  const images = waiting.flatMap((entry) => entry.images);
+  // What waits holds no files: a file is a path in its words by then.
+  restoreDraft(tabId, { text, images, files: [] }, '\n\n');
 }
 
-/** The box's contents as a hand-over to another tab carries them: the files, not the previews. */
+/** The box's contents as a hand-over to another tab carries them: no previews. */
 export function asDraft(draft: ComposerDraft): Draft {
-  return { text: draft.text, images: draft.images.map((image) => image.file) };
+  return { text: draft.text, images: draft.images.map((image) => image.file), files: draft.files };
 }

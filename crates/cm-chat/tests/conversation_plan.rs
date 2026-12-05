@@ -3,7 +3,7 @@
 
 mod support;
 
-use cm_chat::conversation::Observation;
+use cm_chat::conversation::{CommandRefused, Observation};
 use cm_chat_proto::PermissionModeId;
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -61,6 +61,9 @@ fn approves_a_plan_and_switches_to_the_chosen_mode_once_its_call_ended_well() {
     footer(&mut harness, PermissionModeId::Default);
     harness.line(tool_end("exit-1", json!({})));
     assert_eq!(presses(&harness), 1);
+    // The plan's own switch is not turned elsewhere meanwhile.
+    let asked = harness.command("k", json!({ "kind": "setMode", "mode": "plan" }));
+    assert!(matches!(asked, Err(CommandRefused::Switching)), "{asked:?}");
     footer(&mut harness, PermissionModeId::AcceptEdits);
     assert_eq!(mode(&harness), Some(PermissionModeId::AcceptEdits));
     assert!(!harness.kinds().contains(&"notice"));

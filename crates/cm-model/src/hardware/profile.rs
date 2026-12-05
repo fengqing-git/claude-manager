@@ -59,23 +59,21 @@ pub struct HardwareProfile {
 }
 
 /// What a client may change. Absent fields keep their value; the result is validated as a
-/// whole, so a hand-edited serial can never smuggle in a control character.
+/// whole, so a hand-edited value can never smuggle in a control character.
 ///
-/// The card's MAC address is deliberately absent: the account's seed pins it in the guest's
-/// network configuration, so it stays for the account's lifetime.
+/// The model, serial numbers and UUIDs are fixed once the account exists: older clients may
+/// still send them, and only their current values are accepted. The card's MAC address is
+/// deliberately absent: the account's seed pins it in the guest's network configuration, so it
+/// stays for the account's lifetime.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct HardwareEdit {
-    /// Another catalog entry for the same architecture; regenerates every generated value.
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub preset: Option<String>,
-    /// New serials and identifiers for the current preset.
-    #[cfg_attr(feature = "ts", ts(optional))]
-    pub reseed: Option<bool>,
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cpu_brand: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub board_serial: Option<String>,
     #[cfg_attr(feature = "ts", ts(optional))]
     pub board_asset_tag: Option<String>,
@@ -83,21 +81,21 @@ pub struct HardwareEdit {
     pub bios_version: Option<String>,
     #[cfg_attr(feature = "ts", ts(optional))]
     pub bios_release_date: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub system_serial: Option<String>,
     #[cfg_attr(feature = "ts", ts(optional))]
     pub system_sku: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub system_uuid: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub chassis_serial: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub disk_serial: Option<String>,
     #[cfg_attr(feature = "ts", ts(optional))]
     pub disk_wwn: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub gpu_serial: Option<String>,
-    #[cfg_attr(feature = "ts", ts(optional))]
+    #[cfg_attr(feature = "ts", ts(skip))]
     pub gpu_uuid: Option<String>,
 }
 
@@ -173,7 +171,8 @@ impl HardwareProfile {
         super::allocation::generate_new(arch, &seed, existing, memory_mib)
     }
 
-    /// Applies a client edit. `seed` feeds anything that has to be regenerated.
+    /// Applies a client edit, refusing a different model, serial number or UUID. `seed` picks
+    /// the ARM CPU identity when a new brand string needs another one.
     pub fn edited(&self, edit: &HardwareEdit, seed: [u8; 32]) -> Result<Self, HardwareError> {
         generate::edit(self, edit, &seed)
     }

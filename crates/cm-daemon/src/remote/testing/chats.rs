@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use cm_chat_proto::limits::{ITEM_TEXT_PAGE_BYTES, cut_bytes};
 use cm_chat_proto::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatControls, ChatEvent,
     ChatEventBody, ChatImage, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItem,
@@ -105,6 +106,8 @@ struct State {
     feeds: Vec<mpsc::UnboundedSender<ChatPush>>,
     /// What the conversation holds, as a service that redacts nothing would give it.
     items: Vec<ChatItem>,
+    /// Items' whole texts; an item without one has a long run of `t`.
+    texts: HashMap<String, String>,
     /// What the next commands answer, oldest first; `done` once none are left.
     results: VecDeque<ChatCommandResult>,
     /// Conversations of 協作's.
@@ -144,6 +147,11 @@ impl FakeChats {
     /// gap and its memory.
     pub(crate) fn hold(&self, items: Vec<ChatItem>) {
         self.state().items = items;
+    }
+
+    /// `chat.itemText` of `item` gives `text`, in pages as the service cuts them.
+    pub(crate) fn hold_text(&self, item: &str, text: String) {
+        self.state().texts.insert(item.to_owned(), text);
     }
 
     pub(crate) fn answer_next(&self, result: ChatCommandResult) {
@@ -291,6 +299,15 @@ impl Chats for FakeChats {
         query: ItemTextQuery,
     ) -> Result<ItemTextPage, ApiError> {
         self.called("itemText");
+        if let Some(text) = self.state().texts.get(&query.item) {
+            let start = usize::try_from(query.offset).unwrap_or(0).min(text.len());
+            let piece = cut_bytes(&text[start..], ITEM_TEXT_PAGE_BYTES);
+            let end = start + piece.len();
+            return Ok(ItemTextPage {
+                text: piece.to_owned(),
+                next: (end < text.len()).then(|| u32::try_from(end).unwrap_or(u32::MAX)),
+            });
+        }
         let text = "t".repeat(200 * 1024);
         Ok(ItemTextPage {
             text: text[usize::try_from(query.offset).unwrap_or(0).min(text.len())..].to_owned(),

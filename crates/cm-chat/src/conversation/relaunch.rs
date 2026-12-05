@@ -73,6 +73,7 @@ impl Conversation {
         self.set_attention(None);
         self.is_dialog_waiting = false;
         self.forget_menu();
+        self.delivery.forget_box();
         self.controls.observed_mode = None;
         self.controls.dialog = None;
         // Viewers see the switch on its way until the new `claude` takes the mode up.

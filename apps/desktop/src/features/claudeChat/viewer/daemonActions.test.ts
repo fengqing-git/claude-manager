@@ -7,12 +7,14 @@ import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { sendDraft } from '../composerSend';
 import { readDraft, setDraftText } from '../draft/draftStore';
+import { cycleMode } from '../ModePicker';
 import { switchMode } from '../modeControl';
 import { switchModel } from '../modelSwitch';
 import { approvePlan } from '../plan/planFollowUp';
 import { discard, sendNow, takeBack } from '../queue/waitingQueue';
+import { RETRY } from './chatContract';
 import { startDaemonTab } from './daemonStart';
-import { FakeChatClient, freshHost, settle } from './daemonTestKit';
+import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
@@ -137,6 +139,64 @@ describe('the waiting list', () => {
     expect(chat()?.waiting.map((entry) => entry.id)).toEqual(['q1']);
     await vi.waitFor(() => expect(chat()?.waiting.map((entry) => entry.id)).toEqual(['q1', 'q2']));
     expect(actions()).toEqual([{ kind: 'unqueue', entry: 'q2', isBackToBox: false }]);
+  });
+});
+
+describe('a message that did not go in', () => {
+  const failed: QueuedMessage[] = [
+    { id: 'q1', key: 'send-1', text: 'look', images: [], isFailed: true },
+  ];
+
+  /** The tab anew, on a daemon whose `chat.hello` lists `retry` too. */
+  async function reopenWithRetry(): Promise<void> {
+    forgetChat(tabId);
+    releaseChatHost(tabId);
+    useTerminalStore.getState().closeTab(tabId);
+    fake.answer('chat.hello', () => ({ ...HELLO, capabilities: [...HELLO.capabilities, RETRY] }));
+    tabId = useTerminalStore.getState().openTab(4, 'claude', '/work', { chat: true });
+    await startDaemonTab(tabId, fake as never, freshHost('h2', INSTANCE), {});
+    log = new DaemonLog();
+    fake.watch.watching('main:tab').push('opened', log.opened());
+  }
+
+  const showFailed = () => {
+    log.setQueue(failed);
+    push();
+  };
+
+  it('is sent again by send now with nothing typed', async () => {
+    await reopenWithRetry();
+    showFailed();
+    sendNow(tabId);
+    expect(await sendDraft(tabId, { now: true })).toBe('empty');
+    await settle();
+    expect(actions()).toEqual([{ kind: 'retry' }, { kind: 'retry' }]);
+  });
+
+  it('only stops a turn that runs, as send now does', async () => {
+    await reopenWithRetry();
+    log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
+    showFailed();
+    sendNow(tabId);
+    await settle();
+    expect(actions()).toEqual([{ kind: 'stop' }]);
+  });
+
+  it('is left as it is by a daemon that does not take `retry`', async () => {
+    showFailed();
+    sendNow(tabId);
+    await settle();
+    expect(actions()).toEqual([]);
+  });
+
+  it('says why when a dialog in the terminal keeps it from going', async () => {
+    await reopenWithRetry();
+    showFailed();
+    replies = [{ code: 'busy', message: 'dialog', params: { reason: 'inTerminal' } }];
+    sendNow(tabId);
+    await vi.waitFor(() =>
+      expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'submit_blocked' }),
+    );
   });
 });
 
@@ -320,6 +380,79 @@ describe('switches', () => {
       code: 'mode_switch_failed',
       detail: 'bypass',
     });
+  });
+
+  it('steps on from where a walk heads when Shift+Tab is pressed again', async () => {
+    const first = cycleMode(tabId);
+    const second = cycleMode(tabId);
+    await settle();
+    expect(actions()).toEqual([
+      { kind: 'setMode', mode: 'acceptEdits', confirmDangerous: false },
+      { kind: 'setMode', mode: 'plan', confirmDangerous: false },
+    ]);
+    log.setControls({ switching: { mode: 'plan' } });
+    push();
+    await settle();
+    log.setControls({ mode: 'plan', switching: undefined });
+    push();
+    expect(await Promise.all([first, second])).toEqual([null, null]);
+    expect(chat()?.mode).toBe('plan');
+  });
+
+  it('takes a mode the CLI stepped over for a step, not for a failure', async () => {
+    log.setControls({ mode: 'plan' });
+    push();
+    await settle();
+    const pressed = cycleMode(tabId);
+    await settle();
+    log.setControls({ switching: { mode: 'auto' } });
+    push();
+    await settle();
+    log.setControls({ mode: 'default', switching: undefined });
+    push();
+    expect(await pressed).toBeNull();
+    expect(actions()).toEqual([{ kind: 'setMode', mode: 'auto', confirmDangerous: false }]);
+  });
+
+  it('forgets what it headed for when a later press was refused', async () => {
+    let refuse: (error: unknown) => void = () => {};
+    replies = [{ outcome: 'done' }, new Promise((_, reject) => (refuse = reject))];
+    void cycleMode(tabId);
+    await settle();
+    log.setControls({ switching: { mode: 'acceptEdits' } });
+    push();
+    await settle();
+    const second = cycleMode(tabId);
+    await settle();
+    // Anything the chat shows meanwhile lets the first call conclude.
+    log.add('n3', { kind: 'notice', code: 'events_lost', params: {} });
+    push();
+    await settle();
+    refuse({ code: 'busy', message: 'asking', params: { reason: 'inTerminal' } });
+    expect(await second).toBe('chat.mode.asking');
+    log.setControls({ mode: 'default', switching: undefined });
+    push();
+    await settle();
+    void cycleMode(tabId);
+    await settle();
+    expect(actions().map((action) => action.mode)).toEqual(['acceptEdits', 'plan', 'acceptEdits']);
+  });
+
+  it('says why a mode switch did not go', async () => {
+    replies = [
+      { code: 'busy', message: 'asking', params: { reason: 'inTerminal' } },
+      { code: 'busy', message: 'working', params: { reason: 'working' } },
+      { code: 'busy', message: 'early', params: { reason: 'notReady' } },
+    ];
+    expect(await cycleMode(tabId)).toBe('chat.mode.asking');
+    expect(await switchMode(tabId, 'bypass')).toBe('busy');
+    expect(await cycleMode(tabId)).toBe('chat.mode.failed');
+    // A refused switch is not one the tab is heading for.
+    expect(actions().map((action) => action.mode)).toEqual([
+      'acceptEdits',
+      'bypass',
+      'acceptEdits',
+    ]);
   });
 
   it('says the other sign-in would not start, in a row of its own', async () => {

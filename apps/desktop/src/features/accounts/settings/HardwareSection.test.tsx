@@ -9,6 +9,32 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { HardwareSection } from './HardwareSection';
 
 describe('hardware edits', () => {
+  it('shows the model, serial numbers and UUIDs without a way to change them', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const [view] = await connection.client.call('instance.list', null);
+    if (!view) throw new Error('missing account');
+    const { presetLabel, board, system, chassis, disks, gpu } = view.instance.hardware;
+    const { unmount } = renderWithProviders(<HardwareSection view={view} />, { connection });
+
+    expect(await screen.findByText(presetLabel)).toBeVisible();
+    for (const value of [
+      board.serial,
+      system.serial,
+      system.uuid,
+      chassis.serial,
+      disks[0]?.serial ?? '',
+      gpu.serial,
+      gpu.uuid,
+    ]) {
+      expect(screen.getByText(value)).toBeVisible();
+      expect(screen.queryByDisplayValue(value)).not.toBeInTheDocument();
+    }
+    // The CPU brand, asset tag, BIOS version and date, SKU and WWN stay editable.
+    expect(screen.getAllByRole('textbox')).toHaveLength(6);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    unmount();
+  });
+
   it('puts a refused value back and says so next to the field', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const [view] = await connection.client.call('instance.list', null);

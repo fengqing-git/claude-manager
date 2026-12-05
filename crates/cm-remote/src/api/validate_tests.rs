@@ -90,6 +90,7 @@ fn refuses_what_only_the_desktop_may_ask_of_a_conversation() {
     let command = |action: Value| json!({ "chat": chat(), "key": "k", "action": action });
     for (action, what) in [
         (json!({ "kind": "setEffort", "level": "max" }), "setEffort"),
+        (json!({ "kind": "retry" }), "retry"),
         (
             json!({ "kind": "answer", "card": "c", "answer": { "kind": "subSession", "isStarted": true } }),
             "subSession",

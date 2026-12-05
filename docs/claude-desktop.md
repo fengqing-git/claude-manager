@@ -160,7 +160,7 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 - 拖放：殼收到原生視窗的拖放事件，送 `drag_enter`／`drag_motion`／`drag_leave`；放下時先送完需要傳的檔案，再送 `drag_drop`。Linux 端以 `text/uri-list` 對 Claude 合成一次 Wayland 拖放。
 - 從 Linux 複製的圖片：`clipboard_image`（PNG，payload），和文字同樣只在使用者剛操作過、視窗在前景時才寫進這台電腦。
 - 輸入的優先順序：按鍵與指標事件排在檔案區塊前面，傳大檔案時打字不卡。上限見 `cm-desktop-wire` 的 `transfer.rs`。
-- 殼的做法：剪貼簿有檔案時只送檔案（Finder 同時放的檔名文字與圖示不送）；Finder 放的是檔案參照網址（`file:///.file/id=…`），由 `NSURL filePathURL` 換回實際路徑；連結先解析到實際位置再判斷是否在共用資料夾內（指向資料夾外的連結會改成傳送）；共用資料夾外的資料夾暫不支援，會略過；檔案以 1 MiB 為一塊送出，全部寫出後才送 `clipboard_offer` 與 Ctrl+V（或 `drag_drop`），按下 Ctrl 的狀態以那一刻為準；視窗關閉或工作階段結束時，正在傳的檔案送 `file_abort`。剪貼簿的圖片沿用終端機貼圖的讀取，但用桌面版的上限（`ImageLimits::DESKTOP`：PNG 最多 32 MiB、邊長 16384、4000 萬像素，6K 螢幕的整張截圖可貼；終端機仍是 8 MiB、1600 萬像素）；Linux 複製的圖片以同樣的上限解碼後寫入。拖放位置扣掉上方的條後，落在最上層的 popup 或 toplevel。
+- 殼的做法：剪貼簿有檔案時只送檔案（Finder 同時放的檔名文字與圖示不送）；Finder 放的是檔案參照網址（`file:///.file/id=…`），由 `NSURL filePathURL` 換回實際路徑；連結先解析到實際位置再判斷是否在共用資料夾內，在裡面的只交路徑給 Linux；要傳送的檔案則不經任何連結：路徑上任何一段（含檔案本身；macOS 自己的 `/tmp`、`/var`、`/etc` 除外）是 symlink 就略過、只記 log，因為帳號的 Linux 能在可寫的共用資料夾裡放指向這台電腦任何位置的連結（開檔和 `dropped_file_read` 同一段 `nofollow.rs`：Mac 由核心在開檔當下以 `O_NOFOLLOW_ANY` 檢查，開好的檔案直接拿來傳；Windows 開檔前逐段檢查，檢查之後才換上的連結擋不到。Mac 貼上有一個擋不到的情況：連結資料夾裡的檔案，由檔案參照網址換回的已是實際位置，看不出經過連結；檔案本身是連結的照樣擋下）；共用資料夾外的資料夾暫不支援，會略過，所以殼不會走訪任何資料夾；檔案以 1 MiB 為一塊送出，全部寫出後才送 `clipboard_offer` 與 Ctrl+V（或 `drag_drop`），按下 Ctrl 的狀態以那一刻為準；視窗關閉或工作階段結束時，正在傳的檔案送 `file_abort`。剪貼簿的圖片沿用終端機貼圖的讀取，但用桌面版的上限（`ImageLimits::DESKTOP`：PNG 最多 32 MiB、邊長 16384、4000 萬像素，6K 螢幕的整張截圖可貼；終端機仍是 8 MiB、1600 萬像素）；Linux 複製的圖片以同樣的上限解碼後寫入。拖放位置扣掉上方的條後，落在最上層的 popup 或 toplevel。
 
 ### Google／公司帳號登入的回程
 

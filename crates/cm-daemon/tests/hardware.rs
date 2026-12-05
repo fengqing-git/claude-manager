@@ -55,16 +55,16 @@ async fn concurrent_new_accounts_get_different_real_machines() {
 }
 
 #[tokio::test]
-async fn an_edited_serial_sticks_and_survives_a_daemon_restart() {
+async fn an_edit_sticks_and_survives_a_daemon_restart() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
-    let created = create_instance(&client, "Serial", None).await.instance;
+    let created = create_instance(&client, "Edited", None).await.instance;
     let edited = client
         .call::<method::InstanceUpdate>(UpdateInstance {
             id: created.id,
             patch: InstancePatch {
                 hardware: Some(Box::new(HardwareEdit {
-                    system_serial: Some("CM-EDITED-0001".into()),
+                    board_asset_tag: Some("CM-ASSET-0001".into()),
                     system_sku: Some("EDITED-SKU".into()),
                     ..HardwareEdit::default()
                 })),
@@ -74,8 +74,12 @@ async fn an_edited_serial_sticks_and_survives_a_daemon_restart() {
         .await
         .unwrap()
         .instance;
-    assert_eq!(edited.hardware.system.serial, "CM-EDITED-0001");
+    assert_eq!(edited.hardware.board.asset_tag, "CM-ASSET-0001");
     assert_eq!(edited.hardware.system.sku, "EDITED-SKU");
+    assert_eq!(
+        edited.hardware.system.serial,
+        created.hardware.system.serial
+    );
     assert_eq!(edited.hardware.preset, created.hardware.preset);
     assert_eq!(edited.hardware.nic.mac, created.hardware.nic.mac);
 
@@ -89,29 +93,88 @@ async fn an_edited_serial_sticks_and_survives_a_daemon_restart() {
         .await
         .unwrap()
         .instance;
-    assert_eq!(read.hardware.system.serial, "CM-EDITED-0001");
-    assert_eq!(read.hardware.system.sku, "EDITED-SKU");
+    assert_eq!(read.hardware, edited.hardware);
     assert_eq!(read.hardware.presentation, created.hardware.presentation);
 }
 
 #[tokio::test]
-async fn switching_the_model_regenerates_serials_but_keeps_the_address() {
+async fn the_model_serials_and_uuids_can_be_repeated_but_not_changed() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
-    let created = create_instance(&client, "Model", None).await.instance;
+    let created = create_instance(&client, "Fixed", None).await.instance;
     let presets = client.call::<method::HardwarePresets>(()).await.unwrap();
     let other = presets
         .iter()
-        .find(|preset| preset.id != created.hardware.preset && preset.memory.contains("DDR5"))
+        .find(|preset| preset.id != created.hardware.preset)
         .expect("the catalog holds more than one machine");
+    let text = || Some("OTHER-1".to_owned());
+    let uuid = || Some("2b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d".to_owned());
+    let none = HardwareEdit::default;
 
-    let switched = client
+    for edit in [
+        HardwareEdit {
+            preset: Some(other.id.clone()),
+            ..none()
+        },
+        HardwareEdit {
+            board_serial: text(),
+            ..none()
+        },
+        HardwareEdit {
+            system_serial: text(),
+            ..none()
+        },
+        HardwareEdit {
+            system_uuid: uuid(),
+            ..none()
+        },
+        HardwareEdit {
+            chassis_serial: text(),
+            ..none()
+        },
+        HardwareEdit {
+            disk_serial: text(),
+            ..none()
+        },
+        HardwareEdit {
+            gpu_serial: text(),
+            ..none()
+        },
+        HardwareEdit {
+            gpu_uuid: uuid(),
+            ..none()
+        },
+    ] {
+        let refused = client
+            .call::<method::InstanceUpdate>(UpdateInstance {
+                id: created.id,
+                patch: InstancePatch {
+                    name: Some("Renamed".into()),
+                    hardware: Some(Box::new(edit.clone())),
+                    ..InstancePatch::default()
+                },
+            })
+            .await;
+        let error = refused.expect_err("the daemon refuses the change");
+        assert_eq!(error.code, ErrorCode::InvalidRequest, "{edit:?}");
+    }
+
+    // An older client's request that repeats the current values is still saved.
+    let machine = &created.hardware;
+    let saved = client
         .call::<method::InstanceUpdate>(UpdateInstance {
             id: created.id,
             patch: InstancePatch {
                 hardware: Some(Box::new(HardwareEdit {
-                    preset: Some(other.id.clone()),
-                    ..HardwareEdit::default()
+                    preset: Some(machine.preset.clone()),
+                    board_serial: Some(machine.board.serial.clone()),
+                    system_serial: Some(machine.system.serial.clone()),
+                    system_uuid: Some(machine.system.uuid.to_string()),
+                    chassis_serial: Some(machine.chassis.serial.clone()),
+                    disk_serial: Some(machine.disks[0].serial.clone()),
+                    gpu_serial: Some(machine.gpu.serial.clone()),
+                    gpu_uuid: Some(machine.gpu.uuid.to_string()),
+                    ..none()
                 })),
                 ..InstancePatch::default()
             },
@@ -119,53 +182,31 @@ async fn switching_the_model_regenerates_serials_but_keeps_the_address() {
         .await
         .unwrap()
         .instance;
-
-    assert_eq!(switched.hardware.preset, other.id);
-    assert_eq!(switched.hardware.preset_label, other.label);
-    assert_ne!(switched.hardware.system.uuid, created.hardware.system.uuid);
-    assert_ne!(
-        switched.hardware.system.serial,
-        created.hardware.system.serial
-    );
-    assert_eq!(switched.hardware.nic.mac, created.hardware.nic.mac);
-    assert_eq!(
-        switched.hardware.presentation,
-        created.hardware.presentation
-    );
-    assert!(switched.hardware.memory_summary.contains("4 GB"));
-    assert!(switched.hardware.memory.is_empty());
-    switched.hardware.validate().unwrap();
+    assert_eq!(saved.hardware, created.hardware);
+    assert_eq!(saved.name, created.name);
 }
 
 #[tokio::test]
-async fn reseeding_keeps_memory_consistent_with_the_account_allocation() {
+async fn an_older_client_asking_for_new_serials_gets_the_same_machine() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
-    let created = create_instance(&client, "Memory", None).await.instance;
-    let edited = client
-        .call::<method::InstanceUpdate>(UpdateInstance {
-            id: created.id,
-            patch: InstancePatch {
-                hardware: Some(Box::new(HardwareEdit {
-                    reseed: Some(true),
-                    ..HardwareEdit::default()
-                })),
-                ..InstancePatch::default()
-            },
-        })
+    let created = create_instance(&client, "Older", None).await.instance;
+    let decoded = method::Call::decode(
+        "instance.update",
+        serde_json::json!({"id": created.id, "patch": {"hardware": {"reseed": true}}}),
+    )
+    .unwrap();
+    let method::Call::InstanceUpdate(request) = decoded else {
+        panic!("decoded another method");
+    };
+
+    let updated = client
+        .call::<method::InstanceUpdate>(request)
         .await
         .unwrap()
         .instance;
 
-    assert!(edited.hardware.memory_summary.contains("4 GB"));
-    assert_eq!(edited.hardware.presentation, created.hardware.presentation);
-    assert!(
-        edited
-            .hardware
-            .memory
-            .iter()
-            .all(|module| module.size_mib <= edited.resources.memory_mib)
-    );
+    assert_eq!(updated.hardware, created.hardware);
 }
 
 #[tokio::test]
@@ -175,11 +216,11 @@ async fn a_value_that_could_break_the_command_line_is_refused() {
     let created = create_instance(&client, "Refused", None).await.instance;
     for edit in [
         HardwareEdit {
-            system_serial: Some("bad\u{7}serial".into()),
+            system_sku: Some("bad\u{7}sku".into()),
             ..HardwareEdit::default()
         },
         HardwareEdit {
-            system_uuid: Some("not-a-uuid".into()),
+            disk_wwn: Some("not-a-wwn".into()),
             ..HardwareEdit::default()
         },
         HardwareEdit {
@@ -187,7 +228,7 @@ async fn a_value_that_could_break_the_command_line_is_refused() {
             ..HardwareEdit::default()
         },
         HardwareEdit {
-            preset: Some("not-a-machine".into()),
+            cpu_brand: Some("Example CPU, 3.2GHz".into()),
             ..HardwareEdit::default()
         },
     ] {
@@ -214,7 +255,7 @@ async fn a_value_that_could_break_the_command_line_is_refused() {
 }
 
 #[tokio::test]
-async fn a_running_account_gets_the_new_machine_at_its_next_start() {
+async fn a_running_account_gets_edited_hardware_at_its_next_start() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
     let view = common::ready_instance(&client, "Pending").await;
@@ -230,7 +271,7 @@ async fn a_running_account_gets_the_new_machine_at_its_next_start() {
             id: view.instance.id,
             patch: InstancePatch {
                 hardware: Some(Box::new(HardwareEdit {
-                    board_serial: Some("NEW-BOARD-1".into()),
+                    board_asset_tag: Some("NEW-ASSET-1".into()),
                     ..HardwareEdit::default()
                 })),
                 ..InstancePatch::default()
@@ -238,7 +279,7 @@ async fn a_running_account_gets_the_new_machine_at_its_next_start() {
         })
         .await
         .unwrap();
-    assert_eq!(edited.instance.hardware.board.serial, "NEW-BOARD-1");
+    assert_eq!(edited.instance.hardware.board.asset_tag, "NEW-ASSET-1");
     eventually(|| async {
         let status = client
             .call::<method::InstanceGet>(InstanceTarget {

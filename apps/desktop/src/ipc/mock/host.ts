@@ -14,6 +14,9 @@ import { createMockFileDrop } from './fileDrop';
 import { HOME, PICKABLE_FOLDERS } from './fixtures';
 
 const LAUNCH_AT_LOGIN_KEY = 'cm-mock:launch-at-login';
+/** A PNG of one pixel, standing for the pictures the developer page drops. */
+const DROPPED_PICTURE =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 /** About what the shell takes to stop a stuck background service and hear the new one answer. */
 const RESTART_MILLISECONDS = 1800;
 
@@ -177,6 +180,15 @@ export function createMockHost({
     async readDroppedImage() {
       // A browser hands over the dropped files themselves, never a path to read.
       throw apiError('not_found', 'no file was dropped at that path');
+    },
+    async readDroppedFile(path) {
+      // Only the developer page's drops come with paths (`scenarios.dropFiles`): what they name
+      // in the demo's home folder has a stand-in.
+      if (!path.startsWith(`${HOME}/`)) {
+        throw apiError('not_found', 'no file was dropped at that path');
+      }
+      if (!path.endsWith('.png')) return new Blob([`A stand-in for ${path}\n`]);
+      return new Blob([Uint8Array.from(atob(DROPPED_PICTURE), (byte) => byte.charCodeAt(0))]);
     },
     async saveImage(suggestedName, data) {
       const blob = new Blob([data.slice()]);

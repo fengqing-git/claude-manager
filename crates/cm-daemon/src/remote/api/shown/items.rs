@@ -1,10 +1,12 @@
 //! Each item, page and answer as a phone may see it: built anew, field by field.
 
+use cm_chat_proto::limits::MAX_QUEUE_PREVIEW_CHARS;
 use cm_chat_proto::{
     Card, CardAsk, CardState, ChatCommandResult, ChatItem, ChatItemsPage, CrewCall, ItemBody,
-    ToolCall,
+    QueuedMessage, ToolCall,
 };
 
+use super::attachment_note::without_attachment_note;
 use crate::remote::crew::view::text::Places;
 
 /// `item` as a phone may see it.
@@ -38,7 +40,7 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
             reference: _,
         } => (
             ItemBody::User {
-                text,
+                text: without_attachment_note(&text, text_total.is_some()),
                 text_total,
                 images,
                 from_queue,
@@ -288,10 +290,38 @@ pub(crate) fn command_result(result: ChatCommandResult) -> ChatCommandResult {
                 item: item(answered),
             }
         }
-        // The person's own message, back to the box it was written in.
-        ChatCommandResult::Withdrawn { text, images } => {
-            ChatCommandResult::Withdrawn { text, images }
-        }
+        // The person's own message, back to the box it was written in, where the note does not
+        // belong.
+        ChatCommandResult::Withdrawn { text, images } => ChatCommandResult::Withdrawn {
+            text: without_attachment_note(&text, false),
+            images,
+        },
         ChatCommandResult::Unknown => ChatCommandResult::Unknown,
+    }
+}
+
+/// The messages waiting, as a phone shows them.
+pub(crate) fn queue(waiting: Vec<QueuedMessage>) -> Vec<QueuedMessage> {
+    waiting.into_iter().map(queued).collect()
+}
+
+fn queued(message: QueuedMessage) -> QueuedMessage {
+    let QueuedMessage {
+        id,
+        key,
+        text,
+        images,
+        is_failed,
+        stage,
+    } = message;
+    // A preview as long as they get may stop inside the note.
+    let is_cut = text.chars().count() >= MAX_QUEUE_PREVIEW_CHARS;
+    QueuedMessage {
+        id,
+        key,
+        text: without_attachment_note(&text, is_cut),
+        images,
+        is_failed,
+        stage,
     }
 }

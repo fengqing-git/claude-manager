@@ -76,23 +76,52 @@ const settled = (isDone: boolean): ModeSwitchResult =>
   isDone ? { status: 'done' } : { status: 'unconfirmed' };
 const refused: ModeSwitchResult = { status: 'failed', refusal: null };
 
+/** What each tab was last asked to switch to, until that switch is over. */
+const asked = new Map<string, { target: ChatMode }>();
+
+/** The mode a tab is on its way to: a key pressed again steps on from it, as in the CLI. */
+export function modeAhead(tabId: string): ChatMode {
+  const chat = useChatStore.getState().chats[tabId];
+  return asked.get(tabId)?.target ?? chat?.switchingMode ?? chat?.mode ?? 'default';
+}
+
+const REFUSALS: Partial<Record<string, SwitchResult>> = {
+  inTerminal: 'asking',
+  working: 'busy',
+  switching: 'switching',
+};
+
 /**
  * Switches the permission mode; into or out of full access the daemon starts `claude` again,
- * which may take a while and, failing, goes back to the mode before. Done once the switch is
- * over and the mode is `target`; one already on its way is not interrupted.
+ * which may take a while and, failing, goes back to the mode before, and takes no other switch
+ * meanwhile. A walk of the CLI's cycle goes on to a mode asked for after it, whose own call
+ * then says how it went. Done once the switch is over and the mode is `target`.
  */
 export async function switchMode(tabId: string, target: ChatMode): Promise<SwitchResult> {
-  if (useChatStore.getState().chats[tabId]?.switchingMode) return 'switching';
-  if (!(await setMode(tabId, target))) return 'failed';
+  const chat = useChatStore.getState().chats[tabId];
+  const ahead = asked.get(tabId)?.target ?? chat?.switchingMode;
+  if (ahead && [chat?.mode, ahead, target].includes('bypass')) return 'switching';
+  const mine = { target };
+  asked.set(tabId, mine);
+  const refusal = await setMode(tabId, target);
+  if (refusal) {
+    // Not back to an earlier call's target, which may be over: `switchingMode` names any left.
+    if (asked.get(tabId) === mine) asked.delete(tabId);
+    return REFUSALS[refusal.params?.reason ?? ''] ?? 'failed';
+  }
   let isUnderway = false;
   const isOver = await until(
     tabId,
-    (chat) => {
-      if (chat.switchingMode !== null) isUnderway = true;
-      return chat.switchingMode === null && (chat.mode === target || isUnderway);
+    (now) => {
+      // A later request took the walk over: it says how it went.
+      if (asked.get(tabId) !== mine) return true;
+      if (now.switchingMode === target) isUnderway = true;
+      return now.switchingMode === null && (now.mode === target || isUnderway);
     },
     RELAUNCH_MS,
   );
+  if (asked.get(tabId) !== mine) return 'done';
+  asked.delete(tabId);
   return isOver && useChatStore.getState().chats[tabId]?.mode === target ? 'done' : 'failed';
 }
 

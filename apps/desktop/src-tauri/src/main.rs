@@ -21,6 +21,7 @@ mod logging;
 mod menu;
 mod native;
 mod navigation;
+mod nofollow;
 mod paths;
 mod selftest;
 mod shell;

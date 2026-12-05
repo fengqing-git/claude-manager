@@ -300,6 +300,11 @@ pub(crate) fn instance_error(error: InstanceError, account: &str) -> ApiError {
         {
             ApiError::new(ErrorCode::NotEnoughDisk, text)
         }
+        InstanceError::NotEnoughLinuxDisk { available, needed } => {
+            with_account(ErrorCode::NotEnoughDisk)
+                .with_param("available", available)
+                .with_param("needed", needed)
+        }
         InstanceError::Guest(_) | InstanceError::GuestCommand { .. } => {
             with_account(ErrorCode::GuestUnreachable)
         }

@@ -17,7 +17,7 @@ vi.mock('./rewindActions', async (original) => ({
 
 const TAB = 'tab';
 const POINT: RewindPoint = { promptId: 'p1', ref: 'r1', text: 'fix the login timeout' };
-const DRAFT = { text: 'draft', images: [] };
+const DRAFT = { text: 'draft', images: [], files: [] };
 
 function seed(over: Partial<ChatState> = {}) {
   useChatStore.setState({

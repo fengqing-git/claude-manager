@@ -5,7 +5,7 @@
 //! a confirmation the CLI shows meanwhile is answered only when it is that very switch
 //! (`terminalConfirm.ts`).
 
-use cm_chat_proto::{ChatCommandResult, PermissionModeId, notice};
+use cm_chat_proto::{CannotSend, ChatCommandResult, PermissionModeId, notice};
 
 use super::controls::{Answering, DialogAction, EFFORTS, ModeSwitch, is_model_of};
 use super::effects::{CommandOutcome, CommandRefused, Request};
@@ -15,6 +15,15 @@ use super::{Conversation, Phase};
 use crate::wire::{BridgeCommand, EffortWord};
 
 const SHIFT_TAB: &str = "\u{1b}[Z";
+/// The order the CLI's Shift+Tab goes through (2.1.337); it passes over what it does not offer,
+/// as auto mode under `disableAutoMode`.
+const CYCLE: [PermissionModeId; 5] = [
+    PermissionModeId::Default,
+    PermissionModeId::AcceptEdits,
+    PermissionModeId::Plan,
+    PermissionModeId::Bypass,
+    PermissionModeId::Auto,
+];
 const MAX_PRESSES: u8 = 6;
 const PRESS_WAIT_MS: u64 = 1500;
 const ANSWER_WAIT_MS: u64 = 30_000;
@@ -64,6 +73,20 @@ fn model_decision(dialog: &TerminalDialog) -> Option<DialogAction> {
     (dialog.title == MODEL_TITLE).then_some(DialogAction::Show)
 }
 
+/// Whether a key pressed in `from` that showed `next` went past `target`.
+fn is_passed_over(
+    target: PermissionModeId,
+    from: PermissionModeId,
+    next: PermissionModeId,
+) -> bool {
+    let place = |mode| CYCLE.iter().position(|each| *each == mode);
+    let (Some(target), Some(from), Some(next)) = (place(target), place(from), place(next)) else {
+        return false;
+    };
+    let ahead = |to: usize| (to + CYCLE.len() - from) % CYCLE.len();
+    (1..ahead(next)).contains(&ahead(target))
+}
+
 impl Conversation {
     fn may_switch(&self) -> Result<(), CommandRefused> {
         match self.phase {
@@ -92,28 +115,35 @@ impl Conversation {
             self.begin_relaunch(target);
             return Ok(ChatCommandResult::Done);
         }
-        if self.controls.mode_switch.is_some() {
+        if self.relaunch.is_some() {
             return Err(CommandRefused::Switching);
         }
         if !self.is_active() {
             return Err(CommandRefused::NotReady);
         }
-        self.begin_mode_switch(target, false);
+        if self.is_asking() {
+            return Err(CommandRefused::Busy(CannotSend::InTerminal));
+        }
+        match &mut self.controls.mode_switch {
+            // Shift+Tab pressed again before the walk ended: it walks on to the newer mode.
+            Some(switch) if !switch.is_for_plan => switch.retarget(target),
+            Some(_) => return Err(CommandRefused::Switching),
+            None => self.begin_mode_switch(target, false),
+        }
         Ok(ChatCommandResult::Done)
     }
 
+    /// Whether the CLI may be showing a question or a menu of its own. Shift+Tab answers some:
+    /// a permission's "Yes, and switch to accept edits" is that very key.
+    fn is_asking(&self) -> bool {
+        self.card_need().is_some()
+            || self.terminal_need().is_some()
+            || self.controls.dialog.is_some()
+    }
+
     pub(super) fn begin_mode_switch(&mut self, target: PermissionModeId, is_for_plan: bool) {
-        let Some(start) = self.controls.observed_mode else {
-            self.controls.mode_switch = Some(ModeSwitch {
-                target,
-                start: self.controls.mode,
-                from: self.controls.mode,
-                presses: 0,
-                is_for_plan,
-            });
-            self.finish_mode_switch(false);
-            return;
-        };
+        let observed = self.controls.observed_mode;
+        let start = observed.unwrap_or(self.controls.mode);
         self.controls.mode_switch = Some(ModeSwitch {
             target,
             start,
@@ -121,14 +151,20 @@ impl Conversation {
             presses: 0,
             is_for_plan,
         });
-        if start == target {
-            self.finish_mode_switch(true);
-        } else {
-            self.press_shift_tab();
+        match observed {
+            Some(mode) if mode == target => self.finish_mode_switch(true),
+            Some(_) => self.press_shift_tab(),
+            // Not read yet, as right after a start: the walk begins once the footer shows.
+            None => self.start_timer(Purpose::ModePress, PRESS_WAIT_MS),
         }
     }
 
     fn press_shift_tab(&mut self) {
+        // The CLI may have come to ask something since the walk began, as for a tool's use.
+        if self.is_asking() {
+            self.finish_mode_switch(false);
+            return;
+        }
         if let Some(switch) = &mut self.controls.mode_switch {
             switch.presses += 1;
         }
@@ -144,7 +180,11 @@ impl Conversation {
         self.timers.cancel(Purpose::ModePress);
         match next {
             Some(mode) if mode == switch.target => self.finish_mode_switch(true),
-            Some(mode) if mode != switch.from && mode != switch.start => {
+            Some(mode)
+                if mode != switch.from
+                    && mode != switch.start
+                    && !is_passed_over(switch.target, switch.from, mode) =>
+            {
                 if switch.presses >= MAX_PRESSES {
                     self.finish_mode_switch(false);
                 } else {
@@ -180,8 +220,18 @@ impl Conversation {
 
     pub(super) fn on_observed_mode(&mut self, mode: Option<PermissionModeId>) {
         self.controls.observed_mode = mode;
-        match &self.controls.mode_switch {
-            Some(switch) => {
+        match self.controls.mode_switch {
+            Some(ModeSwitch {
+                target,
+                is_for_plan,
+                presses: 0,
+                ..
+            }) => {
+                if mode.is_some() {
+                    self.begin_mode_switch(target, is_for_plan);
+                }
+            }
+            Some(ref switch) => {
                 if mode.is_some_and(|mode| mode != switch.from) {
                     self.mode_stepped(mode);
                 }

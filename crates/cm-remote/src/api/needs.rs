@@ -60,7 +60,8 @@ pub fn action_capabilities(action: &ChatAction) -> &'static [PhoneCapability] {
         | ChatAction::Stop
         | ChatAction::SetModel { .. }
         | ChatAction::SetEffort { .. }
-        | ChatAction::Unqueue { .. } => SEND,
+        | ChatAction::Unqueue { .. }
+        | ChatAction::Retry => SEND,
         ChatAction::SetMode { mode, .. } => mode_capabilities(Some(*mode)),
         ChatAction::Answer { answer, .. } => answer_capabilities(answer),
     }
@@ -107,7 +108,7 @@ pub fn capabilities_in_mode(
 ) -> &'static [PhoneCapability] {
     if mode_needs_full_access(current) {
         return match action {
-            ChatAction::Send { .. } => SEND_AND_ANSWER_WITH_FULL_ACCESS,
+            ChatAction::Send { .. } | ChatAction::Retry => SEND_AND_ANSWER_WITH_FULL_ACCESS,
             ChatAction::Answer { answer, .. } if lets_claude_carry_on(answer) => {
                 ANSWER_WITH_FULL_ACCESS
             }
@@ -123,7 +124,7 @@ pub fn capabilities_in_mode(
         return action_capabilities(action);
     }
     match action {
-        ChatAction::Send { .. } => SEND_AND_ANSWER,
+        ChatAction::Send { .. } | ChatAction::Retry => SEND_AND_ANSWER,
         ChatAction::Answer { .. }
         | ChatAction::Stop
         | ChatAction::SetMode { .. }

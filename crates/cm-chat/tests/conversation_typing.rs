@@ -71,13 +71,6 @@ fn keeps_an_entry_whose_image_could_not_be_attached_first_failed_and_stops_there
     );
     assert_eq!(state(&harness), ConversationState::Idle);
     assert!(entered(&harness).is_empty());
-    let saves = |harness: &Harness| {
-        harness
-            .requests
-            .iter()
-            .filter(|request| matches!(request, Request::SaveImage { .. }))
-            .count()
-    };
     assert_eq!(saves(&harness), 1);
     // Sending again tries the image again.
     harness.send("k3", "one more").ok();
@@ -102,6 +95,164 @@ fn takes_an_image_that_never_shows_as_failed() {
         json!({ "body": { "code": "image_failed" } }),
     );
     assert_eq!(enters(&harness), 0);
+}
+
+/// A message with a picture the CLI never shows attached, which therefore failed.
+fn failed_picture() -> Harness {
+    let mut harness = Harness::started();
+    harness
+        .command_from(
+            ViewerKind::Desktop,
+            "k1",
+            json!({ "kind": "send", "text": "see this", "images": ["p"] }),
+            vec![image("p")],
+        )
+        .ok();
+    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
+    harness.advance(4000);
+    harness
+}
+
+/// What each `fill_prompt` clearing the box takes along with pictures.
+fn cleared(harness: &Harness) -> Vec<String> {
+    harness
+        .sent("fill_prompt")
+        .iter()
+        .filter(|fill| fill["text"] == " " && fill["mode"] == "replace")
+        .filter_map(|fill| fill["over"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn saves(harness: &Harness) -> usize {
+    harness
+        .requests
+        .iter()
+        .filter(|request| matches!(request, Request::SaveImage { .. }))
+        .count()
+}
+
+#[test]
+fn clears_a_picture_that_did_not_go_in_and_looks_at_the_box_before_it_goes_again() {
+    let mut harness = failed_picture();
+    // At once, as pictures alone or as the path the CLI kept.
+    assert_eq!(cleared(&harness), [" ", "/cache/p.png"]);
+    harness.send("k2", "again").ok();
+    // The CLI may have shown it since: the box first.
+    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    assert_eq!(saves(&harness), 1);
+    filled(&mut harness, None);
+    assert_eq!(saves(&harness), 2);
+    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
+    harness.screen(Observation::ImageMarkers(1));
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 1);
+}
+
+#[test]
+fn clears_a_path_left_as_words_but_never_the_persons() {
+    let mut harness = failed_picture();
+    let entry = harness.viewer().queue[0].id.clone();
+    harness
+        .command("k2", json!({ "kind": "unqueue", "entry": entry }))
+        .ok();
+    harness.send("k3", "no picture now").ok();
+    filled(&mut harness, Some("draft"));
+    assert_eq!(
+        cleared(&harness).last().map(String::as_str),
+        Some("/cache/p.png")
+    );
+    // Words of the person's own are in the box: nothing is typed over them.
+    filled(&mut harness, Some("draft"));
+    assert_matches(
+        harness.items().last().expect("a notice"),
+        json!({ "body": { "code": "submit_blocked", "params": { "detail": "draft" } } }),
+    );
+    harness.send("k4", "and more").ok();
+    filled(&mut harness, Some("absent"));
+    assert_eq!(
+        entered(&harness).last().expect("words"),
+        "no picture now\n\nand more"
+    );
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 1);
+}
+
+#[test]
+fn types_the_message_when_the_plugin_does_not_answer_about_the_box() {
+    let mut harness = failed_picture();
+    harness.send("k2", "again").ok();
+    harness.advance(5000);
+    assert_eq!(saves(&harness), 2);
+}
+
+fn retry(harness: &mut Harness, key: &str) {
+    assert_eq!(
+        harness.command(key, json!({ "kind": "retry" })).ok(),
+        Some(ChatCommandResult::Done)
+    );
+}
+
+#[test]
+fn retry_sends_a_failed_picture_again_once_the_box_is_clear() {
+    let mut harness = failed_picture();
+    retry(&mut harness, "r1");
+    // The CLI may have shown it since: the box first.
+    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    assert_eq!(saves(&harness), 1);
+    filled(&mut harness, None);
+    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
+    harness.screen(Observation::ImageMarkers(1));
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 1);
+    assert!(harness.viewer().queue.is_empty());
+}
+
+#[test]
+fn retry_of_words_alone_never_clears_what_the_person_put_in_the_box() {
+    let mut harness = Harness::started();
+    harness.send("k1", "check the login").ok();
+    filled(&mut harness, Some("draft"));
+    assert_eq!(
+        queue_texts(&harness),
+        [("check the login".to_owned(), true)]
+    );
+    retry(&mut harness, "r1");
+    // A picture there may be one the person pasted: the words are refused, not it removed.
+    assert!(cleared(&harness).is_empty());
+    filled(&mut harness, Some("draft"));
+    assert_eq!(
+        queue_texts(&harness),
+        [("check the login".to_owned(), true)]
+    );
+    retry(&mut harness, "r2");
+    filled(&mut harness, None);
+    assert_eq!(entered(&harness).last().expect("words"), "check the login");
+    assert_eq!(enters(&harness), 1);
+}
+
+#[test]
+fn retry_during_a_turn_sends_the_message_when_it_ends() {
+    let mut harness = failed_picture();
+    harness.line(turn_start("t1"));
+    retry(&mut harness, "r1");
+    assert_eq!(queue_texts(&harness), [queued("see this")]);
+    assert_eq!(saves(&harness), 1);
+    harness.line(turn_end("t1", "answer"));
+    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    filled(&mut harness, None);
+    assert_eq!(saves(&harness), 2);
+}
+
+#[test]
+fn retry_leaves_alone_what_did_not_fail() {
+    let mut harness = Harness::started();
+    retry(&mut harness, "r1");
+    harness.line(turn_start("t1"));
+    harness.send("k1", "later").ok();
+    retry(&mut harness, "r2");
+    assert_eq!(queue_texts(&harness), [queued("later")]);
+    assert!(harness.sent("fill_prompt").is_empty());
+    assert!(harness.typed().is_empty());
 }
 
 #[test]

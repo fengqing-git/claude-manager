@@ -1,6 +1,7 @@
 //! The screen watcher on the recorded terminal tapes: what it says over the mock CLI's whole
-//! session, that cutting the output anywhere changes nothing, and that across every recorded
-//! resize nothing it says differs from what the app reads off xterm at the same moment.
+//! session and over the real CLI's, that cutting the output anywhere changes nothing, and that
+//! across every recorded resize nothing it says differs from what the app reads off xterm at the
+//! same moment.
 
 use std::time::Duration;
 
@@ -10,8 +11,10 @@ use cm_chat_screen::{
 };
 use proptest::prelude::*;
 
-use super::support::{Cutter, Event, Tape, Whole, every_fact, play, xterm_tail};
+use super::support::{Cutter, Event, Played, Tape, Whole, every_fact, play, xterm_tail};
 use crate::conversation::{Observation, UltracodeOutcome};
+
+const CLI_TAPES: [&str; 2] = ["cli-fullscreen-120x40-100x36", "cli-inline-120x40-100x36"];
 
 fn mode_named(name: &str) -> PermissionModeId {
     match name {
@@ -47,10 +50,8 @@ fn assert_said_once_per_change(said: &[Observation]) {
     }
 }
 
-#[test]
-fn says_what_the_mock_clis_session_shows_once_per_change() {
-    let tape = Tape::read("session-80x24");
-    let played = play(&tape, every_fact(), &mut Whole);
+/// Everything said over `tape`, whose checkpoints' mode and images must hold.
+fn said_meeting_the_checkpoints(tape: &Tape, played: &Played) -> Vec<Observation> {
     let expects = tape.events.iter().filter_map(|event| match event {
         Event::Checkpoint { expect, .. } => Some(expect),
         _ => None,
@@ -67,13 +68,22 @@ fn says_what_the_mock_clis_session_shows_once_per_change() {
             }
         }
         said.extend(now.iter().cloned());
+        let at = format!("{} at {label}", tape.name);
         if let Some(expected) = &expect.mode {
-            assert_eq!(mode, Some(mode_named(expected)), "{label}");
+            assert_eq!(mode, Some(mode_named(expected)), "{at}");
         }
         if let Some(count) = expect.images_at_least {
-            assert!(images as usize >= count, "{label}");
+            assert!(images as usize >= count, "{at}");
         }
     }
+    said
+}
+
+#[test]
+fn says_what_the_mock_clis_session_shows_once_per_change() {
+    let tape = Tape::read("session-80x24");
+    let played = play(&tape, every_fact(), &mut Whole);
+    let said = said_meeting_the_checkpoints(&tape, &played);
     assert_said_once_per_change(&said);
     let models: Vec<Vec<String>> = said
         .iter()
@@ -117,6 +127,17 @@ fn says_what_the_mock_clis_session_shows_once_per_change() {
     );
 }
 
+/// Claude Code 2.1.337 itself, in its full screen and inline: after a resize it takes a pasted
+/// picture and changes mode.
+#[test]
+fn reads_the_real_cli_after_a_resize() {
+    for name in CLI_TAPES {
+        let tape = Tape::read(name);
+        let played = play(&tape, every_fact(), &mut Whole);
+        assert_said_once_per_change(&said_meeting_the_checkpoints(&tape, &played));
+    }
+}
+
 /// Pieces of 1 to `largest` bytes, a millisecond or two apart, at most 40 ms for one output: the
 /// pauses at checkpoints are the only ones longer than `QUIET`.
 struct Random {
@@ -158,6 +179,8 @@ proptest! {
             "session-80x24",
             "resize-80x24-120x40-80x24-60x20",
             "ink-redraw-80x24",
+            CLI_TAPES[0],
+            CLI_TAPES[1],
         ]),
     ) {
         let tape = Tape::read(tape);
@@ -224,6 +247,8 @@ fn never_says_what_the_app_would_not_read_there_across_every_recorded_resize() {
         "redraw-120x40-80x24",
         "resize-history-120x30-60x30",
         "ink-redraw-80x24",
+        CLI_TAPES[0],
+        CLI_TAPES[1],
     ] {
         let tape = Tape::read(name);
         let oracle = tape.oracle();

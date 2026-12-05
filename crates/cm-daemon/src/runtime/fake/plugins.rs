@@ -62,7 +62,7 @@ impl FakeAccount {
         Ok(RemoveOutcome::Removed)
     }
 
-    fn ensure_running(&self) -> Result<(), ApiError> {
+    pub(super) fn ensure_running(&self) -> Result<(), ApiError> {
         if self.setup.borrow().is_some() {
             Ok(())
         } else {
@@ -93,6 +93,7 @@ mod tests {
         FakeAccount {
             runtime: Arc::clone(runtime),
             id,
+            command: "claude1".to_owned(),
             report: Arc::new(Box::new(|_| {})),
             setup: watch::Sender::new(Some(SetupState::Done)),
         }

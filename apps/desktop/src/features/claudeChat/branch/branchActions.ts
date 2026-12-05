@@ -3,6 +3,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { type ChatItem, isBusy } from '../chatModel';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import type { PendingFile } from '../composerFiles';
 import { engineOption } from '../engine/engineControl';
 import { beginCopyRequest, type CopiedSession } from '../history/historyStore';
 import { carrySubSession } from '../subSession/subSessionIds';
@@ -15,6 +16,7 @@ export type BranchPoint = { at: string; mode: 'before' } | { at: null; mode: 'al
 export interface Draft {
   text: string;
   images: readonly Blob[];
+  files: readonly PendingFile[];
 }
 
 export type BranchResult = 'done' | 'failed' | 'busy';
@@ -82,6 +84,7 @@ export async function branch(
         text: joinDraft(copied.prompt, draft?.text ?? ''),
         saved: copied.images > 0 ? { session, ref: point.at, count: copied.images } : null,
         waiting: draft?.images ?? [],
+        files: draft?.files ?? [],
       });
     }
     if (kind === 'rewind') closeTab(tabId);

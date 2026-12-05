@@ -172,6 +172,18 @@ fn the_footer_coming_back_sends_nothing_once_the_message_was_taken_back() {
 }
 
 #[test]
+fn retry_is_refused_while_the_menu_holds_the_keys() {
+    let mut harness = turned_away();
+    let refused = harness.command("r1", json!({ "kind": "retry" }));
+    assert!(is_in_terminal(&refused), "{refused:?}");
+    assert_eq!(
+        queue_texts(&harness),
+        [("check the login".to_owned(), true)]
+    );
+    assert_eq!(entered(&harness).len(), 1);
+}
+
+#[test]
 fn close_menu_types_esc_alone_and_sends_the_message_again_a_moment_later() {
     let mut harness = turned_away();
     assert_eq!(

@@ -24,6 +24,7 @@ import { openedFor, openWatch, type WatchView } from './chatWatch';
 import { TabAsk } from './tabAsk';
 import { listEntryOf, type TabChat } from './tabChat';
 import { TabDesktop } from './tabDesktop';
+import { TabFiles } from './tabFiles';
 import { TabImages } from './tabImages';
 import { TabModes } from './tabModes';
 import { TabPast } from './tabPast';
@@ -64,6 +65,7 @@ export class MockTabChats {
   private readonly desktop: TabDesktop;
   private readonly asks: TabAsk;
   private readonly images = new TabImages();
+  private readonly files = new TabFiles();
   private readonly sessions: TabSessions;
 
   constructor(private readonly deps: TabChatDeps) {
@@ -128,6 +130,7 @@ export class MockTabChats {
         throw new DaemonError(apiError('not_found', 'no such item', { what: 'item' }));
       },
       'chat.addImage': (params) => this.images.add(params as never),
+      'chat.addFile': (params) => this.files.add(params as never),
       'chat.image': (params) => this.images.read((params as { image: string }).image),
       'chat.seen': (params) => {
         const tab = this.own((params as { chat: ChatRef }).chat);
@@ -232,6 +235,8 @@ export class MockTabChats {
         return this.turns.answer(tab, action.card, action.answer, viewer);
       case 'unqueue':
         return this.turns.unqueue(tab, action.entry, action.isBackToBox);
+      case 'retry':
+        return this.turns.retry(tab);
       case 'setMode':
         return this.modes.setMode(tab, action.mode, action.confirmDangerous);
       case 'setModel':

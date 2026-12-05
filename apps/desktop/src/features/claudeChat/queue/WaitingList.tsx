@@ -1,9 +1,10 @@
-import { CircleAlert, Clock3, ImageIcon, RotateCw, Undo2, X } from 'lucide-react';
+import { CircleAlert, Clock3, File as FileIcon, ImageIcon, RotateCw, Undo2, X } from 'lucide-react';
 import { type FocusEvent, useEffect, useRef } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '@/lib/platform';
 import { announce } from '@/ui/LiveRegion';
+import { splitAttachedFiles } from '../attachmentNote';
 import type { QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { ChatIconButton } from '../kit/ChatButton';
@@ -153,6 +154,8 @@ function WaitingEntry({
   const { t } = useTranslation();
   const isFailed = entry.state === 'failed';
   const photos = entry.images.length;
+  const { words, files } = splitAttachedFiles(entry.text);
+  const full = [words, ...files.map((file) => file.name)].filter(Boolean).join('\n');
   return (
     <li className={styles.entry} data-state={entry.state}>
       {isFailed ? (
@@ -160,13 +163,19 @@ function WaitingEntry({
       ) : (
         <Clock3 {...ICON_SM} className={styles.clock} />
       )}
-      <span className={styles.body} title={entry.text || undefined}>
+      <span className={styles.body} title={full || undefined}>
         {isFailed && <span className={styles.failed}>{t('chat.queue.failedTitle')}</span>}
-        {entry.text && <span className={styles.text}>{entry.text}</span>}
+        {words && <span className={styles.text}>{words}</span>}
         {photos > 0 && (
           <span className={styles.photos}>
             <ImageIcon {...ICON_XS} />
             {t('chat.queue.images', { count: photos })}
+          </span>
+        )}
+        {files.length > 0 && (
+          <span className={styles.photos}>
+            <FileIcon {...ICON_XS} />
+            {t('chat.queue.files', { count: files.length })}
           </span>
         )}
       </span>

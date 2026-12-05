@@ -8,6 +8,7 @@ mod account;
 mod account_copy;
 mod activity;
 mod archive_export;
+mod attachments;
 mod boot;
 mod boot_limit;
 mod builds;
@@ -76,6 +77,7 @@ pub use activity::{ActivityCounts, ActivityGuard};
 pub use archive_export::{
     ExportGate, ExportPhase, ExportProgress, ExportedDisk, export_found_damaged_disk,
 };
+pub use attachments::{FOLDER as ATTACHMENTS_FOLDER, space_needed as attachment_space_needed};
 pub use builds::{SHELL_PREFIX as BUILD_SHELL_PREFIX, session_settings as build_guard_settings};
 pub use claude_code::ClaudeCodeState;
 pub use claude_instructions::{ClaudeInstructions, MAX_CLAUDE_INSTRUCTIONS_BYTES};

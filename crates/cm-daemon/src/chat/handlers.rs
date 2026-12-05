@@ -1,8 +1,9 @@
 //! The local `chat.*` methods: each checks what the protocol asks of the caller and passes the
 //! request to the chat service. What a connection may do is what its `chat.hello` was given,
 //! or, before one, what its kind of client is offered. `chat.desktop`, `chat.desktopCommand`,
-//! `chat.ask` and `chat.watch` are for the app (`gui`) only, to avoid accidents rather than as
-//! a boundary; fields new to the desktop need `terminal`, which only the app is given.
+//! `chat.ask`, `chat.addFile` and `chat.watch` are for the app (`gui`) only, to avoid accidents
+//! rather than as a boundary; fields new to the desktop need `terminal`, which only the app is
+//! given.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -13,12 +14,16 @@ use cm_proto::chat::{
     ChatListPage, ChatListQuery, ChatStarted, CloseChat, Compatibility, ItemTextPage,
     ItemTextQuery, MIN_CHAT_PROTOCOL, MarkChatSeen, RequestError, StartChat, ViewerRequest,
 };
-use cm_proto::chat_desktop::{AskChat, ChatAskAnswer, ChatDesktopQuery};
+use cm_proto::chat_desktop::{
+    AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
+};
 use cm_proto::{ApiError, ClientKind};
 use serde_json::Value;
 
+use super::files::{Added, WholeFile};
 use super::viewers::{Viewer, next_number};
 use crate::daemon::Daemon;
+use crate::handlers::instructions::running_account;
 
 /// One request connection's part in the chat: its kind and what its `chat.hello` was given.
 pub(crate) struct ChatConnection {
@@ -165,6 +170,39 @@ pub(crate) fn add_image(
     image: &AddChatImage,
 ) -> Result<ChatImageAdded, ApiError> {
     daemon.chat.add_image(&connection.viewer(None)?, image)
+}
+
+/// `chat.addFile`, for the app only: takes a file for a message, or a part of one, and writes it
+/// into the account's Linux once whole. The account must be running; it is never started.
+pub(crate) async fn add_file(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    file: AddChatFile,
+) -> Result<ChatFileAdded, ApiError> {
+    connection.require_app()?;
+    // Before any part is held: nothing is taken for a Linux that could not have it.
+    let account = running_account(daemon, &file.instance.to_string()).await?;
+    match daemon.chat.files.add(&file)? {
+        Added::More { id, next } => Ok(ChatFileAdded {
+            id,
+            next: Some(next),
+            path: None,
+        }),
+        Added::Whole(file) => {
+            let WholeFile {
+                id,
+                name,
+                content,
+                room: _room,
+            } = file;
+            let path = account.save_attachment(&id, &name, content.into()).await?;
+            Ok(ChatFileAdded {
+                id,
+                next: None,
+                path: Some(path),
+            })
+        }
+    }
 }
 
 pub(crate) async fn start(

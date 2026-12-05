@@ -47,6 +47,41 @@ fn the_title_leaves_out_what_the_person_did_not_type() {
 }
 
 #[test]
+fn an_attached_files_line_counts_as_its_name() {
+    let line = |digit: &str, name: &str| {
+        format!(
+            "- /home/claude/.cache/cm/attachments/{}/{name}",
+            digit.repeat(32)
+        )
+    };
+    let (report, sheet) = (line("a", "report_1.pdf"), line("b", "销量表.xlsx"));
+    let note = "<cm-attachment-note>\nAdded by Claude Manager.\n</cm-attachment-note>";
+    let paste = "<pasted_content id=\"1\">\nerror: no module\n</pasted_content>";
+    let stray = "- /home/claude/.cache/cm/attachments/notes.txt";
+    let cases = [
+        (format!("{sheet}\n{report}\n{note}"), "销量表.xlsx"),
+        (format!("read these\n{report}\n{note}"), "read these"),
+        (
+            format!("{report}\nthen say what it is"),
+            "then say what it is",
+        ),
+        (format!("{paste}\n{report}\n{note}"), "error: no module"),
+        (
+            format!("<pasted_content id=\"2\">\n{report}\n{note}\n</pasted_content>"),
+            "report_1.pdf",
+        ),
+        (format!("[Image #1] {report}\n{note}"), "report_1.pdf"),
+        // No saved file's path: words as any others.
+        (stray.to_owned(), stray),
+    ];
+    for (text, wanted) in cases {
+        let found = prompt_title(&text);
+        assert_eq!(found.title.as_deref(), Some(wanted), "{text:?}");
+        assert!(!found.is_paste_only, "{text:?}");
+    }
+}
+
+#[test]
 fn nothing_but_an_empty_paste_says_it_was_pasted() {
     let empty = prompt_title("<pasted_content id=\"2\">\n \n</pasted_content>");
     assert_eq!(

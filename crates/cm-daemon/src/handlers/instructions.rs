@@ -28,7 +28,8 @@ pub(crate) async fn set(
         .await
 }
 
-async fn running_account(daemon: &Daemon, reference: &str) -> Result<Account, ApiError> {
+/// The account `reference` names, whose Linux is running: `instance_not_running` otherwise.
+pub(crate) async fn running_account(daemon: &Daemon, reference: &str) -> Result<Account, ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
     let is_running = handle.with_status(|status| matches!(status.state, InstanceState::Running));
     match handle.account() {

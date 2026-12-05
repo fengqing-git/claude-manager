@@ -62,9 +62,11 @@ describe('branch', () => {
   it('rewinds in place: the copy takes the tab’s spot, with the prompt and the draft in its box', async () => {
     const tabId = openChat();
     const order = terminal().order[1] ?? [];
+    const files = [{ id: 'f-1', name: 'notes.pdf', file: new Blob(['pdf']) }];
     const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', {
       text: 'half written',
       images: [],
+      files,
     });
     expect(vi.mocked(send).mock.calls.at(-1)?.[1]).toMatchObject({
       type: 'copy_session',
@@ -84,6 +86,7 @@ describe('branch', () => {
       text: 'fix the login\n\nhalf written',
       saved: { session: SESSION, ref: PROMPT, count: 2 },
       waiting: [],
+      files,
     });
     expect(takeHandover(opened)).toBeNull();
   });

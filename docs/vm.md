@@ -143,21 +143,22 @@ QEMU 以 `sandbox_init`（deny-default）限制，**套用失敗就不啟動**�
 
 ## 硬體指紋
 
-每個帳號的 Linux 都有一份機器身分（`cm_model::HardwareProfile`），建立帳號時產生、之後固定；設定頁的「硬體」可以換型號或改序號，Linux 下次開機才套用。
+每個帳號的 Linux 都有一份機器身分（`cm_model::HardwareProfile`），建立帳號時產生；機型、序號與 UUID 之後固定不變。設定頁的「硬體」只能改其餘欄位，Linux 下次開機才套用。
 
 - 目錄：`crates/cm-model/src/hardware/presets.json`，依 host 架構分兩組：
   - `aarch64`：Apple Silicon 機型（MacBook Air/Pro、Mac mini、Mac Studio）。記憶體是焊接的，所以沒有 DIMM 項目。
   - `x86_64`：ASUS／MSI／GIGABYTE／ASRock 桌機與 Dell／Lenovo OEM 機，含 CPU、主機板、BIOS、記憶體、硬碟、網卡、顯示卡、TPM、EDID、ACPI OEM ID。
 - 目錄裡的廠牌字串、型號、BIOS 版本與日期、PCI id、EDID PnP id、ACPI OEM ID 作為機型參考；序號、UUID、WWN、MAC 另行產生。目錄資料不代表 QEMU 已套用所有對應欄位，實際支援範圍見下表。
 - 新帳號使用 `HardwareProfile::generate_new(arch, seed, existing, memory_mib)`：優先不同機型、CPU 品牌、BIOS 版本與磁碟型號，再分別分配較少使用的 CPU／網卡／磁碟／顯示／USB 控制器。候選有限，用完後會重複；序號與 UUID 仍另行產生。
-- `presentation` 保存已選裝置，只有本版新建立的 VM 啟用。舊資料、舊備份及沒有此欄位的匯入保持 `None`，保留原有 VirtIO 根磁碟／網卡；不自動改動現有客體的控制器。備份與含此欄位的 archive 會保留完整選型，重新產生序號、切換機型及調整 RAM 也不換控制器。
+- `presentation` 保存已選裝置，只有本版新建立的 VM 啟用。舊資料、舊備份及沒有此欄位的匯入保持 `None`，保留原有 VirtIO 根磁碟／網卡；不自動改動現有客體的控制器。備份與含此欄位的 archive 會保留完整選型，調整 RAM 也不換控制器。
 - 存在 `instances.hardware`（JSON；`0015_hardware.sql` 加欄位，遷移勾子替既有帳號補上，並沿用原本由帳號 id 推導的 MAC）。
-- MAC 終身不變：`HardwareEdit` 不含 MAC，`reseed` 也不會換——seed 的 `network-config` 用 MAC 綁定 `cm0`，換了就沒有網路。新帳號用目錄裡該網卡的 OUI。
-- 可改的（`HardwareEdit`）：型號、CPU 品牌字串、主機板序號／資產標籤、BIOS 版本與日期、系統序號／SKU／UUID、機箱序號、硬碟序號／WWN、GPU 序號／UUID，以及 `reseed`。整份重新驗證：可列印 ASCII、長度上限、UUID／MAC／日期格式；換型號會整組重生。
+- MAC 終身不變：`HardwareEdit` 不含 MAC——seed 的 `network-config` 用 MAC 綁定 `cm0`，換了就沒有網路。新帳號用目錄裡該網卡的 OUI。
+- 可改的（`HardwareEdit`）：CPU 品牌字串、主機板資產標籤、BIOS 版本與日期、系統 SKU、硬碟 WWN。整份重新驗證：可列印 ASCII、長度上限、UUID／MAC／日期格式。
+- 帳號建立後固定：機型、主機板／系統／機箱／硬碟／GPU 序號、系統與 GPU 的 UUID。`instance.update` 帶了不同的值會整筆拒絕（`invalid_request`），帶現值照常儲存；舊用戶端仍帶 `reseed` 時 daemon 忽略該欄位。例外是記憶體模組序號：插槽式機型調整 RAM 後重新 fit，序號會換新。
 - **記憶體跟著 VM 的 RAM 走**（`HardwareProfile::fit_memory`）：QEMU 的 type 16／17 是依 `-m` 給的 RAM 產生的，profile 若寫「2 × 32 GB」會和 4 GiB 的客體自相矛盾。所以選機型時就排除放不下的組合（DDR5 沒有 8 GiB 以下的模組，小 RAM 會挑 DDR4 機型），並把模組換成同容量的真實型號（Kingston KVR 系列）；沒有這種容量的模組時只寫容量、不編 part number。Apple 與焊接記憶體的機型不報模組（真機也一樣）。RAM 之後被調大調小時，`instance.update` 會重新 fit。
 - **新 Mac VM 使用獨立機型與 CPU 識別**：不再由 `adopt_host` 將 DMI 全部覆蓋為同一台 Mac。ARM CPU 保留 `-cpu host` 的指令能力，使用受限 MIDR 白名單指定型號；目前有 M1 Max、M2、M2 Max 的效率／效能核心識別共六種。舊 VM 仍保留通用 HVF 識別及原 DMI。
 - QEMU HVF 預設 MIDR 是通用 `0x610f0000`，不是 Mac 真實 M 系列型號；DMI 處理器品牌字串與 Linux `lscpu`／`/proc/cpuinfo` 的 MIDR 識別是兩個來源。新設定同時套用 DMI 與 MIDR，但不會模擬另一顆 CPU 的效能或指令能力。
-- 本版新 profile 的 `presentation.chassisType` 明確記錄機箱種類，MacBook 使用 notebook（10），桌機依機型設定；缺少此欄位的舊 profile 保留原呈現，編輯 CPU 品牌、切換機型或重新產生序號也不會自動換 MIDR 或控制器。新 Mac profile 的 MIDR 必須符合 CPU 品牌，切換機型也會同步修正。
+- 本版新 profile 的 `presentation.chassisType` 明確記錄機箱種類，MacBook 使用 notebook（10），桌機依機型設定；缺少此欄位的舊 profile 保留原呈現，編輯 CPU 品牌也不會自動換 MIDR 或控制器。新 Mac profile 的 MIDR 必須符合 CPU 品牌，編輯品牌字串時會同步修正。
 
 ### 送到 QEMU 的路徑
 

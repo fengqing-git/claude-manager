@@ -52,6 +52,7 @@
     "allow-backup-destination",
     "allow-image-save",
     "allow-dropped-image-read",
+    "allow-dropped-file-read",
     "allow-account-archive-pick",
     "allow-account-archive-destination",
     "allow-reveal-path",

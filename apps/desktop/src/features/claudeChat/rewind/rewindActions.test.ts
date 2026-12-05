@@ -88,7 +88,7 @@ describe('rewind points', () => {
 
 describe('rewind', () => {
   it('rewinds the conversation alone as before: a copy up to the prompt takes the tab’s place', async () => {
-    const done = rewind(TAB, POINT, 'conversation', { text: 'draft', images: [] });
+    const done = rewind(TAB, POINT, 'conversation', { text: 'draft', images: [], files: [] });
     await vi.waitFor(() => expect(bridge.sent('copy_session')).toHaveLength(1));
     expect(bridge.sent('copy_session')[0]).toMatchObject({ at: REF, mode: 'before' });
     await answerCopy();

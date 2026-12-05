@@ -1,6 +1,8 @@
 //! Accounts as real Linux VMs: one cm-instance runtime per account, sharing a hypervisor,
 //! the base image cache, and the sleep detector.
 
+mod attachment_access;
+mod attachments;
 mod boot;
 mod build_guard;
 mod desktop;

@@ -602,6 +602,23 @@ impl Account {
         }
     }
 
+    /// Writes a chat message's attached file into Linux, `~/.cache/cm/attachments/<folder>/<name>`,
+    /// and answers its absolute path there; `instance_not_running` unless Linux runs, and
+    /// `not_enough_disk` when its disk has too little free. A simulated account only remembers
+    /// the file.
+    pub(crate) async fn save_attachment(
+        &self,
+        folder: &str,
+        name: &str,
+        content: Bytes,
+    ) -> Result<String, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.save_attachment(folder, name, content),
+            Self::Real(account) => account.save_attachment(folder, name, content).await,
+        }
+    }
+
     /// `~/.claude/CLAUDE.md` inside Linux; `instance_not_running` unless Linux runs.
     pub(crate) async fn claude_instructions(
         &self,

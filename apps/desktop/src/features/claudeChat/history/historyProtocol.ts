@@ -1,5 +1,6 @@
 // What the bridge answers about past sessions (guest/claude-gui/history.py). Like every other line
 // from Linux it is untrusted: checked and bounded here, and only ever drawn as text.
+import { withoutAttachmentNote } from '../attachmentNote';
 import type { ChatItem } from '../chatModel';
 import type { AgentRun } from '../tasks/taskModel';
 import { isRecord, name, number, text } from '../wireValues';
@@ -202,7 +203,8 @@ export function parseHistoryMessage(raw: Record<string, unknown>): HistoryMessag
         type: 'session_copied',
         requestId,
         id,
-        prompt: text(raw.prompt) ?? '',
+        // It goes into the box, where the note does not belong.
+        prompt: withoutAttachmentNote(text(raw.prompt) ?? ''),
         images: Math.min(MAX_IMAGES, Math.max(0, Math.floor(images))),
       };
     }
@@ -232,7 +234,7 @@ function chatItem(item: HistoryItem, id: string, session: string): ChatItem {
       return {
         kind: 'user',
         id,
-        text: item.text,
+        text: withoutAttachmentNote(item.text),
         images: [],
         ...(item.ref ? { ref: item.ref } : {}),
         ...(item.images > 0 && item.ref

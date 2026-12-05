@@ -1,6 +1,7 @@
+use cm_chat_proto::limits::queue_preview;
 use cm_chat_proto::{
     ChatCommandResult, ChatEvent, ChatEventBody, ChatImage, ChatItemsPage, ChatOpened,
-    ChatSnapshot, ImageType,
+    ChatSnapshot, ImageType, QueuedMessage,
 };
 
 use super::*;
@@ -88,6 +89,45 @@ fn the_persons_words_and_images_stay_without_the_ref() {
             reference: None,
         }
     );
+}
+
+#[test]
+fn waiting_messages_come_without_the_attachment_note() {
+    let words = format!("{}\n- /a", "w".repeat(1900));
+    let sent = format!("{words}{}", attachment_note::NOTE);
+    // As long as a preview gets, so it stops inside the note.
+    let cut = QueuedMessage {
+        id: "q1".to_owned(),
+        key: "k1".to_owned(),
+        text: queue_preview(&sent).to_owned(),
+        images: Vec::new(),
+        is_failed: false,
+        stage: None,
+    };
+    // Shorter, so it is whole, and what looks like the note's start was typed.
+    let typed = QueuedMessage {
+        id: "q2".to_owned(),
+        text: "a line\n<".to_owned(),
+        ..cut.clone()
+    };
+    let opened = Streaming::default().opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
+        chat: crate::remote::testing::chats::chat(),
+        epoch: "e1".to_owned(),
+        next: 1,
+        title: String::new(),
+        cwd: String::new(),
+        status: crate::remote::testing::chats::live(cm_chat_proto::PermissionModeId::Default)
+            .status,
+        controls: cm_chat_proto::ChatControls::default(),
+        queue: vec![cut, typed.clone()],
+        items: Vec::new(),
+        earlier: None,
+    })));
+    let ChatOpened::Snapshot(snapshot) = opened else {
+        panic!("a snapshot")
+    };
+    assert_eq!(snapshot.queue[0].text, words);
+    assert_eq!(snapshot.queue[1], typed);
 }
 
 #[test]

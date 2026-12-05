@@ -78,6 +78,16 @@ export class TabTurns {
       : { outcome: 'done' };
   }
 
+  /** A head that did not go in goes again, at once or when the turn ends. */
+  retry(tab: TabChat): ChatCommandResult {
+    const [head, ...rest] = tab.queue;
+    if (head?.isFailed) {
+      this.log.setQueue(tab, [{ ...head, isFailed: false }, ...rest]);
+      this.sendNext(tab);
+    }
+    return { outcome: 'done' };
+  }
+
   /** Ends the turn where it is; what was written stays. */
   stop(tab: TabChat): ChatCommandResult {
     if (this.interrupt(tab)) this.sendNext(tab);

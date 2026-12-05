@@ -122,6 +122,23 @@ fn simulated(data: &Path, instance: InstanceId) -> Option<Arc<crate::runtime::Fa
     }
 }
 
+/// The files attached to chat messages that `instance`'s Linux holds, oldest first, each with
+/// its path there.
+pub fn attachments(data: &Path, instance: InstanceId) -> Option<Vec<(String, Vec<u8>)>> {
+    let held = simulated(data, instance)?.attachments();
+    Some(
+        held.into_iter()
+            .map(|(path, content)| (path, content.to_vec()))
+            .collect(),
+    )
+}
+
+/// Leaves the disk of `instance`'s Linux with `bytes` free for attached files.
+pub fn set_free_space(data: &Path, instance: InstanceId, bytes: u64) -> Option<()> {
+    simulated(data, instance)?.set_free_space(bytes);
+    Some(())
+}
+
 /// Makes installing Google Chrome fail in `instance`'s Linux, or work again.
 pub fn break_chrome(data: &Path, instance: InstanceId, is_broken: bool) -> Option<()> {
     simulated(data, instance)?.break_chrome(is_broken);

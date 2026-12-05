@@ -113,6 +113,10 @@ pub enum InstanceError {
         detail: String,
     },
 
+    /// Bytes free on Linux's disk, and those an attached file needs there.
+    #[error("Linux has {available} bytes free and needs {needed}")]
+    NotEnoughLinuxDisk { available: u64, needed: u64 },
+
     #[error("cannot attach the network gateway")]
     Network(#[from] AttachError),
 

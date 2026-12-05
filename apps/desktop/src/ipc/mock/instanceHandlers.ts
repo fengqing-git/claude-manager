@@ -34,29 +34,11 @@ type Handler<M extends keyof Methods> = (
 function applyHardwareEdit(hardware: HardwareProfile, edit: HardwareEdit): HardwareProfile {
   const next = structuredClone(hardware);
   const disk = next.disks[0];
-  if (edit.preset && edit.preset !== next.preset) {
-    next.preset = edit.preset;
-    next.presetLabel = `Mock ${edit.preset}`;
-  }
-  if (edit.reseed) {
-    next.system.uuid = crypto.randomUUID();
-    next.system.serial = `MOCKSYSTEM${Math.floor(Math.random() * 100_000)}`;
-    next.board.serial = `MOCKBOARD${Math.floor(Math.random() * 100_000)}`;
-    if (disk) disk.serial = `MOCKDISK${Math.floor(Math.random() * 100_000)}`;
-    next.nic.mac = `00:1b:21:${randomOctet()}:${randomOctet()}:${randomOctet()}`;
-  }
-  if (edit.systemUuid) next.system.uuid = edit.systemUuid;
-  if (edit.systemSerial) next.system.serial = edit.systemSerial;
   if (edit.systemSku) next.system.sku = edit.systemSku;
-  if (edit.boardSerial) next.board.serial = edit.boardSerial;
   if (edit.boardAssetTag) next.board.assetTag = edit.boardAssetTag;
   if (edit.biosVersion) next.bios.version = edit.biosVersion;
   if (edit.biosReleaseDate) next.bios.releaseDate = edit.biosReleaseDate;
-  if (edit.chassisSerial) next.chassis.serial = edit.chassisSerial;
-  if (edit.diskSerial && disk) disk.serial = edit.diskSerial;
   if (edit.diskWwn && disk) disk.wwn = edit.diskWwn;
-  if (edit.gpuSerial) next.gpu.serial = edit.gpuSerial;
-  if (edit.gpuUuid) next.gpu.uuid = edit.gpuUuid;
   if (edit.cpuBrand) next.cpu.brand = edit.cpuBrand;
   return next;
 }
@@ -74,12 +56,6 @@ function nextTaskLimit(
     runtime.fail('invalid_request', `taskLimit must be ${TASK_LIMIT.min} to ${TASK_LIMIT.max}`);
   }
   return value;
-}
-
-function randomOctet(): string {
-  return Math.floor(Math.random() * 256)
-    .toString(16)
-    .padStart(2, '0');
 }
 
 function checkName(runtime: MockRuntime, name: string, except?: string): string {

@@ -76,8 +76,6 @@ async fn every_supported_cpu_identity_boots_the_cloud_kernel() {
         ArmCpuModel::BlizzardM2Max,
         ArmCpuModel::AvalancheM2Max,
     ] {
-        let mut profile =
-            HardwareProfile::generate_new(HardwareArch::Aarch64, [0x49; 32], &[], 2048).unwrap();
         let preset = match model {
             ArmCpuModel::IcestormM1Max | ArmCpuModel::FirestormM1Max => "apple-mac-studio-m1-max",
             ArmCpuModel::BlizzardM2 | ArmCpuModel::AvalancheM2 => "apple-macbook-air-13-m2",
@@ -85,14 +83,12 @@ async fn every_supported_cpu_identity_boots_the_cloud_kernel() {
                 "apple-macbook-pro-16-m2-max"
             }
         };
-        profile = profile
-            .edited(
-                &HardwareEdit {
-                    preset: Some(preset.into()),
-                    ..HardwareEdit::default()
-                },
-                [0x49; 32],
-            )
+        // A machine's model is chosen when it is generated: draw until it is this one.
+        let mut profile = (0..=u8::MAX)
+            .map(|seed| {
+                HardwareProfile::generate_new(HardwareArch::Aarch64, [seed; 32], &[], 2048).unwrap()
+            })
+            .find(|profile| profile.preset == preset)
             .unwrap();
         profile.presentation.as_mut().unwrap().arm_cpu = Some(model);
         let mut machine = Machine::new(profile).await;

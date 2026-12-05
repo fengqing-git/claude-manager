@@ -1,23 +1,31 @@
-//! A picture the person just dropped on the main window, for the page to show and use: the
-//! web view reports dropped files by path only. The shell remembers the paths of the latest
-//! native drop and reads only those, so the page can never name a file on its own, and only a
-//! regular file of bounded size that starts like a picture: as large as an avatar may be, or a
-//! wallpaper when the page says the picture is for one.
+//! What the person just dropped on the main window, for the page to use: the web view reports
+//! dropped files by path only. The shell remembers the paths of the latest native drop and
+//! reads only those, so the page can never name a file on its own, and only a regular file of
+//! bounded size that no link leads to (`nofollow`). A picture to show and use must start like
+//! one and be no larger than an avatar may be, or a wallpaper when the page says the picture
+//! is for one; a file to attach to a message may be of any kind.
 
+use std::fs::Metadata;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use cm_proto::{ApiError, ErrorCode, MAX_AVATAR_INPUT_BYTES, MAX_WALLPAPER_INPUT_BYTES};
+use cm_proto::{
+    ApiError, ErrorCode, MAX_AVATAR_INPUT_BYTES, MAX_CHAT_FILE_BYTES, MAX_WALLPAPER_INPUT_BYTES,
+};
 use serde::Deserialize;
 use tauri::ipc::Response;
-use tauri::{DragDropEvent, Manager, Runtime, State, Webview, WebviewEvent};
+use tauri::{DragDropEvent, Manager, Runtime, State, Window, WindowEvent};
 
 use super::host::MAX_PATH_BYTES;
+use crate::nofollow::{self, OpenError};
 use crate::window;
 
 /// What one drop is remembered of, as the page also keeps (`MAX_DROPPED` in tauri/host.ts).
 const MAX_REMEMBERED: usize = 20;
+
+/// The largest dropped file the page may take: as large as a message may attach.
+const MAX_FILE_BYTES: u64 = MAX_CHAT_FILE_BYTES as u64;
 
 /// The paths of the latest drop on the main window.
 #[derive(Default)]
@@ -36,14 +44,27 @@ impl DroppedPaths {
             .iter()
             .any(|dropped| dropped == path)
     }
+
+    /// The path the page names, once it is one the person did just drop.
+    fn allowed(&self, path: &str) -> Result<PathBuf, ApiError> {
+        if path.is_empty() || path.len() > MAX_PATH_BYTES || !self.contains(Path::new(path)) {
+            return Err(ApiError::invalid_request(
+                "only a file dropped on the window can be read",
+            ));
+        }
+        Ok(PathBuf::from(path))
+    }
 }
 
-/// Keeps the paths of each drop on the main window; any later drop replaces them.
-pub(crate) fn on_webview_event<R: Runtime>(webview: &Webview<R>, event: &WebviewEvent) {
-    if let WebviewEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
-        && webview.label() == window::MAIN
+/// Keeps the paths of each drop on the main window; any later drop replaces them. It takes
+/// window events: Tauri reports a drop on a web view that fills its window, as the main one
+/// does, to window handlers only, never as a web view event. The page hears of the drop in the
+/// same turn of the main thread, so what it then asks is handled after the paths are kept.
+pub(crate) fn on_window_event<R: Runtime>(dropped_on: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
+        && dropped_on.label() == window::MAIN
     {
-        webview.state::<DroppedPaths>().remember(paths);
+        dropped_on.state::<DroppedPaths>().remember(paths);
     }
 }
 
@@ -72,27 +93,98 @@ pub(crate) async fn dropped_image_read(
     path: String,
     purpose: Option<PictureUse>,
 ) -> Result<Response, ApiError> {
-    if path.is_empty() || path.len() > MAX_PATH_BYTES || !dropped.contains(Path::new(&path)) {
-        return Err(ApiError::invalid_request(
-            "only a file dropped on the window can be read",
-        ));
-    }
+    let path = dropped.allowed(&path)?;
     let max_bytes = purpose.unwrap_or_default().max_bytes();
-    let bytes = tokio::task::spawn_blocking(move || read_picture(Path::new(&path), max_bytes))
+    let bytes = tokio::task::spawn_blocking(move || read_picture(&path, max_bytes))
         .await
         .map_err(|_| ApiError::internal("reading the dropped file did not finish"))??;
     Ok(Response::new(bytes))
+}
+
+/// The bytes of any file from the latest drop, as an `ArrayBuffer`, for the page to attach to
+/// a message.
+#[tauri::command]
+pub(crate) async fn dropped_file_read(
+    dropped: State<'_, DroppedPaths>,
+    path: String,
+) -> Result<Response, ApiError> {
+    let path = dropped.allowed(&path)?;
+    let bytes = tokio::task::spawn_blocking(move || read_file(&path, MAX_FILE_BYTES))
+        .await
+        .map_err(|_| ApiError::internal("reading the dropped file did not finish"))??;
+    Ok(Response::new(bytes))
+}
+
+/// Any regular file of at most `max_bytes` that no link leads to; blocking.
+fn read_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ApiError> {
+    // Looked at before it is opened: Windows does not open a folder as a file, and opening a
+    // device may act on it.
+    check_file(
+        &std::fs::metadata(path).map_err(|_| missing_file())?,
+        max_bytes,
+    )?;
+    let file = nofollow::open(path).map_err(|error| match error {
+        OpenError::Link => through_a_link(),
+        OpenError::Other => missing_file(),
+    })?;
+    // And again once open: the path may name something else by now.
+    check_file(&file.metadata().map_err(|_| missing_file())?, max_bytes)?;
+    read_at_most(file, max_bytes)
+}
+
+fn check_file(metadata: &Metadata, max_bytes: u64) -> Result<(), ApiError> {
+    if metadata.is_dir() {
+        return Err(ApiError::invalid_request("the dropped item is a folder")
+            .with_param("reason", "folder"));
+    }
+    if !metadata.is_file() {
+        return Err(ApiError::invalid_request("the dropped item is not a file"));
+    }
+    if metadata.len() > max_bytes {
+        return Err(too_large());
+    }
+    Ok(())
+}
+
+/// Everything `source` holds, unless that is more than `max_bytes`: a file may grow while it
+/// is read.
+fn read_at_most(source: impl Read, max_bytes: u64) -> Result<Vec<u8>, ApiError> {
+    let mut bytes = Vec::new();
+    source
+        .take(max_bytes + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| missing_file())?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
+fn missing_file() -> ApiError {
+    ApiError::not_found("file", "the dropped file")
+}
+
+fn through_a_link() -> ApiError {
+    ApiError::invalid_request("the dropped file is reached through a link")
+        .with_param("reason", "link")
+}
+
+fn too_large() -> ApiError {
+    ApiError::invalid_request("the dropped file is larger than allowed")
+        .with_param("reason", "tooLarge")
 }
 
 fn read_picture(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ApiError> {
     let unusable = |message: &str| {
         ApiError::new(ErrorCode::AvatarInvalid, message.to_owned()).with_param("field", "image")
     };
-    let file =
-        std::fs::File::open(path).map_err(|_| ApiError::not_found("file", "the dropped file"))?;
-    let metadata = file
-        .metadata()
-        .map_err(|_| ApiError::not_found("file", "the dropped file"))?;
+    let file = nofollow::open(path).map_err(|error| match error {
+        OpenError::Link => {
+            unusable("the dropped file is reached through a link").with_param("reason", "link")
+        }
+        OpenError::Other => missing_file(),
+    })?;
+    let metadata = file.metadata().map_err(|_| missing_file())?;
     if !metadata.is_file() {
         return Err(unusable("the dropped item is not a file"));
     }
@@ -102,7 +194,7 @@ fn read_picture(path: &Path, max_bytes: u64) -> Result<Vec<u8>, ApiError> {
     let mut bytes = Vec::new();
     file.take(max_bytes + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| ApiError::not_found("file", "the dropped file"))?;
+        .map_err(|_| missing_file())?;
     if bytes.len() as u64 > max_bytes {
         return Err(unusable("the picture is larger than allowed"));
     }
@@ -132,6 +224,8 @@ fn looks_like_a_picture(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
+
     use super::*;
 
     #[test]
@@ -197,6 +291,130 @@ mod tests {
                 .code,
             ErrorCode::NotFound
         );
+    }
+
+    #[test]
+    fn allows_only_a_path_of_the_latest_drop() {
+        let dropped = DroppedPaths::default();
+        dropped.remember(&[PathBuf::from("/Users/a/report.pdf")]);
+        assert_eq!(
+            dropped.allowed("/Users/a/report.pdf").unwrap(),
+            Path::new("/Users/a/report.pdf")
+        );
+        for other in ["", "/Users/a/other.pdf", "/Users/a/x/../report.pdf"] {
+            let error = dropped.allowed(other).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidRequest, "{other}");
+            assert_eq!(error.param("reason"), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn reads_any_file_up_to_the_limit() {
+        assert_eq!(MAX_FILE_BYTES, 31_457_280);
+        let folder = tempfile::tempdir().unwrap();
+        for (name, content) in [("report.pdf", &b"%PDF-1.7\n\0\xff"[..]), ("empty", b"")] {
+            let path = folder.path().join(name);
+            std::fs::write(&path, content).unwrap();
+            assert_eq!(read_file(&path, MAX_FILE_BYTES).unwrap(), content, "{name}");
+        }
+        let large = folder.path().join("large.xlsx");
+        let file = File::create(&large).unwrap();
+        file.set_len(MAX_FILE_BYTES).unwrap();
+        assert_eq!(
+            read_file(&large, MAX_FILE_BYTES).unwrap().len() as u64,
+            MAX_FILE_BYTES
+        );
+        file.set_len(MAX_FILE_BYTES + 1).unwrap();
+        let error = read_file(&large, MAX_FILE_BYTES).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert_eq!(error.param("reason"), Some("tooLarge"));
+    }
+
+    #[test]
+    fn refuses_a_folder_a_missing_file_and_one_that_keeps_growing() {
+        let folder = tempfile::tempdir().unwrap();
+        let error = read_file(folder.path(), MAX_FILE_BYTES).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert_eq!(error.param("reason"), Some("folder"));
+        assert_eq!(
+            read_file(&folder.path().join("missing.pdf"), MAX_FILE_BYTES)
+                .unwrap_err()
+                .code,
+            ErrorCode::NotFound
+        );
+        // A source without an end stands for a file that grows past the size it was seen with.
+        let error = read_at_most(std::io::repeat(0), 1024).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidRequest);
+        assert_eq!(error.param("reason"), Some("tooLarge"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_file_reached_through_a_link() {
+        use std::os::unix::fs::symlink;
+
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        std::fs::create_dir(root.join("keys")).unwrap();
+        std::fs::write(root.join("keys/id_ed25519"), b"secret").unwrap();
+        symlink(root.join("keys/id_ed25519"), root.join("build.log")).unwrap();
+        symlink(root.join("keys"), root.join("logs")).unwrap();
+
+        for name in ["build.log", "logs/id_ed25519"] {
+            let error = read_file(&root.join(name), MAX_FILE_BYTES).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidRequest, "{name}");
+            assert_eq!(error.param("reason"), Some("link"), "{name}");
+        }
+        // A folder is still told as one, which the page may then mention.
+        let error = read_file(&root.join("logs"), MAX_FILE_BYTES).unwrap_err();
+        assert_eq!(error.param("reason"), Some("folder"));
+
+        std::fs::write(root.join("keys/photo.png"), b"\x89PNG\r\n\x1a\nprivate").unwrap();
+        symlink(root.join("keys/photo.png"), root.join("shot.png")).unwrap();
+        for name in ["shot.png", "logs/photo.png"] {
+            let error = read_picture(&root.join(name), MAX_AVATAR_INPUT_BYTES).unwrap_err();
+            assert_eq!(error.code, ErrorCode::AvatarInvalid, "{name}");
+            assert_eq!(error.param("reason"), Some("link"), "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_files_named_in_any_writing() {
+        let folder = tempfile::tempdir().unwrap();
+        let inner = folder.path().join("会議資料 café");
+        std::fs::create_dir(&inner).unwrap();
+        // Accents joined and apart: a Mac may spell a name either way.
+        for name in [
+            "財務報告 2026.xlsx",
+            "Ünïcode ñ.txt",
+            "re\u{301}sume\u{301}.pdf",
+        ] {
+            let path = inner.join(name);
+            std::fs::write(&path, name).unwrap();
+            assert_eq!(
+                read_file(&path, MAX_FILE_BYTES).unwrap(),
+                name.as_bytes(),
+                "{name}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn never_waits_on_a_fifo_or_a_device() {
+        let folder = tempfile::tempdir().unwrap();
+        let fifo = folder.path().join("fifo");
+        nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+        for path in [fifo.as_path(), Path::new("/dev/zero")] {
+            let error = read_file(path, MAX_FILE_BYTES).unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidRequest, "{}", path.display());
+            assert_eq!(error.param("reason"), None, "{}", path.display());
+        }
+        // The opening alone, as when a FIFO takes the file's place after the first look.
+        let (sender, opened) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(nofollow::open(&fifo).is_ok()));
+        let opened = opened.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(opened, Ok(true), "opening a FIFO waited for a writer");
     }
 
     #[test]

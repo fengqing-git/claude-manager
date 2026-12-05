@@ -153,6 +153,7 @@ pub(crate) fn run() -> ExitCode {
             host::backup_destination,
             host::image_save,
             dropped::dropped_image_read,
+            dropped::dropped_file_read,
             host::account_archive_pick,
             host::account_archive_destination,
             host::reveal_path,
@@ -193,7 +194,7 @@ pub(crate) fn run() -> ExitCode {
                 dock::refresh(window.app_handle());
             }
         })
-        .on_webview_event(dropped::on_webview_event)
+        .on_window_event(dropped::on_window_event)
         .on_page_load(|webview, payload| {
             // A page that loads again has lost the views its streams fed; other windows keep
             // theirs.
@@ -356,6 +357,18 @@ mod tests {
         let start = SHELL.find("fn setup(").unwrap();
         let end = start + SHELL[start..].find("\n}\n").unwrap();
         &SHELL[start..end]
+    }
+
+    /// Read from the source, since the mock runtime delivers no window events: no test can drop
+    /// a file on one of its windows. Heard any other way, no drop is kept and the page can read
+    /// nothing that was dropped.
+    #[test]
+    fn drops_on_the_main_window_are_heard_as_window_events() {
+        let app = &SHELL[..SHELL.find("#[cfg(test)]").unwrap()];
+        assert!(
+            app.contains(".on_window_event(dropped::on_window_event)"),
+            "Tauri reports a drop on the main window to window handlers only"
+        );
     }
 
     #[test]

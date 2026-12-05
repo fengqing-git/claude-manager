@@ -1,5 +1,6 @@
 // What find in the conversation searches: the words of each drawn row, folded parts included, and
 // where the query occurs in them. Pure; the find bar and its marks are drawn elsewhere.
+import { splitAttachedFiles } from '../attachmentNote';
 import type { ChatItem } from '../chatModel';
 import type { ToolDetail } from '../toolDetail';
 
@@ -56,7 +57,11 @@ function detailStrings(detail: ToolDetail | undefined): string[] {
 
 function wordsOf(item: ChatItem): string[] | null {
   switch (item.kind) {
-    case 'user':
+    case 'user': {
+      // As drawn: the names of its files, then its words.
+      const { words, files } = splitAttachedFiles(item.text);
+      return [...files.map((file) => file.name), words];
+    }
     case 'assistant':
     case 'thinking':
       return [item.text];

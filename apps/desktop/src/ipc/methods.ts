@@ -2,6 +2,7 @@ import type {
   AccountArchiveCreated,
   AccountArchiveImported,
   AccountArchiveSummary,
+  AddChatFile,
   AddChatImage,
   AddCrewMember,
   AddFeedbackImage,
@@ -31,6 +32,7 @@ import type {
   ChatDesktop,
   ChatDesktopCommand,
   ChatDesktopQuery,
+  ChatFileAdded,
   ChatHello,
   ChatHelloReply,
   ChatHost,
@@ -618,6 +620,11 @@ export interface Methods {
   'chat.image': { params: ChatImageQuery; result: ChatImageChunk };
   /** Holds a picture for a later `send` or `chat.start`; its id is good once, for 10 minutes. */
   'chat.addImage': { params: AddChatImage; result: ChatImageAdded };
+  /**
+   * A file for a message, whole or in parts (`total`), written into the account's Linux once
+   * whole; the message names it as `@path`.
+   */
+  'chat.addFile': { params: AddChatFile; result: ChatFileAdded };
   /** A new conversation, or a saved one taken up; with `host`, in that chat tab. */
   'chat.start': { params: StartChat; result: ChatStarted };
   /** One action of the person's; the same `key` again within the hour does nothing twice. */
@@ -853,6 +860,7 @@ export const PROTOCOL_METHODS = [
   'chat.itemText',
   'chat.image',
   'chat.addImage',
+  'chat.addFile',
   'chat.start',
   'chat.command',
   'chat.seen',

@@ -137,7 +137,7 @@ fn where_claude_runs_commands_without_asking_only_stopping_it_needs_no_more() {
         let refused = Err(ApiError::NotAllowed {
             capability: PhoneCapability::FullAccess,
         });
-        for carries_on in [&send, &allow, &question] {
+        for carries_on in [&send, &ChatAction::Retry, &allow, &question] {
             let expected = if dangerous { refused.clone() } else { Ok(()) };
             assert_eq!(
                 check_in_mode(carries_on, mode, &granted),
@@ -185,7 +185,7 @@ fn accept_edits_needs_the_switch_to_answer() {
     let refused = Err(ApiError::NotAllowed {
         capability: PhoneCapability::Answer,
     });
-    for action in [&send(), &switch_to(edits)] {
+    for action in [&send(), &ChatAction::Retry, &switch_to(edits)] {
         assert_eq!(check_in_mode(action, edits, &cannot_answer), refused);
     }
     assert_eq!(
@@ -298,6 +298,7 @@ fn every_action_and_every_answer_needs_view() {
     let actions = [
         send(),
         ChatAction::Stop,
+        ChatAction::Retry,
         ChatAction::SetModel {
             model: "opus".to_owned(),
         },

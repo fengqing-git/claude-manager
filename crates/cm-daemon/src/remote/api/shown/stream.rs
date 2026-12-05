@@ -10,7 +10,7 @@ use cm_chat_proto::{
 
 use super::super::chats::{ChatFeed, ChatPush};
 use super::super::machine::folder_name;
-use super::{controls, item, not_crews};
+use super::{controls, item, not_crews, queue};
 
 /// Streaming items a feed remembers at most, as the service's own redaction does.
 const MAX_STREAMING: usize = 64;
@@ -80,7 +80,9 @@ impl Streaming {
             ChatEventBody::ControlsChanged { controls: given } => ChatEventBody::ControlsChanged {
                 controls: controls(given),
             },
-            ChatEventBody::QueueChanged { queue } => ChatEventBody::QueueChanged { queue },
+            ChatEventBody::QueueChanged { queue: waiting } => ChatEventBody::QueueChanged {
+                queue: queue(waiting),
+            },
             ChatEventBody::Cleared { next } => ChatEventBody::Cleared { next },
             ChatEventBody::Ended { reason } => ChatEventBody::Ended { reason },
             ChatEventBody::Unknown => ChatEventBody::Unknown,
@@ -132,7 +134,7 @@ impl Streaming {
             cwd,
             status,
             controls: controls_given,
-            queue,
+            queue: waiting,
             items,
             earlier,
         } = snapshot;
@@ -144,7 +146,7 @@ impl Streaming {
             cwd: if self.is_crews { repository(&cwd) } else { cwd },
             status,
             controls: controls(controls_given),
-            queue,
+            queue: queue(waiting),
             items: items.into_iter().map(|given| self.shown(given)).collect(),
             earlier,
         }

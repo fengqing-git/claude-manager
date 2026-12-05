@@ -69,6 +69,9 @@ pub enum ChatAction {
         #[serde(default)]
         is_back_to_box: bool,
     },
+    /// The queue's first message, which did not go in, goes again; nothing happens when it did
+    /// not fail (desktop, needs `retry`).
+    Retry,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

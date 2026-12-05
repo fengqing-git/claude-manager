@@ -184,15 +184,8 @@ impl Conversation {
             return;
         };
         let is_person = outgoing.entries.iter().any(|entry| entry.is_person);
-        let words = super::super::typing::sanitize(&outgoing.text);
-        let request_id = self.next_request_id("p");
         // What the box holds of them by now goes, so that the next Enter does not send it.
-        self.request(Request::Bridge(BridgeCommand::FillPrompt {
-            request_id,
-            text: " ".to_owned(),
-            mode: FillMode::Replace,
-            over: Some(words),
-        }));
+        self.clear_box(&super::super::typing::sanitize(&outgoing.text));
         self.reach.handed.push(Handed {
             entries: outgoing.entries,
             text: outgoing.text,

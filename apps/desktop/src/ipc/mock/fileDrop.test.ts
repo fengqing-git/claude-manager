@@ -128,10 +128,28 @@ describe('the mock host’s file drops', () => {
         }),
       );
     }
-    expect(plans.map((plan) => [plan.mentions, plan.refused])).toEqual([
-      [['src/auth.rs'], []],
-      [[], [{ name: 'notes.txt', reason: 'notShared' }]],
-      [[], [{ name: 'shot.png', reason: 'imageNotShared' }]],
+    const read = (path: string, name: string, mention: string | null = null) => ({
+      name,
+      path,
+      mention,
+      isUnsafeName: false,
+    });
+    expect(plans.map((plan) => plan.attach)).toEqual([
+      [read(`${HOME}/Developer/app/src/auth.rs`, 'auth.rs', 'src/auth.rs')],
+      [read(`${HOME}/Desktop/notes.txt`, 'notes.txt')],
+      [read(`${HOME}/Desktop/shot.png`, 'shot.png')],
     ]);
+  });
+
+  it('reads what its drops name, a picture as one, and nothing else', async () => {
+    const picture = await connection.host.readDroppedFile(`${HOME}/Desktop/shot.png`);
+    expect([...new Uint8Array(await picture.slice(0, 4).arrayBuffer())]).toEqual([
+      0x89, 0x50, 0x4e, 0x47,
+    ]);
+    const notes = await connection.host.readDroppedFile(`${HOME}/Desktop/notes.txt`);
+    expect(notes.size).toBeGreaterThan(0);
+    await expect(connection.host.readDroppedFile('/etc/passwd')).rejects.toMatchObject({
+      code: 'not_found',
+    });
   });
 });

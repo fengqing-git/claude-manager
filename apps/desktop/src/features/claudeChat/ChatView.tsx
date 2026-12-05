@@ -107,11 +107,14 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
     if (!handover) return;
     // What was sent from a tab that started this one in a worktree goes on its way by itself.
     if (handover.send) {
-      void composer.current?.sendDraft({ text: handover.text, images: handover.waiting });
+      const { text, waiting: images, files } = handover;
+      void composer.current?.sendDraft({ text, images, files });
       return;
     }
     // What the person had already typed stays, after what was handed over.
     composer.current?.fill(joinDraft(handover.text, composer.current.read().text));
+    // The files are at hand; saved photos are read from the old session first.
+    composer.current?.attachFiles(handover.files);
     void (async () => {
       const images: Blob[] = [];
       const { saved } = handover;

@@ -1,9 +1,11 @@
 // What an item holds only part of, fetched whole for a tab on the daemon's engine: an answer past
-// 64 KiB, a tool's long output, a plan, a permission's detail (`chat.itemText`); and pictures: the
+// 64 KiB, a tool's long output, a plan, a permission's detail (`chat.itemText`); pictures: the
 // ones this window sends go up first (`chat.addImage`) and show from here, everyone else's and
-// the originals come from `chat.image`.
+// the originals come from `chat.image`; and files, written into the account's Linux before the
+// message that names them (`chat.addFile`).
 import type { ChatImage, ChatItem, ImageType } from '@/gen/proto';
-import { imageExtension, type PendingImage } from '../composerFiles';
+import { toApiError } from '@/ipc/errors';
+import { imageExtension, type NamedFile, type PendingImage } from '../composerFiles';
 import { imageUrl } from '../kit/imageBlobs';
 import { linkOf } from './daemonLink';
 import { type DaemonChatState, keepText, withView } from './daemonState';
@@ -14,6 +16,8 @@ import { noteSentImage } from './viewState';
 const MAX_FULL_TEXT = 8 * 1024 * 1024;
 /** Pages of one text fetched at most, so a daemon that keeps saying `next` cannot loop us. */
 const MAX_PAGES = 64;
+/** A larger file goes up in parts of at most this much each (`chat.addFile`). */
+export const FILE_PART_BYTES = 4 * 1024 * 1024;
 
 /** How much of an item is missing, and whether it may be fetched now. */
 function cutOf(item: ChatItem): number | null {
@@ -92,6 +96,8 @@ export function forgetFills(tabId: string): void {
 }
 
 function toBase64(file: Blob): Promise<string> {
+  // An empty one reads as a data URL without a comma in some engines.
+  if (file.size === 0) return Promise.resolve('');
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
@@ -126,6 +132,44 @@ export async function addImage(tabId: string, image: PendingImage): Promise<stri
     return added.id;
   } catch {
     return null;
+  }
+}
+
+/** Where a written file is in the account's Linux, or that it is not there, for want of room or not. */
+export type FileAdded = { path: string } | { path: null; isDiskFull: boolean };
+
+const NOT_ADDED: FileAdded = { path: null, isDiskFull: false };
+
+/**
+ * Writes one of this window's files into the account's Linux for the next `send`, in parts when
+ * one request does not take it.
+ */
+export async function addFile(tabId: string, { name, file }: NamedFile): Promise<FileAdded> {
+  const link = linkOf(tabId);
+  if (!link) return NOT_ADDED;
+  const { instance } = link;
+  const total = file.size;
+  try {
+    if (total <= FILE_PART_BYTES) {
+      const data = await toBase64(file);
+      const added = await link.calls.addFile({ instance, name, data });
+      return added.next === undefined && added.path ? { path: added.path } : NOT_ADDED;
+    }
+    let upload: string | undefined;
+    let offset = 0;
+    while (offset < total) {
+      const data = await toBase64(file.slice(offset, offset + FILE_PART_BYTES));
+      const part = { instance, name, data, offset, total };
+      const added = await link.calls.addFile(upload ? { ...part, upload } : part);
+      if (added.next === undefined) return added.path ? { path: added.path } : NOT_ADDED;
+      // Every part moves on: one asked for again would be asked for without end.
+      if (added.next <= offset) return NOT_ADDED;
+      upload ??= added.id;
+      offset = added.next;
+    }
+    return NOT_ADDED;
+  } catch (error) {
+    return { path: null, isDiskFull: toApiError(error).code === 'not_enough_disk' };
   }
 }
 

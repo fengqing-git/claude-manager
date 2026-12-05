@@ -10,7 +10,8 @@ import { useChatStore } from './chatStore';
 const box = vi.hoisted(() => ({
   fill: vi.fn(),
   attach: vi.fn(),
-  read: vi.fn(() => ({ text: '', images: [] })),
+  attachFiles: vi.fn(),
+  read: vi.fn(() => ({ text: '', images: [], files: [] })),
   focus: vi.fn(),
   sendDraft: vi.fn(async () => {}),
 }));
@@ -27,6 +28,7 @@ vi.mock('./Composer', async () => {
 
 const TAB = 'tab';
 const image = new Blob(['png'], { type: 'image/png' });
+const file = { id: 'f-1', name: 'notes.pdf', file: new Blob(['pdf']) };
 
 async function view(phase: ChatPhase = 'active') {
   useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase, pane: 'chat' } } });
@@ -44,26 +46,38 @@ afterEach(() => {
 
 describe('what a tab was opened with', () => {
   it('is sent by the message box when it came from a tab that started this one in a worktree', async () => {
-    leaveHandover(TAB, { text: '修正登入逾時', saved: null, waiting: [image], send: true });
+    leaveHandover(TAB, {
+      text: '修正登入逾時',
+      saved: null,
+      waiting: [image],
+      files: [file],
+      send: true,
+    });
     await view();
     await waitFor(() => expect(box.sendDraft).toHaveBeenCalledTimes(1));
-    expect(box.sendDraft).toHaveBeenCalledWith({ text: '修正登入逾時', images: [image] });
+    expect(box.sendDraft).toHaveBeenCalledWith({
+      text: '修正登入逾時',
+      images: [image],
+      files: [file],
+    });
     // The box shows it and sends it itself: nothing is filled in beside that.
     expect(box.fill).not.toHaveBeenCalled();
     expect(box.attach).not.toHaveBeenCalled();
+    expect(box.attachFiles).not.toHaveBeenCalled();
     expect(peekHandover(TAB)).toBeNull();
   });
 
   it('is only put in the box otherwise, for the person to send', async () => {
-    leaveHandover(TAB, { text: '再試一次', saved: null, waiting: [image] });
+    leaveHandover(TAB, { text: '再試一次', saved: null, waiting: [image], files: [file] });
     await view();
     await waitFor(() => expect(box.attach).toHaveBeenCalledWith([image]));
+    expect(box.attachFiles).toHaveBeenCalledExactlyOnceWith([file]);
     expect(box.fill).toHaveBeenCalledExactlyOnceWith('再試一次');
     expect(box.sendDraft).not.toHaveBeenCalled();
   });
 
   it('waits for the tab’s chat to be up, and is handed over once', async () => {
-    leaveHandover(TAB, { text: '修正登入逾時', saved: null, waiting: [], send: true });
+    leaveHandover(TAB, { text: '修正登入逾時', saved: null, waiting: [], files: [], send: true });
     const { unmount } = await view('waiting');
     expect(box.sendDraft).not.toHaveBeenCalled();
     expect(peekHandover(TAB)).not.toBeNull();

@@ -1,7 +1,10 @@
 // A conversation's automatic title from its first message: the words the person typed, not the
 // wrappers around them. Claude Code wraps pasted text in <pasted_content>, slash commands and
-// shell input in tags of their own, and adds reminders and image markers; none of that names
-// the conversation. guest/claude-gui/history.py follows the same rules for past sessions.
+// shell input in tags of their own, and adds reminders and image markers; Claude Manager adds a
+// note about attached files. None of that names the conversation, and an attached file's path
+// counts only as the file's name. guest/claude-gui/history.py follows the same rules for past
+// sessions.
+import { SENT_FILE } from './attachmentNote';
 
 /** The longest title kept; the panel cuts it shorter to fit. */
 export const TITLE_LIMIT = 120;
@@ -21,6 +24,7 @@ const WRAPPERS = [
   'bash-stderr',
   'task-notification',
   'user-prompt-submit-hook',
+  'cm-attachment-note',
 ];
 const WRAPPER_BLOCK = new RegExp(`<(${WRAPPERS.join('|')})\\b[^>]*>[\\s\\S]*?</\\1\\s*>`, 'gi');
 const PASTE_BLOCK = /<pasted_content\b[^>]*>([\s\S]*?)(?:<\/pasted_content\s*>|$)/gi;
@@ -45,9 +49,10 @@ export interface PromptTitle {
 /**
  * The first line of `text` with words in it, once wrappers, tags and markers are gone. What the
  * person typed also loses a tag-shaped block it opens with; pasted text only its tags, line by
- * line, since a pasted document is often one block.
+ * line, since a pasted document is often one block. A line listing an attached file is not words:
+ * the file's name goes into `fileNames`.
  */
-function firstLine(text: string, isTyped: boolean): string | null {
+function firstLine(text: string, isTyped: boolean, fileNames: string[]): string | null {
   let rest = text.replace(WRAPPER_BLOCK, '\n').replace(MARKERS, ' ');
   for (let found = LEADING_BLOCK.exec(rest); isTyped && found; found = LEADING_BLOCK.exec(rest)) {
     rest = rest.slice(found[0].length);
@@ -62,28 +67,33 @@ function firstLine(text: string, isTyped: boolean): string | null {
     }
     if (SLASH_COMMAND.test(line)) continue;
     const words = line.replace(/\s+/g, ' ').trim();
-    if (HAS_WORDS.test(words)) return words.slice(0, TITLE_LIMIT);
+    const fileName = SENT_FILE.exec(words)?.[2];
+    if (fileName) fileNames.push(fileName);
+    else if (HAS_WORDS.test(words)) return words.slice(0, TITLE_LIMIT);
   }
   return null;
 }
 
 /**
  * What a first message makes a conversation's title: the person's typed words around a paste,
- * else the first line of what was pasted.
+ * else the first line of what was pasted, else the name of the first file attached.
  */
 export function promptTitle(text: string): PromptTitle {
   const pasted: string[] = [];
+  const fileNames: string[] = [];
   // A title needs only the start; the tag patterns would rescan a huge paste for every tag.
   const head = text.slice(0, SCANNED);
   const typed = head.replace(/\r\n?/g, '\n').replace(PASTE_BLOCK, (_, inner: string) => {
     pasted.push(inner);
     return '\n';
   });
-  const own = firstLine(typed, true);
+  const own = firstLine(typed, true, fileNames);
   if (own) return { title: own, isPasteOnly: false };
   for (const paste of pasted) {
-    const line = firstLine(paste, false);
+    const line = firstLine(paste, false, fileNames);
     if (line) return { title: line, isPasteOnly: false };
   }
+  const [fileName] = fileNames;
+  if (fileName) return { title: fileName.slice(0, TITLE_LIMIT), isPasteOnly: false };
   return { title: null, isPasteOnly: pasted.length > 0 };
 }

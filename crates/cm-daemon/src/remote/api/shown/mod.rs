@@ -12,8 +12,10 @@
 //! stays, in 協作's conversations alone), a sub-session card's prompt, a slash
 //! command's output, a background task's summary, and the plain-text fallback of anything that
 //! lost its content. Streamed pieces are kept only for Claude's words this phone was shown
-//! streaming.
+//! streaming. From the person's words, queued and taken back ones too, goes the app's note
+//! about attached files ([`attachment_note`]).
 
+pub(crate) mod attachment_note;
 mod controls;
 mod items;
 mod stream;
@@ -21,7 +23,7 @@ mod stream;
 use cm_chat_proto::{CardAsk, ChatItem, ItemBody};
 
 pub(crate) use controls::controls;
-pub(crate) use items::{command_result, item, not_crews, page};
+pub(crate) use items::{command_result, item, not_crews, page, queue};
 pub(crate) use stream::{ShownFeed, Streaming};
 
 /// Ids under which only Claude Code's record holds an item, by kind: the person's (`u`) and
@@ -52,6 +54,15 @@ pub(crate) fn may_read_text(held: Option<&ChatItem>, id: &str) -> bool {
             | ItemBody::Unknown,
         ) => false,
         None => RECORD_TEXTS.iter().any(|kind| id.starts_with(kind)),
+    }
+}
+
+/// Whether item `id`, as memory holds it (`held`) or as only the record does (`None`), is a
+/// person's message, whose whole text a phone is given without the attachment note.
+pub(crate) fn is_persons(held: Option<&ChatItem>, id: &str) -> bool {
+    match held {
+        Some(item) => matches!(item.body, ItemBody::User { .. }),
+        None => id.starts_with("u-") || id.starts_with("u@"),
     }
 }
 

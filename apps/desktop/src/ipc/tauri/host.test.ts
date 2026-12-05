@@ -141,6 +141,29 @@ describe('the Tauri host bridge', () => {
     });
   });
 
+  it('reads any dropped file back by its path, as its bytes', async () => {
+    const calls: { command: string; payload: unknown }[] = [];
+    mockIPC((command, payload) => {
+      calls.push({ command, payload });
+      if (command === 'dropped_file_read') return new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer;
+      throw { code: 'invalid_request', message: 'unexpected' };
+    });
+    const file = await createTauriHost().readDroppedFile('/Users/me/Desktop/report.pdf');
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([0x25, 0x50, 0x44, 0x46]);
+    expect(calls).toEqual([
+      { command: 'dropped_file_read', payload: { path: '/Users/me/Desktop/report.pdf' } },
+    ]);
+  });
+
+  it('hands over why a dropped file could not be read', async () => {
+    mockIPC(() => {
+      throw { code: 'invalid_request', message: 'a folder', params: { reason: 'folder' } };
+    });
+    await expect(createTauriHost().readDroppedFile('/Users/me/Documents')).rejects.toMatchObject({
+      apiError: { code: 'invalid_request', params: { reason: 'folder' } },
+    });
+  });
+
   it('hands over why a dropped file could not be read as a picture', async () => {
     mockIPC(() => {
       throw { code: 'avatar_invalid', message: 'not a picture', params: { field: 'image' } };

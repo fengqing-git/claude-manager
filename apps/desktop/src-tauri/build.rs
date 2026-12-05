@@ -33,6 +33,7 @@ const COMMANDS: &[&str] = &[
     "backup_destination",
     "image_save",
     "dropped_image_read",
+    "dropped_file_read",
     "account_archive_pick",
     "account_archive_destination",
     "reveal_path",

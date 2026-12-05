@@ -14,6 +14,7 @@ import { attachWhenStarted, forgetDaemonTerminal, resizeSession } from './daemon
 import { FlowControl } from './flowControl';
 import { attachHeld, startHeldSession } from './heldTerminal';
 import { imagePaste } from './imagePaste';
+import { inputMethodText } from './inputMethodText';
 import { routeKey } from './keyboard';
 import { screenTail } from './screenTail';
 import { handleEvent, isChatTab, type TabPatch, updateAccountTab } from './sessionEvents';
@@ -112,6 +113,7 @@ function create(tabId: string, config: TerminalConfig): Entry {
     onError: (error) => entry.target?.imageError?.(error),
   });
   entry.cancelImagePaste = images.invalidate;
+  const stopInputMethodText = inputMethodText(element, (text) => terminal.input(text));
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.type === 'keydown' && event.key === 'Escape') entry.cancelImagePaste();
     if (images.key(event)) return false;
@@ -155,6 +157,7 @@ function create(tabId: string, config: TerminalConfig): Entry {
     resize.dispose();
     drawing.dispose();
     images.dispose();
+    stopInputMethodText();
   };
   entries.set(tabId, entry);
   return entry;

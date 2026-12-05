@@ -53,6 +53,12 @@ const calls: {
     answer: { id: 'i-1', image: { id: 'i-1', mediaType: 'image/png', bytes: 3 } },
     result: { id: 'i-1', image: { id: 'i-1', mediaType: 'image/png', bytes: 3 } },
   },
+  addFile: {
+    method: 'chat.addFile',
+    params: { instance, name: 'report.pdf', data: 'JVBE' },
+    answer: { id: 'f-1', path: '/home/work/.cache/cm/attachments/f-1/report.pdf' },
+    result: { id: 'f-1', path: '/home/work/.cache/cm/attachments/f-1/report.pdf' },
+  },
   start: {
     method: 'chat.start',
     params: { instance, folder: '/Users/me/app', key: 's-1', host: 'h1' },

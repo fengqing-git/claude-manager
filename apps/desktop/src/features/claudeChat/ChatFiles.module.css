@@ -1,0 +1,43 @@
+/* The chips the box held the files in, against the message's side. */
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 80%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(260px, 100%);
+  height: var(--control);
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-item);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  cursor: default;
+}
+
+.file > svg {
+  flex: none;
+  color: var(--cc-icon);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}

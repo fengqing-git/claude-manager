@@ -144,7 +144,8 @@ export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: D
     ...engineOption(tabId),
     worktree: launch,
   });
-  leaveHandover(opened, { text: draft.text, saved: null, waiting: draft.images, send: true });
+  const { text, images, files } = draft;
+  leaveHandover(opened, { text, saved: null, waiting: images, files, send: true });
   carryLaunchChoice(tabId, opened);
   launched.set(opened, {
     launch,
@@ -237,9 +238,9 @@ function replaceFailed(tabId: string): void {
   });
   markBasePicked(opened);
   if (choice) choices.set(opened, choice);
-  const { draft } = kept;
-  if (draft.text.trim() !== '' || draft.images.length > 0) {
-    leaveHandover(opened, { text: draft.text, saved: null, waiting: draft.images });
+  const { text, images, files } = kept.draft;
+  if (text.trim() !== '' || images.length > 0 || files.length > 0) {
+    leaveHandover(opened, { text, saved: null, waiting: images, files });
   }
   closeTab(tabId);
 }
