@@ -2,7 +2,7 @@
 import type { HardwareArch } from "./HardwareArch";
 
 /**
- * One catalog entry as the settings UI lists it.
+ * One catalog entry, as `hardware.presets` lists it.
  */
 export type PresetSummary = { id: string, label: string, arch: HardwareArch, 
 /**

@@ -141,7 +141,6 @@ mod edit_compatibility_tests;
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::HardwareEdit;
 
     #[test]
     fn newly_created_machines_prefer_different_identifiers_and_device_models() {
@@ -177,74 +176,6 @@ mod tests {
         assert!(value.get("presentation").is_none());
         let decoded: HardwareProfile = serde_json::from_value(value).unwrap();
         assert!(decoded.presentation.is_none());
-    }
-
-    #[test]
-    fn changing_a_preset_or_reseeding_never_replaces_the_disk_or_network_controller() {
-        let profile =
-            HardwareProfile::generate_new(HardwareArch::Aarch64, [5; 32], &[], 4096).unwrap();
-        let other = catalog::for_arch(HardwareArch::Aarch64)
-            .unwrap()
-            .iter()
-            .find(|item| item.id != profile.preset)
-            .unwrap();
-        for edit in [
-            HardwareEdit {
-                reseed: Some(true),
-                ..HardwareEdit::default()
-            },
-            HardwareEdit {
-                preset: Some(other.id.clone()),
-                ..HardwareEdit::default()
-            },
-        ] {
-            let edited = profile.edited(&edit, [9; 32]).unwrap();
-            let before = profile.presentation.as_ref().unwrap();
-            let after = edited.presentation.as_ref().unwrap();
-            assert_eq!(after.nic, before.nic);
-            assert_eq!(after.disk, before.disk);
-            assert_eq!(after.gpu, before.gpu);
-            assert_eq!(after.usb, before.usb);
-            assert_eq!(after.chassis_type, Some(edited.chassis.kind));
-            assert!(
-                ArmCpuModel::for_brand(&edited.cpu.brand)
-                    .unwrap()
-                    .contains(&after.arm_cpu.unwrap())
-            );
-            assert_eq!(edited.nic.mac, profile.nic.mac);
-        }
-    }
-
-    #[test]
-    fn changing_the_machine_updates_its_cpu_and_enclosure_without_replacing_controllers() {
-        let original =
-            HardwareProfile::generate_new(HardwareArch::Aarch64, [14; 32], &[], 4096).unwrap();
-        for preset in catalog::for_arch(HardwareArch::Aarch64).unwrap() {
-            let edited = original
-                .edited(
-                    &HardwareEdit {
-                        preset: Some(preset.id.clone()),
-                        ..HardwareEdit::default()
-                    },
-                    [42; 32],
-                )
-                .unwrap();
-            let presentation = edited.presentation.as_ref().unwrap();
-            assert_eq!(presentation.chassis_type, Some(preset.chassis.kind));
-            assert!(
-                ArmCpuModel::for_brand(&preset.cpu.brand)
-                    .unwrap()
-                    .contains(&presentation.arm_cpu.unwrap())
-            );
-            assert_eq!(
-                presentation.nic,
-                original.presentation.as_ref().unwrap().nic
-            );
-            assert_eq!(
-                presentation.disk,
-                original.presentation.as_ref().unwrap().disk
-            );
-        }
     }
 
     #[test]

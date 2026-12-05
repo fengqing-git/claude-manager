@@ -11,23 +11,11 @@ fn ids(arch: HardwareArch) -> Vec<String> {
         .collect()
 }
 
-fn switch(arch: HardwareArch, id: &str, seed: u8) -> HardwareProfile {
-    let base = HardwareProfile::generate(arch, [seed; 32], &[]).unwrap();
-    base.edited(
-        &HardwareEdit {
-            preset: Some(id.to_owned()),
-            ..HardwareEdit::default()
-        },
-        [seed ^ 0x5a; 32],
-    )
-    .unwrap()
-}
-
 #[test]
 fn every_preset_builds_a_valid_profile_for_its_architecture() {
     for arch in [HardwareArch::X86_64, HardwareArch::Aarch64] {
-        for (index, id) in ids(arch).into_iter().enumerate() {
-            let profile = switch(arch, &id, index as u8);
+        for id in ids(arch) {
+            let profile = preset_profile(&id);
             assert_eq!(profile.preset, id);
             assert_eq!(profile.arch, arch);
             profile.validate().unwrap();
@@ -62,7 +50,7 @@ fn generated_serials_follow_the_vendor_formats() {
     for arch in [HardwareArch::X86_64, HardwareArch::Aarch64] {
         for id in ids(arch) {
             let preset = catalog::find(&id).unwrap().unwrap();
-            let profile = switch(arch, &id, 9);
+            let profile = preset_profile(&id);
             let serial = &profile.system.serial;
             assert!(
                 serial.len() >= 7
@@ -94,15 +82,11 @@ fn a_broken_edit_is_refused() {
     let profile = HardwareProfile::generate(HardwareArch::X86_64, [1; 32], &[]).unwrap();
     for edit in [
         HardwareEdit {
-            system_uuid: Some("not-a-uuid".into()),
+            system_sku: Some("SK\u{7}U".into()),
             ..HardwareEdit::default()
         },
         HardwareEdit {
-            system_serial: Some("SER\u{7}IAL".into()),
-            ..HardwareEdit::default()
-        },
-        HardwareEdit {
-            system_serial: Some("NVIDIA®".into()),
+            board_asset_tag: Some("NVIDIA®".into()),
             ..HardwareEdit::default()
         },
         HardwareEdit {
@@ -110,7 +94,7 @@ fn a_broken_edit_is_refused() {
             ..HardwareEdit::default()
         },
         HardwareEdit {
-            preset: Some("no-such-machine".into()),
+            disk_wwn: Some("not-a-wwn".into()),
             ..HardwareEdit::default()
         },
         HardwareEdit {
@@ -123,58 +107,111 @@ fn a_broken_edit_is_refused() {
 }
 
 #[test]
-fn disk_serial_edits_are_rejected_before_they_can_break_a_vm_launch() {
-    let profile = HardwareProfile::generate(HardwareArch::X86_64, [1; 32], &[]).unwrap();
+fn disk_serials_that_could_break_a_vm_launch_are_invalid() {
+    let mut profile = HardwareProfile::generate(HardwareArch::X86_64, [1; 32], &[]).unwrap();
     for serial in ["", "SSD,bootindex=1", "SSD=123", "SSD/123", "SSD\n123"] {
-        let edit = HardwareEdit {
-            disk_serial: Some(serial.into()),
-            ..HardwareEdit::default()
-        };
-        let error = profile.edited(&edit, [2; 32]).unwrap_err();
+        profile.disks[0].serial = serial.into();
+        let error = profile.validate().unwrap_err();
         assert!(error.to_string().contains("disk.serial"), "{error}");
     }
-    let edited = profile
-        .edited(
-            &HardwareEdit {
-                disk_serial: Some("SSD-1234_56.A B".into()),
-                ..HardwareEdit::default()
-            },
-            [2; 32],
-        )
-        .unwrap();
-    assert_eq!(edited.disks[0].serial, "SSD-1234_56.A B");
+    profile.disks[0].serial = "SSD-1234_56.A B".into();
+    profile.validate().unwrap();
 }
 
 #[test]
-fn a_hand_edited_serial_sticks_until_the_next_regeneration() {
+fn the_model_serials_and_uuids_can_be_repeated_but_not_changed() {
     let profile = HardwareProfile::generate(HardwareArch::X86_64, [3; 32], &[]).unwrap();
-    let edited = profile
-        .edited(
-            &HardwareEdit {
-                system_serial: Some("MY-SERIAL-01".into()),
-                system_uuid: Some("2b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d".into()),
-                ..HardwareEdit::default()
-            },
-            [4; 32],
-        )
+    let other = ids(HardwareArch::X86_64)
+        .into_iter()
+        .find(|id| id != &profile.preset)
         .unwrap();
-    assert_eq!(edited.system.serial, "MY-SERIAL-01");
-    assert_eq!(
-        edited.system.uuid.to_string(),
-        "2b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
-    );
-    assert_eq!(edited.preset, profile.preset);
+    let text = || Some("OTHER-1".to_owned());
+    let uuid = || Some("2b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d".to_owned());
+    let none = HardwareEdit::default;
+    for (name, edit) in [
+        (
+            "preset",
+            HardwareEdit {
+                preset: Some(other),
+                ..none()
+            },
+        ),
+        (
+            "board.serial",
+            HardwareEdit {
+                board_serial: text(),
+                ..none()
+            },
+        ),
+        (
+            "system.serial",
+            HardwareEdit {
+                system_serial: text(),
+                ..none()
+            },
+        ),
+        (
+            "system.uuid",
+            HardwareEdit {
+                system_uuid: uuid(),
+                ..none()
+            },
+        ),
+        (
+            "chassis.serial",
+            HardwareEdit {
+                chassis_serial: text(),
+                ..none()
+            },
+        ),
+        (
+            "disk.serial",
+            HardwareEdit {
+                disk_serial: text(),
+                ..none()
+            },
+        ),
+        (
+            "gpu.serial",
+            HardwareEdit {
+                gpu_serial: text(),
+                ..none()
+            },
+        ),
+        (
+            "gpu.uuid",
+            HardwareEdit {
+                gpu_uuid: uuid(),
+                ..none()
+            },
+        ),
+    ] {
+        let refused = profile.edited(&edit, [4; 32]).unwrap_err();
+        assert!(
+            matches!(refused, HardwareError::Field { field, .. } if field == name),
+            "{name}: {refused}"
+        );
+    }
 
-    let reseeded = edited
-        .edited(
-            &HardwareEdit {
-                reseed: Some(true),
-                ..HardwareEdit::default()
-            },
-            [5; 32],
-        )
-        .unwrap();
-    assert_ne!(reseeded.system.serial, "MY-SERIAL-01");
+    let repeated = HardwareEdit {
+        preset: Some(profile.preset.clone()),
+        board_serial: Some(profile.board.serial.clone()),
+        system_serial: Some(profile.system.serial.clone()),
+        system_uuid: Some(profile.system.uuid.to_string().to_uppercase()),
+        chassis_serial: Some(profile.chassis.serial.clone()),
+        disk_serial: Some(profile.disks[0].serial.clone()),
+        gpu_serial: Some(profile.gpu.serial.clone()),
+        gpu_uuid: Some(profile.gpu.uuid.to_string()),
+        system_sku: Some("MY-SKU".into()),
+        ..none()
+    };
+    let mut expected = profile.clone();
+    expected.system.sku = "MY-SKU".into();
+    assert_eq!(profile.edited(&repeated, [5; 32]).unwrap(), expected);
+
+    // Older clients may still send this; serials are never regenerated on request.
+    let retired: HardwareEdit = serde_json::from_str(r#"{"reseed":true}"#).unwrap();
+    assert_eq!(profile.edited(&retired, [6; 32]).unwrap(), profile);
 }
 
 #[test]
@@ -190,16 +227,12 @@ fn profiles_survive_a_json_round_trip() {
 
 #[test]
 fn the_two_architectures_never_mix() {
-    let x86 = HardwareProfile::generate(HardwareArch::X86_64, [8; 32], &[]).unwrap();
-    let arm_id = ids(HardwareArch::Aarch64).remove(0);
-    let refused = x86.edited(
-        &HardwareEdit {
-            preset: Some(arm_id),
-            ..HardwareEdit::default()
-        },
-        [9; 32],
-    );
-    assert!(matches!(refused, Err(HardwareError::WrongArch { .. })));
+    let mut x86 = HardwareProfile::generate(HardwareArch::X86_64, [8; 32], &[]).unwrap();
+    x86.preset = ids(HardwareArch::Aarch64).remove(0);
+    assert!(matches!(
+        x86.validate(),
+        Err(HardwareError::WrongArch { .. })
+    ));
 }
 
 fn preset_profile(id: &str) -> HardwareProfile {

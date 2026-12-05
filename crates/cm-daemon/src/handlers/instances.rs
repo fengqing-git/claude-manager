@@ -309,13 +309,6 @@ async fn patched(
         updated.sort_order = order;
     }
     let memory_changed = updated.resources.memory_mib != current.resources.memory_mib;
-    let preset_or_identity_changed = patch.hardware.as_ref().is_some_and(|edit| {
-        edit.reseed.unwrap_or(false)
-            || edit
-                .preset
-                .as_ref()
-                .is_some_and(|preset| preset != &updated.hardware.preset)
-    });
     if let Some(edit) = &patch.hardware {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed)
@@ -327,7 +320,7 @@ async fn patched(
             ));
         }
     }
-    if memory_changed || preset_or_identity_changed {
+    if memory_changed {
         super::hardware::fit_memory(&mut updated.hardware, updated.resources.memory_mib)?;
     }
     updated.updated_at = Timestamp::now();

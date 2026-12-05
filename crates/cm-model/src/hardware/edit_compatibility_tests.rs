@@ -69,32 +69,6 @@ fn legacy_cpu_brand_edits_continue_accepting_other_valid_brand_strings() {
 }
 
 #[test]
-fn legacy_machine_edits_and_reseeding_preserve_the_saved_presentation() {
-    for arch in [HardwareArch::Aarch64, HardwareArch::X86_64] {
-        let original = legacy_profile(arch);
-        let mut edits = vec![HardwareEdit {
-            reseed: Some(true),
-            ..HardwareEdit::default()
-        }];
-        edits.extend(
-            catalog::for_arch(arch)
-                .unwrap()
-                .iter()
-                .map(|preset| HardwareEdit {
-                    preset: Some(preset.id.clone()),
-                    ..HardwareEdit::default()
-                }),
-        );
-        for edit in edits {
-            let edited = original.edited(&edit, [46; 32]).unwrap();
-            assert_eq!(edited.presentation, original.presentation);
-            assert_eq!(edited.nic.mac, original.nic.mac);
-            edited.validate().unwrap();
-        }
-    }
-}
-
-#[test]
 fn new_cpu_brand_edits_keep_requiring_a_matching_supported_midr() {
     let original =
         HardwareProfile::generate_new(HardwareArch::Aarch64, [47; 32], &[], 4096).unwrap();

@@ -221,7 +221,7 @@ pub(super) enum SerialFormat {
     Hex16,
 }
 
-/// One catalog entry as the settings UI lists it.
+/// One catalog entry, as `hardware.presets` lists it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -300,10 +300,4 @@ fn catalog() -> Result<&'static CatalogFile, HardwareError> {
         Ok(catalog) => Ok(catalog),
         Err(message) => Err(HardwareError::Catalog(message.clone())),
     }
-}
-
-pub(super) fn require(id: &str, arch: HardwareArch) -> Result<&'static Preset, HardwareError> {
-    let preset = find(id)?.ok_or_else(|| HardwareError::UnknownPreset(id.to_owned()))?;
-    check_arch(preset, arch)?;
-    Ok(preset)
 }

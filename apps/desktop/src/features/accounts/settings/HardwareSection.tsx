@@ -1,12 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
-import { useDaemon } from '@/ipc/DaemonProvider';
-import { queryKeys } from '@/ipc/queryKeys';
-import type { HardwareEdit, HardwareProfile, InstanceView, PresetSummary } from '@/ipc/types';
-import { Button } from '@/ui/Button';
-import { Select, SelectItem } from '@/ui/Select';
+import type { HardwareEdit, HardwareProfile, InstanceView } from '@/ipc/types';
+import { classNames } from '@/ui/classNames';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { TextField } from '@/ui/TextField';
 import fields from '../fields.module.css';
@@ -24,17 +20,8 @@ import { useInstanceUpdate } from './useInstanceUpdate';
 
 export function HardwareSection({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
-  const client = useDaemon();
   const update = useInstanceUpdate(view);
   const hardware = view.instance.hardware;
-  const presets = useQuery({
-    queryKey: queryKeys.hardwarePresets,
-    queryFn: () => client.call('hardware.presets', null),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const choices = (presets.data ?? []).filter(
-    (preset: PresetSummary) => preset.arch === hardware.arch,
-  );
   // Resolves to whether the edit was saved; the failure itself is shown by `update.error`.
   const commit = (edit: HardwareEdit) =>
     update.applyAsync({ hardware: edit }).then(
@@ -50,37 +37,9 @@ export function HardwareSection({ view }: { view: InstanceView }) {
       >
         <SettingsRow
           label={t('accountSettings.hardware.preset')}
-          description={hardware.presetLabel}
+          description={t('accountSettings.hardware.identityFixed')}
         >
-          <Select<string>
-            aria-label={t('accountSettings.hardware.preset')}
-            value={hardware.preset}
-            onChange={(preset) => commit({ preset })}
-            className={fields.control}
-          >
-            {choices.map((preset) => (
-              <SelectItem
-                key={preset.id}
-                id={preset.id}
-                textValue={preset.label}
-                detail={preset.cpu}
-              >
-                {preset.label}
-              </SelectItem>
-            ))}
-          </Select>
-        </SettingsRow>
-        <SettingsRow
-          label={t('accountSettings.hardware.reseed')}
-          description={t('accountSettings.hardware.reseedHint')}
-        >
-          <Button
-            size="small"
-            onClick={() => commit({ reseed: true })}
-            isDisabled={update.isPending}
-          >
-            {t('accountSettings.hardware.reseedAction')}
-          </Button>
+          <span className={styles.state}>{hardware.presetLabel}</span>
         </SettingsRow>
       </SettingsGroup>
 
@@ -89,7 +48,7 @@ export function HardwareSection({ view }: { view: InstanceView }) {
       <SystemGroup hardware={hardware} commit={commit} />
       <DiskGroup hardware={hardware} commit={commit} />
       <NetworkGroup hardware={hardware} />
-      <GraphicsGroup hardware={hardware} commit={commit} />
+      <GraphicsGroup hardware={hardware} />
       <MemoryGroup hardware={hardware} />
       <PeripheralGroup hardware={hardware} />
 
@@ -160,12 +119,7 @@ function BoardGroup({ hardware, commit }: { hardware: HardwareProfile; commit: C
       <SettingsRow label={t('accountSettings.hardware.boardVersion')}>
         <span className={styles.state}>{board.version}</span>
       </SettingsRow>
-      <EditableRow
-        label={t('accountSettings.hardware.boardSerial')}
-        value={board.serial}
-        isMono
-        onCommit={(boardSerial) => commit({ boardSerial })}
-      />
+      <FixedRow label={t('accountSettings.hardware.boardSerial')} value={board.serial} />
       <EditableRow
         label={t('accountSettings.hardware.boardAsset')}
         value={board.assetTag}
@@ -213,27 +167,12 @@ function SystemGroup({ hardware, commit }: { hardware: HardwareProfile; commit: 
         value={system.sku}
         onCommit={(systemSku) => commit({ systemSku })}
       />
-      <EditableRow
-        label={t('accountSettings.hardware.systemSerial')}
-        value={system.serial}
-        isMono
-        onCommit={(systemSerial) => commit({ systemSerial })}
-      />
-      <EditableRow
-        label={t('accountSettings.hardware.systemUuid')}
-        value={system.uuid}
-        isMono
-        onCommit={(systemUuid) => commit({ systemUuid })}
-      />
+      <FixedRow label={t('accountSettings.hardware.systemSerial')} value={system.serial} />
+      <FixedRow label={t('accountSettings.hardware.systemUuid')} value={system.uuid} />
       <SettingsRow label={t('accountSettings.hardware.chassis')}>
         <span className={styles.state}>{chassis.manufacturer}</span>
       </SettingsRow>
-      <EditableRow
-        label={t('accountSettings.hardware.chassisSerial')}
-        value={chassis.serial}
-        isMono
-        onCommit={(chassisSerial) => commit({ chassisSerial })}
-      />
+      <FixedRow label={t('accountSettings.hardware.chassisSerial')} value={chassis.serial} />
     </SettingsGroup>
   );
 }
@@ -261,12 +200,7 @@ function DiskGroup({ hardware, commit }: { hardware: HardwareProfile; commit: Co
             : t('accountSettings.hardware.qemuDisk')}
         </span>
       </SettingsRow>
-      <EditableRow
-        label={t('accountSettings.hardware.diskSerial')}
-        value={disk.serial}
-        isMono
-        onCommit={(diskSerial) => commit({ diskSerial })}
-      />
+      <FixedRow label={t('accountSettings.hardware.diskSerial')} value={disk.serial} />
       <EditableRow
         label={t('accountSettings.hardware.diskWwn')}
         value={disk.wwn}
@@ -319,7 +253,7 @@ function NetworkGroup({ hardware }: { hardware: HardwareProfile }) {
   );
 }
 
-function GraphicsGroup({ hardware, commit }: { hardware: HardwareProfile; commit: Commit }) {
+function GraphicsGroup({ hardware }: { hardware: HardwareProfile }) {
   const { t } = useTranslation();
   const { gpu } = hardware;
   return (
@@ -338,18 +272,8 @@ function GraphicsGroup({ hardware, commit }: { hardware: HardwareProfile; commit
             : t('accountSettings.hardware.qemuGpu')}
         </span>
       </SettingsRow>
-      <EditableRow
-        label={t('accountSettings.hardware.gpuSerial')}
-        value={gpu.serial}
-        isMono
-        onCommit={(gpuSerial) => commit({ gpuSerial })}
-      />
-      <EditableRow
-        label={t('accountSettings.hardware.gpuUuid')}
-        value={gpu.uuid}
-        isMono
-        onCommit={(gpuUuid) => commit({ gpuUuid })}
-      />
+      <FixedRow label={t('accountSettings.hardware.gpuSerial')} value={gpu.serial} />
+      <FixedRow label={t('accountSettings.hardware.gpuUuid')} value={gpu.uuid} />
       <SettingsRow label={t('accountSettings.hardware.gpuVbios')}>
         <span className={styles.state}>{gpu.vbios}</span>
       </SettingsRow>
@@ -427,6 +351,15 @@ function PeripheralGroup({ hardware }: { hardware: HardwareProfile }) {
         </span>
       </SettingsRow>
     </SettingsGroup>
+  );
+}
+
+/** A serial number or UUID: fixed once the account exists, shown so that it can be copied. */
+function FixedRow({ label, value }: { label: string; value: string }) {
+  return (
+    <SettingsRow label={label}>
+      <span className={classNames(styles.state, 'mono', 'selectable')}>{value}</span>
+    </SettingsRow>
   );
 }
 

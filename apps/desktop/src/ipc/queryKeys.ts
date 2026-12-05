@@ -75,8 +75,6 @@ export const queryKeys = {
   guard: ['guard'] as const,
   /** Read afresh on every visit: Claude Code's settings change outside the app, with no event. */
   mcp: ['mcp'] as const,
-  /** The hardware catalog never changes while the app runs. */
-  hardwarePresets: ['hardwarePresets'] as const,
   /** The launch options catalog is fixed for as long as the daemon runs. */
   claudeLaunchOptions: ['claudeLaunchOptions'] as const,
   host: ['host'] as const,
