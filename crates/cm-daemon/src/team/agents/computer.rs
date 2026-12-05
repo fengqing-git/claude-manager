@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
 
+use super::catalog;
 use super::process::{self, Launch};
 use crate::children::ChildRegistry;
 use crate::mcp::LoginEnvironment;
@@ -100,6 +101,17 @@ impl Computer {
         variables
     }
 
+    /// [`Self::environment`] for an agent that has a Codex home of its own: its sign-in,
+    /// records and settings are there.
+    pub(crate) async fn environment_of(&self, codex_home: Option<&Path>) -> Vec<(String, String)> {
+        let mut variables = self.environment().await;
+        if let Some(home) = codex_home {
+            let home = home.display().to_string();
+            catalog::set_variables(&mut variables, &[("CODEX_HOME", &home)]);
+        }
+        variables
+    }
+
     pub(crate) fn spawn(&self, launch: &Launch) -> std::io::Result<Process> {
         process::spawn(launch, &self.children)
     }
@@ -112,10 +124,22 @@ impl Computer {
         args: &[&str],
         limit: Duration,
     ) -> Result<Ran, String> {
+        let env = self.environment().await;
+        self.check_in(env, program, args, limit).await
+    }
+
+    /// [`Self::check`] with the environment `env`.
+    pub(super) async fn check_in(
+        &self,
+        env: Vec<(String, String)>,
+        program: &Path,
+        args: &[&str],
+        limit: Duration,
+    ) -> Result<Ran, String> {
         let launch = Launch {
             program: program.to_owned(),
             args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-            env: self.environment().await,
+            env,
             cwd: self.home.clone(),
         };
         let mut command = process::command(&launch).map_err(|error| error.to_string())?;

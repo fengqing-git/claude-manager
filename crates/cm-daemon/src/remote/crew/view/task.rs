@@ -1,5 +1,5 @@
 use cm_chat_proto::ChatRef;
-use cm_proto::{CrewTaskDetail, TeamMemberRef};
+use cm_proto::{CrewEventKind, CrewQuestionKind, CrewTaskDetail, TeamMemberRef};
 use cm_remote::api as phone;
 use cm_remote::api::limits::{
     CREW_LINE_BYTES, CREW_QUESTION_BYTES, CREW_REPORT_BYTES, CREW_SPEC_BYTES,
@@ -58,6 +58,19 @@ impl View {
             started_at,
             settled_at,
             since,
+            // Only at the computer, for now.
+            scope: _,
+            overlaps: _,
+            outside_scope: _,
+            variant: _,
+            forked_from: _,
+            review: _,
+            standing: _,
+            hand_in: _,
+            last_tool: _,
+            last_output_at: _,
+            build_queue: _,
+            is_restricted: _,
         } = task;
         phone::CrewTask {
             id: id.clone(),
@@ -91,9 +104,11 @@ impl View {
             question: question.as_ref().map(|question| phone::CrewQuestion {
                 id: question.id.clone(),
                 text: places.text(&question.text, CREW_QUESTION_BYTES),
+                // A command is approved only at the computer: nothing to choose here.
                 options: question
                     .options
                     .iter()
+                    .filter(|_| question.kind != Some(CrewQuestionKind::Command))
                     .take(MAX_OPTIONS)
                     .map(|option| places.line(option, CREW_LINE_BYTES))
                     .collect(),
@@ -173,6 +188,8 @@ impl View {
             kept,
             files,
             history,
+            report_card: _,
+            watches: _,
         } = detail;
         let places = self.places_of(task);
         phone::CrewTaskDetail {
@@ -202,11 +219,18 @@ impl View {
                     at: event.at,
                     by: event.by.map(words::speaker),
                     what: words::history(event.what),
-                    // What nobody said, the program did.
-                    text: event.text.as_deref().map(|text| match event.by {
-                        Some(_) => places.line(text, CREW_LINE_BYTES),
-                        None => places.plain(text, CREW_LINE_BYTES),
-                    }),
+                    // What nobody said, the program did. A decision's words are the command it was
+                    // about, which a phone is not told.
+                    text: event
+                        .text
+                        .as_deref()
+                        .filter(|_| {
+                            !matches!(event.what, CrewEventKind::Approved | CrewEventKind::Denied)
+                        })
+                        .map(|text| match event.by {
+                            Some(_) => places.line(text, CREW_LINE_BYTES),
+                            None => places.plain(text, CREW_LINE_BYTES),
+                        }),
                 })
                 .collect(),
         }

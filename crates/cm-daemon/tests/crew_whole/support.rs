@@ -12,8 +12,8 @@ use cm_daemon::{Endpoints, Options, RuntimeChoice};
 use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    CrewGoal, CrewGoalTarget, CrewLineup, CrewLineupQuery, CrewProject, CrewProjectTarget,
-    CrewTask, CrewTaskDetail, CrewTaskState, CrewTaskTarget, CrewTasksQuery, NewCrewProject,
+    CrewGoal, CrewLineup, CrewLineupQuery, CrewProject, CrewProjectTarget, CrewTask,
+    CrewTaskDetail, CrewTaskState, CrewTaskTarget, CrewTasksQuery, NewCrewProject, OpenCrewGoal,
     StartCrewGoal, method,
 };
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ use crate::codex::Codex;
 use crate::common::{
     TestDaemon, canonical, fast_timing, project_dir, ready_instance, share, test_shortcuts,
 };
-use crate::crew_chat::{entered, filled, hello};
+use crate::crew_chat::{entered, filled, hello, took, turn_end};
 
 /// Longer than anything here takes, also on a busy computer.
 pub const PATIENCE: Duration = Duration::from_secs(45);
@@ -315,7 +315,10 @@ impl Whole {
     /// that in; opening it alone starts no turn.
     pub async fn opened(&self, project: &str, goal: &str, text: &str) -> Lead {
         self.cli
-            .call::<method::CrewOpenGoal>(CrewGoalTarget { goal: goal.into() })
+            .call::<method::CrewOpenGoal>(OpenCrewGoal {
+                goal: goal.into(),
+                anew: false,
+            })
             .await
             .unwrap();
         let chat = self
@@ -444,6 +447,19 @@ impl Lead {
         let text = entered(&self.chat, words).await;
         assert!(text.starts_with("[Crew update]"), "{text}");
         self.chat.line(crate::crew_chat::read(&text));
+        self.heard += 1;
+        text
+    }
+
+    /// Ends turn `turn`, then takes the news that waited for that, with `words` in it, as turn
+    /// `next`.
+    pub async fn hears_after(&mut self, turn: &str, next: &str, words: &str) -> String {
+        // What just happened is news by then.
+        crate::crew_chat::settle().await;
+        self.chat.line(turn_end(turn));
+        let text = entered(&self.chat, words).await;
+        assert!(text.starts_with("[Crew update]"), "{text}");
+        self.chat.lines(took(next, &text));
         self.heard += 1;
         text
     }

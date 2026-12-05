@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use cm_proto::{
-    ApplyCrewLineup, CrewClosedHow, CrewGoalTarget, CrewTaskState, SendCrewGoal, TeamMemberRef,
+    ApplyCrewLineup, CrewClosedHow, CrewTaskState, OpenCrewGoal, SendCrewGoal, TeamMemberRef,
     method,
 };
 use serde_json::json;
@@ -119,7 +119,9 @@ async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
     for task in [server, page] {
         whole.until_state(task, CrewTaskState::Done).await;
     }
-    lead.hears("The server answers").await;
+    // Reports wait for the lead's turn to end and come as one.
+    let news = lead.hears_after("lead", "t2", "The server answers").await;
+    assert!(news.contains("The page is blue"), "{news}");
     let changed = whole.detail(page).await;
     assert_eq!(changed.files.len(), 1);
     assert_eq!(
@@ -163,7 +165,7 @@ async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
     commit(page_tree, "app.txt", "hello, server and page\n");
     report(&mut tools, "Both halves are in").await;
     again.tell("say", "Solved.");
-    lead.hears("Both halves are in").await;
+    lead.hears_after("t2", "t3", "Both halves are in").await;
     let merged = lead.call("merge", json!({"tasks": [page]})).await;
     assert_eq!(merged["results"][0]["result"], "merged", "{merged}");
     assert_eq!(whole.worktrees().len(), 2, "theirs are gone");
@@ -202,7 +204,7 @@ async fn a_goal_goes_from_its_first_message_to_the_work_branch() {
     entered(&lead.chat, "what is left?").await;
     let same = whole
         .cli
-        .call::<method::CrewOpenGoal>(CrewGoalTarget { goal })
+        .call::<method::CrewOpenGoal>(OpenCrewGoal { goal, anew: false })
         .await
         .unwrap();
     assert_eq!(same.chat, lead.goal.chat);

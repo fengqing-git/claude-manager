@@ -44,7 +44,7 @@ async fn one_bad_item_of_a_batch_does_not_stop_the_others() {
     assert!(error(4).contains("not a task id"), "{}", error(4));
     assert!(error(5).contains("leads goals"), "{}", error(5));
     assert!(error(6).contains("no capacity GPU"), "{}", error(6));
-    assert!(error(7).contains("missing field `member`"), "{}", error(7));
+    assert!(error(7).contains("name the member"), "{}", error(7));
     assert!(error(8).contains("looks like a key"), "{}", error(8));
     assert!(answer["next"].as_str().unwrap().contains("Fix the items"));
 

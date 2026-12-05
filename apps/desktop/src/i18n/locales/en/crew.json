@@ -127,7 +127,10 @@
       "paused": "All work is paused",
       "plain": "Waiting for a lead",
       "lineup": "Open the lineup",
-      "folders": "Project folders"
+      "folders": "Project folders",
+      "anew": "A new conversation takes over with the goal, what is still open, the handbook and what this one last summed up. This record is kept.",
+      "anewLarge": "The conversation’s record is {size}, and Claude Code reads all of it before it is ready: that is most likely where it stops. A new conversation takes over with the goal, what is still open, the handbook and what this one last summed up. This record is kept.",
+      "again": "Try again"
     },
     "old": {
       "line": "{count, plural, one {# old task still has its work folder} other {# old tasks still have their work folders}}",
@@ -177,8 +180,30 @@
         "goesOn": "The lead goes on",
         "goesOnBody": "After a change of leads or a pause, the lead goes on in the same conversation from where it stopped.",
         "brief": "The lead starts from a brief",
-        "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand."
+        "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand.",
+        "anew": "The lead takes over in a new conversation",
+        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up."
+      },
+      "anew": {
+        "record_too_large": "The record grew too large; {to} went on in a new conversation · {time}",
+        "started_anew": "As you asked, {to} went on in a new conversation · {time}"
       }
+    },
+    "anew": {
+      "start": "Start a new conversation",
+      "menu": "Start a new conversation…",
+      "ask": "Start a new conversation?",
+      "confirm": "Start new conversation",
+      "body": "The lead goes on in a new conversation, with the goal, what is still open, the handbook and what the earlier one last summed up. The earlier record is kept.",
+      "size": "This conversation’s record is {size} now.",
+      "afterTurn": "A reply under way finishes first.",
+      "whenTaken": "No lead can take it up right now: the new conversation starts once one can.",
+      "switched": "“{title}” went on in a new conversation",
+      "switchedBody": "Its record grew too large to take up again. The earlier one is kept."
+    },
+    "record": {
+      "large": "The conversation’s record is {size}; at {limit} a new conversation takes over by itself",
+      "over": "The record is {size}, past {limit}: a new conversation takes over next"
     },
     "cause": {
       "weekly_limit": "reached its weekly limit",
@@ -190,6 +215,8 @@
       "unavailable": "is unavailable",
       "rerouted": "handed it on",
       "escalated": "handed it on",
+      "record_too_large": "outgrew its conversation",
+      "started_anew": "started a new conversation",
       "other": "handed it on"
     },
     "terminal": {
@@ -270,18 +297,10 @@
       "scopeAll": "All",
       "members": "Only one member",
       "memberChip": "{name}, {count} tasks",
-      "groups": {
-        "you": "Needs you",
-        "working": "In progress",
-        "lead": "For the lead",
-        "waiting": "Waiting",
-        "done": "Done"
-      },
       "fold": "{count, plural, one {# task} other {# tasks}}",
       "more": "{count, plural, one {Show more, # left} other {Show more, # left}}",
       "moreClosed": "Show more",
-      "search": "Search finished tasks",
-      "clearSearch": "Clear the search",
+      "search": "Search number, file or text",
       "noMatch": "No matching tasks",
       "empty": "No tasks yet. Tell the lead what to do and they show up here.",
       "allDone": "Every task is done",
@@ -376,12 +395,12 @@
       "openFolder": "Open the folder",
       "kept": "Its work folder stays: {reason}",
       "stop": "Stop",
-      "goOn": "Go on",
-      "goOnMessage": "Go on from where you stopped.",
+      "goOn": "Continue",
+      "goOnMessage": "Continue from where you stopped.",
       "merge": "Merge",
       "accept": "Accept",
       "close": "Close",
-      "move": "Hand over",
+      "move": "Reassign",
       "moved": "Handed to {member}",
       "brief": "What it was asked",
       "noRecord": "This conversation is kept in {name}’s Linux and can be read while the account runs."
@@ -598,7 +617,15 @@
       "archived": "This goal is archived and takes no messages",
       "command": "Commands need the lead’s conversation to be running",
       "control": "Remove the control characters and send it again",
-      "crew_unreadable": "The collaboration data can’t be read. Nothing was changed."
+      "crew_unreadable": "The collaboration data can’t be read. Nothing was changed.",
+      "handed_in": "It is handed in; withdraw it first",
+      "no_hand_in": "It isn’t handed in now",
+      "active": "It is still in use, so it wasn’t removed",
+      "unmerged": "It has work that isn’t merged; confirm to remove it",
+      "ended": "That wait has already ended",
+      "not_a_command": "It asked for no command to approve",
+      "not_a_review": "That isn’t a review, so there is nothing to send back",
+      "needs_approval": "A command is approved or denied only with its buttons, on this computer"
     },
     "stage": {
       "waiting": "Waiting",
@@ -618,7 +645,8 @@
         "to": "{from} {cause}; {to} is taking over…",
         "from": "{from} {cause}; another lead is taking over…",
         "plain": "Another lead is taking over…"
-      }
+      },
+      "anew": "Starting a new conversation to take over…"
     },
     "unreadable": {
       "title": "Collaboration couldn’t read its data this time",

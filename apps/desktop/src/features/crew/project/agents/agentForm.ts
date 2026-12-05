@@ -14,9 +14,11 @@ export interface AgentDraft {
   model: string;
   /** Empty for the agent's own default. */
   effort: string;
+  /** A Codex agent's own `CODEX_HOME`; empty for the usual one. */
+  codexHome: string;
 }
 
-export type AgentProblem = 'nameRequired' | 'programAbsolute' | 'argsQuote';
+export type AgentProblem = 'nameRequired' | 'programAbsolute' | 'argsQuote' | 'homeAbsolute';
 
 /** Kinds whose models and efforts are read from the program itself; the rest decide alone. */
 export function asksForModels(kind: HostAgentKind): boolean {
@@ -37,6 +39,7 @@ export const EMPTY_DRAFT: AgentDraft = {
   args: '',
   model: '',
   effort: '',
+  codexHome: '',
 };
 
 export function draftOf(agent: HostAgent): AgentDraft {
@@ -48,6 +51,7 @@ export function draftOf(agent: HostAgent): AgentDraft {
     args: agent.args.length > 0 ? commandLine(agent.args[0] ?? '', agent.args.slice(1)) : '',
     model: agent.model ?? '',
     effort: agent.effort ?? '',
+    codexHome: agent.codexHome ?? '',
   };
 }
 
@@ -58,6 +62,9 @@ export function agentProblems(draft: AgentDraft): Partial<Record<keyof AgentDraf
     ...(ABSOLUTE.test(draft.program.trim()) ? {} : { program: 'programAbsolute' as const }),
     ...(draft.kind === 'custom' && splitArguments(draft.args) === null
       ? { args: 'argsQuote' as const }
+      : {}),
+    ...(draft.kind === 'codex' && draft.codexHome.trim() && !ABSOLUTE.test(draft.codexHome.trim())
+      ? { codexHome: 'homeAbsolute' as const }
       : {}),
   };
 }
@@ -74,16 +81,17 @@ export function toNewAgent(draft: AgentDraft, agent?: HostAgent): NewHostAgent {
     model: asksForModels(draft.kind) ? draft.model || null : null,
     effort: asksForModels(draft.kind) ? draft.effort || null : null,
     concurrency: agent?.concurrency ?? 1,
+    codexHome: draft.kind === 'codex' ? draft.codexHome.trim() || null : null,
   };
 }
 
 /**
  * The settings `team.updateAgent` takes: an agent's kind never changes, and the daemon refuses
- * any field it does not expect.
+ * any field it does not expect. It replaces every field, so the Codex home goes back with them.
  */
 export function toAgentUpdate(agent: HostAgent, draft: AgentDraft): UpdateHostAgent {
-  const { name, program, args, model, effort, concurrency } = toNewAgent(draft, agent);
-  return { agent: agent.id, name, program, args, model, effort, concurrency };
+  const { name, program, args, model, effort, concurrency, codexHome } = toNewAgent(draft, agent);
+  return { agent: agent.id, name, program, args, model, effort, concurrency, codexHome };
 }
 
 /** 「Codex」 or 「OpenCode」, or 「Codex 2」 when that name is taken. */

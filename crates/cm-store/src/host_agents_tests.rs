@@ -13,6 +13,7 @@ fn record(id: &str, name: &str) -> HostAgentRecord {
         concurrency: 2,
         version: None,
         created_at: Timestamp::from_millisecond(1).unwrap(),
+        codex_home: None,
     }
 }
 

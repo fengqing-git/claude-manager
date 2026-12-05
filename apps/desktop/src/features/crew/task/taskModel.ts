@@ -1,5 +1,13 @@
 // What a task offers the person to do, and how a message reaches it.
-import type { ChatRef, CrewDelivery, CrewSent, CrewTask } from '@/ipc/types';
+import type {
+  ChatRef,
+  CrewDelivery,
+  CrewQuestion,
+  CrewSent,
+  CrewStopCause,
+  CrewTask,
+} from '@/ipc/types';
+import { isHandInPending } from '../model/handIn';
 
 export interface TaskOffers {
   canStop: boolean;
@@ -7,18 +15,49 @@ export interface TaskOffers {
   canMerge: boolean;
   canClose: boolean;
   canMove: boolean;
+  /** Another try from where its branch stands. */
+  canFork: boolean;
 }
 
 export function offersOf(task: CrewTask): TaskOffers {
-  const { state } = task;
+  const { state, closed } = task;
   const isOver = state === 'stopped' || state === 'done';
+  // A hand-in on its way keeps the task as it is until it is withdrawn.
+  const isFree = !isHandInPending(task);
   return {
     canStop: state === 'working' || state === 'asking' || state === 'waiting',
     canGoOn: state === 'stopped',
-    canMerge: state === 'done',
-    canClose: isOver || state === 'waiting',
-    canMove: state !== 'closed',
+    canMerge: state === 'done' && isFree,
+    canClose: (isOver || state === 'waiting') && isFree,
+    canMove: state !== 'closed' && isFree,
+    // A review is not forked: another one is asked for.
+    canFork:
+      hasWorkToMerge(task) &&
+      task.review === undefined &&
+      (state !== 'closed' || closed?.how === 'kept' || closed?.keepsWorktree === true),
   };
+}
+
+/** Stops that going on would only run into again: handing it to someone else is the way. */
+const MOVE_FIRST: ReadonlySet<CrewStopCause> = new Set([
+  'context_full',
+  'org_settings',
+  'open_elsewhere',
+]);
+
+export function movesFirst(cause: CrewStopCause | undefined): boolean {
+  return cause !== undefined && MOVE_FIRST.has(cause);
+}
+
+/**
+ * The program's own prompt (a permission, a plan, its terminal), or null: such a one is answered
+ * where it shows, never in words of ours.
+ */
+export function programPrompt(
+  question: CrewQuestion | undefined,
+): 'permission' | 'plan' | 'terminal' | null {
+  const kind = question?.kind;
+  return kind === undefined || kind === 'command' ? null : kind;
 }
 
 /** It changed something of its own to take in, rather than only looked. */

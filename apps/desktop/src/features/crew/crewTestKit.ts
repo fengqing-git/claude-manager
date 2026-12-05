@@ -1,5 +1,6 @@
 // What the 協作 page's tests share: a quiet mock with the sample project.
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
 
@@ -23,3 +24,9 @@ export const findLead = (title = '登入頁改版並補測試') =>
 /** A task's row in the list. */
 export const rowOf = (rail: HTMLElement, id: string) =>
   rail.querySelector<HTMLElement>(`[data-task-open="${id}"]`);
+
+/** Opens one of the list's groups; how a group started is remembered while a test file runs. */
+export async function unfoldRail(rail: HTMLElement, group: string, user = userEvent.setup()) {
+  const head = await within(rail).findByRole('button', { name: new RegExp(`^${group}，`) });
+  if (head.getAttribute('aria-expanded') === 'false') await user.click(head);
+}

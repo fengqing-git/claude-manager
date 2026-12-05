@@ -4,12 +4,25 @@
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   min-height: 0;
   padding: 32px 44px;
+  overflow-y: auto;
   text-align: center;
   animation: var(--motion-rise-in);
+}
+
+/* Centred while there is room, and scrolled from its top when there is not. */
+.wait > * {
+  flex: none;
+}
+
+.wait > :first-child {
+  margin-top: auto;
+}
+
+.wait > :last-child {
+  margin-bottom: auto;
 }
 
 .icon {
@@ -66,6 +79,22 @@
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* A short window keeps the words and the way forward in view, without the picture. */
+@media (max-height: 640px) {
+  .wait {
+    gap: 6px;
+    padding: 12px 28px;
+  }
+
+  .wait[data-wait] .icon {
+    display: none;
+  }
+
+  .actions {
+    margin-top: 4px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

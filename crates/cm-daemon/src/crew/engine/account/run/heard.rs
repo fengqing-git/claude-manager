@@ -3,7 +3,7 @@
 use cm_proto::chat::{
     ChatControls, ChatEndReason, ChatEventBody, ChatNeed, ChatRef, ItemBody, notice,
 };
-use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionTo};
+use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionKind, CrewQuestionTo};
 use jiff::Timestamp;
 use tokio::time::Instant;
 
@@ -25,7 +25,9 @@ impl Run<'_> {
     pub(super) async fn runner_event(&mut self, event: &RunnerEvent) -> Option<End> {
         match event {
             RunnerEvent::Events { events, .. } => {
-                self.quiet.heard();
+                if self.quiet.heard() {
+                    self.say(Output::Heard).await;
+                }
                 for event in events.iter() {
                     if let Some((_, seq)) = &mut self.next_seq {
                         if event.seq < *seq {
@@ -133,16 +135,10 @@ impl Run<'_> {
                 }
                 None
             }
-            Happened::Waits { card, text } => {
+            Happened::Waits { card, kind, text } => {
                 if self.waits_for.as_ref() != Some(&card) {
                     self.waits_for = Some(card);
-                    self.say(Output::Asked {
-                        text,
-                        options: Vec::new(),
-                        to: CrewQuestionTo::You,
-                        is_open: true,
-                    })
-                    .await;
+                    self.say(Output::Needs { kind, text }).await;
                 }
                 None
             }
@@ -287,17 +283,16 @@ impl Run<'_> {
         let was = self.waits_for.as_deref() == Some(IN_TERMINAL);
         if is_in_terminal && self.waits_for.is_none() {
             self.waits_for = Some(IN_TERMINAL.to_owned());
-            self.say(Output::Asked {
+            self.say(Output::Needs {
+                kind: CrewQuestionKind::Terminal,
                 text: "Claude Code waits for an answer in its terminal. Open the conversation's \
                        terminal to give it."
                     .into(),
-                options: Vec::new(),
-                to: CrewQuestionTo::You,
-                is_open: true,
             })
             .await;
         } else if was && !is_in_terminal {
             self.waits_for = None;
+            self.quiet = Quiet::new();
             if self.is_turn_on
                 && let Some((kind, text)) = self.turns.steps.turn_began()
             {

@@ -84,6 +84,31 @@ async fn a_member_that_cannot_read_while_it_works_gets_them_when_its_turn_ends()
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_report_held_for_a_message_outlives_a_restart() {
+    let mut fixture = fixture().await;
+    let (task, _run) = fixture.playing("Codex").await;
+    let sent = send(&fixture, &task, "one more thing", false).await;
+    fixture
+        .member(
+            &task,
+            "report",
+            json!({"outcome": "succeeded", "summary": "done"}),
+        )
+        .await
+        .unwrap();
+    fixture.restart().await;
+
+    let resumed = fixture.engines.next().await;
+    assert_eq!(resumed.spec.task, task);
+    resumed.started("s-1").await;
+    resumed.delivered(&sent.id).await;
+    resumed.turn_ended("ok").await;
+    // The report stands: nothing asks for it again.
+    fixture.until(&task, CrewTaskState::Done).await;
+    assert!(fixture.news().contains("reports done"));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_message_to_a_settled_task_goes_on_with_it() {
     let fixture = fixture().await;
     let (task, mut run) = fixture.playing("Front").await;
@@ -479,7 +504,11 @@ async fn what_a_member_says_is_checked() {
             json!({"outcome": "failed", "summary": " "}),
             "say what you did",
         ),
-        ("report", json!({"outcome": "failed"}), "not valid"),
+        (
+            "report",
+            json!({"outcome": "failed"}),
+            "say what came of it",
+        ),
         ("note", json!({"text": ""}), "empty"),
         ("note", json!({"words": "x"}), "not valid"),
         ("land", json!({}), "no tool named land"),

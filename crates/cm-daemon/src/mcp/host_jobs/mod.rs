@@ -1,0 +1,363 @@
+//! The commands accounts' sessions run on this computer through the `host` server, as
+//! cm-hostctl records them: listed for the jobs panel, reported when they end, stopped on
+//! request, and stopped with their connection when cm-hostctl could not.
+
+mod alive;
+mod cleanup;
+mod connection;
+mod queue;
+mod record;
+mod state;
+mod tail;
+#[cfg(all(test, unix))]
+mod tests;
+mod types;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use cm_model::InstanceId;
+use jiff::Timestamp;
+use tokio::sync::OnceCell;
+
+use self::alive::Alive;
+use self::cleanup::is_expired;
+use self::connection::{Live, caller_key, persist_owner};
+use self::record::{
+    CONNECTION_FILE, ConnectionNote, Marker, Record, has_marker, read_json, record_path, records,
+    remove_record, set_marker,
+};
+use self::state::{Around, describe, timestamp};
+use self::types::is_connection_id;
+pub(crate) use self::types::{
+    BUILD_SLOTS, BuildEntry, BuildQueue, EndCause, HostJob, HostJobKey, HostJobKind, HostJobState,
+    JobOwner, StopJobError,
+};
+
+/// How long a command asked to stop may take before it is forced.
+const STOP_GRACE: Duration = Duration::from_secs(2);
+/// How long cm-hostctl is given to record how a stopped command ended.
+const SETTLE: Duration = Duration::from_secs(1);
+const POLL: Duration = Duration::from_millis(50);
+/// Most connection folders looked at, newest first.
+const MAX_CONNECTIONS: usize = 2000;
+/// Longest text taken from a build slot note.
+const MAX_NOTE_CHARS: usize = 300;
+
+pub(crate) struct HostJobs {
+    /// The accounts' folders; records go in `<id>/hostctl/jobs/<connection>`.
+    instances: Option<PathBuf>,
+    /// The build slot folder every account's cm-hostctl shares.
+    build_slots: Option<PathBuf>,
+    /// Process ids are taken again after this computer restarts, so shells that ended before
+    /// the daemon started are not matched by their group alone.
+    started_ms: u64,
+    live: Mutex<Live>,
+    /// Set once the connections of the run before were ended.
+    recovered: OnceCell<()>,
+}
+
+/// One connection's folder on disk.
+struct Folder {
+    instance: InstanceId,
+    connection: String,
+    path: PathBuf,
+}
+
+impl HostJobs {
+    pub(crate) fn new(instances: Option<PathBuf>, build_slots: Option<PathBuf>) -> Arc<Self> {
+        Arc::new(Self {
+            instances,
+            build_slots,
+            started_ms: now_ms(),
+            live: Mutex::default(),
+            recovered: OnceCell::new(),
+        })
+    }
+
+    /// Every command still recorded, newest first; ended ones stay listed for a week.
+    pub(crate) async fn list(self: &Arc<Self>) -> Vec<HostJob> {
+        self.recover().await;
+        self.blocking(|jobs| jobs.scan().into_iter().map(|(job, _)| job).collect())
+            .await
+            .unwrap_or_default()
+    }
+
+    pub(crate) async fn job(self: &Arc<Self>, key: &HostJobKey) -> Option<HostJob> {
+        self.recover().await;
+        let key = key.clone();
+        self.blocking(move |jobs| {
+            let folder = jobs.folder_of(&key.connection)?;
+            let record = read_json(&record_path(&folder.path, &key.name))?;
+            Some(jobs.describe_in(&folder, &key.name, &record))
+        })
+        .await?
+    }
+
+    /// The owner's command its sessions call `id` (or the daemon's id of one), newest first.
+    pub(crate) async fn find(self: &Arc<Self>, owner: &JobOwner, id: &str) -> Option<HostJob> {
+        self.list().await.into_iter().find(|job| {
+            job.owner.as_ref() == Some(owner) && (job.id == id || job.key.to_string() == id)
+        })
+    }
+
+    /// Crew jobs that ended and were not passed on yet; confirm each with
+    /// [`HostJobs::mark_reported`]. Kept on disk, so nothing is missed across restarts.
+    pub(crate) async fn unreported_ends(self: &Arc<Self>) -> Vec<HostJob> {
+        self.recover().await;
+        self.blocking(|jobs| {
+            jobs.scan()
+                .into_iter()
+                .filter(|(job, is_reported)| {
+                    !is_reported
+                        && job.owner.is_some()
+                        && job.kind != HostJobKind::Run
+                        && job.state != HostJobState::Running
+                })
+                .map(|(job, _)| job)
+                .collect()
+        })
+        .await
+        .unwrap_or_default()
+    }
+
+    pub(crate) async fn mark_reported(self: &Arc<Self>, key: &HostJobKey) {
+        let key = key.clone();
+        self.blocking(move |jobs| {
+            if let Some(folder) = jobs.folder_of(&key.connection)
+                && let Err(error) = set_marker(&folder.path, &key.name, Marker::Reported)
+            {
+                tracing::warn!(%error, "could not note a reported host job");
+            }
+        })
+        .await;
+    }
+
+    /// Stops a command and everything it started, each process verified first.
+    pub(crate) async fn stop(self: &Arc<Self>, key: &HostJobKey) -> Result<HostJob, StopJobError> {
+        let key = key.clone();
+        self.blocking(move |jobs| jobs.stop_now(&key))
+            .await
+            .unwrap_or(Err(StopJobError::NotFound))
+    }
+
+    /// Who holds and who waits for the build slots.
+    pub(crate) async fn build_queue(self: &Arc<Self>) -> BuildQueue {
+        self.blocking(Self::queue_now).await.unwrap_or_default()
+    }
+
+    fn stop_now(&self, key: &HostJobKey) -> Result<HostJob, StopJobError> {
+        let folder = self
+            .folder_of(&key.connection)
+            .ok_or(StopJobError::NotFound)?;
+        let path = record_path(&folder.path, &key.name);
+        let record: Record = read_json(&path).ok_or(StopJobError::NotFound)?;
+        let job = self.describe_in(&folder, &key.name, &record);
+        if job.state != HostJobState::Running && !job.is_lingering {
+            return Err(StopJobError::NotRunning);
+        }
+        set_marker(&folder.path, &key.name, Marker::Stopped)?;
+        let alive = Alive::of(
+            record.pid,
+            record.start_us,
+            &record.descendants,
+            record.owns_group(self.started_ms),
+        );
+        if !alive.is_empty() && !alive.end(STOP_GRACE) {
+            return Err(StopJobError::StillRunning);
+        }
+        let deadline = Instant::now() + SETTLE;
+        loop {
+            let latest = read_json(&path).unwrap_or_else(|| record.clone());
+            let job = self.describe_in(&folder, &key.name, &latest);
+            if job.state != HostJobState::Running || Instant::now() >= deadline {
+                return Ok(job);
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    /// Every recorded command with whether its end was passed on, newest first. Forgets old
+    /// records of ended connections on the way.
+    fn scan(&self) -> Vec<(HostJob, bool)> {
+        let now = Timestamp::now();
+        let mut found = Vec::new();
+        for folder in self.folders() {
+            let (is_open, owner) = self.surroundings(&folder);
+            let mut is_empty = true;
+            for (name, record) in records(&folder.path) {
+                let job = describe(
+                    &self.around(&folder, is_open, owner.as_ref()),
+                    &name,
+                    &record,
+                );
+                if !is_open && is_expired(&job, now) {
+                    remove_record(&folder.path, &name);
+                    continue;
+                }
+                is_empty = false;
+                // A `run` call is a job only for what it left running.
+                if job.kind == HostJobKind::Run && !job.is_lingering {
+                    continue;
+                }
+                let is_reported = has_marker(&folder.path, &name, Marker::Reported);
+                found.push((job, is_reported));
+            }
+            if is_empty && !is_open {
+                self.forget_if_empty(&folder.connection, &folder.path);
+            }
+        }
+        found.sort_by(|(first, _), (second, _)| {
+            second
+                .started_at
+                .cmp(&first.started_at)
+                .then_with(|| second.key.connection.cmp(&first.key.connection))
+        });
+        found
+    }
+
+    fn describe_in(&self, folder: &Folder, name: &str, record: &Record) -> HostJob {
+        let (is_open, owner) = self.surroundings(folder);
+        describe(&self.around(folder, is_open, owner.as_ref()), name, record)
+    }
+
+    fn around<'a>(
+        &self,
+        folder: &'a Folder,
+        is_open: bool,
+        owner: Option<&'a JobOwner>,
+    ) -> Around<'a> {
+        Around {
+            instance: folder.instance,
+            connection: &folder.connection,
+            folder: &folder.path,
+            is_open,
+            owner,
+            daemon_started_ms: self.started_ms,
+        }
+    }
+
+    /// Whether the connection is live, and whose it is.
+    fn surroundings(&self, folder: &Folder) -> (bool, Option<JobOwner>) {
+        let live = self.lock();
+        if let Some(open) = live.open.get(&folder.connection) {
+            return (true, open.owner.clone());
+        }
+        let note: ConnectionNote =
+            read_json(&folder.path.join(CONNECTION_FILE)).unwrap_or_default();
+        if note.owner.is_some() {
+            return (false, note.owner);
+        }
+        let owner = caller_key(folder.instance, note.caller_pid, note.session.as_deref())
+            .and_then(|key| live.callers.get(&key).cloned());
+        if let Some(owner) = &owner {
+            persist_owner(&folder.path, owner);
+        }
+        (false, owner)
+    }
+
+    fn jobs_folder(&self, instance: InstanceId) -> Option<PathBuf> {
+        Some(jobs_in(
+            &self.instances.as_ref()?.join(instance.to_string()),
+        ))
+    }
+
+    /// Every connection's folder, newest first (their ids sort by time).
+    fn folders(&self) -> Vec<Folder> {
+        let Some(instances) = &self.instances else {
+            return Vec::new();
+        };
+        let mut folders: Vec<Folder> = subfolders(instances)
+            .into_iter()
+            .filter_map(|(name, path)| Some((name.parse::<InstanceId>().ok()?, path)))
+            .flat_map(|(instance, path)| {
+                subfolders(&jobs_in(&path))
+                    .into_iter()
+                    .filter(|(name, _)| is_connection_id(name))
+                    .map(move |(connection, path)| Folder {
+                        instance,
+                        connection,
+                        path,
+                    })
+            })
+            .collect();
+        folders.sort_by(|first, second| second.connection.cmp(&first.connection));
+        folders.truncate(MAX_CONNECTIONS);
+        folders
+    }
+
+    fn folder_of(&self, connection: &str) -> Option<Folder> {
+        self.folders()
+            .into_iter()
+            .find(|folder| folder.connection == connection)
+    }
+
+    fn queue_now(&self) -> BuildQueue {
+        let Some(folder) = &self.build_slots else {
+            return BuildQueue::default();
+        };
+        let (running, queued) = queue::read(folder).unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the build queue");
+            Default::default()
+        });
+        let live = self.lock();
+        let entry = |note: queue::Note| {
+            let open = note.connection.as_ref().and_then(|id| live.open.get(id));
+            BuildEntry {
+                account: shown(&note.account),
+                instance: open.map(|open| open.instance),
+                owner: open.and_then(|open| open.owner.clone()),
+                command: shown(&note.command),
+                since: (note.since > 0).then(|| timestamp(note.since)),
+            }
+        };
+        BuildQueue {
+            running: running.into_iter().map(entry).collect(),
+            queued: queued.into_iter().map(entry).collect(),
+        }
+    }
+
+    async fn blocking<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Self) -> T + Send + 'static,
+    ) -> Option<T> {
+        let jobs = Arc::clone(self);
+        tokio::task::spawn_blocking(move || work(&jobs)).await.ok()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Live> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn jobs_in(instance: &Path) -> PathBuf {
+    instance.join("hostctl").join("jobs")
+}
+
+/// The folders directly inside `folder`, not following links.
+fn subfolders(folder: &Path) -> Vec<(String, PathBuf)> {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .collect()
+}
+
+fn shown(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .take(MAX_NOTE_CHARS)
+        .collect()
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
+}

@@ -1,3 +1,4 @@
+use cm_proto::{CrewStopCause, CrewStopReason};
 use serde_json::json;
 
 use super::super::Start;
@@ -15,11 +16,14 @@ fn kind(end: &End) -> &'static str {
             CrewProblem::NeedsAuthorization => "authorization",
             CrewProblem::ProgramMissing => "program",
             CrewProblem::CannotStart => "unavailable",
+            CrewProblem::OrgSettings => "organization settings",
         },
         End::Refused { .. } => "refused",
+        End::ChatsFull => "chats full",
         End::Transient { .. } => "transient",
         End::CannotStart { .. } => "cannot start",
         End::ConversationGone { .. } => "gone",
+        End::Anew { .. } => "anew",
         End::Exited { .. } => "exited",
     }
 }
@@ -339,4 +343,88 @@ fn only_a_conversation_to_go_on_with_can_be_gone() {
         let fresh = Start::Fresh { prompt: "x".into() };
         assert_eq!(kind(&end.of_run(&fresh)), "exited");
     }
+}
+
+#[test]
+fn managed_settings_that_cannot_be_loaded_stop_the_whole_sign_in() {
+    // As a terminal shows it, wrapped anywhere.
+    for said in [
+        "Your organization requires remote managed settings to load, but they could not be \
+         loaded. Check your connection, and join your organization's network.",
+        "Your organization requires remote mana\nged   sett\nings to load",
+    ] {
+        for end in [
+            of_turn(said),
+            of_exit("exit code 1", said, false),
+            of_start(said),
+        ] {
+            assert_eq!(kind(&end), "organization settings", "{said}");
+        }
+    }
+}
+
+#[test]
+fn a_conversation_another_window_writes_is_not_tried_again() {
+    for said in [
+        "thread 01a235a9 already has an active writer",
+        "Error: thread-store conflict: thread 01a235a9",
+        "failed to acquire thread writer lock",
+    ] {
+        for end in [
+            of_turn(said),
+            of_exit("exit code 1", said, true),
+            of_start(said),
+            of_codex(said, &json!("other"), ""),
+        ] {
+            let End::Exited { detail } = end else {
+                panic!("{said}: {end:?}");
+            };
+            assert_eq!(
+                cause_of(CrewStopReason::Exited, &detail),
+                Some(CrewStopCause::OpenElsewhere)
+            );
+        }
+        assert!(is_open_elsewhere(said));
+    }
+}
+
+#[test]
+fn a_stop_names_its_cause_when_the_app_has_one_sentence_for_it() {
+    use CrewStopCause as Cause;
+    use CrewStopReason as Reason;
+    for (reason, detail, cause) in [
+        (
+            Reason::Refused,
+            "Prompt is too long",
+            Some(Cause::ContextFull),
+        ),
+        (Reason::Refused, "This content was flagged", None),
+        (
+            Reason::Exited,
+            "Error: ENOSPC: no space left on device, write",
+            Some(Cause::DiskFull),
+        ),
+        (Reason::Error, "socket hang up", Some(Cause::Network)),
+        // One failed start is not enough to blame the network.
+        (Reason::CannotStart, "socket hang up", None),
+        (
+            Reason::CannotStart,
+            "Codex is not signed in on this computer",
+            Some(Cause::SignedOut),
+        ),
+        (Reason::Exited, "it ended (exit code 1)", None),
+        (Reason::ByYou, "no space left on device", None),
+    ] {
+        assert_eq!(cause_of(reason, detail), cause, "{detail}");
+    }
+    let End::Refused { detail } = of_codex("too long", &json!("contextWindowExceeded"), "") else {
+        panic!("not refused");
+    };
+    assert_eq!(cause_of(Reason::Refused, &detail), Some(Cause::ContextFull));
+    // The telling line is kept, wherever it stood.
+    let said = "something went wrong\nand then\nENOSPC: no space left on device";
+    let End::Exited { detail } = of_turn(said) else {
+        panic!("not exited");
+    };
+    assert_eq!(cause_of(Reason::Exited, &detail), Some(Cause::DiskFull));
 }

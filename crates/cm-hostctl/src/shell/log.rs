@@ -52,6 +52,22 @@ impl OutputLog {
         self.start + self.data.len() as u64
     }
 
+    /// The last `max_bytes` written, from a whole character on.
+    pub(crate) fn tail(&self, max_bytes: usize) -> String {
+        let begin = self.data.len().saturating_sub(max_bytes);
+        let bytes: Vec<u8> = self.data.range(begin..).copied().collect();
+        let skipped = if begin == 0 {
+            0
+        } else {
+            bytes
+                .iter()
+                .take(3)
+                .take_while(|byte| (**byte & 0xC0) == 0x80)
+                .count()
+        };
+        String::from_utf8_lossy(&bytes[skipped..]).into_owned()
+    }
+
     /// Up to `max_bytes` from `offset`, cut back to whole UTF-8 characters.
     pub(crate) fn read(&self, offset: u64, max_bytes: usize) -> Chunk {
         let from = offset.max(self.start).min(self.end());
@@ -106,6 +122,15 @@ mod tests {
         assert_eq!(chunk.text, "efgh");
         assert_eq!(chunk.skipped, 4);
         assert_eq!(chunk.next, 8);
+    }
+
+    #[test]
+    fn keeps_whole_characters_at_the_end() {
+        let mut log = OutputLog::default();
+        log.push("中文ab".as_bytes());
+        assert_eq!(log.tail(100), "中文ab");
+        assert_eq!(log.tail(4), "ab");
+        assert_eq!(log.tail(5), "文ab");
     }
 
     #[test]

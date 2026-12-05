@@ -18,7 +18,7 @@ use super::host_process::HostProcess;
 use super::limits::{Limits, Place, Refusal};
 use super::pipe::{GuestPipe, Launcher, ToGuest};
 use super::protocol::{FromHub, LineSplitter, ListenFor, ToHub};
-use super::{McpHost, Target};
+use super::{JobOwner, McpHost, Target};
 use crate::errors::Chain;
 
 /// Lines waiting for the hub; more means the hub stopped reading.
@@ -463,8 +463,17 @@ impl Opening {
             Err(running) => return self.refuse_program(running),
         };
         match target {
-            Target::Run(launch) => {
+            Target::Run(mut launch) => {
                 let program = launch.program.display().to_string();
+                let jobs = if launch.is_host_control {
+                    let caller = self.request.caller.as_ref();
+                    self.host.host_jobs().open(self.instance, caller).await
+                } else {
+                    None
+                };
+                if let Some(jobs) = &jobs {
+                    launch.args.extend(jobs.arguments());
+                }
                 let (process, stdin, stdout) = match HostProcess::start(
                     &launch,
                     self.host.children(),
@@ -490,6 +499,9 @@ impl Opening {
                     process.stop().await;
                 } else {
                     process.finish().await;
+                }
+                if let Some(jobs) = jobs {
+                    jobs.close().await;
                 }
             }
             Target::Browser {
@@ -548,6 +560,8 @@ impl Opening {
                 }
             }
             Target::CrewTask { crew, task, token } => {
+                self.note_caller(JobOwner::Member { task: task.clone() })
+                    .await;
                 let Some(pipe) = self.attach(*conn, nonce).await else {
                     return;
                 };
@@ -562,6 +576,8 @@ impl Opening {
                 .await;
             }
             Target::CrewLead { crew, admission } => {
+                let goal = admission.goal.clone();
+                self.note_caller(JobOwner::Lead { goal }).await;
                 let Some(pipe) = self.attach(*conn, nonce).await else {
                     return;
                 };
@@ -658,6 +674,14 @@ impl Opening {
                 let (reader, writer) = stream.into_split();
                 splice(pipe, reader, writer, &self.cancel).await;
             }
+        }
+    }
+
+    /// Notes which crew conversation connects, to tell whose its host jobs are.
+    async fn note_caller(&self, owner: JobOwner) {
+        if let Some(caller) = &self.request.caller {
+            let jobs = self.host.host_jobs();
+            jobs.note_caller(self.instance, caller, owner).await;
         }
     }
 

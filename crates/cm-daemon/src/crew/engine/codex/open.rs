@@ -25,6 +25,8 @@ pub(super) struct Opened {
     pub(super) model: Option<String>,
     /// The reasoning effort it said the thread has.
     pub(super) effort: Option<String>,
+    /// Its sandbox keeps `.git` read-only, whatever was asked for.
+    pub(super) is_restricted: bool,
 }
 
 pub(super) enum Failed {
@@ -87,11 +89,12 @@ impl Opening<'_> {
             .map_err(Failed::End)?;
         let mut rpc = Rpc::new(Program::new(process));
         match self.greet(&mut rpc, tier).await {
-            Ok((thread, model, effort)) => Ok(Opened {
+            Ok(greeted) => Ok(Opened {
                 rpc,
-                thread,
-                model,
-                effort,
+                thread: greeted.thread,
+                model: greeted.model,
+                effort: greeted.effort,
+                is_restricted: greeted.is_restricted,
             }),
             Err(failed) => {
                 rpc.end().await;
@@ -100,11 +103,7 @@ impl Opening<'_> {
         }
     }
 
-    async fn greet(
-        &mut self,
-        rpc: &mut Rpc,
-        tier: Option<&str>,
-    ) -> Result<(String, Option<String>, Option<String>), Failed> {
+    async fn greet(&mut self, rpc: &mut Rpc, tier: Option<&str>) -> Result<Greeted, Failed> {
         let hello = json!({
             "clientInfo": {
                 "name": "claude-manager",
@@ -119,7 +118,7 @@ impl Opening<'_> {
             .map_err(|failure| match failure {
                 Failure::End(end) => Failed::End(end),
                 Failure::Refused(refused) => Failed::Unsupported(refused.message),
-                Failure::Gone(why) => Failed::Unsupported(why),
+                Failure::Gone(why) => gone(why),
             })?;
         rpc.notify("initialized").await;
         let (method, params) = self.thread(tier);
@@ -135,7 +134,7 @@ impl Opening<'_> {
                         Failed::Tier
                     }
                     Failure::Refused(refused) => refused_thread(&refused),
-                    Failure::Gone(why) => Failed::Unsupported(why),
+                    Failure::Gone(why) => gone(why),
                 })?;
         let thread = answer
             .get("thread")
@@ -150,7 +149,12 @@ impl Opening<'_> {
                 .and_then(Value::as_str)
                 .map(|value| crate::team::stream::clean(value, most))
         };
-        Ok((thread, said("model", 100), said("reasoningEffort", 20)))
+        Ok(Greeted {
+            thread,
+            model: said("model", 100),
+            effort: said("reasoningEffort", 20),
+            is_restricted: answer.get("sandbox").is_some_and(is_restricted),
+        })
     }
 
     /// `thread/start` or `thread/resume`: full access and nobody to ask, the instructions, and
@@ -238,11 +242,37 @@ impl Opening<'_> {
     }
 }
 
+/// What a thread answered with.
+struct Greeted {
+    thread: String,
+    model: Option<String>,
+    effort: Option<String>,
+    is_restricted: bool,
+}
+
 enum Failure {
     End(End),
     Refused(Refused),
     /// It ended, or said nothing for too long.
     Gone(String),
+}
+
+/// A server that ended or said nothing is one this Codex lacks, unless it said the thread is
+/// another's: `codex exec` would be refused the same way.
+fn gone(why: String) -> Failed {
+    if ends::is_open_elsewhere(&why) {
+        return Failed::End(ends::of_start(&why));
+    }
+    Failed::Unsupported(why)
+}
+
+/// Whether a `SandboxPolicy` keeps `.git` read-only: Codex's workspace and read-only sandboxes
+/// do.
+pub(super) fn is_restricted(policy: &Value) -> bool {
+    matches!(
+        policy.get("type").and_then(Value::as_str),
+        Some("workspaceWrite" | "readOnly")
+    )
 }
 
 fn refused_thread(refused: &Refused) -> Failed {

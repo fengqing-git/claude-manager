@@ -4,9 +4,13 @@
 
 mod agents;
 mod board;
+mod capacity;
+mod claims;
 mod cut;
 mod directory;
+mod dispatch;
 mod engines;
+mod flows;
 mod holds;
 mod lead;
 mod memory;
@@ -14,6 +18,7 @@ mod play;
 mod runs;
 mod sweep;
 mod talk;
+mod trees;
 mod whole;
 
 use std::path::PathBuf;
@@ -96,6 +101,7 @@ pub(super) fn agent(store: &mut Store, id: &str, name: &str) {
             concurrency: 1,
             version: None,
             created_at: Timestamp::UNIX_EPOCH,
+            codex_home: None,
         })
         .unwrap();
 }
@@ -362,6 +368,8 @@ pub(super) fn card(name: &str, worker: TeamMemberRef, seats: u32) -> NewCrewMemb
         tier: None,
         seats: Some(seats),
         note: None,
+        spec_template: None,
+        handbook_sections: None,
     }
 }
 

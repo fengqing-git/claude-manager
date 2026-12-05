@@ -1,0 +1,128 @@
+/* The files in a column beside the picked one's lines; stacked when the middle is narrow. */
+.view {
+  container: crew-changes / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--crew-pane);
+  animation: var(--motion-rise-in);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--crew-line);
+}
+
+.back {
+  margin-left: -4px;
+}
+
+.title {
+  margin: 0;
+  color: var(--crew-text);
+  font: 650 14px / 20px var(--font-ui);
+  outline: none;
+}
+
+.total {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panes {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--crew-line);
+  background: var(--crew-canvas);
+}
+
+.list > * {
+  flex: 1;
+}
+
+@container crew-changes (width < 640px) {
+  .panes {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list {
+    max-height: min(168px, 28vh);
+    border-right: none;
+    border-bottom: 1px solid var(--crew-line);
+  }
+}
+
+@media (max-height: 700px) {
+  @container crew-changes (width < 640px) {
+    .list {
+      max-height: 86px;
+    }
+  }
+}
+
+.quiet {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--crew-text-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Why what was asked for does not show. */
+.notice {
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--crew-line);
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.cut {
+  margin: 0;
+  padding: 6px 16px;
+  border-top: 1px solid var(--crew-line);
+  color: var(--crew-text-4);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view {
+    animation: none;
+  }
+}

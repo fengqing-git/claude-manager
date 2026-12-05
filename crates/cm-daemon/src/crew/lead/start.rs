@@ -14,7 +14,7 @@ use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::code_mode::CodeMode;
-use super::pending::{Handover, Queued, Stood};
+use super::pending::{Anew, Handover, Queued, Stood};
 use super::pick::{Choice, Lead, Order, Wanted, named};
 use super::plan::Plan;
 use super::run::handover_delay;
@@ -162,7 +162,8 @@ impl Leads {
         share::give(daemon, lead.account, goal, wanted.folders)
             .await
             .map_err(Failed::Folder)?;
-        let plan = self.plan(daemon, goal, lead, handover).await;
+        let mut plan = self.plan(daemon, goal, lead, handover).await;
+        plan.open = self.core.open_items(&goal.id).await;
         let session = plan.start.session().to_owned();
         // Hidden before it starts, so that no list ever shows it.
         self.owned
@@ -185,11 +186,17 @@ impl Leads {
         // the person said meanwhile stays behind it.
         let kept = plan.pending.clone();
         let said_before = plan.said;
+        let is_new = !plan.start.is_resumed();
         self.change_pending(&goal.id, move |pending| {
             let meanwhile: Vec<Queued> = pending.queued.drain(..).skip(said_before).collect();
             let is_held = pending.is_held;
+            // A new conversation is what was asked for; one resumed leaves the asking.
+            let anew = pending.anew.filter(|_| !is_new);
+            let record = pending.record.take().filter(|_| !is_new);
             *pending = kept;
             pending.is_held = is_held;
+            pending.anew = anew;
+            pending.record = record;
             pending.carry(meanwhile);
             pending.stood = Some(Stood::Running);
             pending.handover = None;
@@ -201,7 +208,7 @@ impl Leads {
         *lock(&slot.waiting) = None;
         *lock(&slot.is_menu_told) = false;
         let change = self
-            .lead_change(daemon, goal, cards, lead, handover, plan.is_context_lost)
+            .lead_change(daemon, goal, cards, lead, handover, &plan)
             .await;
         self.update(
             &goal.id,
@@ -214,6 +221,8 @@ impl Leads {
                 host: Some(Some(live.host.id.clone())),
                 menu_since: Some(None),
                 delay: Some(handover.map(handover_delay)),
+                // A new conversation's record starts small.
+                record: is_new.then_some(None),
                 title: None,
                 waiting_messages: None,
                 news_waits: None,
@@ -271,6 +280,7 @@ impl Leads {
                 brief: &self.core.brief(&goal.id),
                 handbook: &self.core.handbook(&goal.project),
                 note: plan.pending.note.as_deref(),
+                open: &plan.open,
             }),
             env: code_mode.env(),
             person: PersonMessages::AtOnce,
@@ -288,13 +298,14 @@ impl Leads {
         cards: &[CrewMember],
         lead: &Lead,
         handover: Option<&Handover>,
-        is_context_lost: bool,
+        plan: &Plan,
     ) -> Option<TeamLeadChange> {
         let left = handover.and_then(|handover| handover.from.as_ref());
         let is_change = match goal.lead {
             Some(previous) => previous != lead.account,
             None => left.is_some(),
         };
+        let is_context_lost = plan.is_context_lost;
         if !is_change && !is_context_lost {
             return None;
         }
@@ -305,7 +316,9 @@ impl Leads {
             (Some(previous), _) => Some(lead_name(daemon, cards, previous).await),
             (None, left) => left.map(|left| named(left.account, left.name.clone())),
         };
-        let cause = handover.and_then(|handover| handover.cause);
+        let cause = handover
+            .and_then(|handover| handover.cause)
+            .or_else(|| plan.anew.map(Anew::cause));
         tracing::info!(goal = goal.id, instance = %lead.account, ?cause, context_lost = is_context_lost, "a goal's main conversation changed leads");
         Some(TeamLeadChange {
             from,
@@ -320,8 +333,14 @@ impl Leads {
 /// The goal stays with the lead that ran it, unless it moves on from one; one that never ran
 /// goes to the card the person asked for first.
 fn first_order(goal: &LeadGoal, handover: Option<&Handover>) -> Order {
-    if let Some(from) = handover.and_then(|handover| handover.from.as_ref()) {
-        return Order::After(from.account);
+    if let Some(handover) = handover
+        && let Some(from) = &handover.from
+    {
+        return if handover.is_anew() {
+            Order::From(from.account)
+        } else {
+            Order::After(from.account)
+        };
     }
     match (goal.lead, &goal.wanted) {
         (Some(lead), _) => Order::From(lead),

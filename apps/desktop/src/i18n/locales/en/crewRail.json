@@ -1,0 +1,283 @@
+{
+  "crewRail": {
+    "groups": {
+      "you": "Waiting for you",
+      "working": "In progress",
+      "verify": "To verify",
+      "stopped": "Stopped",
+      "asking": "Asking the lead",
+      "waiting": "Waiting",
+      "done": "Done"
+    },
+    "group": {
+      "label": "{group}, {count, plural, one {# task} other {# tasks}}",
+      "labelStopped": "{group}, {count, plural, one {# task} other {# tasks}}, {stopped} stopped",
+      "stopped": "{count} stopped"
+    },
+    "view": {
+      "label": "Group tasks by",
+      "status": "By status",
+      "member": "By member"
+    },
+    "select": {
+      "start": "Select",
+      "done": "Done",
+      "group": "Select all in {group}",
+      "fold": "{count, plural, one {Select # task} other {Select these # tasks}}"
+    },
+    "actions": {
+      "label": "Actions for “{title}”",
+      "goOn": "Continue",
+      "goingOn": "Told “{title}” to continue",
+      "move": "Reassign",
+      "moveTo": "Reassign to",
+      "close": "Close"
+    },
+    "batch": {
+      "label": "Actions for the selected tasks",
+      "selected": "{count} selected",
+      "all": "Select all",
+      "stop": "End selection",
+      "actions": {
+        "send": "Message",
+        "merge": "Merge",
+        "handIn": "Hand in",
+        "goOn": "Continue",
+        "move": "Reassign",
+        "close": "Close",
+        "first": "First"
+      },
+      "labels": {
+        "send": "{count, plural, one {Message # task} other {Message # tasks}}",
+        "merge": "{count, plural, one {Merge # task} other {Merge # tasks}}",
+        "handIn": "{count, plural, one {Hand in # task} other {Hand in # tasks}}",
+        "goOn": "{count, plural, one {Continue # task} other {Continue # tasks}}",
+        "move": "{count, plural, one {Reassign # task} other {Reassign # tasks}}",
+        "close": "{count, plural, one {Close # task} other {Close # tasks}}",
+        "first": "{count, plural, one {Put # task first} other {Put # tasks first}}"
+      },
+      "unavailable": "{action}: {reason}",
+      "none": "Select some tasks first",
+      "why": {
+        "send": "None of these can take a message",
+        "merge": "None of these has work to merge",
+        "handIn": "None of these has work to hand in",
+        "goOn": "None of these needs to continue",
+        "move": "None of these can be handed over",
+        "close": "None of these can be closed",
+        "noMember": "There is no other member to hand them to",
+        "first": "None of these is waiting in line"
+      },
+      "alreadyThere": "They are already with {member}",
+      "sendTitle": "{count, plural, one {Message # task} other {Message # tasks}}",
+      "sendPlaceholder": "What should they know?",
+      "sendEmpty": "Write something to send",
+      "sendButton": "Send",
+      "tooLong": "Too long to send; make it shorter",
+      "done": {
+        "send": "{count, plural, one {Sent to # task} other {Sent to # tasks}}",
+        "merge": "{count, plural, one {Merged # task} other {Merged # tasks}}",
+        "goOn": "{count, plural, one {# task continues} other {# tasks continue}}",
+        "move": "{count, plural, one {Handed # task to {member}} other {Handed # tasks to {member}}}",
+        "close": "{count, plural, one {Closed # task} other {Closed # tasks}}",
+        "first": "{count, plural, one {# task goes first} other {# tasks go first}}",
+        "handIn": "{count, plural, one {Handed in # task} other {Handed in # tasks}}",
+        "mergeAndHandIn": "Merged {merged}, handed in {count}"
+      },
+      "failed": {
+        "send": "Couldn’t send",
+        "merge": "Nothing was merged",
+        "handIn": "Nothing was handed in",
+        "goOn": "Couldn’t continue",
+        "move": "Couldn’t hand over",
+        "close": "Couldn’t close",
+        "first": "Couldn’t put them first"
+      },
+      "problem": "{count, plural, =1 {“{title}”: {reason}} other {# didn’t go through, the first “{title}”: {reason}}}"
+    },
+    "confirm": {
+      "mergeTitle": "{count, plural, one {Merge # task?} other {Merge # tasks?}}",
+      "mergeBody": "They are merged one after another. One that conflicts is left as it was, and you are told which.",
+      "handInTitle": "{count, plural, one {Hand in # task?} other {Hand in # tasks?}}",
+      "handInBody": "They go to the project’s own merge queue one after another; nothing is merged here.",
+      "acceptedTitle": "{count, plural, one {Accept and close # task?} other {Accept and close # tasks?}}",
+      "keptTitle": "{count, plural, one {Close # task and keep its branch?} other {Close # tasks and keep their branches?}}"
+    },
+    "quoted": "“{title}”",
+    "goalWait": {
+      "chats": "Too many conversations are open; it starts when there is room"
+    },
+    "problem": {
+      "orgSettings": "Blocked by its organization’s settings",
+      "orgSettingsNamed": "{name} is blocked by its organization’s settings"
+    },
+    "wait": {
+      "quota": "{name} is nearly out of quota",
+      "quotaUntil": "{name} is nearly out of quota until {time}",
+      "chats": "Waiting for a free conversation",
+      "handIn": "Waiting for “{title}” to be merged",
+      "handInUnknown": "Waiting for an earlier hand-in to merge",
+      "time": "Waiting until {time}",
+      "file": "Waiting for {name} to appear",
+      "log": "Waiting for “{text}” in {name}",
+      "process": "Waiting for a program to end",
+      "job": "Waiting for a background job",
+      "condition": "Waiting for a condition",
+      "position": "#{position} in line",
+      "positionOf": "{position} of {queue} in line",
+      "eta": "about {time}",
+      "holders": "Held by {titles}",
+      "soonest": "first about {time}",
+      "startAnyway": "Start anyway",
+      "startAnywayOn": "Start anyway with {name}"
+    },
+    "stop": {
+      "cause": {
+        "open_elsewhere": "Its conversation is open elsewhere",
+        "org_settings": "Its organization’s settings block it",
+        "chats_full": "Too many conversations are open",
+        "context_full": "Its conversation grew too long",
+        "disk_full": "The disk is full",
+        "network": "The network is out of reach",
+        "signed_out": "Signed out"
+      }
+    },
+    "question": {
+      "you": {
+        "permission": "Needs your permission for something",
+        "plan": "Its plan is ready for you to look at",
+        "terminal": "Waiting for you in its terminal",
+        "command": "Wants to run a command and needs your OK"
+      },
+      "lead": {
+        "permission": "Waiting for the lead on a permission",
+        "plan": "Waiting for the lead to look at its plan",
+        "terminal": "Stuck in its terminal until the lead helps",
+        "command": "Waiting for the lead to decide on a command"
+      }
+    },
+    "handIn": {
+      "sending": "Handing it in",
+      "queued": "Handed in, waiting to be merged",
+      "queuedAt": "Handed in, #{position} in line",
+      "byHand": "Handed in, to be merged by hand",
+      "byHandYou": "Handed in, waiting for you to merge it",
+      "verifying": "Being checked before merging",
+      "merged": "Merged",
+      "mergedNotHere": "Merged in the queue, waiting for this computer",
+      "rejected": "Hand-in turned down",
+      "rejectedFor": "Turned down: {reason}"
+    },
+    "flags": {
+      "reviews": "Reviews {title}",
+      "sentBack": "Sent back",
+      "ready": "Ready to merge",
+      "fixFirst": "Fix before merging",
+      "review": "Review",
+      "reviewRound": "Review, round {round}",
+      "standing": {
+        "unverified": "Not verified",
+        "needs_decision": "Needs a decision",
+        "waiting_external": "Waiting outside"
+      },
+      "quiet": "Quiet for {span}",
+      "lastStep": "Last step: {text}",
+      "variant": "Version {index} of {of}",
+      "variantDetail": "{count, plural, one {# version of one spec} other {# versions of one spec}}",
+      "fork": "Forked from {title}",
+      "forkUnknown": "Forked from another task",
+      "queue": "Build queue #{position}",
+      "restricted": "Limited sandbox",
+      "restrictedDetail": "Its sandbox lets it write less than it should, so it can’t commit",
+      "overlap": "Overlapping scope",
+      "overlapDetail": "Its scope overlaps that of {titles}",
+      "outside": "Outside its scope",
+      "outsideDetail": "Files changed outside its scope:"
+    },
+    "variants": {
+      "some": "{count} of {of} versions",
+      "all": "{count, plural, one {# version to compare} other {# versions to compare}}"
+    },
+    "tray": {
+      "label": "{group}, {count, plural, one {# thing} other {# things}}",
+      "card": "{kind}: {about}",
+      "kinds": {
+        "question": "Question",
+        "approval": "Approval",
+        "ask": "The lead asks",
+        "report": "A note for you",
+        "merge": "Merge",
+        "lineup": "Lineup",
+        "folder": "Folder",
+        "sign_in": "Sign-in",
+        "authorize": "Authorization",
+        "org_settings": "Organization settings",
+        "lead_menu": "The lead’s menu",
+        "chat_card": "The lead is waiting"
+      },
+      "notCommand": "It isn’t asking to run a command, so there is nothing to approve",
+      "said": {
+        "answered": "Answered",
+        "approved": "Approved",
+        "denied": "Not approved",
+        "dismissed": "Dismissed",
+        "landing": "Merging"
+      },
+      "send": "Send",
+      "recommended": "Suggested",
+      "more": "More",
+      "less": "Less",
+      "openTask": "Open the task",
+      "answers": "Answers",
+      "answer": "Answer…",
+      "answerTo": "Answer “{title}”",
+      "answerPlaceholder": "Your answer",
+      "approvalAsk": "Wants to run this command",
+      "approve": "Approve",
+      "approveFor": "Approve the command of “{title}”",
+      "deny": "Don’t approve",
+      "denyFor": "Don’t approve the command of “{title}”",
+      "note": "Add a note",
+      "notePlaceholder": "What to tell it as well (optional)",
+      "gotIt": "Got it",
+      "reply": "Reply…",
+      "dismiss": "No answer needed",
+      "replyToLead": "Reply to the lead",
+      "answerToLead": "Answer the lead",
+      "mergeText": "Ready. Merge it into {into}?",
+      "mergeTextBare": "Ready. Merge it?",
+      "merge": "Merge into {into}",
+      "mergeBare": "Merge",
+      "look": "Take a look",
+      "lineupText": "The lead suggests a lineup",
+      "viewLineup": "View suggestion",
+      "menuText": "The lead waits for you to pick from a menu",
+      "openChat": "Open the conversation",
+      "cardText": "A card in the lead’s conversation waits for you",
+      "toLineup": "Open the lineup",
+      "authorizeText": "{name} needs your authorization once",
+      "signedOutText": "{name} needs to sign in again",
+      "orgSettingsText": "{name} can’t load its organization’s required settings; it tries again by itself",
+      "gone": "“{title}” was dealt with elsewhere, so what you typed wasn’t sent",
+      "goneBare": "That was dealt with elsewhere, so what you typed wasn’t sent"
+    },
+    "update": {
+      "stopped": "{count, plural, one {# task was stopped by an update} other {# tasks were stopped by an update}}",
+      "continue": "Continue all"
+    },
+    "search": {
+      "open": "Search",
+      "close": "Close the search",
+      "found": "{count, plural, =0 {Nothing found} one {# task found} other {# tasks found}}",
+      "unfinished": "Unfinished"
+    },
+    "elsewhere": {
+      "waiting": "{count} more waiting for you",
+      "show": "Show"
+    },
+    "leadAsks": {
+      "label": "Questions from the lead",
+      "title": "The lead asks you"
+    }
+  }
+}

@@ -6,6 +6,9 @@ import enCommon from './locales/en/common.json';
 import enCrew from './locales/en/crew.json';
 import enCrewLineup from './locales/en/crewLineup.json';
 import enCrewLive from './locales/en/crewLive.json';
+import enCrewPanels from './locales/en/crewPanels.json';
+import enCrewRail from './locales/en/crewRail.json';
+import enCrewTask from './locales/en/crewTask.json';
 import enDesktopApp from './locales/en/desktopApp.json';
 import enDesktopPicker from './locales/en/desktopPicker.json';
 import enEngines from './locales/en/engines.json';
@@ -31,6 +34,9 @@ import jaCommon from './locales/ja/common.json';
 import jaCrew from './locales/ja/crew.json';
 import jaCrewLineup from './locales/ja/crewLineup.json';
 import jaCrewLive from './locales/ja/crewLive.json';
+import jaCrewPanels from './locales/ja/crewPanels.json';
+import jaCrewRail from './locales/ja/crewRail.json';
+import jaCrewTask from './locales/ja/crewTask.json';
 import jaDesktopApp from './locales/ja/desktopApp.json';
 import jaDesktopPicker from './locales/ja/desktopPicker.json';
 import jaEngines from './locales/ja/engines.json';
@@ -56,6 +62,9 @@ import zhCNCommon from './locales/zh-CN/common.json';
 import zhCNCrew from './locales/zh-CN/crew.json';
 import zhCNCrewLineup from './locales/zh-CN/crewLineup.json';
 import zhCNCrewLive from './locales/zh-CN/crewLive.json';
+import zhCNCrewPanels from './locales/zh-CN/crewPanels.json';
+import zhCNCrewRail from './locales/zh-CN/crewRail.json';
+import zhCNCrewTask from './locales/zh-CN/crewTask.json';
 import zhCNDesktopApp from './locales/zh-CN/desktopApp.json';
 import zhCNDesktopPicker from './locales/zh-CN/desktopPicker.json';
 import zhCNEngines from './locales/zh-CN/engines.json';
@@ -81,6 +90,9 @@ import zhTWCommon from './locales/zh-TW/common.json';
 import zhTWCrew from './locales/zh-TW/crew.json';
 import zhTWCrewLineup from './locales/zh-TW/crewLineup.json';
 import zhTWCrewLive from './locales/zh-TW/crewLive.json';
+import zhTWCrewPanels from './locales/zh-TW/crewPanels.json';
+import zhTWCrewRail from './locales/zh-TW/crewRail.json';
+import zhTWCrewTask from './locales/zh-TW/crewTask.json';
 import zhTWDesktopApp from './locales/zh-TW/desktopApp.json';
 import zhTWDesktopPicker from './locales/zh-TW/desktopPicker.json';
 import zhTWEngines from './locales/zh-TW/engines.json';
@@ -125,6 +137,9 @@ const zhTW = {
   ...zhTWUpdate,
   ...zhTWCrewLineup,
   ...zhTWCrewLive,
+  ...zhTWCrewPanels,
+  ...zhTWCrewRail,
+  ...zhTWCrewTask,
   ...zhTWSubSession,
   ...zhTWSidebar,
 };
@@ -153,6 +168,9 @@ const zhCN: typeof zhTW = {
   ...zhCNUpdate,
   ...zhCNCrewLineup,
   ...zhCNCrewLive,
+  ...zhCNCrewPanels,
+  ...zhCNCrewRail,
+  ...zhCNCrewTask,
   ...zhCNSubSession,
   ...zhCNSidebar,
 };
@@ -181,6 +199,9 @@ const ja: typeof zhTW = {
   ...jaUpdate,
   ...jaCrewLineup,
   ...jaCrewLive,
+  ...jaCrewPanels,
+  ...jaCrewRail,
+  ...jaCrewTask,
   ...jaSubSession,
   ...jaSidebar,
 };
@@ -209,6 +230,9 @@ const en: typeof zhTW = {
   ...enUpdate,
   ...enCrewLineup,
   ...enCrewLive,
+  ...enCrewPanels,
+  ...enCrewRail,
+  ...enCrewTask,
   ...enSubSession,
   ...enSidebar,
 };

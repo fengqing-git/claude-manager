@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use cm_proto::CrewActivityKind;
 use cm_proto::chat::{
     Card, CardAsk, CardState, ChatEventBody, ChatItem, ItemBody, ToolCall, ToolState,
     TurnEndReason, notice,
 };
+use cm_proto::{CrewActivityKind, CrewQuestionKind};
 
 use super::super::steps::{self, Activity, Steps};
 
@@ -39,6 +39,7 @@ pub(super) enum Happened {
     /// It waits for an approval or a plan's review, which only the person gives, in the app.
     Waits {
         card: String,
+        kind: CrewQuestionKind,
         text: String,
     },
     /// The question was answered, or is not asked any more.
@@ -179,12 +180,14 @@ fn card_asks(id: &str, card: &Card) -> Happened {
         }
         CardAsk::Permission { tool, subject, .. } => Happened::Waits {
             card: id.to_owned(),
+            kind: CrewQuestionKind::Permission,
             text: format!(
                 "Claude Code asks whether {tool} may run: {subject}. Answer it in the conversation."
             ),
         },
         CardAsk::PlanReview { .. } => Happened::Waits {
             card: id.to_owned(),
+            kind: CrewQuestionKind::Plan,
             text: "Claude Code asks for its plan to be reviewed. Answer it in the conversation."
                 .into(),
         },

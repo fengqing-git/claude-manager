@@ -1,0 +1,264 @@
+{
+  "crewPanels": {
+    "agent": {
+      "chooseHome": "选择文件夹…",
+      "codexHome": "Codex 文件夹（选填）",
+      "codexHomeHint": "留空则使用默认的 ~/.codex。填另一个文件夹，这个 agent 就能用另一个 Codex 账号。",
+      "homeAbsolute": "请填写完整路径。"
+    },
+    "command": {
+      "risk": {
+        "file": "“{word}”在成员能改的“{folder}”文件夹里，改过的内容会以你的身份运行。",
+        "more": "{count, plural, other {还有 # 处也是}}",
+        "runner": "“{word}”会按项目里的文件执行，而成员能改这些文件。",
+        "worktree": "“{word}”在任务自己的 worktree 里，内容由做这个任务的成员写。"
+      },
+      "risks": "这个命令的风险",
+      "tooLong": "命令最长 {count} 字。"
+    },
+    "commands": {
+      "about": "成员平常只在自己的 worktree 里做事。清单上的命令是例外：即使会影响到外面，也可以原样直接运行，例如开单、领单、交件预检。",
+      "add": "添加命令",
+      "addButton": "添加",
+      "advisory": "这是写给成员的规矩，不是技术上的限制。不要放密码或密钥。",
+      "empty": "还没有命令。需要时成员会先问。",
+      "full": "最多 {count} 条。",
+      "placeholder": "例如：gh pr create",
+      "remove": "移除“{command}”",
+      "secret": "看起来像密码或密钥，不能放在这里。",
+      "taken": "清单里已经有了。",
+      "title": "成员可自行运行的命令",
+      "tooLong": "命令最长 {count} 字。"
+    },
+    "common": {
+      "done": "完成",
+      "notSaved": "没有保存",
+      "save": "保存"
+    },
+    "daily": {
+      "day": "哪一天",
+      "figure": {
+        "merged": "已合并",
+        "returned": "退回",
+        "waiting": "等待中",
+        "working": "进行中"
+      },
+      "how": {
+        "accepted": "已接受",
+        "discarded": "已丢弃",
+        "kept": "保留分支"
+      },
+      "less": "收起",
+      "more": "{count, plural, other {再显示 # 个}}",
+      "needs": "等你决定",
+      "noReading": "还没有额度读数",
+      "quietToday": "今天还没有任务完成或退回。",
+      "quietYesterday": "昨天没有任务完成或退回。",
+      "quota": "额度",
+      "reason": "原因：{reason}",
+      "title": "每日摘要",
+      "today": "今天",
+      "unread": "读取不到这一天的摘要",
+      "yesterday": "昨天"
+    },
+    "entry": {
+      "daily": "今日",
+      "dailyLabel": "今日摘要",
+      "machines": "机器与作业",
+      "machinesRunning": "{count, plural, other {机器与作业，# 个作业运行中}}"
+    },
+    "handIn": {
+      "about": "项目有自己的合并队列时，监工合并任务会改为运行你的命令。",
+      "command": "交件命令",
+      "commandHint": "任务信息放在环境变量里，例如 CM_BRANCH、CM_COMMIT、CM_TASK_REF。",
+      "contract": "命令收到什么、要返回什么",
+      "env": {
+        "CM_BASE": "任务的起点",
+        "CM_BRANCH": "任务分支",
+        "CM_COMMIT": "要交的提交",
+        "CM_GOAL_BRANCH": "目标分支",
+        "CM_HAND_IN_ID": "交件命令带回的编号（交件时还是空的）",
+        "CM_PROJECT_DIR": "项目文件夹",
+        "CM_TASK_ID": "任务编号",
+        "CM_TASK_REF": "单号（没有就留空）",
+        "CM_TASK_TITLE": "任务标题",
+        "CM_WORKTREE": "任务的 worktree 路径"
+      },
+      "handInPrints": "交件命令可以打印一行 JSON 带回编号；退出码不是 0 就算退回。",
+      "saved": "交件命令已保存",
+      "status": "查询状态命令（选填）",
+      "statusHint": "定期运行，返回排第几、验证中、已合并或退回；不填就由你或监工标记。",
+      "statusPrints": "查询命令需打印：",
+      "title": "交件",
+      "turnOff": "停用交件",
+      "turnedOff": "已停用交件，合并改回在这台电脑直接做",
+      "warning": "这两个命令会以你的身份在这台电脑上运行，能做你能做的任何事。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。只填你信得过的命令。"
+    },
+    "inbox": {
+      "aMember": "某位成员",
+      "approval": "{name}要你批准一个命令",
+      "ask": "监工问你",
+      "authorize": "{name}需要你授权一次",
+      "chat_card": "监工的对话里有问题等你回答",
+      "folder": "要让{name}使用“{folder}”吗？",
+      "lead_menu": "监工停在一个要你选择的界面",
+      "lineup": "监工建议调整成员",
+      "merge": "可以合并了，等你同意",
+      "org_settings": "{name}读不到组织的管理设置",
+      "question": "{name}问你",
+      "report": "给你的话",
+      "sign_in": "{name}需要重新登录"
+    },
+    "jobs": {
+      "aTask": "一个任务",
+      "command": "命令",
+      "copy": "复制命令",
+      "detached": "对话结束后仍会继续",
+      "failed": "失败，退出码 {code}",
+      "lead": "监工",
+      "leadOf": "监工 · {goal}",
+      "noOutput": "没有输出",
+      "none": "目前没有后台作业。",
+      "output": "命令与输出",
+      "state": {
+        "ended": "已结束",
+        "lost": "失联",
+        "running": "运行中"
+      },
+      "stop": "停止",
+      "stopAsk": "要停止这个作业吗？",
+      "stopBody": "它和它启动的进程都会结束。",
+      "stopOf": "停止“{command}”",
+      "stopRefused": "没有停掉",
+      "tail": "最后输出",
+      "title": "后台作业",
+      "unread": "读取不到后台作业"
+    },
+    "machineCommand": {
+      "about": "查询构建机、测试机的命令。监工和成员也能看到结果，但只能看。",
+      "command": "命令",
+      "format": "命令需打印这样的 JSON：",
+      "remove": "移除命令",
+      "removed": "已移除机器状态命令",
+      "saved": "机器状态命令已保存",
+      "title": "机器状态命令",
+      "warning": "每次查询机器时，这个命令都会以你的身份在这台电脑上运行，限时 60 秒。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。"
+    },
+    "machines": {
+      "busy": "{running}/{slots} 在用",
+      "checked": "{time} 查询",
+      "editCommand": "修改命令…",
+      "for": "用了{time}",
+      "free": "空闲",
+      "idle": "空闲",
+      "noCommand": "填一个查询命令，就能在这里看到构建机和测试机。",
+      "none": "命令没有返回任何机器。",
+      "others": "其他机器",
+      "problem": "上次查询失败",
+      "queue": "排队中",
+      "running": "{count, plural, other {# 个在运行}}",
+      "setUp": "设置命令…",
+      "slot": "名额 {number}",
+      "slots": "这台电脑的构建名额",
+      "slotsAbout": "{count, plural, other {所有账号共用 # 个名额，先到先得。本机 agent 和你自己的终端不排队，这里看不到。}}",
+      "title": "机器与作业",
+      "unread": "读取不到机器状态",
+      "waited": "等了{time}"
+    },
+    "notice": {
+      "quota": {
+        "fiveHour": "{name}的 5 小时额度快满了",
+        "holds": "重置前暂不开始新任务",
+        "join": "，",
+        "open": "目前新任务照常开始",
+        "resets": "{time} 恢复",
+        "used": "已用 {percent}%",
+        "weekly": "{name}的每周额度快满了"
+      }
+    },
+    "quota": {
+      "hold": "额度快满，新任务先等着",
+      "holdAbout": "额度重置前不开始新任务；已经在做的照常进行。",
+      "holdShort": "新任务先等着",
+      "startAnyway": "照样开始",
+      "startAnywayFor": "让“{name}”照样开始新任务"
+    },
+    "spec": {
+      "add": "添加一段",
+      "customize": "在默认基础上修改",
+      "full": "最多 {count} 段",
+      "gone": "手册里已经没有：{names}",
+      "loading": "正在读取手册…",
+      "noSections": "手册用“## 标题”分段后，就能在这里挑要附上的段落。",
+      "parts": "监工派任务时要写到",
+      "partsAbout": "缺了哪一段，监工会收到提醒，任务照常派出。",
+      "placeholder": "例如：背景",
+      "remove": "移除",
+      "reset": "恢复默认",
+      "row": "任务说明",
+      "sections": "附上手册的段落",
+      "sectionsAbout": "这位成员接任务时，会一并收到这些段落。",
+      "summaryCustom": "{count, plural, other {自定义 # 段}}",
+      "summarySections": "{count, plural, other {附 # 段手册}}",
+      "summaryUsual": "默认模板",
+      "taken": "已经有这一段了。",
+      "title": "任务说明模板",
+      "tooLong": "最长 {count} 字。",
+      "usual": {
+        "do": "要做什么",
+        "handIn": "怎么交件",
+        "keep": "别动什么",
+        "verify": "怎么验",
+        "why": "为什么"
+      },
+      "usualAre": "默认是：{parts}。"
+    },
+    "workflow": {
+      "cleanedAfterMerge": "合并后清理",
+      "commands": "成员可自行运行的命令",
+      "commandsCount": "{count, plural, =0 {没有} other {# 条}}",
+      "handIn": "交件",
+      "handInOff": "在这台电脑直接合并",
+      "handInOn": "合并时交给你的命令",
+      "keptAfterMerge": "合并后保留",
+      "machine": "机器状态命令",
+      "notSet": "未设置",
+      "set": "已设置",
+      "spares": "{count, plural, other {备用 # 个}}",
+      "title": "交件、权限与机器",
+      "worktrees": "工作树"
+    },
+    "worktrees": {
+      "about": "每个任务在自己的工作树（git worktree）里工作，做完才合并进目标。",
+      "clean": "合并后自动清理",
+      "cleanAbout": "确认合并完成后移除任务的 worktree。关掉就保留，之后可以在列表里移除。",
+      "list": "全部工作树",
+      "measuring": "正在计算大小",
+      "none": "目前没有 worktree。",
+      "notRemoved": "没有移除",
+      "remove": "移除",
+      "removeAnyway": "仍要移除",
+      "removeAsk": "要移除这个工作树吗？",
+      "removeBody": "它的文件夹会从磁盘删掉。提交过的内容都还在，没提交的改动也不会被丢掉。",
+      "removeOf": "移除“{name}”",
+      "removed": "已移除“{name}”",
+      "spares": "预先备好",
+      "sparesAbout": "磁盘慢、创建 worktree 常超时的时候，先建好几个备用。",
+      "state": {
+        "active": "任务进行中",
+        "done": "做完，等处理",
+        "hand_in": "交件中",
+        "kept": "保留",
+        "merged": "已合并",
+        "spare": "备用",
+        "unknown": "找不到任务"
+      },
+      "title": "工作树",
+      "total": "{count, plural, other {# 个，共 {size}}}",
+      "unmerged": "还没合并",
+      "unmergedBody": "它的改动还没合并。只删掉文件夹，分支保留；没提交的改动不会被丢掉。",
+      "unread": "读取不到 worktree 清单",
+      "stays": "文件夹还留着。常见原因是里面有没提交的改动，或它又被用到了。"
+    }
+  }
+}

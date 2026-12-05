@@ -1,0 +1,28 @@
+.reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: var(--motion-fade-in);
+}
+
+/* Grows with what is typed, as far as a few lines. */
+.field textarea {
+  min-height: 0;
+  max-height: 132px;
+  field-sizing: content;
+  resize: none;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply {
+    animation: none;
+  }
+}

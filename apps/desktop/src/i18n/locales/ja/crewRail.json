@@ -1,0 +1,283 @@
+{
+  "crewRail": {
+    "groups": {
+      "you": "あなたの判断待ち",
+      "working": "進行中",
+      "verify": "確認待ち",
+      "stopped": "停止中",
+      "asking": "監督に質問中",
+      "waiting": "待機中",
+      "done": "完了"
+    },
+    "group": {
+      "label": "{group}、{count, plural, other {タスク # 件}}",
+      "labelStopped": "{group}、{count, plural, other {タスク # 件}}、停止 {stopped} 件",
+      "stopped": "停止 {count}"
+    },
+    "view": {
+      "label": "グループ分け",
+      "status": "状態別",
+      "member": "メンバー別"
+    },
+    "select": {
+      "start": "選択",
+      "done": "完了",
+      "group": "「{group}」をすべて選択",
+      "fold": "{count, plural, other {この # 件を選択}}"
+    },
+    "actions": {
+      "label": "「{title}」の操作",
+      "goOn": "続ける",
+      "goingOn": "「{title}」に再開を頼みました",
+      "move": "担当変更",
+      "moveTo": "引き継ぎ先",
+      "close": "閉じる"
+    },
+    "batch": {
+      "label": "選択したタスクの操作",
+      "selected": "{count} 件を選択中",
+      "all": "すべて選択",
+      "stop": "選択を終了",
+      "actions": {
+        "send": "伝える",
+        "merge": "マージ",
+        "handIn": "提出",
+        "goOn": "続ける",
+        "move": "担当変更",
+        "close": "閉じる",
+        "first": "優先"
+      },
+      "labels": {
+        "send": "{count} 件に伝える",
+        "merge": "{count} 件をマージ",
+        "handIn": "{count} 件を提出",
+        "goOn": "{count} 件を続ける",
+        "move": "{count} 件の担当変更",
+        "close": "{count} 件を閉じる",
+        "first": "{count} 件を優先"
+      },
+      "unavailable": "{action}：{reason}",
+      "none": "先にタスクを選んでください",
+      "why": {
+        "send": "伝えられるタスクがありません",
+        "merge": "マージできる成果がありません",
+        "handIn": "提出できる成果がありません",
+        "goOn": "再開が必要なタスクはありません",
+        "move": "担当を変えられるタスクはありません",
+        "close": "閉じられるタスクはありません",
+        "noMember": "引き継げるメンバーがほかにいません",
+        "first": "順番待ちのタスクがありません"
+      },
+      "alreadyThere": "選んだタスクはすでに{member}の担当です",
+      "sendTitle": "{count} 件に伝える",
+      "sendPlaceholder": "伝えたいこと",
+      "sendEmpty": "伝える内容を入力してください",
+      "sendButton": "送信",
+      "tooLong": "長すぎます。短くしてください",
+      "done": {
+        "send": "{count} 件に伝えました",
+        "merge": "{count} 件をマージしました",
+        "goOn": "{count} 件を再開しました",
+        "move": "{count} 件を{member}に引き継ぎました",
+        "close": "{count} 件を閉じました",
+        "first": "{count} 件を優先にしました",
+        "handIn": "{count} 件を提出しました",
+        "mergeAndHandIn": "{merged} 件をマージ、{count} 件を提出しました"
+      },
+      "failed": {
+        "send": "送れませんでした",
+        "merge": "マージできませんでした",
+        "handIn": "提出できませんでした",
+        "goOn": "再開できませんでした",
+        "move": "担当を変更できませんでした",
+        "close": "閉じられませんでした",
+        "first": "優先にできませんでした"
+      },
+      "problem": "{count, plural, =1 {「{title}」：{reason}} other {「{title}」など # 件が失敗：{reason}}}"
+    },
+    "confirm": {
+      "mergeTitle": "{count} 件をマージしますか？",
+      "mergeBody": "順番にマージします。競合したものは元のままにして、どれかをお知らせします。",
+      "handInTitle": "{count} 件を提出しますか？",
+      "handInBody": "プロジェクトのマージキューに順番に渡します。ここではマージしません。",
+      "acceptedTitle": "{count} 件を受け取って閉じますか？",
+      "keptTitle": "ブランチを残して {count} 件を閉じますか？"
+    },
+    "quoted": "「{title}」",
+    "goalWait": {
+      "chats": "会話が多すぎます。空きしだい始まります"
+    },
+    "problem": {
+      "orgSettings": "組織の管理設定で使えません",
+      "orgSettingsNamed": "{name}は組織の管理設定で使えません"
+    },
+    "wait": {
+      "quota": "{name}の利用枠が残りわずか",
+      "quotaUntil": "{name}の利用枠が残りわずか。{time} に回復",
+      "chats": "会話の空きを待っています",
+      "handIn": "「{title}」の提出がマージされるのを待っています",
+      "handInUnknown": "先の提出のマージを待っています",
+      "time": "{time} まで待機",
+      "file": "{name} ができるのを待っています",
+      "log": "{name} に「{text}」が出るのを待っています",
+      "process": "プログラムの終了を待っています",
+      "job": "バックグラウンド処理を待っています",
+      "condition": "条件がそろうのを待っています",
+      "position": "{position} 番目",
+      "positionOf": "{queue} 件中 {position} 番目",
+      "eta": "{time} ごろ開始",
+      "holders": "使用中：{titles}",
+      "soonest": "早くて {time} ごろ",
+      "startAnyway": "それでも開始",
+      "startAnywayOn": "それでも{name}で開始"
+    },
+    "stop": {
+      "cause": {
+        "open_elsewhere": "会話が別の場所で開かれていて続けられません",
+        "org_settings": "組織の管理設定で使えません",
+        "chats_full": "会話が多すぎて開始できません",
+        "context_full": "会話が長くなりすぎて続けられません",
+        "disk_full": "ディスクの空きがありません",
+        "network": "ネットワークに接続できません",
+        "signed_out": "サインアウトされました"
+      }
+    },
+    "question": {
+      "you": {
+        "permission": "操作の許可を待っています",
+        "plan": "計画の確認を待っています",
+        "terminal": "ターミナルであなたの操作を待っています",
+        "command": "コマンド実行の承認を待っています"
+      },
+      "lead": {
+        "permission": "操作の許可で監督を待っています",
+        "plan": "監督の計画確認を待っています",
+        "terminal": "ターミナルで止まり、監督の対応待ちです",
+        "command": "コマンド実行の判断を監督に任せています"
+      }
+    },
+    "handIn": {
+      "sending": "提出しています",
+      "queued": "提出済み、マージ待ち",
+      "queuedAt": "提出済み、{position} 番目",
+      "byHand": "提出済み、手動マージ待ち",
+      "byHandYou": "提出済み、あなたのマージ待ち",
+      "verifying": "マージ前の検証中",
+      "merged": "マージ済み",
+      "mergedNotHere": "キューではマージ済み、このコンピュータ待ち",
+      "rejected": "提出は差し戻されました",
+      "rejectedFor": "差し戻し：{reason}"
+    },
+    "flags": {
+      "reviews": "レビュー対象：{title}",
+      "sentBack": "差し戻し済み",
+      "ready": "マージ可",
+      "fixFirst": "修正後にマージ",
+      "review": "レビュー",
+      "reviewRound": "レビュー {round} 回目",
+      "standing": {
+        "unverified": "未検証",
+        "needs_decision": "判断が必要",
+        "waiting_external": "外部待ち"
+      },
+      "quiet": "{span}動きなし",
+      "lastStep": "直前の操作：{text}",
+      "variant": "案 {index}／{of}",
+      "variantDetail": "{count, plural, other {同じ仕様で # 案を作成中}}",
+      "fork": "{title}から分岐",
+      "forkUnknown": "別のタスクから分岐",
+      "queue": "ビルド待ち {position} 番目",
+      "restricted": "書き込み制限あり",
+      "restrictedDetail": "サンドボックスの制限で、コミットできません",
+      "overlap": "範囲が重複",
+      "overlapDetail": "{titles}と変更範囲が重なっています",
+      "outside": "範囲外の変更",
+      "outsideDetail": "範囲外で変更したファイル："
+    },
+    "variants": {
+      "some": "{of} 案のうち {count} 案",
+      "all": "{count} 案を比較"
+    },
+    "tray": {
+      "label": "{group}、{count, plural, other {# 件}}",
+      "card": "{kind}：{about}",
+      "kinds": {
+        "question": "質問",
+        "approval": "承認の依頼",
+        "ask": "監督の質問",
+        "report": "あなたへの連絡",
+        "merge": "マージ",
+        "lineup": "編成の提案",
+        "folder": "フォルダ",
+        "sign_in": "サインイン",
+        "authorize": "認証の許可",
+        "org_settings": "組織の設定",
+        "lead_menu": "監督のメニュー",
+        "chat_card": "監督が待っています"
+      },
+      "notCommand": "コマンドの実行を求めていないため、承認は不要です",
+      "said": {
+        "answered": "回答しました",
+        "approved": "承認しました",
+        "denied": "承認しませんでした",
+        "dismissed": "閉じました",
+        "landing": "マージしています"
+      },
+      "send": "送信",
+      "recommended": "おすすめ",
+      "more": "もっと見る",
+      "less": "折りたたむ",
+      "openTask": "タスクを開く",
+      "answers": "回答の候補",
+      "answer": "回答…",
+      "answerTo": "「{title}」の質問に回答",
+      "answerPlaceholder": "回答を入力",
+      "approvalAsk": "このコマンドを実行したいそうです",
+      "approve": "承認",
+      "approveFor": "「{title}」のコマンドを承認",
+      "deny": "承認しない",
+      "denyFor": "「{title}」のコマンドを承認しない",
+      "note": "ひと言添える",
+      "notePlaceholder": "一緒に伝えること（任意）",
+      "gotIt": "了解",
+      "reply": "返信…",
+      "dismiss": "回答しない",
+      "replyToLead": "監督に返信",
+      "answerToLead": "監督の質問に回答",
+      "mergeText": "できました。{into} にマージしますか？",
+      "mergeTextBare": "できました。マージしますか？",
+      "merge": "{into} にマージ",
+      "mergeBare": "マージ",
+      "look": "確認する",
+      "lineupText": "監督が編成を提案しました",
+      "viewLineup": "提案を見る",
+      "menuText": "監督がメニューの選択を待っています",
+      "openChat": "会話を開く",
+      "cardText": "監督との会話に、返事を待つカードがあります",
+      "toLineup": "編成を開く",
+      "authorizeText": "{name}は一度の承認が必要です",
+      "signedOutText": "{name}は再サインインが必要です",
+      "orgSettingsText": "{name}は組織で必須の管理設定を読み込めません。自動で再試行します",
+      "gone": "「{title}」の件は別の場所で対応されたため、入力内容は送られませんでした",
+      "goneBare": "別の場所で対応されたため、入力内容は送られませんでした"
+    },
+    "update": {
+      "stopped": "{count, plural, other {更新で # 件が停止しました}}",
+      "continue": "すべて再開"
+    },
+    "search": {
+      "open": "検索",
+      "close": "検索を終了",
+      "found": "{count, plural, =0 {見つかりません} other {# 件見つかりました}}",
+      "unfinished": "未完了"
+    },
+    "elsewhere": {
+      "waiting": "ほかに {count} 件が判断待ち",
+      "show": "見る"
+    },
+    "leadAsks": {
+      "label": "監督からの質問一覧",
+      "title": "監督からの質問"
+    }
+  }
+}

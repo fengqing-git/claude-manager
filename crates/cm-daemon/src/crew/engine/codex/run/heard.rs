@@ -7,6 +7,7 @@ use serde_json::Value;
 use super::super::super::program::process::status_words;
 use super::super::super::{End, Output, ends, quota};
 use super::super::items;
+use super::super::open;
 use super::super::requests::{self, Reply};
 use super::super::rpc::{Incoming, Refused};
 use super::{Asked, Expecting, Outcome, Run, Turn};
@@ -14,7 +15,9 @@ use crate::team::live::claude::field;
 
 impl Run<'_> {
     pub(super) async fn heard(&mut self, incoming: Incoming) -> Option<Outcome> {
-        self.quiet.heard();
+        if !matches!(incoming, Incoming::Ended(_)) && self.quiet.heard() {
+            self.say(Output::Heard).await;
+        }
         match incoming {
             Incoming::Answer { id, result } => match self.expecting.remove(&id)? {
                 Expecting::Turn => self.turn_answered(result).await,
@@ -52,6 +55,7 @@ impl Run<'_> {
     async fn turn_answered(&mut self, result: Result<Value, Refused>) -> Option<Outcome> {
         match result {
             Ok(answer) => {
+                self.owes_no_commit = false;
                 let id = answer
                     .get("turn")
                     .and_then(|turn| field(turn, "id"))
@@ -61,6 +65,14 @@ impl Run<'_> {
             }
             Err(refused) if self.tier.is_some() && ends::refuses_tier(&refused.message) => {
                 Some(Outcome::WithoutTier)
+            }
+            Err(refused) if self.sends_policy && refuses_policy(&refused.message) => {
+                // As the thread has it then, which it said when it opened.
+                self.sends_policy = false;
+                self.turn = None;
+                self.steps.clear();
+                self.turn_again().await;
+                None
             }
             Err(refused) => Some(Outcome::End(ends::of_turn(&refused.message))),
         }
@@ -192,6 +204,15 @@ impl Run<'_> {
                 None
             }
             "turn/completed" => self.turn_completed(params).await,
+            "thread/settings/updated" => {
+                let policy = params
+                    .get("threadSettings")
+                    .and_then(|settings| settings.get("sandboxPolicy"));
+                if let Some(policy) = policy {
+                    self.sandbox_is(open::is_restricted(policy)).await;
+                }
+                None
+            }
             "thread/closed" => {
                 self.turn.as_ref()?;
                 Some(Outcome::End(End::Exited {
@@ -249,6 +270,7 @@ impl Run<'_> {
     /// The thread has what the run began with, and the messages in it.
     async fn began(&mut self) {
         if std::mem::take(&mut self.is_untold) {
+            self.name_thread().await;
             let thread = self.thread.clone();
             self.say(Output::Session(thread)).await;
         }
@@ -376,4 +398,12 @@ impl Run<'_> {
             end => end,
         }
     }
+}
+
+/// Whether a refused `turn/start` objects to the sandbox or the approvals it said.
+fn refuses_policy(message: &str) -> bool {
+    let lowered = message.to_lowercase();
+    ["sandbox", "approval"]
+        .iter()
+        .any(|word| lowered.contains(word))
 }

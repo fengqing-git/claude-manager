@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 pub(in crate::crew::engine) use self::code_mode::CodeModes;
 use self::run::Run;
 use super::{End, Input, Output, RunSpec};
-use crate::chat::ChatService;
+use crate::chat::{ChatService, record_size};
 use crate::daemon::Daemon;
 
 const TURN_WAIT: Duration = Duration::from_mins(2);
@@ -53,6 +53,11 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     }
     /// Starts its Linux if needed and waits until programs can run in it.
     fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>>;
+    /// How large the record of `session` is there, when that can be read now.
+    fn record_bytes(&self, account: InstanceId, session: &str) -> BoxFuture<'static, Option<u64>> {
+        let _ = (account, session);
+        Box::pin(std::future::ready(None))
+    }
     /// How long Claude Code may take to begin a turn with what it was given.
     fn turn_wait(&self) -> Duration {
         TURN_WAIT
@@ -137,6 +142,12 @@ impl Accounts for DaemonAccounts {
         })
     }
 
+    fn record_bytes(&self, account: InstanceId, session: &str) -> BoxFuture<'static, Option<u64>> {
+        let daemon = self.daemon.upgrade();
+        let session = session.to_owned();
+        Box::pin(async move { record_size::size(daemon?.as_ref(), account, &session).await })
+    }
+
     fn has_code_mode(&self, account: InstanceId) -> BoxFuture<'static, bool> {
         let daemon = self.daemon.upgrade();
         Box::pin(async move {
@@ -169,6 +180,10 @@ pub(super) fn words(problem: CrewProblem) -> &'static str {
         CrewProblem::NeedsAuthorization => {
             "Claude Code in this account needs the user to authorize it once for the account \
              Claude Desktop is signed in with"
+        }
+        CrewProblem::OrgSettings => {
+            "Claude Code in this account could not load the remote managed settings its \
+             organization requires"
         }
         _ => "Claude Code in this account is signed out",
     }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { resetSeen } from './attention/seenStore';
 import { CrewPage } from './CrewPage';
-import { crewMock, findLead, findRail, findTask, rowOf } from './crewTestKit';
+import { crewMock, findLead, findRail, findTask, rowOf, unfoldRail } from './crewTestKit';
 
 let dispose: (() => void) | null = null;
 const width = window.innerWidth;
@@ -32,16 +32,22 @@ const press = async (element: Element | null, user = userEvent.setup()) => {
 };
 
 describe('the task list', () => {
-  it('groups what needs the person first and says each task in one line', async () => {
-    open();
+  it('pins what waits for the person on top, folds the rest and says each in one line', async () => {
+    const { user } = open();
     const rail = await findRail();
     await waitFor(() => expect(rowOf(rail, 't00001')).not.toBeNull());
     const heads = within(rail)
       .getAllByRole('heading', { level: 3 })
       .map((head) => head.textContent);
-    expect(heads).toEqual(['需要你1', '進行中3', '監工處理2', '等待中6', '已完成23']);
-    expect(rowOf(rail, 't00003')).toHaveTextContent('執行 cargo test -p auth');
-    expect(rowOf(rail, 't00003')).toHaveTextContent('#482');
+    // A member’s question and 監工’s lineup suggestion wait for the person.
+    expect(heads).toEqual(['等你決定2', '進行中3', '待驗收1', '停下了1', '等待中6', '已完成23']);
+    const working = rowOf(rail, 't00003') as HTMLElement;
+    expect(working).toHaveTextContent('進行中');
+    expect(within(working).getByTitle('執行 cargo test -p auth')).toBeInTheDocument();
+    expect(working).toHaveTextContent('#482');
+    // A long group starts as its count; its rows are drawn once it opens.
+    expect(rowOf(rail, 't00007')).toBeNull();
+    await unfoldRail(rail, '等待中', user);
     expect(rowOf(rail, 't00007')).toHaveTextContent('等「登入頁表單樣式」等 2 個任務');
     expect(rowOf(rail, 't00012')).toHaveTextContent('文件已暫停');
   });
@@ -49,7 +55,8 @@ describe('the task list', () => {
   it('folds what waits for the same thing into one row that opens', async () => {
     const { user } = open();
     const rail = await findRail();
-    const fold = await within(rail).findByRole('button', { name: /3 個任務/ });
+    await unfoldRail(rail, '等待中', user);
+    const fold = await within(rail).findByRole('button', { name: /^3 個任務/ });
     expect(rowOf(rail, 't00008')).toBeNull();
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'true');
@@ -77,6 +84,7 @@ describe('the task list', () => {
       connection,
     });
     const rail = await findRail();
+    await unfoldRail(rail, '進行中', user);
     const more = await within(rail).findByRole('button', { name: '再顯示，還有 53 個' });
     const shown = () => rail.querySelectorAll('[data-task-open]').length;
     const before = shown();
@@ -85,7 +93,7 @@ describe('the task list', () => {
     expect(within(rail).getByRole('button', { name: '再顯示，還有 13 個' })).toBeInTheDocument();
   });
 
-  it('opens 已完成 on request, searches it and reads it by pages', async () => {
+  it('opens 已完成 on request, reads it by pages and finds what is closed', async () => {
     const { connection, crew } = crewMock();
     dispose = connection.dispose;
     crew.addTasks(60, 't00035', (index) => `舊任務 ${index + 1}`);
@@ -102,9 +110,19 @@ describe('the task list', () => {
     expect(shown()).toBe(50);
     await user.click(within(closed).getByRole('button', { name: '再顯示' }));
     await waitFor(() => expect(shown()).toBe(83));
-    await user.type(within(closed).getByRole('textbox', { name: '搜尋完成的任務' }), '第 22 項');
-    await waitFor(() => expect(shown()).toBe(1));
-    expect(closed).toHaveTextContent('登入改版：第 22 項');
+    await user.click(within(rail).getByRole('button', { name: '搜尋' }));
+    await user.type(
+      within(rail).getByRole('textbox', { name: '搜尋單號、檔名或文字' }),
+      '第 22 項',
+    );
+    const found = await within(rail).findByRole('region', { name: '已完成1' });
+    await waitFor(() => expect(found.querySelectorAll('[data-task-open]')).toHaveLength(1));
+    expect(found).toHaveTextContent('登入改版：第 22 項');
+    // Escape empties the words, then puts the search away.
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Escape}');
+    expect(within(rail).queryByRole('textbox', { name: '搜尋單號、檔名或文字' })).toBeNull();
+    expect(within(rail).getByRole('button', { name: '搜尋' })).toHaveFocus();
   });
 
   it('marks a result not looked at until its task is opened', async () => {
@@ -231,7 +249,7 @@ describe('a task at the side', () => {
     await user.click(within(view).getByRole('button', { name: '更多' }));
     expect(await screen.findByRole('menuitem', { name: /複製分支名稱/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    await user.click(within(view).getByRole('button', { name: '交給別人' }));
+    await user.click(within(view).getByRole('button', { name: '換人' }));
     const item = await screen.findByRole('menuitem', { name: /^調研/ });
     expect(item).toHaveTextContent('Gemini · 有空');
     await user.click(item);
@@ -249,7 +267,7 @@ describe('a narrow window', () => {
 
   it('opens the list as a drawer, gives the keyboard back, and Escape closes it', async () => {
     const { user, container } = open();
-    const toggle = await screen.findByRole('button', { name: '任務，1 個等你' });
+    const toggle = await screen.findByRole('button', { name: '任務，2 個等你' });
     expect(container.querySelector('[data-panel="drawer"]')).not.toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);
@@ -272,13 +290,13 @@ describe('a narrow window', () => {
 
   it('is a column again once the window is wide', async () => {
     const { container } = open();
-    await screen.findByRole('button', { name: '任務，1 個等你' });
+    await screen.findByRole('button', { name: '任務，2 個等你' });
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(container.querySelector('[data-panel="drawer"]')).toBeNull();
-    expect(screen.queryByRole('button', { name: '任務，1 個等你' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '任務，2 個等你' })).toBeNull();
   });
 });
 
@@ -291,6 +309,7 @@ describe('a folder wider than the project', () => {
     )[0];
     if (!folder || !account) throw new Error('the sample has no folder or account');
     const rail = await findRail();
+    await unfoldRail(rail, '等待中');
     await waitFor(() => expect(rowOf(rail, 't00007')).not.toBeNull());
     await press(rowOf(rail, 't00007'));
     act(() => {

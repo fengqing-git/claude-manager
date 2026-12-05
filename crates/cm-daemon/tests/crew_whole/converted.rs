@@ -39,7 +39,8 @@ fn take_back(state: &Path) {
     conn.execute_batch(
         "DROP TABLE conversation_engines; DROP TABLE engine_sign_ins; \
          DROP TABLE conversation_last_engines; DROP TABLE engine_unverified; \
-         ALTER TABLE instances DROP COLUMN engine; PRAGMA user_version = 63",
+         ALTER TABLE instances DROP COLUMN engine; \
+         ALTER TABLE host_agents DROP COLUMN codex_home; PRAGMA user_version = 63",
     )
     .unwrap();
 }
@@ -313,7 +314,7 @@ async fn a_team_of_the_version_before_goes_on_as_a_project() {
     let mut tools = whole.agent_tools(&codex.server()).await;
     report(&mut tools, "The page is whole").await;
     codex.tell("say", "Done.");
-    lead.hears("The page is whole").await;
+    lead.hears_after("lead", "t2", "The page is whole").await;
     let merged = lead.call("merge", json!({"tasks": ["ta001"]})).await;
     assert_eq!(merged["results"][0]["result"], "merged", "{merged}");
     lead.call("close", json!({"task": "ta002", "how": "discarded"}))

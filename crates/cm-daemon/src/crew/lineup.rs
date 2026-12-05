@@ -121,6 +121,8 @@ impl Crew {
                 seats: card.seats,
                 note: card.note,
                 engine,
+                spec_template: None,
+                handbook_sections: None,
             };
             // Checked as it will be when it is applied.
             validate::member(
@@ -159,6 +161,7 @@ impl Crew {
         let lineup = self.lineup_view(record, self.workers().await?)?;
         self.events
             .publish(Event::CrewLineup(Box::new(lineup.clone())));
+        self.note_lineup(&lineup);
         Ok(lineup)
     }
 

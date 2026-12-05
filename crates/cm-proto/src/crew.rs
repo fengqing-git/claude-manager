@@ -7,6 +7,8 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::{ChatRef, ClaudeEngine};
+use crate::crew_asks::CrewAsk;
+use crate::crew_handin::CrewHandInCommands;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
@@ -71,6 +73,26 @@ pub struct CrewProject {
     pub capacities: Vec<CrewCapacity>,
     /// 合併前問我: 監工 asks before it lands a goal on the work branch.
     pub ask_before_landing: bool,
+    /// The project's own merge queue: with it, `merge` hands tasks in instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub hand_in: Option<CrewHandInCommands>,
+    /// Worktrees stay after a confirmed merge; they are cleaned up otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub keep_merged_worktrees: bool,
+    /// Worktrees made ahead for tasks to come, 0–3.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub spare_worktrees: u32,
+    /// Commands members may run themselves; anything else they ask for. The person's only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub member_commands: Vec<String>,
+    /// Says how other build machines stand, as JSON; runs on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub machine_command: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -118,6 +140,14 @@ pub struct CrewMember {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_held: bool,
+    /// The parts a task's spec for it should have, as `##` titles; empty: the usual ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub spec_template: Vec<String>,
+    /// `##` sections of the handbook that go with its tasks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub handbook_sections: Vec<String>,
 }
 
 /// How many tasks that need one scarce thing run at once (「建置 3」).
@@ -161,6 +191,11 @@ pub struct CrewWorker {
     pub leading: Vec<String>,
     /// It reads messages while it works; otherwise they wait for its turn to end.
     pub is_live: bool,
+    /// Nearly full: it starts nothing new until its window resets or the person says to start
+    /// anyway (`crew.endRest`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub holds_new_starts: bool,
     /// An account whose 桌面版 engine is another sign-in than Claude Code's own: how that one
     /// stands. The rest of the worker (`state`, `until`, `problem`, `windows`) is Claude Code's
     /// own then.
@@ -188,6 +223,10 @@ pub struct CrewWorkerSignIn {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<TeamQuotaReading>>"))]
     pub windows: Vec<TeamQuotaReading>,
+    /// As `CrewWorker::holds_new_starts`, for this sign-in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub holds_new_starts: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +254,8 @@ pub enum CrewProblem {
     /// (`engine.authorize`).
     NeedsAuthorization,
     CannotStart,
+    /// Its organization's remote managed settings could not be loaded.
+    OrgSettings,
 }
 
 /// One goal: a 監工 conversation with its branch and its tasks.
@@ -275,6 +316,18 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub landing: Option<CrewLanding>,
+    /// What it asks the person, without blocking its lead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewAsk>>"))]
+    pub asks: Vec<CrewAsk>,
+    /// A question card has waited in its lead's chat since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub card_since: Option<Timestamp>,
+    /// Its conversation's record, once that is large enough to say so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub record: Option<CrewRecordSize>,
     pub counts: CrewCounts,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
@@ -342,6 +395,8 @@ pub enum CrewGoalWaitReason {
     Paused,
     /// This computer, or the lead's Linux, has no room to start it (`short` says which).
     Memory,
+    /// Claude Manager keeps as many conversations for crews as it may.
+    Chats,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,6 +471,19 @@ pub enum CrewGoalDelayReason {
     Handover,
     /// Claude Code compacts the conversation.
     Compacting,
+}
+
+/// How large the record of the goal's conversation is. Claude Code reads all of it as it takes
+/// the conversation up again: past `limit` the lead goes on in a new conversation, and the
+/// earlier record is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewRecordSize {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub bytes: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub limit: u64,
 }
 
 /// How a goal's branch gets to the branch its folder is on.
@@ -525,6 +593,23 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub ask_before_landing: Option<bool>,
+    /// An empty command takes the hand-in away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub hand_in: Option<CrewHandInCommands>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub keep_merged_worktrees: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub spare_worktrees: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub member_commands: Option<Vec<String>>,
+    /// Empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub machine_command: Option<String>,
 }
 
 /// A member card as the person or a lineup writes it.
@@ -561,6 +646,14 @@ pub struct NewCrewMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engine: Option<ClaudeEngine>,
+    /// Absent: what the card had (a new card: the usual ones); empty: the usual ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub spec_template: Option<Vec<String>>,
+    /// Absent: what the card had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub handbook_sections: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -688,6 +781,19 @@ pub struct StartCrewGoal {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CrewGoalTarget {
     pub goal: String,
+}
+
+/// `crew.openGoal`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenCrewGoal {
+    pub goal: String,
+    /// The lead goes on in a new conversation, from the brief, the open items, the handbook and
+    /// what the earlier one summarized last; its record is kept.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub anew: bool,
 }
 
 /// A message of the person's for the goal's lead, whether its conversation runs or not: read at

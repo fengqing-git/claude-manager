@@ -11,7 +11,7 @@ use crate::crew_tasks::{CrewHistoryRecord, CrewTaskFilter, CrewTaskRecord, MAX_C
 use crate::teams::TeamWorkerRecord;
 use crate::{HostAgentRecord, Store};
 
-fn at(seconds: i64) -> Timestamp {
+pub(crate) fn at(seconds: i64) -> Timestamp {
     Timestamp::from_second(seconds).unwrap()
 }
 
@@ -32,6 +32,7 @@ fn store() -> (tempfile::TempDir, Store, InstanceId) {
             concurrency: 1,
             version: None,
             created_at: at(0),
+            codex_home: None,
         })
         .unwrap();
     (dir, store, account)
@@ -52,6 +53,7 @@ fn member(id: &str, name: &str, worker: TeamWorkerRecord, is_lead: bool) -> Crew
         note: None,
         engine: None,
         is_held: false,
+        template: None,
     }
 }
 
@@ -63,6 +65,7 @@ fn project(account: InstanceId) -> CrewProjectRecord {
         folders: r#"["/repo"]"#.into(),
         capacities: "[]".into(),
         ask_before_landing: false,
+        settings: None,
         members: vec![
             member(
                 "maaaab",
@@ -77,7 +80,7 @@ fn project(account: InstanceId) -> CrewProjectRecord {
     }
 }
 
-fn goal(id: &str) -> CrewGoalRecord {
+pub(crate) fn goal(id: &str) -> CrewGoalRecord {
     CrewGoalRecord {
         id: id.into(),
         project: "gaaaaa".into(),
@@ -135,10 +138,16 @@ pub(crate) fn task(id: &str, goal: &str, state: &str) -> CrewTaskRecord {
         started_at: None,
         settled_at: None,
         since: at(1),
+        scope: "[]".into(),
+        variant: None,
+        forked_from: None,
+        review: None,
+        standing: None,
+        hand_in: None,
     }
 }
 
-fn with_goal() -> (tempfile::TempDir, Store, InstanceId) {
+pub(crate) fn with_goal() -> (tempfile::TempDir, Store, InstanceId) {
     let (dir, mut store, account) = store();
     store.save_crew_project(&project(account)).unwrap();
     store.save_crew_goal(&goal("oaaaaa")).unwrap();

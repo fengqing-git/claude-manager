@@ -44,6 +44,7 @@ mod phone_hosts;
 pub(crate) mod probe;
 mod queue;
 mod record_lookup;
+pub(crate) mod record_size;
 pub(crate) mod recovery;
 mod refusals;
 mod resume;

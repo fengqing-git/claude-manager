@@ -50,6 +50,7 @@ export function withoutMember(project: CrewProject, id: string): CrewProject {
 /** A card as the daemon takes it: whole. A picture stays what it is (`crew.setMemberImage`). */
 export function toNewMember(member: CrewMember): NewCrewMember {
   const { name, worker, avatar, isLead, model, effort, tier, engine, seats, note } = member;
+  const { specTemplate, handbookSections } = member;
   return {
     name: name.trim(),
     worker,
@@ -61,5 +62,8 @@ export function toNewMember(member: CrewMember): NewCrewMember {
     ...(tier ? { tier } : {}),
     ...(engine ? { engine } : {}),
     ...(note?.trim() ? { note: note.trim() } : {}),
+    // Left out, the card keeps its own; empty clears the sections and goes back to the usual parts.
+    ...(specTemplate ? { specTemplate } : {}),
+    ...(handbookSections ? { handbookSections } : {}),
   };
 }

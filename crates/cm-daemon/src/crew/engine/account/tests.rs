@@ -11,7 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cm_model::{InstanceId, Preferences};
 use cm_proto::chat::{ChatRef, OpenChat};
-use cm_proto::{ApiError, CrewActivityKind, CrewProblem, TeamMemberRef};
+use cm_proto::{ApiError, CrewActivityKind, CrewProblem, CrewQuestionKind, TeamMemberRef};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -36,6 +36,7 @@ struct World {
     turn_wait: Mutex<Duration>,
     has_code_mode: AtomicBool,
     code_modes: super::CodeModes,
+    record_bytes: Mutex<Option<u64>>,
     /// The goals' sessions that were kept, or why none can be.
     kept: Mutex<Result<Vec<(String, String)>, String>>,
     /// Closed, conversations do not start.
@@ -69,6 +70,9 @@ impl Accounts for World {
     fn prepare(&self, _: InstanceId) -> BoxFuture<'static, Result<(), String>> {
         let prepared = self.prepare.lock().unwrap().clone();
         Box::pin(async move { prepared })
+    }
+    fn record_bytes(&self, _: InstanceId, _: &str) -> BoxFuture<'static, Option<u64>> {
+        Box::pin(std::future::ready(*self.record_bytes.lock().unwrap()))
     }
     fn turn_wait(&self) -> Duration {
         *self.turn_wait.lock().unwrap()
@@ -155,6 +159,7 @@ impl Member {
                 turn_wait: Mutex::new(super::TURN_WAIT),
                 has_code_mode: AtomicBool::new(false),
                 code_modes: super::CodeModes::default(),
+                record_bytes: Mutex::default(),
                 kept: Mutex::new(Ok(Vec::new())),
                 gate,
                 _preferences: preferences,

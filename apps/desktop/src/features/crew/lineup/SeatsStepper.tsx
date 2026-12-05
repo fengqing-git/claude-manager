@@ -9,12 +9,14 @@ import styles from './SeatsStepper.module.css';
 export function SeatsStepper({
   label,
   value,
+  min = 1,
   max = MAX_SEATS,
   onChange,
   className,
 }: {
   label: string;
   value: number;
+  min?: number;
   max?: number;
   onChange: (value: number) => void;
   className?: string;
@@ -24,7 +26,7 @@ export function SeatsStepper({
     <NumberField
       aria-label={label}
       value={value}
-      minValue={1}
+      minValue={min}
       maxValue={max}
       step={1}
       isWheelDisabled

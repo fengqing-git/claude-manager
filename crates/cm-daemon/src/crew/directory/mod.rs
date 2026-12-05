@@ -4,6 +4,8 @@ mod account;
 pub(super) mod convert;
 pub(super) mod edit;
 pub(super) mod picture;
+pub(super) mod sections;
+mod settings;
 pub(super) mod validate;
 
 use std::sync::Arc;

@@ -18,4 +18,12 @@ seats?: number, note?: string,
 /**
  * An account's only.
  */
-engine?: ClaudeEngine, };
+engine?: ClaudeEngine, 
+/**
+ * Absent: what the card had (a new card: the usual ones); empty: the usual ones.
+ */
+specTemplate?: Array<string>, 
+/**
+ * Absent: what the card had.
+ */
+handbookSections?: Array<string>, };

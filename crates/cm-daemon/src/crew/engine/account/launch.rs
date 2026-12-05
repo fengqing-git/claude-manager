@@ -16,7 +16,7 @@ use super::super::{End, Input, Message, Output, RunSpec, Start, ends};
 use super::Accounts;
 use super::hosted::Hosted;
 use crate::chat::runners::{LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig};
-use crate::chat::{ChatService, Live, OwnedStart};
+use crate::chat::{ChatService, Live, OwnedStart, record_size};
 use crate::chat_host::{ChatViewerSeat, team_owned};
 use crate::crew::TASK_SERVER_PREFIX;
 use crate::crew::lead::code_mode::CodeMode;
@@ -26,6 +26,8 @@ use crate::team::models::CLAUDE_DEFAULT;
 /// Claude Code that is not ready this long after its terminal opened is stuck, as a 監工's.
 const READY: Duration = Duration::from_secs(90);
 const MAX_TITLE_CHARS: usize = 200;
+const TOO_LARGE: &str = "its conversation grew too large to take up again; it goes on in a new \
+                         one from what was done";
 
 pub(super) struct Launched {
     pub(super) chat: Arc<ChatService>,
@@ -64,6 +66,21 @@ pub(super) async fn launch(
     heeding(accounts.prepare(account), input, &mut waiting)
         .await?
         .map_err(|problem| ends::of_start(&problem))?;
+    // Claude Code reads the whole record to take it up: one far too large never gets ready.
+    if let Start::Resume { session, .. } = &spec.start {
+        let session = session.to_ascii_lowercase();
+        let bytes = heeding(
+            accounts.record_bytes(account, &session),
+            input,
+            &mut waiting,
+        )
+        .await?;
+        if bytes.is_some_and(|bytes| bytes >= record_size::LIMIT_BYTES) {
+            return Err(End::Anew {
+                detail: TOO_LARGE.into(),
+            });
+        }
+    }
     let chat = accounts.chat().ok_or_else(|| End::CannotStart {
         detail: "Claude Manager is stopping".into(),
     })?;
@@ -103,7 +120,13 @@ pub(super) async fn launch(
     };
     let (hosted, live) = started
         .map_err(|_| ends::of_start("its conversation failed to start inside Claude Manager"))?
-        .map_err(|error| ends::of_start(&error.message))?;
+        .map_err(|error| {
+            if team_owned::is_members_full(&error) {
+                End::ChatsFull
+            } else {
+                ends::of_start(&error.message)
+            }
+        })?;
     tracing::info!(host = %live.host.id, instance = %account, task = spec.task, "started a member's conversation");
     let seat = live.host.chat_viewer();
     Ok(Launched {

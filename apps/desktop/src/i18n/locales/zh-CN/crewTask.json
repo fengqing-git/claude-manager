@@ -1,0 +1,200 @@
+{
+  "crewTask": {
+    "standing": {
+      "unverified": "做完了，还没验证",
+      "waiting_external": "在等外面的事",
+      "needs_decision": "需要决定"
+    },
+    "report": {
+      "forBoss": "要你决定",
+      "nextStep": "下一步",
+      "forLead": "给监工",
+      "evidence": "佐证",
+      "delivered": "附上的文件",
+      "full": "完整报告",
+      "openChanges": "查看改动",
+      "open": "打开",
+      "named": "{action}：{name}",
+      "seeAt": "查看 {file} 第 {line} 行",
+      "notFound": "找不到 {name}，可能已经移走了"
+    },
+    "review": {
+      "verdict": {
+        "ready": "可放行",
+        "fix_then_merge": "修了再放行"
+      },
+      "round": "第 {round} 轮",
+      "comments": "{count, plural, other {# 条意见}}",
+      "clean": "没有需要改的地方",
+      "test": "会失败的测试：{test}",
+      "pick": "选第 {number} 条意见",
+      "note": "附带说一句（可不填）",
+      "sendBack": "{count, plural, =0 {退回给作者} other {退回给作者（#）}}",
+      "sentBack": "已退回给作者，修好后再审",
+      "sent": "已退回给{name}",
+      "of": "审查“{title}”",
+      "by": "审查：{verdict}",
+      "underway": "“{title}”正在审查"
+    },
+    "question": {
+      "permission": "在等你允许一个操作",
+      "plan": "拟好了计划，等你看",
+      "terminal": "在终端里等你回答",
+      "showTerminal": "看终端",
+      "answerOnCard": "用上面的卡片回答。",
+      "answerInTerminal": "到终端里回答。"
+    },
+    "approval": {
+      "title": "要运行这条命令吗？",
+      "lead": "在等监工批准命令",
+      "decide": "我来决定",
+      "command": "命令",
+      "copy": "复制命令",
+      "hidden": "命令里有看不见的字符，已经标出来，请看清楚。",
+      "note": "附注（可不填）",
+      "approve": "批准运行",
+      "deny": "不批准",
+      "runsHere": "{name}在这台电脑上工作，会直接在这里运行",
+      "runsBy": "批准后由{name}运行",
+      "approved": "已批准，{name}会运行",
+      "denied": "已拒绝，{name}不会运行"
+    },
+    "handIn": {
+      "action": "交件",
+      "again": "再交一次",
+      "hint": "交给项目自己的合并队列，不在这里直接合并",
+      "sent": "已交件“{title}”",
+      "state": {
+        "sending": "正在交件…",
+        "queued": "已交件，排队中",
+        "queuedAt": "已交件，排第 {position}",
+        "byHand": "已交件，等你或监工标记结果",
+        "verifying": "合并队列正在验证",
+        "merged": "已并入",
+        "wrapping": "已并入，正在收尾",
+        "notTaken": "队列已并入，这里还没收尾",
+        "rejected": "被退回",
+        "withdrawn": "已撤回，还没并"
+      },
+      "whyNotTaken": "队列说已经并好了，但这台电脑还接不上并好的版本（常见原因：还没 pull），所以还不能收尾。系统会自己再试。",
+      "commit": "提交 {commit}",
+      "mergedAs": "并成 {commit}",
+      "checked": "上次查看：{time}",
+      "waiting": "{count, plural, =1 {“{title}”在等它并完} other {# 个任务在等它并完}}",
+      "released": "后面的任务已经先开始，不再等它",
+      "dontWait": "不用等",
+      "dontWaitTitle": "让后面的任务先开始？",
+      "dontWaitBody": "它们开始时看不到这次交件的改动。",
+      "withdraw": "撤回",
+      "withdrawTitle": "撤回“{title}”的交件？",
+      "withdrawBody": "Claude Manager 不再追踪这次交件。合并队列如果已经收下，要在那边自己取消。",
+      "withdrawMergedBody": "队列那边已经并好了。撤回只是让 Claude Manager 不再追踪这次交件，任务回到“做完了”。",
+      "markMerged": "标记为已并",
+      "markRejected": "标记为退回",
+      "commitField": "并成的提交（可不填）",
+      "commitNeeded": "并成的提交（这台电脑上找得到的）",
+      "commitInvalid": "提交编号至少 7 个十六进制字符",
+      "reasonField": "原因（可不填）",
+      "confirmMerged": "确认已并",
+      "confirmRejected": "确认退回",
+      "held": "交件中，暂时不能发消息。要改的话先撤回。",
+      "heldMerged": "已并入，正在收尾，稍等一下。",
+      "heldNotTaken": "队列已并入，但这里还没收尾，暂时不能发消息。要说话先撤回。"
+    },
+    "quota": {
+      "title": "在等额度恢复",
+      "say": "{name}的额度快用完了，恢复后会自己开始。"
+    },
+    "waits": {
+      "title": "在等",
+      "time": "{time}",
+      "file": "{path} 出现或改变",
+      "log": "{path} 出现“{text}”",
+      "process": "这台电脑上的进程 {pid} 结束",
+      "job": "后台作业 {job} 结束",
+      "deadline": "最晚等到 {time}",
+      "cancel": "不等了",
+      "cancelHint": "让它接着做",
+      "cancelled": "不再等了"
+    },
+    "notes": {
+      "restricted": "这次它的写入权限受限，不会自己提交（commit）",
+      "quiet": "已经 {span}没有新动静",
+      "quietAfter": "已经 {span}没有新动静，最后在做：{tool}",
+      "buildQueue": "在排队等构建名额，第 {position} 位",
+      "forkedFrom": "从“{title}”分出来的另一版",
+      "codex": "也会出现在你的 Codex 应用里；任务进行中在那边打开，可能让它续不下去"
+    },
+    "stop": {
+      "open_elsewhere": "这段对话正在别的地方开着（例如 Codex 应用）。换人会开一段新的对话；想让原来的人接着做，先关掉那边再按“继续”。",
+      "org_settings": "这个登录被组织的设置挡住了，换一位成员做吧。",
+      "chats_full": "协作的对话位置满了，有位置后按“继续”。",
+      "context_full": "对话太长，原来那段接不下去了。换人会开一段新的对话，带着目前的摘要。",
+      "disk_full": "磁盘空间满了。清出空间后按“继续”。",
+      "network": "网络中断了。恢复后按“继续”。",
+      "signed_out": "这个账号要重新登录。登录后按“继续”。"
+    },
+    "fork": {
+      "action": "另试一版",
+      "title": "另试一版",
+      "about": "从“{title}”最后一次提交的进度开一个新任务，照你说的方向再做一次。还没提交的修改不会带过去，原来的任务不受影响。",
+      "direction": "这次想怎么试？",
+      "placeholder": "例如：改成分步骤填写",
+      "member": "由谁做",
+      "start": "开始试",
+      "done": "已开出另一版",
+      "tooLong": "太长了，请缩短"
+    },
+    "close": {
+      "keepFolder": "接受，保留工作文件夹",
+      "keepFolderHint": "工作文件夹不会被自动清掉",
+      "keptFolder": "你选了保留工作文件夹"
+    },
+    "changes": {
+      "toggle": "改动",
+      "toggleCount": "{count, plural, other {改动，# 个文件}}",
+      "title": "改动",
+      "back": "回到对话",
+      "files": "{count, plural, other {# 个文件}}",
+      "list": "改动的文件",
+      "cut": "太多了，后面的没有列出",
+      "failed": "读不到改动",
+      "none": "这个任务没有改动任何文件",
+      "binary": "这是二进制文件（例如图片），看不到内容",
+      "empty": "没有可以显示的内容",
+      "noSuchFile": "这次改动里没有 {file}",
+      "lineNotShown": "第 {line} 行不在改动的范围里，打开文件可以看到",
+      "renamed": "原来叫 {from}",
+      "status": {
+        "added": "新增",
+        "modified": "修改",
+        "deleted": "删除",
+        "renamed": "改名",
+        "copied": "复制",
+        "type_changed": "类型改变"
+      },
+      "openFile": "打开文件",
+      "column": "意见",
+      "commentNew": "在第 {line} 行写意见",
+      "commentOld": "在删掉的第 {line} 行写意见",
+      "commentCount": "{count, plural, other {# 条意见}}",
+      "field": "第 {line} 行的意见",
+      "placeholder": "要改什么？",
+      "save": "存下意见",
+      "orphan": "找不到原来那一行的意见",
+      "overall": "总评（可不填）",
+      "hint": "在行号旁按“＋”写意见，会合成一条消息发给{name}",
+      "pending": "{count, plural, other {# 条意见会合成一条消息发给{name}}}",
+      "held": "交件中，要先撤回才能退回",
+      "tooLong": "意见太长了，请删短一些",
+      "sendBack": "{count, plural, =0 {退回} other {退回（#）}}",
+      "sentToast": "意见已退回给{name}",
+      "message": {
+        "intro": "退回修改，意见如下：",
+        "lineNew": "{path} 第 {line} 行",
+        "lineOld": "{path} 删掉的第 {line} 行",
+        "overall": "总评：{note}"
+      }
+    }
+  }
+}

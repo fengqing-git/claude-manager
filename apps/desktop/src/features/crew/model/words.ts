@@ -28,6 +28,11 @@ export function problemWords(
   name?: string,
 ): string {
   if (problem === 'gone') return t('crew.state.problem.gone', { place: placeWord(t) });
+  if (problem === 'org_settings') {
+    return name === undefined
+      ? t('crewRail.problem.orgSettings')
+      : tightenPunctuation(t('crewRail.problem.orgSettingsNamed', { name: spacedName(name) }));
+  }
   return name === undefined
     ? t(`crew.state.problem.${problem ?? 'plain'}`)
     : tightenPunctuation(

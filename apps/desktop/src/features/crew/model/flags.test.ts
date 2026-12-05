@@ -1,0 +1,82 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { i18n } from '@/i18n';
+import type { CrewTask } from '@/ipc/types';
+import { type FlagContext, flagsOf, QUIET_AFTER_MS } from './flags';
+
+const NOW = Date.parse('2026-12-01T07:00:00.000Z');
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+function task(patch: Partial<CrewTask> = {}): CrewTask {
+  return {
+    id: 't00009',
+    goal: 'o00001',
+    project: 'g1cmdv',
+    title: '登入頁',
+    memberName: '後端',
+    worker: { agent: 'a1cx' },
+    workerName: 'Codex',
+    state: 'working',
+    next: 'member',
+    workspace: 'own',
+    input: { isLive: true, canContinue: true },
+    createdAt: ago(0),
+    since: ago(0),
+    ...patch,
+  };
+}
+
+const context: FlagContext = {
+  titleOf: (id) => ({ t00001: '資料表', t00002: '「舊」權杖' })[id],
+  isPaused: false,
+  now: NOW,
+  span: () => '12 分',
+};
+
+const t = i18n.t.bind(i18n);
+const texts = (of: CrewTask) => flagsOf(of, context, t).map((flag) => flag.text);
+
+beforeAll(async () => {
+  await i18n.changeLanguage('zh-TW');
+});
+
+describe('a row’s marks', () => {
+  it('says it is quiet only after long silence, and not while all is paused', () => {
+    const quiet = task({ lastOutputAt: ago(QUIET_AFTER_MS + 1000) });
+    expect(texts(quiet)).toEqual(['12 分沒有動靜']);
+    expect(texts(task({ lastOutputAt: ago(QUIET_AFTER_MS - 1000) }))).toEqual([]);
+    expect(flagsOf(quiet, { ...context, isPaused: true }, t)).toEqual([]);
+  });
+
+  it('warns of scope trouble by titles, nesting their quotes', () => {
+    const flags = flagsOf(
+      task({ overlaps: ['t00001', 't00002'], outsideScope: ['a.ts'] }),
+      context,
+      t,
+    );
+    expect(flags.map((flag) => [flag.kind, flag.tone])).toEqual([
+      ['overlap', 'warn'],
+      ['outside', 'warn'],
+    ]);
+    expect(flags[0]?.detail).toBe('和「資料表」，「『舊』權杖」要改的範圍重疊');
+    expect(flags[1]?.detail).toBe('改到範圍以外的檔案：\na.ts');
+  });
+
+  it('marks versions, reviews, forks and a build in line', () => {
+    const of = task({
+      state: 'done',
+      variant: { group: 'v1', index: 2, of: 3 },
+      review: { of: 't00001', round: 2 },
+      forkedFrom: 't00001',
+      buildQueue: 1,
+      standing: 'unverified',
+    });
+    expect(texts(of)).toEqual([
+      '版本 2／3',
+      '第 2 輪審查',
+      '未驗證',
+      '從「資料表」分支出來',
+      '編譯排第 1',
+    ]);
+    expect(texts({ ...of, state: 'closed' })).toEqual([]);
+  });
+});

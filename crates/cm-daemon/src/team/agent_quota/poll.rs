@@ -162,9 +162,9 @@ impl Team {
                 .map_err(|_| Failure::Failed)?;
                 read.map(Found::Snapshot).ok_or(Failure::Missing)
             }
-            Route::CodexServer(program) => {
+            Route::CodexServer(program, home) => {
                 let answer = self
-                    .ask_codex_limits(program)
+                    .ask_codex_limits(program, home.as_deref())
                     .await
                     .ok_or(Failure::Failed)?;
                 codex_server::snapshot_of(&answer, Timestamp::now())
@@ -289,8 +289,13 @@ impl Team {
 fn routes_of_agent(agent: &Agent, home: &Path, env: &[(String, String)]) -> Vec<Route> {
     match agent.kind {
         HostAgentKind::Codex => vec![
-            Route::CodexRecords(codex_home(home, env)),
-            Route::CodexServer(agent.program.clone()),
+            Route::CodexRecords(
+                agent
+                    .codex_home
+                    .clone()
+                    .unwrap_or_else(|| codex_home(home, env)),
+            ),
+            Route::CodexServer(agent.program.clone(), agent.codex_home.clone()),
         ],
         HostAgentKind::ClaudeCode => vec![Route::ClaudeUsage(agent.program.clone())],
         HostAgentKind::Antigravity => vec![Route::Agy(agent.program.clone())],
@@ -319,7 +324,7 @@ async fn bounded<T>(
 fn route_source(route: &Route) -> TeamQuotaSource {
     match route {
         Route::CodexRecords(_) => TeamQuotaSource::CodexRecords,
-        Route::CodexServer(_) | Route::Agy(_) => TeamQuotaSource::AgentCommand,
+        Route::CodexServer(..) | Route::Agy(_) => TeamQuotaSource::AgentCommand,
         Route::ClaudeUsage(_) => TeamQuotaSource::ClaudeCode,
         Route::Vendor(_) => TeamQuotaSource::Vendor,
     }
@@ -329,7 +334,7 @@ fn route_source(route: &Route) -> TeamQuotaSource {
 fn route_name(route: &Route) -> &'static str {
     match route {
         Route::CodexRecords(_) => "codex_records",
-        Route::CodexServer(_) => "codex_app_server",
+        Route::CodexServer(..) => "codex_app_server",
         Route::ClaudeUsage(_) => "claude_usage",
         Route::Agy(_) => "agy_usage",
         Route::Vendor(Vendor::Gemini) => "gemini",
@@ -356,6 +361,7 @@ mod tests {
             effort: None,
             concurrency: 1,
             version: None,
+            codex_home: None,
         }
     }
 

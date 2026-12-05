@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use super::gone::is_gone;
 use super::{
-    Cleaned, Committed, GoalGit, Keeping, LinuxRepos, Still, Swept, TaskGit, is_ours, worktree_path,
+    Cleaned, Committed, GoalGit, Keeping, LinuxRepos, Site, Still, Swept, TaskGit, is_ours,
+    worktree_path,
 };
 
 impl LinuxRepos {
@@ -53,39 +54,41 @@ impl LinuxRepos {
         let Ok(site) = self.site_up(goal).await else {
             return Ok(Swept::NotNow);
         };
-        let name = format!("cm-goal-{}", goal.id);
-        let worktree = worktree_path(&site.repository, &name);
-        let recorded = goal.placed.worktree.as_deref().map(Path::new);
-        let is_the_goals = recorded.is_some_and(|path| {
-            is_ours(&site.repository, path) && path.file_name() == worktree.file_name()
-        });
-        let Some(branch) = goal.placed.branch.as_deref().filter(|_| is_the_goals) else {
-            return Ok(Swept::Cleaned(Cleaned::kept(
-                "the goal's folder is not where Claude Manager makes it; it stays".into(),
-            )));
+        let Some((worktree, branch)) = goals_worktree(&site.repository, goal) else {
+            return Ok(Swept::Cleaned(Cleaned::kept(NOT_THE_GOALS.into())));
         };
         let lock = self.lock(&goal.id);
         let _held = lock.lock().await;
         if !still() {
             return Ok(Swept::NotNow);
         }
-        match self.listed(&site, &worktree).await? {
-            Some(gone) if gone.is_prunable => self.forget_gone(&site, &worktree, &gone).await?,
+        self.take_goal_worktree(&site, &worktree, branch).await?;
+        Ok(Swept::Cleaned(Cleaned::GONE))
+    }
+
+    /// Removes a goal's worktree that holds nothing of its own. The caller holds the goal's lock.
+    pub(super) async fn take_goal_worktree(
+        &self,
+        site: &Site<'_>,
+        worktree: &Path,
+        branch: &str,
+    ) -> Result<(), String> {
+        match self.listed(site, worktree).await? {
+            Some(gone) if gone.is_prunable => self.forget_gone(site, worktree, &gone).await,
             Some(_) => {
-                self.on_its_branch(&site, &worktree, branch).await?;
-                let left = site.git().uncommitted(&worktree).await?;
+                self.on_its_branch(site, worktree, branch).await?;
+                let left = site.git().uncommitted(worktree).await?;
                 if !left.lines.is_empty() {
                     return Err("the goal's worktree has changes that are not committed".into());
                 }
-                if let Some(shown) = self.secrets_only_here(&site, &worktree).await? {
+                if let Some(shown) = self.secrets_only_here(site, worktree).await? {
                     return Err(shown);
                 }
-                self.remove_worktree(&site, &worktree).await?;
+                self.remove_worktree(site, worktree).await
             }
-            None if is_gone(&worktree).await => {}
-            None => return Err("the goal's folder is no worktree of git's any more".into()),
+            None if is_gone(worktree).await => Ok(()),
+            None => Err("the goal's folder is no worktree of git's any more".into()),
         }
-        Ok(Swept::Cleaned(Cleaned::GONE))
     }
 
     /// What a task that reported left uncommitted, committed to its branch, so that the branch
@@ -114,6 +117,22 @@ impl LinuxRepos {
             left_out: left.shown(),
         })
     }
+}
+
+pub(super) const NOT_THE_GOALS: &str =
+    "the goal's folder is not where Claude Manager makes it; it stays";
+
+/// The goal's recorded worktree and its branch, when the worktree is where one is made for it.
+pub(super) fn goals_worktree<'g>(
+    repository: &Path,
+    goal: &'g GoalGit,
+) -> Option<(PathBuf, &'g str)> {
+    let worktree = worktree_path(repository, &format!("cm-goal-{}", goal.id));
+    let recorded = Path::new(goal.placed.worktree.as_deref()?);
+    let is_the_goals =
+        is_ours(repository, recorded) && recorded.file_name() == worktree.file_name();
+    let branch = goal.placed.branch.as_deref()?;
+    is_the_goals.then_some((worktree, branch))
 }
 
 /// `cm-…-<task>`, or with the number an old one got when that was taken.

@@ -13,7 +13,9 @@ impl Run<'_> {
     pub(super) async fn heard(&mut self, heard: Heard) -> Option<End> {
         match heard {
             Heard::Stdout(bytes) => {
-                self.quiet.heard();
+                if self.quiet.heard() {
+                    self.say(Output::Heard).await;
+                }
                 if !self.is_live() {
                     self.delivered_starting().await;
                 }
@@ -28,7 +30,9 @@ impl Run<'_> {
                 None
             }
             Heard::Stderr(lines) => {
-                self.quiet.heard();
+                if self.quiet.heard() {
+                    self.say(Output::Heard).await;
+                }
                 self.items(lines).await;
                 None
             }

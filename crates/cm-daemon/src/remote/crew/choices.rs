@@ -141,6 +141,7 @@ mod tests {
             concurrency: 1,
             version: None,
             problem: None,
+            codex_home: None,
         }
     }
 

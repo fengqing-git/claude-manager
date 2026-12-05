@@ -83,6 +83,11 @@ pub struct HostAgent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub problem: Option<String>,
+    /// `codex` only: the `CODEX_HOME` it runs with, so that one computer holds several Codex
+    /// sign-ins; absent: Codex's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub codex_home: Option<String>,
 }
 
 /// Parameters of `team.addAgent`.
@@ -104,6 +109,8 @@ pub struct NewHostAgent {
     pub effort: Option<String>,
     #[serde(default = "one")]
     pub concurrency: u32,
+    #[serde(default)]
+    pub codex_home: Option<String>,
 }
 
 /// Parameters of `team.updateAgent`; replaces every field but the id and kind.
@@ -121,6 +128,8 @@ pub struct UpdateHostAgent {
     #[serde(default)]
     pub effort: Option<String>,
     pub concurrency: u32,
+    #[serde(default)]
+    pub codex_home: Option<String>,
 }
 
 /// Names one agent for `team.removeAgent` and `team.checkAgent`.
@@ -215,6 +224,10 @@ pub struct AgentOptionsQuery {
     /// Ask the agent again instead of using the last answer.
     #[serde(default)]
     pub refresh: bool,
+    /// `codex` only: list what the sign-in in this `CODEX_HOME` offers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub codex_home: Option<String>,
 }
 
 #[cfg(test)]

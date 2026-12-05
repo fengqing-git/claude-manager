@@ -89,13 +89,8 @@ impl Team {
             agents
                 .iter()
                 .map(|agent| {
-                    let key = (
-                        super::agents::kind_name(agent.kind).to_owned(),
-                        agent.program.clone(),
-                    );
                     let model = agent.model.clone().or_else(|| {
-                        options
-                            .get(&key)
+                        super::agents::options::offered_to(&options, agent)
                             .and_then(|offered| offered.default_model())
                             .map(str::to_owned)
                     });

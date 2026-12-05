@@ -167,6 +167,7 @@ fn antigravity_joins_the_kinds_and_earlier_agents_keep_everything() {
         concurrency: 2,
         version: Some("1.5.8".into()),
         created_at: jiff::Timestamp::from_second(3).unwrap(),
+        codex_home: None,
     };
     store.add_host_agent(&antigravity).unwrap();
     assert_eq!(store.host_agent("a0002").unwrap().unwrap(), antigravity);
@@ -242,6 +243,7 @@ fn catalog_clis_join_the_kinds_and_earlier_agents_keep_everything() {
         concurrency: 1,
         version: Some("1.52.0".into()),
         created_at: jiff::Timestamp::from_second(3).unwrap(),
+        codex_home: None,
     };
     store.add_host_agent(&goose).unwrap();
     assert_eq!(store.host_agent("a0003").unwrap().unwrap(), goose);

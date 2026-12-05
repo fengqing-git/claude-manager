@@ -13,6 +13,8 @@ import { setCrewShown } from './attention/crewSight';
 import styles from './CrewPage.module.css';
 import { CrewSkeleton } from './CrewSkeleton';
 import { ChatTab } from './chat/ChatTab';
+import { requestList } from './chat/showList';
+import { WaitingOnLineup } from './chat/WaitingBanner';
 import { modeShortcut, newGoalShortcut, pauseAllShortcut } from './crewKeys';
 import { CREW_TABS, type CrewSearch, type CrewTab, parseCrewSearch } from './crewSearch';
 import { CrewHeader } from './header/CrewHeader';
@@ -202,6 +204,15 @@ export function CrewPage() {
         onSettings={() => setIsSettingsOpen(true)}
       />
       <PauseBanner />
+      <WaitingOnLineup
+        key={project.id}
+        project={project.id}
+        isShown={search.tab === 'lineup'}
+        onShow={() => {
+          requestList();
+          go({ tab: 'chat', task: undefined });
+        }}
+      />
       <ModeStage
         stageKey={`${project.id}-${search.tab}`}
         project={project.id}

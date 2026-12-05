@@ -16,6 +16,9 @@ mod steps;
 #[cfg(unix)]
 mod testing;
 
+pub(in crate::crew) use self::ends::{
+    NOT_READY_DETAIL, ORG_SETTINGS_DETAIL, cause_of, is_org_settings,
+};
 pub(in crate::crew) use self::frame::without_pictures;
 pub(crate) use self::select::{Engines, Unfit};
 
@@ -23,8 +26,8 @@ use std::path::PathBuf;
 
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    CrewActivityKind, CrewProblem, CrewQuestionTo, CrewSpeaker, TeamImage, TeamJobItem,
-    TeamMemberRef, TeamQuotaReading,
+    CrewActivityKind, CrewProblem, CrewQuestionKind, CrewQuestionTo, CrewSpeaker, TeamImage,
+    TeamJobItem, TeamMemberRef, TeamQuotaReading,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -159,11 +162,23 @@ pub(crate) enum Output {
         /// It holds the turn until it is answered; activity follows once it is.
         is_open: bool,
     },
+    /// Claude Code asks for the person in a way of its own (a permission, a plan, its
+    /// terminal) and holds the turn until they answer there.
+    Needs {
+        kind: CrewQuestionKind,
+        text: String,
+    },
     /// The turn ended by itself, with its last words; the run waits for the next message, or
     /// goes on with those it has not read.
     TurnEnded { text: Option<String> },
     /// Usage windows it reported.
     Quota(Vec<TeamQuotaReading>),
+    /// Something still comes from it, said now and then.
+    Heard,
+    /// It put nothing out for this long: said once for each silence. Nothing ends for it.
+    Silent { minutes: u32 },
+    /// Whether its sandbox lets it write less than it should (`.git` read-only).
+    Restricted(bool),
 }
 
 /// Why a run ended.
@@ -185,12 +200,16 @@ pub(crate) enum End {
     },
     /// The provider refuses this conversation's request (flagged content, say).
     Refused { detail: String },
+    /// Every chat host the crew may have is in use: it starts once one frees.
+    ChatsFull,
     /// Overload, network, a passing error of the service: worth another try.
     Transient { detail: String },
     /// It never got going: the worktree, Linux, program, or what it begins with.
     CannotStart { detail: String },
     /// The conversation to go on with is not there any more: only a new one can go on.
     ConversationGone { detail: String },
+    /// The conversation to go on with is too large to take up again: a new one goes on at once.
+    Anew { detail: String },
     /// Its program ended.
     Exited { detail: String },
 }
@@ -229,5 +248,10 @@ pub(crate) trait Engine: Send + Sync {
         _sign_in: &'a super::workers::SignIn,
     ) -> BoxFuture<'a, Result<(), Unfit>> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// How many more conversations of accounts could start now.
+    fn chat_room(&self) -> usize {
+        usize::MAX
     }
 }

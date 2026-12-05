@@ -11,6 +11,26 @@ pub(super) const CONTINUE: &str = "Continue where you left off.";
 /// What it is told when a request that never reached the model is made again.
 pub(super) const AGAIN: &str = "Go on with the message above.";
 
+/// What a Codex whose sandbox keeps `.git` read-only is told.
+pub(super) const NO_COMMIT: &str = "[Claude Manager] Do not try to commit: this sandbox keeps \
+    .git read-only. Leave your changes in the working tree and say so in your report.";
+
+/// Heads the first message of a Codex conversation: it also shows in the person's own Codex app,
+/// where this says it came from here.
+const FROM_CREW: &str = "由 Claude Manager 协作派出";
+
+pub(super) fn from_crew(first: &str) -> String {
+    format!("{FROM_CREW}\n\n{first}")
+}
+
+/// The name such a conversation shows there.
+pub(super) fn crew_thread_name(title: &str) -> String {
+    let title = crate::team::stream::clean(title, 100);
+    format!("[Claude Manager 协作] {title}")
+        .trim_end()
+        .to_owned()
+}
+
 /// What a transcript says when a run goes on without the service tier it asked for.
 pub(super) fn without_tier(tier: &str) -> String {
     format!("Codex does not offer the speed `{tier}` here; it goes on with its own setting.")

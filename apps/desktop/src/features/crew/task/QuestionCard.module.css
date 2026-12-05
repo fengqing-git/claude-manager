@@ -64,6 +64,18 @@
   user-select: text;
 }
 
+/* What the program itself said, as it came. */
+.said {
+  margin: 0;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;

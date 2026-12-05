@@ -58,6 +58,11 @@ impl ChatService {
         Ok(live)
     }
 
+    /// How many more members' conversations could start now.
+    pub(crate) fn member_chat_room(&self) -> usize {
+        self.surroundings.hosts.member_room()
+    }
+
     /// Starts a conversation the daemon runs itself in a new host of its own.
     pub(crate) async fn start_owned(
         self: &Arc<Self>,

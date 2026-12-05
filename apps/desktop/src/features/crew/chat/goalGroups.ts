@@ -1,5 +1,5 @@
 // The goals column in three groups (進行中, 等待中, 已完成) and the parts of each goal's strip.
-import type { CrewGoal } from '@/ipc/types';
+import type { CrewGoal, CrewTask } from '@/ipc/types';
 
 export type GoalGroup = 'running' | 'waiting' | 'done';
 
@@ -14,28 +14,53 @@ export function shownGoals(goals: readonly CrewGoal[] | undefined): readonly Cre
   return (goals ?? []).filter((goal) => goal.isArchived !== true);
 }
 
-export function openTasksOf(goal: CrewGoal): number {
-  const { needsYou, working, waiting, forLead } = goal.counts;
-  return needsYou + working + waiting + forLead;
+/** How many of each goal's open tasks wait for the person. */
+export function yourTasksByGoal(tasks: readonly CrewTask[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const task of tasks) {
+    if (task.next !== 'you' || task.state === 'closed') continue;
+    counts.set(task.goal, (counts.get(task.goal) ?? 0) + 1);
+  }
+  return counts;
 }
 
-export function groupOf(goal: CrewGoal): GoalGroup {
+/**
+ * The goal's tasks by part. Its `needsYou` counts every thing that waits for the person, tasks or
+ * not (a merge to agree to, a lineup, a question of 監工's), so `yours` says how many tasks do.
+ */
+export function taskParts(goal: CrewGoal, yours: number): Readonly<Record<Part, number>> {
+  return { ...goal.counts, needsYou: yours };
+}
+
+/** `isHandedIn`: the project hands finished work in to its own queue, so no goal of it lands. */
+export function groupOf(goal: CrewGoal, isHandedIn: boolean): GoalGroup {
   if (goal.state === 'waiting' || goal.menuSince !== undefined) return 'waiting';
   const isIdle = goal.state === 'idle' || goal.chat === undefined;
-  if (isIdle && openTasksOf(goal) === 0 && goal.landing?.state === 'landed') return 'done';
-  return 'running';
+  // Anything under way, and anything that waits for someone, a task or not.
+  const { needsYou, working, waiting, forLead, closed } = goal.counts;
+  const isClear = needsYou + working + waiting + forLead === 0;
+  // Where nothing lands, the last task closing is the end of it.
+  const isDelivered = isHandedIn ? closed > 0 : goal.landing?.state === 'landed';
+  return isIdle && isClear && isDelivered ? 'done' : 'running';
 }
 
-export function groupGoals(goals: readonly CrewGoal[]): Record<GoalGroup, CrewGoal[]> {
+export function groupGoals(
+  goals: readonly CrewGoal[],
+  isHandedIn: boolean,
+): Record<GoalGroup, CrewGoal[]> {
   const groups: Record<GoalGroup, CrewGoal[]> = { running: [], waiting: [], done: [] };
-  for (const goal of goals) groups[groupOf(goal)].push(goal);
+  for (const goal of goals) groups[groupOf(goal, isHandedIn)].push(goal);
   return groups;
 }
 
 /** Where the middle's content stands in the column, for the way it moves in. */
-export function goalOrder(key: string, goals: readonly CrewGoal[]): number | null {
+export function goalOrder(
+  key: string,
+  goals: readonly CrewGoal[],
+  isHandedIn: boolean,
+): number | null {
   if (key === 'new') return -1;
-  const groups = groupGoals(goals);
+  const groups = groupGoals(goals, isHandedIn);
   const at = GOAL_GROUPS.flatMap((group) => groups[group]).findIndex((goal) => goal.id === key);
   return at < 0 ? null : at;
 }

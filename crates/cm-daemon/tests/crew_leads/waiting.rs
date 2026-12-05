@@ -56,6 +56,22 @@ async fn a_sign_in_that_ended_is_said_and_told_to_the_core() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn settings_that_do_not_load_are_said_and_told_to_the_core() {
+    let crew = Crew::start(alone()).await;
+    crew.boot(crew.work).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.claude_refused(
+        "Your organization requires remote managed\n settings, which did not load.",
+    );
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::Unavailable);
+    assert_eq!(waiting.worker.unwrap().name, "Work");
+    assert_eq!(crew.core.observed(), [(crew.work, true)]);
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_held_card_and_a_full_one_say_so_and_give_way_once_free() {
     let crew = Crew::start(Setup {
         seats: 1,

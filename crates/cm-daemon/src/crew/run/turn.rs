@@ -12,7 +12,7 @@ use super::report::{self, Said};
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Stage, Task};
-use crate::crew::engine::{Input, Message};
+use crate::crew::engine::{Input, Message, cause_of};
 use crate::crew::prompt;
 
 /// Most of a turn's last words kept.
@@ -68,6 +68,7 @@ impl Crew {
             let words = crate::team::live::bound::text(text, MAX_WORDS_BYTES);
             self.edit(id, |task| task.live.last_words = Some(words));
         }
+        self.save_turn(id);
         if let Some(said) = text.as_deref().and_then(report::read) {
             self.said_in_words(id, said).await;
         }
@@ -102,11 +103,11 @@ impl Crew {
         }
         match said {
             Said::Report { outcome, text } => {
-                let _ = self.take_report(id, outcome, None, &text).await;
+                let _ = self.take_report(id, outcome, None, &text, None).await;
             }
             Said::Ask(question) => {
                 let _ = self
-                    .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead)
+                    .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead, None)
                     .await;
             }
         }
@@ -139,6 +140,7 @@ impl Crew {
         if is_news {
             self.tell_done(id).await;
         }
+        self.review_after_done(id);
         self.kick();
     }
 
@@ -175,6 +177,9 @@ impl Crew {
         let stop = CrewStop {
             reason,
             detail: detail.clone().filter(|detail| !detail.is_empty()),
+            cause: detail
+                .as_deref()
+                .and_then(|detail| cause_of(reason, detail)),
         };
         if self.apply(id, Event::Stop(stop)).await.is_err() {
             return;

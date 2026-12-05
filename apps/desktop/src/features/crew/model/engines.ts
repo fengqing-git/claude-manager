@@ -5,7 +5,15 @@ import type { ClaudeEngine, CrewWorker } from '@/ipc/types';
 export function workerAs(worker: CrewWorker, engine: ClaudeEngine): CrewWorker {
   const { desktop } = worker;
   if (engine !== 'desktop' || !desktop) return worker;
-  const { until: _until, problem: _problem, detail: _detail, windows: _windows, ...rest } = worker;
+  // Dropped first: where 桌面版's sign-in leaves one of these out, the CLI's must not show through.
+  const {
+    until: _until,
+    problem: _problem,
+    detail: _detail,
+    windows: _windows,
+    holdsNewStarts: _holds,
+    ...rest
+  } = worker;
   return { ...rest, ...desktop };
 }
 

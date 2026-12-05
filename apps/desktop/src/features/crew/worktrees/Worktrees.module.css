@@ -1,0 +1,166 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0 2px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.total {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+
+.none {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-list);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  text-align: center;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+}
+
+.item + .item {
+  border-top: 1px solid var(--color-separator);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 48px;
+  padding: 6px 7px 6px 13px;
+}
+
+.icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-text-tertiary);
+}
+
+.row[data-state="active"] .icon,
+.row[data-state="hand_in"] .icon {
+  color: var(--color-accent-ink);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.sub {
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.size {
+  flex: none;
+  min-width: 58px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* Kept even without the button, so the sizes line up. */
+.action {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 28px;
+}
+
+.removing {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.removing code {
+  color: var(--color-text-tertiary);
+  font: 11.5px / 1.5 var(--font-mono);
+  user-select: text;
+}
+
+.refused {
+  color: var(--color-danger);
+}
+
+@media (max-width: 480px) {
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: calc(100% - 28px);
+  }
+
+  .size {
+    flex: 1;
+    padding-left: 28px;
+    text-align: start;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .list {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

@@ -15,6 +15,7 @@ use super::errors::to_phone;
 use super::shown::attachment_note::without_attachment_note;
 use super::shown::{self, ShownFeed, Streaming};
 use super::work::Job;
+use crate::crew::without_command;
 use crate::remote::service::Answer;
 
 /// `chat.open`. What its notifications showed stays recorded: a phone looks at the card before
@@ -101,7 +102,9 @@ async fn persons_text(
             _ => break,
         }
     }
-    limits::item_text_page(&without_attachment_note(&whole, false), query.offset)
+    let shown = without_attachment_note(&whole, false);
+    let cut = without_command(&shown);
+    limits::item_text_page(cut.as_deref().unwrap_or(&shown), query.offset)
 }
 
 /// Only an id that can name nothing but a person's image reaches the service.
@@ -129,4 +132,56 @@ pub(super) fn seen(chats: Arc<dyn Chats>, request: MarkChatSeen) -> Job {
             .map_err(|error| to_phone(&error))?;
         Ok(Answer::ready(ApiResponse::MarkSeen(Done {})))
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_chat_proto::{ChatItem, ItemBody, Timestamp};
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::remote::secrets::PhoneId;
+    use crate::remote::testing::chats::{FakeChats, chat};
+
+    #[tokio::test]
+    async fn a_whole_text_comes_without_the_command_asked_for() {
+        let told = "[Claude Manager approval] The person approved the command you asked about.";
+        let notice = format!("{told} Run it once:\ngit push");
+        let chats = Arc::new(FakeChats::default());
+        chats.hold(vec![ChatItem {
+            id: "u-1".to_owned(),
+            order: 1,
+            at: Timestamp::UNIX_EPOCH,
+            fallback: None,
+            body: ItemBody::User {
+                text: String::new(),
+                text_total: None,
+                images: Vec::new(),
+                from_queue: false,
+                is_automatic: true,
+                reference: None,
+            },
+        }]);
+        chats.hold_text("u-1", notice);
+        let viewer = PhoneViewer {
+            phone: PhoneId::from_bytes([1; 16]),
+            name: "phone".to_owned(),
+            capabilities: Vec::new(),
+        };
+        let query = ItemTextQuery {
+            chat: chat(),
+            item: "u-1".to_owned(),
+            offset: 0,
+        };
+        let Job::Free(job) = item_text(chats, viewer, query) else {
+            panic!("it runs beside the others");
+        };
+        let Ok(Answer::Ready(response)) = job.await else {
+            panic!("a text");
+        };
+        let ApiResponse::ItemText(page) = *response else {
+            panic!("a page of the text");
+        };
+        assert_eq!(page.text, told);
+    }
 }

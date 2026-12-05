@@ -12,7 +12,8 @@ import { markSeen } from '../attention/seenStore';
 import { GoalStage } from '../motion/GoalStage';
 import { PanelStage } from '../motion/PanelStage';
 import { placeOf, rememberPlace } from '../placeMemory';
-import { keptScope, type RailScope, scopedGoal, TaskRail } from '../rail/TaskRail';
+import { useTray } from '../rail/inbox/useTray';
+import { keptScope, type RailScope, TaskRail } from '../rail/TaskRail';
 import { noteRecent } from '../recentTasks';
 import { TaskView } from '../task/TaskView';
 import { LoadProblem } from '../ui/LoadProblem';
@@ -23,11 +24,11 @@ import { ConversationSkeleton } from './ConversationSkeleton';
 import { useChatColumns } from './chatColumns';
 import { GoalConversation } from './GoalConversation';
 import { GoalList } from './GoalList';
-import { goalOrder, shownGoals } from './goalGroups';
+import { goalOrder, shownGoals, yourTasksByGoal } from './goalGroups';
 import { NewGoal } from './NewGoal';
+import { takeListRequest } from './showList';
 import { useNarrow } from './useNarrow';
-
-const NO_TASKS: readonly CrewTask[] = [];
+import { WaitingBanner } from './WaitingBanner';
 
 /** The task the address names, wherever it is known, and what the page does on meeting it. */
 function useOpenTask(project: CrewProject, id: string | undefined, hasGoal: boolean) {
@@ -81,7 +82,6 @@ export function ChatTab({
   const panelId = useId();
   const go = useCrewNav();
   const { data: allGoals, isPending, error, refetch } = useCrewGoals(project.id);
-  const { data: tasks = NO_TASKS } = useCrewOpenTasks(project.id);
   const task = useOpenTask(project, openTask, wanted !== undefined);
   const isAtSide = task !== undefined && !isTaskInMiddle;
   const mode = isAtSide ? 'task' : 'list';
@@ -98,6 +98,9 @@ export function ChatTab({
   const columns = useChatColumns(chat, sides, mode);
 
   const [asked, setAsked] = useState<'goals' | 'panel' | null>(null);
+  useEffect(() => {
+    if (takeListRequest()) setAsked('panel');
+  }, []);
   // A side that fits again is no drawer; a task at the side opens the drawer by itself.
   const side =
     isPanelDrawer && isAtSide
@@ -135,6 +138,9 @@ export function ChatTab({
 
   const [scope, setScope] = useState<RailScope>(() => keptScope(project.id));
   const goals = useMemo(() => shownGoals(allGoals), [allGoals]);
+  const { data: openTasks } = useCrewOpenTasks(project.id);
+  const yourTasks = useMemo(() => yourTasksByGoal(openTasks ?? []), [openTasks]);
+  const isHandedIn = project.handIn !== undefined;
   const isShown = (id: string | undefined) => id === 'new' || goals.some((one) => one.id === id);
   const remembered = placeOf(project.id)?.goal;
   const named = wanted ?? (isShown(remembered) ? remembered : undefined);
@@ -154,15 +160,18 @@ export function ChatTab({
       go({ task: id, at: at === 'middle' ? 'middle' : undefined, tab: 'chat' }),
     [go],
   );
-  const railGoal = scopedGoal(scope, goal);
-  const needsYou = useMemo(
-    () =>
-      tasks.filter((one) => one.next === 'you' && (railGoal === null || one.goal === railGoal))
-        .length,
-    [tasks, railGoal],
-  );
+  // Everything of the project that waits for the person, the tray's entries.
+  const tray = useTray(project.id);
+  const needsYou = tray.entries.length;
+  const elsewhere = tray.entries.filter(
+    (entry) => (entry.kind === 'task' ? entry.task.id : entry.item.task) !== task?.id,
+  ).length;
   const panelLabel =
     needsYou > 0 ? t('crew.rail.showWithCount', { count: needsYou }) : t('crew.rail.show');
+  const backToList = () => {
+    if (isPanelDrawer) setAsked('panel');
+    go({ task: undefined });
+  };
 
   const rail = (
     <TaskRail
@@ -174,6 +183,7 @@ export function ChatTab({
         rememberPlace(project.id, { scope: next === 'all' ? 'all' : undefined });
       }}
       openTask={isTaskInMiddle ? openTask : undefined}
+      revealTask={isTaskInMiddle ? openTask : (lastAtSide.current ?? undefined)}
       isDrawer={isPanelDrawer}
       onOpen={openAt}
       onClose={closeSide}
@@ -187,8 +197,8 @@ export function ChatTab({
       task={one}
       at={at}
       onBack={() => {
-        if (at === 'side' && isPanelDrawer) setAsked('panel');
-        go({ task: undefined });
+        if (at === 'side') backToList();
+        else go({ task: undefined });
       }}
       onMove={(to) => openAt(one.id, to)}
       onOpen={(id) => openAt(id, at)}
@@ -259,6 +269,8 @@ export function ChatTab({
         >
           <GoalList
             goals={goals}
+            yours={yourTasks}
+            isHandedIn={isHandedIn}
             isLoading={isPending}
             current={goal?.id ?? null}
             onPick={pick}
@@ -300,7 +312,7 @@ export function ChatTab({
           )}
           <GoalStage
             stageKey={stageKey}
-            order={stageKey === 'loading' ? null : goalOrder(stageKey, goals)}
+            order={stageKey === 'loading' ? null : goalOrder(stageKey, goals, isHandedIn)}
           >
             {middle}
           </GoalStage>
@@ -316,6 +328,7 @@ export function ChatTab({
           data-crew-glass={side === 'panel' || undefined}
         >
           {columns.edge('panel', panelId)}
+          <WaitingBanner count={isAtSide ? elsewhere : 0} onShow={backToList} />
           <PanelStage
             stageKey={isAtSide ? `task-${task.id}` : 'list'}
             depth={isAtSide ? 1 : 0}

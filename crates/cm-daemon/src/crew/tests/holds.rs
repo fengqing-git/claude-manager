@@ -85,7 +85,7 @@ async fn what_waits_for_discarded_work_is_told_of_and_can_be_changed() {
     // By the person: the lead is woken for it.
     fixture
         .crew
-        .close_task_by(&first, CrewClosedHow::Discarded, By::You)
+        .close_task_by(&first, CrewClosedHow::Discarded, false, By::You)
         .await
         .unwrap();
     for _ in 0..200 {

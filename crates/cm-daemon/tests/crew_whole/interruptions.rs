@@ -68,10 +68,13 @@ async fn a_limit_rests_the_member_and_its_task_goes_on_in_its_conversation() {
         waits.wait.unwrap().until.unwrap().as_second(),
         1_900_000_000
     );
-    lead.hears("is at its usage limit until").await;
+    // A member's limit can wait for the lead's turn to end.
+    assert_eq!(lead.told("is at its usage limit"), 0);
+    lead.hears_after("lead", "t2", "is at its usage limit until")
+        .await;
     lucky.line(failed_end("m1", LIMIT));
     whole.until(&server, "resting", resting).await;
-    lead.hears("Lucky").await;
+    lead.hears_after("t2", "t3", "Lucky").await;
     let workers = whole.cli.call::<method::CrewWorkers>(()).await.unwrap();
     assert!(
         workers

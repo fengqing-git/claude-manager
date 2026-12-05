@@ -1,12 +1,13 @@
 //! Builds, test suites and package installs: they run at lower priority and take one of the
 //! build slots every account shares (`crate::build_slots`) before they start.
 
+use std::path::Path;
 use std::time::Duration;
 
 use cm_model::heavy_command::{self, Syntax};
 
 use super::ToolError;
-use crate::build_slots::{SLOTS, Slot, SlotError, duration_text};
+use crate::build_slots::{BuildRequest, SLOTS, Slot, SlotError, command_head, duration_text};
 use crate::context::Context;
 use crate::shell::Priority;
 
@@ -35,6 +36,8 @@ pub(super) fn keeps_running(script: &str) -> bool {
 /// the daemon shares no slots. Dropping the future (a cancelled call) stops the wait.
 pub(super) async fn slot_for(
     priority: Priority,
+    script: &str,
+    cwd: &Path,
     context: &Context,
 ) -> Result<Option<Slot>, ToolError> {
     let Some(slots) = context
@@ -44,7 +47,11 @@ pub(super) async fn slot_for(
     else {
         return Ok(None);
     };
-    match slots.take().await {
+    let request = BuildRequest {
+        folder: cwd.to_string_lossy().into_owned(),
+        command: command_head(script),
+    };
+    match slots.take(&request).await {
         Ok(slot) => Ok(Some(slot)),
         Err(error @ SlotError::Busy { .. }) => {
             Err(ToolError::Busy(format!("{error} {NOT_STARTED}")))
@@ -106,7 +113,7 @@ mod tests {
 
         use serde_json::{Value, json};
 
-        use crate::build_slots::BuildSlots;
+        use crate::build_slots::{BuildRequest, BuildSlots};
         use crate::context::Context;
 
         /// A project folder with a harmless `./vitest` that the classifier counts as a build.
@@ -141,7 +148,7 @@ mod tests {
             let mut held = Vec::new();
             for account in ["B", "C"] {
                 let slots = BuildSlots::new(project.join("slots"), account.to_owned());
-                held.push(slots.take().await.unwrap());
+                held.push(slots.take(&BuildRequest::default()).await.unwrap());
             }
             let second = held.pop().unwrap();
             (held.pop().unwrap(), second)
@@ -169,7 +176,7 @@ mod tests {
             for part in ["account B", "account C", "was not started"] {
                 assert!(refused.contains(part), "{refused}");
             }
-            impatient.finish();
+            impatient.finish().await;
 
             let release = tokio::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -185,7 +192,7 @@ mod tests {
             assert!(report.contains(" s for a build slot first"), "{report}");
             assert!(report.contains("built"), "{report}");
             release.await.unwrap();
-            context.finish();
+            context.finish().await;
         }
 
         #[tokio::test]
@@ -209,7 +216,7 @@ mod tests {
                 assert!(report.contains(part), "{report}");
             }
             release.await.unwrap();
-            context.finish();
+            context.finish().await;
         }
 
         #[tokio::test]
@@ -230,7 +237,7 @@ mod tests {
             let free = other_builds(project.path()).await;
             assert!(!marker.exists());
             drop(free);
-            context.finish();
+            context.finish().await;
         }
 
         #[tokio::test]
@@ -262,7 +269,7 @@ mod tests {
             );
             assert!(started.contains("(it waited "), "{started}");
             release.await.unwrap();
-            context.finish();
+            context.finish().await;
         }
 
         #[tokio::test]
@@ -278,7 +285,7 @@ mod tests {
             .await;
             assert!(!is_error, "{started}");
             assert!(!started.contains("build slots"), "{started}");
-            context.finish();
+            context.finish().await;
         }
     }
 }

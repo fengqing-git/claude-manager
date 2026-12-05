@@ -67,6 +67,7 @@ export function ChoiceRows({
     agent?.kind ?? 'custom',
     agent?.program ?? '',
     agent !== undefined,
+    agent?.codexHome,
   );
   const choices = choicesOf(worker, agent, options);
   const efforts = effortsFor(choices, member.model);

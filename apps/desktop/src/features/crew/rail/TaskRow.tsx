@@ -1,46 +1,94 @@
-import { Clock, Zap } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Copy,
+  GitFork,
+  Hammer,
+  Hourglass,
+  type LucideIcon,
+  MessageCircleQuestion,
+  SearchCheck,
+  ShieldAlert,
+  SquaresIntersect,
+  TriangleAlert,
+  Zap,
+} from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import type { CrewMember, CrewTask } from '@/ipc/types';
 import { isUnseen, useSeenStore } from '../attention/seenStore';
+import type { FlagKind, TaskFlag } from '../model/flags';
 import type { LineTone } from '../model/words';
 import { TaskFace } from '../people/TaskFace';
 import { useRunsWith } from '../useRunsWith';
 import styles from './TaskRow.module.css';
 import type { TaskTime } from './useTaskTime';
 
+const FLAG_ICONS: Readonly<Record<FlagKind, LucideIcon>> = {
+  variant: Copy,
+  review: SearchCheck,
+  standing: MessageCircleQuestion,
+  fork: GitFork,
+  quiet: Hourglass,
+  queue: Hammer,
+  restricted: ShieldAlert,
+  overlap: SquaresIntersect,
+  outside: TriangleAlert,
+};
+
 /** Two bolts for this one, as on its card. */
 const FASTEST = 'ultrafast';
 
+/** A task the person may pick among others, to act on several at once. */
+export interface RowPick {
+  /** Tasks are being picked: a press picks it instead of opening it. */
+  isOn: boolean;
+  isPicked: boolean;
+  /** With Shift it picks a range, and starts picking when nothing was. */
+  press: (isRange: boolean) => void;
+}
+
 /**
  * One task: who does it, its title, one line on how it goes, what it works with, when, and a dot
- * while its result has not been looked at. Pressed it opens at the side, ⌘-pressed in the middle.
+ * while its result has not been looked at. Pressed it opens at the side, ⌘-pressed in the middle;
+ * Shift-pressed, or while picking, it is picked.
  */
 export const TaskRow = memo(function TaskRow({
   project,
   task,
   member,
   line,
+  detail,
   tone,
   time,
   isOpen,
   isNested = false,
+  isOnCard = false,
   action = null,
+  flags = [],
+  pick,
   onOpen,
 }: {
   project: string;
   task: CrewTask;
   member: CrewMember | undefined;
   line: string;
+  /** What a tooltip says of the line instead of it. */
+  detail?: string | undefined;
   tone: LineTone;
   time: TaskTime;
   /** It shows in the middle. */
   isOpen: boolean;
   /** Under a folded row that is open. */
   isNested?: boolean;
+  /** In the tray, whose card its colors go by. */
+  isOnCard?: boolean;
   /** A button of its own at the end of its line. */
   action?: ReactNode;
+  /** What it is marked with, under its line. */
+  flags?: readonly TaskFlag[];
+  pick?: RowPick | undefined;
   onOpen: (task: string, at: 'side' | 'middle') => void;
 }) {
   const { t } = useTranslation();
@@ -58,6 +106,7 @@ export const TaskRow = memo(function TaskRow({
     task.title,
     name,
     line,
+    ...flags.map((flag) => flag.text),
     runsTip,
     task.ref,
     time.title,
@@ -66,6 +115,7 @@ export const TaskRow = memo(function TaskRow({
   ]
     .filter(Boolean)
     .join(t('common.listSeparator'));
+  const isPicking = pick?.isOn === true;
   const row = (
     <Button
       className={styles.row}
@@ -73,10 +123,23 @@ export const TaskRow = memo(function TaskRow({
       data-tone={tone}
       data-nested={isNested || undefined}
       data-open={isOpen || undefined}
+      data-card={isOnCard || undefined}
+      data-picking={isPicking || undefined}
+      data-picked={(isPicking && pick.isPicked) || undefined}
       aria-current={isOpen || undefined}
+      aria-pressed={isPicking ? pick.isPicked : undefined}
       aria-label={label}
-      onPress={(event) => onOpen(task.id, event.metaKey || event.ctrlKey ? 'middle' : 'side')}
+      onPress={(event) => {
+        if (event.metaKey || event.ctrlKey) onOpen(task.id, 'middle');
+        else if (pick && (pick.isOn || event.shiftKey)) pick.press(event.shiftKey);
+        else onOpen(task.id, 'side');
+      }}
     >
+      {pick && (
+        <span className={styles.pick} aria-hidden="true">
+          <span className={styles.pickBox}>{pick.isPicked && <Check />}</span>
+        </span>
+      )}
       <TaskFace
         project={project}
         member={member}
@@ -95,7 +158,7 @@ export const TaskRow = memo(function TaskRow({
           </span>
         </span>
         <span className={styles.bottom}>
-          <span key={line} className={styles.line} title={line}>
+          <span key={line} className={styles.line} title={detail ?? line}>
             {line}
           </span>
           <span className={styles.runs} title={runsTip}>
@@ -110,6 +173,24 @@ export const TaskRow = memo(function TaskRow({
           {unread > 0 && <Clock className={styles.unread} aria-hidden="true" />}
           {isNew && <span className={styles.dot} aria-hidden="true" />}
         </span>
+        {flags.length > 0 && (
+          <span className={styles.flags}>
+            {flags.map((flag) => {
+              const Icon = FLAG_ICONS[flag.kind];
+              return (
+                <span
+                  key={flag.kind}
+                  className={styles.flag}
+                  data-tone={flag.tone}
+                  title={flag.detail ?? flag.text}
+                >
+                  <Icon className={styles.flagIcon} aria-hidden="true" />
+                  <span className={styles.flagText}>{flag.text}</span>
+                </span>
+              );
+            })}
+          </span>
+        )}
       </span>
     </Button>
   );

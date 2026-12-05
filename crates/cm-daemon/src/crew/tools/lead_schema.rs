@@ -18,6 +18,7 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 pub(super) fn definitions() -> Value {
     let text = || json!({"type": "string"});
     let task = || json!({"type": "string", "description": "A task's id."});
+    let tasks = || json!({"type": "array", "items": {"type": "string"}});
     Value::Array(vec![
         tool(
             "members",
@@ -36,9 +37,13 @@ pub(super) fn definitions() -> Value {
                     "items": {
                         "type": "object",
                         "properties": {
-                            "title": {"type": "string", "description": "At most 120 characters."},
+                            "title": {"type": "string", "description": "About 15 characters."},
                             "spec": {"type": "string", "description": "At most 32 KiB."},
                             "member": {"type": "string", "description": "A member's name."},
+                            "members": {"type": "array", "items": text(), "minItems": 2, "maxItems": 3, "description": "Instead of member: variants."},
+                            "scope": {"type": "array", "items": text(), "description": "Path prefixes it is to change."},
+                            "sections": {"type": "array", "items": text(), "description": "Handbook ## headings to add."},
+                            "review_of": {"type": "string", "description": "A done task to review."},
                             "depends_on": {"type": "array", "items": text(), "description": "Ids of tasks to be merged or closed first; #1 is the first task of this call."},
                             "uses": {"type": "array", "items": text(), "description": "The project's capacities it takes while it works."},
                             "workspace": {"type": "string", "enum": ["own", "goal"], "description": "goal: in the goal's worktree, for work that changes nothing (research, review)."},
@@ -48,7 +53,7 @@ pub(super) fn definitions() -> Value {
                             "ref": {"type": "string", "description": "The project's own number for it, such as an issue."},
                             "first": {"type": "boolean", "description": "Ahead of everything that waits."},
                         },
-                        "required": ["title", "spec", "member"],
+                        "required": ["title", "spec"],
                         "additionalProperties": false,
                     },
                 },
@@ -61,7 +66,7 @@ pub(super) fn definitions() -> Value {
             json!({
                 "state": {"type": "array", "items": {"type": "string", "enum": ["waiting", "working", "asking", "stopped", "done", "closed"]}},
                 "member": text(),
-                "text": {"type": "string", "description": "In the title, the summary or the ref."},
+                "query": {"type": "string", "description": "In ref, title, summary, spec, report, scope, changed files."},
                 "ref": text(),
                 "after": {"type": "string", "description": "The next_page of the answer before."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100},
@@ -77,26 +82,32 @@ pub(super) fn definitions() -> Value {
         tool(
             "send",
             "A message to a task in any state: one that works reads it at its next step or turn, one that stopped, is done or closed goes on with it. The answer says exactly when it is read. interrupt ends the turn under way for it.",
-            json!({"task": task(), "text": text(), "interrupt": {"type": "boolean"}}),
-            &["task", "text"],
+            json!({"task": task(), "tasks": tasks(), "text": text(), "interrupt": {"type": "boolean"}, "from_review": {"type": "string", "description": "A review task whose comments go to its author, with text."}}),
+            &["text"],
         ),
         tool(
             "answer",
-            "Answers a task's question; it goes on with the answer.",
-            json!({"task": task(), "answer": text()}),
-            &["task", "answer"],
+            "Answers a task's question. For a command: approve, plus question, its id (answer is a note).",
+            json!({"task": task(), "answer": text(), "approve": {"type": "boolean"}, "question": {"type": "string"}}),
+            &["task"],
         ),
         tool(
             "stop",
             "Stops a task; its conversation, branch and worktree stay.",
-            json!({"task": task()}),
-            &["task"],
+            json!({"task": task(), "tasks": tasks()}),
+            &[],
         ),
         tool(
             "move",
             "Gives a task to another member, who goes on from its branch in a new conversation.",
-            json!({"task": task(), "member": text(), "tier": text()}),
-            &["task", "member"],
+            json!({"task": task(), "tasks": tasks(), "member": text(), "tier": text()}),
+            &["member"],
+        ),
+        tool(
+            "fork",
+            "A new task: same spec plus a direction, from the task's branch; the original goes on.",
+            json!({"task": task(), "direction": text(), "member": text()}),
+            &["task", "direction"],
         ),
         tool(
             "merge",
@@ -107,17 +118,20 @@ pub(super) fn definitions() -> Value {
         tool(
             "close",
             "Ends a task without merging: accepted (nothing to merge, such as research), kept (its branch stays) or discarded (its branch goes).",
-            json!({"task": task(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}}),
-            &["task", "how"],
+            json!({"task": task(), "tasks": tasks(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}, "keep_worktree": {"type": "boolean", "description": "Its worktree stays."}}),
+            &["how"],
         ),
         tool(
             "update",
-            "Changes what a task that waits (or is stopped) waits for; what is left out stays.",
+            "Changes what a task that waits (or is stopped) waits for; what is left out stays. Or, alone, one step of a hand-in.",
             json!({
                 "task": task(),
                 "depends_on": {"type": "array", "items": text(), "description": "All of them; [] for none."},
                 "uses": {"type": "array", "items": text()},
                 "first": {"type": "boolean", "description": "Ahead of everything that waits."},
+                "hand_in": {"type": "string", "enum": ["merged", "rejected", "withdraw", "release"], "description": "merged, rejected: without a status command. release: dependents need not wait."},
+                "reason": text(),
+                "commit": text(),
             }),
             &["task"],
         ),
@@ -168,6 +182,40 @@ pub(super) fn definitions() -> Value {
             json!({"text": text()}),
             &[],
         ),
+        tool(
+            "watch",
+            "Waits for something outside the crew: add (default), list, or cancel by id. You are told when it happens or times out. add takes at, after_minutes, file, log+contains, pid or job.",
+            json!({
+                "op": {"type": "string", "enum": ["add", "list", "cancel"]},
+                "id": text(),
+                "label": text(),
+                "at": {"type": "string", "description": "RFC 3339."},
+                "after_minutes": {"type": "integer"},
+                "file": {"type": "string", "description": "In the project: appears or changes."},
+                "log": text(),
+                "contains": text(),
+                "pid": {"type": "integer"},
+                "job": text(),
+                "hours": {"type": "integer", "description": "Up to 168; 24 by default."},
+            }),
+            &[],
+        ),
+        tool(
+            "ask_user",
+            "Asks the person without waiting: a card here and in their list; the answer comes as a message. For what only they can decide.",
+            json!({
+                "question": text(),
+                "options": {"type": "array", "items": text(), "minItems": 2, "maxItems": 4},
+                "recommended": text(),
+            }),
+            &["question", "options"],
+        ),
+        tool(
+            "machines",
+            "Build slots and machines: holders and queue.",
+            json!({}),
+            &[],
+        ),
     ])
 }
 
@@ -175,7 +223,7 @@ pub(super) fn definitions() -> Value {
 mod tests {
     use super::*;
 
-    const NAMES: [&str; 15] = [
+    const NAMES: [&str; 19] = [
         "members",
         "start",
         "tasks",
@@ -184,6 +232,7 @@ mod tests {
         "answer",
         "stop",
         "move",
+        "fork",
         "merge",
         "close",
         "update",
@@ -191,6 +240,9 @@ mod tests {
         "propose_lineup",
         "apply_lineup",
         "notes",
+        "watch",
+        "ask_user",
+        "machines",
     ];
 
     #[test]
@@ -205,7 +257,7 @@ mod tests {
         assert_eq!(names, NAMES);
         let bytes = definitions.to_string().len();
         assert!(bytes < 10 * 1024, "{bytes} bytes");
-        let task = super::super::member::definitions().to_string().len();
+        let task = super::super::member_schema::definitions().to_string().len();
         assert!(task < 4 * 1024, "{task} bytes");
     }
 }

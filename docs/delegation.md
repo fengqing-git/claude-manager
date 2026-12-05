@@ -55,7 +55,7 @@
 - **未 commit 的檔案不算行尾差異**：agent 在 Windows 上以 git 的 `core.autocrlf` 寫出 CRLF 檔案時，Linux 的 git 不知道這個設定，`git status` 會把只有行尾不同的檔案當成已修改。「有未 commit 的變更」改成：`git status --porcelain` 的結果中，只標成修改（` M`、`M `、`MM`）的檔案要在 `git diff --numstat --ignore-cr-at-eol HEAD` 仍有行數變動才算；刪除、新增、改名與未追蹤的檔案照算。只有行尾不同時，`git worktree remove` 仍需要 `--force`，daemon 會自動加上，不需要使用者選 `force`。
 - **程序樹**：Codex 把每個指令放在自己的程序群組或工作階段，只對 agent 的群組送訊號會漏掉它們。Mac 上 daemon 每秒與送訊號前依父程序記下 agent 的所有後代；取消、逾時、強制結束與 agent 結束時，對仍在執行的後代（及它們領頭的群組）也送訊號，之後補掃最多 3 次。要它停在這一步結束時的 SIGINT 只送 agent 的群組。Windows 的 job 不允許 breakaway，所有後代都在裡面，結束 job 就全部結束。
 - **進度的寫法**：Codex 的 `command_execution` 寫成 `Bash <指令>`（去掉外層的 `/bin/zsh -lc "…"`），`file_change` 寫成 `Edit <路徑>`（多個檔案時加 `(+N)`），`mcp_tool_call` 寫成 `mcp__<伺服器>__<工具>`，`web_search` 寫成 `WebSearch <查詢>`；Gemini CLI 與 Antigravity CLI 的工具名稱換成 Claude Code 的（`run_shell_command`、`run_command`→`Bash`，`write_file`→`Write`，`replace_file_content`→`Edit` 等），Antigravity 的參數名稱也換成 Claude Code 的（`CommandLine`→`command`、`Path`／`TargetFile`→`file_path`）。Codex 的 `item.completed` 裡 `type: error` 的項目（例如設定警告）不算失敗；頂層的 `error` 與 `turn.failed` 才用來說明失敗原因。Codex 的事件沒有模型。
-- **太久沒有動靜**（`team/watchdog.rs`）：任何輸出（stdout、stderr）都算進度。步驟之間安靜 20 分鐘、步驟中（工具呼叫開始了、還沒有結果）3 小時就當作掛住而結束；這次執行撐過的最長一段安靜的兩倍比較長時用兩倍，最多 6 小時。沒有任務時間上限（2026-11-19，使用者決定）。
+- **太久沒有動靜**（`team/watchdog.rs`）：任何輸出（stdout、stderr）都算進度。步驟之間安靜 15 分鐘、步驟中（工具呼叫開始了、還沒有結果）45 分鐘只告訴監工一次，不結束任何東西：編譯或等別的機器可以安靜很久，結束會弄掉它在等的東西（`docs/crew.md`〈執行〉）。一有輸出就重新算。沒有任務時間上限（2026-11-19，使用者決定）。
 - **Windows**：agent 以 `CREATE_NO_WINDOW` 啟動，沒有主控台可收 Ctrl+Break；要它停時等這一步結束再結束整個 job。只在 Mac 上編譯與以 `cargo xwin check` 檢查過，沒有實測。
 - **system.reset**：所有 agent 一起清掉，進行中的任務被結束，送一則空的 `team.agents`。
 

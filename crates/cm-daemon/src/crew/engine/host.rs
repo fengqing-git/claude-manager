@@ -101,7 +101,10 @@ impl Host {
                 detail: "the task's worktree is missing".into(),
             });
         }
-        let mut env = self.computer.environment().await;
+        let mut env = self
+            .computer
+            .environment_of(agent.codex_home.as_deref())
+            .await;
         let own: Vec<(&str, &str)> = spec
             .env
             .iter()

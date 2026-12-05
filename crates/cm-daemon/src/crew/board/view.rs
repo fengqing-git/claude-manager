@@ -26,9 +26,16 @@ impl Task {
             wait,
             unread,
             said,
+            last_tool,
+            last_output_at,
+            build_queue,
+            is_restricted,
+            overlaps,
+            outside_scope,
             ..
         } = &self.live;
         let is_waiting = self.state == CrewTaskState::Waiting;
+        let is_working = self.state == CrewTaskState::Working;
         CrewTask {
             id: self.id.clone(),
             goal: self.goal.clone(),
@@ -72,6 +79,18 @@ impl Task {
             started_at: self.started_at,
             settled_at: self.settled_at,
             since: self.since,
+            scope: self.scope.clone(),
+            overlaps: overlaps.clone(),
+            outside_scope: outside_scope.clone(),
+            variant: self.variant.clone(),
+            forked_from: self.forked_from.clone(),
+            review: self.review.clone(),
+            standing: self.standing,
+            hand_in: self.hand_in.clone(),
+            last_tool: last_tool.clone().filter(|_| is_working),
+            last_output_at: last_output_at.filter(|_| is_working),
+            build_queue: *build_queue,
+            is_restricted: *is_restricted,
         }
     }
 
@@ -83,7 +102,9 @@ impl Task {
                 Some(question) if question.to == CrewQuestionTo::You => CrewNext::You,
                 _ => CrewNext::Lead,
             },
-            CrewTaskState::Stopped | CrewTaskState::Done => CrewNext::Lead,
+            CrewTaskState::Stopped | CrewTaskState::Done => {
+                crate::crew::handin::waits_on(self).unwrap_or(CrewNext::Lead)
+            }
             CrewTaskState::Closed => CrewNext::Nobody,
             CrewTaskState::Waiting => waiting_next(self.live.wait.as_ref(), about),
         }
@@ -119,14 +140,7 @@ mod tests {
     };
 
     fn waits(reason: CrewWaitReason) -> Option<CrewWait> {
-        Some(CrewWait {
-            reason,
-            tasks: Vec::new(),
-            capacity: None,
-            until: None,
-            short: None,
-            wider: None,
-        })
+        Some(CrewWait::of(reason))
     }
 
     #[test]
@@ -141,6 +155,8 @@ mod tests {
                 options: Vec::new(),
                 to,
                 at: Timestamp::UNIX_EPOCH,
+                command: None,
+                kind: None,
             });
             task.view(about).next
         };

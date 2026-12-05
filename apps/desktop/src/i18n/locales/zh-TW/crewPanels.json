@@ -1,0 +1,264 @@
+{
+  "crewPanels": {
+    "agent": {
+      "chooseHome": "選擇資料夾…",
+      "codexHome": "Codex 資料夾（選填）",
+      "codexHomeHint": "留空就用預設的 ~/.codex。填另一個資料夾，這個 agent 就能用另一個 Codex 帳號。",
+      "homeAbsolute": "請填完整路徑。"
+    },
+    "command": {
+      "risk": {
+        "file": "「{word}」在成員改得到的「{folder}」資料夾裡，改過的內容會以你的身分執行。",
+        "more": "{count, plural, other {還有 # 處也是}}",
+        "runner": "「{word}」會照專案裡的檔案做事，而成員能改這些檔案。",
+        "worktree": "「{word}」在任務自己的 worktree 裡，內容是做這個任務的成員寫的。"
+      },
+      "risks": "這個指令的風險",
+      "tooLong": "指令最長 {count} 字。"
+    },
+    "commands": {
+      "about": "成員平常只在自己的 worktree 裡做事。清單上的指令是例外：即使會影響到外面，也可以照原樣直接執行，例如開單、領單、交件預檢。",
+      "add": "加入指令",
+      "addButton": "加入",
+      "advisory": "這是寫給成員的規矩，不是技術上的限制。不要放密碼或金鑰。",
+      "empty": "還沒有指令。需要時成員會先問。",
+      "full": "最多 {count} 條。",
+      "placeholder": "例如：gh pr create",
+      "remove": "移除「{command}」",
+      "secret": "看起來像密碼或金鑰，不能放在這裡。",
+      "taken": "清單裡已經有了。",
+      "title": "成員可自己跑的指令",
+      "tooLong": "指令最長 {count} 字。"
+    },
+    "common": {
+      "done": "完成",
+      "notSaved": "沒有儲存",
+      "save": "儲存"
+    },
+    "daily": {
+      "day": "哪一天",
+      "figure": {
+        "merged": "已合併",
+        "returned": "退回",
+        "waiting": "等待中",
+        "working": "進行中"
+      },
+      "how": {
+        "accepted": "已接受",
+        "discarded": "已丟掉",
+        "kept": "保留分支"
+      },
+      "less": "收起",
+      "more": "{count, plural, other {再顯示 # 個}}",
+      "needs": "等你決定",
+      "noReading": "還沒有額度讀數",
+      "quietToday": "今天還沒有任務完成或退回。",
+      "quietYesterday": "昨天沒有任務完成或退回。",
+      "quota": "額度",
+      "reason": "原因：{reason}",
+      "title": "每日摘要",
+      "today": "今天",
+      "unread": "讀不到這一天的摘要",
+      "yesterday": "昨天"
+    },
+    "entry": {
+      "daily": "今日",
+      "dailyLabel": "今日摘要",
+      "machines": "機器與作業",
+      "machinesRunning": "{count, plural, other {機器與作業，# 個作業執行中}}"
+    },
+    "handIn": {
+      "about": "專案有自己的合併隊伍時，監工合併任務會改成執行你的指令。",
+      "command": "交件指令",
+      "commandHint": "任務資料放在環境變數，例如 CM_BRANCH、CM_COMMIT、CM_TASK_REF。",
+      "contract": "指令收到什麼、要回什麼",
+      "env": {
+        "CM_BASE": "任務的起點",
+        "CM_BRANCH": "任務分支",
+        "CM_COMMIT": "要交的提交",
+        "CM_GOAL_BRANCH": "目標分支",
+        "CM_HAND_IN_ID": "交件指令帶回的編號（交件時還是空的）",
+        "CM_PROJECT_DIR": "專案資料夾",
+        "CM_TASK_ID": "任務編號",
+        "CM_TASK_REF": "單號（沒有就留空）",
+        "CM_TASK_TITLE": "任務標題",
+        "CM_WORKTREE": "任務的 worktree 路徑"
+      },
+      "handInPrints": "交件指令可以印一行 JSON 帶回編號；結束碼不是 0 就算退回。",
+      "saved": "交件指令已儲存",
+      "status": "查詢狀態指令（選填）",
+      "statusHint": "定期執行，回報排第幾、驗證中、已併或退回；沒填就由你或監工標記。",
+      "statusPrints": "查詢指令要印出：",
+      "title": "交件",
+      "turnOff": "停用交件",
+      "turnedOff": "已停用交件，合併改回在這台電腦直接做",
+      "warning": "這兩個指令會用你的身分在這台電腦上執行，能做你能做的任何事。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。只填你信得過的指令。"
+    },
+    "inbox": {
+      "aMember": "有位成員",
+      "approval": "{name}要你核准一個指令",
+      "ask": "監工問你",
+      "authorize": "{name}需要你授權一次",
+      "chat_card": "監工的對話裡有問題等你回答",
+      "folder": "要讓{name}使用「{folder}」嗎？",
+      "lead_menu": "監工停在一個要你選的畫面",
+      "lineup": "監工建議調整成員",
+      "merge": "可以合併了，等你同意",
+      "org_settings": "{name}讀不到組織的管理設定",
+      "question": "{name}問你",
+      "report": "給你的話",
+      "sign_in": "{name}需要重新登入"
+    },
+    "jobs": {
+      "aTask": "一個任務",
+      "command": "指令",
+      "copy": "複製指令",
+      "detached": "對話結束後仍會繼續",
+      "failed": "失敗，結束碼 {code}",
+      "lead": "監工",
+      "leadOf": "監工 · {goal}",
+      "noOutput": "沒有輸出",
+      "none": "目前沒有背景作業。",
+      "output": "指令與輸出",
+      "state": {
+        "ended": "已結束",
+        "lost": "失聯",
+        "running": "執行中"
+      },
+      "stop": "停止",
+      "stopAsk": "停止這個作業？",
+      "stopBody": "它和它啟動的程序都會結束。",
+      "stopOf": "停止「{command}」",
+      "stopRefused": "沒有停掉",
+      "tail": "最後輸出",
+      "title": "背景作業",
+      "unread": "讀不到背景作業"
+    },
+    "machineCommand": {
+      "about": "查詢建置機、測試機的指令。監工和成員也看得到結果，但只能看。",
+      "command": "指令",
+      "format": "指令要印出這樣的 JSON：",
+      "remove": "移除指令",
+      "removed": "已移除機器狀態指令",
+      "saved": "機器狀態指令已儲存",
+      "title": "機器狀態指令",
+      "warning": "每次查詢機器時，這個指令都會用你的身分在這台電腦上執行，限時 60 秒。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。"
+    },
+    "machines": {
+      "busy": "{running}/{slots} 在用",
+      "checked": "{time} 查詢",
+      "editCommand": "改指令…",
+      "for": "用了{time}",
+      "free": "空著",
+      "idle": "空閒",
+      "noCommand": "填一個查詢指令，就能在這裡看到建置機和測試機。",
+      "none": "指令沒有回報任何機器。",
+      "others": "其他機器",
+      "problem": "上次查詢失敗",
+      "queue": "排隊中",
+      "running": "{count, plural, other {# 個在跑}}",
+      "setUp": "設定指令…",
+      "slot": "名額 {number}",
+      "slots": "這台電腦的建置名額",
+      "slotsAbout": "{count, plural, other {所有帳號共用 # 個名額，先到先得。本機 agent 和你自己的終端機不排隊，這裡看不到。}}",
+      "title": "機器與作業",
+      "unread": "讀不到機器狀態",
+      "waited": "等了{time}"
+    },
+    "notice": {
+      "quota": {
+        "fiveHour": "{name}的 5 小時額度快滿了",
+        "holds": "重置前先不開新任務",
+        "join": "，",
+        "open": "目前新任務照常開始",
+        "resets": "{time} 恢復",
+        "used": "已用 {percent}%",
+        "weekly": "{name}的每週額度快滿了"
+      }
+    },
+    "quota": {
+      "hold": "額度快滿，新任務先等著",
+      "holdAbout": "額度重置前不開新任務；已經在做的照做。",
+      "holdShort": "新任務先等著",
+      "startAnyway": "照樣開始",
+      "startAnywayFor": "讓「{name}」照樣開始新任務"
+    },
+    "spec": {
+      "add": "加一段",
+      "customize": "以預設為底來改",
+      "full": "最多 {count} 段",
+      "gone": "手冊裡已經沒有：{names}",
+      "loading": "正在讀手冊…",
+      "noSections": "手冊用「## 標題」分段後，就能在這裡挑要附上的段落。",
+      "parts": "監工派任務時要寫到",
+      "partsAbout": "缺了哪一段，監工會收到提醒，任務照樣派出。",
+      "placeholder": "例如：背景",
+      "remove": "移除",
+      "reset": "用回預設",
+      "row": "任務說明",
+      "sections": "附上手冊的段落",
+      "sectionsAbout": "這位成員接任務時，會一併收到這些段落。",
+      "summaryCustom": "{count, plural, other {自訂 # 段}}",
+      "summarySections": "{count, plural, other {附 # 段手冊}}",
+      "summaryUsual": "預設範本",
+      "taken": "已經有這一段了。",
+      "title": "任務說明範本",
+      "tooLong": "最長 {count} 字。",
+      "usual": {
+        "do": "要做什麼",
+        "handIn": "怎麼交件",
+        "keep": "別動什麼",
+        "verify": "怎麼驗",
+        "why": "為什麼"
+      },
+      "usualAre": "預設是：{parts}。"
+    },
+    "workflow": {
+      "cleanedAfterMerge": "合併後清掉",
+      "commands": "成員可自己跑的指令",
+      "commandsCount": "{count, plural, =0 {沒有} other {# 條}}",
+      "handIn": "交件",
+      "handInOff": "在這台電腦直接合併",
+      "handInOn": "合併時交給你的指令",
+      "keptAfterMerge": "合併後保留",
+      "machine": "機器狀態指令",
+      "notSet": "未設定",
+      "set": "已設定",
+      "spares": "{count, plural, other {備用 # 個}}",
+      "title": "交件、權限與機器",
+      "worktrees": "工作樹"
+    },
+    "worktrees": {
+      "about": "每個任務在自己的工作樹（git worktree）裡做事，做完才併進目標。",
+      "clean": "合併後自動清掉",
+      "cleanAbout": "確認併好之後移除任務的 worktree。關掉就保留，之後可以在清單裡移除。",
+      "list": "全部工作樹",
+      "measuring": "正在計算大小",
+      "none": "目前沒有 worktree。",
+      "notRemoved": "沒有移除",
+      "remove": "移除",
+      "removeAnyway": "仍要移除",
+      "removeAsk": "移除這個工作樹？",
+      "removeBody": "它的資料夾會從磁碟刪掉。提交過的內容都還在，沒提交的改動也不會被丟掉。",
+      "removeOf": "移除「{name}」",
+      "removed": "已移除「{name}」",
+      "spares": "預先備好",
+      "sparesAbout": "磁碟慢、建 worktree 常逾時的時候，先建好幾個備用。",
+      "state": {
+        "active": "任務進行中",
+        "done": "做完，等處理",
+        "hand_in": "交件中",
+        "kept": "保留",
+        "merged": "已合併",
+        "spare": "備用",
+        "unknown": "找不到任務"
+      },
+      "title": "工作樹",
+      "total": "{count, plural, other {# 個，共 {size}}}",
+      "unmerged": "還沒合併",
+      "unmergedBody": "它的改動還沒合併。只刪掉資料夾，分支留著；沒提交的改動不會被丟掉。",
+      "unread": "讀不到 worktree 清單",
+      "stays": "資料夾還留著。常見原因是裡面有沒提交的改動，或它又被用到了。"
+    }
+  }
+}

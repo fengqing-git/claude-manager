@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use super::capture::HeadTail;
-use super::command::{Priority, kill_tree, shell_command, spawn_shell};
+use super::command::{Priority, shell_command, spawn_shell};
+use super::jobs::JobSignal;
 use super::processes::Processes;
+use super::recording::Started;
+use crate::ledger::Kind;
 
 /// How long output may keep arriving after the shell exits (from what it left running).
 const AFTER_EXIT: Duration = Duration::from_secs(2);
@@ -63,7 +66,16 @@ pub(crate) async fn run(request: RunRequest, processes: &Processes) -> io::Resul
     let pid = child
         .id()
         .ok_or_else(|| io::Error::other("the command exited before it started"))?;
-    let tracked = processes.track(pid);
+    let tracked = processes.track(
+        pid,
+        Started {
+            kind: Kind::Run,
+            id: None,
+            command: String::new(),
+            cwd: request.cwd.clone(),
+            output: None,
+        },
+    );
 
     if let (Some(text), Some(mut pipe)) = (request.stdin, child.stdin.take()) {
         tokio::spawn(async move {
@@ -84,18 +96,16 @@ pub(crate) async fn run(request: RunRequest, processes: &Processes) -> io::Resul
         Ok(status) => {
             let status = status?;
             let _ = tokio::time::timeout(AFTER_EXIT, futures_join(readers)).await;
-            tracked.keep();
-            exit_of(status)
+            let exit = exit_of(status);
+            tracked.keep(Some(&exit));
+            exit
         }
         Err(_) => {
-            kill_tree(pid, false);
-            if tokio::time::timeout(STOP_GRACE, child.wait())
-                .await
-                .is_err()
-            {
-                kill_tree(pid, true);
-                let _ = child.wait().await;
-            }
+            processes.signal(pid, JobSignal::Terminate);
+            let _ = tokio::time::timeout(STOP_GRACE, child.wait()).await;
+            // Also ends what ignored the request and what moved out of the group.
+            processes.signal(pid, JobSignal::Kill);
+            let _ = child.wait().await;
             tracked.release();
             Exit::TimedOut
         }

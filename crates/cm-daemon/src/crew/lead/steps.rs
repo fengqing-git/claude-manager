@@ -9,7 +9,7 @@ use futures::future::BoxFuture;
 use tokio::sync::oneshot;
 
 use super::files;
-use super::pending::{self, Queued, Said};
+use super::pending::{self, Anew, Queued, Said};
 use super::pick::Lead;
 use super::run::Command;
 use super::{By, Leads, goal_not_found, lock};
@@ -155,6 +155,22 @@ impl LeadSteps for Leads {
         .boxed()
     }
 
+    fn open_anew<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>> {
+        async move {
+            let known = self.known(goal)?;
+            // A goal with no conversation yet has nothing to leave.
+            if !known.is_archived && known.session.is_some() {
+                self.change_pending(&known.id, |pending| pending.anew = Some(Anew::Asked))
+                    .await;
+                if let Some(slot) = self.slot(&known.id) {
+                    slot.send(Command::Anew);
+                }
+            }
+            self.open(goal).await
+        }
+        .boxed()
+    }
+
     fn say<'a>(
         &'a self,
         goal: &'a str,
@@ -247,6 +263,13 @@ impl LeadSteps for Leads {
     fn recheck(&self) {
         self.recheck_all();
         self.look.notify_one();
+    }
+
+    fn try_again(&self, account: InstanceId) {
+        for is_second in [false, true] {
+            self.book.forget_unavailable((account, is_second));
+        }
+        self.recheck();
     }
 
     fn leading(&self, account: InstanceId) -> Vec<String> {

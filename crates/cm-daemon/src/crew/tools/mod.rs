@@ -1,10 +1,15 @@
 //! The crew's MCP servers, over the connections an account's hub (or `cm team-task`, for an
 //! agent on this computer) hands over: `task` for a member's run, `crew` for a goal's lead.
 
+mod card;
+pub(super) mod files;
 mod lead;
 mod lead_answers;
+mod lead_args;
+mod lead_more;
 mod lead_schema;
 pub(super) mod member;
+mod member_schema;
 
 use std::sync::Arc;
 
@@ -41,8 +46,9 @@ const TASK_AT_ONCE: usize = 4;
 const TASK_SETTINGS: Settings = Settings {
     name: "cm-task",
     instructions: "These tools connect you with the crew you do this task for. Call report once \
-        when the task is done or cannot be done, ask instead of guessing, and note where you are \
-        after steps that matter. End your turn after report or ask.",
+        when the task is done or cannot be done, ask instead of guessing, wait for what is outside \
+        your work, and note where you are after steps that matter. End your turn after report, \
+        ask or wait.",
     max_line: 512 * 1024,
     max_calls: TASK_AT_ONCE,
     busy: "too many task tool calls at once",
@@ -146,7 +152,7 @@ struct TaskTools {
 #[async_trait]
 impl builtin_rpc::Tools for TaskTools {
     fn definitions(&self) -> Value {
-        member::definitions()
+        member_schema::definitions()
     }
 
     async fn call(&self, name: String, arguments: Value) -> Value {

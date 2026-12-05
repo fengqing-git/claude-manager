@@ -63,7 +63,7 @@ impl Sweeps {
         }
     }
 
-    fn goes(&self, id: &str) {
+    pub(in crate::crew) fn goes(&self, id: &str) {
         self.stayed
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -173,7 +173,7 @@ impl Crew {
         let Some(path) = task.worktree.clone() else {
             return Round::Nothing;
         };
-        if !is_nobodys(self, &task.id, &path) {
+        if is_kept(task) || !self.is_nobodys(&task.id, &path) {
             return Round::Nothing;
         }
         if task.workspace == CrewWorkspace::Goal {
@@ -186,7 +186,7 @@ impl Crew {
         };
         let still: Still = {
             let (crew, id, path) = (Arc::clone(self), task.id.clone(), path.clone());
-            Arc::new(move || is_nobodys(&crew, &id, &path))
+            Arc::new(move || crew.is_nobodys(&id, &path))
         };
         let is_merged = is_merged(task);
         let swept = self
@@ -231,7 +231,8 @@ impl Crew {
         }
     }
 
-    async fn forget_worktree(&self, task: &Task, path: &str) {
+    /// Forgets a closed task's worktree that is gone.
+    pub(in crate::crew) async fn forget_worktree(&self, task: &Task, path: &str) {
         self.edit(&task.id, |found| {
             if found.state == CrewTaskState::Closed && found.worktree.as_deref() == Some(path) {
                 found.worktree = None;
@@ -283,7 +284,7 @@ impl Crew {
     }
 
     /// Nothing of an archived goal uses its worktree.
-    fn is_goal_left(&self, id: &str) -> bool {
+    pub(in crate::crew) fn is_goal_left(&self, id: &str) -> bool {
         let state = self.state();
         state.goals.get(id).is_some_and(|goal| {
             goal.is_archived && goal.state == CrewGoalState::Idle && goal.chat.is_none()
@@ -320,11 +321,12 @@ impl Crew {
         for task in records.into_iter().filter_map(Task::from_record) {
             let path = task.worktree.clone().unwrap_or_default();
             if task.project == project
+                && !is_kept(&task)
                 && task.workspace == CrewWorkspace::Own
-                && is_nobodys(self, &task.id, &path)
+                && self.is_nobodys(&task.id, &path)
                 && let Ok(goal) = self.goal_git(&task.goal)
             {
-                left.push(Left {
+                left.push(Left::Worktree {
                     goal,
                     task: Some((TaskGit::of(&task), is_merged(&task))),
                 });
@@ -342,9 +344,11 @@ impl Crew {
         };
         for goal in goals {
             if let Ok(goal) = self.goal_git(&goal) {
-                left.push(Left { goal, task: None });
+                left.push(Left::Worktree { goal, task: None });
             }
         }
+        let spares = self.spare_goals(project);
+        left.extend(spares.into_iter().map(|goal| Left::Spares { goal }));
         left
     }
 
@@ -404,13 +408,19 @@ impl Crew {
     pub(in crate::crew) fn sweep_left(self: &Arc<Self>, left: Vec<Left>) {
         let crew = Arc::clone(self);
         self.spawn(async move {
-            for Left { goal, task } in left {
+            for left in left {
                 if crew.may_not_sweep() {
                     return;
                 }
-                // The store has nothing of it any more.
-                let still: Still = Arc::new(|| true);
-                if crew.repos.sweep(goal, task, still).await.is_err() {
+                let swept = match left {
+                    Left::Worktree { goal, task } => {
+                        // The store has nothing of it any more.
+                        let still: Still = Arc::new(|| true);
+                        crew.repos.sweep(goal, task, still).await.map(drop)
+                    }
+                    Left::Spares { goal } => crew.repos.spares(goal, 0).await.map(drop),
+                };
+                if swept.is_err() {
                     tracing::info!("a deleted project's worktree stays");
                 }
             }
@@ -418,10 +428,15 @@ impl Crew {
     }
 }
 
-/// One worktree a deleted project left.
-pub(in crate::crew) struct Left {
-    goal: GoalGit,
-    task: Option<(TaskGit, bool)>,
+/// What a deleted project left in a repository.
+pub(in crate::crew) enum Left {
+    /// A closed task's worktree, or with no task an archived goal's.
+    Worktree {
+        goal: GoalGit,
+        task: Option<(TaskGit, bool)>,
+    },
+    /// The spare worktrees in the goal's repository.
+    Spares { goal: GoalGit },
 }
 
 /// What looking at one worktree came to.
@@ -437,13 +452,22 @@ fn is_merged(task: &Task) -> bool {
         .is_some_and(|closed| closed.how == CrewClosedHow::Merged)
 }
 
-/// Whether the task is closed for good, as far as anyone knows, and no other works at `path`.
-fn is_nobodys(crew: &Crew, id: &str, path: &str) -> bool {
-    let state = crew.state();
-    !state.tasks.values().any(|task| {
-        let is_it = task.id == id;
-        let is_open = task.state != CrewTaskState::Closed || task.live.run.is_some();
-        let is_there = task.worktree.as_deref().map(Path::new) == Some(Path::new(path));
-        is_open && (is_it || is_there)
-    })
+/// Closed with its worktree kept: only the person removes it.
+fn is_kept(task: &Task) -> bool {
+    task.closed
+        .as_ref()
+        .is_some_and(|closed| closed.keeps_worktree)
+}
+
+impl Crew {
+    /// Whether the task is closed for good, as far as anyone knows, and no other works at `path`.
+    pub(in crate::crew) fn is_nobodys(&self, id: &str, path: &str) -> bool {
+        let state = self.state();
+        !state.tasks.values().any(|task| {
+            let is_it = task.id == id;
+            let is_open = task.state != CrewTaskState::Closed || task.live.run.is_some();
+            let is_there = task.worktree.as_deref().map(Path::new) == Some(Path::new(path));
+            is_open && (is_it || is_there)
+        })
+    }
 }

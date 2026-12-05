@@ -46,13 +46,21 @@ impl LinuxRepos {
             .branch_commit(placed.branch.as_deref().unwrap_or_default())
             .await?
             .ok_or("the goal's branch is gone")?;
+        // A fork's branch starts with the original's work.
+        let (start, base) = match &task.from {
+            Some(commit) => self.fork_point(&site, commit, &head).await?,
+            None => (head.clone(), head),
+        };
+        // Its first start takes a spare worktree, when there is one.
+        let is_claimed =
+            task.worktree.is_none() && self.claim_spare(&site, &worktree, &branch, &start).await;
         let is_new = self
-            .worktree(&site, &worktree, &branch, Some(&head))
-            .await?;
-        let base = if is_new {
-            head
-        } else {
-            task.base.unwrap_or(head)
+            .worktree(&site, &worktree, &branch, Some(&start))
+            .await?
+            || is_claimed;
+        let base = match task.base {
+            Some(kept) if !is_new => kept,
+            _ => base,
         };
         Ok(Placed {
             goal: placed,

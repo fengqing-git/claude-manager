@@ -52,6 +52,16 @@ pub struct CrewTaskRecord {
     pub started_at: Option<Timestamp>,
     pub settled_at: Option<Timestamp>,
     pub since: Timestamp,
+    /// A JSON array of path prefixes.
+    pub scope: String,
+    /// JSON the daemon writes.
+    pub variant: Option<String>,
+    pub forked_from: Option<String>,
+    /// JSON the daemon writes.
+    pub review: Option<String>,
+    pub standing: Option<String>,
+    /// JSON the daemon writes.
+    pub hand_in: Option<String>,
 }
 
 /// A task of before the rewrite: the ids made since have five characters after the `t`.
@@ -88,17 +98,19 @@ pub struct CrewTaskFilter {
     /// A member card's id.
     pub member: Option<String>,
     pub reference: Option<String>,
-    /// In the title, the summary or the reference, case aside.
+    /// In the id, title, summary, reference, spec, report, scope or a changed file's path, case
+    /// aside.
     pub text: Option<String>,
     /// Tasks made before the one with this `seq`.
     pub before: Option<i64>,
     pub limit: u32,
 }
 
-const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference, member_id, member_name, \
+pub(crate) const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference, member_id, member_name, \
     worker, worker_name, model, effort, tier, state, rank, question, stop, outcome, summary, \
     closed, changes, depends_on, uses, workspace, branch, base, worktree, session, \
-    has_transcript, is_read_only, created_at, started_at, settled_at, since";
+    has_transcript, is_read_only, created_at, started_at, settled_at, since, scope, variant, \
+    forked_from, review, standing, hand_in";
 
 impl Store {
     /// Every task that is not closed, oldest first.
@@ -257,10 +269,7 @@ impl Store {
         if let Some(text) = &filter.text {
             values.push(Value::Text(format!("%{}%", escaped(text))));
             let mark = values.len();
-            wheres.push(format!(
-                "(title LIKE ?{mark} ESCAPE '\\' OR summary LIKE ?{mark} ESCAPE '\\' \
-                 OR reference LIKE ?{mark} ESCAPE '\\' OR id LIKE ?{mark} ESCAPE '\\')"
-            ));
+            wheres.push(text_condition(mark));
         }
         let condition = |wheres: &[String]| {
             if wheres.is_empty() {
@@ -330,8 +339,9 @@ impl Store {
              rank = ?12, question = ?13, stop = ?14, outcome = ?15, summary = ?16, \
              closed = ?17, changes = ?18, depends_on = ?19, uses = ?20, branch = ?21, \
              base = ?22, worktree = ?23, session = ?24, \
-             has_transcript = ?25, started_at = ?26, settled_at = ?27, since = ?28 \
-             WHERE id = ?1",
+             has_transcript = ?25, started_at = ?26, settled_at = ?27, since = ?28, \
+             scope = ?29, variant = ?30, forked_from = ?31, review = ?32, standing = ?33, \
+             hand_in = ?34 WHERE id = ?1",
             params![
                 task.id,
                 task.title,
@@ -361,6 +371,12 @@ impl Store {
                 task.started_at.map(millis),
                 task.settled_at.map(millis),
                 millis(task.since),
+                task.scope,
+                task.variant,
+                task.forked_from,
+                task.review,
+                task.standing,
+                task.hand_in,
             ],
         )?;
         Ok(())
@@ -424,6 +440,24 @@ impl Store {
     }
 }
 
+/// Where `?mark`, escaped, is looked for.
+fn text_condition(mark: usize) -> String {
+    let like = |column: &str| format!("{column} LIKE ?{mark} ESCAPE '\\'");
+    format!(
+        "({} OR {} OR {} OR {} OR {} OR EXISTS (SELECT 1 FROM crew_task_texts AS texts \
+         WHERE texts.task_id = crew_tasks.id AND ({} OR {})) OR EXISTS \
+         (SELECT 1 FROM crew_task_paths AS paths WHERE paths.task_id = crew_tasks.id AND {}))",
+        like("title"),
+        like("summary"),
+        like("reference"),
+        like("id"),
+        like("scope"),
+        like("texts.spec"),
+        like("texts.report"),
+        like("paths.path"),
+    )
+}
+
 fn escaped(text: &str) -> String {
     text.replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -459,7 +493,7 @@ pub(crate) fn insert_task(
         &format!(
             "INSERT INTO crew_tasks ({COLUMNS}) VALUES (NULL, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
              ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, \
-             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)"
+             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39)"
         ),
         params![
             task.id,
@@ -495,6 +529,12 @@ pub(crate) fn insert_task(
             task.started_at.map(millis),
             task.settled_at.map(millis),
             millis(task.since),
+            task.scope,
+            task.variant,
+            task.forked_from,
+            task.review,
+            task.standing,
+            task.hand_in,
         ],
     )?;
     let seq = tx.last_insert_rowid();
@@ -505,7 +545,7 @@ pub(crate) fn insert_task(
     Ok(seq)
 }
 
-fn task_from_row(row: &Row<'_>) -> rusqlite::Result<CrewTaskRecord> {
+pub(crate) fn task_from_row(row: &Row<'_>) -> rusqlite::Result<CrewTaskRecord> {
     Ok(CrewTaskRecord {
         seq: row.get("seq")?,
         id: row.get("id")?,
@@ -541,6 +581,12 @@ fn task_from_row(row: &Row<'_>) -> rusqlite::Result<CrewTaskRecord> {
         started_at: optional_timestamp(row, "started_at")?,
         settled_at: optional_timestamp(row, "settled_at")?,
         since: timestamp(row, "since")?,
+        scope: row.get("scope")?,
+        variant: row.get("variant")?,
+        forked_from: row.get("forked_from")?,
+        review: row.get("review")?,
+        standing: row.get("standing")?,
+        hand_in: row.get("hand_in")?,
     })
 }
 

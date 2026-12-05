@@ -212,7 +212,7 @@ async fn run_tool(arguments: Result<RunArguments, ToolError>, context: &Context)
         resolve_folder(arguments.cwd.as_deref(), context.folder()).map_err(ToolError::Invalid)?;
     let env = environment(arguments.env)?;
     let priority = builds::priority_of(&script);
-    let slot = builds::slot_for(priority, context).await?;
+    let slot = builds::slot_for(priority, &script, &cwd, context).await?;
     let outcome = run(
         RunRequest {
             script,
@@ -268,7 +268,7 @@ async fn job_start(
     let slot = if arguments.detached || builds::keeps_running(&script) {
         None
     } else {
-        builds::slot_for(priority, context).await?
+        builds::slot_for(priority, &script, &cwd, context).await?
     };
     let note = builds::job_note(slot.as_ref());
     let job = context
@@ -489,6 +489,6 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        context.finish();
+        context.finish().await;
     }
 }

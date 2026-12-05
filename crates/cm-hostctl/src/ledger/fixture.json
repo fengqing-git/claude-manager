@@ -1,0 +1,14 @@
+{
+  "kind": "job",
+  "id": "j1",
+  "pid": 4242,
+  "startUs": 1765000000000000,
+  "command": "cargo test",
+  "cwd": "/Users/someone/project",
+  "startedMs": 1765000000000,
+  "log": null,
+  "descendants": [{ "pid": 4243, "startUs": 1765000000100000 }],
+  "output": "test result: ok\n",
+  "end": { "endedMs": 1765000060000, "code": 0, "signal": null, "byConnection": false },
+  "groupGone": true
+}

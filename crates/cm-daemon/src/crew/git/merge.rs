@@ -11,6 +11,8 @@ use crate::team::integration::commands::Merged as Tree;
 use crate::team::worktrees::WORKTREE_LIMIT;
 
 const MAX_SUBJECT_CHARS: usize = 72;
+/// Why a merged task's worktree is still there when the project keeps them.
+pub(super) const KEPT_MERGED: &str = "its worktree is kept: the project keeps merged worktrees";
 
 impl LinuxRepos {
     pub(super) async fn merge_task(&self, goal: GoalGit, task: TaskGit) -> Result<Merged, String> {
@@ -65,13 +67,17 @@ impl LinuxRepos {
             task = task.id,
             "merged a task into its goal"
         );
-        let cleaned = self.clean_after(&site, &task, goal_branch).await;
+        let cleaned = if goal.keeps_merged {
+            Cleaned::kept(KEPT_MERGED.to_owned())
+        } else {
+            self.clean_after(&site, &task, goal_branch).await
+        };
         Ok(Merged::Done { commit, cleaned })
     }
 
     /// Merges `commit` in `worktree` (a worktree on the branch merged into); undone when git
     /// will not.
-    async fn merge_in(
+    pub(super) async fn merge_in(
         &self,
         site: &Site<'_>,
         worktree: &Path,
@@ -88,7 +94,12 @@ impl LinuxRepos {
         merged
     }
 
-    async fn clean_after(&self, site: &Site<'_>, task: &TaskGit, goal_branch: &str) -> Cleaned {
+    pub(super) async fn clean_after(
+        &self,
+        site: &Site<'_>,
+        task: &TaskGit,
+        goal_branch: &str,
+    ) -> Cleaned {
         self.clean_task(site, task, Keeping::Nothing, Some(goal_branch))
             .await
             .unwrap_or_else(|problem| {

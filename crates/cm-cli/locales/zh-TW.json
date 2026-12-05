@@ -189,6 +189,8 @@
   "notice.browser_memory_page_stopped": "這個帳號的瀏覽器使用了過多記憶體，Claude Manager 已停止最耗記憶體的網頁。重新載入即可繼續。",
   "notice.browser_memory_closed": "這個帳號的瀏覽器使用了過多記憶體，為了保護電腦，Claude Manager 已將它關閉。資料都已保留，可以再次開啟。",
   "notice.open_files_low": "這台 Mac 能同時開啟的檔案快用完了，Claude Manager 暫時不在這台 Mac 啟動新的 agent，降下來後會自動繼續。建議先停掉幾個任務。",
+  "notice.crew_quota_nearly_full": "協作裡有帳號或 agent 的額度快用完了，它的新任務先等著。可以在 App 的「協作」裡照樣開始。",
+  "notice.crew_quota_high": "協作裡有帳號或 agent 的額度快用完了，目前新任務照常開始。",
   "guard.none": "Claude Manager 還沒有從共用儲存庫拿掉任何東西。",
   "guard.kind.config": "拿掉了 git 設定 {details}",
   "guard.kind.hook": "移走了 git hook {details}",

@@ -14,7 +14,7 @@ import { WorkerFace } from '../people/WorkerFace';
 import { TalkButton } from '../ui/TalkButton';
 import { useWhen } from '../useWhen';
 import styles from './GoalList.module.css';
-import { GOAL_GROUPS, type GoalGroup, groupGoals, openTasksOf, PARTS } from './goalGroups';
+import { GOAL_GROUPS, type GoalGroup, groupGoals, PARTS, type Part, taskParts } from './goalGroups';
 import { useGoalWords } from './goalWords';
 import { useSelectionMarker } from './useSelectionMarker';
 import { leadChatKey } from './watchedChat';
@@ -56,12 +56,18 @@ function walk(event: KeyboardEvent<HTMLElement>) {
  */
 export function GoalList({
   goals,
+  yours,
+  isHandedIn,
   isLoading = false,
   current,
   onPick,
   onNew,
 }: {
   goals: readonly CrewGoal[];
+  /** How many of each goal's tasks wait for the person (`yourTasksByGoal`). */
+  yours: ReadonlyMap<string, number>;
+  /** The project hands finished work in to its own queue. */
+  isHandedIn: boolean;
   /** The goals are still being read: quiet rows stand where they will be. */
   isLoading?: boolean;
   current: string | null;
@@ -107,7 +113,13 @@ export function GoalList({
           <SkeletonRows label={t('crew.goals.loading')} rows={3} className={styles.skeleton} />
         </div>
       ) : (
-        <GoalRows goals={goals} current={current} onPick={onPick} />
+        <GoalRows
+          goals={goals}
+          yours={yours}
+          isHandedIn={isHandedIn}
+          current={current}
+          onPick={onPick}
+        />
       )}
     </nav>
   );
@@ -115,16 +127,20 @@ export function GoalList({
 
 function GoalRows({
   goals,
+  yours,
+  isHandedIn,
   current,
   onPick,
 }: {
   goals: readonly CrewGoal[];
+  yours: ReadonlyMap<string, number>;
+  isHandedIn: boolean;
   current: string | null;
   onPick: (goal: string) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  const groups = groupGoals(goals);
+  const groups = groupGoals(goals, isHandedIn);
   const ordered = GOAL_GROUPS.flatMap((group) => groups[group]);
   const marker = useSelectionMarker(box);
   const firstGroup = GOAL_GROUPS.find((group) => groups[group].length > 0);
@@ -142,6 +158,7 @@ function GoalRows({
             group={group}
             isFirst={group === firstGroup}
             goals={groups[group]}
+            yours={yours}
             current={current}
             tabStop={tabStop}
             onPick={onPick}
@@ -156,6 +173,7 @@ function Group({
   group,
   isFirst,
   goals,
+  yours,
   current,
   tabStop,
   onPick,
@@ -163,6 +181,7 @@ function Group({
   group: GoalGroup;
   isFirst: boolean;
   goals: readonly CrewGoal[];
+  yours: ReadonlyMap<string, number>;
   current: string | null;
   tabStop: string | null;
   onPick: (goal: string) => void;
@@ -185,6 +204,7 @@ function Group({
           <li key={entry.key} {...motion.rowProps(entry)}>
             <GoalItem
               goal={entry.item}
+              parts={taskParts(entry.item, yours.get(entry.item.id) ?? 0)}
               group={group}
               isCurrent={!entry.isExiting && entry.item.id === current}
               isTabStop={entry.item.id === tabStop}
@@ -202,6 +222,7 @@ function Group({
 
 function GoalItem({
   goal,
+  parts,
   group,
   isCurrent,
   isTabStop,
@@ -211,6 +232,7 @@ function GoalItem({
   onPick,
 }: {
   goal: CrewGoal;
+  parts: Readonly<Record<Part, number>>;
   group: GoalGroup;
   isCurrent: boolean;
   isTabStop: boolean;
@@ -274,28 +296,30 @@ function GoalItem({
           {time}
         </span>
       )}
-      {group !== 'done' && openTasksOf(goal) + goal.counts.closed > 0 && <Strip goal={goal} />}
+      {group !== 'done' && <Strip counts={parts} />}
     </button>
   );
 }
 
-function Strip({ goal }: { goal: CrewGoal }) {
+/** The goal's tasks as one thin bar; nothing before it has any. */
+function Strip({ counts }: { counts: Readonly<Record<Part, number>> }) {
   const { t } = useTranslation();
   const format = useFormat();
-  const parts = PARTS.filter((part) => goal.counts[part] > 0);
+  const parts = PARTS.filter((part) => counts[part] > 0);
+  if (parts.length === 0) return null;
   return (
     <span
       className={styles.strip}
       role="img"
       aria-label={t('crew.goals.progress', {
-        count: openTasksOf(goal) + goal.counts.closed,
+        count: parts.reduce((sum, part) => sum + counts[part], 0),
         parts: format.list(
-          parts.map((part) => t(`crew.goals.parts.${part}`, { count: goal.counts[part] })),
+          parts.map((part) => t(`crew.goals.parts.${part}`, { count: counts[part] })),
         ),
       })}
     >
       {parts.map((part) => (
-        <i key={part} data-part={part} style={{ flexGrow: goal.counts[part] }} />
+        <i key={part} data-part={part} style={{ flexGrow: counts[part] }} />
       ))}
     </span>
   );

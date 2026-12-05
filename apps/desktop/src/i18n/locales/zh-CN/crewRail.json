@@ -1,0 +1,283 @@
+{
+  "crewRail": {
+    "groups": {
+      "you": "等你决定",
+      "working": "进行中",
+      "verify": "待验收",
+      "stopped": "停下了",
+      "asking": "问监工",
+      "waiting": "等待中",
+      "done": "已完成"
+    },
+    "group": {
+      "label": "{group}，{count, plural, other {# 个任务}}",
+      "labelStopped": "{group}，{count, plural, other {# 个任务}}，停下 {stopped} 个",
+      "stopped": "停下 {count}"
+    },
+    "view": {
+      "label": "分组方式",
+      "status": "按状态",
+      "member": "按成员"
+    },
+    "select": {
+      "start": "选择",
+      "done": "完成",
+      "group": "选择“{group}”全部",
+      "fold": "{count, plural, other {选择这 # 个任务}}"
+    },
+    "actions": {
+      "label": "“{title}”的操作",
+      "goOn": "继续",
+      "goingOn": "已请“{title}”继续",
+      "move": "换人",
+      "moveTo": "交给谁",
+      "close": "关闭"
+    },
+    "batch": {
+      "label": "所选任务的操作",
+      "selected": "已选 {count} 个",
+      "all": "全选",
+      "stop": "结束选择",
+      "actions": {
+        "send": "传话",
+        "merge": "合并",
+        "handIn": "交件",
+        "goOn": "继续",
+        "move": "换人",
+        "close": "关闭",
+        "first": "优先"
+      },
+      "labels": {
+        "send": "给 {count} 个任务传话",
+        "merge": "合并 {count} 个任务",
+        "handIn": "交件 {count} 个任务",
+        "goOn": "让 {count} 个任务继续",
+        "move": "给 {count} 个任务换人",
+        "close": "关闭 {count} 个任务",
+        "first": "让 {count} 个任务优先"
+      },
+      "unavailable": "{action}：{reason}",
+      "none": "先选任务",
+      "why": {
+        "send": "所选任务都不能传话",
+        "merge": "所选任务没有可以合并的成果",
+        "handIn": "所选任务没有可以交件的成果",
+        "goOn": "所选任务都不需要继续",
+        "move": "所选任务都不能换人",
+        "close": "所选任务都不能关闭",
+        "noMember": "没有其他可以接手的成员",
+        "first": "选的任务都不在排队"
+      },
+      "alreadyThere": "所选任务已经都在{member}那里",
+      "sendTitle": "给 {count} 个任务传话",
+      "sendPlaceholder": "要跟它们说什么？",
+      "sendEmpty": "先写要传的话",
+      "sendButton": "发送",
+      "tooLong": "太长了，请缩短",
+      "done": {
+        "send": "已发给 {count} 个任务",
+        "merge": "已合并 {count} 个任务",
+        "goOn": "{count} 个任务已继续",
+        "move": "已把 {count} 个任务交给{member}",
+        "close": "已关闭 {count} 个任务",
+        "first": "{count} 个任务会优先开始",
+        "handIn": "{count} 个任务已交件",
+        "mergeAndHandIn": "已合并 {merged} 个，另有 {count} 个已交件"
+      },
+      "failed": {
+        "send": "没有发出去",
+        "merge": "没有合并",
+        "handIn": "没有交件",
+        "goOn": "没能继续",
+        "move": "没能换人",
+        "close": "没能关闭",
+        "first": "没能排到前面"
+      },
+      "problem": "{count, plural, =1 {“{title}”：{reason}} other {“{title}”等 # 个没成功：{reason}}}"
+    },
+    "confirm": {
+      "mergeTitle": "合并 {count} 个任务？",
+      "mergeBody": "一个接一个合并。有冲突的保持原样，并告诉你是哪一个。",
+      "handInTitle": "交件 {count} 个任务？",
+      "handInBody": "一个接一个交给项目自己的合并队列，不在这里直接合并。",
+      "acceptedTitle": "收下并关闭 {count} 个任务？",
+      "keptTitle": "关闭 {count} 个任务、保留分支？"
+    },
+    "quoted": "“{title}”",
+    "goalWait": {
+      "chats": "同时开的对话太多，有空位就开始"
+    },
+    "problem": {
+      "orgSettings": "组织的管理设置不让它用",
+      "orgSettingsNamed": "组织的管理设置不让{name}用"
+    },
+    "wait": {
+      "quota": "{name}的额度快用完了",
+      "quotaUntil": "{name}的额度快用完了，{time} 恢复",
+      "chats": "等对话空位",
+      "handIn": "等“{title}”交件合并",
+      "handInUnknown": "等前面的交件合并",
+      "time": "等到 {time}",
+      "file": "等 {name} 出现",
+      "log": "等 {name} 出现“{text}”",
+      "process": "等一个程序跑完",
+      "job": "等后台作业跑完",
+      "condition": "等条件满足",
+      "position": "排第 {position}",
+      "positionOf": "排第 {position}／{queue}",
+      "eta": "约 {time} 开始",
+      "holders": "目前占用：{titles}",
+      "soonest": "最快约 {time}",
+      "startAnyway": "照样开始",
+      "startAnywayOn": "照样用{name}开始"
+    },
+    "stop": {
+      "cause": {
+        "open_elsewhere": "对话在别处开着，接不下去",
+        "org_settings": "组织的管理设置不让它用",
+        "chats_full": "同时开的对话太多，开不了",
+        "context_full": "对话太长，接不下去",
+        "disk_full": "磁盘空间满了",
+        "network": "网络连不上",
+        "signed_out": "账号已登出"
+      }
+    },
+    "question": {
+      "you": {
+        "permission": "有个操作要你允许",
+        "plan": "计划写好了，等你看",
+        "terminal": "在它的终端里等你",
+        "command": "要运行命令，等你批准"
+      },
+      "lead": {
+        "permission": "有个权限问题，等监工处理",
+        "plan": "计划写好了，等监工看",
+        "terminal": "停在终端里，等监工处理",
+        "command": "要运行命令，等监工决定"
+      }
+    },
+    "handIn": {
+      "sending": "交件中",
+      "queued": "已交件，排队等合并",
+      "queuedAt": "已交件，排第 {position}",
+      "byHand": "已交件，等人手动合并",
+      "byHandYou": "已交件，等你合并",
+      "verifying": "合并前验证中",
+      "merged": "已合并",
+      "mergedNotHere": "队列已合并，等这台电脑接上",
+      "rejected": "交件被退回",
+      "rejectedFor": "交件被退回：{reason}"
+    },
+    "flags": {
+      "reviews": "审查的是{title}",
+      "sentBack": "已退回修改",
+      "ready": "可放行",
+      "fixFirst": "改完再放行",
+      "review": "审查",
+      "reviewRound": "第 {round} 轮审查",
+      "standing": {
+        "unverified": "未验证",
+        "needs_decision": "等拍板",
+        "waiting_external": "等外部"
+      },
+      "quiet": "{span}没有动静",
+      "lastStep": "最后一步：{text}",
+      "variant": "版本 {index}／{of}",
+      "variantDetail": "{count, plural, other {同一份需求做了 # 个版本}}",
+      "fork": "从{title}分出来",
+      "forkUnknown": "从别的任务分出来",
+      "queue": "编译排第 {position}",
+      "restricted": "沙箱受限",
+      "restrictedDetail": "它的沙箱限制太多，没法提交",
+      "overlap": "范围重叠",
+      "overlapDetail": "和{titles}要改的范围重叠",
+      "outside": "超出范围",
+      "outsideDetail": "改到范围以外的文件："
+    },
+    "variants": {
+      "some": "{of} 个版本中的 {count} 个",
+      "all": "{count} 个版本，一起比较"
+    },
+    "tray": {
+      "label": "{group}，{count, plural, other {# 件}}",
+      "card": "{kind}：{about}",
+      "kinds": {
+        "question": "提问",
+        "approval": "要你批准",
+        "ask": "监工的问题",
+        "report": "给你的话",
+        "merge": "合并",
+        "lineup": "阵容建议",
+        "folder": "文件夹",
+        "sign_in": "登录",
+        "authorize": "授权",
+        "org_settings": "组织设置",
+        "lead_menu": "监工的菜单",
+        "chat_card": "监工在等你"
+      },
+      "notCommand": "它没有要运行命令，不用批准",
+      "said": {
+        "answered": "已回复",
+        "approved": "已批准",
+        "denied": "没有批准",
+        "dismissed": "已收起",
+        "landing": "正在合并"
+      },
+      "send": "发送",
+      "recommended": "推荐",
+      "more": "展开",
+      "less": "收起",
+      "openTask": "打开任务",
+      "answers": "可选的回答",
+      "answer": "回答…",
+      "answerTo": "回答“{title}”的问题",
+      "answerPlaceholder": "写下你的回答",
+      "approvalAsk": "要运行这个命令",
+      "approve": "批准",
+      "approveFor": "批准“{title}”的命令",
+      "deny": "不批准",
+      "denyFor": "不批准“{title}”的命令",
+      "note": "加一句话",
+      "notePlaceholder": "要一起告诉它的话（可不填）",
+      "gotIt": "知道了",
+      "reply": "回复…",
+      "dismiss": "不用回答",
+      "replyToLead": "回复监工",
+      "answerToLead": "回答监工的问题",
+      "mergeText": "做好了，要合并进 {into} 吗？",
+      "mergeTextBare": "做好了，要合并吗？",
+      "merge": "合并进 {into}",
+      "mergeBare": "合并",
+      "look": "看看",
+      "lineupText": "监工建议了新的阵容",
+      "viewLineup": "看建议",
+      "menuText": "监工在菜单里等你选",
+      "openChat": "打开对话",
+      "cardText": "监工的对话里有一张卡片等你回应",
+      "toLineup": "看阵容",
+      "authorizeText": "{name}要授权一次才能做事",
+      "signedOutText": "{name}要重新登录",
+      "orgSettingsText": "{name}读不到组织要求的管理设置，会自己再试",
+      "gone": "“{title}”的事已经在别处处理了，你写的内容没有发出",
+      "goneBare": "这件事已经在别处处理了，你写的内容没有发出"
+    },
+    "update": {
+      "stopped": "{count, plural, other {# 个任务因更新停下了}}",
+      "continue": "全部继续"
+    },
+    "search": {
+      "open": "搜索",
+      "close": "结束搜索",
+      "found": "{count, plural, =0 {没有找到} other {找到 # 个任务}}",
+      "unfinished": "未完成"
+    },
+    "elsewhere": {
+      "waiting": "还有 {count} 件等你决定",
+      "show": "查看"
+    },
+    "leadAsks": {
+      "label": "监工的问题",
+      "title": "监工想问你"
+    }
+  }
+}

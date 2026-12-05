@@ -11,9 +11,11 @@ import type {
   AgentCli,
   AgentOptions,
   AgentOptionsQuery,
+  AnswerCrewAsk,
   AnswerCrewTask,
   AnswerPairing,
   ApplyCrewLineup,
+  ApproveCrewCommand,
   ArchiveOperationTarget,
   ArrangeProjects,
   AskChat,
@@ -26,6 +28,7 @@ import type {
   BrowserLocalService,
   BrowserLocalServicesQuery,
   BrowserStatus,
+  ChangeCrewHandIn,
   ChatAskAnswer,
   ChatCommand,
   ChatCommandResult,
@@ -71,12 +74,21 @@ import type {
   ConversationTarget,
   CreateAccountArchive,
   CreateBackup,
+  CrewAskTarget,
+  CrewBatch,
+  CrewBatchOutcome,
+  CrewDigest,
+  CrewDigestQuery,
   CrewGoal,
   CrewGoalTarget,
   CrewHandbook,
+  CrewInbox,
+  CrewJob,
+  CrewJobTarget,
   CrewLineup,
   CrewLineupQuery,
   CrewLineupTarget,
+  CrewMachines,
   CrewMemberTarget,
   CrewMerge,
   CrewOldWorktrees,
@@ -85,10 +97,15 @@ import type {
   CrewSent,
   CrewTask,
   CrewTaskDetail,
+  CrewTaskDiff,
+  CrewTaskDiffQuery,
   CrewTaskPage,
   CrewTasksQuery,
   CrewTaskTarget,
+  CrewWatch,
+  CrewWatchTarget,
   CrewWorker,
+  CrewWorktrees,
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
@@ -105,6 +122,7 @@ import type {
   FolderCheck,
   FolderTarget,
   FolderView,
+  ForkCrewTask,
   GiveCrewFolder,
   GuardItem,
   GuardTarget,
@@ -146,6 +164,7 @@ import type {
   OpenBackup,
   OpenBrowser,
   OpenConversation,
+  OpenCrewGoal,
   PairedPhone,
   PairedPhoneRemoved,
   PairingQr,
@@ -172,12 +191,14 @@ import type {
   RemoteActivityQuery,
   RemoteStatus,
   RemoveBrowserLocalService,
+  RemoveCrewWorktree,
   RemovePairedPhone,
   RenameConversation,
   ResetParams,
   RestoreReport,
   RunningTasksQuery,
   SendAuthCode,
+  SendBackCrewReview,
   SendCrewGoal,
   SendCrewTask,
   SessionInfo,
@@ -535,8 +556,9 @@ export interface Methods {
   /** Newest first, archived ones too; `crew.goal` keeps them current. */
   'crew.goals': { params: CrewProjectTarget; result: CrewGoal[] };
   'crew.startGoal': { params: StartCrewGoal; result: CrewGoal };
-  /** Makes sure a lead runs it and answers where to watch it. */
-  'crew.openGoal': { params: CrewGoalTarget; result: CrewGoal };
+  /** Makes sure a lead runs it and answers where to watch it; `anew` has the lead go on in
+   *  a new conversation. */
+  'crew.openGoal': { params: OpenCrewGoal; result: CrewGoal };
   /** A message for its lead, whether its conversation runs or not; answers at once. */
   'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
   'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
@@ -562,6 +584,35 @@ export interface Methods {
   'crew.moveTask': { params: MoveCrewTask; result: CrewTask };
   'crew.mergeTasks': { params: MergeCrewTasks; result: CrewMerge[] };
   'crew.closeTask': { params: CloseCrewTask; result: CrewTask };
+  /** Everything of a project that waits for the person; `crew.inbox` keeps it current. */
+  'crew.inbox': { params: CrewProjectTarget; result: CrewInbox };
+  /** One day of a project on one page. */
+  'crew.digest': { params: CrewDigestQuery; result: CrewDigest };
+  /** One action on several tasks; each answers for itself. */
+  'crew.batch': { params: CrewBatch; result: CrewBatchOutcome[] };
+  /** A new task from this one's branch and spec, trying another way. */
+  'crew.forkTask': { params: ForkCrewTask; result: CrewTask };
+  /** The files a task changed, and one file's hunks. */
+  'crew.taskDiff': { params: CrewTaskDiffQuery; result: CrewTaskDiff };
+  /** Withdraws a hand-in, marks it merged or rejected, or stops others waiting for it. */
+  'crew.handIn': { params: ChangeCrewHandIn; result: CrewTask };
+  /** Every crew worktree of a project, with its size. */
+  'crew.worktrees': { params: CrewProjectTarget; result: CrewWorktrees };
+  'crew.removeWorktree': { params: RemoveCrewWorktree; result: CrewWorktrees };
+  /** Pending watches and waits, and the latest ended; `crew.watch` keeps them current. */
+  'crew.watches': { params: CrewProjectTarget; result: CrewWatch[] };
+  'crew.cancelWatch': { params: CrewWatchTarget; result: CrewWatch };
+  /** Background jobs of its leads and members; `crew.job` keeps them current. */
+  'crew.jobs': { params: CrewProjectTarget; result: CrewJob[] };
+  'crew.stopJob': { params: CrewJobTarget; result: CrewJob };
+  /** This computer's build slots and what the project's status command says of others. */
+  'crew.machines': { params: CrewProjectTarget; result: CrewMachines };
+  'crew.answerAsk': { params: AnswerCrewAsk; result: CrewGoal };
+  'crew.dismissAsk': { params: CrewAskTarget; result: CrewGoal };
+  /** The person decides on a member's request to run a command. */
+  'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
+  /** A review's comments go to the author of the task under review, which is returned. */
+  'crew.sendBack': { params: SendBackCrewReview; result: CrewTask };
   /** Pending ones and those decided in the last 7 days, newest first. */
   'crew.lineups': { params: CrewLineupQuery; result: CrewLineup[] };
   'crew.applyLineup': { params: ApplyCrewLineup; result: CrewLineup };
@@ -832,6 +883,23 @@ export const PROTOCOL_METHODS = [
   'crew.moveTask',
   'crew.mergeTasks',
   'crew.closeTask',
+  'crew.inbox',
+  'crew.digest',
+  'crew.batch',
+  'crew.forkTask',
+  'crew.taskDiff',
+  'crew.handIn',
+  'crew.worktrees',
+  'crew.removeWorktree',
+  'crew.watches',
+  'crew.cancelWatch',
+  'crew.jobs',
+  'crew.stopJob',
+  'crew.machines',
+  'crew.answerAsk',
+  'crew.dismissAsk',
+  'crew.approve',
+  'crew.sendBack',
   'crew.lineups',
   'crew.applyLineup',
   'crew.dismissLineup',

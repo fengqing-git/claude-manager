@@ -21,6 +21,7 @@ fn new_agent(name: &str, kind: HostAgentKind, program: &std::path::Path) -> NewH
         model: None,
         effort: None,
         concurrency: 1,
+        codex_home: None,
     }
 }
 
@@ -106,6 +107,7 @@ async fn agents_on_this_computer_are_registered_and_removed() {
             model: None,
             effort: None,
             concurrency: 40,
+            codex_home: None,
         })
         .await
         .unwrap();

@@ -1,6 +1,13 @@
 // What a member card shows: how it stands, how many of its seats are taken, its one line. No React
 // and no words here.
-import type { CrewGoal, CrewMember, CrewProblem, CrewTask, CrewWorker } from '@/ipc/types';
+import type {
+  ClaudeEngine,
+  CrewGoal,
+  CrewMember,
+  CrewProblem,
+  CrewTask,
+  CrewWorker,
+} from '@/ipc/types';
 import { stillAhead } from '../../model/words';
 import { isAccount, workerKey } from '../../model/workers';
 
@@ -102,6 +109,18 @@ export function lookOf({
     };
   }
   return { ...base, state, line: { kind: 'ready' } };
+}
+
+/**
+ * Whether a sign-in nearly full keeps new work from this card until its window resets or the
+ * person says to start anyway; `worker` as the daemon sends it, `engine` the card's.
+ */
+export function holdsNewStarts(
+  worker: CrewWorker | null | undefined,
+  engine: ClaudeEngine,
+): boolean {
+  const signIn = engine === 'desktop' && worker?.desktop ? worker.desktop : worker;
+  return signIn?.holdsNewStarts === true;
 }
 
 /** Whether a usage limit, which may be over sooner than it said, is all that holds it. */

@@ -2,13 +2,14 @@
 //! scheduler (`team::scheduler::host`): what started within a minute may not show in a reading
 //! yet and is counted besides.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use cm_model::InstanceId;
 use cm_proto::{CrewShortage, CrewTaskState, InstanceState, TeamMemberRef};
+use jiff::SignedDuration;
 use tokio::time::Instant;
 
 use super::plan::{AccountRoom, Room};
@@ -18,6 +19,8 @@ use crate::team::scheduler::host::{HostRoom, WARMUP, linux_memory};
 
 /// Room the person's goal could not get is left for it this long, unless it asks again.
 const WANTED_FOR: Duration = Duration::from_secs(15);
+/// What a task of a member usually takes is read anew after this long.
+const USUAL_FOR: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Default)]
 pub(in crate::crew) struct Memory {
@@ -27,6 +30,10 @@ pub(in crate::crew) struct Memory {
     wanted: Mutex<HashMap<String, (Instant, u64)>>,
     /// See [`Crew::hold_agents`].
     is_holding_agents: AtomicBool,
+    /// See [`Crew::hold_passes`].
+    held: AtomicUsize,
+    /// What a task of each card usually takes, and when that was read.
+    usual: Mutex<HashMap<String, (Instant, Option<SignedDuration>)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -49,6 +56,42 @@ impl Memory {
             recent.pop_front();
         }
         recent.iter().map(|(_, cost)| cost).sum()
+    }
+
+    pub(super) fn hold(&self) {
+        self.held.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub(super) fn release(&self) {
+        self.held.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    pub(super) fn is_held(&self) -> bool {
+        self.held.load(Ordering::SeqCst) > 0
+    }
+
+    /// What is known of those cards, and which of them must be read.
+    pub(super) fn usual(
+        &self,
+        members: BTreeSet<String>,
+        now: Instant,
+    ) -> (HashMap<String, SignedDuration>, Vec<String>) {
+        let usual = lock(&self.usual);
+        let mut known = HashMap::new();
+        let mut wanted = Vec::new();
+        for member in members {
+            match usual.get(&member) {
+                Some((read, each)) if now.saturating_duration_since(*read) < USUAL_FOR => {
+                    known.extend(each.map(|each| (member, each)));
+                }
+                _ => wanted.push(member),
+            }
+        }
+        (known, wanted)
+    }
+
+    pub(super) fn remember_usual(&self, member: &str, each: Option<SignedDuration>, now: Instant) {
+        lock(&self.usual).insert(member.to_owned(), (now, each));
     }
 
     fn want(&self, goal: &str, now: Instant, cost: u64) {

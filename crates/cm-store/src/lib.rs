@@ -13,10 +13,13 @@ mod convert;
 mod copy_checks;
 mod crew;
 mod crew_answers;
+mod crew_asks;
 mod crew_goals;
 mod crew_messages;
+mod crew_ops;
 mod crew_sessions;
 mod crew_tasks;
+mod crew_watches;
 mod engines;
 mod error;
 mod folders;
@@ -64,13 +67,16 @@ pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
+pub use crew_asks::CrewAskRecord;
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
 };
+pub use crew_ops::MAX_CREW_TASK_PATHS;
 pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
 };
+pub use crew_watches::CrewWatchRecord;
 pub use error::StoreError;
 pub use folders::{FolderRecord, FolderTaskShare, TaskChange, TaskShare};
 pub use host_agents::HostAgentRecord;

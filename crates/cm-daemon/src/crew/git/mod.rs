@@ -3,17 +3,25 @@
 //! (`team::git`, `team::integration::commands`); no project hook runs on this computer.
 
 mod clean;
+mod diff;
+mod fork;
 mod gone;
+mod handoff;
 mod head;
+mod hunks;
 mod land;
 mod leftovers;
 mod merge;
 mod place;
 mod plain;
+mod remove;
+mod scan;
+mod spare;
 mod state;
 mod sweep;
 #[cfg(test)]
 mod tests;
+mod trees;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +32,8 @@ use cm_proto::{CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
 use futures::future::BoxFuture;
 
 pub(super) use self::plain::is_plain;
+pub(super) use self::scan::{Managed, branch_on_disk, managed};
+pub(super) use self::trees::{Compare, Confirmed, Diffed, Ready, Removal, Trees};
 use super::board::Task;
 use crate::store_handle::StoreHandle;
 use crate::team::git::Git;
@@ -40,6 +50,8 @@ pub(super) struct GoalGit {
     pub(super) placed: GoalPlaced,
     /// A task works in its worktree now.
     pub(super) is_worktree_used: bool,
+    /// The project keeps the worktrees of merged tasks.
+    pub(super) keeps_merged: bool,
     /// The account that leads it, then the project's, in the order they are tried.
     pub(super) accounts: Vec<InstanceId>,
 }
@@ -63,18 +75,22 @@ pub(super) struct TaskGit {
     pub(super) branch: Option<String>,
     pub(super) base: Option<String>,
     pub(super) worktree: Option<String>,
+    /// A fork whose branch is not made yet: the original's commit to make it at.
+    pub(super) from: Option<String>,
 }
 
 impl TaskGit {
     pub(super) fn of(task: &Task) -> Self {
+        let from = fork::unmade_from(task);
         Self {
             id: task.id.clone(),
             title: task.title.clone(),
             member: task.member_name.clone(),
             workspace: task.workspace,
             branch: task.branch.clone(),
-            base: task.base.clone(),
+            base: task.base.clone().filter(|_| from.is_none()),
             worktree: task.worktree.clone(),
+            from,
         }
     }
 }
@@ -177,7 +193,7 @@ pub(super) enum Landed {
 
 /// The git of goals and tasks. Merging and landing one goal never overlap; goals do not wait
 /// for each other.
-pub(super) trait Repos: Send + Sync {
+pub(super) trait Repos: Trees + Send + Sync {
     /// The account whose Linux would run the goal's git now; nothing is started for it.
     fn account(&self, goal: GoalGit) -> BoxFuture<'_, Option<InstanceId>>;
     /// The task's worktree and branch, made when they are not there.
@@ -350,6 +366,12 @@ impl LinuxRepos {
             origin: format!("crew:{}", goal.id),
         })
     }
+}
+
+/// An object id as a person, a command or git writes it, whole or abbreviated: nothing git would
+/// read as another revision.
+pub(super) fn is_object_id(text: &str) -> bool {
+    (7..=64).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// A path as Linux sees it.

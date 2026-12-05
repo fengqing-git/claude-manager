@@ -115,6 +115,7 @@ impl Crews for DaemonCrews {
                         kind: agent.kind,
                         program: agent.program.clone(),
                         refresh: false,
+                        codex_home: agent.codex_home.clone(),
                     })
                     .await;
                 Ok(choices::of_agent(&agent, options.ok()))
@@ -128,5 +129,10 @@ impl Crews for DaemonCrews {
 
     fn answered(&self) -> broadcast::Receiver<String> {
         self.answered.subscribe()
+    }
+
+    fn recovered_from_crash(&self) -> bool {
+        self.daemon()
+            .is_ok_and(|daemon| daemon.recovered_from_crash)
     }
 }

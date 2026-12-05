@@ -1,6 +1,7 @@
 //! Codex's own account of its usage limits: `codex app-server`'s `account/rateLimits/read`, in
 //! the same short conversation `team.agentOptions` has with it for models (`options.rs`), run
-//! with the agent's environment in an empty folder of its own. The answer is read by
+//! with the agent's environment (its Codex home, when it has one) in an empty folder of its
+//! own. The answer is read by
 //! `agent_quota::codex_server`; nothing it says is logged.
 
 use std::path::Path;
@@ -26,12 +27,16 @@ impl Team {
     /// The `result` of `account/rateLimits/read` from the Codex at `program`; `None` when it
     /// could not start, answered an error (signed in with an API key, signed out), or did not
     /// answer in time.
-    pub(in crate::team) async fn ask_codex_limits(&self, program: &Path) -> Option<Value> {
+    pub(in crate::team) async fn ask_codex_limits(
+        &self,
+        program: &Path,
+        codex_home: Option<&Path>,
+    ) -> Option<Value> {
         let folder = tempfile::tempdir().ok()?;
         let launch = Launch {
             program: program.to_owned(),
             args: vec!["app-server".to_owned()],
-            env: self.computer.environment().await,
+            env: self.computer.environment_of(codex_home).await,
             cwd: folder.path().to_owned(),
         };
         let process = self.computer.spawn(&launch).ok()?;

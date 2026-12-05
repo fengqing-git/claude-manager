@@ -2,7 +2,7 @@
 // stand.
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import type { CrewGoal, CrewGoalWaiting } from '@/ipc/types';
+import type { CrewGoal, CrewGoalWaiting, TeamHandoverCause } from '@/ipc/types';
 import {
   type Clock,
   heldWords,
@@ -13,7 +13,6 @@ import {
 } from '../model/words';
 import { workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
-import { openTasksOf } from './goalGroups';
 
 /** Why no lead runs a goal now. */
 export function goalWaitWords(
@@ -45,6 +44,8 @@ export function goalWaitWords(
       return t('crew.goalWait.paused');
     case 'memory':
       return shortWords(t, waiting.short, name);
+    case 'chats':
+      return t('crewRail.goalWait.chats');
     case undefined:
       return t('crew.goalWait.plain');
   }
@@ -58,6 +59,13 @@ export function goalWaitDetail(
   if (!waiting?.why) return waiting?.detail;
   const name = waiting.worker?.name ?? t('crew.lead.name');
   return t(`crew.goalWait.why.${waiting.why}`, { name });
+}
+
+/** The lead goes on in a new conversation on purpose. */
+export function isAnewCause(
+  cause: TeamHandoverCause | undefined,
+): cause is 'record_too_large' | 'started_anew' {
+  return cause === 'record_too_large' || cause === 'started_anew';
 }
 
 /** What an answer of the goal's lead waits for just now, while it starts or runs. */
@@ -76,6 +84,7 @@ export function delayWords(
       return t('crew.delay.compacting');
     case 'handover': {
       const next = lead && left && workerKey(lead.worker) !== workerKey(left.worker) ? lead : null;
+      if (isAnewCause(delay.cause) && !next) return t('crew.delay.anew');
       if (!left) return t('crew.delay.handover.plain');
       const cause = t(`crew.cause.${delay.cause ?? 'other'}`);
       return next
@@ -108,8 +117,7 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
     if (working > 0) return quiet(t('crew.goals.parts.working', { count: working }));
     if (forLead > 0) return quiet(t('crew.goals.parts.forLead', { count: forLead }));
     if (waiting > 0) return quiet(t('crew.goals.parts.waiting', { count: waiting }));
-    return quiet(
-      openTasksOf(goal) + goal.counts.closed > 0 ? t('crew.goals.allDone') : t('crew.goals.empty'),
-    );
+    // Nothing open is left: closed tasks tell a goal that did them from one with none yet.
+    return quiet(goal.counts.closed > 0 ? t('crew.goals.allDone') : t('crew.goals.empty'));
   };
 }

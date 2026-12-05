@@ -1,0 +1,99 @@
+import { ChevronRight, FolderGit2, Send, Server, SquareTerminal } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { Button } from 'react-aria-components';
+import { useTranslation } from 'react-i18next';
+import type { CrewProject } from '@/ipc/types';
+import { WorktreesSheet } from '../../worktrees/WorktreesSheet';
+import { Section } from '../Section';
+import { HandInSheet } from './HandInSheet';
+import { MachineCommandSheet } from './MachineCommandSheet';
+import { MemberCommandsSheet } from './MemberCommandsSheet';
+import styles from './WorkflowSection.module.css';
+
+type Panel = 'handIn' | 'commands' | 'worktrees' | 'machine';
+
+const SHEETS = {
+  handIn: HandInSheet,
+  commands: MemberCommandsSheet,
+  worktrees: WorktreesSheet,
+  machine: MachineCommandSheet,
+} as const;
+
+interface Row {
+  id: Panel;
+  icon: ReactNode;
+  title: string;
+  summary: string;
+}
+
+/** How work is handed in, what members may run, the worktrees and the machines. */
+export function WorkflowSection({ project }: { project: CrewProject }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<Panel | null>(null);
+  const spares = project.spareWorktrees ?? 0;
+  const rows: Row[] = [
+    {
+      id: 'handIn',
+      icon: <Send />,
+      title: t('crewPanels.workflow.handIn'),
+      summary: t(
+        project.handIn?.command ? 'crewPanels.workflow.handInOn' : 'crewPanels.workflow.handInOff',
+      ),
+    },
+    {
+      id: 'commands',
+      icon: <SquareTerminal />,
+      title: t('crewPanels.workflow.commands'),
+      summary: t('crewPanels.workflow.commandsCount', {
+        count: project.memberCommands?.length ?? 0,
+      }),
+    },
+    {
+      id: 'worktrees',
+      icon: <FolderGit2 />,
+      title: t('crewPanels.workflow.worktrees'),
+      summary: [
+        ...(spares > 0 ? [t('crewPanels.workflow.spares', { count: spares })] : []),
+        t(
+          project.keepMergedWorktrees
+            ? 'crewPanels.workflow.keptAfterMerge'
+            : 'crewPanels.workflow.cleanedAfterMerge',
+        ),
+      ].join(' · '),
+    },
+    {
+      id: 'machine',
+      icon: <Server />,
+      title: t('crewPanels.workflow.machine'),
+      summary: t(project.machineCommand ? 'crewPanels.workflow.set' : 'crewPanels.workflow.notSet'),
+    },
+  ];
+  const SheetOf = open ? SHEETS[open] : null;
+  return (
+    <Section title={t('crewPanels.workflow.title')}>
+      <ul className={styles.list}>
+        {rows.map((row) => (
+          <li key={row.id}>
+            <Button className={styles.row} aria-haspopup="dialog" onPress={() => setOpen(row.id)}>
+              <span className={styles.icon} aria-hidden="true">
+                {row.icon}
+              </span>
+              <span className={styles.title}>{row.title}</span>
+              <span className={styles.summary}>{row.summary}</span>
+              <ChevronRight className={styles.chevron} aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {SheetOf && (
+        <SheetOf
+          project={project}
+          isOpen
+          onOpenChange={(isOpen: boolean) => {
+            if (!isOpen) setOpen(null);
+          }}
+        />
+      )}
+    </Section>
+  );
+}

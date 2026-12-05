@@ -1,6 +1,7 @@
 //! System notifications for what the person should hear of even while the window is closed:
-//! this Mac running short of files it can have open at once (a daemon notice), and what needs
-//! them in 協作 while the app has no Dock icon to bounce (`docs/desktop.md`〈系統通知〉).
+//! this Mac running short of files it can have open at once and a crew worker's quota nearly
+//! full (daemon notices), and what needs them in 協作 while the app has no Dock icon to bounce
+//! (`docs/desktop.md`〈系統通知〉).
 //! The text follows the interface language. Only the installed app on macOS shows them; the
 //! daemon never sends such a notice on Windows.
 
@@ -32,6 +33,7 @@ pub(crate) fn note_for(event: &Event, language: Language) -> Option<SystemNote> 
     };
     match notice.code {
         NoticeCode::OpenFilesLow => Some(text::open_files_low(&notice.params, language)),
+        NoticeCode::CrewQuotaNearlyFull => Some(text::quota_nearly_full(&notice.params, language)),
         _ => None,
     }
 }
@@ -75,7 +77,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_open_files_notice_becomes_a_notification() {
+    fn only_open_files_and_quota_notices_become_notifications() {
         let mut notice = Notice::new(NoticeCode::OpenFilesLow, None);
         notice.params = BTreeMap::from([
             ("percent".to_owned(), "87".to_owned()),
@@ -87,6 +89,8 @@ mod tests {
         let note = note_for(&Event::Notice(notice), Language::En).unwrap();
         assert_eq!(note.id, text::OPEN_FILES_ID);
         assert!(note.body.contains("codex"), "{note:?}");
+        let quota = Notice::new(NoticeCode::CrewQuotaNearlyFull, None);
+        assert!(note_for(&Event::Notice(quota), Language::En).is_some());
         let other = Notice::new(NoticeCode::IdleStopped, None);
         assert_eq!(note_for(&Event::Notice(other), Language::En), None);
         assert_eq!(note_for(&Event::DaemonStopping, Language::En), None);

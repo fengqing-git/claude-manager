@@ -40,14 +40,23 @@ use crate::conversations::{
 use crate::crew::{
     AddCrewMember, CrewGoal, CrewGoalTarget, CrewHandbook, CrewMemberTarget, CrewProject,
     CrewProjectTarget, CrewWorker, GiveCrewFolder, HoldCrewMember, MoveCrewMember, NewCrewProject,
-    SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
+    OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
     UpdateCrewMember, UpdateCrewProject,
 };
+use crate::crew_asks::{AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget};
+use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
+use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
+use crate::crew_overview::{
+    CrewBatch, CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewInbox, ForkCrewTask,
+};
+use crate::crew_report::SendBackCrewReview;
 use crate::crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewMerge, CrewOldWorktrees, CrewSent, CrewTask, CrewTaskDetail,
     CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
 };
+use crate::crew_waits::{CrewWatch, CrewWatchTarget};
 use crate::desktop_app::{DesktopAppOpened, OpenDesktopApp};
 use crate::disk::DiskUsage;
 use crate::doctor::Check;
@@ -507,7 +516,7 @@ methods! {
     "crew.goals" => CrewGoals(CrewProjectTarget) -> Vec<CrewGoal>;
     "crew.startGoal" => CrewStartGoal(StartCrewGoal) -> CrewGoal;
     /// Makes sure a lead runs it and answers where to watch it.
-    "crew.openGoal" => CrewOpenGoal(CrewGoalTarget) -> CrewGoal;
+    "crew.openGoal" => CrewOpenGoal(OpenCrewGoal) -> CrewGoal;
     "crew.sendGoal" => CrewSendGoal(SendCrewGoal) -> CrewGoal;
     "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal;
     /// Interrupts 監工's turn and stops every task of the goal that works or waits.
@@ -534,6 +543,36 @@ methods! {
     "crew.moveTask" => CrewMoveTask(MoveCrewTask) -> CrewTask;
     "crew.mergeTasks" => CrewMergeTasks(MergeCrewTasks) -> Vec<CrewMerge>;
     "crew.closeTask" => CrewCloseTask(CloseCrewTask) -> CrewTask;
+    /// Everything of a project that waits for the person; `crew.inbox` keeps it current.
+    "crew.inbox" => CrewInboxGet(CrewProjectTarget) -> CrewInbox;
+    /// One day of a project on one page.
+    "crew.digest" => CrewDigestGet(CrewDigestQuery) -> CrewDigest;
+    /// One action on several tasks; each answers for itself.
+    "crew.batch" => CrewBatchRun(CrewBatch) -> Vec<CrewBatchOutcome>;
+    /// A new task from this one's branch and spec, trying another way.
+    "crew.forkTask" => CrewForkTask(ForkCrewTask) -> CrewTask;
+    /// The files a task changed, and one file's hunks.
+    "crew.taskDiff" => CrewTaskDiffGet(CrewTaskDiffQuery) -> CrewTaskDiff;
+    /// Withdraws a hand-in, marks it merged or rejected, or stops others waiting for it.
+    "crew.handIn" => CrewChangeHandIn(ChangeCrewHandIn) -> CrewTask;
+    /// Every crew worktree of a project, with its size.
+    "crew.worktrees" => CrewWorktreesGet(CrewProjectTarget) -> CrewWorktrees;
+    "crew.removeWorktree" => CrewRemoveWorktree(RemoveCrewWorktree) -> CrewWorktrees;
+    /// The project's watches and members' waits, pending ones and the latest ended; `crew.watch`
+    /// keeps them current.
+    "crew.watches" => CrewWatches(CrewProjectTarget) -> Vec<CrewWatch>;
+    "crew.cancelWatch" => CrewCancelWatch(CrewWatchTarget) -> CrewWatch;
+    /// Background jobs of its leads and members; `crew.job` keeps them current.
+    "crew.jobs" => CrewJobs(CrewProjectTarget) -> Vec<CrewJob>;
+    "crew.stopJob" => CrewStopJob(CrewJobTarget) -> CrewJob;
+    /// This computer's build slots and what the project's status command says of other machines.
+    "crew.machines" => CrewMachinesGet(CrewProjectTarget) -> CrewMachines;
+    "crew.answerAsk" => CrewAnswerAsk(AnswerCrewAsk) -> CrewGoal;
+    "crew.dismissAsk" => CrewDismissAsk(CrewAskTarget) -> CrewGoal;
+    /// The person decides on a member's request to run a command.
+    "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask;
+    /// A review's comments go to the author of the task under review, which is returned.
+    "crew.sendBack" => CrewSendBack(SendBackCrewReview) -> CrewTask;
     /// Pending ones and those decided in the last 7 days, newest first.
     "crew.lineups" => CrewLineups(CrewLineupQuery) -> Vec<CrewLineup>;
     "crew.applyLineup" => CrewApplyLineup(ApplyCrewLineup) -> CrewLineup;

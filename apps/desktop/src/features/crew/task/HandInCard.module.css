@@ -1,0 +1,65 @@
+.reason {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--crew-danger-ink) 8%, transparent);
+  color: var(--crew-danger-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Why a merge is not finished here, plainly, then as the daemon put it. */
+.why {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.detail {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 11.5px / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ids {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 11.5px / 16px var(--font-mono);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.waiting {
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field {
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -14,7 +14,7 @@
 | `remote/push/{policy.rs, pace.rs, allow.rs, words.rs, collapse.rs, send.rs}`、`actor/push.rs` | 何時推、節流、「允許」的條件、fallback 文字、collapse tag、`POST /v1/push`；推播金鑰輪替在 `actor/push_keys.rs` |
 | `remote/{awake.rs, handlers.rs}` | 何時不讓電腦睡著；給 App 的 `remote.*` |
 | `remote/accounts/`（`daemon.rs`、`summary.rs`、`quota.rs`、`alerts.rs`、`stop.rs`、`fake.rs`）、`remote/api/accounts.rs`、`actor/quota.rs`、`push/quota_words.rs` | 帳號總覽：每個帳號的額度、狀態、工作、席位、代理；停止帳號；額度用完與恢復的判斷、記錄與推播（〈帳號總覽〉） |
-| `remote/crew/`（`mod.rs` 的 `Crews`、`daemon.rs`、`choices.rs`、`view/`）、`remote/api/crew/`（`read.rs`、`act.rs`、`feed.rs`、`fit.rs`、`errors.rs`）、`push/{crew.rs, crew_words.rs}`、`actor/crew.rs` | 協作：手機讀到的樣子（逐欄重做）、方法、兩種串流、裁到放得下、拒絕的原因；協作的通知（〈協作〉）。動作走 `crew/person.rs`，和 App 同一段 |
+| `remote/crew/`（`mod.rs` 的 `Crews`、`daemon.rs`、`choices.rs`、`view/`）、`remote/api/crew/`（`read.rs`、`act.rs`、`feed.rs`、`fit.rs`、`errors.rs`）、`push/crew*.rs`、`actor/crew.rs` | 協作：手機讀到的樣子（逐欄重做）、方法、兩種串流、裁到放得下、拒絕的原因；協作的通知（〈協作〉）。動作走 `crew/person.rs`，和 App 同一段 |
 | cm-platform `power/`、`SecretStore` | 防閒置睡眠與睡眠／喚醒通知（macOS、Windows 各一個 FFI 檔）；新的祕密項目 |
 
 | 位置 | 內容 | 為什麼 |
@@ -231,7 +231,7 @@
 
 ## 不讓電腦睡著
 
-- **何時持有**：`phoneRemote` 開著、已登入、有配對過的手機，而且有任何一段對話的一輪正在進行（回覆中，或這一輪停在權限、問題、計畫卡上，停在卡上最多算 30 分鐘）。最後一輪結束 60 秒後才放掉（排隊的下一輪接著開始時不會一放一拿）；關開關、登出時立刻放掉。範圍見待決定 4。
+- **何時持有**：`phoneRemote` 開著、已登入、有配對過的手機，而且有任何一段對話的一輪正在進行（回覆中，或這一輪停在權限、問題、計畫卡上，停在卡上最多算 30 分鐘），或協作在做事（成員工作中、監工回合中、監工的本機工作在跑；2026-12-05，每 60 秒再看一次）。最後一件結束 60 秒後才放掉（排隊的下一輪接著開始時不會一放一拿）；關開關、登出時立刻放掉。範圍見待決定 4。
 - **macOS**：`IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep, …)`，名稱寫明是手機遙控（`pmset -g assertions` 看得到），`IOPMAssertionRelease` 放掉。只擋閒置睡眠：螢幕照常變暗；闔上螢幕（沒接外接螢幕時）、選單的「睡眠」、電量過低照樣睡。`IORegisterForSystemPower` 收到 `kIOMessageSystemWillSleep` 時對在線的手機送 `computer.changed {state: asleep}`（最多等 1 秒）再 `IOAllowPowerChange`，手機據此顯示「睡眠中」與最後上線。
 - **Windows**：`PowerCreateRequest`（理由字串同上）＋`PowerSetRequest(PowerRequestSystemRequired)`，`PowerClearRequest` 放掉；`PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK)` 的 `PBT_APMSUSPEND` 同樣送 `asleep`。闔上與電源鍵照系統設定睡眠。**未驗證**：Modern Standby 的電腦上，這個要求擋不擋得住螢幕關閉後進入待機，要實機確認（可能還要 `PowerRequestExecutionRequired`）。
 - FFI 只在 cm-platform 的 `power/macos.rs`、`power/windows.rs`（`#[allow(unsafe_code)]` 與 `// SAFETY:`），`remote/awake.rs` 只決定時機。
@@ -420,7 +420,7 @@
 
 ## 協作（2026-12-03）
 
-手機能做電腦版協作的全部（`docs/crew.md`），除了清理舊版 worktree（`crew.oldWorktrees`、`cleanOldWorktrees` 只在 App）。型別在 `cm-remote` 的 `api/crew/`，是這份協定自己的，由電腦逐欄做出來（`remote/crew/view/`），不是 IPC 的型別原樣轉送。
+手機能做電腦版協作原有的操作（`docs/crew.md`）。清理舊版 worktree（`crew.oldWorktrees`、`cleanOldWorktrees`）與 2026-12-05 新增的（收件匣、每日摘要、批次、分叉、看改動、交件、worktree、外部條件、本機工作、機器、回答監工的 `ask_user`、指令核准、審查退回）只在 App，手機不增加方法；新的狀態值併到最接近的舊值。型別在 `cm-remote` 的 `api/crew/`，是這份協定自己的，由電腦逐欄做出來（`remote/crew/view/`），不是 IPC 的型別原樣轉送。
 
 **讀**（看）
 
@@ -454,14 +454,16 @@
 
 | 種類 | 何時 | 偏好 |
 |---|---|---|
-| `CrewTask` | 任務輪到使用者（成員問你、要登入才能做、要給資料夾），5 秒後仍是如此；同一個需要一次（同 App 的 `needsYou.ts`：同一個任務的另一個問題是另一個需要），daemon 啟動前就在等的不算 | 需要你 |
+| `CrewTask` | 任務輪到使用者（成員問你、要登入才能做、要給資料夾），5 秒後仍是如此；同一個需要一次（同 App 的 `needsYou.ts`：同一個任務的另一個問題是另一個需要），daemon 啟動前就在等的不算。要核准指令的只說到電腦上看，不帶指令也不帶提問內容（手機回答一律回 `crew{needsPerson}`） | 需要你 |
 | `CrewGoal` | 目標自己等使用者：合併前問我、終端機停在選單上、要授權一次、要給資料夾、沒有監工能接、合不進去要使用者清；每一種一次：推過的（目標與種類）存在 `crew_meta`，daemon 重新啟動後還在等同一件事就不再推，直到有監工接手或不再需要 | 需要你 |
 | `CrewWorker` | 某個專案的成員整體從能用變成不能用 | 需要你 |
 | `CrewReply` | 監工一輪結束，而且那一輪讀了使用者的話、沒有手機在看它、電腦前沒有人在看它 | 完成 |
+| `CrewGoal`（2026-12-05） | 目標另有要使用者決定的新事：監工對話裡有卡片、監工的 `ask_user`、回報裡給使用者的話、等確認的陣容（依這個順序說是哪一種），5 秒後仍在才推；daemon 啟動前就在的不算 | 需要你 |
+| `NeedsYou`（2026-12-05） | 嚴重故障：背景服務異常結束後重新啟動、git 防護擋下可疑變更、這台電腦開啟的檔案快用完、專案成員帳號的 Linux 異常停止。只在受影響的專案有沒封存的目標時推，每一種每小時最多一次；只帶種類與帳號名，不帶路徑與指令 | 需要你 |
 
 處理掉（不再需要、成員回來、看過回覆、專案刪了）就以同一個 collapse id 收回，只送給推過的手機（daemon 重新啟動前推的收不回）。看過回覆是 `chat.seen`：協作的對話不進任何清單與一般推播，被看過只有這裡聽得到（`ChatService::subscribe_hidden_seen`）；沒在跑的對話的 `chat.seen` 也算。手機前景正顯示那個任務、目標或它的對話時，哪一支都不推。節流、金鑰、收回照〈通知〉，和對話共用上限。
 
-**不給手機的**：worktree 路徑、資料夾的完整路徑、帳號的信箱、token、Linux 的主機 id、agent 的程式位置與參數、工具的輸入與輸出、想的內容。成員寫的字裡的 worktree、專案資料夾與家目錄改寫成相對的樣子；手冊與成員備註裡的家目錄寫成 `~`，手機原樣送回時存的還是原文；程式或供應商說的話（為什麼停、為什麼不能用、為什麼不合併）另外拿掉其他絕對路徑、信箱與網址的細節，像金鑰、token 或密碼的整行換成「…」（`remote/crew/view/text.rs`；本機 agent 的標準錯誤輸出與失敗的最後一句也算）。錯誤只給原因的代碼。分支名與提交可以。
+**不給手機的**：worktree 路徑、資料夾的完整路徑、帳號的信箱、token、Linux 的主機 id、agent 的程式位置與參數、工具的輸入與輸出、想的內容、要核准的指令與核准紀錄的內容。成員寫的字裡的 worktree、專案資料夾與家目錄改寫成相對的樣子；手冊與成員備註裡的家目錄寫成 `~`，手機原樣送回時存的還是原文；程式或供應商說的話（為什麼停、為什麼不能用、為什麼不合併）另外拿掉其他絕對路徑、信箱與網址的細節，像金鑰、token 或密碼的整行換成「…」（`remote/crew/view/text.rs`；本機 agent 的標準錯誤輸出與失敗的最後一句也算）。錯誤只給原因的代碼。分支名與提交可以。
 
 **相容**：新手機看方法表有沒有 `crew.overview`；舊手機不叫這些方法，新的通知種類讀成 `Other`、顯示電腦寫好的一行，新的串流與錯誤照各自的後備（`cm-remote` 的 `tests/older_phone.rs`）。
 

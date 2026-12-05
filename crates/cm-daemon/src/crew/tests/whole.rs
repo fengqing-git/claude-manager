@@ -115,8 +115,12 @@ async fn a_pause_lets_the_tool_end_and_a_restart_does_not_resume() {
     assert!(fixture.crew.pause_state().paused);
     let state = fixture.crew.resume_all().await.unwrap();
     assert!(!state.paused);
-    let first = fixture.engines.next().await;
-    let second = fixture.engines.next().await;
+    let mut first = fixture.engines.next().await;
+    let mut second = fixture.engines.next().await;
+    // Both are made ready at once: either may reach its engine first.
+    if first.spec.task != task {
+        std::mem::swap(&mut first, &mut second);
+    }
     assert_eq!([&first.spec.task, &second.spec.task], [&task, &waiting]);
     assert!(matches!(&first.spec.start, Start::Resume { session, .. } if session == "s-1"));
     assert_eq!(

@@ -33,6 +33,10 @@ pub(super) enum Command {
     Recheck,
     /// End now, for good.
     End(oneshot::Sender<()>),
+    /// The person asked for a new conversation: what waits says so. An `Open` follows.
+    Anew,
+    /// How large the record of `session` is, as read meanwhile.
+    Measured { session: String, bytes: u64 },
 }
 
 pub(super) fn spawn(
@@ -125,7 +129,18 @@ impl Leads {
                         }
                         // The same lead, at once.
                         Next::Again => {}
-                        Next::NotReady { lead, stuck } => {
+                        Next::NotReady {
+                            lead,
+                            stuck,
+                            session,
+                        } => {
+                            // One too large to ever get going on is left at once.
+                            if self
+                                .leave_too_large(&slot.goal, lead.account, &session)
+                                .await
+                            {
+                                continue;
+                            }
                             self.wait_not_ready(slot, &lead, stuck).await;
                             if !wait_for_open(commands, settled).await {
                                 return false;
@@ -254,7 +269,13 @@ async fn wait_for_open(
                 settled.extend(reply);
                 return true;
             }
-            Some(Command::News | Command::Recheck | Command::Interrupt(_)) => {}
+            Some(
+                Command::News
+                | Command::Recheck
+                | Command::Interrupt(_)
+                | Command::Anew
+                | Command::Measured { .. },
+            ) => {}
             Some(Command::Archive) | None => return false,
             Some(Command::End(reply)) => {
                 let _ = reply.send(());
@@ -287,7 +308,7 @@ async fn wait(
                     return true;
                 }
                 Some(Command::News | Command::Recheck) => return true,
-                Some(Command::Interrupt(_)) => {}
+                Some(Command::Interrupt(_) | Command::Anew | Command::Measured { .. }) => {}
                 Some(Command::Archive) | None => return false,
                 Some(Command::End(reply)) => {
                     let _ = reply.send(());

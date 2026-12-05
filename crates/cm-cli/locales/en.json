@@ -189,6 +189,8 @@
   "notice.browser_memory_page_stopped": "This account's browser used too much memory, so Claude Manager stopped the page using the most. Reload it to continue.",
   "notice.browser_memory_closed": "This account's browser used too much memory, so Claude Manager closed it to protect your computer. Its data is kept; you can open it again.",
   "notice.open_files_low": "This Mac has almost used up the files it can have open at once, so Claude Manager won't start new agent tasks on it until that falls back; then they carry on by themselves. Consider stopping a few tasks.",
+  "notice.crew_quota_nearly_full": "A crew account or agent is close to its usage limit, so new tasks for it wait. You can start them anyway under Collaboration in the app.",
+  "notice.crew_quota_high": "A crew account or agent is close to its usage limit. New tasks still start on it for now.",
   "guard.none": "Claude Manager hasn't taken anything out of shared repositories.",
   "guard.kind.config": "Took out the git settings {details}",
   "guard.kind.hook": "Moved away the git hooks {details}",

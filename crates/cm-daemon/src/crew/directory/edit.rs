@@ -11,7 +11,7 @@ use cm_proto::{
 use jiff::Timestamp;
 
 use super::validate::{self, invalid};
-use super::{Project, convert, member_not_found, project_not_found};
+use super::{Project, convert, member_not_found, project_not_found, settings};
 use crate::crew::{Crew, ids};
 
 impl Crew {
@@ -59,6 +59,8 @@ impl Crew {
                 seats: None,
                 note: None,
                 engine: None,
+                spec_template: None,
+                handbook_sections: None,
             };
             let member = ids::short(b'm', |id| taken.contains(id))?;
             members.push(validate::member(new, member, None, &[])?);
@@ -73,6 +75,11 @@ impl Crew {
                 members,
                 capacities: Vec::new(),
                 ask_before_landing: false,
+                hand_in: None,
+                keep_merged_worktrees: false,
+                spare_worktrees: 0,
+                member_commands: Vec::new(),
+                machine_command: None,
                 created_at: now,
                 updated_at: now,
             },
@@ -93,6 +100,7 @@ impl Crew {
         self: &Arc<Self>,
         params: UpdateCrewProject,
     ) -> Result<CrewProject, ApiError> {
+        let changes = settings::Changes::of(&params)?;
         let folders = match params.folders {
             Some(folders) => Some(self.checked_folders(folders).await?),
             None => None,
@@ -117,6 +125,7 @@ impl Crew {
             if let Some(ask) = params.ask_before_landing {
                 project.view.ask_before_landing = ask;
             }
+            changes.apply(&mut project.view);
             Ok(())
         })
         .await
@@ -175,12 +184,21 @@ impl Crew {
         self.store
             .call(move |store| store.delete_crew_project(&id))
             .await?;
-        {
+        let gone: Vec<String> = {
             let mut state = self.state();
+            let gone = state
+                .tasks
+                .values()
+                .filter(|task| task.project == project)
+                .map(|task| task.id.clone())
+                .collect();
             state.projects.retain(|found| found.view.id != project);
             state.goals.retain(|_, goal| goal.project != project);
             state.tasks.retain(|_, task| task.project != project);
-        }
+            gone
+        };
+        // From here no command starts for them; those running end.
+        self.end_hand_ins(&gone);
         for goal in &goals {
             self.stops.forget(goal);
         }

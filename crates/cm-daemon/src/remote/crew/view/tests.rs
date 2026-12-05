@@ -217,3 +217,18 @@ async fn a_project_says_when_its_lead_changed_the_handbook_until_the_person_writ
     by_person().await.expect("set");
     assert_eq!(shown(), None);
 }
+
+#[tokio::test]
+async fn an_approval_or_refusal_goes_without_its_command() {
+    let (_fixture, view) = viewing().await;
+    let mut detail = sample::detail();
+    detail.history = serde_json::from_value(json!([
+        {"at": sample::AT, "by": "lead", "what": "approved", "text": "make COMMAND-SECRET"},
+        {"at": sample::AT, "by": "you", "what": "denied", "text": "rm COMMAND-SECRET"},
+        {"at": sample::AT, "by": "lead", "what": "messaged", "text": "Go on."},
+    ]))
+    .expect("events");
+    let shown = is_kept(&view.detail(&detail));
+    assert!(!shown.contains("COMMAND-SECRET"), "{shown}");
+    assert!(shown.contains("Go on."), "{shown}");
+}

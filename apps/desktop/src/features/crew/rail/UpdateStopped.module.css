@@ -1,0 +1,24 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-list);
+  background: var(--crew-well);
+}
+
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--crew-text-3);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  color: var(--crew-text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}

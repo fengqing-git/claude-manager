@@ -1,0 +1,8 @@
+{
+  "account": "Work",
+  "owner": "Work#4242",
+  "connection": "01920000-0000-7000-8000-000000000001",
+  "folder": "/Users/someone/project",
+  "command": "cargo test",
+  "since": 1765000000000
+}

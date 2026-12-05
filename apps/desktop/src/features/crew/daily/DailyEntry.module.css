@@ -1,0 +1,67 @@
+/* The same capsule as the live pulse beside it. */
+.entry {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  margin: 0;
+  padding: 0 11px 0 9px;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--crew-well);
+  color: var(--crew-text-2);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.entry svg {
+  width: 14px;
+  height: 14px;
+}
+
+.entry[data-hovered],
+.entry[data-focus-visible] {
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+}
+
+.entry[data-pressed] {
+  background: var(--crew-card-2);
+}
+
+.entry[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.entry[aria-expanded="true"] {
+  background: var(--crew-live-tint);
+  box-shadow: none;
+  color: var(--crew-live-ink);
+}
+
+@container crew-header (width < 760px) {
+  .entry {
+    width: 28px;
+    padding: 0;
+  }
+
+  .text {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .entry {
+    box-shadow: inset 0 0 0 1px var(--crew-line-3);
+  }
+}

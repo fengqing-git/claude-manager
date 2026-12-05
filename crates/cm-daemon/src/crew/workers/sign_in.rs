@@ -113,7 +113,10 @@ impl State {
 pub(in crate::crew) fn is_persons(problem: CrewProblem) -> bool {
     matches!(
         problem,
-        CrewProblem::SignedOut | CrewProblem::VersionNotAllowed | CrewProblem::NeedsAuthorization
+        CrewProblem::SignedOut
+            | CrewProblem::VersionNotAllowed
+            | CrewProblem::NeedsAuthorization
+            | CrewProblem::OrgSettings
     )
 }
 

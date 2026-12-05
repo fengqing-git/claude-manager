@@ -83,8 +83,64 @@
   margin-right: 4px;
 }
 
+/* The way into what it changed, pressed in while that shows. */
+.diff {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text-2);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.diff[data-hovered] {
+  color: var(--crew-text);
+}
+
+.diff[data-selected] {
+  background: var(--crew-live-tint);
+  box-shadow: none;
+  color: var(--crew-live-ink);
+}
+
+.diff[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--crew-well);
+  font: 600 10.5px / 16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.diff[data-selected] .count {
+  background: color-mix(in srgb, var(--crew-live) 18%, transparent);
+}
+
 @container task-head (width < 620px) {
   .paneName {
+    display: none;
+  }
+}
+
+@container task-head (width < 400px) {
+  .diffName {
     display: none;
   }
 }
@@ -258,6 +314,14 @@
 .header[data-at="middle"] .who,
 .header[data-at="middle"] .actions {
   padding-inline: 28px;
+}
+
+/* On a short window the lines under review get the height; going back brings these. */
+@media (max-height: 700px) {
+  .header[data-reviewing] .who,
+  .header[data-reviewing] .actions {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

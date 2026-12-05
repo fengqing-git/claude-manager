@@ -356,7 +356,7 @@ fn write_stderr(bytes: &[u8]) {
 
 /// In raw mode the terminal does not turn `\n` into a new line by itself.
 fn print_notice(texts: Texts, notice: &Notice, is_raw: bool) {
-    let text = labels::notice(texts, notice.code);
+    let text = labels::notice(texts, notice);
     if is_raw {
         write_stderr(format!("\r\n{text}\r\n").as_bytes());
     } else {

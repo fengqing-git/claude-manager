@@ -2,6 +2,7 @@
 //! them (`team.agents`, `team.addAgent`, …).
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::PoisonError;
 
 use cm_proto::{ApiError, ErrorCode, Event, HostAgent, NewHostAgent, UpdateHostAgent};
@@ -14,6 +15,7 @@ use crate::team::Team;
 
 /// More agents than anyone registers.
 const MAX_AGENTS: usize = 32;
+const MAX_HOME_BYTES: usize = 4096;
 const ID_CHARACTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
 impl Team {
@@ -43,6 +45,10 @@ impl Team {
             concurrency: agent.concurrency,
             version: agent.version.clone(),
             problem: problem.map(|problem| problem.text((self.language)())),
+            codex_home: agent
+                .codex_home
+                .as_ref()
+                .map(|home| home.display().to_string()),
         }
     }
 
@@ -101,6 +107,7 @@ impl Team {
                 model: params.model,
                 effort: params.effort,
                 concurrency: params.concurrency,
+                codex_home: params.codex_home,
             },
         )
         .await?;
@@ -150,6 +157,7 @@ impl Team {
                 model: params.model,
                 effort: params.effort,
                 concurrency: params.concurrency,
+                codex_home: params.codex_home,
             },
         )
         .await?;
@@ -212,8 +220,9 @@ impl Team {
         if agent.model.is_none() && agent.effort.is_none() {
             return Ok(());
         }
+        let home = agent.codex_home.as_deref();
         let models = self
-            .models_of(agent.kind, &agent.program, false)
+            .models_of(agent.kind, &agent.program, home, false)
             .await
             .map_err(|problem| {
                 ApiError::invalid_request(format!(
@@ -244,6 +253,7 @@ struct Entered {
     model: Option<String>,
     effort: Option<String>,
     concurrency: u32,
+    codex_home: Option<String>,
 }
 
 /// An agent from what the user entered, checked; the program must exist and run. Blocking
@@ -260,6 +270,7 @@ async fn checked(
     let effort = program::effort(kind, entered.effort).map_err(ApiError::invalid_request)?;
     let concurrency =
         program::concurrency(entered.concurrency).map_err(ApiError::invalid_request)?;
+    let codex_home = codex_home(kind, entered.codex_home)?;
     let text = entered.program;
     let program = tokio::task::spawn_blocking(move || program::program(&text))
         .await
@@ -276,7 +287,31 @@ async fn checked(
         effort,
         concurrency,
         version: None,
+        codex_home,
     })
+}
+
+/// An absolute folder for a Codex agent; empty is none.
+pub(super) fn codex_home(
+    kind: cm_proto::HostAgentKind,
+    entered: Option<String>,
+) -> Result<Option<PathBuf>, ApiError> {
+    let refused =
+        |reason: &str| ApiError::invalid_request(reason).with_param("codexHome", "invalid");
+    let Some(text) = entered
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+    else {
+        return Ok(None);
+    };
+    if kind != cm_proto::HostAgentKind::Codex {
+        return Err(refused("only a Codex agent has a Codex home"));
+    }
+    let path = PathBuf::from(&text);
+    if text.len() > MAX_HOME_BYTES || text.chars().any(char::is_control) || !path.is_absolute() {
+        return Err(refused("the Codex home must be an absolute folder path"));
+    }
+    Ok(Some(path))
 }
 
 fn name_taken(error: ApiError) -> ApiError {

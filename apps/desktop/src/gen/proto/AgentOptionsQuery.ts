@@ -8,4 +8,8 @@ export type AgentOptionsQuery = { kind: HostAgentKind, program: string,
 /**
  * Ask the agent again instead of using the last answer.
  */
-refresh: boolean, };
+refresh: boolean, 
+/**
+ * `codex` only: list what the sign-in in this `CODEX_HOME` offers.
+ */
+codexHome?: string, };

@@ -1,28 +1,28 @@
-//! A member's tools: `ask`, `report`, `note`.
+//! A member's tools: `ask`, `report`, `wait`, `note`, `machines`.
 
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewEventKind, CrewOutcome, CrewQuestion, CrewQuestionTo, CrewSpeaker, CrewTaskState,
-    MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS,
+    ApiError, CrewEventKind, CrewOutcome, CrewQuestion, CrewQuestionKind, CrewQuestionTo,
+    CrewReportCard, CrewSpeaker, CrewTaskState, MAX_CREW_COMMAND_CHARS, MAX_CREW_MESSAGE_BYTES,
+    MAX_CREW_REPORT_CHARS,
 };
 use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{invalid_arguments, unknown_tool};
+use super::member_schema::MAX_OPTIONS;
+use super::{card, invalid_arguments, unknown_tool};
 use crate::crew::Crew;
 use crate::crew::board::Reported;
+use crate::crew::board::record::json as to_json;
 use crate::crew::board::state::Event;
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::persist::task_not_found;
+use crate::crew::waits::WaitArgs;
 
 const MAX_SUMMARY_CHARS: usize = 400;
 const MAX_NOTE_CHARS: usize = 300;
-const MAX_OPTIONS: usize = 6;
-const MAX_FILES: usize = 100;
-/// Between a report's words and the files it named, for 監工.
-const FILES: &str = "\n\nFiles:\n";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,17 +32,8 @@ struct Ask {
     options: Vec<String>,
     #[serde(default)]
     to: Option<CrewQuestionTo>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Report {
-    outcome: CrewOutcome,
-    summary: String,
     #[serde(default)]
-    report: Option<String>,
-    #[serde(default)]
-    files: Vec<String>,
+    command: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,16 +53,23 @@ pub(super) async fn call(
             let ask: Ask =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             let to = ask.to.unwrap_or(CrewQuestionTo::Lead);
-            crew.take_question(task, &ask.question, ask.options, to)
+            crew.take_question(task, &ask.question, ask.options, to, ask.command)
                 .await
         }
         "report" => {
-            let report: Report =
+            let report: card::Report =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
-            let text = whole(&report);
-            crew.take_report(task, report.outcome, Some(report.summary), &text)
-                .await
+            crew.take_tool_report(task, report).await
         }
+        "wait" => {
+            let wait: WaitArgs =
+                serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
+            crew.member_wait(task, wait).await
+        }
+        "machines" => match crew.task_view(task).await {
+            Ok(view) => crew.machines_tool(&view.project).await,
+            Err(error) => Err(error),
+        },
         "note" => {
             let note: Note =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
@@ -82,31 +80,9 @@ pub(super) async fn call(
     answered.map_err(|error| error.message)
 }
 
-/// The report as kept: its own text, else its summary, and the files it named.
-fn whole(report: &Report) -> String {
-    let mut text = report
-        .report
-        .as_deref()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .unwrap_or(&report.summary)
-        .to_owned();
-    let files: Vec<String> = report
-        .files
-        .iter()
-        .take(MAX_FILES)
-        .map(|file| format!("- {}", crate::team::stream::clean(file, 300)))
-        .collect();
-    if !files.is_empty() {
-        text.push_str(FILES);
-        text.push_str(&files.join("\n"));
-    }
-    text
-}
-
 /// A report as the person reads it: the files it named, without 監工's heading over them.
 pub(crate) fn for_person(report: String) -> String {
-    let Some((text, files)) = report.rsplit_once(FILES) else {
+    let Some((text, files)) = report.rsplit_once(card::FILES) else {
         return report;
     };
     if files.is_empty() || !files.lines().all(|file| file.starts_with("- ")) {
@@ -116,13 +92,14 @@ pub(crate) fn for_person(report: String) -> String {
 }
 
 impl Crew {
-    /// The member asks; the task waits for the answer.
+    /// The member asks; the task waits for the answer. With `command`, whether it may run it.
     pub(in crate::crew) async fn take_question(
         self: &Arc<Self>,
         id: &str,
         question: &str,
         options: Vec<String>,
         to: CrewQuestionTo,
+        command: Option<String>,
     ) -> Result<Value, ApiError> {
         let text = validate::text("question", question, MAX_CREW_MESSAGE_BYTES)?;
         if text.is_empty() {
@@ -139,12 +116,15 @@ impl Crew {
             .iter()
             .map(|option| validate::line("options", option, 200))
             .collect::<Result<Vec<_>, _>>()?;
+        let command = command.as_deref().map(checked_command).transpose()?;
         let asked = CrewQuestion {
             id: crate::team::live::token("q"),
             text: text.clone(),
             options,
             to,
             at: Timestamp::now(),
+            kind: command.as_ref().map(|_| CrewQuestionKind::Command),
+            command,
         };
         self.apply_with(id, Event::Ask(asked), |task| {
             task.live.reported = None;
@@ -166,6 +146,18 @@ impl Crew {
         }))
     }
 
+    /// The `report` tool: its files checked, then taken.
+    async fn take_tool_report(
+        self: &Arc<Self>,
+        id: &str,
+        report: card::Report,
+    ) -> Result<Value, ApiError> {
+        let mut read = card::read(report)?;
+        self.check_report_files(id, &mut read).await?;
+        self.take_report(id, read.outcome, Some(read.summary), &read.text, read.card)
+            .await
+    }
+
     /// The member reports; the task settles once nothing unread is left for it.
     pub(in crate::crew) async fn take_report(
         self: &Arc<Self>,
@@ -173,6 +165,7 @@ impl Crew {
         outcome: CrewOutcome,
         summary: Option<String>,
         report: &str,
+        card: Option<CrewReportCard>,
     ) -> Result<Value, ApiError> {
         let report = bounded(report);
         if report.trim().is_empty() {
@@ -180,6 +173,7 @@ impl Crew {
         }
         let summary = summary.unwrap_or_else(|| report.clone());
         let short = crate::team::stream::clean(&summary, MAX_SUMMARY_CHARS);
+        let standing = card.as_ref().map(|card| card.standing);
         let waits = self
             .edit(id, |task| {
                 if !matches!(
@@ -189,6 +183,7 @@ impl Crew {
                     return None;
                 }
                 task.summary = Some(short.clone());
+                task.standing = standing;
                 task.live.is_nudged = false;
                 let waits = task.blocks_settling();
                 if waits {
@@ -205,9 +200,15 @@ impl Crew {
                     .with_param("reason", "not_now")
             })?;
         let (task, kept) = (id.to_owned(), report);
+        let for_boss = card.as_ref().and_then(|card| card.for_boss.clone());
+        let card = card.as_ref().map(to_json);
         self.store
-            .call(move |store| store.set_crew_task_report(&task, &kept))
+            .call(move |store| {
+                store.set_crew_task_report(&task, &kept)?;
+                store.set_crew_task_card(&task, card.as_deref())
+            })
             .await?;
+        self.ask_from_report(id, for_boss.as_deref()).await;
         self.note(
             id,
             CrewEventKind::Reported,
@@ -247,6 +248,47 @@ impl Crew {
     }
 }
 
+/// A command a member asks to run, as it wrote it. Nothing in it may hide or reorder what the
+/// person and the lead read before they approve it.
+fn checked_command(command: &str) -> Result<String, ApiError> {
+    let command = command.replace("\r\n", "\n");
+    let command = validate::text("command", &command, MAX_CREW_COMMAND_CHARS * 4)?;
+    if command.is_empty() || command.chars().count() > MAX_CREW_COMMAND_CHARS {
+        return Err(invalid(
+            "command",
+            "invalid",
+            format!("command is 1 to {MAX_CREW_COMMAND_CHARS} characters"),
+        ));
+    }
+    if command.chars().any(is_unseen) {
+        return Err(invalid(
+            "command",
+            "invalid",
+            "command has characters that cannot be seen or that reorder the text: write it plainly",
+        ));
+    }
+    Ok(command)
+}
+
+/// A carriage return, an invisible character or one that changes the direction of the text.
+fn is_unseen(character: char) -> bool {
+    matches!(
+        character,
+        '\r' | '\u{ad}'
+            | '\u{61c}'
+            | '\u{180e}'
+            // Fillers that look like a space.
+            | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
 /// The report kept: its start and its end when it is too long.
 fn bounded(report: &str) -> String {
     let report = report.replace('\0', "");
@@ -267,53 +309,26 @@ fn bounded(report: &str) -> String {
     cut
 }
 
-pub(super) fn definitions() -> Value {
-    json!([
-        {
-            "name": "report",
-            "description": "Reports that the task is done, or cannot be done. Call it once, at the end; then end your turn. summary: one or two sentences. report: the whole report in Markdown, at most 30,000 characters.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "outcome": {"type": "string", "enum": ["succeeded", "failed"]},
-                    "summary": {"type": "string"},
-                    "report": {"type": "string"},
-                    "files": {"type": "array", "items": {"type": "string"}, "description": "Files that matter for whoever reads it."},
-                },
-                "required": ["outcome", "summary"],
-                "additionalProperties": false,
-            },
-        },
-        {
-            "name": "ask",
-            "description": "Asks instead of guessing, when you lack a decision or material. Then end your turn: the answer is your next message. to: lead (the default), or you (the person, for what only a person can decide or give).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "question": {"type": "string"},
-                    "options": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_OPTIONS},
-                    "to": {"type": "string", "enum": ["lead", "you"]},
-                },
-                "required": ["question"],
-                "additionalProperties": false,
-            },
-        },
-        {
-            "name": "note",
-            "description": "One line on where you are, for the people watching. It wakes nobody.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {"text": {"type": "string"}},
-                "required": ["text"],
-                "additionalProperties": false,
-            },
-        },
-    ])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_is_read_as_it_would_run() {
+        assert_eq!(checked_command(" a \r\n b \n").unwrap(), "a \n b");
+        assert!(checked_command("git commit -m '修好了 ✨'").is_ok());
+        for hidden in [
+            "rm x\rls",
+            "ls \u{202e}gpj.exe",
+            "echo a\u{200b}b",
+            "x\u{e0041}",
+            "x\u{e0100}",
+            "git push origin main\u{3164}",
+            "a\u{206b}b",
+        ] {
+            assert!(checked_command(hidden).is_err(), "{hidden:?}");
+        }
+    }
 
     #[test]
     fn a_long_report_keeps_its_start_and_end() {

@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Live, Stage, Task};
-use crate::crew::engine::End;
+use crate::crew::engine::{End, NOT_READY_DETAIL};
 use crate::crew::git::{Still, TaskGit};
 use crate::crew::workers::SignIn;
 
@@ -27,6 +27,7 @@ const STARTS: u32 = 3;
 /// A reset this close counts as passed.
 const SOON: SignedDuration = SignedDuration::from_secs(30);
 const MAX_DETAIL_CHARS: usize = 400;
+const GOES_ON_ANEW: &str = "it goes on in a new conversation, from what was done";
 
 /// For the log: no words of a program's.
 fn name(end: &End) -> &'static str {
@@ -36,9 +37,11 @@ fn name(end: &End) -> &'static str {
         End::Limit { .. } => "limit",
         End::Unavailable { .. } => "unavailable",
         End::Refused { .. } => "refused",
+        End::ChatsFull => "chats full",
         End::Transient { .. } => "transient",
         End::CannotStart { .. } => "cannot start",
         End::ConversationGone { .. } => "conversation gone",
+        End::Anew { .. } => "anew",
         End::Exited { .. } => "exited",
     }
 }
@@ -49,6 +52,7 @@ impl Crew {
         self.edit(id, |task| {
             task.live.transients = 0;
             task.live.failed_starts = 0;
+            task.live.not_ready = 0;
         });
         if let Some(sign_in) = self.task_sign_in(id) {
             self.worker_worked(&sign_in);
@@ -99,6 +103,10 @@ impl Crew {
             self.keep(id).await;
             return;
         }
+        // Whoever goes on begins a new conversation, whatever became of the task.
+        if matches!(end, End::Anew { .. }) {
+            self.edit(id, |task| task.session = None);
+        }
         // What an end says of its worker holds whatever became of the task.
         match &end {
             End::Limit { until, detail } if !was_ending => {
@@ -107,12 +115,18 @@ impl Crew {
             End::Unavailable { problem, detail } if !was_ending => {
                 self.unavailable(id, &sign_in, *problem, detail).await;
             }
-            _ if state == CrewTaskState::Working => self.working_ended(id, end).await,
+            _ if state == CrewTaskState::Working => self.working_ended(id, end.clone()).await,
             _ => {}
         }
         self.keep(id).await;
         if !self.commit_reported(id) {
             self.count_changes(id);
+            self.record_paths(id).await;
+        }
+        // One this run's end freed lets a task waiting for it start; not one that just was
+        // refused one.
+        if end != End::ChatsFull {
+            self.check_chats().await;
         }
         self.kick();
     }
@@ -157,6 +171,7 @@ impl Crew {
                 }
             }
             crew.count_changes(&task.id);
+            crew.record_paths(&task.id).await;
         });
         true
     }
@@ -165,6 +180,16 @@ impl Crew {
     async fn working_ended(self: &Arc<Self>, id: &str, end: End) {
         match end {
             End::Paused | End::Limit { .. } | End::Unavailable { .. } => {
+                let _ = self.apply(id, Event::Wait).await;
+            }
+            // Nobody is at fault and no start failed: it waits for a conversation to end.
+            End::ChatsFull => {
+                self.edit(id, |task| {
+                    task.live.is_chat_busy = true;
+                    if task.session.is_none() {
+                        task.started_at = None;
+                    }
+                });
                 let _ = self.apply(id, Event::Wait).await;
             }
             End::Stopped => {
@@ -199,8 +224,18 @@ impl Crew {
                     }
                 }
             }
+            // From what was done, as the next try's first message.
+            End::Anew { detail } => self.retry(id, Duration::ZERO, &detail).await,
             End::CannotStart { detail } => {
                 let failed = self.count(id, |live| &mut live.failed_starts);
+                // Not ready twice: it goes on in a new conversation, from what was done.
+                if detail == NOT_READY_DETAIL && self.count(id, |live| &mut live.not_ready) > 1 {
+                    self.edit(id, |task| task.session = None);
+                    if failed < STARTS {
+                        let text = Some(GOES_ON_ANEW.to_owned());
+                        self.note(id, CrewEventKind::Note, None, text).await;
+                    }
+                }
                 if failed < STARTS {
                     self.retry(id, BACKOFF[failed as usize - 1], &detail).await;
                 } else {

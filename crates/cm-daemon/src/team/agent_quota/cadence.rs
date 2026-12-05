@@ -23,8 +23,9 @@ const LOST_AFTER: SignedDuration = SignedDuration::from_mins(5);
 pub(in crate::team) enum Route {
     /// Codex's session records under this Codex home.
     CodexRecords(PathBuf),
-    /// `codex app-server`'s `account/rateLimits/read`, of this program.
-    CodexServer(PathBuf),
+    /// `codex app-server`'s `account/rateLimits/read`, of this program, with this Codex
+    /// home when it has one of its own.
+    CodexServer(PathBuf, Option<PathBuf>),
     /// `claude -p /usage` of this program, on this computer.
     ClaudeUsage(PathBuf),
     /// `agy -p /usage` of this program.
@@ -37,7 +38,7 @@ impl Route {
     fn every(&self) -> SignedDuration {
         match self {
             Self::CodexRecords(_) => SignedDuration::from_mins(1),
-            Self::CodexServer(_) | Self::Agy(_) | Self::Vendor(_) => SignedDuration::from_mins(5),
+            Self::CodexServer(..) | Self::Agy(_) | Self::Vendor(_) => SignedDuration::from_mins(5),
             Self::ClaudeUsage(_) => SignedDuration::from_mins(10),
         }
     }

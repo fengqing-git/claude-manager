@@ -44,6 +44,7 @@ describe('the agent form', () => {
       model: null,
       effort: null,
       concurrency: 1,
+      codexHome: null,
     });
     expect(toNewAgent({ ...draft, kind: 'codex' }).args).toEqual([]);
     const agent = { id: 'a1cx', name: 'Aider', kind: 'custom' as const, program: '/a', args: [] };
@@ -72,6 +73,16 @@ describe('the agent form', () => {
     });
     expect(effortLabel('xhigh', t)).toBe('極高');
     expect(effortLabel('turbo', t)).toBe('turbo');
+  });
+
+  it('keeps a Codex home for Codex alone, which has to be a full path', () => {
+    const codex = { ...EMPTY_DRAFT, kind: 'codex' as const, name: 'C', program: '/bin/codex' };
+    expect(agentProblems({ ...codex, codexHome: 'work' })).toEqual({ codexHome: 'homeAbsolute' });
+    expect(toNewAgent({ ...codex, codexHome: ' /Users/me/.codex-work ' })).toMatchObject({
+      codexHome: '/Users/me/.codex-work',
+    });
+    expect(toNewAgent({ ...codex, codexHome: '  ' }).codexHome).toBeNull();
+    expect(toNewAgent({ ...codex, kind: 'custom', codexHome: '/x' }).codexHome).toBeNull();
   });
 
   it('suggests a name that is not taken yet', () => {
@@ -110,6 +121,7 @@ describe('an agent CLI from the catalog', () => {
       model: null,
       effort: null,
       concurrency: 1,
+      codexHome: null,
     });
     expect(toNewAgent({ ...draft, kind: 'codex' }).cli).toBeNull();
   });

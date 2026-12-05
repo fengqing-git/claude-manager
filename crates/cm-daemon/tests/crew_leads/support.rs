@@ -121,6 +121,8 @@ pub fn card(
         note: None,
         engine: None,
         is_held: false,
+        spec_template: Vec::new(),
+        handbook_sections: Vec::new(),
     }
 }
 

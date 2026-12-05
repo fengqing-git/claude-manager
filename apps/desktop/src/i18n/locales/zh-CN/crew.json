@@ -127,7 +127,10 @@
       "paused": "全部暂停中",
       "plain": "等监工",
       "lineup": "看阵容",
-      "folders": "项目文件夹"
+      "folders": "项目文件夹",
+      "anew": "开新对话接手会带上目标、未办事项、手册和之前最后一次整理的摘要，旧对话的记录会保留。",
+      "anewLarge": "对话记录已有 {size}，Claude Code 要整份读完才准备得好，多半就卡在这里。开新对话接手会带上目标、未办事项、手册和之前最后一次整理的摘要，旧记录会保留。",
+      "again": "再试一次"
     },
     "old": {
       "line": "{count, plural, other {# 个旧任务还留着工作文件夹}}",
@@ -177,8 +180,30 @@
         "goesOn": "监工接着做",
         "goesOnBody": "换人或恢复之后，监工从停下的地方接续同一段对话。",
         "brief": "监工从摘要接手",
-        "briefBody": "先前的对话带不过来，监工从这个目标与任务的现况接着做。"
+        "briefBody": "先前的对话带不过来，监工从这个目标与任务的现况接着做。",
+        "anew": "监工开新对话接手",
+        "anewBody": "之前的对话停在原处，记录保留。监工带着目标、未办事项和之前最后一次整理的摘要接着做。"
+      },
+      "anew": {
+        "record_too_large": "对话记录太大，{to} 开了新对话接手 · {time}",
+        "started_anew": "按你的要求，{to} 开了新对话接手 · {time}"
       }
+    },
+    "anew": {
+      "start": "开新对话接手",
+      "menu": "开新对话接手…",
+      "ask": "开新对话接手？",
+      "confirm": "开新对话",
+      "body": "监工会在一段新对话里接着做，带上这个目标、未办事项、手册和之前最后一次整理的摘要。旧对话的记录会保留。",
+      "size": "这段对话的记录现在有 {size}。",
+      "afterTurn": "正在回答的话，这一轮结束后才换。",
+      "whenTaken": "现在还没有监工能接手，等有监工能接手时才开始新对话。",
+      "switched": "“{title}”开了新对话接手",
+      "switchedBody": "旧对话的记录太大，没法再接续；它还保留着。"
+    },
+    "record": {
+      "large": "对话记录已有 {size}，到 {limit} 会自动开新对话接手",
+      "over": "对话记录已有 {size}，超过 {limit}，接下来开新对话接手"
     },
     "cause": {
       "weekly_limit": "7 天额度用完",
@@ -190,6 +215,8 @@
       "unavailable": "暂时不能用",
       "rerouted": "交给别人",
       "escalated": "交给别人",
+      "record_too_large": "对话记录太大",
+      "started_anew": "开了新对话",
       "other": "交给下一位"
     },
     "terminal": {
@@ -270,18 +297,10 @@
       "scopeAll": "全部",
       "members": "只看某位成员",
       "memberChip": "{name}，{count} 个任务",
-      "groups": {
-        "you": "需要你",
-        "working": "进行中",
-        "lead": "监工处理",
-        "waiting": "等待中",
-        "done": "已完成"
-      },
       "fold": "{count, plural, other {# 个任务}}",
       "more": "{count, plural, other {再显示，还有 # 个}}",
       "moreClosed": "再显示",
-      "search": "搜索完成的任务",
-      "clearSearch": "清除搜索",
+      "search": "搜索单号、文件名或文字",
       "noMatch": "没有符合的任务",
       "empty": "还没有任务。跟监工说要做什么，任务会出现在这里。",
       "allDone": "任务都完成了",
@@ -376,12 +395,12 @@
       "openFolder": "打开文件夹",
       "kept": "工作文件夹还留着：{reason}",
       "stop": "停下",
-      "goOn": "接着做",
-      "goOnMessage": "接着做。",
+      "goOn": "继续",
+      "goOnMessage": "继续。",
       "merge": "合并",
       "accept": "收下",
-      "close": "收掉",
-      "move": "交给别人",
+      "close": "关闭",
+      "move": "换人",
       "moved": "已交给{member}",
       "brief": "交代的内容",
       "noRecord": "这段对话存在 {name} 的 Linux 里，账号开着时才读得到。"
@@ -598,7 +617,15 @@
       "archived": "这个目标已经归档，不能再发消息",
       "command": "命令要在监工的对话开着时发",
       "control": "不能包含控制字符",
-      "crew_unreadable": "读不到协作的数据，什么都没有改动"
+      "crew_unreadable": "读不到协作的数据，什么都没有改动",
+      "handed_in": "任务正在交件，要先撤回才能这样做",
+      "no_hand_in": "这个任务现在没有在交件",
+      "active": "还在使用中，现在不能移除",
+      "unmerged": "里面还有没合并的成果，要先确认才能移除",
+      "ended": "这个等待已经结束了",
+      "not_a_command": "它没有要运行命令，不用批准",
+      "not_a_review": "这不是审查任务，没有意见可以退回",
+      "needs_approval": "要不要运行命令，只能在这台电脑上用按钮决定"
     },
     "stage": {
       "waiting": "排队中",
@@ -618,7 +645,8 @@
         "to": "{from} {cause}，正在换 {to} 接手…",
         "from": "{from} {cause}，正在换人接手…",
         "plain": "正在换人接手…"
-      }
+      },
+      "anew": "正在开新对话接手…"
     },
     "unreadable": {
       "title": "这次没能读出协作的数据",

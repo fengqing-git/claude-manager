@@ -125,6 +125,7 @@ impl Crew {
                 .map(|found| found.detail.clone())
                 .filter(|detail| !detail.is_empty()),
             windows: self.second_windows(state, *account),
+            holds_new_starts: state.capacity.quota.of(&sign_in).is_some(),
         })
     }
 
@@ -199,6 +200,7 @@ impl Crew {
         let desktop = (!own.is_second)
             .then(|| self.desktop_view(&state, &worker, now))
             .flatten();
+        let holds_new_starts = state.capacity.quota.of(&own).is_some();
         CrewWorker {
             worker,
             name,
@@ -220,6 +222,7 @@ impl Crew {
             leading,
             is_live,
             desktop,
+            holds_new_starts,
         }
     }
 
@@ -258,7 +261,8 @@ impl Crew {
                     Ok(()) = agents.changed() => None,
                 };
                 let Some(event) = event else {
-                    // A reading may have begun or ended a limit.
+                    // A reading may have begun or ended a limit, or come close to one.
+                    crew.watch_quota().await;
                     crew.tell_workers();
                     crew.kick();
                     if let Some(lead) = crew.lead() {

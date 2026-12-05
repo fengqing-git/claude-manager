@@ -4,11 +4,15 @@
 use cm_proto as local;
 use cm_remote::api as phone;
 
+/// After `;`, words a phone has none of yet: each as the one it reads closest.
 macro_rules! same {
-    ($($name:ident: $from:ident => $to:ident { $($variant:ident)* })*) => {$(
+    ($($name:ident: $from:ident => $to:ident {
+        $($variant:ident)* $(; $($newer:ident as $read:ident)*)?
+    })*) => {$(
         pub(crate) fn $name(word: local::$from) -> phone::$to {
             match word {
                 $(local::$from::$variant => phone::$to::$variant,)*
+                $($(local::$from::$newer => phone::$to::$read,)*)?
             }
         }
     )*};
@@ -20,7 +24,8 @@ same! {
     }
     worker_state: CrewWorkerState => CrewWorkerState { Ready Working Resting Unavailable }
     problem: CrewProblem => CrewProblem {
-        SignedOut ProgramMissing VersionNotAllowed NeedsAuthorization CannotStart
+        SignedOut ProgramMissing VersionNotAllowed NeedsAuthorization CannotStart;
+        OrgSettings as CannotStart
     }
     quota_window: TeamQuotaWindow => CrewQuotaWindow { FiveHour Weekly }
     quota_source: TeamQuotaSource => CrewQuotaSource { ClaudeCode CodexRecords AgentCommand Vendor }
@@ -35,7 +40,8 @@ same! {
     goal_state: CrewGoalState => CrewGoalState { Starting Running Idle Waiting }
     goal_wait: CrewGoalWaitReason => CrewGoalWaitReason {
         NoLead SeatsFull Resting SignedOut NeedsAuthorization Held FolderNotShared ClaudeNotReady
-        Unavailable Paused Memory
+        Unavailable Paused Memory;
+        Chats as SeatsFull
     }
     goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
         TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared
@@ -43,7 +49,9 @@ same! {
     goal_delay: CrewGoalDelayReason => CrewGoalDelayReason { Linux Claude Handover Compacting }
     handover: TeamHandoverCause => CrewHandoverCause {
         WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
-        Rerouted Escalated
+        Rerouted Escalated;
+        RecordTooLarge as Unavailable
+        StartedAnew as Unknown
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
     landing_problem: CrewLandingProblem => CrewLandingProblem {
@@ -53,7 +61,11 @@ same! {
     next: CrewNext => CrewNext { Itself Member Lead You Nobody }
     activity: CrewActivityKind => CrewActivityKind { Starting Thinking Command Tool Retrying }
     wait: CrewWaitReason => CrewWaitReason {
-        Dependency Seat Resting Memory Capacity Paused Folder
+        Dependency Seat Resting Memory Capacity Paused Folder;
+        Quota as Resting
+        Chats as Seat
+        Condition as Unknown
+        HandIn as Dependency
     }
     shortage: CrewShortage => CrewShortage { Computer Linux Connections Files }
     question_to: CrewQuestionTo => CrewQuestionTo { Lead You }
@@ -66,11 +78,22 @@ same! {
     speaker: CrewSpeaker => CrewSpeaker { You Lead Member }
     history: CrewEventKind => CrewHistoryKind {
         Created Started Resumed Asked Answered Messaged Note Rested Retried Nudged Stopped
-        Reported Moved Merged MergeConflict Closed Kept
+        Reported Moved Merged MergeConflict Closed Kept;
+        Forked as Note
+        HandedIn as Note
+        Returned as Note
+        Waits as Note
+        Approved as Answered
+        Denied as Answered
+        Woke as Resumed
+        SentBack as Messaged
     }
     delivery: CrewDelivery => CrewDelivery { NextStep Interrupts TurnEnd Resumes WithStart }
     delivery_state: TeamDeliveryState => CrewDeliveryState { Queued Sent Delivered Failed }
-    merge_result: CrewMergeResult => CrewMergeResult { Merged Nothing Conflict Refused }
+    merge_result: CrewMergeResult => CrewMergeResult {
+        Merged Nothing Conflict Refused;
+        HandedIn as Unknown
+    }
     lineup_state: TeamLineupState => CrewLineupState { Pending Applied Dismissed Superseded }
     transcript_speaker: TeamSpeaker => CrewTranscriptSpeaker {
         Leader User Helper Check Reviewer

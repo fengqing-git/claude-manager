@@ -133,7 +133,7 @@ daemon 回覆其中一種：
 | `browser.guest` | `{isActive}`：帳號的瀏覽器換了。`true` 是帳號 Linux 裡的 Google Chrome（團隊瀏覽器，`docs/browser.md`），`false` 是這台電腦的帳號瀏覽器。結果有變才送：伺服器上的開關改了（daemon 每 5 分鐘讀一次），或登入、登出、換人登入；之後連上的用戶端看快照的 `guestBrowser`。不屬於任何帳號 |
 | `daemon.stopping` | 無 |
 
-`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉）。
+`notice.code`：`daemon_recovered`、`daemon_updated`（上一個 daemon 因為更新被替換時停掉了執行中的帳號）、`daemon_stopping`、`instance_stopping`、`idle_stopped`、`setup_failed`（帳號裡的 Claude Code 安裝失敗，`params.detail` 是原因，之後會自動重試），以及 Git 防護的 `git_config_reverted`、`git_hook_quarantined`、`git_link_quarantined`、`git_guard_failed`、`git_guard_throttled`（參數見「Git 防護」），和 `access_ended`（帳號不能再執行，立刻停止：`params.reason` 是原因的錯誤碼，`auth_required` 是沒有人登入了（在這裡登出，或伺服器結束了工作階段），`account_copy_restricted` 是公司席位不能執行的副本（`docs/monitoring.md`〈帳號副本〉）；因此結束的工作階段也以這個代碼結束，見 `docs/membership.md`），以及帳號瀏覽器記憶體上限的 `browser_memory_warning`（用到上限的 80%）、`browser_memory_page_stopped`（超過上限，已結束最大的網頁程序）、`browser_memory_closed`（超過上限，已關閉瀏覽器並保留資料），規則見 `docs/browser.md`「記憶體上限」，和 `open_files_low`（沒有 `instance`：整台 Mac 開啟的檔案到了上限的 85%，這台電腦上的 agent 暫停啟動新的執行；`params.percent`、`open`、`limit`、`resumeBelow`（降到幾 % 以下解除）、`programs`（開最多檔案的程式名稱，每行一個，最多 3 個）；同一段高峰只送一次，App 的殼顯示成系統通知，見 `docs/delegation.md`〈這台 Mac 開啟的檔案〉），以及 `crew_quota_nearly_full`（協作用的登入快滿；帳號的帶 `instance`，agent 沒有；`params.name`（帳號的第二個登入加「 (Claude Desktop)」）、`window`（`five_hour`／`weekly`）、`percent`、`resetsAt?`、`level`（`90`／`95`）、`holds`（`true`：新任務現在等著它）；同一登入、視窗、重置、level 只送一次，見 `docs/crew.md`〈額度快用完〉）。
 
 - 帶帳號的事件：`instance.*`、`session.*`、`notice`（有 `instance` 時）、`proxy.health`、`login.requested`、`login.finished`、`browser.status`、`conversations.labels`、`conversations.indexChanged`、`chatHost.changed`、`chat.listChanged`、`chat.tasks`。只訂閱某個帳號時，只收到該帳號的這些事件；`component.changed` 照常收到，`team.agents` 同樣照常收到（不屬於任何帳號）。
 
@@ -287,11 +287,11 @@ daemon 回覆其中一種：
 | `team.agents` | 無 | `HostAgent[]` | 這台電腦上登記的 agent，依登記順序；每個都重新檢查一次（程式在不在、`--version`、Codex 與 Claude Code 是否登入；自訂 agent 只看程式在不在），各自最多 10 秒、同時進行 |
 | `team.detectAgents` | 無 | `DetectedHostAgent[]` | `{kind, cli?, program, version?}`：在使用者登入 shell 的 `PATH`（Windows：daemon 的 `PATH`／`PATHEXT`）找到的 `codex`、`claude`、`gemini`、`agy`（Antigravity CLI），再依目錄順序列出找到的 agent CLI（`kind: cli`，`cli: {id, name}`；名稱和其他工具重複的要在輸出看到辨識字樣，見 `docs/delegation.md`〈agent CLI 目錄〉），附 `--version` 的第一行，各程式同時檢查。指向 Claude Manager 自己的 `cm`（`claudeN` 連結）的不列。不登記任何東西 |
 | `team.agentCatalog` | 無 | `AgentCli[]` | `{id, name}`：daemon 能以無人值守模式執行的 agent CLI，依名稱排序；給手動登記的類型選單 |
-| `team.addAgent` | `NewHostAgent` | `HostAgent` | `{name, kind, cli?, program, args?, model?, effort?, concurrency?}`（`concurrency` 預設 1；`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的，否則回 `invalid_request`；`cli` agent 不接受 `args`、`model`、`effort`）。`program` 不是存在、可執行的一般檔案的絕對路徑，名稱空白、超過 60 字元或已被使用（ASCII 不分大小寫），非 `custom` 帶了 `args`，`custom` 帶了 `model`，`model` 不在 `team.agentOptions` 列出的模型裡，`effort` 不是那個模型（沒給 `model` 時是預設模型）接受的強度，清單讀不到卻帶了 `model` 或 `effort`，Gemini CLI 帶了 `model` 或 `effort`，`custom` 帶了 `effort`，`concurrency` 是 0 時回 `invalid_request`。`concurrency` 沒有上限。登記前檢查一次（同 `team.agents`），成功後送 `team.agents` |
-| `team.updateAgent` | `UpdateHostAgent` | `HostAgent` | `{agent, name, program, args, model?, effort?, concurrency}`：除了 id 與 `kind` 全部取代，規則同 `team.addAgent`；不認得的 agent 回 `not_found`。正在進行的任務用開始時的設定，下一次執行才用新的 |
+| `team.addAgent` | `NewHostAgent` | `HostAgent` | `{name, kind, cli?, program, args?, model?, effort?, concurrency?, codexHome?}`（`codexHome` 只有 `codex` 能給、要是絕對路徑；`concurrency` 預設 1；`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的，否則回 `invalid_request`；`cli` agent 不接受 `args`、`model`、`effort`）。`program` 不是存在、可執行的一般檔案的絕對路徑，名稱空白、超過 60 字元或已被使用（ASCII 不分大小寫），非 `custom` 帶了 `args`，`custom` 帶了 `model`，`model` 不在 `team.agentOptions` 列出的模型裡，`effort` 不是那個模型（沒給 `model` 時是預設模型）接受的強度，清單讀不到卻帶了 `model` 或 `effort`，Gemini CLI 帶了 `model` 或 `effort`，`custom` 帶了 `effort`，`concurrency` 是 0 時回 `invalid_request`。`concurrency` 沒有上限。登記前檢查一次（同 `team.agents`），成功後送 `team.agents` |
+| `team.updateAgent` | `UpdateHostAgent` | `HostAgent` | `{agent, name, program, args, model?, effort?, concurrency, codexHome?}`：除了 id 與 `kind` 全部取代，規則同 `team.addAgent`；不認得的 agent 回 `not_found`。正在進行的任務用開始時的設定，下一次執行才用新的 |
 | `team.removeAgent` | `{agent}` | 無 | 它有任務在跑時回 `invalid_request`。移除後送 `team.agents`，它的成員卡跟著消失；它做過的任務保留。不認得的 agent 回 `not_found` |
 | `team.checkAgent` | `{agent}` | `HostAgent` | 只重新檢查這一個（同 `team.agents`），送 `team.agents`；檢查沒有問題時，它因用量上限的休息一併結束（同 `crew.endRest`） |
-| `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, program, refresh}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind 與程式的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
+| `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, program, refresh, codexHome?}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。`codexHome` 只有 `codex` 能給、要是絕對路徑（否則回 `invalid_request`，`param` 是 `codexHome`）：列那個 `CODEX_HOME` 的登入提供的模型，沒給時是 Codex 自己的。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind、程式與 `codexHome` 的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
 | `chatHost.list` | `{instance?}` | `ChatHost[]` | daemon 保管的對話分頁，每個角色的狀態、`first`／`next`、尺寸與有沒有觀看者；App 啟動與重新連上後先叫。沒給 `instance` 時是所有帳號的，見下方「保管中的對話分頁」 |
 | `chatHost.create` | `{instance, cwd, record}` | `ChatHost` | 開對話分頁時建立 host；之後兩個角色以帶 `host` 的 `terminal.attach` 開啟。`cwd` 不在共用給帳號的資料夾內時錯誤同 `terminal.attach`；已有 32 個時回 `busy` |
 | `chatHost.update` | `{host, record, revision}` | `ChatHost` | host 仍在 `revision` 時整份取代 `record`，`revision` 隨之改變；不符時什麼都不改，回 `conflict`（見下方） |
@@ -982,6 +982,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 - `model`／`effort` 只能是 agent 自己列出的（`team.agentOptions`），不能隨意輸入。
 - `effort`：推理強度，每次執行都傳給 agent（Claude Code 的 `--effort`、Codex 的 `model_reasoning_effort`）；沒有時用 agent 自己的預設。
 - `concurrency`：至少 1。協作不看它，只看成員卡的席位（`docs/crew.md`〈席位〉）。
+- `codexHome`：只有 `codex`：它用的 `CODEX_HOME`（絕對路徑），一台電腦可以放幾個 Codex 登入；沒有時是 Codex 自己的。
 - `version`：上次檢查時 `--version` 的第一行（自訂 agent 不執行，沒有）。
 - `problem`：現在不能用的原因，依介面語言寫成：找不到程式、不是可執行檔、`--version` 失敗（附原因）、沒登入；可以用時省略。後兩種只是提醒（任務照樣開始，失敗時說明會講原因）。
 
@@ -995,15 +996,15 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 協作（crew，`docs/crew.md`）
 
-型別在 `cm-proto` 的 `crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`。
+型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`）。
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪 |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有） |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給監工 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
-| `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試 |
-| `crew.goals`、`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`stopGoal`、`landGoal` | 目標。`sendGoal` 是使用者對監工說的話（同一個 `key` 只送一次），沒人在跑就立刻接手；`delay` 說回應在等什麼。`stopGoal` 打斷監工並停下它等待、進行、詢問中的任務（監工不會因此被叫醒，下次說話時才知道） |
+| `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），監工用這個帳號時一起重試 |
+| `crew.goals`、`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`stopGoal`、`landGoal` | 目標。`sendGoal` 是使用者對監工說的話（同一個 `key` 只送一次），沒人在跑就立刻接手；`delay` 說回應在等什麼。`openGoal {goal, anew?}`：`anew` 讓監工改在一段新對話接著做（`docs/crew.md`〈監工對話〉）；監工對話的紀錄超過 500 MB 時目標帶 `record {bytes, limit}`。`stopGoal` 打斷監工、取消監工自己的等待條件，並停下它等待、進行、詢問中的任務（監工不會因此被叫醒，下次說話時才知道） |
 | `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；`after` 是上一頁的 `next` |
 | `crew.taskDetail` | 規格、報告、歷史；`files` 由 git 算，帳號的 Linux 都沒在跑時是空的（不為了看檔案開機） |
 | `crew.oldWorktrees`、`cleanOldWorktrees` | 舊版轉來、已收掉的任務還留著的 worktree，與上次為什麼沒清掉。`cleanOldWorktrees` 是使用者同意清理（每個專案一次，之後在背景清），也讓沒清掉的再試一次；只在 App，手機連線沒有 |
@@ -1011,10 +1012,24 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.send`、`answer`、`stopTask`、`moveTask`、`mergeTasks`、`closeTask` | 對任務做的事。`send` 的回條 `when` 一定照實：`next_step`／`interrupts`（已交給執行中的對話）、`turn_end`（這一輪結束、還不能算完成之前）、`resumes`（現在接著做）、`with_start`（有空位時一起給）。`mergeTasks` 一次最多 50 個，逐一處理；已收掉的任務回錯誤；收下了也可能有 `reason`：留下了什麼（例如像機密的檔案），或途中來了訊息、任務接著做 |
 | `crew.lineups`、`applyLineup`、`dismissLineup` | 陣容提案：待決定的與 7 天內決定的 |
 | `crew.pauseAll`、`resumeAll`、`pauseState` | `held`：做到一半而停著（或正要停）的；`waiting`：只因為暫停而沒開始的 |
+| `crew.inbox` | `{project}` → 要使用者處理的事（`docs/crew.md`〈批次、收件匣與每日摘要〉） |
+| `crew.digest` | `{project, day: today｜yesterday}` → 那一天的摘要 |
+| `crew.batch` | `{tasks, action: send｜close｜move｜stop｜first｜continue, text?, how?, member?}`，1–200 個任務 id → 每個一個結果（`id`；成功帶 `task`，否則 `error` 與 `reason`） |
+| `crew.forkTask` | `{task, direction, member?}` → 新任務 |
+| `crew.taskDiff` | `{task, path?}` → 改動的檔案；給 `path` 時帶那個檔案的差異 |
+| `crew.handIn` | `{task, step: withdraw｜mark_merged｜mark_rejected｜dont_wait, reason?, commit?}` → 任務（`docs/crew.md`〈交件〉） |
+| `crew.worktrees`、`removeWorktree` | `{project}`／`{project, path, unmerged}` → 專案的協作 worktree（含大小） |
+| `crew.watches`、`cancelWatch` | `{project}`／`{watch}`：監工的條件與成員的等待（待處理的與最近結束的） |
+| `crew.jobs`、`stopJob` | `{project}`／`{project, job}`：監工與成員起的本機工作 |
+| `crew.machines` | `{project}` → 建置名額與機器狀態指令的結果 |
+| `crew.answerAsk`、`dismissAsk` | `{goal, ask, answer}`／`{goal, ask}` → 目標 |
+| `crew.approve` | `{task, question, approve, note?}`：回成員要跑指令的請求（`docs/crew.md`〈指令核准〉） |
+| `crew.sendBack` | `{task, comments?, note?}`：審查任務的意見退回給作者；`comments` 是意見的位置（沒給是全部），回作者的任務 |
 
-- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided` 等；`field` 是哪個欄位。
+- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
+- 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
-- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`。
+- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）。
 - MCP：成員的執行連 `builtin:task/<任務>/<token>`；本機 agent 經 `team.taskTools`。監工連 `builtin:crew/lead/<目標>/<token>`，伺服器名 `crew`，帳號與 token 都要相符（不看 session：`/clear` 會換），執行結束就失效。兩種 token 都不寫進 log。
 
 ### 本機 SSH 連線

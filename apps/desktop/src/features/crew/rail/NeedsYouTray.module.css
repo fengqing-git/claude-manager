@@ -1,0 +1,131 @@
+/*
+ * What waits for the person: an amber-lit card pinned above the list, at most half of the rail,
+ * scrolling inside when it holds more.
+ */
+.box.box {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 52%;
+  margin: 0 8px 8px;
+}
+
+.tray {
+  /* A stopped row's buttons light up on the card, not into it. */
+  --stopped-hover: var(--crew-card-2);
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--crew-card);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--crew-rest) 32%, transparent),
+    var(--crew-shadow-card);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 3px 3px 1px;
+  background: linear-gradient(to bottom, var(--crew-rest-tint), transparent);
+}
+
+/* In line with the rows' boxes inside the card. */
+.check {
+  flex: none;
+  margin-left: 10px;
+  animation: var(--motion-pop-in);
+}
+
+.check > [aria-hidden="true"] {
+  margin-top: 0;
+}
+
+.title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0;
+  padding: 0 5px 0 10px;
+  color: var(--crew-rest-ink);
+  font: 650 12px / 1 var(--font-ui);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--crew-rest);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--crew-rest-tint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  --tray-fade-start: 0px;
+  --tray-fade-end: 0px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 3px 3px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scroll-padding-block: 12px;
+  /* More above or below fades out, so a cut card reads as scrollable. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--tray-fade-start),
+    #000 calc(100% - var(--tray-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--tray-fade-start),
+    #000 calc(100% - var(--tray-fade-end)),
+    transparent 100%
+  );
+}
+
+.list[data-more-start] {
+  --tray-fade-start: 14px;
+}
+
+.list[data-more-end] {
+  --tray-fade-end: 28px;
+}
+
+.list > li {
+  min-width: 0;
+}
+
+/* A hairline between what waits, where either side is a card. */
+.list > li[data-card-entry="item"] + li,
+.list > li + li[data-card-entry="item"] {
+  border-top: 0.5px solid var(--crew-line-2);
+}
+
+@media (prefers-contrast: more) {
+  .tray {
+    box-shadow: inset 0 0 0 1px var(--crew-rest);
+  }
+}

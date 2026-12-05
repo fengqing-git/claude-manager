@@ -102,6 +102,32 @@
   width: calc(var(--digits, 3) * 1ch + 12px);
 }
 
+/* Without a frame of its own, for a caller that draws one around it. */
+.diff[data-bare] {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* What a caller hangs on the lines: a column before the numbers, and rows under them. */
+.leadColumn {
+  width: 28px;
+}
+
+.lead {
+  padding: 0;
+  text-align: center;
+  vertical-align: top;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.below td {
+  padding: 0;
+  font-family: var(--cc-font);
+  white-space: normal;
+}
+
 /* Named for screen readers once; takes no room on screen. */
 .columns th,
 .columns td {

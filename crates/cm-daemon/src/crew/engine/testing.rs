@@ -129,6 +129,7 @@ impl Lab {
             concurrency: 1,
             version: version.map(str::to_owned),
             created_at: jiff::Timestamp::now(),
+            codex_home: None,
         };
         self.store
             .call(move |store| store.add_host_agent(&record))
@@ -289,6 +290,7 @@ impl Running {
     }
 
     /// Lets go of it as it is, as the crew does with one that does not end.
+    #[cfg(feature = "fake")]
     pub(super) async fn abort(self) {
         self.task.abort();
         let _ = self.task.await;

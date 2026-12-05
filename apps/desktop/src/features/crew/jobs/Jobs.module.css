@@ -1,0 +1,231 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+}
+
+.none {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-list);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  text-align: center;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+}
+
+.list li + li {
+  border-top: 1px solid var(--color-separator);
+}
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px 9px 13px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 22px;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--color-off-dot);
+}
+
+.job[data-outcome="running"] .dot {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
+}
+
+.job[data-outcome="ended"] .dot {
+  background: var(--color-ok-dot);
+}
+
+.job[data-outcome="failed"] .dot {
+  background: var(--color-danger-dot);
+}
+
+.job[data-outcome="lost"] .dot {
+  background: var(--color-warn-dot);
+}
+
+.state {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+}
+
+.job[data-outcome="failed"] .state {
+  color: var(--color-danger);
+}
+
+.job[data-outcome="lost"] .state {
+  color: var(--color-warn);
+}
+
+.facts {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.command {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 12px / 1.55 var(--font-mono);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.owner,
+.ownerText {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  cursor: default;
+}
+
+.owner[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.owner[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.detached {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detached svg {
+  width: 13px;
+  height: 13px;
+}
+
+.more > :first-child button {
+  font-size: var(--text-secondary);
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.block + .block {
+  margin-top: 10px;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  font-weight: var(--weight-semibold);
+}
+
+.pre {
+  max-height: 168px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--radius-field);
+  outline: none;
+  background: var(--color-sheet-well);
+  color: var(--color-text-secondary);
+  font: 11.5px / 1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.pre:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.noOutput {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+}
+
+.stopCommand code {
+  display: block;
+  max-height: 96px;
+  overflow: auto;
+  font: 12px / 1.55 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-contrast: more) {
+  .list,
+  .pre {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

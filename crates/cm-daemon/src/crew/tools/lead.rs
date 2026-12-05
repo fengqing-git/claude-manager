@@ -4,15 +4,18 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewTask, ApiError, CrewClosedHow, CrewMerge, CrewMergeResult, CrewSpeaker, CrewTask,
-    CrewTaskState, MAX_CREW_START, MoveCrewTask, TeamActor, TeamMemberRef,
+    AnswerCrewTask, ApiError, ApproveCrewCommand, CrewBatch, CrewBatchAction, CrewMerge,
+    CrewMergeResult, CrewQuestionKind, CrewSpeaker, CrewTask, CrewTaskState, MAX_CREW_START,
+    MoveCrewTask, TeamActor, TeamMemberRef,
 };
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::lead_answers as answers;
-use super::{invalid_arguments, unknown_tool};
+use super::lead_args::{
+    Answer, ApplyLineup, Close, Land, Merge, Move, Notes, OneTask, Send, Start, Tasks, Update, read,
+};
+use super::lead_more::{Target, of, target};
+use super::unknown_tool;
 use crate::crew::Crew;
 use crate::crew::actions::{By, Change, NewTask, Query};
 use crate::crew::directory::validate::invalid;
@@ -22,116 +25,6 @@ use crate::crew::stops::Call;
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 100;
 const MAX_MERGES: usize = 50;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Start {
-    tasks: Vec<Value>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Tasks {
-    #[serde(default)]
-    state: Vec<CrewTaskState>,
-    #[serde(default)]
-    member: Option<String>,
-    #[serde(default)]
-    text: Option<String>,
-    #[serde(default, rename = "ref")]
-    reference: Option<String>,
-    #[serde(default)]
-    after: Option<String>,
-    #[serde(default)]
-    limit: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OneTask {
-    task: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Send {
-    task: String,
-    text: String,
-    #[serde(default)]
-    interrupt: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Answer {
-    task: String,
-    answer: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Move {
-    task: String,
-    member: String,
-    #[serde(default)]
-    tier: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Update {
-    task: String,
-    #[serde(default)]
-    depends_on: Option<Vec<String>>,
-    #[serde(default)]
-    uses: Option<Vec<String>>,
-    #[serde(default)]
-    first: bool,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Land {
-    /// The person's latest message agrees to it.
-    #[serde(default)]
-    agreed: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Merge {
-    tasks: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Close {
-    task: String,
-    how: CrewClosedHow,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ApplyLineup {
-    lineup: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Notes {
-    #[serde(default)]
-    text: Option<String>,
-}
-
-fn read<T: DeserializeOwned>(arguments: Value) -> Result<T, ApiError> {
-    let arguments = if arguments.is_null() {
-        json!({})
-    } else {
-        arguments
-    };
-    serde_json::from_value(arguments)
-        .map_err(|error| ApiError::invalid_request(invalid_arguments(&error)))
-}
 
 /// `token` is the run's: a lineup names the conversation it was proposed in.
 pub(super) async fn call(
@@ -187,6 +80,19 @@ pub(super) async fn call_as(
             lead.move_task(read(arguments).map_err(|error| error.message)?)
                 .await
         }
+        "fork" => {
+            lead.fork(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
+        "watch" => {
+            lead.watch(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
+        "ask_user" => {
+            lead.ask_user(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
+        "machines" => lead.machines().await,
         "merge" => {
             lead.merge(read(arguments).map_err(|error| error.message)?)
                 .await
@@ -224,16 +130,16 @@ pub(super) async fn call_as(
     answered.map_err(|error| error.message)
 }
 
-struct Lead<'a> {
-    crew: &'a Arc<Crew>,
-    goal: &'a str,
+pub(super) struct Lead<'a> {
+    pub(super) crew: &'a Arc<Crew>,
+    pub(super) goal: &'a str,
     token: &'a str,
-    call: Call,
+    pub(super) call: Call,
 }
 
 impl Lead<'_> {
     /// The task is one of the goal's.
-    async fn own(&self, task: &str) -> Result<CrewTask, ApiError> {
+    pub(super) async fn own(&self, task: &str) -> Result<CrewTask, ApiError> {
         let view = self.crew.task_view(task).await.map_err(|_| {
             ApiError::invalid_request(format!(
                 "the goal has no task {}; tasks lists them",
@@ -250,7 +156,7 @@ impl Lead<'_> {
         }
     }
 
-    fn project(&self) -> Result<String, ApiError> {
+    pub(super) fn project(&self) -> Result<String, ApiError> {
         Ok(self.crew.goal_view(self.goal)?.project)
     }
 
@@ -335,7 +241,11 @@ impl Lead<'_> {
             rows.push(match made {
                 Some(id) => {
                     let task = self.crew.task_view(id).await?;
-                    let row = answers::row(&task);
+                    let mut row = answers::row(&task);
+                    let warnings = self.crew.start_warnings(id);
+                    if !warnings.is_empty() {
+                        row["warnings"] = json!(warnings);
+                    }
                     tasks.push(task);
                     row
                 }
@@ -408,7 +318,7 @@ impl Lead<'_> {
                 states,
                 member,
                 reference: query.reference,
-                text: query.text,
+                text: query.query,
                 after: query.after,
                 limit: Some(query.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT)),
             })
@@ -435,21 +345,42 @@ impl Lead<'_> {
                 .into_iter()
                 .collect()
         };
-        Ok(answers::whole(&detail, &words))
+        let done = (detail.task.state == CrewTaskState::Done).then(|| {
+            let verdict = detail.report_card.as_ref().and_then(|card| card.verdict);
+            self.crew.done_next(&one.task, verdict)
+        });
+        Ok(answers::whole(&detail, &words, done))
     }
 
     async fn send(&self, send: Send) -> Result<Value, ApiError> {
-        self.own(&send.task).await?;
+        if let Some(review) = send.from_review {
+            if send.tasks.is_some() {
+                return Err(invalid(
+                    "tasks",
+                    "one_task",
+                    "from_review sends to the author alone",
+                ));
+            }
+            return self.send_back(review, send.task, &send.text).await;
+        }
+        if send.text.trim().is_empty() {
+            return Err(invalid("text", "empty", "the message is empty"));
+        }
+        let task = match target(send.task, send.tasks)? {
+            Target::Many(tasks) => {
+                let params = CrewBatch {
+                    text: Some(send.text),
+                    ..of(CrewBatchAction::Send)
+                };
+                return self.many(tasks, params).await;
+            }
+            Target::One(task) => task,
+        };
+        self.own(&task).await?;
         let _begun = self.call.begin().await?;
         let sent = self
             .crew
-            .send(
-                &send.task,
-                CrewSpeaker::Lead,
-                &send.text,
-                &[],
-                send.interrupt,
-            )
+            .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
             .await?;
         Ok(answers::sent(&sent))
     }
@@ -462,34 +393,65 @@ impl Lead<'_> {
             )
         })?;
         let _begun = self.call.begin().await?;
-        let task = self
-            .crew
-            .answer(
-                AnswerCrewTask {
-                    task: answer.task,
-                    question: question.id,
-                    answer: answer.answer,
-                },
-                CrewSpeaker::Lead,
-            )
-            .await?;
+        let task = if question.kind == Some(CrewQuestionKind::Command) {
+            let approve = answer.approve.ok_or_else(|| {
+                invalid(
+                    "approve",
+                    "empty",
+                    "it asks to run a command: say approve true or false",
+                )
+            })?;
+            // The task may ask for another command than the one the lead read.
+            let is_other = match &answer.question {
+                Some(read) => *read != question.id,
+                None => approve,
+            };
+            if is_other {
+                return Err(invalid(
+                    "question",
+                    "unread",
+                    answers::unread_command(&question),
+                ));
+            }
+            let params = ApproveCrewCommand {
+                task: answer.task,
+                question: question.id,
+                approve,
+                note: answer.answer,
+            };
+            self.crew.approve(params, CrewSpeaker::Lead).await?
+        } else {
+            let words = answer
+                .answer
+                .ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
+            let params = AnswerCrewTask {
+                task: answer.task,
+                question: question.id,
+                answer: words,
+            };
+            self.crew.answer(params, CrewSpeaker::Lead).await?
+        };
         Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
     }
 
-    async fn stop(&self, one: OneTask) -> Result<Value, ApiError> {
-        self.own(&one.task).await?;
-        let task = self.crew.stop_task_by(&one.task, By::Lead).await?;
-        Ok(json!({
-            "task": answers::row(&task),
-            "next": "Send it a message to go on, move it, merge what it has, or close it.",
-        }))
-    }
-
     async fn move_task(&self, moving: Move) -> Result<Value, ApiError> {
-        self.own(&moving.task).await?;
+        let task = match target(moving.task, moving.tasks)? {
+            Target::Many(tasks) => {
+                if moving.tier.is_some() {
+                    return Err(invalid("tier", "one_task", "tier goes with one task"));
+                }
+                let params = CrewBatch {
+                    member: Some(moving.member),
+                    ..of(CrewBatchAction::Move)
+                };
+                return self.many(tasks, params).await;
+            }
+            Target::One(task) => task,
+        };
+        self.own(&task).await?;
         let _begun = self.call.begin().await?;
         let params = MoveCrewTask {
-            task: moving.task,
+            task,
             member: moving.member,
         };
         let task = self
@@ -509,15 +471,25 @@ impl Lead<'_> {
         }
         let mut rows = Vec::with_capacity(merge.tasks.len());
         let mut worst = CrewMergeResult::Merged;
+        let mut is_by_hand = false;
         for id in &merge.tasks {
             match self.merge_one(id).await {
                 Ok(merges) => {
                     for merge in merges {
-                        if matches!(
-                            merge.result,
-                            CrewMergeResult::Conflict | CrewMergeResult::Refused
-                        ) {
-                            worst = merge.result;
+                        is_by_hand |= merge.result == CrewMergeResult::HandedIn
+                            && merge
+                                .task
+                                .hand_in
+                                .as_ref()
+                                .is_some_and(|hand_in| hand_in.by_hand);
+                        match merge.result {
+                            CrewMergeResult::Conflict | CrewMergeResult::Refused => {
+                                worst = merge.result;
+                            }
+                            CrewMergeResult::HandedIn if worst == CrewMergeResult::Merged => {
+                                worst = merge.result;
+                            }
+                            _ => {}
                         }
                         rows.push(answers::merged(&merge));
                     }
@@ -536,7 +508,7 @@ impl Lead<'_> {
         Ok(json!({
             "results": rows,
             "ahead": goal.landing.map(|landing| landing.ahead),
-            "next": answers::after_merge(worst),
+            "next": answers::after_merge(worst, is_by_hand),
         }))
     }
 
@@ -547,13 +519,30 @@ impl Lead<'_> {
     }
 
     async fn close(&self, close: Close) -> Result<Value, ApiError> {
-        self.own(&close.task).await?;
+        let id = match target(close.task, close.tasks)? {
+            Target::Many(tasks) => {
+                if close.keep_worktree {
+                    return Err(invalid(
+                        "keep_worktree",
+                        "one_task",
+                        "keep_worktree goes with one task",
+                    ));
+                }
+                let params = CrewBatch {
+                    how: Some(close.how),
+                    ..of(CrewBatchAction::Close)
+                };
+                return self.many(tasks, params).await;
+            }
+            Target::One(task) => task,
+        };
+        self.own(&id).await?;
         let _begun = self.call.begin().await?;
         let task = self
             .crew
-            .close_task_by(&close.task, close.how, By::Lead)
+            .close_task_by(&id, close.how, close.keep_worktree, By::Lead)
             .await?;
-        let left = self.crew.left_waiting(&close.task);
+        let left = self.crew.left_waiting(&id);
         let next = if left.is_empty() {
             answers::WAIT.to_owned()
         } else {
@@ -567,6 +556,9 @@ impl Lead<'_> {
 
     async fn update(&self, update: Update) -> Result<Value, ApiError> {
         self.own(&update.task).await?;
+        if let Some(step) = update.hand_in {
+            return self.hand_in_step(update, step).await;
+        }
         let _begun = self.call.begin().await?;
         let change = Change {
             depends_on: update.depends_on,

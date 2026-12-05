@@ -9,6 +9,8 @@ use super::SystemNote;
 
 /// This Mac's open files: one notification at a time, the latest in place of an earlier one.
 pub(super) const OPEN_FILES_ID: &str = "open-files-low";
+/// A crew worker's quota: one notification per worker and window, followed by both.
+const QUOTA_PREFIX: &str = "crew-quota-";
 /// Something of 協作 that needs the person: one notification each, followed by its id.
 #[cfg(any(target_os = "macos", test))]
 pub(super) const NEEDS_YOU_PREFIX: &str = "needs-you-";
@@ -133,6 +135,91 @@ pub(super) fn open_files_low(params: &BTreeMap<String, String>, language: Langua
         id: OPEN_FILES_ID.to_owned(),
         title: title.to_owned(),
         body: sentences
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(separator),
+    }
+}
+
+/// A crew worker's quota window is nearly used up (`crew_quota_nearly_full`). `holds` says
+/// whether new tasks wait for it now: a week at 90 % holds nothing yet.
+pub(super) fn quota_nearly_full(
+    params: &BTreeMap<String, String>,
+    language: Language,
+) -> SystemNote {
+    let name = params
+        .get("name")
+        .map(|name| clean(name))
+        .unwrap_or_default();
+    let is_weekly = params
+        .get("window")
+        .is_some_and(|window| window == "weekly");
+    let is_held = params.get("holds").is_some_and(|holds| holds == "true");
+    let percent = params
+        .get("percent")
+        .and_then(|value| value.parse::<u8>().ok());
+    // Chinese and Japanese set a space before a number, not before a word.
+    let gap = if is_weekly { "" } else { " " };
+    let (window, title, used, next) = match language {
+        Language::ZhTw => {
+            let window = if is_weekly { "每週" } else { "5 小時" };
+            (
+                window,
+                format!("{name} 的{gap}{window}額度快用完了"),
+                percent.map(|percent| format!("已用 {percent}%。")),
+                if is_held {
+                    "協作暫時不給它開始新任務，可以在「協作」裡照樣開始。"
+                } else {
+                    "協作目前照常給它開始新任務。"
+                },
+            )
+        }
+        Language::ZhCn => {
+            let window = if is_weekly { "每周" } else { "5 小时" };
+            (
+                window,
+                format!("{name} 的{gap}{window}额度快用完了"),
+                percent.map(|percent| format!("已用 {percent}%。")),
+                if is_held {
+                    "协作暂时不给它开始新任务，可以在“协作”里照样开始。"
+                } else {
+                    "协作目前照常给它开始新任务。"
+                },
+            )
+        }
+        Language::Ja => {
+            let window = if is_weekly { "週間" } else { "5 時間" };
+            (
+                window,
+                format!("{name} の{gap}{window}枠がまもなく上限です"),
+                percent.map(|percent| format!("{percent}% を使用しました。")),
+                if is_held {
+                    "新しいタスクはしばらく開始しません。「コラボレーション」からそのまま開始できます。"
+                } else {
+                    "今のところ、新しいタスクはこれまでどおり開始します。"
+                },
+            )
+        }
+        Language::En => {
+            let window = if is_weekly { "weekly" } else { "5-hour" };
+            (
+                window,
+                format!("{name} is close to its {window} limit"),
+                percent.map(|percent| format!("{percent}% used.")),
+                if is_held {
+                    "New crew tasks wait for it; you can start them anyway in Collaboration."
+                } else {
+                    "New crew tasks still start on it for now."
+                },
+            )
+        }
+    };
+    let separator = if language == Language::En { " " } else { "" };
+    SystemNote {
+        id: format!("{QUOTA_PREFIX}{name}-{window}"),
+        title,
+        body: [used, Some(next.to_owned())]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
@@ -276,6 +363,37 @@ mod tests {
             "{}",
             note.body
         );
+    }
+
+    #[test]
+    fn says_whose_quota_is_nearly_full_and_whether_new_tasks_wait() {
+        let weekly = |percent, holds| {
+            quota_nearly_full(
+                &params(&[
+                    ("name", "Work"),
+                    ("window", "weekly"),
+                    ("percent", percent),
+                    ("holds", holds),
+                ]),
+                Language::ZhTw,
+            )
+        };
+        let note = weekly("95", "true");
+        assert_eq!(note.title, "Work 的每週額度快用完了");
+        assert_eq!(
+            note.body,
+            "已用 95%。協作暫時不給它開始新任務，可以在「協作」裡照樣開始。"
+        );
+        assert_eq!(note.id, "crew-quota-Work-每週");
+        assert_eq!(
+            weekly("92", "false").body,
+            "已用 92%。協作目前照常給它開始新任務。"
+        );
+        let note = quota_nearly_full(&params(&[("name", "a\u{7}b")]), Language::En);
+        assert_eq!(note.title, "ab is close to its 5-hour limit");
+        assert_eq!(note.body, "New crew tasks still start on it for now.");
+        let note = quota_nearly_full(&params(&[("name", "Work")]), Language::ZhCn);
+        assert_eq!(note.title, "Work 的 5 小时额度快用完了");
     }
 
     #[test]

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { CrewProject } from '@/ipc/types';
 import { IconButton } from '@/ui/IconButton';
 import type { CrewTab } from '../crewSearch';
+import { DailyEntry } from '../daily/DailyEntry';
+import { MachinesEntry } from '../machines/MachinesEntry';
 import { PausePill } from '../pause/PausePill';
 import styles from './CrewHeader.module.css';
 import { CrewTabs } from './CrewTabs';
@@ -10,7 +12,8 @@ import { ProjectSwitcher } from './ProjectSwitcher';
 
 /**
  * The top bar, on the window buttons' line: the project at the start, the two modes in the
- * middle, and at the end how much works now (the way to pause it all) and the project's settings.
+ * middle, and at the end how much works now (the way to pause it all), the day's summary, the
+ * machines and jobs, and the project's settings.
  */
 export function CrewHeader({
   project,
@@ -49,6 +52,8 @@ export function CrewHeader({
       <CrewTabs tab={tab} panel={panel} onChange={onTab} />
       <div className={styles.end} data-tauri-drag-region>
         <PausePill />
+        <DailyEntry project={project} />
+        <MachinesEntry project={project} />
         <IconButton
           label={t('crew.project.settings')}
           icon={<Settings2 />}

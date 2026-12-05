@@ -189,6 +189,8 @@ pub(super) async fn prepare(
     }
     let input = if is_claude {
         words.claude_line()
+    } else if agent.kind == HostAgentKind::Codex && matches!(turn, Turn::Fresh { .. }) {
+        frame::from_crew(&input)
     } else {
         input
     };

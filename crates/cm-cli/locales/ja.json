@@ -189,6 +189,8 @@
   "notice.browser_memory_page_stopped": "このアカウントのブラウザがメモリを使いすぎたため、Claude Manager はメモリを最も多く使用していたページを停止しました。再読み込みすると続行できます。",
   "notice.browser_memory_closed": "このアカウントのブラウザがメモリを使いすぎたため、コンピュータを保護するために Claude Manager が閉じました。データは保持されているので、もう一度開くことができます。",
   "notice.open_files_low": "この Mac で同時に開けるファイル数が上限に近づいています。下がるまで、Claude Manager はこの Mac で agent の新しいタスクを開始しません（下がれば自動で再開します）。いくつかのタスクを止めることをおすすめします。",
+  "notice.crew_quota_nearly_full": "コラボレーションのアカウントか agent の利用枠がまもなく上限に達するため、新しいタスクは待機しています。アプリの「コラボレーション」からそのまま開始できます。",
+  "notice.crew_quota_high": "コラボレーションのアカウントか agent の利用枠がまもなく上限です。今のところ新しいタスクはこれまでどおり開始します。",
   "guard.none": "Claude Manager が共有リポジトリから退避したものはありません。",
   "guard.kind.config": "git 設定 {details} を退避",
   "guard.kind.hook": "git フック {details} を退避",

@@ -8,10 +8,12 @@
 //! conversation go along whenever it moves or stops (`pending`), and what the daemon put in
 //! counts as taken only once Claude Code took it ([`deliver`]).
 
+mod anew;
 mod deliver;
 mod entered;
 mod leave;
 mod lost_pictures;
+mod turns;
 
 use std::sync::Arc;
 
@@ -24,7 +26,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::limits;
-use super::pending::Handover;
+use super::pending::{Anew, Handover};
 use super::pick::Lead;
 use super::run::{Command, not_running};
 use super::sending::{LEAD_KEY, Sent, key};
@@ -47,8 +49,13 @@ pub(super) enum Next {
     Switch(Handover),
     /// Started once more, the other way round as to Code Mode.
     Again,
-    /// Its lead's Claude Code could not get going: it waits until someone opens it again.
-    NotReady { lead: Lead, stuck: ClaudeStuck },
+    /// Its lead's Claude Code could not get going: it waits until someone opens it again,
+    /// unless the record of `session` is too large to ever get going on.
+    NotReady {
+        lead: Lead,
+        stuck: ClaudeStuck,
+        session: String,
+    },
     /// It ends for good.
     End,
 }
@@ -67,6 +74,8 @@ struct Follow<'a> {
     close_after_turn: bool,
     /// The lead's card went or was held during a turn: it moves once the turn ends.
     leave_after_turn: Option<TeamHandoverCause>,
+    /// A new conversation was called for during a turn: it starts once the turn ends.
+    anew_after_turn: Option<Anew>,
     /// What the daemon put in that Claude Code did not take yet.
     sent: Vec<Sent>,
     /// Pictures on their way in did not attach.
@@ -82,6 +91,7 @@ struct Follow<'a> {
     /// When its start is looked at next.
     look_at: Instant,
     menu: menu::MenuWatch,
+    turns: turns::Turns<'a>,
 }
 
 fn is_turn(state: ConversationState) -> bool {
@@ -145,6 +155,7 @@ pub(super) async fn follow(
         last_activity: Instant::now(),
         close_after_turn: false,
         leave_after_turn: None,
+        anew_after_turn: None,
         entered,
         unanswered: Vec::new(),
         is_person_heard: false,
@@ -153,6 +164,7 @@ pub(super) async fn follow(
         sent,
         is_picture_refused: false,
         menu: menu::MenuWatch::default(),
+        turns: turns::Turns::new(leads, &slot.goal),
     };
     let live = Arc::clone(&follow.started.live);
     let finished = live.runner.finished();
@@ -258,6 +270,8 @@ impl Follow<'_> {
                 let _ = reply.send(());
                 None
             }
+            Some(Command::Anew) => self.anew_asked().await,
+            Some(Command::Measured { session, bytes }) => self.measured(&session, bytes).await,
             Some(Command::Recheck) => {
                 let next = self.recheck().await;
                 if next.is_none() {
@@ -333,6 +347,7 @@ impl Follow<'_> {
             .await;
         let was_on = self.is_turn_on;
         self.is_turn_on = is_turn(now.status.state);
+        self.turns.follow(now.status.state);
         if self.is_turn_on {
             self.last_activity = Instant::now();
             if !was_on {
@@ -370,11 +385,21 @@ impl Follow<'_> {
                 ..LeadUpdate::default()
             })
             .await;
+            // Its Linux runs now, where the record may only be.
+            self.measure_record();
             self.deliver().await;
         }
         if self.went_live {
             let compacting = now.is_compacting.then_some(CrewGoalDelayReason::Compacting);
+            let was_compacting = self.delay == Some(CrewGoalDelayReason::Compacting);
             self.tell_delay(compacting).await;
+            if was_compacting && !now.is_compacting {
+                self.turns.owes_open_items = true;
+                self.measure_record();
+            }
+            if self.turns.owes_open_items && self.is_turn_on {
+                self.deliver().await;
+            }
         }
         if was_on && !self.is_turn_on {
             return self.turn_over().await;
@@ -390,6 +415,7 @@ impl Follow<'_> {
             self.leads
                 .keep_code_mode(&self.slot.goal, &chat.session, is_on)
                 .await;
+            self.turns.owes_open_items = true;
         }
         if let Some(daemon) = self.daemon() {
             self.leads
@@ -400,6 +426,7 @@ impl Follow<'_> {
         self.update(LeadUpdate {
             session: Some(chat.session.clone()),
             chat: Some(Some(chat)),
+            record: Some(None),
             ..LeadUpdate::default()
         })
         .await;
@@ -450,13 +477,16 @@ impl Follow<'_> {
                 self.settle_sent().await;
                 // What waited for the turn's end happens now: the next turn may follow before
                 // the conversation is seen idle.
-                if self.close_after_turn || self.leave_after_turn.is_some() {
+                if self.close_after_turn
+                    || self.leave_after_turn.is_some()
+                    || self.anew_after_turn.is_some()
+                {
                     self.is_turn_on = false;
                     return self.turn_over().await;
                 }
                 // News waits for a turn that ended well, so none goes to a lead that cannot
                 // take it.
-                self.deliver().await;
+                self.deliver_after_turn().await;
                 None
             }
             ItemBody::User {

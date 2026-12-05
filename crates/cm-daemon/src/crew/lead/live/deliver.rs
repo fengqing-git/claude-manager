@@ -188,9 +188,21 @@ impl Follow<'_> {
     }
 
     /// Sends what waits for the goal at once: the person's messages and what a take-up could not
-    /// put in, then its tasks' news.
+    /// put in, then its tasks' news; during a turn only the urgent news.
     pub(super) async fn deliver(&mut self) {
-        if !self.went_live || self.close_after_turn || self.leave_after_turn.is_some() {
+        let state = self.started.live.runner.status().borrow().status.state;
+        self.deliver_when(is_turn(state)).await;
+    }
+
+    /// As a turn ends, before the conversation is seen idle: all the news there is, as one.
+    pub(super) async fn deliver_after_turn(&mut self) {
+        self.deliver_when(false).await;
+    }
+
+    async fn deliver_when(&mut self, is_turn_on: bool) {
+        // Nothing goes into a conversation that is about to be left.
+        let is_leaving = self.leave_after_turn.is_some() || self.anew_after_turn.is_some();
+        if !self.went_live || self.close_after_turn || is_leaving {
             return;
         }
         let Some(daemon) = self.daemon() else {
@@ -198,11 +210,10 @@ impl Follow<'_> {
         };
         let goes_along = self.is_person_heard || self.has_news();
         self.deliver_kept(&daemon, goes_along).await;
+        self.give_open_items(&daemon, is_turn_on).await;
         if self.leads.core.is_paused() {
             return;
         }
-        let state = self.started.live.runner.status().borrow().status.state;
-        let is_turn_on = is_turn(state);
         // What a take-up began with goes in first.
         let is_opening = self.turns_ended == 0 && !is_turn_on && !self.sent.is_empty();
         let is_telling = self
@@ -253,7 +264,12 @@ impl Follow<'_> {
 
     async fn deliver_news(&mut self, daemon: &Daemon, is_turn_on: bool) {
         let goal = &self.slot.goal;
-        let Some(news) = self.leads.core.news(goal) else {
+        let news = if is_turn_on {
+            self.leads.core.urgent_news(goal)
+        } else {
+            self.leads.core.news(goal)
+        };
+        let Some(news) = news else {
             return;
         };
         if self.leads.guard.is_held(goal) {
@@ -317,7 +333,7 @@ impl Follow<'_> {
             .waiting()
             .await
             .is_ok_and(|waiting| waiting.is_empty());
-        if !is_queue_empty || self.has_news() {
+        if !is_queue_empty || self.has_news() || self.leads.core.has_running_work(&self.slot.goal) {
             return None;
         }
         tracing::info!(

@@ -1,0 +1,162 @@
+/* What to do with the picked tasks: a sheet of glass over the foot of the list. */
+.bar {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-list);
+  background: var(--crew-overlay);
+  -webkit-backdrop-filter: var(--crew-overlay-blur);
+  backdrop-filter: var(--crew-overlay-blur);
+  box-shadow:
+    inset 0 0 0 0.5px var(--crew-line-2),
+    var(--crew-shadow-pop);
+  animation: var(--motion-rise-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 0 0 4px;
+}
+
+.selected {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text);
+  font: 650 12.5px / 18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.all {
+  flex: none;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-live-ink);
+  font: 560 11.5px / 16px var(--font-ui);
+  cursor: default;
+}
+
+.all[data-hovered] {
+  background: var(--crew-live-tint);
+}
+
+.all[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.stop {
+  flex: none;
+  margin-left: auto;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 32px;
+  /* Narrow sides, so that 「Continue」 and 「Reassign」 fit beside their counts. */
+  padding: 0 3px;
+  border: none;
+  border-radius: 10px;
+  outline: none;
+  background: color-mix(in srgb, var(--crew-card) 60%, transparent);
+  color: var(--crew-text-2);
+  font: 560 11px / 14px var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease);
+}
+
+.action[data-hovered],
+.action[aria-expanded="true"] {
+  background: var(--crew-card);
+  color: var(--crew-text);
+}
+
+.action[data-pressed] {
+  background: var(--crew-card-2);
+}
+
+.action[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.action[aria-disabled="true"],
+.action[data-disabled] {
+  background: transparent;
+  color: var(--color-text-disabled);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.icon :global(.lucide) {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.9;
+}
+
+/* How many of the picked ones this takes, when it is not all of them. */
+.badge {
+  flex: none;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: 700 9.5px / 15px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+
+  .action {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .bar {
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-strong),
+      var(--crew-shadow-pop);
+  }
+}

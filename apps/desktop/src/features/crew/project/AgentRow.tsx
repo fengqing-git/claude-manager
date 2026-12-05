@@ -7,6 +7,7 @@ import { useErrorToast } from '@/features/errors/useErrorToast';
 import { toApiError } from '@/ipc/errors';
 import { useAgentMutation, useRemoveAgent } from '@/ipc/mutations';
 import type { ApiError, HostAgent } from '@/ipc/types';
+import { tildePath } from '@/lib/paths';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import { IconButton } from '@/ui/IconButton';
@@ -51,7 +52,10 @@ export function AgentRow({ agent, onEdit }: { agent: HostAgent; onEdit: () => vo
       <span className={styles.rowText}>
         <span className={styles.rowName}>{name}</span>
         <span className={styles.rowSub} data-problem={agent.problem ? '' : undefined}>
-          {agent.problem ?? [kindNote(agent, t), agent.version].filter(Boolean).join(' · ')}
+          {agent.problem ??
+            [kindNote(agent, t), agent.version, agent.codexHome && tildePath(agent.codexHome)]
+              .filter(Boolean)
+              .join(' · ')}
         </span>
       </span>
       <span className={styles.rowActions}>

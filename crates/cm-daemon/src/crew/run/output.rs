@@ -88,6 +88,10 @@ impl Crew {
                     run.host = host;
                 });
                 self.edit(id, |task| {
+                    task.live.is_chat_busy = false;
+                    task.live.is_restricted = false;
+                    task.live.last_tool = None;
+                    task.live.last_output_at = None;
                     if task.session.is_some() && session.is_some() {
                         task.session = session;
                     } else if let Some(run) = &mut task.live.run {
@@ -120,11 +124,17 @@ impl Crew {
             Output::Activity { kind, text } => {
                 self.edit_run(id, run, |run| run.is_in_turn = true);
                 self.answered_there(id).await;
-                if matches!(kind, CrewActivityKind::Command | CrewActivityKind::Tool) {
+                let is_call = matches!(kind, CrewActivityKind::Command | CrewActivityKind::Tool);
+                if is_call {
                     self.answers(id);
                 }
-                let text = text.map(|text| crate::team::stream::clean(&text, MAX_ACTIVITY_CHARS));
-                self.set_activity(id, kind, text.filter(|text| !text.is_empty()));
+                let text = text
+                    .map(|text| crate::team::stream::clean(&text, MAX_ACTIVITY_CHARS))
+                    .filter(|text| !text.is_empty());
+                if let Some(text) = text.as_deref().filter(|_| is_call) {
+                    self.called(id, text);
+                }
+                self.set_activity(id, kind, text);
             }
             Output::Delivered { id: message } => self.was_read(id, run, &message).await,
             Output::Undelivered {
@@ -146,12 +156,19 @@ impl Crew {
                 }
                 self.asked_itself(id, &text, options, to, is_open).await;
             }
+            Output::Needs { kind, text } => {
+                self.edit_run(id, run, |run| run.is_in_turn = false);
+                self.needs_person(id, kind, &text).await;
+            }
             Output::TurnEnded { text } => self.turn_ended(id, run, text).await,
             Output::Quota(readings) => {
                 if let Some(sign_in) = self.task_sign_in(id) {
                     self.heard_quota(&sign_in, readings);
                 }
             }
+            Output::Heard => self.heard_from(id),
+            Output::Silent { minutes } => self.fell_silent(id, minutes).await,
+            Output::Restricted(is_restricted) => self.restricted(id, is_restricted),
         }
     }
 
@@ -236,15 +253,16 @@ impl Crew {
         }
     }
 
-    /// It asks in its program's own way; the next message is the answer.
-    async fn asked_itself(
+    /// It asks in its program's own way; the next message is the answer. Whether the question
+    /// was taken.
+    pub(super) async fn asked_itself(
         self: &Arc<Self>,
         id: &str,
         text: &str,
         options: Vec<String>,
         to: CrewQuestionTo,
         is_open: bool,
-    ) {
+    ) -> bool {
         let text = crate::team::live::bound::text(text, cm_proto::MAX_CREW_MESSAGE_BYTES);
         let options = options
             .iter()
@@ -252,13 +270,14 @@ impl Crew {
             .filter(|option| !option.is_empty())
             .take(6)
             .collect();
-        let asked = self.take_question(id, &text, options, to).await;
+        let asked = self.take_question(id, &text, options, to, None).await;
         if let Err(error) = asked {
             tracing::info!(task = id, code = %error.code, "a member's own question was not taken");
-            return;
+            return false;
         }
         self.edit(id, |task| task.live.is_held_open = is_open);
         self.settle_run(id);
+        true
     }
 
     /// It goes on after a question it held open: the person answered it in the conversation.

@@ -10,7 +10,7 @@ export type CrewTasksQuery = { project?: string, goal?: string,
  */
 member?: string, 
 /**
- * In the title, the summary or the reference.
+ * In the id, reference, title, summary, spec, report, scope or changed paths.
  */
 text?: string, closed?: boolean, 
 /**

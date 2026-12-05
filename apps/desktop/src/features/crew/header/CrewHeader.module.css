@@ -1,7 +1,7 @@
 /*
  * The top bar on the window buttons' line, clear of them on either side: the project picker, the
- * modes centred whatever the two ends hold, then the live pulse (pause/PausePill) and the
- * settings.
+ * modes centred whatever the two ends hold, then the live pulse (pause/PausePill), the day's
+ * summary, the machines and the settings.
  */
 .header {
   display: grid;
@@ -38,7 +38,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 

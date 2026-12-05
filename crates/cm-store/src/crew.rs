@@ -21,6 +21,8 @@ pub struct CrewProjectRecord {
     pub ask_before_landing: bool,
     /// Leads first, then in the person's order.
     pub members: Vec<CrewMemberRecord>,
+    /// JSON the daemon writes: what only the person sets beyond the columns.
+    pub settings: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -43,6 +45,8 @@ pub struct CrewMemberRecord {
     /// `cli` or `desktop`.
     pub engine: Option<String>,
     pub is_held: bool,
+    /// JSON the daemon writes: its spec template and handbook sections.
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -56,7 +60,7 @@ pub struct CrewHandbookRecord {
 }
 
 const PROJECT_COLUMNS: &str = "id, name, from_account, folders, capacities, ask_before_landing, \
-    created_at, updated_at";
+    created_at, updated_at, settings";
 
 impl Store {
     /// Every project with its members, in the order they were made.
@@ -94,7 +98,7 @@ impl Store {
     fn crew_members(&self, project: &str) -> Result<Vec<CrewMemberRecord>, StoreError> {
         let mut statement = self.conn.prepare(
             "SELECT m.id, m.name, m.avatar, m.instance_id, m.agent_id, m.is_lead, m.model, \
-             m.effort, m.tier, m.seats, m.note, m.engine, m.is_held, \
+             m.effort, m.tier, m.seats, m.note, m.engine, m.is_held, m.template, \
              COALESCE(i.name, a.name, '') AS worker_name \
              FROM crew_members m LEFT JOIN instances i ON i.id = m.instance_id \
              LEFT JOIN host_agents a ON a.id = m.agent_id \
@@ -222,9 +226,10 @@ pub(crate) fn write_project(
     tx.execute(
         &format!(
             "INSERT INTO crew_projects ({PROJECT_COLUMNS}) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO UPDATE SET \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(id) DO UPDATE SET \
              name = excluded.name, folders = excluded.folders, capacities = excluded.capacities, \
-             ask_before_landing = excluded.ask_before_landing, updated_at = excluded.updated_at"
+             ask_before_landing = excluded.ask_before_landing, updated_at = excluded.updated_at, \
+             settings = excluded.settings"
         ),
         params![
             project.id,
@@ -235,6 +240,7 @@ pub(crate) fn write_project(
             project.ask_before_landing,
             millis(project.created_at),
             millis(project.updated_at),
+            project.settings,
         ],
     )?;
     tx.execute(
@@ -248,8 +254,8 @@ pub(crate) fn write_project(
         };
         tx.execute(
             "INSERT INTO crew_members (id, project_id, name, avatar, instance_id, agent_id, \
-             is_lead, model, effort, tier, seats, note, engine, is_held, position) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+             is_lead, model, effort, tier, seats, note, engine, is_held, position, template) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 member.id,
                 project.id,
@@ -266,6 +272,7 @@ pub(crate) fn write_project(
                 member.engine,
                 member.is_held,
                 i64::try_from(position).unwrap_or(i64::MAX),
+                member.template,
             ],
         )?;
     }
@@ -281,6 +288,7 @@ fn project_from_row(row: &Row<'_>) -> rusqlite::Result<CrewProjectRecord> {
         capacities: row.get("capacities")?,
         ask_before_landing: row.get("ask_before_landing")?,
         members: Vec::new(),
+        settings: row.get("settings")?,
         created_at: timestamp(row, "created_at")?,
         updated_at: timestamp(row, "updated_at")?,
     })
@@ -306,5 +314,6 @@ fn member_from_row(row: &Row<'_>) -> rusqlite::Result<CrewMemberRecord> {
         note: row.get("note")?,
         engine: row.get("engine")?,
         is_held: row.get("is_held")?,
+        template: row.get("template")?,
     })
 }

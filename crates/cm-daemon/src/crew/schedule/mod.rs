@@ -3,6 +3,7 @@
 
 mod memory;
 pub(super) mod plan;
+mod queue;
 pub(super) mod stuck;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 use cm_model::InstanceId;
 use cm_proto::{CrewEventKind, CrewTaskState, CrewWaitReason, CrewWiderFolder, TeamMemberRef};
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -27,9 +28,30 @@ use super::workers::SignIn;
 const MEMORY_EVERY: Duration = Duration::from_secs(15);
 /// The longest sleep between passes while something waits.
 const LONGEST: Duration = Duration::from_secs(60);
+/// Of how many of a member's latest tasks a usual duration is taken.
+const SAMPLES: u32 = 20;
+
+/// While one is held, passes decide nothing: its holder passes once when done with many tasks.
+pub(super) struct PassHold(Arc<Crew>);
+
+impl Drop for PassHold {
+    fn drop(&mut self) {
+        self.0.memory.release();
+    }
+}
 
 impl Crew {
+    pub(super) fn hold_passes(self: &Arc<Self>) -> PassHold {
+        self.memory.hold();
+        PassHold(Arc::clone(self))
+    }
+
     pub(super) fn start_scheduler(self: &Arc<Self>, shutdown: CancellationToken) {
+        let crew = Arc::clone(self);
+        tokio::spawn(async move {
+            crew.restore_scopes().await;
+            crew.restore_lineups().await;
+        });
         let crew = Arc::clone(self);
         tokio::spawn(async move {
             loop {
@@ -53,7 +75,7 @@ impl Crew {
 
     async fn pass_now(self: &Arc<Self>) -> Option<Instant> {
         let _passing = self.passing.lock().await;
-        if self.is_closing() {
+        if self.is_closing() || self.memory.is_held() {
             return None;
         }
         let tasks = self.waiting_now();
@@ -63,6 +85,7 @@ impl Crew {
         let workers: BTreeSet<TeamMemberRef> = tasks.values().cloned().collect();
         let workers: Vec<TeamMemberRef> = workers.into_iter().collect();
         self.tell_newly_stuck().await;
+        let usual = self.usual_durations().await;
         let room = plan::Room {
             // One that came to wait since, or for another, has its own pass: nothing was read
             // for it.
@@ -73,7 +96,8 @@ impl Crew {
         let (admitted, changed, next) = {
             let mut state = self.state();
             let rests = self.rests(&state, now);
-            let decisions = plan::decide(&state, &room, &rests, self.engine.get().is_some());
+            let mut decisions = plan::decide(&state, &room, &rests, self.engine.get().is_some());
+            queue::describe(&state, &mut decisions, &usual, now);
             let mut admitted = Vec::new();
             let mut changed = Vec::new();
             let mut waits = Waits::default();
@@ -108,6 +132,40 @@ impl Crew {
             self.launch(&id).await;
         }
         next
+    }
+
+    /// What a task of each card with waiting tasks usually takes, read at most once a minute.
+    async fn usual_durations(&self) -> HashMap<String, SignedDuration> {
+        let members: BTreeSet<String> = self
+            .state()
+            .tasks
+            .values()
+            .filter(|task| task.state == CrewTaskState::Waiting)
+            .filter_map(|task| task.member.clone())
+            .collect();
+        let now = Instant::now();
+        let (mut usual, wanted) = self.memory.usual(members, now);
+        if wanted.is_empty() {
+            return usual;
+        }
+        let read = self
+            .store
+            .call(move |store| {
+                wanted
+                    .into_iter()
+                    .map(|member| {
+                        let seconds = store.crew_member_run_seconds(&member, SAMPLES)?;
+                        Ok((member, seconds))
+                    })
+                    .collect::<Result<Vec<_>, cm_store::StoreError>>()
+            })
+            .await;
+        for (member, seconds) in read.unwrap_or_default() {
+            let each = queue::typical(seconds);
+            self.memory.remember_usual(&member, each, now);
+            usual.extend(each.map(|each| (member, each)));
+        }
+        usual
     }
 
     /// The tasks that wait, with their workers.
@@ -270,7 +328,7 @@ impl Waits {
     fn add(&mut self, wait: &cm_proto::CrewWait) {
         self.any = true;
         self.needs_memory |= wait.reason == CrewWaitReason::Memory;
-        if wait.reason == CrewWaitReason::Resting
+        if matches!(wait.reason, CrewWaitReason::Resting | CrewWaitReason::Quota)
             && let Some(until) = wait.until
         {
             self.earliest_rest = Some(self.earliest_rest.map_or(until, |kept| kept.min(until)));

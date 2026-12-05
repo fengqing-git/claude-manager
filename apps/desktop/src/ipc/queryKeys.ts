@@ -115,8 +115,22 @@ export const queryKeys = {
   crewOldWorktrees: (project: string) => ['crewOldWorktrees', project] as const,
   crewHandbook: (project: string) => ['crewHandbook', project] as const,
   crewLineups: (project: string) => ['crewLineups', project] as const,
+  /** What waits for the person; `crew.inbox` keeps it current. */
+  crewInbox: (project: string) => ['crewInbox', project] as const,
+  crewDigest: (project: string, day: string) => ['crewDigest', project, day] as const,
+  /** Watches and members' waits; `crew.watch` keeps them current. */
+  crewWatches: (project: string) => ['crewWatches', project] as const,
+  /** Background jobs; `crew.job` keeps them current. */
+  crewJobs: (project: string) => ['crewJobs', project] as const,
+  /** Read again every few seconds while shown: no event says it changed. */
+  crewMachines: (project: string) => ['crewMachines', project] as const,
+  /** Read again while its sizes are being measured. */
+  crewWorktrees: (project: string) => ['crewWorktrees', project] as const,
+  /** A task's changes; `path` is '' for the list of files. */
+  crewTaskDiff: (task: string, path: string) => ['crewTaskDiff', task, path] as const,
   crewPause: ['crewPause'] as const,
-  agentOptions: (kind: string, program: string) => ['agentOptions', kind, program] as const,
+  agentOptions: (kind: string, program: string, codexHome = '') =>
+    ['agentOptions', kind, program, codexHome] as const,
   /** Agent programs on PATH, looked for afresh each time the add sheet opens. */
   detectedAgents: ['detectedAgents'] as const,
   /** The agent CLIs the daemon can run; fixed for as long as the daemon runs. */

@@ -1,0 +1,198 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.footStart {
+  margin-inline-end: auto;
+}
+
+/* What is typed here runs as the person: said once, above the fields. */
+.runsAsYou {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: var(--radius-field);
+  background: var(--color-tint-warn);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.runsAsYou svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--color-warn);
+}
+
+.command {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The live region around it is always there, so it takes no room while empty. */
+.risks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0 0 0 2px;
+  list-style: none;
+  animation: var(--motion-drop-in);
+}
+
+.risks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--color-warn);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  overflow-wrap: anywhere;
+}
+
+.risks svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.risks .moreRisks {
+  padding-left: 22px;
+  color: var(--color-text-tertiary);
+}
+
+.contract {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.contract p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.contract pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: var(--radius-field);
+  background: var(--color-sheet-group);
+  color: var(--color-text-secondary);
+  font: 11.5px / 1.6 var(--font-mono);
+  user-select: text;
+}
+
+.environment {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--color-sheet-group);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.environment div {
+  display: contents;
+}
+
+.environment dt {
+  color: var(--color-text);
+  font: 11.5px / var(--leading-secondary) var(--font-mono);
+  user-select: text;
+}
+
+.environment dd {
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
+.addRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.addField {
+  flex: 1;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 5px 7px 5px 13px;
+}
+
+.item + .item {
+  border-top: 1px solid var(--color-separator);
+}
+
+.code {
+  flex: 1;
+  min-width: 0;
+  font: 12px / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.empty {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-list);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: center;
+}
+
+.fine {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+@media (max-width: 480px) {
+  .environment {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .environment dd {
+    margin-bottom: 6px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .list,
+  .contract pre,
+  .environment {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

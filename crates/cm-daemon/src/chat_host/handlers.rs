@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_proto::{
     ApiError, ChatHost, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostQuery,
-    ChatHostTarget, ErrorCode, NewChatHost, PutChatHostImage, UpdateChatHost,
+    ChatHostTarget, ChatRecord, ErrorCode, NewChatHost, PutChatHostImage, UpdateChatHost,
 };
 use jiff::Timestamp;
 
@@ -15,9 +15,23 @@ use super::images::{self, StoredImage};
 use super::limits::{self, MAX_CWD_LEN};
 use super::registry::unknown;
 use super::store;
+use super::team_owned;
 use crate::daemon::Daemon;
 use crate::handlers::folders;
 use crate::resolve;
+
+/// A client's record. One marked as a team's would count against no limit and show in no list:
+/// the daemon alone makes those.
+fn check_clients(record: &ChatRecord) -> Result<(), ApiError> {
+    limits::check_record(record)
+        .map_err(|refused| ApiError::invalid_request(refused.to_string()))?;
+    if team_owned::is_teams(record) {
+        return Err(ApiError::invalid_request(
+            "a team's chat is made by Claude Manager",
+        ));
+    }
+    Ok(())
+}
 
 /// Whether an account still exists, for hosts kept across its deletion or a restore.
 pub(crate) fn accounts(daemon: &Daemon) -> impl Fn(cm_model::InstanceId) -> bool + '_ {
@@ -49,8 +63,7 @@ pub(crate) async fn create(
 ) -> Result<ChatHost, ApiError> {
     let app_version = limits::app_version(client_version)
         .ok_or_else(|| ApiError::invalid_request("the client's version can't be kept"))?;
-    limits::check_record(&params.record)
-        .map_err(|refused| ApiError::invalid_request(refused.to_string()))?;
+    check_clients(&params.record)?;
     if params.cwd.len() > MAX_CWD_LEN {
         return Err(ApiError::invalid_request("the folder path is too long"));
     }
@@ -63,8 +76,7 @@ pub(crate) async fn create(
 }
 
 pub(crate) async fn update(daemon: &Daemon, params: UpdateChatHost) -> Result<ChatHost, ApiError> {
-    limits::check_record(&params.record)
-        .map_err(|refused| ApiError::invalid_request(refused.to_string()))?;
+    check_clients(&params.record)?;
     let host = host(daemon, &params.host).await?;
     let _saving = host.saving.lock().await;
     let saved = {
@@ -201,4 +213,19 @@ pub(crate) async fn drop_image(
         .map_err(|error| crate::errors::internal("could not remove an image", &error))?;
     host.lock().images.retain(|kept| kept.id != image.id);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_client_cannot_make_a_chat_count_as_a_teams() {
+        assert!(check_clients(&ChatRecord(json!({"madeFor": "phone"}))).is_ok());
+        let claimed = team_owned::member_record("gab123", "oab123", "tab123");
+        assert!(check_clients(&claimed).is_err());
+        assert!(check_clients(&ChatRecord(json!({"madeFor": "team"}))).is_err());
+    }
 }

@@ -1,0 +1,189 @@
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 2px 14px 14px;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 600 11.5px / 16px var(--font-ui);
+}
+
+.words {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.link {
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.delivered,
+.files {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--crew-well);
+  list-style: none;
+}
+
+.delivered {
+  gap: 2px;
+  padding: 6px 8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 3px 2px;
+}
+
+.glyph {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--crew-text-4);
+}
+
+.itemWords {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.itemName,
+.itemFolder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemName {
+  font: 560 12.5px / 17px var(--font-ui);
+}
+
+.itemFolder {
+  color: var(--crew-text-4);
+  font: 11px / 15px var(--font-ui);
+}
+
+.files {
+  padding: 4px;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: 12px / 1.5 var(--font-mono);
+  text-align: start;
+  cursor: default;
+}
+
+button.file:hover {
+  background: color-mix(in srgb, var(--crew-text) 6%, transparent);
+}
+
+button.file:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder {
+  color: var(--crew-text-4);
+}
+
+.go {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--crew-text-4);
+  opacity: 0;
+}
+
+button.file:hover .go,
+button.file:focus-visible .go {
+  opacity: 1;
+}
+
+.report {
+  min-width: 0;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.report > div {
+  color: var(--crew-text);
+  font-size: 13px;
+  line-height: 1.65;
+}

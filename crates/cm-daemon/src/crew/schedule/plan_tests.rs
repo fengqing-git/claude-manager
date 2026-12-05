@@ -27,6 +27,8 @@ fn member(id: &str, worker: TeamMemberRef, seats: u32) -> CrewMember {
         note: None,
         engine: None,
         is_held: false,
+        spec_template: Vec::new(),
+        handbook_sections: Vec::new(),
     }
 }
 
@@ -49,6 +51,11 @@ fn state(seats: u32, count: usize) -> State {
                     limit: 1,
                 }],
                 ask_before_landing: false,
+                hand_in: None,
+                keep_merged_worktrees: false,
+                spare_worktrees: 0,
+                member_commands: Vec::new(),
+                machine_command: None,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

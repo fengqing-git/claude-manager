@@ -1,10 +1,30 @@
+/* Standing first, then the conclusion, what waits on the person, and the rest when opened. */
 .card {
+  --tone: var(--crew-ok-ink);
+  --tint: var(--crew-ok-tint);
+  flex: none;
   min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-tile);
   background: var(--crew-pane);
   box-shadow: var(--crew-shadow-card);
   animation: var(--motion-rise-in);
+}
+
+.card[data-standing="failed"] {
+  --tone: var(--crew-danger-ink);
+  --tint: color-mix(in srgb, var(--crew-danger-ink) 13%, transparent);
+}
+
+.card[data-standing="unverified"],
+.card[data-standing="needs_decision"] {
+  --tone: var(--crew-rest-ink);
+  --tint: var(--crew-rest-tint);
+}
+
+.card[data-standing="waiting_external"] {
+  --tone: var(--crew-text-3);
+  --tint: var(--crew-well);
 }
 
 .headLine {
@@ -30,6 +50,10 @@
   cursor: default;
 }
 
+.still {
+  box-sizing: border-box;
+}
+
 .head:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: -3px;
@@ -43,13 +67,8 @@
   width: 20px;
   height: 20px;
   border-radius: 99px;
-  background: var(--crew-ok-tint);
-  color: var(--crew-ok-ink);
-}
-
-.card[data-failed] .mark {
-  background: color-mix(in srgb, var(--crew-danger-ink) 13%, transparent);
-  color: var(--crew-danger-ink);
+  background: var(--tint);
+  color: var(--tone);
 }
 
 .mark :global(.lucide) {
@@ -58,24 +77,14 @@
   stroke-width: 2.6;
 }
 
-.words {
-  display: flex;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-}
-
 .title {
-  flex: none;
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
 }
 
-.summary {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--crew-text-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.card:not([data-standing="done"]) .title {
+  color: var(--tone);
 }
 
 .changes {
@@ -93,11 +102,11 @@
   height: 13px;
 }
 
-.card [data-sign="plus"] {
+.plus {
   color: var(--crew-ok-ink);
 }
 
-.card [data-sign="minus"] {
+.minus {
   color: var(--crew-danger-ink);
 }
 
@@ -113,72 +122,47 @@
   transform: rotate(90deg);
 }
 
-.body {
+/* On the title's line, so the conclusion reads as its continuation. */
+.lead {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-height: min(44vh, 420px);
-  padding: 0 14px 14px;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  gap: 8px;
+  padding: 0 14px 12px 41px;
 }
 
-.report {
+.conclusion {
+  margin: 0;
+  color: var(--crew-text);
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
   cursor: text;
   -webkit-user-select: text;
   user-select: text;
 }
 
-.report > div {
+.boss {
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--crew-rest-tint);
+}
+
+.bossLabel {
+  margin: 0 0 2px;
+  color: var(--crew-rest-ink);
+  font: 600 11.5px / 16px var(--font-ui);
+}
+
+.bossText {
+  margin: 0;
   color: var(--crew-text);
   font-size: 13px;
-  line-height: 1.6;
-}
-
-.files {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: var(--crew-well);
-  list-style: none;
-}
-
-.file {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 2px 0;
-  color: var(--crew-text);
-  font: 12px / 1.5 var(--font-mono);
-}
-
-.path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder {
-  color: var(--crew-text-4);
-}
-
-.stat,
-.binary {
-  display: inline-flex;
-  flex: none;
-  gap: 6px;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.binary {
-  color: var(--crew-text-4);
-  font-family: var(--font-ui);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 @media (prefers-reduced-motion: reduce) {

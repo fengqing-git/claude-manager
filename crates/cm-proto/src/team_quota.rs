@@ -110,6 +110,10 @@ pub enum TeamHandoverCause {
     Rerouted,
     /// Only in goals of before the crew.
     Escalated,
+    /// The record of its conversation grew too large to take up again: a new one goes on.
+    RecordTooLarge,
+    /// The person had it go on in a new conversation.
+    StartedAnew,
 }
 
 #[cfg(test)]

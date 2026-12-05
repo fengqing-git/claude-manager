@@ -8,6 +8,7 @@ mod context;
 mod guard;
 mod imaging;
 mod lease;
+mod ledger;
 mod paths;
 mod platform;
 mod protocol;
@@ -17,6 +18,7 @@ mod tools;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context as _;
 use clap::{Parser, Subcommand};
@@ -26,6 +28,7 @@ use crate::audit::Audit;
 use crate::build_slots::BuildSlots;
 use crate::context::Context;
 use crate::lease::InputLease;
+use crate::ledger::Ledger;
 
 #[derive(Parser)]
 #[command(
@@ -59,6 +62,10 @@ enum Command {
         /// suites or package installs run at once.
         #[arg(long)]
         build_slots: Option<PathBuf>,
+        /// This connection's own folder for the records of the commands it runs; its name is
+        /// the daemon's id of the connection.
+        #[arg(long)]
+        jobs: Option<PathBuf>,
     },
     /// Status icon and stop shortcut; the daemon drives it through stdin and stdout.
     Guard,
@@ -76,7 +83,8 @@ fn main() -> anyhow::Result<()> {
             state_dir,
             input_lease,
             build_slots,
-        } => serve(cwd, account, state_dir, input_lease, build_slots),
+            jobs,
+        } => serve(cwd, account, state_dir, input_lease, build_slots, jobs),
         Command::Guard => guard::run().context("the guard failed"),
         Command::Check => {
             check::run();
@@ -91,6 +99,7 @@ fn serve(
     state_dir: Option<PathBuf>,
     input_lease: Option<PathBuf>,
     build_slots: Option<PathBuf>,
+    jobs: Option<PathBuf>,
 ) -> anyhow::Result<()> {
     let folder = cwd
         .filter(|folder| folder.is_dir())
@@ -106,26 +115,34 @@ fn serve(
     let lease = input_lease
         .zip(account.clone())
         .map(|(path, account)| InputLease::new(path, account));
+    let connection = jobs
+        .as_deref()
+        .and_then(std::path::Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned());
     let slots = build_slots
         .zip(account.clone())
-        .map(|(folder, account)| BuildSlots::new(folder, account));
+        .map(|(folder, account)| BuildSlots::new(folder, account).for_connection(connection));
     let context = Arc::new(
         Context::new(desktop, folder, account, state_dir)
             .with_input_lease(lease)
-            .with_build_slots(slots),
+            .with_build_slots(slots)
+            .with_records(jobs.map(Ledger::new)),
     );
     let server = std::thread::spawn(move || -> anyhow::Result<()> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
             .context("starting the runtime")?;
-        runtime.block_on(server::serve(
+        let served = runtime.block_on(server::serve(
             BufReader::new(tokio::io::stdin()),
             tokio::io::stdout(),
             context,
             audit,
             terminated(),
-        ))?;
+        ));
+        // A read of stdin cannot be cancelled: asked to stop while it is open, leave it.
+        runtime.shutdown_timeout(Duration::from_secs(1));
+        served?;
         Ok(())
     });
     // The desktop needs the main thread; it returns once the server drops its handles.

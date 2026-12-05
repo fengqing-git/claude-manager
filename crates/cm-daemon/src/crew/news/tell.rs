@@ -1,0 +1,232 @@
+//! What makes news: tasks that ask, report, stop or wait in vain, workers that rest, pauses.
+
+use std::collections::{BTreeMap, HashSet};
+
+use cm_proto::{CrewQuestionTo, CrewReportCard, CrewTaskState};
+
+use super::{News, text};
+use crate::crew::Crew;
+use crate::crew::board::Task;
+use crate::crew::board::record::{from_json, word};
+use crate::crew::schedule::stuck::Stuck;
+use crate::crew::workers::{Kind, SignIn};
+
+impl Crew {
+    /// News of a task, for its goal's 監工.
+    async fn tell_of(&self, id: &str, wakes: bool, news: impl FnOnce(&Task) -> Option<News>) {
+        let found = {
+            let state = self.state();
+            state
+                .tasks
+                .get(id)
+                .and_then(|task| Some((task.goal.clone(), news(task)?)))
+        };
+        if let Some((goal, news)) = found {
+            self.tell(&goal, news, wakes).await;
+        }
+    }
+
+    /// The person took the task's hand-in back (`waits` none), or its merge cannot be taken in
+    /// here yet.
+    pub(in crate::crew) async fn tell_hand_in_note(&self, id: &str, waits: Option<String>) {
+        self.tell_of(id, true, |task| {
+            Some(News::HandInNote {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                waits,
+            })
+        })
+        .await;
+    }
+
+    /// The task asked: 監工 hears of it unless only the person can answer.
+    pub(in crate::crew) async fn tell_asked(&self, id: &str) {
+        self.tell_of(id, true, |task| {
+            let question = task.question.as_ref()?;
+            (question.to == CrewQuestionTo::Lead).then(|| News::Question {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                question: question.text.clone(),
+                options: question.options.clone(),
+                command: question.command.clone(),
+                asked: question.command.as_ref().map(|_| question.id.clone()),
+            })
+        })
+        .await;
+    }
+
+    /// A task settled with a report: its status and conclusion; `read` has the rest.
+    pub(in crate::crew) async fn tell_done(&self, id: &str) {
+        let wanted = id.to_owned();
+        let kept = self
+            .store
+            .call(move |store| {
+                Ok((
+                    store.crew_task_texts(&wanted)?,
+                    store.crew_task_card(&wanted)?,
+                ))
+            })
+            .await;
+        let (texts, card) = kept.unwrap_or_else(|error| {
+            tracing::warn!(task = id, code = %error.code, "could not read a report for the lead");
+            (None, None)
+        });
+        let card: Option<CrewReportCard> = card.as_deref().and_then(from_json);
+        let report = texts
+            .and_then(|(_, report)| report)
+            .unwrap_or_default()
+            .chars()
+            // One more than is told says that there is more.
+            .take(text::MAX_REPORT_CHARS + 1)
+            .collect::<String>();
+        let verdict = card.as_ref().and_then(|card| card.verdict);
+        let next = self.done_next(id, verdict);
+        self.tell_of(id, true, |task| {
+            let card = card.as_ref();
+            let conclusion = card
+                .map(|card| card.conclusion.clone())
+                .or_else(|| task.summary.clone());
+            Some(News::Done {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                failed: task.outcome == Some(cm_proto::CrewOutcome::Failed),
+                report: if conclusion.is_some() {
+                    String::new()
+                } else {
+                    report
+                },
+                standing: card
+                    .map(|card| card.standing)
+                    .or(task.standing)
+                    .as_ref()
+                    .map(word),
+                conclusion,
+                for_lead: card.and_then(|card| card.for_lead.clone()),
+                for_boss: card.and_then(|card| card.for_boss.clone()),
+                variant: task
+                    .variant
+                    .as_ref()
+                    .map(|variant| format!("{} of {}", variant.index, variant.of)),
+                next: Some(next),
+                verdict: verdict.as_ref().map(word),
+                comments: card.map_or(0, |card| card.comments.len()),
+            })
+        })
+        .await;
+    }
+
+    pub(in crate::crew) async fn tell_stopped(&self, id: &str) {
+        self.tell_stopped_with(id, true).await;
+    }
+
+    pub(in crate::crew) async fn tell_stopped_quietly(&self, id: &str) {
+        self.tell_stopped_with(id, false).await;
+    }
+
+    async fn tell_stopped_with(&self, id: &str, wakes: bool) {
+        self.tell_of(id, wakes, |task| {
+            let stop = task.stop.as_ref()?;
+            Some(News::Stopped {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                reason: word(&stop.reason),
+                detail: stop.detail.clone(),
+            })
+        })
+        .await;
+    }
+
+    pub(in crate::crew) async fn tell_stuck(&self, id: &str, why: Stuck) {
+        let discarded = match why {
+            Stuck::NoMember => Vec::new(),
+            Stuck::Discarded(tasks) => tasks,
+        };
+        self.tell_of(id, true, |task| {
+            Some(News::Stuck {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                discarded,
+            })
+        })
+        .await;
+    }
+
+    /// A worker rests or cannot work: each goal with work for it hears once.
+    pub(in crate::crew) async fn tell_resting(&self, sign_in: &SignIn) {
+        let worker = &sign_in.worker;
+        let news: Vec<(String, News)> = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let affected: HashSet<String> = state
+                .tasks
+                .values()
+                .filter(|task| state.sign_in(task) == *sign_in)
+                .map(|task| task.id.clone())
+                .collect();
+            let Some(found) = state.workers.get_mut(sign_in) else {
+                return;
+            };
+            let (resting, until) = match found.kind {
+                Kind::Resting { shown, .. } => (true, shown),
+                Kind::Unavailable { .. } => (false, None),
+                Kind::Trying => return,
+            };
+            let mut waiting: BTreeMap<String, Vec<&Task>> = BTreeMap::new();
+            for task in state.tasks.values().filter(|task| {
+                affected.contains(&task.id)
+                    && matches!(task.state, CrewTaskState::Waiting | CrewTaskState::Working)
+            }) {
+                waiting.entry(task.goal.clone()).or_default().push(task);
+            }
+            waiting
+                .into_iter()
+                .filter(|(goal, _)| found.told.insert(goal.clone()))
+                .map(|(goal, tasks)| {
+                    let mut members: Vec<String> =
+                        tasks.iter().map(|task| task.member_name.clone()).collect();
+                    members.sort();
+                    members.dedup();
+                    let name = state.names.get(worker).cloned();
+                    let news = News::MemberUnavailable {
+                        worker: name.unwrap_or_else(|| tasks[0].worker_name.clone()),
+                        members,
+                        tasks: tasks.iter().map(|task| task.id.clone()).collect(),
+                        resting,
+                        until,
+                        why: found.detail.clone(),
+                    };
+                    (goal, news)
+                })
+                .collect()
+        };
+        for (goal, news) in news {
+            self.tell(&goal, news, true).await;
+        }
+    }
+
+    /// Every goal with a task under way hears that all work was paused, or goes on.
+    pub(in crate::crew) async fn tell_paused(&self, paused: bool) {
+        let goals: Vec<String> = {
+            let state = self.state();
+            let mut goals: Vec<String> = state
+                .tasks
+                .values()
+                .filter(|task| {
+                    matches!(task.state, CrewTaskState::Waiting | CrewTaskState::Working)
+                })
+                .map(|task| task.goal.clone())
+                .collect();
+            goals.sort();
+            goals.dedup();
+            goals
+        };
+        for goal in goals {
+            // Nobody is woken to hear that nothing happens.
+            self.tell(&goal, News::Paused { paused }, false).await;
+        }
+    }
+}

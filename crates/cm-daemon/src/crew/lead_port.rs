@@ -6,7 +6,7 @@ use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
-    CrewProblem, CrewShortage, CrewWaitingMessage, TeamLeadChange,
+    CrewProblem, CrewRecordSize, CrewShortage, CrewWaitingMessage, TeamLeadChange,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -55,6 +55,8 @@ pub(crate) struct LeadUpdate {
     pub(crate) chat: Option<Option<ChatRef>>,
     pub(crate) host: Option<Option<String>>,
     pub(crate) menu_since: Option<Option<Timestamp>>,
+    /// How large its conversation's record is, once that is worth saying.
+    pub(crate) record: Option<Option<CrewRecordSize>>,
     pub(crate) title: Option<String>,
     pub(crate) lead_change: Option<TeamLeadChange>,
 }
@@ -76,6 +78,21 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn take_conversion_note(&self, goal: &str) -> Option<String>;
     /// News waiting for the goal, oldest first, as one text; the same until `told`.
     fn news(&self, goal: &str) -> Option<LeadNews>;
+    /// The part of `news` that reaches a lead during its turn.
+    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
+        self.news(goal)
+    }
+    /// The goal's lead is in a turn or not, with a card waiting in it since `card_since`.
+    fn turn_state(&self, _goal: &str, _is_on: bool, _card_since: Option<Timestamp>) {}
+    /// What is open in the goal, worded; empty when nothing is.
+    fn open_items<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(async { String::new() })
+    }
+    /// Whether work of the goal's lead goes on outside its turns, such as a job of its: it is
+    /// not idle then.
+    fn has_running_work(&self, _goal: &str) -> bool {
+        false
+    }
     fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()>;
     /// The person spoke in the goal's conversation; they sent it at `at`.
     fn person_spoke(&self, goal: &str, at: Timestamp);
@@ -104,7 +121,8 @@ pub(crate) trait CrewForLead: Send + Sync {
         goal: &'a str,
         update: LeadUpdate,
     ) -> BoxFuture<'a, Result<CrewGoal, ApiError>>;
-    /// A worker of a lead met a limit or a sign-in that ended: the workers view follows.
+    /// A worker of a lead met a limit, a sign-in that ended, or settings its organization
+    /// requires that do not load: the workers view follows.
     fn observed(
         &self,
         account: InstanceId,
@@ -136,6 +154,10 @@ pub(crate) trait LeadSteps: Send + Sync {
     ) -> BoxFuture<'a, Result<(), ApiError>>;
     /// Make sure a lead runs it; answers once that is decided (at most 20 s).
     fn open<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>>;
+    /// The same, in a new conversation: the person asked for it. A turn under way ends first.
+    fn open_anew<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, Result<(), ApiError>> {
+        self.open(goal)
+    }
     /// The person's `text` and `pictures` for the goal (`crew.sendGoal`): into its conversation
     /// at once when it runs, else as soon as a lead took it up, which starts now. Answers at
     /// once.
@@ -157,6 +179,9 @@ pub(crate) trait LeadSteps: Send + Sync {
     fn end<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, ()>;
     /// Members, holds, sign-ins, limits or the pause changed.
     fn recheck(&self);
+    /// The person had `account` tried again (`crew.endRest`): it is passed over no more for
+    /// what it could not do a moment ago.
+    fn try_again(&self, _account: InstanceId) {}
     /// Goals `account` leads now.
     fn leading(&self, account: InstanceId) -> Vec<String>;
 }

@@ -29,6 +29,8 @@ fn card(name: &str, worker: TeamMemberRef) -> NewCrewMember {
         tier: None,
         seats: Some(2),
         note: None,
+        spec_template: None,
+        handbook_sections: None,
     }
 }
 

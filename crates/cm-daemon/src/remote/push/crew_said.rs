@@ -2,11 +2,16 @@
 //! its ids, what it waits for and the words that go with it.
 
 use cm_chat_proto::ChatRef;
-use cm_proto::{CrewGoal, CrewNext, CrewTask, CrewTaskState, CrewWaitReason, TeamMemberRef};
+use cm_proto::{
+    CrewAskKind, CrewGoal, CrewNext, CrewQuestionKind, CrewTask, CrewTaskState, CrewWaitReason,
+    TeamMemberRef,
+};
 use cm_remote::api::CrewGoalNeed;
 use cm_remote::{PushCrewNeed, PushTrigger};
 
 use super::crew::Subject;
+use super::crew_alerts::Alert;
+use super::crew_words::Own;
 use crate::remote::crew::view::{View, account, need_of};
 
 /// What a notification says, before the phone has its say.
@@ -19,6 +24,10 @@ pub(crate) struct Said {
     member: String,
     need: PushCrewNeed,
     words: Option<String>,
+    /// What the computer words itself, as `need` does not say it.
+    pub(crate) own: Option<Own>,
+    /// With it, `title` is the account's name, or empty.
+    pub(crate) alert: Option<Alert>,
 }
 
 /// Every open task that needs the person, and every goal not archived.
@@ -46,8 +55,10 @@ pub(crate) fn is_member(view: &View, worker: &TeamMemberRef) -> bool {
 pub(crate) fn chat_of(view: &View, subject: &Subject) -> Option<ChatRef> {
     match subject {
         Subject::Task(id) => view.crew.open_view(id)?.chat,
-        Subject::Goal(id) | Subject::Reply(id) => view.crew.goal_view(id).ok()?.chat,
-        Subject::Worker(_) => None,
+        Subject::Goal(id) | Subject::Reply(id) | Subject::Decision(id) => {
+            view.crew.goal_view(id).ok()?.chat
+        }
+        Subject::Worker(_) | Subject::Alert(_) => None,
     }
 }
 
@@ -65,6 +76,12 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
             let task = view.crew.open_view(id)?;
             let need = task_need(&task)?;
             let shown = view.task(&task);
+            // A command is read whole only at the computer: nothing of it, nor of why, goes out.
+            let is_command = need == PushCrewNeed::Question
+                && task
+                    .question
+                    .as_ref()
+                    .is_some_and(|question| question.kind == Some(CrewQuestionKind::Command));
             Some(Said {
                 title: shown.title,
                 account: account_bytes(&task.worker),
@@ -75,8 +92,60 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 need,
                 words: shown
                     .question
-                    .filter(|_| need == PushCrewNeed::Question)
+                    .filter(|_| need == PushCrewNeed::Question && !is_command)
                     .map(|question| question.text.text),
+                own: is_command.then_some(Own::Command),
+                alert: None,
+            })
+        }
+        Subject::Decision(id) => {
+            let goal = view.crew.goal_view(id).ok()?;
+            if goal.is_archived {
+                return None;
+            }
+            let has_ask = |kind| goal.asks.iter().any(|ask| ask.kind == kind);
+            let own = if goal.card_since.is_some() {
+                Own::Card
+            } else if has_ask(CrewAskKind::Question) {
+                Own::Asked
+            } else if has_ask(CrewAskKind::Report) {
+                Own::Report
+            } else {
+                Own::Lineup
+            };
+            let lead = goal.lead.as_ref().map(|lead| account_bytes(&lead.worker));
+            Some(Said {
+                title: view.goal(&goal).title,
+                account: lead.unwrap_or_default(),
+                project: goal.project,
+                goal: goal.id,
+                task: String::new(),
+                member: String::new(),
+                need: PushCrewNeed::Question,
+                words: None,
+                own: Some(own),
+                alert: None,
+            })
+        }
+        Subject::Alert(alert) => {
+            if !concerns_crew(view, *alert) {
+                return None;
+            }
+            let worker = alert.account().map(TeamMemberRef::Account);
+            Some(Said {
+                title: worker
+                    .as_ref()
+                    .and_then(|worker| view.crew.name_of(worker))
+                    .unwrap_or_default(),
+                account: worker.as_ref().map_or([0; 16], account_bytes),
+                project: String::new(),
+                goal: String::new(),
+                task: String::new(),
+                member: String::new(),
+                need: PushCrewNeed::Worker,
+                words: None,
+                own: None,
+                alert: Some(*alert),
             })
         }
         Subject::Goal(id) | Subject::Reply(id) => {
@@ -101,6 +170,8 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 member: String::new(),
                 need,
                 words: line.map(|line| places.words(line)),
+                own: None,
+                alert: None,
             })
         }
         Subject::Worker(worker) => {
@@ -115,9 +186,32 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 member: String::new(),
                 need: worker_need(problem),
                 words: None,
+                own: None,
+                alert: None,
             })
         }
     }
+}
+
+/// Whether a goal that is not archived may be touched by `alert`: for an account's Linux, a goal
+/// of a project that account is a member of.
+fn concerns_crew(view: &View, alert: Alert) -> bool {
+    view.crew.projects().iter().any(|project| {
+        let is_concerned = match alert {
+            Alert::LinuxStopped(account) => project
+                .members
+                .iter()
+                .any(|member| member.worker == TeamMemberRef::Account(account)),
+            Alert::Crashed | Alert::GitGuard(_) | Alert::FilesLow => true,
+        };
+        is_concerned
+            && view
+                .crew
+                .goals(&project.id)
+                .unwrap_or_default()
+                .iter()
+                .any(|goal| !goal.is_archived)
+    })
 }
 
 pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'a> {
@@ -130,11 +224,12 @@ pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'
             need: said.need,
             question: said.words.as_deref(),
         },
-        Subject::Goal(_) => PushTrigger::CrewGoal {
+        Subject::Goal(_) | Subject::Decision(_) => PushTrigger::CrewGoal {
             project: &said.project,
             goal: &said.goal,
             need: said.need,
         },
+        Subject::Alert(_) => PushTrigger::NeedsYou,
         Subject::Reply(_) => PushTrigger::CrewReply {
             project: &said.project,
             goal: &said.goal,
@@ -174,6 +269,6 @@ fn worker_need(problem: cm_proto::CrewProblem) -> PushCrewNeed {
         Problem::ProgramMissing => PushCrewNeed::ProgramMissing,
         Problem::VersionNotAllowed => PushCrewNeed::VersionNotAllowed,
         Problem::NeedsAuthorization => PushCrewNeed::NeedsAuthorization,
-        Problem::CannotStart => PushCrewNeed::CannotStart,
+        Problem::CannotStart | Problem::OrgSettings => PushCrewNeed::CannotStart,
     }
 }

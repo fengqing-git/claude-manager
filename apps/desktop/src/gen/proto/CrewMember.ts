@@ -47,4 +47,12 @@ engine?: ClaudeEngine,
 /**
  * The person holds it: it starts nothing.
  */
-isHeld?: boolean, };
+isHeld?: boolean, 
+/**
+ * The parts a task's spec for it should have, as `##` titles; empty: the usual ones.
+ */
+specTemplate?: Array<string>, 
+/**
+ * `##` sections of the handbook that go with its tasks.
+ */
+handbookSections?: Array<string>, };

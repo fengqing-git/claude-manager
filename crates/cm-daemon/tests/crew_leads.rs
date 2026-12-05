@@ -34,6 +34,8 @@ mod news;
 mod pause;
 #[path = "crew_leads/pictures.rs"]
 mod pictures;
+#[path = "crew_leads/record.rs"]
+mod record;
 #[path = "crew_leads/restart.rs"]
 mod restart;
 #[path = "crew_leads/support.rs"]

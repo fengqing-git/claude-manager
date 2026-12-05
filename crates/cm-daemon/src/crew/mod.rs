@@ -8,21 +8,28 @@
 
 mod actions;
 mod answers;
+mod asks;
 mod board;
 pub(crate) mod convert;
+mod diff;
+mod digest;
 mod directory;
 pub(crate) mod engine;
 mod folder;
 mod git;
 mod goals;
 mod grants;
+mod handin;
 pub(crate) mod handlers;
 mod ids;
+mod inbox;
+mod jobs;
 mod landing;
 pub(crate) mod lead;
 pub(crate) mod lead_port;
 mod limits;
 mod lineup;
+mod machines;
 mod messages;
 mod news;
 mod pause;
@@ -30,15 +37,19 @@ mod persist;
 pub(crate) mod person;
 mod port;
 mod prompt;
+mod review;
 mod run;
 mod schedule;
+mod scope;
 mod stops;
 #[cfg(test)]
 pub(crate) mod tests;
 mod tools;
 mod transcript;
+mod waits;
 pub(crate) mod words;
 mod workers;
+mod worktrees;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -64,6 +75,7 @@ use crate::events::EventBus;
 use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
+pub(crate) use self::asks::notice::{ASK_CALL, without_command};
 pub(crate) use self::grants::LeadAdmission;
 pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
@@ -140,6 +152,8 @@ pub(crate) async fn start(daemon: &Arc<Daemon>) {
     let engines = engine::Engines::new(daemon);
     Engine::refresh(&engines).await;
     daemon.crew.set_engine(Arc::new(engines));
+    // What is nearly used up holds from the first scheduling pass on.
+    daemon.crew.watch_quota().await;
     daemon.crew.start(&daemon.shutdown);
 }
 
@@ -163,6 +177,8 @@ struct State {
     agents: HashMap<String, AgentReading>,
     paused: Option<Timestamp>,
     next_run: u64,
+    /// What holds new starts besides the workers' own state.
+    capacity: workers::Capacity,
 }
 
 impl State {
@@ -229,6 +245,18 @@ pub(crate) struct Crew {
     trouble: OnceLock<&'static str>,
     stops: stops::Stops,
     sweeps: actions::Sweeps,
+    waits: waits::Waits,
+    jobs: jobs::Jobs,
+    machines: machines::Machines,
+    hand_ins: handin::HandIns,
+    diffs: diff::Diffs,
+    worktrees: worktrees::Worktrees,
+    reviews: review::Reviews,
+    asks: asks::Asks,
+    report_files: tools::files::Refused,
+    digests: digest::Digests,
+    inboxes: inbox::Inboxes,
+    scopes: scope::Scopes,
     /// Goals whose 監工 finished a turn that read the person's words.
     answered: tokio::sync::broadcast::Sender<String>,
 }
@@ -283,6 +311,18 @@ impl Crew {
             trouble: OnceLock::new(),
             stops: stops::Stops::default(),
             sweeps: actions::Sweeps::default(),
+            waits: waits::Waits::default(),
+            jobs: jobs::Jobs::default(),
+            machines: machines::Machines::default(),
+            hand_ins: handin::HandIns::default(),
+            diffs: diff::Diffs::default(),
+            worktrees: worktrees::Worktrees::default(),
+            reviews: review::Reviews::default(),
+            asks: asks::Asks::default(),
+            report_files: tools::files::Refused::default(),
+            digests: digest::Digests::default(),
+            inboxes: inbox::Inboxes::default(),
+            scopes: scope::Scopes::default(),
             answered: tokio::sync::broadcast::channel(64).0,
         })
     }
@@ -408,6 +448,9 @@ impl Crew {
             .store(true, std::sync::atomic::Ordering::SeqCst);
         self.recall_closed().await?;
         self.load_news().await?;
+        self.load_asks().await?;
+        self.recall_waits().await?;
+        self.recall_held_reports().await?;
         self.resume_after_restart().await;
         // Their leads were told when it happened.
         self.knows_stuck(None);
@@ -460,6 +503,10 @@ impl Crew {
         self.start_worker_checks(shutdown.child_token());
         self.start_transcripts(shutdown.child_token());
         self.start_sweeping(shutdown.child_token());
+        self.start_waits(shutdown.child_token());
+        self.start_jobs(shutdown.child_token());
+        self.start_hand_ins(shutdown.child_token());
+        self.start_spares(shutdown.child_token());
         self.kick();
     }
 
@@ -521,6 +568,7 @@ impl Crew {
             state.paused = None;
         }
         self.transcripts.forget_all();
+        self.jobs_erased().await;
         for id in projects {
             self.remove_transcripts(&id).await;
             self.events

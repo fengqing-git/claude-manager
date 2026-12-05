@@ -3,15 +3,15 @@
 use std::time::Duration;
 
 use cm_proto::{
-    CrewActivityKind, CrewOutcome, CrewProblem, CrewStopReason, CrewTaskState, CrewWaitReason,
-    CrewWorkerState, EndTeamRest, TeamMemberRef,
+    CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStopReason, CrewTaskState,
+    CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
 use super::fixture;
-use crate::crew::engine::{End, Input, Output, Start};
+use crate::crew::engine::{End, Input, NOT_READY_DETAIL, Output, Start};
 
 fn later(minutes: i64) -> Timestamp {
     Timestamp::now() + SignedDuration::from_mins(minutes)
@@ -41,6 +41,8 @@ async fn a_task_starts_in_its_place_works_and_reports() {
     assert_eq!(view.branch.as_deref(), Some(format!("cm/{task}").as_str()));
     assert_eq!(view.session.as_deref(), Some("s-1"));
 
+    // A named file has to be one that can still be opened later: the repository's.
+    std::fs::write(fixture.repo.join("a.rs"), "").unwrap();
     let answer = fixture
         .member(
             &task,
@@ -258,6 +260,50 @@ async fn a_worker_that_cannot_work_is_told_of_once_and_its_tasks_go_on_when_it_c
 }
 
 #[tokio::test(start_paused = true)]
+async fn settings_that_do_not_load_are_told_of_once_and_wait_in_the_tray() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    let end = || End::Unavailable {
+        problem: CrewProblem::OrgSettings,
+        detail: "managed settings".into(),
+    };
+    run.end(end());
+    fixture.until(&task, CrewTaskState::Waiting).await;
+    assert!(fixture.read_news().await.contains("cannot work now"));
+    let waits = || async {
+        let inbox = fixture.crew.inbox(&fixture.project).await.unwrap();
+        let kinds: Vec<_> = inbox.items.iter().map(|item| item.kind).collect();
+        kinds
+    };
+    assert_eq!(waits().await, [CrewInboxKind::OrgSettings]);
+
+    // A try that meets the same again is no news, and the card stays.
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    fixture.crew.check_workers_now().await;
+    fixture.crew.pass().await;
+    let again = fixture.engines.next().await;
+    assert_eq!(again.spec.task, task);
+    again.end(end());
+    fixture.until(&task, CrewTaskState::Waiting).await;
+    assert_eq!(fixture.news(), "");
+    assert_eq!(waits().await, [CrewInboxKind::OrgSettings]);
+
+    // The person has it tried now: 監工's account is passed over no more either.
+    fixture
+        .crew
+        .end_rest(EndTeamRest {
+            helper: Some(fixture.other),
+            agent: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(fixture.engines.next().await.spec.task, task);
+    let asked = format!("try_again {}", fixture.other);
+    assert!(fixture.leads.asked.lock().unwrap().contains(&asked));
+    assert!(waits().await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_refusal_stops_the_task_and_is_not_tried_again() {
     let fixture = fixture().await;
     let (task, run) = fixture.playing("Front").await;
@@ -325,6 +371,42 @@ async fn a_turn_that_ended_well_forgets_earlier_errors() {
             .unwrap();
         fixture.until(&task, CrewTaskState::Working).await;
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_conversation_too_large_to_resume_is_followed_by_a_new_one_at_once() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    run.end(End::Anew {
+        detail: "too large".into(),
+    });
+    let before = tokio::time::Instant::now();
+    let run = fixture.engines.next().await;
+    assert!(before.elapsed() < Duration::from_secs(1), "no wait");
+    assert!(
+        matches!(&run.spec.start, Start::Fresh { prompt } if prompt.contains("worked on before")),
+        "{:?}",
+        run.spec.start
+    );
+    assert_eq!(fixture.view(&task).await.session, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_member_not_ready_again_and_again_gets_a_new_conversation() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    for is_new in [false, true] {
+        run.end(End::CannotStart {
+            detail: NOT_READY_DETAIL.into(),
+        });
+        run = fixture.engines.next().await;
+        assert_eq!(matches!(run.spec.start, Start::Fresh { .. }), is_new);
+    }
+    run.end(End::CannotStart {
+        detail: NOT_READY_DETAIL.into(),
+    });
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().reason, CrewStopReason::CannotStart);
 }
 
 #[tokio::test(start_paused = true)]

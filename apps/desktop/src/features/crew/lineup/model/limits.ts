@@ -8,6 +8,12 @@ export const MAX_FOLDERS = 16;
 export const MAX_CAPACITIES = 16;
 export const MAX_HANDBOOK_BYTES = 32 * 1024;
 export const MAX_MONOGRAM_CHARS = 2;
+export const MAX_TEMPLATE_PARTS = 12;
+export const MAX_TEMPLATE_CHARS = 40;
+export const MAX_HANDBOOK_SECTIONS = 16;
+export const MAX_COMMAND_CHARS = 1000;
+export const MAX_MEMBER_COMMANDS = 32;
+export const MAX_SPARE_WORKTREES = 3;
 
 const encoder = new TextEncoder();
 

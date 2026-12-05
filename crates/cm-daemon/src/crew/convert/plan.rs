@@ -107,6 +107,7 @@ fn project(
                 note: note_of(role),
                 engine: None,
                 is_held: old.held.contains(&member.worker),
+                template: None,
             });
         }
     }
@@ -119,6 +120,7 @@ fn project(
             capacities: "[]".into(),
             ask_before_landing: team.ask_before_landing,
             members,
+            settings: None,
             created_at: team.created_at,
             updated_at: now,
         },
@@ -390,6 +392,7 @@ fn task(
             Some(CrewStop {
                 reason: CrewStopReason::Update,
                 detail: Some(format!("before the update: {state}")),
+                cause: None,
             }),
             None,
             None,
@@ -407,6 +410,7 @@ fn task(
                 commit: commit.clone(),
                 by: TeamActor::Lead,
                 at: job.updated_at,
+                keeps_worktree: false,
             }),
             vec![
                 event(job.created_at, "created", None),
@@ -481,6 +485,12 @@ fn task(
         started_at: job.run_started_at,
         settled_at: Some(job.updated_at),
         since: job.updated_at,
+        scope: "[]".into(),
+        variant: None,
+        forked_from: None,
+        review: None,
+        standing: None,
+        hand_in: None,
     };
     let message = job
         .pending_message

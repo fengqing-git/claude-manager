@@ -4,19 +4,21 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewTask, ApiError, CrewDelivery, CrewEventKind, CrewSent, CrewSpeaker, CrewTask,
-    CrewTaskState, MAX_CREW_MESSAGE_BYTES, MAX_STEER_IMAGES, TeamDeliveryState, TeamImage,
-    TeamJobItem, TeamSpeaker,
+    AnswerCrewTask, ApiError, CrewDelivery, CrewEventKind, CrewQuestionKind, CrewSent, CrewSpeaker,
+    CrewTask, CrewTaskState, MAX_CREW_MESSAGE_BYTES, MAX_STEER_IMAGES, TeamDeliveryState,
+    TeamImage, TeamJobItem, TeamSpeaker,
 };
 use cm_store::{CrewImageRecord, CrewMessageRecord};
 use jiff::Timestamp;
 
 use super::Crew;
+use super::asks::notice::{NOT_APPROVED, not_a_notice};
 use super::board::record::{from_json, from_word, json, word};
 use super::board::state::{Event, Refused};
 use super::board::{Stage, Unread};
 use super::directory::validate::{self, invalid};
 use super::engine::{Input, Message, Picture};
+use super::handin::{handed_in, is_pending};
 use super::persist::{refused, task_not_found};
 use crate::team::live::images::Image;
 
@@ -47,13 +49,24 @@ enum What {
         question: String,
         words: String,
     },
+    /// Approves or refuses the command that question asks to run.
+    Approval {
+        question: String,
+        is_approved: bool,
+        words: String,
+    },
+    /// Claude Manager's own message, and what the history says of it.
+    Noted {
+        kind: CrewEventKind,
+        words: String,
+    },
 }
 
 impl What {
     fn question(&self) -> Option<&str> {
         match self {
-            Self::Message(_) => None,
-            Self::Answer { question, .. } => Some(question),
+            Self::Message(_) | Self::Noted { .. } => None,
+            Self::Answer { question, .. } | Self::Approval { question, .. } => Some(question),
         }
     }
 
@@ -61,15 +74,32 @@ impl What {
         match self {
             Self::Message(words) => (CrewEventKind::Messaged, words),
             Self::Answer { words, .. } => (CrewEventKind::Answered, words),
+            Self::Approval {
+                is_approved: true,
+                words,
+                ..
+            } => (CrewEventKind::Approved, words),
+            Self::Approval { words, .. } => (CrewEventKind::Denied, words),
+            Self::Noted { kind, words } => (kind, words),
         }
     }
 }
 
-fn answered_already() -> ApiError {
+pub(super) fn answered_already() -> ApiError {
     ApiError::invalid_request(
         "that question is not open any more: it was answered, or the task went on",
     )
     .with_param("reason", "answered")
+}
+
+/// Words never approve a command: only approve and deny do, where the whole command is shown.
+fn needs_approval() -> ApiError {
+    invalid(
+        "answer",
+        "needs_approval",
+        "it asks to run a command: only approve or deny answers that, in Claude Manager on the \
+         computer, where the whole command is shown",
+    )
 }
 
 /// How a message reached its task.
@@ -103,6 +133,7 @@ impl Crew {
             return Err(invalid("text", "empty", "the message is empty"));
         }
         self.hold(id).await?;
+        self.check_not_pending(id)?;
         let pictures = if images.is_empty() {
             Vec::new()
         } else {
@@ -111,13 +142,68 @@ impl Crew {
                 .map_err(|reason| invalid("images", "gone", reason))?
         };
         let what = What::Message(text.clone());
-        match self.put(id, from, &text, pictures, interrupt, what).await {
+        let mut said = not_a_notice(&text);
+        if self.asks_command(id) {
+            said.push_str(NOT_APPROVED);
+        }
+        match self.put(id, from, &said, pictures, interrupt, what).await {
             Ok(sent) => Ok(sent),
             Err(error) => {
                 self.drop_if_closed(id);
                 Err(error)
             }
         }
+    }
+
+    fn asks_command(&self, id: &str) -> bool {
+        let asks = self.edit(id, |task| {
+            task.question
+                .as_ref()
+                .is_some_and(|question| question.kind == Some(CrewQuestionKind::Command))
+        });
+        asks == Some(true)
+    }
+
+    /// Claude Manager's own message to a task in any state; what a person or a model wrote in it
+    /// has already gone through [`not_a_notice`].
+    pub(super) async fn tell_member(
+        self: &Arc<Self>,
+        id: &str,
+        from: CrewSpeaker,
+        text: &str,
+        kind: CrewEventKind,
+        words: String,
+    ) -> Result<CrewSent, ApiError> {
+        self.hold(id).await?;
+        let sent = match self.check_not_pending(id) {
+            Ok(()) => {
+                let what = What::Noted { kind, words };
+                self.put(id, from, text, Vec::new(), false, what).await
+            }
+            Err(error) => Err(error),
+        };
+        if sent.is_err() {
+            self.drop_if_closed(id);
+        }
+        sent
+    }
+
+    /// Claude Manager's answer to the command the task's `question` asks about.
+    pub(super) async fn answer_command(
+        self: &Arc<Self>,
+        id: &str,
+        from: CrewSpeaker,
+        question: String,
+        text: &str,
+        is_approved: bool,
+        words: String,
+    ) -> Result<CrewSent, ApiError> {
+        let what = What::Approval {
+            question,
+            is_approved,
+            words,
+        };
+        self.put(id, from, text, Vec::new(), false, what).await
     }
 
     async fn put(
@@ -186,6 +272,7 @@ impl Crew {
         }
         let (kind, words) = what.note();
         self.note(id, kind, Some(from), Some(words)).await;
+        self.waits_heard(id);
         self.record_message(id, &message, from, text, views);
         let (when, state) = match reach {
             Reach::Now(when) => {
@@ -232,6 +319,10 @@ impl Crew {
                 return Err(not_now(
                     "the task is a record from before 協作 was rewritten and can only be read",
                 ));
+            }
+            // It may have been handed in while the message was kept.
+            if is_pending(task) {
+                return Err(handed_in());
             }
             if answers.is_some_and(|question| task.open_question(question).is_none()) {
                 return Err(answered_already());
@@ -440,15 +531,15 @@ impl Crew {
                 .cloned()
                 .ok_or_else(answered_already)?
         };
+        if question.kind == Some(CrewQuestionKind::Command) {
+            return Err(needs_approval());
+        }
         let is_held_open = self.edit(&params.task, |task| {
             task.usable_run().is_some() && task.live.is_held_open
         }) == Some(true);
-        let framed = super::prompt::answer(&question.text, &answer, from);
-        let text = if is_held_open {
-            answer.clone()
-        } else {
-            framed.clone()
-        };
+        let (asked, said) = (not_a_notice(&question.text), not_a_notice(&answer));
+        let framed = super::prompt::answer(&asked, &said, from);
+        let text = if is_held_open { said } else { framed.clone() };
         let what = What::Answer {
             question: question.id,
             words: answer,

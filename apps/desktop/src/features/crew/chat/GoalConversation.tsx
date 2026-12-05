@@ -1,10 +1,11 @@
 import { Ellipsis, Folder } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { LinkAccountProvider } from '@/features/accounts/browser/webLinks';
 import { PaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { CrewCardsScope } from '@/features/claudeChat/crew/crewCardsScope';
+import { useConnection } from '@/ipc/DaemonProvider';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { IconButton } from '@/ui/IconButton';
@@ -22,6 +23,7 @@ import { GoalWaitPanel } from './GoalWaitPanel';
 import { groupOf } from './goalGroups';
 import { goalWaitWords } from './goalWords';
 import { LandingLine } from './LandingLine';
+import { LeadAsks } from './LeadAsks';
 import { LeadComposer } from './LeadComposer';
 import { LeadDelay } from './LeadDelay';
 import { LeadQueue } from './LeadQueue';
@@ -29,6 +31,8 @@ import { LeadTranscript } from './LeadTranscript';
 import { clearSaid, useSaid } from './outbox';
 import { type ChatReadiness, useChatReadiness } from './queueModel';
 import { TerminalPane } from './TerminalPane';
+import { RecordLine } from './takeOver/RecordLine';
+import { TakeOverDialog } from './takeOver/TakeOverDialog';
 import { leadChatKey, useWatchedChat } from './watchedChat';
 
 type TalkState = 'running' | 'starting' | 'waiting' | 'idle' | 'done';
@@ -41,9 +45,9 @@ const CHIP: Readonly<Record<TalkState, string>> = {
   done: 'done',
 };
 
-function talkState(goal: CrewGoal, readiness: ChatReadiness): TalkState {
+function talkState(goal: CrewGoal, isHandedIn: boolean, readiness: ChatReadiness): TalkState {
   if (goal.state === 'waiting' || goal.menuSince !== undefined) return 'waiting';
-  if (groupOf(goal) === 'done') return 'done';
+  if (groupOf(goal, isHandedIn) === 'done') return 'done';
   if (goal.state === 'idle') return 'idle';
   return goal.state === 'starting' || readiness === 'starting' ? 'starting' : 'running';
 }
@@ -81,17 +85,26 @@ export function GoalConversation({
   const line = useLeadLine(goal);
   const said = useSaid(goal, chatKey);
   const opened = useRef<string | null>(null);
+  const [isAskingAnew, setAskingAnew] = useState(false);
   const showTerminal = useOwnTerminal(chatKey);
   const focusBox = () => requestLeadFocus(goal.id);
   const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(chatKey, focusBox);
 
+  const { connection } = useConnection();
+
   useEffect(() => {
+    // A service that went away may have dropped the take-up: ask again once it is back.
+    if (connection !== 'connected') {
+      opened.current = null;
+      return;
+    }
     if (goal.state !== 'idle' || opened.current === goal.id) return;
     opened.current = goal.id;
     open.mutate({ goal: goal.id }, { onError: refuse });
-  }, [goal.id, goal.state, open, refuse]);
+  }, [connection, goal.id, goal.state, open, refuse]);
 
-  const state = talkState(goal, readiness);
+  const isHandedIn = project.handIn !== undefined;
+  const state = talkState(goal, isHandedIn, readiness);
   const name = goal.lead?.name ?? t('crew.lead.name');
   const title = goal.title || t('crew.goals.untitled');
   return (
@@ -139,6 +152,10 @@ export function GoalConversation({
                 land.mutate({ goal: goal.id }, { onError: refuse });
                 return;
               }
+              if (action === 'anew') {
+                setAskingAnew(true);
+                return;
+              }
               update.mutate(
                 { goal: goal.id, isArchived: true },
                 // An archived goal leaves the column: the page moves on to the next one.
@@ -152,14 +169,19 @@ export function GoalConversation({
               );
             }}
           >
-            {goal.landing?.state === 'open' && goal.landing.ahead > 0 && (
+            {!isHandedIn && goal.landing?.state === 'open' && goal.landing.ahead > 0 && (
               <MenuItem id="land">{t('crew.landing.land', { into: goal.landing.into })}</MenuItem>
+            )}
+            {goal.session !== undefined && !goal.isArchived && (
+              <MenuItem id="anew">{t('crew.anew.menu')}</MenuItem>
             )}
             <MenuItem id="archive">{t('crew.goals.archive')}</MenuItem>
           </Menu>
         </MenuTrigger>
       </div>
-      <LandingLine goal={goal} />
+      <LandingLine goal={goal} isHandedIn={isHandedIn} />
+      <RecordLine goal={goal} />
+      <TakeOverDialog goal={goal} isOpen={isAskingAnew} onOpenChange={setAskingAnew} />
       <LinkAccountProvider value={goal.chat?.instance ?? null}>
         {/* Both views stay laid out, one over the other: switching only uncovers. */}
         <div className={styles.views}>
@@ -196,6 +218,7 @@ export function GoalConversation({
               )}
             </div>
             <div className={styles.composerSlot}>
+              <LeadAsks project={project.id} goal={goal} />
               {goal.chat && <LineupPin project={project.id} goal={goal.id} />}
               {goal.chat && (
                 <ChatWaits

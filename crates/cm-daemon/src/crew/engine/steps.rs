@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use cm_proto::{CrewActivityKind, TeamJobItem};
 
+use crate::crew::ASK_CALL;
 use crate::team::stream::{self, Said};
 
 /// Most calls under way that are followed.
@@ -86,6 +87,10 @@ impl Steps {
 
 /// A call by its tool's name, as Claude Code names it, and its input.
 pub(super) fn call(name: &str, input: &serde_json::Value) -> Activity {
+    // What it asks to have approved is read where that is decided, not off a task's row.
+    if name == ASK_CALL {
+        return (CrewActivityKind::Tool, Some(name.to_owned()));
+    }
     if name == "Bash"
         && let Some(command) = input.get("command").and_then(serde_json::Value::as_str)
     {
@@ -155,5 +160,10 @@ mod tests {
         steps.began("c", (CrewActivityKind::Tool, None));
         steps.clear();
         assert!(!steps.is_mid_step());
+        let asked = json!({"question": "May I?", "command": "git push"});
+        assert_eq!(
+            call(ASK_CALL, &asked),
+            (CrewActivityKind::Tool, Some("mcp__task__ask".into()))
+        );
     }
 }

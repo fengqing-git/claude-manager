@@ -10,7 +10,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { needsYouIn } from './attention/useNeedsYouCount';
 import { CrewPage } from './CrewPage';
-import { crewMock, findRail } from './crewTestKit';
+import { crewMock, findRail, unfoldRail } from './crewTestKit';
 import { cardLabel, findCard, memberOf, resetCrew } from './lineup/testKit';
 
 let dispose: (() => void) | null = null;
@@ -135,6 +135,11 @@ describe('what waits for an authorization', () => {
   it('is the person’s in the task list, with the way to it at the end of its line', async () => {
     const { user } = await open('desktopOnly', `/team?goal=${goalIds.signIn}`);
     const rail = await findRail();
+    // The tray asks for the authorization once; the task is listed with the others that wait.
+    const tray = await within(rail).findByRole('region', { name: /^等你決定，/ });
+    expect(tray).toHaveTextContent('要授權一次才能做事');
+    expect(tray).not.toHaveTextContent('要重新登入');
+    await unfoldRail(rail, '等待中', user);
     const row = await within(rail).findByRole('button', { name: /^登入頁無障礙檢查.*要授權一次/ });
     const item = row.closest('li') as HTMLElement;
     await user.click(await within(item).findByRole('button', { name: '授權 Personal 的桌面版' }));
