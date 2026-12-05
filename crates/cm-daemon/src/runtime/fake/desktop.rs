@@ -28,7 +28,7 @@ const NO_PASSWORD: i32 = 2;
 /// Input that makes the stand-in stop reading.
 const STOP_READING: &[u8] = b"stand-in: stop reading\n";
 /// The home folder the simulated Linux would have.
-const FAKE_HOME: &str = "/home/claude";
+pub(super) const FAKE_HOME: &str = "/home/claude";
 
 impl FakeAccount {
     pub(crate) fn desktop_installed(&self, app: DesktopApp) -> bool {

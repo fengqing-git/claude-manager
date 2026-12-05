@@ -1,13 +1,15 @@
 //! The desktop's part of the local `chat.*` protocol, which only `gui` clients may call:
-//! `chat.desktop`, `chat.desktopCommand` and `chat.ask`. The state and the commands are the
-//! contract's desktop extension, re-exported here; `chat.ask` is local only, since its
-//! questions name paths in the account and its answers are the bridge's own lines.
+//! `chat.desktop`, `chat.desktopCommand`, `chat.ask` and `chat.addFile`. The state and the
+//! commands are the contract's desktop extension, re-exported here; `chat.ask` and
+//! `chat.addFile` are local only, since their questions and answers name paths in the account
+//! (and `chat.ask` answers in the bridge's own lines).
 
+use std::fmt;
 use std::time::Duration;
 
 pub use cm_chat_proto::desktop::*;
 
-use cm_chat_proto::{ChatRef, RequestError, ViewerRequest, is_session_id};
+use cm_chat_proto::{ChatRef, InstanceId, RequestError, ViewerRequest, is_session_id};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -19,6 +21,8 @@ pub const ASK_TIMEOUT: Duration = Duration::from_secs(30);
 pub const WORKTREE_REMOVE_TIMEOUT: Duration = Duration::from_secs(180);
 /// The bridge's lines that answer one question, as JSON together.
 pub const MAX_ASK_ANSWER_BYTES: usize = 12 * 1024 * 1024;
+/// The largest file `chat.addFile` takes.
+pub const MAX_CHAT_FILE_BYTES: usize = 30 * 1024 * 1024;
 
 const MAX_PATH_CHARS: usize = 4096;
 const MAX_QUERY_CHARS: usize = 1024;
@@ -45,6 +49,63 @@ impl ViewerRequest for ChatDesktopQuery {
         }
         .validate()
     }
+}
+
+/// `chat.addFile`: a file for a message. Once whole it is written into the account's Linux,
+/// and the message names it there by its path.
+///
+/// Without `total`, `data` (base64) is the whole file, as far as one request holds it. With
+/// `total` (the whole file's bytes) it comes in parts: the first names no `upload`; every later
+/// one names the `upload` the first one's answer gave as its `id`, the `offset` (the decoded
+/// bytes before it) the last answer gave as `next`, and the same `total`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AddChatFile {
+    pub instance: InstanceId,
+    /// The file's name where it came from; the daemon makes it safe for Linux and `@path`.
+    pub name: String,
+    pub data: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub upload: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub offset: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub total: Option<u32>,
+}
+
+/// Without the file's name and content, which are nobody's business in a log.
+impl fmt::Debug for AddChatFile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AddChatFile")
+            .field("instance", &self.instance)
+            .field("encoded_bytes", &self.data.len())
+            .field("upload", &self.upload)
+            .field("offset", &self.offset)
+            .field("total", &self.total)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The answer to `chat.addFile`. While `next` is there the file is not whole: send its part from
+/// that offset with `upload` set to `id`. Once `path` is there the file is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatFileAdded {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub next: Option<u32>,
+    /// The file in the account's Linux: an absolute path without whitespace, quotes, control or
+    /// format characters, so that it can follow `@` as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub path: Option<String>,
 }
 
 /// Parameters of `chat.ask`: one question for the conversation's bridge, as the desktop's

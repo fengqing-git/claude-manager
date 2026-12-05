@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { hasMention, insertAtCaret, insertMention, isMentionSafe, mentionAt } from './mentions';
+import {
+  hasMention,
+  insertAtCaret,
+  insertMention,
+  isMentionSafe,
+  mentionAt,
+  mentionOf,
+} from './mentions';
 
 describe('mentionAt', () => {
   it('finds the token at every caret position inside it, and none outside', () => {
@@ -33,6 +40,16 @@ describe('mentionAt', () => {
     expect(mentionAt('@src/auth.rs and', 4)).toEqual({ start: 0, end: 12, query: 'src' });
   });
 
+  it('is a quoted folder with the caret right after it, and no other quoted path', () => {
+    const text = 'see @"My Notes/"';
+    expect(mentionAt(text, text.length)).toEqual({ start: 4, end: 16, query: 'My Notes/' });
+    expect(mentionAt('@"报告/"看', 6)).toEqual({ start: 0, end: 6, query: '报告/' });
+    // Words after it, the caret inside it, or a quoted file: nothing is being typed.
+    expect(mentionAt('@"报告/"看', 7)).toBeNull();
+    expect(mentionAt('@"报告/"', 5)).toBeNull();
+    expect(mentionAt('@"a b.txt"', 10)).toBeNull();
+  });
+
   it('is none for a caret out of range', () => {
     expect(mentionAt('@a', -1)).toBeNull();
     expect(mentionAt('@a', 3)).toBeNull();
@@ -56,6 +73,28 @@ describe('insertMention', () => {
     });
   });
 
+  it('quotes a folder or file the CLI would not read whole, and names as they are', () => {
+    const folder = insertMention(
+      'x @报',
+      { start: 2, end: 4, query: '报' },
+      { path: '报告/', isDir: true },
+    );
+    expect(folder).toEqual({ text: 'x @"报告/"', caret: 8 });
+    const token = mentionAt(folder.text, folder.caret);
+    expect(token?.query).toBe('报告/');
+    if (!token) return;
+    // What is then taken from inside it replaces it whole.
+    expect(insertMention(folder.text, token, { path: '报告/总结.md', isDir: false }).text).toBe(
+      'x @报告/总结.md ',
+    );
+    expect(insertMention(folder.text, token, { path: '报告/my plan.md', isDir: false }).text).toBe(
+      'x @"报告/my plan.md" ',
+    );
+    expect(insertMention('@', { start: 0, end: 1, query: '' }, { name: '小明' }).text).toBe(
+      '@小明 ',
+    );
+  });
+
   it('puts a folder with its slash and no space, the caret still in the token', () => {
     const inserted = insertMention(
       'x @sr',
@@ -73,6 +112,10 @@ describe('insertAtCaret', () => {
       text: '@a.rs @src/b.rs ',
       caret: 16,
     });
+  });
+
+  it('quotes the paths the CLI would cut short', () => {
+    expect(insertAtCaret('看，', 2, ['报告', 'src']).text).toBe('看， @"报告" @src ');
   });
 
   it('keeps a word before the caret apart from the first mention', () => {
@@ -100,11 +143,23 @@ describe('hasMention and isMentionSafe', () => {
     expect(hasMention('at @ noon')).toBe(false);
   });
 
-  it('refuses whitespace, quotes, control and direction characters', () => {
+  it('refuses quotes, `#`, control and direction characters, not spaces', () => {
     expect(isMentionSafe('src/auth.rs')).toBe(true);
     expect(isMentionSafe('文件/說明.md')).toBe(true);
-    for (const path of ['My Notes/todo list.md', 'a\tb', 'say"hi"', 'a\u0007', 'evil‮txt', '']) {
+    expect(isMentionSafe('My Notes/todo list.md')).toBe(true);
+    for (const path of ['C#/a.cs', 'a\tb', 'say"hi"', 'a\u0007', 'evil‮txt', '']) {
       expect(isMentionSafe(path), JSON.stringify(path)).toBe(false);
+    }
+  });
+});
+
+describe('mentionOf', () => {
+  it('leaves bare what the CLI reads whole, and quotes the rest', () => {
+    for (const path of ['src/auth.rs', 'src/', 'a_1', '报告/总结.md', '/mnt/cm-host/app']) {
+      expect(mentionOf(path)).toBe(`@${path}`);
+    }
+    for (const path of ['报告', 'docs/报告/', 'My Notes', 'a(1)', 'v2.', 'résumé']) {
+      expect(mentionOf(path)).toBe(`@"${path}"`);
     }
   });
 });

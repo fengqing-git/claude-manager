@@ -360,6 +360,17 @@
       "saveFailed": "图片保存失败，请重试。",
       "unavailable": "无法读取此图片，点击重试"
     },
+    "file": {
+      "add": "添加文件或图片",
+      "attached": "已添加的文件",
+      "remove": "移除“{name}”",
+      "tooLarge": "文件超过 30 MB",
+      "tooMany": "每条消息最多 10 个文件",
+      "failed": "文件未发送，请重试。",
+      "diskFull": "沙箱磁盘空间不足，附件未发送。",
+      "tooLong": "加上文件路径后消息过长。请缩短文字，或移除一个文件。",
+      "unreadable": "无法读取“{name}”，请改为拖放进来。"
+    },
     "build": {
       "label": "编译和测试在哪里运行",
       "header": "任务引擎",
@@ -400,6 +411,7 @@
       "busy": "本轮仍在进行，结束后才能切换完全访问权限。",
       "switching": "正在切换到{mode}…",
       "stillSwitching": "还在切换模式，请稍候再试。",
+      "asking": "Claude 正在等你回答，回答之后再切换模式。",
       "switchFailed": "无法以“{mode}”启动 Claude Code，对话已回到原来的模式继续。"
     },
     "model": {
@@ -779,6 +791,7 @@
       "discard": "删除",
       "discardHint": "从列表中移除，不会发送",
       "images": "{count, plural, one {# 张图片} other {# 张图片}}",
+      "files": "{count, plural, one {# 个文件} other {# 个文件}}",
       "full": "最多可以有 20 条消息排队",
       "noRoom": "输入框放不下这些图片，请先移除一些再撤回",
       "queued": "已排队，共 {count} 条",
@@ -835,10 +848,11 @@
     "drop": {
       "hint": "松开即可添加",
       "refusedTitle": "{count, plural, one {有 # 项未添加} other {有 # 项未添加}}",
-      "notShared": "“{name}”不在 {account} 的共享文件夹中。将它所在的文件夹共享给此账号后，即可用 @ 引用。",
-      "imageNotShared": "“{name}”不在共享文件夹中，无法从这里读取。请复制图片后粘贴，或点击“＋”添加图片。",
-      "unsafeName": "“{name}”的路径包含空格，无法用 @ 引用。",
-      "noPath": "浏览器预览无法获取文件的位置，只能添加图片。",
+      "unsafeName": "“{name}”的路径包含 # 或 \"，无法用 @ 引用。",
+      "folder": "“{name}”是文件夹，无法作为附件添加。请先将它共享给 {account}，再拖放进来。",
+      "link": "“{name}”的路径经过符号链接，为安全起见没有读取。请拖入原文件。",
+      "tooLarge": "“{name}”超过 30 MB。",
+      "unreadable": "无法读取“{name}”，请重新拖入。",
       "tooMany": "一次最多添加 20 项，其余的未添加。"
     },
     "find": {

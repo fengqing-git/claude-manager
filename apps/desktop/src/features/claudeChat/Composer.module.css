@@ -210,6 +210,78 @@
   opacity: 1;
 }
 
+/* Files, a chip each, under the photos: the icon, the name cut to fit, and ✕. */
+.files {
+  order: -2;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 4px 2px;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(240px, 100%);
+  height: var(--control);
+  padding: 0 3px 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-item);
+  background: var(--cc-bg-inset);
+  color: var(--cc-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  cursor: default;
+}
+
+/* With nothing to remove (a held draft), the name keeps the same room at both ends. */
+.file:not(:has(.removeFile)) {
+  padding-right: 8px;
+}
+
+.file > svg {
+  flex: none;
+  color: var(--cc-icon);
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.removeFile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cc-icon);
+}
+
+.removeFile:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text);
+}
+
+/* The ring stays inside the chip, clear of the name. */
+.removeFile:focus-visible {
+  outline-offset: 0;
+}
+
 /* Ultracode turning on: a light runs once around the box, which glows and settles. */
 @property --cc-sweep {
   syntax: "<angle>";

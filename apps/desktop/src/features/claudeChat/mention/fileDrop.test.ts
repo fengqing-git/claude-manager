@@ -5,122 +5,132 @@ import { planDrop } from './fileDrop';
 const SHARED = ['/Users/me/Developer/app'];
 const FOLDER = '/Users/me/Developer/app';
 
-const atPath = (path: string): DroppedFile => ({
+const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+const atPath = (path: string): DroppedFile => ({ path, file: null, name: nameOf(path) });
+
+/** What `planDrop` says to read: by this path, from this computer. */
+const read = (path: string, shared: { mention?: string; isUnsafeName?: boolean } = {}) => ({
+  name: nameOf(path),
   path,
-  file: null,
-  name: path.split(/[\\/]/).pop() ?? path,
+  mention: null,
+  isUnsafeName: false,
+  ...shared,
 });
+
+const plan = (paths: readonly string[], folder: string | null = FOLDER, sharedFolders = SHARED) =>
+  planDrop(paths.map(atPath), { sharedFolders, folder }).attach;
 
 describe('planDrop', () => {
   it('attaches a photo the web view handed over, as a paste would', () => {
     const photo = new File(['x'], 'shot.png', { type: 'image/png' });
-    const plan = planDrop([{ path: null, file: photo, name: 'shot.png' }], {
-      sharedFolders: SHARED,
-      folder: FOLDER,
-    });
-    expect(plan).toEqual({ images: [photo], mentions: [], refused: [], isCut: false });
+    expect(
+      planDrop([{ path: null, file: photo, name: 'shot.png' }], {
+        sharedFolders: SHARED,
+        folder: FOLDER,
+      }),
+    ).toEqual({ attach: [{ name: 'shot.png', file: photo }], isCut: false });
   });
 
-  it('refuses what came with no path', () => {
+  it('attaches a file that came with no path, as the browser preview hands over', () => {
     const notes = new File(['x'], 'notes.txt', { type: 'text/plain' });
-    const plan = planDrop([{ path: null, file: notes, name: 'notes.txt' }], {
+    const { attach } = planDrop([{ path: null, file: notes, name: 'notes.txt' }], {
       sharedFolders: SHARED,
       folder: FOLDER,
     });
-    expect(plan.refused).toEqual([{ name: 'notes.txt', reason: 'noPath' }]);
+    expect(attach).toEqual([{ name: 'notes.txt', file: notes }]);
   });
 
-  it('refuses what is outside the shared folders, an image by its own reason', () => {
-    const plan = planDrop(
-      [atPath('/Users/me/Desktop/notes.txt'), atPath('/Users/me/Desktop/shot.PNG')],
-      { sharedFolders: SHARED, folder: FOLDER },
-    );
-    expect(plan.refused).toEqual([
-      { name: 'notes.txt', reason: 'notShared' },
-      { name: 'shot.PNG', reason: 'imageNotShared' },
+  it('attaches what is outside the shared folders, read from this computer', () => {
+    expect(plan(['/Users/me/Desktop/notes.txt', '/Users/me/Desktop/shot.PNG'])).toEqual([
+      read('/Users/me/Desktop/notes.txt'),
+      read('/Users/me/Desktop/shot.PNG'),
     ]);
-    expect(plan.mentions).toEqual([]);
   });
 
-  it('mentions a shared file by its path in the session’s folder, an image too', () => {
-    const plan = planDrop(
-      [atPath('/Users/me/Developer/app/src/auth.rs'), atPath('/Users/me/Developer/app/shot.png')],
+  it('reads what is shared too, with what it is called in the words should it be a folder', () => {
+    const paths = [`${FOLDER}/src/auth.rs`, `${FOLDER}/shot.png`, `${FOLDER}/src`, FOLDER];
+    expect(plan(paths)).toEqual([
+      read(paths[0] ?? '', { mention: 'src/auth.rs' }),
+      read(paths[1] ?? '', { mention: 'shot.png' }),
+      read(paths[2] ?? '', { mention: 'src' }),
+      read(paths[3] ?? '', { mention: FOLDER }),
+    ]);
+  });
+
+  it('calls a shared folder outside the session’s folder by its Linux path', () => {
+    const path = '/Users/me/Developer/lib';
+    expect(plan([path], FOLDER, ['/Users/me/Developer'])).toEqual([read(path, { mention: path })]);
+    // So too when the session's folder is not known.
+    expect(plan([`${FOLDER}/src`], null)).toEqual([
+      read(`${FOLDER}/src`, { mention: `${FOLDER}/src` }),
+    ]);
+  });
+
+  it('knows a shared path that a mention cannot carry', () => {
+    const path = `${FOLDER}/C#`;
+    expect(plan([path])).toEqual([read(path, { isUnsafeName: true })]);
+    // Spaces are fine: the mention is quoted.
+    const spaced = `${FOLDER}/My Notes`;
+    expect(plan([spaced])).toEqual([read(spaced, { mention: 'My Notes' })]);
+  });
+
+  it('keeps the drop’s order', () => {
+    const photo = new File(['x'], 'shot.png', { type: 'image/png' });
+    const notes = new File(['x'], 'notes.txt', { type: 'text/plain' });
+    const { attach } = planDrop(
+      [
+        atPath('/Users/me/Desktop/a.pdf'),
+        { path: null, file: photo, name: 'shot.png' },
+        atPath(`${FOLDER}/src/auth.rs`),
+        { path: null, file: notes, name: 'notes.txt' },
+        atPath('/Users/me/Desktop/b.xlsx'),
+        // Neither a file nor a path: nothing to attach.
+        { path: null, file: null, name: 'nothing' },
+      ],
       { sharedFolders: SHARED, folder: FOLDER },
     );
-    expect(plan.mentions).toEqual(['src/auth.rs', 'shot.png']);
-    expect(plan.refused).toEqual([]);
+    expect(attach.map((item) => item.name)).toEqual([
+      'a.pdf',
+      'shot.png',
+      'auth.rs',
+      'notes.txt',
+      'b.xlsx',
+    ]);
   });
 
-  it('mentions a shared file outside the session’s folder by its Linux path', () => {
-    const plan = planDrop([atPath('/Users/me/Developer/lib/a.rs')], {
-      sharedFolders: ['/Users/me/Developer'],
-      folder: FOLDER,
-    });
-    expect(plan.mentions).toEqual(['/Users/me/Developer/lib/a.rs']);
-  });
-
-  it('mentions the session’s folder itself by its whole path', () => {
-    const plan = planDrop([atPath(FOLDER)], { sharedFolders: SHARED, folder: FOLDER });
-    expect(plan.mentions).toEqual([FOLDER]);
-  });
-
-  it('refuses a name a mention cannot carry', () => {
-    const plan = planDrop([atPath('/Users/me/Developer/app/My Notes/todo list.md')], {
-      sharedFolders: SHARED,
-      folder: FOLDER,
-    });
-    expect(plan.refused).toEqual([{ name: 'todo list.md', reason: 'unsafeName' }]);
-  });
-
-  it('maps a Windows path to its Linux mount', () => {
-    const plan = planDrop(
-      [atPath('C:\\Users\\me\\app\\src\\auth.rs'), atPath('c:\\users\\me\\app\\README.md')],
-      { sharedFolders: ['C:\\Users\\me\\app'], folder: '/mnt/cm-host/c/Users/me/app' },
-    );
-    expect(plan.mentions).toEqual(['src/auth.rs', '/mnt/cm-host/c/users/me/app/README.md']);
+  it('calls a Windows path by its Linux mount', () => {
+    const paths = ['C:\\Users\\me\\app\\src\\auth.rs', 'c:\\users\\me\\app\\README.md'];
+    expect(plan(paths, '/mnt/cm-host/c/Users/me/app', ['C:\\Users\\me\\app'])).toEqual([
+      read(paths[0] ?? '', { mention: 'src/auth.rs' }),
+      read(paths[1] ?? '', { mention: '/mnt/cm-host/c/users/me/app/README.md' }),
+    ]);
   });
 
   it('takes a file dropped from Explorer into a folder the daemon names in canonical form', () => {
-    const plan = planDrop(
-      [
-        atPath(String.raw`C:\Users\user1\cm-chat-test\other\drag-note.txt`),
-        atPath(String.raw`c:\users\User1\cm-chat-test\other\src\a.rs`),
-        atPath(String.raw`C:\Users\user1\cm-chat-test\elsewhere\c.txt`),
-      ],
-      {
-        sharedFolders: [String.raw`\\?\C:\Users\user1\cm-chat-test\other`],
-        folder: '/mnt/cm-host/c/Users/user1/cm-chat-test/other',
-      },
-    );
-    expect(plan.mentions).toEqual([
-      'drag-note.txt',
-      '/mnt/cm-host/c/users/User1/cm-chat-test/other/src/a.rs',
+    const note = String.raw`C:\Users\user1\cm-chat-test\other\drag-note.txt`;
+    const source = String.raw`c:\users\User1\cm-chat-test\other\src\a.rs`;
+    const outside = String.raw`C:\Users\user1\cm-chat-test\elsewhere\c.txt`;
+    expect(
+      plan([note, source, outside], '/mnt/cm-host/c/Users/user1/cm-chat-test/other', [
+        String.raw`\\?\C:\Users\user1\cm-chat-test\other`,
+      ]),
+    ).toEqual([
+      read(note, { mention: 'drag-note.txt' }),
+      read(source, { mention: '/mnt/cm-host/c/users/User1/cm-chat-test/other/src/a.rs' }),
+      read(outside),
     ]);
-    expect(plan.refused).toEqual([{ name: 'c.txt', reason: 'notShared' }]);
   });
 
-  it('refuses a Windows path Linux cannot see', () => {
-    const plan = planDrop([atPath('\\\\server\\share\\a.txt')], {
-      sharedFolders: ['\\\\server\\share'],
-      folder: FOLDER,
-    });
-    expect(plan.refused).toEqual([{ name: 'a.txt', reason: 'notShared' }]);
+  it('has nothing to call a Windows path Linux cannot see', () => {
+    const path = '\\\\server\\share\\a.txt';
+    expect(plan([path], FOLDER, ['\\\\server\\share'])).toEqual([read(path)]);
   });
 
   it('plans the first 20 items of more and says it cut the rest', () => {
-    const many = Array.from({ length: 23 }, (_, index) =>
-      atPath(`/Users/me/Developer/app/f${index}.rs`),
-    );
-    const plan = planDrop(many, { sharedFolders: SHARED, folder: FOLDER });
-    expect(plan.mentions).toHaveLength(20);
-    expect(plan.isCut).toBe(true);
-  });
-
-  it('mentions by the whole path when the session’s folder is not known', () => {
-    const plan = planDrop([atPath('/Users/me/Developer/app/a.rs')], {
-      sharedFolders: SHARED,
-      folder: null,
-    });
-    expect(plan.mentions).toEqual(['/Users/me/Developer/app/a.rs']);
+    const many = Array.from({ length: 23 }, (_, index) => atPath(`${FOLDER}/f${index}.rs`));
+    const { attach, isCut } = planDrop(many, { sharedFolders: SHARED, folder: FOLDER });
+    expect(attach).toHaveLength(20);
+    expect(isCut).toBe(true);
   });
 });

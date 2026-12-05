@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
+use bytes::Bytes;
 use cm_model::{DesktopApp, HardwareProfile};
 use cm_netstack::{NetConfig, NetStack, ProxyConfig, ProxyKind};
 use cm_vm::Hypervisor;
@@ -14,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::activity::{Activity, ActivityCounts, ActivityGuard};
+use crate::attachments;
 use crate::claude_code::ClaudeCodeState;
 use crate::claude_instructions::{self, ClaudeInstructions};
 use crate::clock::{HostClockWatch, HostResumed};
@@ -683,6 +685,20 @@ impl InstanceRuntime {
         session: &str,
     ) -> Result<crate::RemovedConversationFiles> {
         crate::conversation_files::remove(&self.inner, session).await
+    }
+
+    /// Writes a file attached to a chat message to `~/.cache/cm/attachments/<folder>/<name>` in
+    /// Linux and answers its absolute path; attachment folders older than 30 days go then.
+    /// `folder` and `name` are plain names, and `folder` is a new one. Fails with `NotRunning`
+    /// unless Linux is ready; never boots it. Fails with `NotEnoughLinuxDisk`, the file
+    /// unwritten, when less than [`crate::attachment_space_needed`] is free.
+    pub async fn save_attachment(
+        &self,
+        folder: &str,
+        name: &str,
+        content: Bytes,
+    ) -> Result<String> {
+        attachments::save(&self.inner, folder, name, content).await
     }
 
     /// `~/.claude/CLAUDE.md` of the user inside Linux. Fails with `NotRunning` unless Linux

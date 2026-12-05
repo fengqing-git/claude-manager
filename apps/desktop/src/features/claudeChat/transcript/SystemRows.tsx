@@ -102,7 +102,13 @@ export function NoticeRow({
       ? t('chat.turnError')
       : item.code === 'image_failed'
         ? t('chat.image.failed')
-        : t('chat.submitFailed');
+        : item.code === 'file_failed'
+          ? t('chat.file.failed')
+          : item.code === 'disk_full'
+            ? t('chat.file.diskFull')
+            : item.code === 'message_too_long'
+              ? t('chat.file.tooLong')
+              : t('chat.submitFailed');
   // Why the terminal's box turned the message away, and what to do there; the words stay in
   // the composer for sending again.
   const text =

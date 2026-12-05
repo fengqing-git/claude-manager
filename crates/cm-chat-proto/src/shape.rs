@@ -15,6 +15,7 @@ const ACTIONS: &[&str] = &[
     "setModel",
     "setEffort",
     "unqueue",
+    "retry",
 ];
 const ANSWERS: &[&str] = &["permission", "question", "plan", "subSession", "terminal"];
 const PLAN_DECISIONS: &[&str] = &["approve", "keepPlanning"];
@@ -55,7 +56,7 @@ pub(crate) fn command(value: &Value) -> Result<(), Error> {
 fn action(value: &Value) -> Result<(), Error> {
     let fields: &'static [&'static str] = match kind(value) {
         "send" => &["kind", "text", "images", "when"],
-        "stop" => &["kind"],
+        "stop" | "retry" => &["kind"],
         "answer" => &["kind", "card", "answer"],
         "setMode" => &["kind", "mode", "confirmDangerous"],
         "setModel" => &["kind", "model"],

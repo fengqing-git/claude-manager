@@ -160,6 +160,7 @@ async fn run(
             } else {
                 request
             };
+            let request = super::attachment_access::with_attachment_access(request);
             account
                 .runtime
                 .open_session(request)

@@ -7,4 +7,4 @@ export type ChatAction = { "kind": "send", text: string,
 /**
  * Ids from `chat.addImage`.
  */
-images: Array<string>, when: SendWhen, } | { "kind": "stop" } | { "kind": "answer", card: string, answer: CardAnswer, } | { "kind": "setMode", mode: PermissionModeId, confirmDangerous: boolean, } | { "kind": "setModel", model: string, } | { "kind": "setEffort", level: string, } | { "kind": "unqueue", entry: string, isBackToBox: boolean, };
+images: Array<string>, when: SendWhen, } | { "kind": "stop" } | { "kind": "answer", card: string, answer: CardAnswer, } | { "kind": "setMode", mode: PermissionModeId, confirmDangerous: boolean, } | { "kind": "setModel", model: string, } | { "kind": "setEffort", level: string, } | { "kind": "unqueue", entry: string, isBackToBox: boolean, } | { "kind": "retry" };

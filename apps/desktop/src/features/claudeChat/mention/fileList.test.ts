@@ -34,7 +34,8 @@ describe('listFiles', () => {
     const bridge = await open();
     const listed = listFiles(TAB, 'src/au');
     const entries = [
-      { path: 'My Notes/', isDir: true },
+      { path: 'C#/', isDir: true },
+      { path: 'say"hi".txt', isDir: false },
       ...Array.from({ length: 20 }, (_, index) => ({ path: `src/f${index}.rs`, isDir: false })),
     ];
     const asked = await bridge.answer('list_files', { type: 'files', entries, isPartial: true });

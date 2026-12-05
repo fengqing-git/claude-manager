@@ -20,7 +20,7 @@ vi.mock('../rewind/rewindActions', async (original) => ({
 
 const TAB = 'tab';
 const REF = '33333333-2222-4333-8444-555555555555';
-const DRAFT = { text: 'also this', images: [] };
+const DRAFT = { text: 'also this', images: [], files: [] };
 const LIVE = { readDraft: () => DRAFT };
 
 /** `null`: the first prompt is not in the session file yet. */

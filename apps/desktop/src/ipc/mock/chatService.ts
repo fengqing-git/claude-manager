@@ -24,6 +24,7 @@ const CAPABILITIES: Capability[] = [
   'desktopControls',
   'imageParts',
   'skipQuestions',
+  'retry',
 ];
 
 export function chatHelloHandlers(): Partial<Record<MethodName, AnyHandler>> {

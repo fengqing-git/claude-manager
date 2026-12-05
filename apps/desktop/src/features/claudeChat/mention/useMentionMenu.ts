@@ -219,7 +219,7 @@ export function useMentionMenu(
   const pick = (index: number) => {
     if (!token) return;
     const item = extraRows[index];
-    const entry = item ? { path: item.name, isDir: false } : rows[index - extraRows.length];
+    const entry = item ? { name: item.name } : rows[index - extraRows.length];
     if (!entry) return;
     const next = insertMention(text, token, entry);
     note(next);
@@ -264,7 +264,8 @@ export function useMentionMenu(
         setActive((selected + step) % total);
         return true;
       }
-      if (event.key === 'Enter' || event.key === 'Tab') {
+      // Shift+Tab switches the mode with a menu open too, as in the CLI.
+      if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) {
         event.preventDefault();
         pick(selected);
         return true;

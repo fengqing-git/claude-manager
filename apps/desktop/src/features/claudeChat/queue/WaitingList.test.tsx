@@ -93,6 +93,18 @@ describe('WaitingList', () => {
     expect(within(rows[1] as HTMLElement).getByText('2 張相片')).toBeInTheDocument();
   });
 
+  it('counts a message’s files instead of showing their paths', async () => {
+    const path = `/home/leah/.cache/cm/attachments/${'a'.repeat(32)}/report.pdf`;
+    const { region } = await list([entry('a', `read it\n- ${path}`)]);
+    const row = within(region).getByRole('listitem');
+    expect(within(row).getByText('1 個檔案')).toBeInTheDocument();
+    expect(within(row).getByText('read it').closest('[title]')).toHaveAttribute(
+      'title',
+      'read it\nreport.pdf',
+    );
+    expect(row).not.toHaveTextContent('/home/leah');
+  });
+
   it('takes one entry back, or deletes it, by its own named buttons', async () => {
     const { user, region } = await list([entry('a', 'first'), entry('b', 'second')]);
     const takeBack = within(region).getAllByRole('button', { name: '收回' });

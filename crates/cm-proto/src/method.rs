@@ -22,7 +22,7 @@ use crate::browser_local_service::{
     SetBrowserLocalService,
 };
 use crate::chat::{self, ChatWatching, WatchChat};
-use crate::chat_desktop::{AskChat, ChatAskAnswer, ChatDesktopQuery};
+use crate::chat_desktop::{AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded};
 use crate::chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostImage, ChatHostImageAdded,
     ChatHostImageTarget, ChatHostQuery, ChatHostTarget, NewChatHost, PutChatHostImage,
@@ -587,6 +587,9 @@ methods! {
     "chat.image" => ChatImageGet(chat::ChatImageQuery) -> chat::ChatImageChunk;
     /// An image for a later `send` or `chat.start`, whole or (with `imageParts`) in parts.
     "chat.addImage" => ChatAddImage(chat::AddChatImage) -> chat::ChatImageAdded;
+    /// A file for a message, whole or in parts, written into the account's Linux for the message
+    /// to name by its path (`gui` only).
+    "chat.addFile" => ChatAddFile(AddChatFile) -> ChatFileAdded;
     /// A new conversation, or a saved one taken up; with `host`, in that chat tab.
     "chat.start" => ChatStart(chat::StartChat) -> chat::ChatStarted;
     /// One thing a viewer asks of a conversation, once per `key`.
@@ -827,6 +830,10 @@ mod tests {
                 json!({"instance": chat["instance"], "data": "iVBO"}),
             ),
             (
+                "chat.addFile",
+                json!({"instance": chat["instance"], "name": "報告 1.pdf", "data": "JVBE"}),
+            ),
+            (
                 "chat.start",
                 json!({"instance": chat["instance"], "folder": "/w", "key": "s-1", "host": "h1"}),
             ),
@@ -860,6 +867,30 @@ mod tests {
             )
             .is_err()
         );
+        let part = json!({
+            "instance": chat["instance"], "name": "a.pdf", "data": "JVBE",
+            "upload": "u1", "offset": 3, "total": 6,
+        });
+        let Call::ChatAddFile(file) = Call::decode("chat.addFile", part.clone()).unwrap() else {
+            panic!("decoded the wrong method");
+        };
+        assert_eq!((file.offset, file.total), (Some(3), Some(6)));
+        assert_eq!(serde_json::to_value(&file).unwrap(), part);
+        let shown = format!("{file:?}");
+        assert!(
+            !shown.contains("a.pdf") && !shown.contains("JVBE"),
+            "{shown}"
+        );
+        for refused in [
+            json!({"instance": chat["instance"], "data": "JVBE"}),
+            json!({"instance": chat["instance"], "name": "a", "data": "", "path": "/etc/x"}),
+            json!({"name": "a", "data": ""}),
+        ] {
+            assert!(
+                Call::decode("chat.addFile", refused.clone()).is_err(),
+                "{refused}"
+            );
+        }
         let StreamCall::ChatWatch(params) = StreamCall::decode(
             "chat.watch",
             json!({"chat": chat, "after": 4, "viewer": {"window": "main", "place": "preview"}}),

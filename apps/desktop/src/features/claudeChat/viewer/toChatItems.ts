@@ -2,6 +2,7 @@
 // item is made once and kept while neither it nor what it depends on changed, so rows that did
 // not change stay the same objects, as the app's own reducer keeps them.
 import type { ChatImage, ChatItem, DesktopTask, ItemBody, ToolDetail } from '@/gen/proto';
+import { withoutAttachmentNote } from '../attachmentNote';
 import type { NoticeCode, ChatItem as ShownItem, ToolItem, ToolState } from '../chatModel';
 import type { TaskKind } from '../tasks/taskModel';
 import { taskKindOf } from '../tasks/taskModel';
@@ -145,7 +146,7 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
       return {
         kind: 'user',
         id,
-        text: body.text,
+        text: withoutAttachmentNote(body.text, body.textTotal !== undefined),
         images,
         ...(body.ref ? { ref: body.ref } : {}),
         ...(body.fromQueue ? { fromQueue: true } : {}),

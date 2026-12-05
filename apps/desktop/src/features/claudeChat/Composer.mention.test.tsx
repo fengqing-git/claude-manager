@@ -8,6 +8,7 @@ import { useChatStore } from './chatStore';
 import { setRunning, showChat } from './chatTestKit';
 import { forgetDraft } from './draft/draftStore';
 import type { FileEntry, FileList } from './mention/fileList';
+import { switchMode } from './modeControl';
 import { useChatEscape } from './useChatEscape';
 
 const mocks = vi.hoisted(() => ({
@@ -197,6 +198,15 @@ describe('Composer, mentioning files with @', () => {
     expect(field()).toHaveFocus();
   });
 
+  it('leaves Shift+Tab to the mode switch with the list open, as the CLI does', async () => {
+    await mount();
+    await typed('@to');
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true });
+    expect(field()).toHaveValue('@to');
+    expect(switchMode).toHaveBeenCalledWith(TAB, 'acceptEdits');
+  });
+
   it('keeps the list open on a folder, listing what is in it', async () => {
     await mount();
     await typed('@au');
@@ -279,7 +289,7 @@ describe('Composer, mentioning files with @', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['新增相片', '提及檔案', '斜線指令']);
+    ).toEqual(['新增檔案或相片', '提及檔案', '斜線指令']);
   });
 
   it('leaves the keyboard in the box after the + menu’s slash commands too', async () => {

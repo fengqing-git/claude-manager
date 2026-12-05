@@ -360,6 +360,17 @@
       "saveFailed": "The image wasn’t saved. Please try again.",
       "unavailable": "Couldn’t read this image. Press to try again"
     },
+    "file": {
+      "add": "Add files or photos",
+      "attached": "Added files",
+      "remove": "Remove {name}",
+      "tooLarge": "The file is over 30 MB",
+      "tooMany": "A message can carry 10 files at most",
+      "failed": "The file was not sent. Try again.",
+      "diskFull": "The sandbox is out of disk space. The message was not sent.",
+      "tooLong": "With the file paths the message is too long. Shorten the text or remove a file.",
+      "unreadable": "{name} couldn’t be read. Drag it here instead."
+    },
     "build": {
       "label": "Where builds and tests run",
       "header": "Task engine",
@@ -400,6 +411,7 @@
       "busy": "This turn is still running. Switch full access once it ends.",
       "switching": "Switching to {mode}…",
       "stillSwitching": "Still switching modes. Try again in a moment.",
+      "asking": "Claude is waiting for your answer. Switch modes once you have given it.",
       "switchFailed": "Claude Code could not start in {mode}, so the conversation went on in the mode it had."
     },
     "model": {
@@ -779,6 +791,7 @@
       "discard": "Delete",
       "discardHint": "Remove it from the list without sending",
       "images": "{count, plural, one {# photo} other {# photos}}",
+      "files": "{count, plural, one {# file} other {# files}}",
       "full": "At most 20 messages can wait",
       "noRoom": "The box has no room for these photos. Remove some, then take it back",
       "queued": "Queued. {count} waiting",
@@ -835,10 +848,11 @@
     "drop": {
       "hint": "Drop to add",
       "refusedTitle": "{count, plural, one {# item wasn’t added} other {# items weren’t added}}",
-      "notShared": "{name} isn’t in a folder shared with {account}. Share its folder with this account, then mention it with @.",
-      "imageNotShared": "{name} is outside the shared folders and can’t be read from here. Copy the image and paste it, or use + to add a photo.",
-      "unsafeName": "The path of {name} has a space in it, so it can’t be mentioned with @.",
-      "noPath": "The browser preview can’t tell where a file is. Only images can be added.",
+      "unsafeName": "The path of {name} contains # or \", so it can’t be mentioned with @.",
+      "folder": "{name} is a folder, which can’t be attached. Share it with {account}, then drag it in again.",
+      "link": "The path of {name} goes through a symbolic link, so it wasn’t read. Drag the original file instead.",
+      "tooLarge": "{name} is over 30 MB.",
+      "unreadable": "{name} couldn’t be read. Drop it again.",
       "tooMany": "At most 20 items at a time. The rest weren’t added."
     },
     "find": {

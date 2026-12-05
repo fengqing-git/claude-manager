@@ -64,6 +64,7 @@ impl ChatCommand {
                 _ => Ok(()),
             },
             ChatAction::Unqueue { .. } => require(granted, Capability::Queue, "queue"),
+            ChatAction::Retry => require(granted, Capability::Retry, "retry"),
             _ => Ok(()),
         }
     }

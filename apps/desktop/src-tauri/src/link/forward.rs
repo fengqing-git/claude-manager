@@ -242,6 +242,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             ChatItemText,
             ChatImageGet,
             ChatAddImage,
+            ChatAddFile,
             ChatStart,
             ChatCommandSend,
             ChatSeen,
@@ -351,6 +352,10 @@ mod tests {
             (
                 "chat.addImage",
                 serde_json::json!({"instance": chat["instance"], "data": "iVBO"}),
+            ),
+            (
+                "chat.addFile",
+                serde_json::json!({"instance": chat["instance"], "name": "a.pdf", "data": "JVBE"}),
             ),
             (
                 "chat.start",

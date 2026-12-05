@@ -40,6 +40,7 @@ fn takes_each_sound_action() {
         json!({ "kind": "setModel", "model": "claude-opus-5-5[1m]" }),
         json!({ "kind": "setEffort", "level": "max" }),
         json!({ "kind": "unqueue", "entry": "q1", "isBackToBox": true }),
+        json!({ "kind": "retry" }),
     ] {
         let parsed = parse::<ChatCommand>(&command(action.clone()));
         assert!(parsed.is_ok(), "{action}: {parsed:?}");
@@ -56,6 +57,7 @@ fn refuses_a_field_it_does_not_know_at_any_depth() {
         top,
         in_chat,
         command(json!({ "kind": "stop", "force": true })),
+        command(json!({ "kind": "retry", "entry": "q1" })),
         command(json!({ "kind": "send", "text": "x", "silent": true })),
         command(
             json!({ "kind": "answer", "card": "c", "answer": { "kind": "permission", "decision": "allow", "scope": "repo" } }),
@@ -223,6 +225,12 @@ fn keeps_to_what_the_viewer_was_given() {
     assert!(matches!(
         command_of(json!({ "kind": "stop" })).action,
         ChatAction::Stop
+    ));
+    let retry = command_of(json!({ "kind": "retry" }));
+    assert!(retry.check_rights(&desktop).is_ok());
+    assert!(matches!(
+        retry.check_rights(phone),
+        Err(RequestError::Unsupported("retry"))
     ));
 }
 

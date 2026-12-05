@@ -32,6 +32,8 @@ pub enum Capability {
     ImageParts,
     /// A question card may be answered with `isSkipped`: the person declines all of it.
     SkipQuestions,
+    /// `retry` sends a message that did not go in once more.
+    Retry,
     #[serde(other)]
     Unknown,
 }
@@ -54,6 +56,7 @@ impl Capability {
         Capability::Terminal,
         Capability::DesktopControls,
         Capability::SkipQuestions,
+        Capability::Retry,
     ];
 }
 

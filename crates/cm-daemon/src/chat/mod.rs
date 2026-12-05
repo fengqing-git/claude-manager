@@ -4,9 +4,9 @@
 //! opens the host's bridge and `claude` itself, reached through a [`handle::RunnerHandle`].
 //!
 //! [`ChatService`] is the in-process interface: opening a conversation as a viewer, the list and
-//! the history, images, starting, commands, the desktop's own state and questions for the
-//! bridge, and a broadcast of what changed. It knows nothing of IPC: [`handlers`] and [`stream`]
-//! are the local protocol's side of it.
+//! the history, images and files for messages, starting, commands, the desktop's own state and
+//! questions for the bridge, and a broadcast of what changed. It knows nothing of IPC:
+//! [`handlers`] and [`stream`] are the local protocol's side of it.
 
 mod answered;
 mod archive;
@@ -19,6 +19,7 @@ mod earlier_texts;
 mod effects;
 pub(crate) mod engines;
 mod feed;
+mod files;
 mod follow;
 mod guest;
 pub(crate) mod handle;

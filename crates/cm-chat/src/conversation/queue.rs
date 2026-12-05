@@ -153,6 +153,12 @@ impl Queue {
     }
 
     /// Sending again tries a failed head again.
+    pub(super) fn head_has_images(&self) -> bool {
+        self.entries
+            .first()
+            .is_some_and(|entry| !entry.images.is_empty())
+    }
+
     pub(super) fn retry_head(&mut self) {
         if let Some(head) = self.entries.first_mut() {
             head.is_failed = false;

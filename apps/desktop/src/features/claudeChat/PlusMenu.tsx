@@ -7,8 +7,9 @@ import { ChatMenuItem, ChatPopover, menuClass } from './kit/ChatMenu';
 import { ICON } from './kit/icons';
 
 /**
- * The ＋ at the start of the message box: a photo, a file to mention, or a slash command. A box
- * that takes no photos or commands (協作's, for a goal still to start) leaves those out.
+ * The ＋ at the start of the message box: a file or photo to attach, a file to mention, or a slash
+ * command. A box that takes no attachments or commands (協作's, for a goal still to start) leaves
+ * those out.
  */
 export function PlusMenu({
   isDisabled,
@@ -17,10 +18,13 @@ export function PlusMenu({
   onSlash,
   onDone,
   mentionLabel,
+  imagesLabel,
 }: {
   isDisabled: boolean;
   /** Opens the file picker, which takes the focus itself. */
   onImages?: () => void;
+  /** What that item says, where the picker takes more than photos. */
+  imagesLabel?: string;
   onMention: () => void;
   onSlash?: () => void;
   /** After a choice that leaves something to type: the caret goes back to the box. */
@@ -50,7 +54,7 @@ export function PlusMenu({
             afterOverlayCloses(onDone);
           }}
         >
-          {onImages && <ChatMenuItem id="images" label={t('chat.image.add')} />}
+          {onImages && <ChatMenuItem id="images" label={imagesLabel ?? t('chat.image.add')} />}
           <ChatMenuItem id="mention" label={mentionLabel ?? t('chat.mention.add')} />
           {onSlash && <ChatMenuItem id="slash" label={t('chat.slashCommands')} />}
         </Menu>

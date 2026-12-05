@@ -13,6 +13,7 @@ use tokio::sync::{Semaphore, broadcast};
 use tokio::time::Instant;
 
 use super::archive::Archive;
+use super::files::Files;
 use super::images::Images;
 use super::keys::Remembered;
 use super::recovery::RecoveryPolicy;
@@ -117,6 +118,7 @@ pub(crate) struct ChatService {
     table: Mutex<Table>,
     pub(crate) watchers: Arc<Watchers>,
     pub(crate) images: Images,
+    pub(super) files: Files,
     pub(crate) starts: tokio::sync::Mutex<HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>>,
     pub(crate) history: super::history::Histories,
     /// What each account's conversations reported of the models and modes they start with.
@@ -148,6 +150,7 @@ impl ChatService {
             table: Mutex::default(),
             watchers: Arc::default(),
             images: Images::default(),
+            files: Files::default(),
             starts: tokio::sync::Mutex::default(),
             history: super::history::Histories::default(),
             known: super::known_controls::KnownControls::default(),
@@ -354,8 +357,10 @@ impl ChatService {
         gone
     }
 
-    /// Ended conversations nobody watched for [`ENDED_KEPT`] go.
+    /// Ended conversations nobody watched for [`ENDED_KEPT`] go, and so do files left half
+    /// added.
     pub(crate) fn sweep(&self, now: Instant) {
+        self.files.sweep(now);
         let kept = self.kept();
         let mut table = self.table();
         let stale: Vec<ChatRef> = table

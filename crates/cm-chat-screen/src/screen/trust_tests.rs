@@ -125,15 +125,39 @@ fn starts_over_when_a_vs16_widens_a_character_from_before_the_resize() {
 }
 
 #[test]
-fn waits_for_the_program_to_leave_the_alternate_screen() {
-    let mut screen = screen(20, 2, b"normal\x1b[?1049halt");
-    screen.resize(10, 2).unwrap();
+fn trusts_what_a_full_screen_program_draws_again_after_a_resize() {
+    let mut screen = screen(20, 3, b"normal\x1b[?1049h\x1b[Hold\r\nbox\r\nfooter");
+    screen.resize(10, 3).unwrap();
+    assert_eq!(screen.fresh_tail(3), None);
+    screen.feed(b"\x1b[3;1H\x1b[2Kfooter");
+    assert_eq!(screen.fresh_tail(3).as_deref(), Some("footer"));
     screen.feed(b"\x1b[2J\x1b[Hdrawn");
-    assert!(!screen.is_tail_redrawn(2));
+    assert!(screen.is_tail_redrawn(3));
+    // The screen behind is as the program left it before the resize.
     screen.feed(b"\x1b[?1049l");
-    assert_eq!(screen.tail(2), "normal");
-    assert!(!screen.is_tail_redrawn(2));
+    assert_eq!(screen.tail(3), "normal");
+    assert!(!screen.is_tail_redrawn(3));
     screen.feed(b"\x1b[2J\x1b[Hnew");
+    assert!(screen.is_tail_redrawn(3));
+}
+
+#[test]
+fn distrusts_the_screen_behind_an_alternate_one_entered_after_a_resize() {
+    let mut screen = screen(20, 2, b"old");
+    screen.resize(10, 2).unwrap();
+    screen.feed(b"\x1b[?1049h");
+    assert!(screen.is_tail_redrawn(2));
+    screen.feed(b"\x1b[?1049l");
+    assert_eq!(screen.tail(2), "old");
+    assert!(!screen.is_tail_redrawn(2));
+}
+
+#[test]
+fn trusts_a_rebuilt_alternate_screen_once_drawn_again() {
+    let mut screen = screen(10, 2, b"\x1b[?1049hbox\r\nfoot");
+    screen.distrust();
+    assert_eq!(screen.fresh_tail(2), None);
+    screen.feed(b"\x1b[2J\x1b[Hbox\r\nfoot");
     assert!(screen.is_tail_redrawn(2));
 }
 

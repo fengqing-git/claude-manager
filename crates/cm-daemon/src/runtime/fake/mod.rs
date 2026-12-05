@@ -3,6 +3,7 @@
 //! its first start, and `claude` sessions wait for that. Development and tests only; release
 //! builds leave this out.
 
+mod attachments;
 mod boot;
 mod command;
 mod desktop;
@@ -17,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use bytes::Bytes;
 use cm_model::{Instance, InstanceId};
 use cm_proto::{ApiError, DesktopApp, ErrorCode, Program, SetupState};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -46,6 +48,10 @@ pub(crate) struct FakeRuntime {
     provisioned: Mutex<HashSet<InstanceId>>,
     /// The receiver plugins each account's Linux holds.
     plugins: Mutex<HashMap<InstanceId, Vec<cm_instance::InstalledPlugin>>>,
+    /// The newest files attached to messages in each account's Linux, by path.
+    attachments: Mutex<HashMap<InstanceId, Vec<(String, Bytes)>>>,
+    /// The bytes free on each account's disk, where a test says; room for any file otherwise.
+    free_space: Mutex<HashMap<InstanceId, u64>>,
     /// The desktop apps each account's Linux has.
     desktops: Mutex<HashSet<(InstanceId, DesktopApp)>>,
     /// What each account's last Claude Desktop opening would have put in Linux and started.
@@ -78,6 +84,8 @@ pub(crate) struct FakeRuntime {
 pub(crate) struct FakeAccount {
     runtime: Arc<FakeRuntime>,
     id: InstanceId,
+    /// `claudeN`, which names the account in errors.
+    command: String,
     report: Arc<ReportFn>,
     /// Claude Code's setup while the account runs; `claude` sessions wait for `Done`.
     setup: watch::Sender<Option<SetupState>>,
@@ -104,6 +112,8 @@ impl FakeRuntime {
             booted: Mutex::new(HashSet::new()),
             provisioned: Mutex::new(HashSet::new()),
             plugins: Mutex::new(HashMap::new()),
+            attachments: Mutex::default(),
+            free_space: Mutex::default(),
             desktops: Mutex::new(HashSet::new()),
             desktop_launches: Mutex::new(HashMap::new()),
             chrome_launches: Mutex::default(),
@@ -162,6 +172,7 @@ impl FakeRuntime {
         FakeAccount {
             runtime: Arc::clone(self),
             id: instance.id,
+            command: instance.slot.command(),
             report: Arc::new(report),
             setup: watch::Sender::new(None),
         }

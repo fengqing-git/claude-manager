@@ -5,13 +5,14 @@
 use std::sync::Arc;
 
 use cm_chat_proto::{
-    ChatImageQuery, ChatItemsQuery, ChatOpened, ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatImageQuery, ChatItemsQuery, ChatOpened, ItemTextPage, ItemTextQuery, MarkChatSeen, OpenChat,
 };
-use cm_remote::api::{ApiError, ApiResponse, Done, Missing};
+use cm_remote::api::{ApiError, ApiResponse, Done, Missing, limits};
 
 use super::chats::{Chats, PhoneViewer};
 use super::deferred::{smaller_chunk, smaller_text};
 use super::errors::to_phone;
+use super::shown::attachment_note::without_attachment_note;
 use super::shown::{self, ShownFeed, Streaming};
 use super::work::Job;
 use crate::remote::service::Answer;
@@ -62,15 +63,45 @@ pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemT
                 what: Missing::Item,
             });
         }
-        let offset = query.offset;
+        let page = if shown::is_persons(held.as_ref(), &query.item) {
+            persons_text(&chats, &viewer, query).await?
+        } else {
+            let offset = query.offset;
+            let page = chats
+                .item_text(&viewer, query)
+                .await
+                .map_err(|error| to_phone(&error))?;
+            smaller_text(offset, page)?
+        };
+        Ok(Answer::ready(ApiResponse::ItemText(page)))
+    }))
+}
+
+/// A page of a person's message as a phone is shown it. The attachment note may lie across the
+/// service's pages: the whole is read, and offsets are into what the phone is shown of it.
+async fn persons_text(
+    chats: &Arc<dyn Chats>,
+    viewer: &PhoneViewer,
+    query: ItemTextQuery,
+) -> Result<ItemTextPage, ApiError> {
+    let mut whole = String::new();
+    let mut offset = 0;
+    loop {
+        let asked = ItemTextQuery {
+            offset,
+            ..query.clone()
+        };
         let page = chats
-            .item_text(&viewer, query)
+            .item_text(viewer, asked)
             .await
             .map_err(|error| to_phone(&error))?;
-        Ok(Answer::ready(ApiResponse::ItemText(smaller_text(
-            offset, page,
-        )?)))
-    }))
+        whole.push_str(&page.text);
+        match page.next {
+            Some(next) if next > offset => offset = next,
+            _ => break,
+        }
+    }
+    limits::item_text_page(&without_attachment_note(&whole, false), query.offset)
 }
 
 /// Only an id that can name nothing but a person's image reaches the service.

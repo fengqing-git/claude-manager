@@ -36,9 +36,19 @@ pub(super) struct ModeSwitch {
     pub(super) target: PermissionModeId,
     pub(super) start: PermissionModeId,
     pub(super) from: PermissionModeId,
+    /// The keys pressed for it; none while the footer is still to be read.
     pub(super) presses: u8,
     /// An approved plan asked for it: a failure says so.
     pub(super) is_for_plan: bool,
+}
+
+impl ModeSwitch {
+    /// The walk goes on to `target`; a key in flight counts as the first one towards it.
+    pub(super) fn retarget(&mut self, target: PermissionModeId) {
+        self.target = target;
+        self.start = self.from;
+        self.presses = self.presses.min(1);
+    }
 }
 
 /// A switch the plugin runs, waiting for the CLI's answer.

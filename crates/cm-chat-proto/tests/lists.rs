@@ -226,7 +226,8 @@ fn pins_the_hello_and_every_capability() {
             "subSessions",
             "terminal",
             "desktopControls",
-            "skipQuestions"
+            "skipQuestions",
+            "retry"
         ]
     );
 }

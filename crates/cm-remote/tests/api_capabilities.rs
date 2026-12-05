@@ -83,7 +83,7 @@ fn sound(method: Method) -> Value {
 
 // --- the kinds, each named once in an exhaustive match ---------------------------------------
 
-const ACTIONS: [&str; 7] = [
+const ACTIONS: [&str; 8] = [
     "send",
     "stop",
     "answer",
@@ -91,6 +91,7 @@ const ACTIONS: [&str; 7] = [
     "setModel",
     "setEffort",
     "unqueue",
+    "retry",
 ];
 
 fn action_name(action: &ChatAction) -> &'static str {
@@ -102,6 +103,7 @@ fn action_name(action: &ChatAction) -> &'static str {
         ChatAction::SetModel { .. } => "setModel",
         ChatAction::SetEffort { .. } => "setEffort",
         ChatAction::Unqueue { .. } => "unqueue",
+        ChatAction::Retry => "retry",
     }
 }
 
@@ -410,6 +412,11 @@ fn command_rows() -> Vec<Row> {
             "unqueue away",
             json!({ "kind": "unqueue", "entry": "q1" }),
             sends.clone(),
+        ),
+        command(
+            "retry",
+            json!({ "kind": "retry" }),
+            refused_because("retry"),
         ),
         command(
             "an action no version has",

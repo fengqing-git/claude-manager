@@ -11,6 +11,7 @@ export const MAX_USER_ITEM_BYTES = 64 * 1024;
 export const MAX_PLAN_BYTES = 64 * 1024;
 export const MAX_TOOL_OUTPUT_BYTES = 16 * 1024;
 export const MAX_QUEUE = 20;
+export const MAX_QUEUE_PREVIEW_CHARS = 2000;
 export const MAX_QUESTIONS = 4;
 export const MAX_PERMISSION_OPTIONS = 8;
 export const MAX_IMAGES = 5;

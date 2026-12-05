@@ -625,6 +625,9 @@ async fn run(
         Call::ChatAddImage(params) => {
             reply::<method::ChatAddImage>(chat::add_image(daemon, connection, &params))
         }
+        Call::ChatAddFile(params) => {
+            reply::<method::ChatAddFile>(chat::add_file(daemon, connection, params).await)
+        }
         Call::ChatStart(params) => {
             reply::<method::ChatStart>(chat::start(daemon, connection, params).await)
         }

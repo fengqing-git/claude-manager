@@ -6,8 +6,8 @@ import { folderOf } from './chatTabs';
 import { type RememberedMode, rememberFolderPrefs } from './prefs/folderPrefs';
 import * as daemon from './viewer/daemonChat';
 
-/** `switching`: another switch is still on its way. */
-export type SwitchResult = 'done' | 'failed' | 'busy' | 'switching';
+/** `switching`: a relaunch is on its way. `asking`: Claude waits for an answer. */
+export type SwitchResult = 'done' | 'failed' | 'busy' | 'switching' | 'asking';
 
 const REMEMBERED: readonly ChatMode[] = ['default', 'acceptEdits', 'auto'];
 

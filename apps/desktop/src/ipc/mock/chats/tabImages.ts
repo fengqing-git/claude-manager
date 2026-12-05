@@ -17,7 +17,8 @@ interface Kept {
   total: number;
 }
 
-function decoded(data: string): string {
+/** The bytes of base64 `data`, as a binary string. */
+export function decoded(data: string): string {
   try {
     return atob(data);
   } catch {

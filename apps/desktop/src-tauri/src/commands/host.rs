@@ -1,8 +1,8 @@
 //! Native services the interface uses: file dialogs, Finder, links, System Settings, the
 //! clipboard, the login item, and VoiceOver's state. Each validates what the page sends and
-//! does one narrow thing. None reads files (only `dropped::dropped_image_read` reads a picture
-//! the person dropped on the window), and only [`image_save`] writes one: to the place the
-//! person chose in its own dialog, so the page can never name where.
+//! does one narrow thing. None reads files (only the commands of `dropped` read what the person
+//! dropped on the window), and only [`image_save`] writes one: to the place the person chose
+//! in its own dialog, so the page can never name where.
 
 use std::path::{Path, PathBuf};
 

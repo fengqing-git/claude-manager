@@ -231,7 +231,7 @@ fn check_answer(answer: &CardAnswer) -> Result<(), RequestError> {
 fn check_action(action: &ChatAction) -> Result<(), RequestError> {
     match action {
         ChatAction::Send { text, images, .. } => check_message(text, images),
-        ChatAction::Stop => Ok(()),
+        ChatAction::Stop | ChatAction::Retry => Ok(()),
         ChatAction::Answer { card, answer } => {
             check_line("card", card, MAX_ID_CHARS)?;
             check_answer(answer)

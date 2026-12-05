@@ -2,11 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ItemBody } from '@/gen/proto';
+import { DaemonError } from '@/ipc/errors';
+import { withAttachments } from '../attachmentNote';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
+import { MAX_PROMPT_CHARS } from '../composerFiles';
 import { sendDraft } from '../composerSend';
-import { addDraftImages, readDraft } from '../draft/draftStore';
-import { takeBack } from '../queue/waitingQueue';
+import { addDraftFiles, addDraftImages, readDraft, setDraftText } from '../draft/draftStore';
+import { takeBack, takeBackAll } from '../queue/waitingQueue';
+import { FILE_PART_BYTES } from './daemonContent';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
@@ -163,5 +167,193 @@ describe('pictures', () => {
     await vi.waitFor(() => expect(readDraft(tabId).images).toHaveLength(1));
     expect(readDraft(tabId)).toMatchObject({ text: 'look' });
     expect(readDraft(tabId).images[0]?.file.size).toBe(6);
+  });
+});
+
+describe('files', () => {
+  const FOLDER = '/home/claude/.cache/cm/attachments';
+  const file = (name: string, content: string) => ({
+    id: `local-${name}`,
+    name,
+    file: new Blob([content]),
+  });
+  /** Each file written where its own name says; the message goes through. */
+  const takeFiles = () =>
+    fake
+      .answer('chat.addFile', (params) => {
+        const { name } = params as { name: string };
+        return { id: name, path: `${FOLDER}/${name}` };
+      })
+      .answer('chat.command', () => ({ outcome: 'done' }));
+
+  beforeEach(() => {
+    fake.watch.push('opened', log.opened());
+  });
+
+  it('writes each file first, then names them after the words, with the note', async () => {
+    takeFiles();
+    setDraftText(tabId, ' read these ');
+    addDraftFiles(tabId, [file('a.pdf', 'pdf-bytes'), file('b.xlsx', 'sheet')]);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(fake.sent('chat.addFile')).toEqual([
+      { instance: INSTANCE, name: 'a.pdf', data: btoa('pdf-bytes') },
+      { instance: INSTANCE, name: 'b.xlsx', data: btoa('sheet') },
+    ]);
+    expect(fake.sent('chat.command')).toEqual([
+      expect.objectContaining({
+        action: {
+          kind: 'send',
+          text: withAttachments('read these', [`${FOLDER}/a.pdf`, `${FOLDER}/b.xlsx`]),
+          images: [],
+          when: 'queue',
+        },
+      }),
+    ]);
+    expect(readDraft(tabId)).toMatchObject({ text: '', files: [] });
+  });
+
+  it('sends files alone, an empty one too', async () => {
+    takeFiles();
+    addDraftFiles(tabId, [file('empty.log', '')]);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(fake.sent('chat.addFile')).toEqual([
+      { instance: INSTANCE, name: 'empty.log', data: '' },
+    ]);
+    expect(fake.sent('chat.command')[0]).toMatchObject({
+      action: { kind: 'send', text: withAttachments('', [`${FOLDER}/empty.log`]) },
+    });
+  });
+
+  it('writes a large file in parts, each going on from where the last one got to', async () => {
+    const total = 2 * FILE_PART_BYTES + 3;
+    let received = 0;
+    fake
+      .answer('chat.addFile', (params) => {
+        received += atob((params as { data: string }).data).length;
+        return received < total
+          ? { id: 'up-1', next: received }
+          : { id: 'up-1', path: `${FOLDER}/big.zip` };
+      })
+      .answer('chat.command', () => ({ outcome: 'done' }));
+    const big = new Blob([new Uint8Array(total)]);
+    addDraftFiles(tabId, [{ id: 'local', name: 'big.zip', file: big }]);
+    expect(await sendDraft(tabId)).toBe('sent');
+    const parts = (fake.sent('chat.addFile') as { data: string }[]).map(({ data, ...part }) => ({
+      ...part,
+      bytes: atob(data).length,
+    }));
+    const part = { instance: INSTANCE, name: 'big.zip', total };
+    expect(parts).toStrictEqual([
+      { ...part, offset: 0, bytes: FILE_PART_BYTES },
+      { ...part, offset: FILE_PART_BYTES, upload: 'up-1', bytes: FILE_PART_BYTES },
+      { ...part, offset: 2 * FILE_PART_BYTES, upload: 'up-1', bytes: 3 },
+    ]);
+    expect(fake.sent('chat.command')[0]).toMatchObject({
+      action: { text: withAttachments('', [`${FOLDER}/big.zip`]) },
+    });
+  });
+
+  it('keeps the whole draft and says so when a file is not taken', async () => {
+    fake
+      .answer('chat.addImage', () => ({
+        id: 'img-1',
+        image: { id: 'img-1', mediaType: 'image/png', bytes: 3 },
+      }))
+      .answer('chat.addFile', () => {
+        throw new Error('the account is not running');
+      })
+      .answer('chat.command', () => ({ outcome: 'done' }));
+    setDraftText(tabId, 'read this');
+    const png = new Blob(['png'], { type: 'image/png' });
+    addDraftImages(tabId, [{ id: 'local-png', ext: 'png', preview: 'blob:local', file: png }]);
+    addDraftFiles(tabId, [file('a.pdf', 'pdf-bytes')]);
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(fake.sent('chat.command')).toEqual([]);
+    expect(readDraft(tabId)).toMatchObject({
+      text: 'read this',
+      images: [{ id: 'local-png' }],
+      files: [{ name: 'a.pdf' }],
+    });
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'file_failed' });
+  });
+
+  it('says the sandbox is out of disk space, and keeps the draft', async () => {
+    fake.answer('chat.addFile', () => {
+      throw new DaemonError({ code: 'not_enough_disk', message: 'no space left' });
+    });
+    setDraftText(tabId, 'read this');
+    addDraftFiles(tabId, [file('a.pdf', 'pdf-bytes')]);
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(fake.sent('chat.command')).toEqual([]);
+    expect(readDraft(tabId)).toMatchObject({ text: 'read this', files: [{ name: 'a.pdf' }] });
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'disk_full' });
+  });
+
+  it('keeps the draft rather than cut it when words, paths and note run too long', async () => {
+    takeFiles();
+    // The words and the path fit; with the note they do not.
+    const text = 'x'.repeat(MAX_PROMPT_CHARS - 100);
+    setDraftText(tabId, text);
+    addDraftFiles(tabId, [file('a.pdf', 'pdf-bytes')]);
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(fake.sent('chat.command')).toEqual([]);
+    expect(readDraft(tabId)).toMatchObject({ text, files: [{ name: 'a.pdf' }] });
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'message_too_long' });
+  });
+});
+
+describe('the note after files', () => {
+  const path = '/home/claude/.cache/cm/attachments/a.pdf';
+  const sent = (words: string) => withAttachments(words, [path]);
+  const shown = (words: string) => `${words}\n- ${path}`;
+  const entry = (id: string, words: string) => ({
+    id,
+    key: `send-${id}`,
+    text: sent(words),
+    images: [],
+    isFailed: false,
+  });
+
+  it('shows in neither the conversation nor the list of what waits', () => {
+    log.add('user-1', userBody(sent('look')));
+    log.queue = [entry('q1', 'then')];
+    fake.watch.push('opened', log.opened());
+    expect(chat()?.items[0]).toMatchObject({ kind: 'user', text: shown('look') });
+    expect(chat()?.waiting).toMatchObject([{ text: shown('then') }]);
+  });
+
+  it('goes again with a message that lists attached files, though none go up now', async () => {
+    fake.answer('chat.command', () => ({ outcome: 'done' }));
+    fake.watch.push('opened', log.opened());
+    setDraftText(tabId, shown('again'));
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(fake.sent('chat.addFile')).toEqual([]);
+    expect(fake.sent('chat.command')[0]).toMatchObject({ action: { text: sent('again') } });
+
+    // The note counts toward the length here too.
+    const long = shown('x'.repeat(MAX_PROMPT_CHARS - 100));
+    setDraftText(tabId, long);
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(fake.sent('chat.command')).toHaveLength(1);
+    expect(readDraft(tabId).text).toBe(long);
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'message_too_long' });
+  });
+
+  it('does not come back into the box with what is taken back, one or all', async () => {
+    const queued = [entry('q1', 'first'), entry('q2', 'second'), entry('q3', 'third')];
+    fake.answer('chat.command', (params) => {
+      const { action } = params as { action: { entry: string } };
+      const text = queued.find((each) => each.id === action.entry)?.text;
+      return { outcome: 'withdrawn', text, images: [] };
+    });
+    log.queue = queued;
+    fake.watch.push('opened', log.opened());
+    expect(takeBack(tabId, 'q1')).toBe(true);
+    await vi.waitFor(() => expect(readDraft(tabId).text).toBe(shown('first')));
+    setDraftText(tabId, '');
+    expect(takeBackAll(tabId)).toBe(2);
+    await vi.waitFor(() =>
+      expect(readDraft(tabId).text).toBe(`${shown('second')}\n${shown('third')}`),
+    );
   });
 });

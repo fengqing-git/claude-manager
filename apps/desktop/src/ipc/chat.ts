@@ -1,5 +1,6 @@
 import type { ChatWatch, ChatWatchHandlers, DaemonClient } from './client';
 import type {
+  AddChatFile,
   AddChatImage,
   AskChat,
   ChatAskAnswer,
@@ -8,6 +9,7 @@ import type {
   ChatDesktop,
   ChatDesktopCommand,
   ChatDesktopQuery,
+  ChatFileAdded,
   ChatHello,
   ChatHelloReply,
   ChatImageAdded,
@@ -36,6 +38,7 @@ export interface ChatCalls {
   itemText(params: ItemTextQuery): Promise<ItemTextPage>;
   image(params: ChatImageQuery): Promise<ChatImageChunk>;
   addImage(params: AddChatImage): Promise<ChatImageAdded>;
+  addFile(params: AddChatFile): Promise<ChatFileAdded>;
   start(params: StartChat): Promise<ChatStarted>;
   command(params: ChatCommand): Promise<ChatCommandResult>;
   seen(params: MarkChatSeen): Promise<void>;
@@ -54,6 +57,7 @@ export function chatCalls(client: DaemonClient): ChatCalls {
     itemText: (params) => client.call('chat.itemText', params),
     image: (params) => client.call('chat.image', params),
     addImage: (params) => client.call('chat.addImage', params),
+    addFile: (params) => client.call('chat.addFile', params),
     start: (params) => client.call('chat.start', params),
     command: (params) => client.call('chat.command', params),
     seen: async (params) => {

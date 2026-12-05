@@ -6,12 +6,12 @@ mod support;
 
 use cm_chat::conversation::{CommandRefused, DialogOption, Observation, Request, TerminalDialog};
 use cm_chat_proto::{
-    AttentionReason, ChatCommandResult, ChatNeed, ModelChoice, PermissionModeId, Switching,
-    ViewerKind,
+    AttentionReason, CannotSend, ChatCommandResult, ChatNeed, ModelChoice, PermissionModeId,
+    Switching, ViewerKind,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use support::{Harness, assert_matches, event, turn_start};
+use support::{Harness, assert_matches, event, permission, turn_start};
 
 const SHIFT_TAB: &str = "\u{1b}[Z";
 
@@ -89,7 +89,110 @@ fn stops_walking_when_the_footer_stalls_or_cannot_be_read() {
     );
     let mut unread = Harness::started();
     set_mode(&mut unread, "k1", "auto").ok();
+    unread.advance(1500);
     assert_eq!((presses(&unread), switching(&unread)), (0, None));
+}
+
+#[test]
+fn begins_the_walk_once_a_footer_not_yet_read_shows() {
+    let mut harness = Harness::started();
+    assert_eq!(
+        set_mode(&mut harness, "k1", "plan").ok(),
+        Some(ChatCommandResult::Done)
+    );
+    assert_eq!(
+        (
+            switching(&harness).and_then(|switching| switching.mode),
+            presses(&harness)
+        ),
+        (Some(PermissionModeId::Plan), 0)
+    );
+    for shown in [
+        PermissionModeId::Default,
+        PermissionModeId::AcceptEdits,
+        PermissionModeId::Plan,
+    ] {
+        footer(&mut harness, shown);
+    }
+    assert_eq!(
+        (mode(&harness), switching(&harness), presses(&harness)),
+        (Some(PermissionModeId::Plan), None, 2)
+    );
+}
+
+#[test]
+fn walks_on_to_the_newest_mode_asked_for() {
+    let mut harness = Harness::started();
+    footer(&mut harness, PermissionModeId::Default);
+    set_mode(&mut harness, "k1", "acceptEdits").ok();
+    // Asked again before the footer shows the first press.
+    assert_eq!(
+        set_mode(&mut harness, "k2", "plan").ok(),
+        Some(ChatCommandResult::Done)
+    );
+    assert_eq!(presses(&harness), 1);
+    footer(&mut harness, PermissionModeId::AcceptEdits);
+    footer(&mut harness, PermissionModeId::Plan);
+    assert_eq!(
+        (mode(&harness), switching(&harness), presses(&harness)),
+        (Some(PermissionModeId::Plan), None, 2)
+    );
+    // All the way around, back to the mode the walk left.
+    set_mode(&mut harness, "k3", "auto").ok();
+    set_mode(&mut harness, "k4", "plan").ok();
+    for shown in [
+        PermissionModeId::Auto,
+        PermissionModeId::Default,
+        PermissionModeId::AcceptEdits,
+        PermissionModeId::Plan,
+    ] {
+        footer(&mut harness, shown);
+    }
+    assert_eq!(
+        (mode(&harness), switching(&harness), presses(&harness)),
+        (Some(PermissionModeId::Plan), None, 6)
+    );
+}
+
+#[test]
+fn stops_where_the_cli_passes_over_the_mode_asked_for() {
+    let mut harness = Harness::started();
+    footer(&mut harness, PermissionModeId::Plan);
+    set_mode(&mut harness, "k1", "auto").ok();
+    // Without auto mode the CLI goes from plan mode straight to the default.
+    footer(&mut harness, PermissionModeId::Default);
+    assert_eq!(
+        (mode(&harness), switching(&harness), presses(&harness)),
+        (Some(PermissionModeId::Default), None, 1)
+    );
+}
+
+#[test]
+fn presses_no_key_while_claude_asks_something() {
+    let attention = event(
+        json!({ "kind": "attention", "reason": "permission", "message": "", "skipped": false }),
+    );
+    for asking in [permission("1"), attention] {
+        let mut harness = Harness::started();
+        footer(&mut harness, PermissionModeId::Default);
+        harness.line(asking);
+        let refused = set_mode(&mut harness, "k1", "acceptEdits");
+        assert!(
+            matches!(refused, Err(CommandRefused::Busy(CannotSend::InTerminal))),
+            "{refused:?}"
+        );
+        assert_eq!(presses(&harness), 0);
+    }
+    // One that comes up in the middle of a walk ends it where it is.
+    let mut walking = Harness::started();
+    footer(&mut walking, PermissionModeId::Default);
+    set_mode(&mut walking, "k1", "plan").ok();
+    walking.line(permission("2"));
+    footer(&mut walking, PermissionModeId::AcceptEdits);
+    assert_eq!(
+        (mode(&walking), switching(&walking), presses(&walking)),
+        (Some(PermissionModeId::AcceptEdits), None, 1)
+    );
 }
 
 #[test]

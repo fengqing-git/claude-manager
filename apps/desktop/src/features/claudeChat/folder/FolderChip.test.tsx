@@ -33,7 +33,7 @@ const TAB = 'tab';
 const SLOT = sampleInstance('work').instance.slot;
 const APP = '/Users/me/Developer/app';
 const WEBSITE = '/Users/me/Developer/website';
-const DRAFT = { text: 'Fix the login timeout', images: [] };
+const DRAFT = { text: 'Fix the login timeout', images: [], files: [] };
 
 function terminalTab(change: Partial<TerminalTab> = {}): TerminalTab {
   return {

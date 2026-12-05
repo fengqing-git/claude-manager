@@ -1,6 +1,9 @@
 //! Typing a message into the terminal's box, as a person enters it (`composerSend.ts`): images
 //! saved in Linux and their paths pasted until the CLI shows them attached, words filled in by
 //! the plugin or else pasted, then Enter. From the Enter the CLI has 20 s to start a turn.
+//!
+//! Pictures of a message that does not go in are cleared from the box, and once more before the
+//! next one, so that none goes along with it.
 
 use std::collections::VecDeque;
 
@@ -58,10 +61,26 @@ impl From<Batch> for Outgoing {
 enum Stage {
     /// The `/model` dialog this conversation opened must close first.
     AfterModelRead,
+    /// The box is emptied of what an earlier message left there.
+    Clearing {
+        request_id: String,
+        /// Tried next when the box holds more than pictures.
+        path: Option<String>,
+    },
     Saving(usize),
-    Attaching(usize),
+    Attaching {
+        index: usize,
+        path: String,
+    },
     Filling(String),
     Entering,
+}
+
+/// Pictures of a message that did not go in, which the box may still hold.
+#[derive(Debug, Clone)]
+struct Leftover {
+    /// The path pasted last, if the CLI may not have taken it: it then stands there as words.
+    path: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -71,8 +90,7 @@ pub(super) struct Delivery {
     commands: VecDeque<Outgoing>,
     /// Images typed in whose message the CLI has not reported yet.
     pub(super) sent_images: VecDeque<ChatImage>,
-    /// The `[Image #N]` markers the terminal last showed.
-    markers: u32,
+    leftover: Option<Leftover>,
     entered_at: Option<Timestamp>,
 }
 
@@ -88,12 +106,35 @@ impl Delivery {
             .map_or(&[], |(outgoing, _)| outgoing.entries.as_slice())
     }
 
-    /// Images are being saved or attached: the box's markers say when one is in.
+    /// A picture's path went into the box: its markers say when it is in. Only those read from
+    /// then on count: what the box showed before may be the message before this one.
     pub(super) fn is_attaching(&self) -> bool {
-        matches!(
-            &self.current,
-            Some((_, Stage::Saving(_) | Stage::Attaching(_)))
-        )
+        matches!(&self.current, Some((_, Stage::Attaching { .. })))
+    }
+
+    /// A new `claude` starts with an empty box.
+    pub(super) fn forget_box(&mut self) {
+        self.leftover = None;
+    }
+
+    /// The box may hold pictures no longer known here, as after a restart: clear it first.
+    pub(super) fn expect_leftover(&mut self) {
+        self.leftover.get_or_insert(Leftover { path: None });
+    }
+
+    /// What the message going in has put into the box that is not to stay there.
+    fn left_in_box(&self) -> Option<Leftover> {
+        let (outgoing, stage) = self.current.as_ref()?;
+        match stage {
+            Stage::Saving(index) if *index > 0 => Some(Leftover { path: None }),
+            Stage::Attaching { path, .. } => Some(Leftover {
+                path: Some(path.clone()),
+            }),
+            Stage::Filling(_) | Stage::Entering if !outgoing.images.is_empty() => {
+                Some(Leftover { path: None })
+            }
+            _ => None,
+        }
     }
 
     /// What it holds that is not counted elsewhere: the message going in and those waiting.
@@ -153,14 +194,57 @@ impl Conversation {
     }
 
     fn begin_typing(&mut self) {
-        match self.outgoing() {
-            Some(outgoing) if !outgoing.images.is_empty() => {
-                // Markers read before belong to another message: the screen says them anew.
-                self.delivery.markers = 0;
-                self.save_image(0);
+        match &self.delivery.leftover {
+            Some(leftover) => {
+                let path = leftover.path.clone();
+                self.clear_before_typing(" ", path);
             }
+            None => self.type_message(),
+        }
+    }
+
+    fn type_message(&mut self) {
+        match self.outgoing() {
+            Some(outgoing) if !outgoing.images.is_empty() => self.save_image(0),
             Some(_) => self.enter_words(),
             None => {}
+        }
+    }
+
+    /// The plugin empties the box only when it holds nothing but pictures and `words`.
+    pub(super) fn clear_box(&mut self, words: &str) -> String {
+        let request_id = self.next_request_id("p");
+        self.request(Request::Bridge(BridgeCommand::FillPrompt {
+            request_id: request_id.clone(),
+            text: " ".to_owned(),
+            mode: FillMode::Replace,
+            over: Some(words.to_owned()),
+        }));
+        request_id
+    }
+
+    fn clear_before_typing(&mut self, words: &str, path: Option<String>) {
+        let request_id = self.clear_box(words);
+        self.stage(Stage::Clearing { request_id, path });
+        self.start_timer(Purpose::Delivery, FILL_WAIT_MS);
+    }
+
+    fn box_cleared(&mut self, is_filled: bool, refusal: Option<FillRefusal>, path: Option<String>) {
+        self.timers.cancel(Purpose::Delivery);
+        match refusal.filter(|_| !is_filled) {
+            Some(FillRefusal::Draft) => match path {
+                // A picture the CLI could not read stays as its path.
+                Some(path) => self.clear_before_typing(&path, None),
+                None => self.turned_away_by_draft(),
+            },
+            Some(FillRefusal::Dialog) => self.turned_away_by_dialog(),
+            refusal => {
+                // Emptied now or before; what could not be asked about is tried again next time.
+                if is_filled || refusal == Some(FillRefusal::Absent) {
+                    self.delivery.leftover = None;
+                }
+                self.type_message();
+            }
         }
     }
 
@@ -189,12 +273,11 @@ impl Conversation {
             return;
         }
         self.request(Request::Type(pasted(path)));
-        self.stage(Stage::Attaching(index));
-        if self.delivery.markers as usize > index {
-            self.attached(index);
-        } else {
-            self.start_timer(Purpose::Delivery, ATTACH_WAIT_MS);
-        }
+        self.stage(Stage::Attaching {
+            index,
+            path: path.to_owned(),
+        });
+        self.start_timer(Purpose::Delivery, ATTACH_WAIT_MS);
     }
 
     pub(super) fn on_image_failed(&mut self, id: &str) {
@@ -209,8 +292,7 @@ impl Conversation {
     }
 
     pub(super) fn on_image_markers(&mut self, count: u32) {
-        self.delivery.markers = count;
-        if let Some((_, Stage::Attaching(index))) = &self.delivery.current
+        if let Some((_, Stage::Attaching { index, .. })) = &self.delivery.current
             && count as usize > *index
         {
             let index = *index;
@@ -270,8 +352,20 @@ impl Conversation {
         if self.box_looked_at(request_id, is_filled, refusal) {
             return;
         }
-        if !matches!(&self.delivery.current, Some((_, Stage::Filling(id))) if id == request_id) {
-            return;
+        match &self.delivery.current {
+            Some((
+                _,
+                Stage::Clearing {
+                    request_id: id,
+                    path,
+                },
+            )) if id == request_id => {
+                let path = path.clone();
+                self.box_cleared(is_filled, refusal, path);
+                return;
+            }
+            Some((_, Stage::Filling(id))) if id == request_id => {}
+            _ => return,
         }
         self.timers.cancel(Purpose::Delivery);
         match refusal.filter(|_| !is_filled) {
@@ -279,20 +373,25 @@ impl Conversation {
                 self.menu_gone();
                 self.entering();
             }
-            Some(FillRefusal::Dialog) => {
-                let holder = self.holder();
-                let turned_away = self.delivery.going().first().map(|entry| entry.id.clone());
-                self.fail_delivery(notice::SUBMIT_BLOCKED, "dialog");
-                if holder == Holder::Menu {
-                    self.note_menu(turned_away);
-                }
-            }
-            Some(FillRefusal::Draft) => {
-                if !self.enter_is_on_its_way() {
-                    self.fail_delivery(notice::SUBMIT_BLOCKED, "draft");
-                }
-            }
+            Some(FillRefusal::Dialog) => self.turned_away_by_dialog(),
+            Some(FillRefusal::Draft) => self.turned_away_by_draft(),
             _ => self.paste_words(),
+        }
+    }
+
+    /// A dialog or a menu of the CLI's own holds the keys.
+    fn turned_away_by_dialog(&mut self) {
+        let holder = self.holder();
+        let turned_away = self.delivery.going().first().map(|entry| entry.id.clone());
+        self.fail_delivery(notice::SUBMIT_BLOCKED, "dialog");
+        if holder == Holder::Menu {
+            self.note_menu(turned_away);
+        }
+    }
+
+    fn turned_away_by_draft(&mut self) {
+        if !self.enter_is_on_its_way() {
+            self.fail_delivery(notice::SUBMIT_BLOCKED, "draft");
         }
     }
 
@@ -343,6 +442,9 @@ impl Conversation {
     /// Takes back what is going in, before its Enter.
     pub(super) fn take_outgoing(&mut self) -> Option<Outgoing> {
         self.timers.cancel(Purpose::Delivery);
+        if let Some(leftover) = self.delivery.left_in_box() {
+            self.delivery.leftover = Some(leftover);
+        }
         self.delivery.current.take().map(|(outgoing, _)| outgoing)
     }
 
@@ -363,7 +465,9 @@ impl Conversation {
             .as_ref()
             .map(|(_, stage)| stage.clone())
         {
-            Some(Stage::Attaching(_)) => self.fail_delivery(notice::IMAGE_FAILED, ""),
+            // A plugin that does not answer cannot clear the box: it is typed into as it is.
+            Some(Stage::Clearing { .. }) => self.type_message(),
+            Some(Stage::Attaching { .. }) => self.fail_delivery(notice::IMAGE_FAILED, ""),
             Some(Stage::Filling(_)) => self.paste_words(),
             Some(Stage::Entering) => self.press_enter(),
             _ => {}
@@ -393,10 +497,16 @@ impl Conversation {
 
     /// The box would not take it: the queue gets it back first, failed, and stops there.
     fn fail_delivery(&mut self, code: &str, detail: &str) {
-        self.timers.cancel(Purpose::Delivery);
-        let Some((outgoing, _)) = self.delivery.current.take() else {
+        let left = self.delivery.left_in_box();
+        let Some(outgoing) = self.take_outgoing() else {
             return;
         };
+        if let Some(Leftover { path }) = left {
+            self.clear_box(" ");
+            if let Some(path) = path {
+                self.clear_box(&path);
+            }
+        }
         self.put_back_failed(outgoing.entries, code, detail);
     }
 

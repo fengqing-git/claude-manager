@@ -73,6 +73,7 @@ fn pins_every_action() {
             },
             json!({ "kind": "unqueue", "entry": "q1", "isBackToBox": true }),
         ),
+        (ChatAction::Retry, json!({ "kind": "retry" })),
     ];
     for (action, json) in cases {
         pins(&command(action), command_json(json));

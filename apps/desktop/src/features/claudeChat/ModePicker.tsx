@@ -10,8 +10,9 @@ import { useChatStore } from './chatStore';
 import { ChatMenuItem, ChatPopover, menuClass } from './kit/ChatMenu';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ConfirmDialog } from './kit/ConfirmDialog';
-import { switchMode } from './modeControl';
+import { type SwitchResult, switchMode } from './modeControl';
 import styles from './PromptFooter.module.css';
+import { modeAhead } from './viewer/daemonControls';
 
 const ORDER: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
 const GLYPH = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const;
@@ -28,6 +29,33 @@ const CYCLE: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 export function nextMode(mode: ChatMode): ChatMode {
   const at = CYCLE.indexOf(mode);
   return CYCLE[(at + 1) % CYCLE.length] ?? 'default';
+}
+
+/** What to tell the person of a switch that did not go through; none for one that did. */
+function problemOf(result: SwitchResult) {
+  switch (result) {
+    case 'busy':
+      return 'chat.mode.busy';
+    case 'switching':
+      return 'chat.mode.stillSwitching';
+    case 'asking':
+      return 'chat.mode.asking';
+    case 'failed':
+      return 'chat.mode.failed';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Shift+Tab: one step on from where the tab is headed. Gives what to tell the person, if
+ * anything: a mode the CLI does not offer is stepped over, which is no failure.
+ */
+export async function cycleMode(tabId: string) {
+  const before = useChatStore.getState().chats[tabId]?.mode;
+  const result = await switchMode(tabId, nextMode(modeAhead(tabId)));
+  const hasMoved = useChatStore.getState().chats[tabId]?.mode !== before;
+  return result === 'failed' && hasMoved ? null : problemOf(result);
 }
 
 /** The permission mode of this tab, as Shift+Tab sets it in the terminal; its name alone in the row. */
@@ -52,13 +80,10 @@ export function ModePicker({
 
   const apply = async (target: ChatMode) => {
     const result = await switchMode(tabId, target);
-    if (result === 'busy') showToast({ title: t('chat.mode.busy'), tone: 'warn' });
-    else if (result === 'switching') {
-      showToast({ title: t('chat.mode.stillSwitching'), tone: 'warn' });
-    } else if (result === 'failed' && target !== 'bypass' && mode !== 'bypass') {
-      // A relaunch that failed says so in the conversation itself.
-      showToast({ title: t('chat.mode.failed'), tone: 'warn' });
-    }
+    // A relaunch that failed says so in the conversation itself.
+    if (result === 'failed' && (target === 'bypass' || mode === 'bypass')) return;
+    const problem = problemOf(result);
+    if (problem) showToast({ title: t(problem), tone: 'warn' });
   };
   const pick = (target: ChatMode) => {
     if (target === mode) return;

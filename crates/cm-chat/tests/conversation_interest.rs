@@ -93,7 +93,7 @@ fn reads_the_model_menu_only_while_it_is_opened_to_be_read() {
 }
 
 #[test]
-fn reads_the_image_markers_while_images_go_in_and_counts_them_anew_for_each_message() {
+fn reads_the_image_markers_once_a_path_is_pasted_and_counts_them_anew_for_each_message() {
     let mut harness = Harness::started();
     harness.screen(Observation::ImageMarkers(3));
     let photo = |harness: &mut Harness, key: &str| {
@@ -108,12 +108,20 @@ fn reads_the_image_markers_while_images_go_in_and_counts_them_anew_for_each_mess
     };
     photo(&mut harness, "k1");
     assert!(
+        !harness
+            .conversation
+            .screen_interest()
+            .contains(ScreenFact::ImageMarkers),
+        "the box may still show the message before"
+    );
+    harness.screen(Observation::ImageMarkers(1));
+    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
+    assert!(
         harness
             .conversation
             .screen_interest()
             .contains(ScreenFact::ImageMarkers)
     );
-    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
     assert!(
         harness.sent("fill_prompt").is_empty(),
         "markers seen before belong to another message"

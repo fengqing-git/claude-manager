@@ -123,6 +123,8 @@ export function createTauriHost(): HostBridge {
       new Blob([
         await command<ArrayBuffer>('dropped_image_read', purpose ? { path, purpose } : { path }),
       ]),
+    readDroppedFile: async (path) =>
+      new Blob([await command<ArrayBuffer>('dropped_file_read', { path })]),
     saveImage: (suggestedName, data) =>
       command<string | null>('image_save', data, { headers: { 'x-file-name': suggestedName } }),
     revealInFinder: (path) => command('reveal_path', { path }),

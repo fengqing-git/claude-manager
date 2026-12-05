@@ -41,8 +41,9 @@ export function moveToFolder(tabId: string, folder: string, draft: Draft | null)
   });
   carryWorktreeStart(tabId, opened, folder);
   carryLaunchChoice(tabId, opened);
-  if (draft && (draft.text.trim() !== '' || draft.images.length > 0)) {
-    leaveHandover(opened, { text: draft.text, saved: null, waiting: draft.images });
+  if (draft && (draft.text.trim() !== '' || draft.images.length > 0 || draft.files.length > 0)) {
+    const { text, images, files } = draft;
+    leaveHandover(opened, { text, saved: null, waiting: images, files });
   }
   closeTab(tabId);
   return true;

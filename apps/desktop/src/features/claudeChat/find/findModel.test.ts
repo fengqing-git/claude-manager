@@ -154,6 +154,12 @@ describe('findTargets', () => {
     expect(findTargets(items)).toEqual([]);
   });
 
+  it('searches a message’s files by name, not by where they are kept', () => {
+    const path = `/home/leah/.cache/cm/attachments/${'a'.repeat(32)}/report.pdf`;
+    const items: ChatItem[] = [{ kind: 'user', id: 'u', text: `read it\n- ${path}`, images: [] }];
+    expect(findTargets(items)).toEqual([{ itemId: 'u', text: 'report.pdf\nread it' }]);
+  });
+
   it('cuts a row’s words at 256 KiB', () => {
     const [only] = findTargets([{ kind: 'assistant', id: 'a', text: 'y'.repeat(300 * 1024) }]);
     expect(only?.text).toHaveLength(256 * 1024);

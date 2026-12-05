@@ -488,6 +488,7 @@ export type {
 // ── Conversations the daemon runs (`chat.*`) ─────────────────────────────
 
 export type {
+  AddChatFile,
   AddChatImage,
   AskChat,
   Capability,
@@ -501,6 +502,7 @@ export type {
   ChatEvent,
   ChatEventBatch,
   ChatEventBody,
+  ChatFileAdded,
   ChatHello,
   ChatHelloReply,
   ChatImageAdded,

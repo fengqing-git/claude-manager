@@ -42,6 +42,15 @@ describe('a message the terminal did not take', () => {
     expect(onShowTerminal).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['file_failed', '檔案沒有送出，請再試一次。'],
+    ['disk_full', '沙箱的磁碟空間不足，附件沒有送出。'],
+    ['message_too_long', '加上檔案路徑後訊息太長了。請縮短文字，或移除一個檔案。'],
+  ] as const)('says why a message with files was not sent: %s', async (code, words) => {
+    renderWithProviders(<NoticeRow item={notice(code, '')} onShowTerminal={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  });
+
   it('still shows the engine’s own reason for other refusals', async () => {
     renderWithProviders(
       <NoticeRow item={notice('submit_failed', 'held by a hook')} onShowTerminal={() => {}} />,

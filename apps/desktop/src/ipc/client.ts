@@ -308,6 +308,12 @@ export interface HostBridge {
    * wallpaper; anything else is refused.
    */
   readDroppedImage(path: string, purpose?: DroppedPictureUse): Promise<Blob>;
+  /**
+   * The bytes of any file dropped on the window, by the path its drop reported, to attach to a
+   * message. Only a path of the latest drop, naming a regular file of at most 30 MiB; refused
+   * as `invalid_request` with `reason` `folder` or `tooLarge`, a missing one as `not_found`.
+   */
+  readDroppedFile(path: string): Promise<Blob>;
   /** Asks where and saves an image there. Resolves to the path, or null when cancelled. */
   saveImage(suggestedName: string, data: Uint8Array): Promise<string | null>;
   revealInFinder(path: string): Promise<void>;

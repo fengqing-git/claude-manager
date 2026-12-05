@@ -11,6 +11,7 @@ import { useChatStore } from './chatStore';
 import { forgetChat } from './chatTabs';
 import { patchChat, showChat } from './chatTestKit';
 import { readDraft } from './draft/draftStore';
+import { switchMode } from './modeControl';
 import { openPlayedChat, type PlayedChat } from './viewer/fixtures/playedChat';
 import type { WorktreeLaunch } from './worktree/worktreeModel';
 
@@ -236,6 +237,16 @@ describe('Composer', () => {
     fireEvent.keyDown(field(), { key: 'Enter' });
     expect(field()).toHaveValue('/context ');
     expect(sends()).toEqual([]);
+  });
+
+  it('leaves Shift+Tab to the mode switch with slash commands listed, as the CLI does', async () => {
+    act(() => chat.desktop({ commands: [{ name: 'context', description: 'Context' }] }));
+    renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    fireEvent.change(field(), { target: { value: '/con' } });
+    fireEvent.keyDown(field(), { key: 'Tab', shiftKey: true });
+    expect(field()).toHaveValue('/con');
+    expect(switchMode).toHaveBeenCalledWith(TAB, 'acceptEdits');
   });
 });
 
@@ -544,15 +555,16 @@ describe('Composer, where the conversation may start in a worktree', () => {
   it('moves the message to a tab that starts in the worktree, and empties the box', async () => {
     mocks.worktreeToStart.mockResolvedValueOnce({ launch: LAUNCH });
     await typed('  fix the login timeout ');
-    const photo = image();
-    fireEvent.paste(field(), { clipboardData: { files: [photo] } });
+    fireEvent.paste(field(), { clipboardData: { files: [image()] } });
     await screen.findByRole('img', { name: PHOTO });
 
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() =>
       expect(mocks.launchInWorktree).toHaveBeenCalledWith(TAB, LAUNCH, {
         text: '  fix the login timeout ',
-        images: [photo],
+        // The pasted photo, read into memory.
+        images: [expect.any(Blob)],
+        files: [],
       }),
     );
     expect(sends()).toEqual([]);
@@ -610,7 +622,7 @@ describe('Composer.sendDraft', () => {
     const handle = await composer();
     let sent: Promise<void> = Promise.resolve();
     act(() => {
-      sent = handle.sendDraft({ text: ' fix the login timeout ', images: [] });
+      sent = handle.sendDraft({ text: ' fix the login timeout ', images: [], files: [] });
     });
     await waitFor(() => expect(field()).toHaveValue(' fix the login timeout '));
     expect(field()).toHaveAttribute('readonly');
@@ -632,7 +644,7 @@ describe('Composer.sendDraft', () => {
 
   it('sends the images along', async () => {
     const handle = await composer();
-    await act(() => handle.sendDraft({ text: '', images: [image()] }));
+    await act(() => handle.sendDraft({ text: '', images: [image()], files: [] }));
     expect(sends()).toMatchObject([{ images: ['img-1'] }]);
     expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
   });
@@ -642,7 +654,7 @@ describe('Composer.sendDraft', () => {
     const handle = await composer();
     let sent: Promise<void> = Promise.resolve();
     act(() => {
-      sent = handle.sendDraft({ text: 'hello', images: [] });
+      sent = handle.sendDraft({ text: 'hello', images: [], files: [] });
     });
     await show(false);
     await act(() => sent);
@@ -655,7 +667,7 @@ describe('Composer.sendDraft', () => {
   it('leaves the draft in the box when sending fails', async () => {
     chat.failImages();
     const handle = await composer();
-    await act(() => handle.sendDraft({ text: 'hello', images: [image()] }));
+    await act(() => handle.sendDraft({ text: 'hello', images: [image()], files: [] }));
     expect(chat.fake.sent('chat.addImage')).toHaveLength(1);
     expect(sends()).toEqual([]);
     expect(field()).toHaveValue('hello');
@@ -664,7 +676,7 @@ describe('Composer.sendDraft', () => {
 
   it('waits for nothing when there is nothing to send', async () => {
     const handle = await composer();
-    await act(() => handle.sendDraft({ text: '  ', images: [] }));
+    await act(() => handle.sendDraft({ text: '  ', images: [], files: [] }));
     expect(mocks.waitForPrompt).not.toHaveBeenCalled();
     expect(field()).toHaveValue('');
   });

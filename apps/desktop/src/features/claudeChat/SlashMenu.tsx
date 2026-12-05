@@ -39,7 +39,8 @@ export function useSlashMenu(tabId: string, text: string): SlashState {
         setActive((selected + step) % matches.length);
         return true;
       }
-      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+      // Shift+Tab switches the mode with a menu open too, as in the CLI.
+      if ((event.key === 'Tab' || event.key === 'Enter') && !event.shiftKey) {
         const match = matches[selected];
         if (match && text !== `/${match.name}`) {
           event.preventDefault();

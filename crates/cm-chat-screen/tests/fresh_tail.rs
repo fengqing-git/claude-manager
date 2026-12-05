@@ -9,7 +9,7 @@ use common::parsers::PARSERS;
 use common::synthetic::{self, Set};
 use common::{ALL, Tape, whole, xterm_tail};
 
-const TAPES: [&str; 8] = [
+const TAPES: [&str; 10] = [
     "session-80x24",
     "transcribed-80x24",
     "resize-80x24-120x40-80x24-60x20",
@@ -18,6 +18,8 @@ const TAPES: [&str; 8] = [
     "redraw-120x40-80x24",
     "resize-history-120x30-60x30",
     "ink-redraw-80x24",
+    "cli-fullscreen-120x40-100x36",
+    "cli-inline-120x40-100x36",
 ];
 
 /// Checks one checkpoint; the number of tails that were fresh only in part.

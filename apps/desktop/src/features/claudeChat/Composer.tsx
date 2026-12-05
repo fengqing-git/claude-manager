@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { File as FileIcon, X } from 'lucide-react';
 import {
   type ChangeEvent,
   type ClipboardEvent,
@@ -21,29 +21,37 @@ import { isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import {
   imageExtension,
+  MAX_FILE_BYTES,
+  MAX_FILES,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   MAX_PROMPT_CHARS,
+  type NamedFile,
+  type PendingFile,
   type PendingImage,
 } from './composerFiles';
 import { type SendOutcome, sendDraft as sendTabDraft } from './composerSend';
 import {
+  addDraftFiles,
   addDraftImages,
+  asDraft,
   forgetDraft,
   readDraft,
+  removeDraftFile,
   removeDraftImage,
   setDraftText,
   useDraft,
 } from './draft/draftStore';
+import { ICON_SM } from './kit/icons';
 import { imageUrl } from './kit/imageBlobs';
 import { isComposing } from './kit/isComposing';
 import { registerMessageBox } from './kit/messageBox';
-import { nextMode } from './ModePicker';
+import { cycleMode } from './ModePicker';
+import { addInTurn, arrivingIn, readHandedOver } from './mention/arrivals';
 import { MentionMenu } from './mention/MentionMenu';
 import { insertAtCaret } from './mention/mentions';
 import { useFileDrop } from './mention/useFileDrop';
 import { type TextAt, useMentionMenu, withMentionStart } from './mention/useMentionMenu';
-import { switchMode } from './modeControl';
 import { PlusMenu } from './PlusMenu';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 import { trackTakeBack, WaitingList } from './queue/WaitingList';
@@ -65,8 +73,10 @@ export interface ComposerHandle {
   fill(text: string): void;
   /** Adds images, as if pasted. */
   attach(images: readonly Blob[]): void;
+  /** Adds files, as if pasted. */
+  attachFiles(files: readonly NamedFile[]): void;
   /** What is in the box now, left where it is. */
-  read(): { text: string; images: readonly Blob[] };
+  read(): Draft;
   focus(): void;
   /**
    * Shows a draft that was sent from another tab and sends it once this session's prompt can
@@ -79,6 +89,11 @@ function waitingCount(tabId: string): number {
   return useChatStore.getState().chats[tabId]?.waiting.length ?? 0;
 }
 
+/** What a picker or a paste gave, each by its name. */
+function named(files: Iterable<File>): NamedFile[] {
+  return Array.from(files, (file) => ({ name: file.name, file }));
+}
+
 /**
  * The message box: what waits to be sent on top, then ＋, the text, and Stop and Send; under the
  * box, outside it, the folder, the worktree, model and effort, mode and usage. What is in it
@@ -86,7 +101,7 @@ function waitingCount(tabId: string): number {
  */
 export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<ComposerHandle> }) {
   const { t } = useTranslation();
-  const { text, images } = useDraft(tabId);
+  const { text, images, files } = useDraft(tabId);
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting.length ?? 0);
@@ -122,10 +137,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     mention.note(next);
     insertText(next);
   };
-  const readFiles = (): Draft => {
-    const draft = readDraft(tabId);
-    return { text: draft.text, images: draft.images.map((image) => image.file) };
-  };
+  const readContents = () => asDraft(readDraft(tabId));
 
   useImperativeHandle(ref, () => ({
     fill(next) {
@@ -135,14 +147,18 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     attach(blobs) {
       addImages(blobs);
     },
-    read: readFiles,
+    attachFiles(added) {
+      addFiles(added);
+    },
+    read: readContents,
     focus: focusField,
     async sendDraft(draft) {
       const held = accept(draft.images.slice(0, MAX_IMAGES));
-      if (draft.text.trim() === '' && held.length === 0) return;
+      if (draft.text.trim() === '' && held.length === 0 && draft.files.length === 0) return;
       forgetDraft(tabId);
       setText(draft.text);
       addDraftImages(tabId, held);
+      addDraftFiles(tabId, draft.files);
       setIsHeld(true);
       if (await waitForPrompt(tabId)) await deliver();
       setIsHeld(false);
@@ -174,10 +190,10 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     if (at !== null) field.current?.setSelectionRange(at, at);
   }, [text]);
 
-  /** The images among `files` the box can take, each with a preview. */
-  const accept = (files: readonly Blob[]): PendingImage[] => {
+  /** The images among `blobs` the box can take, each with a preview. */
+  const accept = (blobs: readonly Blob[]): PendingImage[] => {
     const accepted: PendingImage[] = [];
-    for (const file of files) {
+    for (const file of blobs) {
       const ext = imageExtension(file.type);
       if (!ext) continue;
       if (file.size > MAX_IMAGE_BYTES) {
@@ -189,24 +205,66 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     return accepted;
   };
 
-  const addImages = (files: readonly Blob[]) => {
-    const accepted = accept(files);
+  const addImages = (blobs: readonly Blob[]) => {
+    const accepted = accept(blobs);
     if (accepted.length > 0 && addDraftImages(tabId, accepted) > 0) {
       showToast({ title: t('chat.image.tooMany'), tone: 'warn' });
     }
   };
 
+  const addFiles = (incoming: readonly NamedFile[]) => {
+    const accepted: PendingFile[] = [];
+    for (const { name, file } of incoming) {
+      if (file.size > MAX_FILE_BYTES) {
+        showToast({ title: t('chat.file.tooLarge'), tone: 'warn' });
+        continue;
+      }
+      accepted.push({ id: crypto.randomUUID(), name: name || 'file', file });
+    }
+    if (accepted.length > 0 && addDraftFiles(tabId, accepted) > 0) {
+      showToast({ title: t('chat.file.tooMany'), tone: 'warn' });
+    }
+  };
+
+  const attachmentCount = () => {
+    const draft = readDraft(tabId);
+    return draft.images.length + draft.files.length;
+  };
+
+  /**
+   * Photos as photos, anything else as a file, each kind in the order it came. False when the box
+   * left some out, having said why.
+   */
+  const attachAll = (incoming: readonly NamedFile[]) => {
+    const isPhoto = ({ file }: NamedFile) => imageExtension(file.type) !== null;
+    const before = attachmentCount();
+    addImages(incoming.filter(isPhoto).map(({ file }) => file));
+    addFiles(incoming.filter((each) => !isPhoto(each)));
+    return attachmentCount() - before === incoming.length;
+  };
+
+  /** What a paste or the picker gave: read at once, then attached. */
+  const attachHandedOver = (incoming: readonly NamedFile[]) => {
+    if (incoming.length === 0) return;
+    addInTurn(tabId, readHandedOver(incoming), attachAll, (count, first) => {
+      showToast({
+        title: t('chat.drop.refusedTitle', { count }),
+        description: first && t('chat.file.unreadable', { name: first.name }),
+        tone: 'warn',
+      });
+    });
+  };
+
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = Array.from(event.clipboardData.files).filter((file) =>
-      file.type.startsWith('image/'),
-    );
-    if (files.length === 0) return;
+    const pasted = named(event.clipboardData.files);
+    if (pasted.length === 0) return;
+    // Else the textarea would take the file's name or path as text.
     event.preventDefault();
-    if (!isHeld) addImages(files);
+    if (!isHeld) attachHandedOver(pasted);
   };
 
   const onPick = (event: ChangeEvent<HTMLInputElement>) => {
-    addImages(Array.from(event.target.files ?? []));
+    attachHandedOver(named(event.target.files ?? []));
     event.target.value = '';
   };
 
@@ -214,20 +272,24 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   const isDropping = useFileDrop(tabId, box, {
     isEnabled: isActive && !isHeld,
-    onImages: addImages,
+    // As after a paste, the words about what was dropped can be typed at once.
+    onTaken: focusField,
+    onAttach: attachAll,
+    // Typed once reading showed the folders, maybe before the field shows what was typed last.
     onMentions: (mentions) => {
       const current = readDraft(tabId).text;
-      typeAtCaret(insertAtCaret(current, caretIn(current), mentions));
-      focusField();
+      const at = field.current ? (caret.current ?? caretIn(current)) : current.length;
+      typeAtCaret(insertAtCaret(current, at, mentions));
     },
   });
 
   const trimmed = text.trim();
-  const hasContent = trimmed.length > 0 || images.length > 0;
+  const hasAttachments = images.length > 0 || files.length > 0;
+  const hasContent = trimmed.length > 0 || hasAttachments;
   // Commands are never held, so a full list stops only messages.
   const isFull = waiting >= MAX_WAITING && !trimmed.startsWith('/');
   const canSend = !isSending && !isHeld && hasContent && !isFull;
-  const hasDraft = text.length > 0 || images.length > 0;
+  const hasDraft = text.length > 0 || hasAttachments;
   useEffect(() => {
     useChatStore.getState().setHasDraft(tabId, hasDraft);
   }, [tabId, hasDraft]);
@@ -252,8 +314,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   });
 
   /** Commands the view can answer itself never make the person leave it. */
-  const answerInView = (typed: string, hasImages: boolean): boolean => {
-    if (hasImages) return false;
+  const answerInView = (typed: string, isWithAttachments: boolean): boolean => {
+    if (isWithAttachments) return false;
     const route = slashRoute(typed);
     if (route === 'model') setPanel('model');
     else if (route === 'usage' || route === 'context') setPanel('usage');
@@ -273,16 +335,33 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   const send = async (now = false) => {
     if (isSending || isHeld) return;
+    // What was dropped or pasted just before may still be being read: it goes with this message.
+    const arriving = arrivingIn(tabId);
+    if (arriving) {
+      setIsSending(true);
+      const isAllIn = await arriving;
+      setIsSending(false);
+      // Not without one of them: a notice says why, and the person decides what to send.
+      if (!isAllIn) {
+        focusField();
+        return;
+      }
+    }
     // Read as it is now: a suggestion taken with Enter is in the draft, not yet in this render.
     const draft = readDraft(tabId);
     const typed = draft.text.trim();
-    const hasImages = draft.images.length > 0;
-    if (typed === '' && !hasImages) {
+    const isWithAttachments = draft.images.length > 0 || draft.files.length > 0;
+    if (typed === '' && !isWithAttachments) {
       // Nothing typed: send now still ends the turn, or hands a failed message over again.
       if (now && waiting > 0) sendNow(tabId);
       return;
     }
-    if (answerInView(typed, hasImages)) return;
+    // A message that failed to go can come back to files added since: over the limit together.
+    if (draft.files.length > MAX_FILES) {
+      showToast({ title: t('chat.file.tooMany'), tone: 'warn' });
+      return;
+    }
+    if (answerInView(typed, isWithAttachments)) return;
     setIsSending(true);
     const start = await worktreeToStart(tabId);
     if (start !== null) {
@@ -293,7 +372,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
         return;
       }
       // The conversation moves to a tab whose `claude` starts in the worktree; this one closes.
-      if (launchInWorktree(tabId, start.launch, readFiles())) forgetDraft(tabId);
+      if (launchInWorktree(tabId, start.launch, readContents())) forgetDraft(tabId);
       else focusField();
       return;
     }
@@ -336,7 +415,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       !event.shiftKey &&
       !hasModifier &&
       text === '' &&
-      images.length === 0 &&
+      !hasAttachments &&
       waiting > 0 &&
       !isHeld
     ) {
@@ -345,12 +424,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       restore(() => takeBackAll(tabId) === waiting);
     } else if (event.key === 'Tab' && event.shiftKey) {
       event.preventDefault();
-      const { chats } = useChatStore.getState();
-      void switchMode(tabId, nextMode(chats[tabId]?.mode ?? 'default')).then((result) => {
-        if (result === 'busy') showToast({ title: t('chat.mode.busy'), tone: 'warn' });
-        else if (result === 'switching') {
-          showToast({ title: t('chat.mode.stillSwitching'), tone: 'warn' });
-        }
+      void cycleMode(tabId).then((problem) => {
+        if (problem) showToast({ title: t(problem), tone: 'warn' });
       });
     }
   };
@@ -413,17 +488,36 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 ))}
               </ul>
             )}
-            <input
-              ref={picker}
-              type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
-              multiple
-              hidden
-              onChange={onPick}
-            />
+            {files.length > 0 && (
+              <ul className={styles.files} aria-label={t('chat.file.attached')}>
+                {files.map((file) => (
+                  <li key={file.id} className={styles.file}>
+                    <FileIcon {...ICON_SM} />
+                    <span className={styles.fileName} title={file.name}>
+                      {file.name}
+                    </span>
+                    {!isHeld && (
+                      <button
+                        type="button"
+                        className={styles.removeFile}
+                        aria-label={t('chat.file.remove', { name: file.name })}
+                        onClick={() => {
+                          removeDraftFile(tabId, file.id);
+                          focusField();
+                        }}
+                      >
+                        <X size={12} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input ref={picker} type="file" multiple hidden onChange={onPick} />
             <PlusMenu
               isDisabled={isHeld}
               onImages={() => picker.current?.click()}
+              imagesLabel={t('chat.file.add')}
               onMention={() => typeAtCaret(withMentionStart(text, caretIn(text)))}
               onSlash={() => setText('/')}
               onDone={focusField}
@@ -488,7 +582,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
           </div>
         </div>
       </div>
-      <PromptFooter tabId={tabId} panel={panel} onPanelChange={setPanel} readDraft={readFiles} />
+      <PromptFooter tabId={tabId} panel={panel} onPanelChange={setPanel} readDraft={readContents} />
     </div>
   );
 }

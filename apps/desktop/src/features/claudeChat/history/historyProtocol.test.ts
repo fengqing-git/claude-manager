@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withAttachments } from '../attachmentNote';
 import { parseBridgeLine } from '../protocol';
 import { historyChatItems, parseHistoryMessage, parseSessionId } from './historyProtocol';
 
@@ -253,5 +254,23 @@ describe('image messages', () => {
         parseHistoryMessage({ type: 'history_image_end', requestId: 'h-1', chunks: 1, mediaType }),
       ).toEqual({ type: 'history_failed', requestId: 'h-1' });
     }
+  });
+});
+
+describe('a message that carried files', () => {
+  const path = '/home/claude/.cache/cm/attachments/a.pdf';
+  const sent = withAttachments('look', [path]);
+
+  it('comes back without its note, in the past conversation and for the box of a copy', () => {
+    const [row] = historyChatItems([{ k: 'user', text: sent, images: 0, ref: null }], ID);
+    expect(row).toMatchObject({ kind: 'user', text: `look\n- ${path}` });
+    const copied = parseHistoryMessage({
+      type: 'session_copied',
+      requestId: 'h-1',
+      id: ID,
+      prompt: sent,
+      images: 0,
+    });
+    expect(copied).toMatchObject({ prompt: `look\n- ${path}` });
   });
 });

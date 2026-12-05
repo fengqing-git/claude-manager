@@ -60,8 +60,10 @@ TITLE_KINDS = (("custom-title", "customTitle"), ("ai-title", "aiTitle"), ("summa
 WRAPPERS = (
     "system-reminder|command-name|command-message|command-args|command-contents|local-command-stdout"
     "|local-command-stderr|local-command-caveat|bash-input|bash-stdout|bash-stderr|task-notification"
-    "|user-prompt-submit-hook"
+    "|user-prompt-submit-hook|cm-attachment-note"
 )
+# A line listing a file attached to a chat message, as the app's attachmentNote.ts reads it.
+SENT_FILE = re.compile(r"- /\S*/\.cache/cm/attachments/[0-9a-f]{32}/([^/\s]+)")
 # Only the start of a first message is looked at for its title; every scan below is linear in
 # it, and bounded besides, so no message can hold up the bridge.
 MAX_TITLE_SCAN = 16 * 1024
@@ -181,9 +183,10 @@ def without_trailing_tags(line):
         end = start
 
 
-def first_line(text, is_typed):
+def first_line(text, is_typed, file_names):
     """The first line of `text` with words in it, once wrappers, tags and markers are gone. What
-    the person typed also loses a tag-shaped block it opens with; pasted text only its tags."""
+    the person typed also loses a tag-shaped block it opens with; pasted text only its tags. A
+    line listing an attached file is not words: the file's name goes into `file_names`."""
     rest = MARKERS.sub(" ", without_wrappers(text))
     at = 0
     found = LEADING_BLOCK.match(rest) if is_typed else None
@@ -200,14 +203,18 @@ def first_line(text, is_typed):
         if SLASH_COMMAND.match(line):
             continue
         words = " ".join(CONTROL.sub("", line).split())
-        if any(character.isalnum() for character in words):
+        attached = SENT_FILE.fullmatch(words)
+        if attached:
+            file_names.append(attached.group(1)[:MAX_TITLE])
+        elif any(character.isalnum() for character in words):
             return words[:MAX_TITLE]
     return None
 
 
 def prompt_title(text):
-    """The person's typed words around a paste, else the first line of what was pasted."""
-    pasted = []
+    """The person's typed words around a paste, else the first line of what was pasted, else
+    the name of the first file attached."""
+    pasted, file_names = [], []
 
     def keep(found):
         pasted.append(found.group(1))
@@ -216,10 +223,10 @@ def prompt_title(text):
     text = text[:MAX_TITLE_SCAN].replace("\r\n", "\n").replace("\r", "\n")
     typed = PASTE_BLOCK.sub(keep, text)
     for part, is_typed in [(typed, True), *((paste, False) for paste in pasted)]:
-        line = first_line(part, is_typed)
+        line = first_line(part, is_typed, file_names)
         if line:
             return line
-    return None
+    return file_names[0] if file_names else None
 
 
 def first_prompt(file, entrypoints=None):

@@ -107,6 +107,14 @@ mod tests {
         webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
         command: &str,
     ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
+        invoke_with(webview, command, tauri::ipc::InvokeBody::default())
+    }
+
+    fn invoke_with(
+        webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        command: &str,
+        body: tauri::ipc::InvokeBody,
+    ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
         tauri::test::get_ipc_response(
             webview,
             tauri::webview::InvokeRequest {
@@ -114,11 +122,64 @@ mod tests {
                 callback: tauri::ipc::CallbackFn(0),
                 error: tauri::ipc::CallbackFn(1),
                 url: webview.url().unwrap(),
-                body: tauri::ipc::InvokeBody::default(),
+                body,
                 headers: Default::default(),
                 invoke_key: tauri::test::INVOKE_KEY.to_owned(),
             },
         )
+    }
+
+    /// From a drop on the main window to the page's request, through the app's permissions: the
+    /// dropped file's bytes come back as bytes; a path not dropped on the main window, a folder
+    /// and any other window are refused. The drop is handed to the handler here; that the app
+    /// registers it where Tauri reports drops is `shell`'s own test.
+    #[test]
+    fn the_window_reads_a_file_dropped_on_it() {
+        use crate::commands::dropped;
+
+        let folder = tempfile::tempdir().unwrap();
+        let report = folder.path().join("report.pdf");
+        std::fs::write(&report, b"%PDF-1.7").unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(dropped::DroppedPaths::default())
+            .invoke_handler(tauri::generate_handler![dropped::dropped_file_read])
+            .build(tauri::generate_context!(test = true))
+            .unwrap();
+        let window = |label: &str| {
+            tauri::WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap()
+        };
+        let (main, desktop) = (window("main"), window("desktop-7"));
+        let read = |webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+                    path: &std::path::Path| {
+            let body = tauri::ipc::InvokeBody::Json(serde_json::json!({ "path": path }));
+            invoke_with(webview, "dropped_file_read", body)
+        };
+
+        let drop_on = |target: &tauri::WebviewWindow<tauri::test::MockRuntime>| {
+            let webview: &tauri::Webview<tauri::test::MockRuntime> = target.as_ref();
+            dropped::on_window_event(
+                &webview.window(),
+                &tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
+                    paths: vec![report.clone(), folder.path().to_owned()],
+                    position: tauri::PhysicalPosition::new(0.0, 0.0),
+                }),
+            );
+        };
+
+        assert_eq!(read(&main, &report).unwrap_err()["code"], "invalid_request");
+        drop_on(&desktop);
+        assert_eq!(read(&main, &report).unwrap_err()["code"], "invalid_request");
+        drop_on(&main);
+        match read(&main, &report).unwrap() {
+            tauri::ipc::InvokeResponseBody::Raw(bytes) => assert_eq!(bytes, b"%PDF-1.7"),
+            other => panic!("not bytes: {other:?}"),
+        }
+        let refused = read(&main, folder.path()).unwrap_err();
+        assert_eq!(refused["code"], "invalid_request");
+        assert_eq!(refused["params"]["reason"], "folder");
+        assert!(read(&desktop, &report).is_err());
     }
 
     /// Through the app's own generated permissions, as the window calls it at startup: a

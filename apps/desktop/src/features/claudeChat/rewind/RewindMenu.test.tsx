@@ -16,7 +16,7 @@ const TAB = 'tab';
 const LONG =
   '把登入逾時從三十秒改成五分鐘，並且更新所有相關的測試與文件說明，順便檢查設定檔裡的預設值是否一致';
 const POINT: RewindPoint = { promptId: 'p1', ref: 'r1', text: LONG };
-const DRAFT = { text: 'draft', images: [] };
+const DRAFT = { text: 'draft', images: [], files: [] };
 
 function menu(point: RewindPoint = POINT, canCopySession = true) {
   const onWorking = vi.fn();

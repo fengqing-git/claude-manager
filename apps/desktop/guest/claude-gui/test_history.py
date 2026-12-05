@@ -125,6 +125,30 @@ class HistoryTest(unittest.TestCase):
         self.write(KEY, [user("a", None, '<pasted_content id="b191">\nTraceback\n</pasted_content>\n幫我看')])
         self.assertEqual(summarize(self.folder, KEY)["title"], "幫我看")
 
+    def test_an_attached_files_line_counts_as_its_name(self):
+        def line(digit, name):
+            return f"- /home/claude/.cache/cm/attachments/{digit * 32}/{name}"
+
+        report, sheet = line("a", "report_1.pdf"), line("b", "销量表.xlsx")
+        note = "<cm-attachment-note>\nAdded by Claude Manager.\n</cm-attachment-note>"
+        paste = '<pasted_content id="1">\nerror: no module\n</pasted_content>'
+        stray = "- /home/claude/.cache/cm/attachments/notes.txt"
+        cases = [
+            (f"{sheet}\n{report}\n{note}", "销量表.xlsx"),
+            (f"read these\n{report}\n{note}", "read these"),
+            (f"{report}\nthen say what it is", "then say what it is"),
+            (f"{paste}\n{report}\n{note}", "error: no module"),
+            (f'<pasted_content id="2">\n{report}\n{note}\n</pasted_content>', "report_1.pdf"),
+            (f"[Image #1] {report}\n{note}", "report_1.pdf"),
+            # No saved file's path: words as any others.
+            (stray, stray),
+        ]
+        for text, title in cases:
+            with self.subTest(text=text):
+                self.assertEqual(prompt_title(text), title)
+        self.write(KEY, [user("a", None, f"{report}\n{note}")])
+        self.assertEqual(summarize(self.folder, KEY)["title"], "report_1.pdf")
+
     def test_a_title_never_holds_up_the_bridge(self):
         cases = [
             "x" + "<a>" * 330000,

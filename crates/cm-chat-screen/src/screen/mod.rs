@@ -153,11 +153,11 @@ impl Screen {
     /// text or scrolls it away, and is always true before the first resize. Pass the screen's
     /// height or more to ask about the whole screen.
     ///
-    /// It errs towards false: output that arrived while the resize had split an escape
-    /// sequence, or while the program was in the alternate screen, counts as old until drawn
-    /// again, and a cursor restored from before the resize makes the whole screen count as old
-    /// again. Output the program sent before it learned of the new size counts as new; xterm lays
-    /// that out the same way.
+    /// It errs towards false: output that arrived while the resize had split an escape sequence
+    /// counts as old until drawn again, as does the screen behind the alternate one once the
+    /// program leaves it, and a cursor restored from before the resize makes the whole screen
+    /// count as old again. Output the program sent before it learned of the new size counts as
+    /// new; xterm lays that out the same way.
     pub fn is_tail_redrawn(&self, rows: usize) -> bool {
         matches!(self.trusted_tail(rows), Some(TrustedTail::Whole(_)))
     }

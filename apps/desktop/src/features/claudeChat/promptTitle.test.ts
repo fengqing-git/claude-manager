@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withAttachments } from './attachmentNote';
 import { promptTitle, TITLE_LIMIT } from './promptTitle';
 
 const cases: readonly [string, string, string | null, boolean?][] = [
@@ -72,6 +73,37 @@ describe('a first message’s title', () => {
   it('keeps at most the title limit', () => {
     const long = 'a'.repeat(TITLE_LIMIT + 50);
     expect(promptTitle(long).title).toHaveLength(TITLE_LIMIT);
+  });
+});
+
+const attached = (digit: string, name: string) =>
+  `/home/claude/.cache/cm/attachments/${digit.repeat(32)}/${name}`;
+const REPORT = attached('a', 'report_1.pdf');
+const SHEET = attached('b', '销量表.xlsx');
+const PASTE = '<pasted_content id="1">\nerror: no module\n</pasted_content>';
+
+const withFiles: readonly [string, string, string | null][] = [
+  ['files alone: the first one’s name', withAttachments('', [SHEET, REPORT]), '销量表.xlsx'],
+  ['typed words before the files', withAttachments('read these', [REPORT]), 'read these'],
+  ['words after a file’s line', `- ${REPORT}\nthen say what it is`, 'then say what it is'],
+  ['pasted words before a file’s name', withAttachments(PASTE, [REPORT]), 'error: no module'],
+  [
+    'files alone, recorded as a paste',
+    `<pasted_content id="2">\n${withAttachments('', [REPORT])}\n</pasted_content>`,
+    'report_1.pdf',
+  ],
+  ['files after a picture', `[Image #1] ${withAttachments('', [REPORT])}`, 'report_1.pdf'],
+  [
+    'a path that is no attached file’s stays words',
+    '- /home/claude/.cache/cm/attachments/notes.txt',
+    '- /home/claude/.cache/cm/attachments/notes.txt',
+  ],
+  ['a path in a sentence stays words', `open ${REPORT}`, `open ${REPORT}`.slice(0, TITLE_LIMIT)],
+];
+
+describe('a first message with files', () => {
+  it.each(withFiles)('%s', (_, text, title) => {
+    expect(promptTitle(text)).toEqual({ title, isPasteOnly: false });
   });
 });
 

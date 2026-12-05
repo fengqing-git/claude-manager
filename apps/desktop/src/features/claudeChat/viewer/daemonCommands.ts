@@ -17,7 +17,7 @@ import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
 import type { PermissionOption } from '../permission/suggestions';
 import type { PlanFollowMode } from '../plan/planFollowUp';
-import { SKIP_QUESTIONS } from './chatContract';
+import { RETRY, SKIP_QUESTIONS } from './chatContract';
 import { actionKey, linkOf, onCurrentChat } from './daemonLink';
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
@@ -145,6 +145,11 @@ export function stop(tabId: string): void {
   void command(tabId, 'stop', { kind: 'stop' });
 }
 
+/** Whether the daemon sends a message that did not go in again. */
+export function canRetry(tabId: string): boolean {
+  return linkOf(tabId)?.capabilities.includes(RETRY) === true;
+}
+
 /** Whether the daemon takes a question card skipped; the app's own engine always does. */
 export function canSkipQuestions(tabId: string): boolean {
   return linkOf(tabId)?.capabilities.includes(SKIP_QUESTIONS) === true;
@@ -218,9 +223,11 @@ export function answerInTerminal(tabId: string, itemId: string): void {
   void answer(tabId, itemId, { kind: 'terminal' });
 }
 
-export async function setMode(tabId: string, mode: PermissionModeId): Promise<boolean> {
+/** Sends a mode switch: what the daemon refused it with, or null once it took it. */
+export async function setMode(tabId: string, mode: PermissionModeId): Promise<ApiError | null> {
   const action = { kind: 'setMode', mode, confirmDangerous: mode === 'bypass' } as const;
-  return (await command(tabId, 'mode', action)) !== null;
+  const outcome = await tryCommand(tabId, 'mode', action);
+  return 'error' in outcome ? outcome.error : null;
 }
 
 export async function setModel(tabId: string, model: string): Promise<boolean> {

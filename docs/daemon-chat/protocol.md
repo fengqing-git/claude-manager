@@ -129,6 +129,7 @@ pub enum ChatAction {
     Stop, Answer { card: String, answer: CardAnswer },
     SetMode { mode: PermissionModeId, confirm_dangerous: bool }, SetModel { model: String }, SetEffort { level: String },
     Unqueue { entry: String, is_back_to_box: bool },                     // desktop
+    Retry,                                                               // desktop, needs `retry`
 }
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CardAnswer {
@@ -148,6 +149,7 @@ pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { it
 - `key`：1–64 個 `[A-Za-z0-9_-]`，檢視者每個動作產生一個。daemon 記住每段對話最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次；`StartChat` 以帳號為範圍。圖片 id 10 分鐘內有效、只能用一次（同 team 的 `images.rs`）。
 - 第一個回答為準：第一則 `Answer` 遇到 `Pending` 才送給 bridge，卡片改成 `Answered {by}` 並推送 `ItemChanged`，其他檢視者的卡片隨即收起；之後的回答得到 `AlreadyAnswered` 與目前的卡片，不算錯誤。bridge 本來就只收第一個（`guest/bridge.py:223`），但不會告訴第二個人。`option` 必須是卡片列出的索引（bridge 再查一次，224-226），`note` 最多 2,000 字。
 - 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送。
+- `Retry`（桌面，要 `retry`，2026-12-05）：佇列第一則沒送出（圖片沒附上、輸入框不收）時再送一次，回合進行中就等這一輪結束；有圖的訊息打字前先清掉框裡上次留下的圖片；純文字的只清 daemon 記得是自己留下的，框裡其他內容（含人貼的圖）照舊擋下。框裡有人自己打的字一律不蓋掉。第一則沒有失敗時什麼都不做；終端的對話框或選單占著鍵盤時回 `busy`（`reason: inTerminal`）。
 - 對沒開著的對話 `Send`：daemon 以 `--resume` 啟動 claude（必要時開機）；正開在這台電腦或別的帳號時回 `conversation_in_use`；CLI 正在終端等對話框時回 `busy`（`reason: inTerminal`）。
 - `StartChat` 的 `confirmDangerous` 與 `worktreeStart`（2026-11-30，0.1.56）：以 `bypass` 開始一定要帶 `confirmDangerous: true`，而且只給有 `fullAccess` 的檢視者（同 `SetMode`）；桌面分頁的完整訪問權限與手機確認過的完整訪問權限都這樣開。`worktreeStart` 只給桌面分頁（要 `terminal`，不能和 `worktree` 一起給）：省略 `name` 時 CLI 取名，`base` 是人選的起點（`setsBase` 時交給 CLI 的 `worktree.baseRef`），`isExisting` 表示打開已有的 worktree；daemon 照它組 `--worktree` 與開始那一列，和以前 App 自己開的一樣。
 - 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；`/` 開頭的文字只收宣告 `slashCommands` 的本機桌面；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
@@ -196,7 +198,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - daemon 送出的型別不用 `deny_unknown_fields`；會增加的列舉（事件、項目、卡片與其狀態、`ConversationState`、`ChatNeed`、`ToolCategory`）都有 `#[serde(other)] Unknown`；新的項目種類附 `fallback` 純文字給舊檢視者。
 - 檢視者逐則解碼（先取 `seq` 再解 `body`），解不開的照樣推進 `seq`，不讓整批失敗（`cm-client` 現在也略過解不開的事件，`docs/protocol.md:31`）。
 - 檢視者送的指令維持 `deny_unknown_fields`（預設拒絕）：新欄位或動作只在 daemon 的 `capabilities` 有列時才送；不認得的回 `invalid_request`（`reason: unsupported`）。
-- `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）與 `skipQuestions`（問題卡整張略過）。
+- `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）、`skipQuestions`（問題卡整張略過）與 `retry`（沒送出的訊息再送一次）。
 
 ## 桌面不退步的補充欄位（2026-11-21）
 
@@ -246,7 +248,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `Send` 附圖 | bridge `image` → 貼路徑 → 等 `[Image #N]` | ⚠ 要 |
 | `Stop`、`Answer` 權限／問題 | bridge `abort`、`answer`（多選以「, 」連接） | 不用 |
 | `Answer` 計畫 | 核准：`answer allow`，計畫呼叫結束後 `SetMode(then)`；繼續規劃：deny＋note | ⚠ 核准後切模式要 |
-| `SetMode` 一般／進出 `bypass` | Shift+Tab 直到頁尾顯示目標／等這一輪結束，以 `--resume` 重新啟動 claude，log 不中斷 | ⚠ 要／不用 |
+| `SetMode` 一般／進出 `bypass` | Shift+Tab 直到頁尾顯示目標；切換中再收到就改走向新目標，CLI 的循環沒有目標（例如停用了 auto）就停在越過後的模式；CLI 正在問權限或問題時不按鍵（Shift+Tab 會替人答「允許」），回 `busy`（`reason: inTerminal`）／等這一輪結束，以 `--resume` 重新啟動 claude，log 不中斷 | ⚠ 要／不用 |
 | `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；模型名稱讀 `/model` 畫面一次；強度確認框按 1 | ⚠ 要 |
 | `StartChat` | 起 bridge 與 claude（`--session-id` `--permission-mode`（`bypass` 是 `--dangerously-skip-permissions`，要 `confirmDangerous`）`--model` `--effort` `--worktree`，桌面分頁照 `worktreeStart`），`hello` 後 `Send` | 同 `Send` |
 | `Answer Terminal`（桌面） | 交給 CLI 的對話框 | 要 |
@@ -255,7 +257,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 
 - **方法**：`chat.hello`、`chat.list`／`chat.listChanged`、`chat.open`／`chat.events`／`chat.close`、`chat.items`、`chat.itemText`、`chat.image`、`chat.addImage`、`chat.start`、`chat.command` 的 `Send` `Stop` `Answer`（權限、問題、計畫）`SetMode` `SetModel`。
 - **項目**：`User`、`Assistant`（`isStreaming`）、`Tool`（同 `group` 合成 toolSummary，`fileChange` 畫成 fileChanges）、`Card` 的三種、`Notice`、`TurnEnd`。
-- **只給桌面**：Thinking、工具細節、Command、Worktree、TaskResult、子對話卡片、待辦與背景工作、用量／context／MCP／斜線指令、建議的下一句、公司公告、強度與其他模式、`Unqueue`、`Answer Terminal`、rewind、分岔、worktree、@ 檔案。
+- **只給桌面**：Thinking、工具細節、Command、Worktree、TaskResult、子對話卡片、待辦與背景工作、用量／context／MCP／斜線指令、建議的下一句、公司公告、強度與其他模式、`Unqueue`、`Retry`、`Answer Terminal`、rewind、分岔、worktree、@ 檔案。
 - **app-model 要、電腦版現在給不了**：
   - 照片、切權限模式、計畫核准後的模式、模型名稱都靠讀終端畫面，今天只有前端的 xterm 讀得到。
   - App 關掉時對話照常進行：今天用戶端斷線 claude 就結束（hosting.md）；看沒開著的對話內容也要開分頁、Linux 要開機。

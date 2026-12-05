@@ -12,6 +12,8 @@ mod clear;
 mod desktop;
 #[path = "chat/events.rs"]
 mod events;
+#[path = "chat/files.rs"]
+mod files;
 #[path = "chat/fork.rs"]
 mod fork;
 #[path = "chat/lifecycle.rs"]

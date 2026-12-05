@@ -5,23 +5,32 @@ import type { DroppedFile } from '@/ipc/client';
 import { useHost } from '@/ipc/DaemonProvider';
 import { useFolders, useInstanceBySlot } from '@/ipc/queries';
 import { showToast } from '@/ui/Toast';
+import type { NamedFile } from '../composerFiles';
 import { isDropClaimedElsewhere } from '../kit/dropOwner';
 import { isDialogOpen } from '../kit/isDialogOpen';
 import { isShown } from '../kit/isShown';
+import { addInTurn, readDrop } from './arrivals';
 import { planDrop } from './fileDrop';
 import { sessionFolder } from './fileList';
 
 export interface DropTarget {
   /** False while the box takes nothing, such as a draft on its way to another session. */
   isEnabled: boolean;
-  onImages: (images: readonly File[]) => void;
+  /** A drop was taken: said at once, before anything is read. */
+  onTaken: () => void;
+  /**
+   * Attaches what was dropped to this tab's box: photos as photos, anything else as a file. False
+   * when the box left some out, having said why.
+   */
+  onAttach: (files: readonly NamedFile[]) => boolean;
+  /** Types the shared folders dropped on this tab's box. */
   onMentions: (mentions: readonly string[]) => void;
 }
 
 /**
  * Files dragged from this computer onto the window, for the message box `target` while it is on
- * screen: photos are attached, files in the account's shared folders are mentioned, the rest
- * are explained in one notice. True while files hover over the window.
+ * screen: they are attached, the account's shared folders among them are mentioned, and what
+ * could not be added is explained in one notice. True while files hover over the window.
  */
 export function useFileDrop(
   tabId: string,
@@ -41,20 +50,31 @@ export function useFileDrop(
 
   const take = (files: readonly DroppedFile[]) => {
     const plan = planDrop(files, { sharedFolders: shared, folder: sessionFolder(tabId) });
-    if (plan.images.length > 0) drop.onImages(plan.images);
-    if (plan.mentions.length > 0) drop.onMentions(plan.mentions);
-    const [first] = plan.refused;
-    if (first) {
-      showToast({
-        title: t('chat.drop.refusedTitle', { count: plan.refused.length }),
-        description: t(`chat.drop.${first.reason}`, {
-          name: first.name,
-          account: account?.name ?? `claude${slot}`,
-        }),
-        tone: 'warn',
-      });
-    }
     if (plan.isCut) showToast({ title: t('chat.drop.tooMany'), tone: 'warn' });
+    if (plan.attach.length === 0) return;
+    drop.onTaken();
+    // `drop` is this tab's as it was dropped on, even once the view shows another tab.
+    addInTurn(
+      tabId,
+      readDrop(host, plan.attach),
+      (added, mentions) => {
+        const isAllTaken = added.length === 0 || drop.onAttach(added);
+        if (mentions.length > 0) drop.onMentions(mentions);
+        return isAllTaken;
+      },
+      (count, first) => {
+        showToast({
+          title: t('chat.drop.refusedTitle', { count }),
+          description:
+            first &&
+            t(`chat.drop.${first.reason}`, {
+              name: first.name,
+              account: account?.name ?? `claude${slot}`,
+            }),
+          tone: 'warn',
+        });
+      },
+    );
   };
 
   const latest = useRef({ isEnabled: drop.isEnabled, take });

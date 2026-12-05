@@ -106,7 +106,7 @@ impl Action {
             ChatAction::SetMode { .. } => Self::SetMode,
             ChatAction::SetModel { .. } => Self::SetModel,
             ChatAction::Unqueue { .. } => Self::Unqueue,
-            ChatAction::SetEffort { .. } => return None,
+            ChatAction::SetEffort { .. } | ChatAction::Retry => return None,
         })
     }
 }
@@ -267,6 +267,7 @@ pub(crate) fn check_command(
         }
         ChatAction::Unqueue { .. } => Err(unsupported("unqueue")),
         ChatAction::SetEffort { .. } => Err(unsupported("setEffort")),
+        ChatAction::Retry => Err(unsupported("retry")),
     }
 }
 

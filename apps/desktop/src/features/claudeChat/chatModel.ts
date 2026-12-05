@@ -60,6 +60,12 @@ export type NoticeCode =
   /** The terminal's box would not take a message: `detail` is `draft` (unsent words are there) or `dialog` (a question or menu is open). */
   | 'submit_blocked'
   | 'image_failed'
+  /** A file could not be written into the account's Linux: the message was not sent. */
+  | 'file_failed'
+  /** The account's Linux had no room for a file: the message was not sent. */
+  | 'disk_full'
+  /** With its files' paths the message is longer than one may be: it was not sent. */
+  | 'message_too_long'
   /** A plan was approved and the mode it was to go on in could not be set; `detail` is that mode. */
   | 'plan_mode_failed'
   /**

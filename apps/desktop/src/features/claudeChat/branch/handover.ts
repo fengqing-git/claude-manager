@@ -2,6 +2,7 @@
 // suggests what to send.
 import { create } from 'zustand';
 import type { SavedImages } from '../chatModel';
+import type { PendingFile } from '../composerFiles';
 
 export interface Handover {
   text: string;
@@ -9,6 +10,8 @@ export interface Handover {
   saved: SavedImages | null;
   /** Images that were waiting in the old tab's box. */
   waiting: readonly Blob[];
+  /** Files that were waiting there. */
+  files: readonly PendingFile[];
   /** Send it once the new tab's prompt can take it, instead of leaving it in the box. */
   send?: boolean;
 }

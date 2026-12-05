@@ -1,6 +1,7 @@
 //! A conversation's automatic title from its first message: the words the person typed, not the
-//! wrappers around them. The same rules as the app's `promptTitle.ts` and the guest's
-//! `history.py` (`prompt_title`), with history.py's bounds, so the list and the chat view agree.
+//! wrappers around them, and an attached file's path only as the file's name. The same rules as
+//! the app's `promptTitle.ts` and the guest's `history.py` (`prompt_title`), with history.py's
+//! bounds, so the list and the chat view agree.
 //! Every scan is linear in the first [`MAX_TITLE_SCAN`] characters, which is all that is read.
 
 use crate::tags::{
@@ -14,7 +15,7 @@ pub const MAX_TITLE_SCAN: usize = 16 * 1024;
 pub const MAX_TITLE: usize = 200;
 
 /// Blocks whose content is never the person's own words.
-const WRAPPERS: [&str; 13] = [
+const WRAPPERS: [&str; 14] = [
     "system-reminder",
     "command-name",
     "command-message",
@@ -28,8 +29,11 @@ const WRAPPERS: [&str; 13] = [
     "bash-stderr",
     "task-notification",
     "user-prompt-submit-hook",
+    "cm-attachment-note",
 ];
 const PASTE: &str = "pasted_content";
+/// Where a chat message's attached files are written, below the home folder.
+const ATTACHMENTS: &str = "/.cache/cm/attachments";
 const MAX_MARKER_REST: usize = 200;
 
 /// What a first message makes a conversation's title.
@@ -40,7 +44,8 @@ pub struct PromptTitle {
     pub is_paste_only: bool,
 }
 
-/// The person's typed words around a paste, else the first line of what was pasted.
+/// The person's typed words around a paste, else the first line of what was pasted, else the
+/// name of the first file attached.
 pub fn prompt_title(text: &str) -> PromptTitle {
     let head: String = text.chars().take(MAX_TITLE_SCAN).collect();
     let head: Vec<char> = head
@@ -49,23 +54,17 @@ pub fn prompt_title(text: &str) -> PromptTitle {
         .chars()
         .collect();
     let (typed, pasted) = split_pastes(&head);
-    if let Some(title) = first_line(&typed, true) {
-        return PromptTitle {
-            title: Some(title),
-            is_paste_only: false,
-        };
-    }
-    for paste in &pasted {
-        if let Some(title) = first_line(paste, false) {
-            return PromptTitle {
-                title: Some(title),
-                is_paste_only: false,
-            };
-        }
-    }
+    let mut file_name = None;
+    let title = first_line(&typed, true, &mut file_name)
+        .or_else(|| {
+            pasted
+                .iter()
+                .find_map(|paste| first_line(paste, false, &mut file_name))
+        })
+        .or(file_name);
     PromptTitle {
-        title: None,
-        is_paste_only: !pasted.is_empty(),
+        is_paste_only: title.is_none() && !pasted.is_empty(),
+        title,
     }
 }
 
@@ -91,8 +90,9 @@ fn split_pastes(text: &[char]) -> (Vec<char>, Vec<Vec<char>>) {
 }
 
 /// The first line of `text` with words in it, once wrappers, tags and markers are gone. What
-/// the person typed also loses a tag-shaped block it opens with; pasted text only its tags.
-fn first_line(text: &[char], is_typed: bool) -> Option<String> {
+/// the person typed also loses a tag-shaped block it opens with; pasted text only its tags. A
+/// line listing an attached file is not words: the first such file's name goes into `file_name`.
+fn first_line(text: &[char], is_typed: bool, file_name: &mut Option<String>) -> Option<String> {
     let rest = without_markers(&without_wrappers(text));
     let mut at = 0;
     if is_typed {
@@ -114,11 +114,25 @@ fn first_line(text: &[char], is_typed: bool) -> Option<String> {
         }
         let kept: String = line.iter().filter(|c| !is_control(**c)).collect();
         let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-        if words.chars().any(char::is_alphanumeric) {
+        if let Some(name) = attached_name(&words) {
+            file_name.get_or_insert_with(|| name.chars().take(MAX_TITLE).collect());
+        } else if words.chars().any(char::is_alphanumeric) {
             return Some(words.chars().take(MAX_TITLE).collect());
         }
     }
     None
+}
+
+/// The name of the file a line `- <home>/.cache/cm/attachments/<32 hex digits>/<name>` lists,
+/// as `SENT_FILE` in the app's `attachmentNote.ts` reads it. `words` has single spaces only.
+fn attached_name(words: &str) -> Option<&str> {
+    let path = words
+        .strip_prefix("- /")
+        .filter(|path| !path.contains(' '))?;
+    let (folder, name) = path.rsplit_once('/')?;
+    let (base, id) = folder.rsplit_once('/')?;
+    let is_id = id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    (is_id && base.ends_with(ATTACHMENTS) && !name.is_empty()).then_some(name)
 }
 
 /// `text` with each wrapper block, from its tag to its closing tag, as a line break. A wrapper

@@ -94,8 +94,9 @@ pub use chat::{
     ChatWatchEvent, ChatWatching, DesktopViewer, MAX_WINDOW_CHARS, ViewerPlace, WatchChat,
 };
 pub use chat_desktop::{
-    ASK_TIMEOUT, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatQuestion, CopySessionMode,
-    MAX_ASK_ANSWER_BYTES, MAX_ASKS_PER_CHAT, WORKTREE_REMOVE_TIMEOUT,
+    ASK_TIMEOUT, AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
+    ChatQuestion, CopySessionMode, MAX_ASK_ANSWER_BYTES, MAX_ASKS_PER_CHAT, MAX_CHAT_FILE_BYTES,
+    WORKTREE_REMOVE_TIMEOUT,
 };
 pub use chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostDetachReason,

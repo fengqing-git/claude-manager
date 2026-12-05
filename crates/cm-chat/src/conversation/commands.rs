@@ -94,6 +94,7 @@ impl Conversation {
                     }
                 })
                 .ok_or(CommandRefused::NoEntry),
+            ChatAction::Retry => self.retry(),
         };
         if let Ok(result) = &outcome {
             self.keys.remember(&command.key, self.now, result);
@@ -186,6 +187,23 @@ impl Conversation {
             images: entry.images.clone(),
             entries: vec![entry],
         });
+        Ok(ChatCommandResult::Done)
+    }
+
+    /// The failed head goes again, at once or when a running turn ends. One with images first
+    /// clears the box of those an earlier try may have left there; words alone never take a
+    /// picture the person may have pasted there.
+    fn retry(&mut self) -> CommandOutcome {
+        if self.queue.is_head_failed() {
+            if self.terminal_need().is_some() {
+                return Err(CommandRefused::Busy(CannotSend::InTerminal));
+            }
+            if self.queue.head_has_images() {
+                self.delivery.expect_leftover();
+            }
+            self.queue.retry_head();
+            self.pump();
+        }
         Ok(ChatCommandResult::Done)
     }
 }

@@ -9,6 +9,9 @@ export const CONTRACT_PROTOCOL = 1;
 /** The daemon takes a question card skipped whole (`answer.question.isSkipped`). */
 export const SKIP_QUESTIONS: Capability = 'skipQuestions';
 
+/** The daemon sends a message again that did not go in (`retry`). */
+export const RETRY: Capability = 'retry';
+
 /** What a desktop tab can do beyond the base contract. */
 export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'images',
@@ -23,6 +26,7 @@ export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'terminal',
   'desktopControls',
   SKIP_QUESTIONS,
+  RETRY,
 ];
 
 export interface ChatContract {

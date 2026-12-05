@@ -360,6 +360,17 @@
       "saveFailed": "圖片沒有存成功，請再試一次。",
       "unavailable": "讀不到這張圖片，按這裡再試一次"
     },
+    "file": {
+      "add": "新增檔案或相片",
+      "attached": "已加入的檔案",
+      "remove": "移除「{name}」",
+      "tooLarge": "檔案超過 30 MB",
+      "tooMany": "一則訊息最多 10 個檔案",
+      "failed": "檔案沒有送出，請再試一次。",
+      "diskFull": "沙箱的磁碟空間不足，附件沒有送出。",
+      "tooLong": "加上檔案路徑後訊息太長了。請縮短文字，或移除一個檔案。",
+      "unreadable": "讀不到「{name}」，請改用拖放。"
+    },
     "build": {
       "label": "編譯與測試在哪裡跑",
       "header": "任務引擎",
@@ -400,6 +411,7 @@
       "busy": "這一輪還在進行，結束後才能切換完整訪問權限。",
       "switching": "正在切換到{mode}…",
       "stillSwitching": "還在切換模式，請稍候再試。",
+      "asking": "Claude 正在等你回答，回答之後再切換模式。",
       "switchFailed": "無法以「{mode}」啟動 Claude Code，對話已回到原本的模式繼續。"
     },
     "model": {
@@ -779,6 +791,7 @@
       "discard": "刪除",
       "discardHint": "從清單移除，不會送出",
       "images": "{count, plural, other {# 張相片}}",
+      "files": "{count, plural, other {# 個檔案}}",
       "full": "等待中的訊息最多 20 則",
       "noRoom": "輸入框放不下這些相片，先移除一些再收回",
       "queued": "已排入等待，共 {count} 則",
@@ -835,10 +848,11 @@
     "drop": {
       "hint": "放開以加入",
       "refusedTitle": "{count, plural, other {有 # 個項目沒有加入}}",
-      "notShared": "「{name}」不在「{account}」的共用資料夾裡。先和這個帳號共用它所在的資料夾，就能用 @ 帶入。",
-      "imageNotShared": "「{name}」不在共用資料夾裡，從這裡讀不到。請複製圖片後貼上，或按「＋」新增相片。",
-      "unsafeName": "「{name}」的路徑含有空白，沒辦法用 @ 帶入。",
-      "noPath": "瀏覽器預覽拿不到檔案的位置，只能加入圖片。",
+      "unsafeName": "「{name}」的路徑含有 # 或 \"，沒辦法用 @ 帶入。",
+      "folder": "「{name}」是資料夾，沒辦法附加。先和「{account}」共用它，再拖進來一次。",
+      "link": "「{name}」的路徑經過符號連結，為了安全沒有讀取。請拖入原始檔案。",
+      "tooLarge": "「{name}」超過 30 MB。",
+      "unreadable": "讀不到「{name}」，請再拖放一次。",
       "tooMany": "一次最多加入 20 個項目，其餘的沒有加入。"
     },
     "find": {

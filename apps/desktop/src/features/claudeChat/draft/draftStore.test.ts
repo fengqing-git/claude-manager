@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_PROMPT_CHARS, type PendingImage } from '../composerFiles';
+import { MAX_PROMPT_CHARS, type PendingFile, type PendingImage } from '../composerFiles';
 import {
+  addDraftFiles,
   addDraftImages,
   asDraft,
   EMPTY_DRAFT,
   forgetDraft,
   readDraft,
+  removeDraftFile,
   removeDraftImage,
   restoreDraft,
   restoreWaiting,
@@ -24,6 +26,12 @@ vi.mock('../kit/imageBlobs', () => ({
 function image(id: string): PendingImage {
   return { id, ext: 'png', preview: `blob:${id}`, file: new Blob([id], { type: 'image/png' }) };
 }
+
+function file(id: string): PendingFile {
+  return { id, name: `${id}.pdf`, file: new Blob([id]) };
+}
+
+const fileIds = () => readDraft(TAB).files.map((item) => item.id);
 
 beforeEach(() => {
   released.length = 0;
@@ -83,11 +91,33 @@ describe('the draft store', () => {
     expect(released).toEqual(['blob:x']);
   });
 
+  it('takes ten files, keeps a box that holds only files, and lets one go', () => {
+    expect(addDraftFiles(TAB, [file('a')])).toBe(0);
+    expect(useDraftStore.getState().drafts[TAB]?.files).toHaveLength(1);
+    expect(addDraftFiles(TAB, 'bcdefghijkl'.split('').map(file))).toBe(2);
+    expect(fileIds()).toEqual('abcdefghij'.split(''));
+    for (const id of 'bcdefghij') removeDraftFile(TAB, id);
+    expect(fileIds()).toEqual(['a']);
+    removeDraftFile(TAB, 'a');
+    expect(useDraftStore.getState().drafts).toEqual({});
+  });
+
+  it('puts files back ahead of newer ones, all of them even past ten', () => {
+    addDraftFiles(TAB, 'abcdef'.split('').map(file));
+    const taken = takeDraft(TAB);
+    expect(readDraft(TAB)).toBe(EMPTY_DRAFT);
+    addDraftFiles(TAB, 'uvwxyz'.split('').map(file));
+    restoreDraft(TAB, taken);
+    expect(fileIds()).toEqual('abcdefuvwxyz'.split(''));
+  });
+
   it('carries the files, not the previews, to another tab', () => {
     setDraftText(TAB, 'go');
     addDraftImages(TAB, [image('a')]);
+    addDraftFiles(TAB, [file('f')]);
     const draft = asDraft(readDraft(TAB));
     expect(draft.text).toBe('go');
     expect(draft.images[0]).toBeInstanceOf(Blob);
+    expect(draft.files).toEqual(readDraft(TAB).files);
   });
 });

@@ -45,7 +45,11 @@ const LAUNCH: WorktreeLaunch = {
   setsBase: false,
   isExisting: false,
 };
-const DRAFT = { text: '修正登入逾時', images: [new Blob(['png'], { type: 'image/png' })] };
+const DRAFT = {
+  text: '修正登入逾時',
+  images: [new Blob(['png'], { type: 'image/png' })],
+  files: [{ id: 'f-1', name: 'notes.pdf', file: new Blob(['pdf']) }],
+};
 
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState();
@@ -248,7 +252,7 @@ describe('launchInWorktree', () => {
     expect(chats().chats[tabId]).toBeUndefined();
   });
 
-  it('hands the draft to the new tab to be sent, images and all', async () => {
+  it('hands the draft to the new tab to be sent, images, files and all', async () => {
     const { tabId } = await openSwitched();
     launchInWorktree(tabId, LAUNCH, DRAFT);
     const [opened] = tabIds().filter((id) => id !== tabId);
@@ -256,6 +260,7 @@ describe('launchInWorktree', () => {
       text: DRAFT.text,
       saved: null,
       waiting: DRAFT.images,
+      files: DRAFT.files,
       send: true,
     });
     expect(peekHandover(opened ?? '')).not.toBeNull();
@@ -399,7 +404,12 @@ describe('a launch that fails', () => {
       },
     });
     expect(hasPickedBase(plain)).toBe(true);
-    expect(peekHandover(plain)).toEqual({ text: DRAFT.text, saved: null, waiting: DRAFT.images });
+    expect(peekHandover(plain)).toEqual({
+      text: DRAFT.text,
+      saved: null,
+      waiting: DRAFT.images,
+      files: DRAFT.files,
+    });
     expect(peekHandover(failed)).toBeNull();
     expect(renderHook(() => useIsStartingWorktree(failed)).result.current).toBe(false);
   });

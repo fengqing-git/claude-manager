@@ -3,9 +3,12 @@
 //! desktop's panel, the screen's interest and `conversation.json` derive from is brought up to
 //! date.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use cm_chat::conversation::{Conversation, Effects};
+use cm_chat_proto::notice;
+use cm_chat_screen::image_marker;
 use cm_proto::chat::{ChatEvent, ChatEventBody, ItemBody, Timestamp};
 
 use super::config::{LaunchChoice, SavedMessage};
@@ -76,6 +79,9 @@ impl Runner {
                     self.images.queue_changed(&host, queue);
                 }
                 ChatEventBody::ItemAdded { item } => {
+                    if let ItemBody::Notice { code, params } = &item.body {
+                        self.log_unsent(code, params);
+                    }
                     if let ItemBody::User { text, images, .. } = &item.body {
                         let host = Arc::clone(&self.host);
                         self.images.sent(&host, images);
@@ -89,6 +95,27 @@ impl Runner {
                 _ => {}
             }
         }
+    }
+
+    /// A message the terminal's box did not take, with what its screen shows of pictures: none
+    /// when it cannot be read. Nothing of the message goes into the log.
+    fn log_unsent(&self, code: &str, params: &BTreeMap<String, String>) {
+        if code != notice::IMAGE_FAILED && code != notice::SUBMIT_BLOCKED {
+            return;
+        }
+        let markers = self
+            .screen
+            .read_tail(image_marker::TAIL_ROWS, image_marker::is_fresh_enough)
+            .map(|tail| image_marker::attached_images(&tail));
+        tracing::warn!(
+            host = %self.host.id,
+            code,
+            detail = params.get(notice::DETAIL).map(String::as_str),
+            ?markers,
+            untrusted_reads = self.screen.untrusted_reads(),
+            rebuilds = self.screen.rebuilds,
+            "a message did not go into the terminal"
+        );
     }
 
     /// A fork's plugin named its own session (or its first turn did): the same conversation and

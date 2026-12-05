@@ -126,7 +126,7 @@ Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions
 
 對話列表的右鍵選單（`docs/ux/screens.md`〈對話列表〉）可以重新命名、置頂與刪除對話。
 
-- **標題與置頂**存在 App 的資料庫（`conversation_labels`，以帳號與 Claude Code 的工作階段 id 為鍵），不寫進 Claude Code 的檔案；重開 App、其他視窗都一樣，刪除帳號時一起刪掉。沒有自訂標題時，列表依序用 Claude Code 自己的標題（`/rename` 的 `custom-title`、子對話開始時給的標題、Claude Code 產生的 `ai-title`／`summary`，經分頁的 bridge 讀 `read_title`）、第一則訊息（去掉 `<pasted_content>`、`<system-reminder>`、指令標籤、`[Image #1]` 等不是使用者打的字），最後才是資料夾名稱。
+- **標題與置頂**存在 App 的資料庫（`conversation_labels`，以帳號與 Claude Code 的工作階段 id 為鍵），不寫進 Claude Code 的檔案；重開 App、其他視窗都一樣，刪除帳號時一起刪掉。沒有自訂標題時，列表依序用 Claude Code 自己的標題（`/rename` 的 `custom-title`、子對話開始時給的標題、Claude Code 產生的 `ai-title`／`summary`，經分頁的 bridge 讀 `read_title`）、第一則訊息（去掉 `<pasted_content>`、`<system-reminder>`、指令標籤、`[Image #1]`、附件說明 `<cm-attachment-note>` 等不是使用者打的字；附件路徑那一行只算檔名，打的字與貼上的內容都沒有時才用第一個附件的檔名），最後才是資料夾名稱。
 - **刪除**由背景服務做（`conversations.delete`），只刪名字是這個工作階段 id 的東西，id 先確認是 UUID 並轉成小寫（Claude Code 的寫法，大小寫不分的磁碟上也對得上「開著」的檢查）。先刪帳號 Linux 裡的，再刪這台電腦上的；兩邊都先刪其他東西、最後才刪紀錄（`<id>.jsonl`），所以中途失敗時對話還在列表裡，再刪一次就會完成。Linux 經檢視刪不掉的對話庫紀錄（`EPERM`，`<id>/subagents/` 裡子代理的紀錄也是）不算失敗，連同所在的 `<id>/` 留給這台電腦刪；其他失敗在背景服務的紀錄檔記下是哪一類項目與錯誤名稱（不含路徑）：
   - 這台電腦：檢視掛著時，對話庫裡這個帳號看得到的專案資料夾（名稱對得上共用資料夾，而且紀錄的 `cwd` 在共用資料夾裡）與帳號私人區的 `<id>.jsonl` 和 `<id>/`（子代理、工具輸出、標題），以及舊做法留下的 `host-project-sessions/archive/conflict-{host,vm}-<id>.jsonl`。專案資料夾本身、其他對話、`memory/` 都不動；連結只刪連結本身。
   - 帳號的 Linux（以使用者身分執行的 helper）：`~/.claude/projects/*/<id>.jsonl` 與 `<id>/`（同步關閉時紀錄在這裡）、`file-history/<id>`、`session-env/<id>`、`tasks/<id>`、`todos/<id>-*.json`、`debug/<id>.txt`。`history.jsonl` 等共用檔案不改。

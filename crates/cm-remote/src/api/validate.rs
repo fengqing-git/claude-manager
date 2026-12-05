@@ -67,6 +67,7 @@ fn check_chat(chat: &ChatRef) -> Result<(), ApiError> {
 fn check_phone_action(action: &ChatAction) -> Result<(), ApiError> {
     match action {
         ChatAction::SetEffort { .. } => Err(ApiError::unsupported("setEffort")),
+        ChatAction::Retry => Err(ApiError::unsupported("retry")),
         ChatAction::Answer {
             answer: CardAnswer::SubSession { .. },
             ..

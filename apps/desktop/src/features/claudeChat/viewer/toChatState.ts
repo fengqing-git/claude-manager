@@ -9,11 +9,13 @@ import type {
   PermissionModeId,
   QueuedMessage,
 } from '@/gen/proto';
+import { withoutAttachmentNote } from '../attachmentNote';
 import type { ChatMode, ChatState, QueuedPrompt, ChatItem as ShownItem } from '../chatModel';
 import { imageExtension } from '../composerFiles';
 import type { ModelChoice } from '../modelCatalog';
 import type { ChatViewer } from './chatViewer';
 import { millis } from './decode';
+import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
 import type { ProjectionWords } from './toCard';
 import { type ItemContext, toChatItems } from './toChatItems';
 import {
@@ -119,7 +121,8 @@ function desktopParts(desktop: object | null): DesktopParts {
 function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): QueuedPrompt[] {
   return queue.map((entry) => ({
     id: entry.id,
-    text: entry.text,
+    // A long one comes as its start only.
+    text: withoutAttachmentNote(entry.text, [...entry.text].length >= MAX_QUEUE_PREVIEW_CHARS),
     images: entry.images.map((image) => {
       const sent = view.sentImages[image.id];
       return {
