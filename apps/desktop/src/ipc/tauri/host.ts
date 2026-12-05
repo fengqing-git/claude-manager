@@ -127,13 +127,19 @@ export function createTauriHost(): HostBridge {
       new Blob([await command<ArrayBuffer>('dropped_file_read', { path })]),
     saveImage: (suggestedName, data) =>
       command<string | null>('image_save', data, { headers: { 'x-file-name': suggestedName } }),
-    revealInFinder: (path) => command('reveal_path', { path }),
+    revealInFinder: (path, within) =>
+      command('reveal_path', { path, ...(within ? { within } : {}) }),
     openSystemSettings: (pane: SystemSettingsPane) => command('open_system_settings', { pane }),
     enableHypervisorPlatform: () => command<EnableHypervisorResult>('enable_hypervisor_platform'),
     restartWindows: () => command('restart_windows'),
     openExternal: (url) => command('open_external', { url }),
-    openInEditor: (instance, path, line) =>
-      command('open_in_editor', { instance, path, ...(line === undefined ? {} : { line }) }),
+    openInEditor: (instance, path, line, within) =>
+      command('open_in_editor', {
+        instance,
+        path,
+        ...(line === undefined ? {} : { line }),
+        ...(within ? { within } : {}),
+      }),
     copyText: (text) => command('clipboard_write', { text }),
     getLaunchAtLogin: () => command<boolean>('autostart_get'),
     setLaunchAtLogin: (enabled) => command('autostart_set', { enabled }),

@@ -2,7 +2,7 @@ import { ChevronRight, FileText, FolderOpen, Globe } from 'lucide-react';
 import { type ReactNode, useCallback, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
-import { type FileTarget, fileTarget, hostPath, webUrl } from '@/features/claudeChat/fileLinks';
+import { type FileTarget, fileTarget, webUrl } from '@/features/claudeChat/fileLinks';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { CrewProject, CrewReportCard, CrewTask, TeamChangedFile } from '@/ipc/types';
@@ -28,11 +28,15 @@ function Part({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** What was delivered with a report, files or pages, each opened or shown where it is. */
+/**
+ * What was delivered with a report, files or pages, each opened or shown where it is. A file
+ * outside the project is only named.
+ */
 function Delivered({
   named,
   repository,
   folders,
+  canOpen,
   onOpen,
   onReveal,
   onLink,
@@ -40,6 +44,7 @@ function Delivered({
   named: readonly string[];
   repository: string | undefined;
   folders: readonly string[];
+  canOpen: (path: string) => boolean;
   onOpen: (path: string, line?: number) => void;
   onReveal: (path: string) => void;
   onLink: (url: string) => void;
@@ -54,6 +59,8 @@ function Delivered({
         const url = webUrl(entry);
         const file = url ? null : deliveredFile(entry, repository);
         const name = url ?? baseName(file?.path ?? entry);
+        const isInside = file !== null && canOpen(file.path);
+        const folder = file ? shownPath(parentPath(file.path), folders) : '';
         return (
           <li key={entry} className={styles.item} title={file?.path ?? entry}>
             {url ? (
@@ -65,11 +72,11 @@ function Delivered({
               <span className={styles.itemName}>{name}</span>
               {file && (
                 <span className={styles.itemFolder}>
-                  {shownPath(parentPath(file.path), folders)}
+                  {isInside ? folder : t('crewTask.report.outsideFolder', { folder })}
                 </span>
               )}
             </span>
-            {(url || file) && (
+            {(url || isInside) && (
               <TalkButton
                 size="small"
                 aria-label={openLabel(name)}
@@ -78,7 +85,7 @@ function Delivered({
                 {t('crewTask.report.open')}
               </TalkButton>
             )}
-            {file && (
+            {file && isInside && (
               <IconButton
                 label={t('crewTask.report.named', { action: revealLabel, name })}
                 icon={<FolderOpen />}
@@ -162,13 +169,8 @@ export function ReportDetails({
   const openWebLink = useOpenWebLink();
   const openLink = useCallback((url: string) => openWebLink(url), [openWebLink]);
   const copy = useCallback((text: string) => void host.copyText(text), [host]);
-  const { open, reveal } = useOpenFile(task, project);
+  const { open, reveal, canOpen } = useOpenFile(task, project, repository);
   const base = task.worktree ?? repository;
-  // What the person's own computer calls a path named from inside Linux.
-  const show = useCallback(
-    (path: string) => reveal(hostPath(path, repository ?? '')),
-    [reveal, repository],
-  );
   const openTarget = useCallback(
     (target: FileTarget) => {
       const found = resolveFile(target.path, files, base, repository);
@@ -199,9 +201,9 @@ export function ReportDetails({
             {evidence.map((item) => {
               const url = webUrl(item);
               const target = url ? null : fileTarget(item, { strict: false });
+              const found = target && resolveFile(target.path, files, base, repository);
               const isLink =
-                url !== null ||
-                (target !== null && resolveFile(target.path, files, base, repository));
+                url !== null || (found !== null && (found.changed || canOpen(found.path)));
               return (
                 <li key={item}>
                   {isLink ? (
@@ -227,8 +229,9 @@ export function ReportDetails({
             named={delivered}
             repository={repository}
             folders={project.folders}
+            canOpen={canOpen}
             onOpen={open}
-            onReveal={show}
+            onReveal={reveal}
             onLink={openLink}
           />
         </Part>

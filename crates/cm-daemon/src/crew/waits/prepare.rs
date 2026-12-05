@@ -28,6 +28,18 @@ pub(super) struct Asker {
     base: PathBuf,
 }
 
+impl Asker {
+    /// Whose host jobs are its own.
+    fn owner(&self) -> JobOwner {
+        match &self.task {
+            Some(task) => JobOwner::Member { task: task.clone() },
+            None => JobOwner::Lead {
+                goal: self.goal.clone(),
+            },
+        }
+    }
+}
+
 pub(super) struct Prepared {
     pub(super) kept: Kept,
     /// What shows it holds already.
@@ -110,13 +122,7 @@ impl Crew {
                 (CrewCondition::Log { path, contains }, None)
             }
             Wanted::Process(pid) => {
-                let found = ProcessIdentity::of(pid).ok().flatten().ok_or_else(|| {
-                    invalid(
-                        "pid",
-                        "unknown",
-                        format!("no process {pid} runs on this computer that can be watched"),
-                    )
-                })?;
+                let found = self.own_process(asker, pid).await?;
                 let mark = Mark::Process {
                     start_us: found.start_time_us,
                 };
@@ -137,17 +143,42 @@ impl Crew {
         Ok(Prepared { kept, already })
     }
 
+    /// The process `pid`, when a host job of the asker's own runs it: whether any other runs
+    /// on this computer is not to be learned. A member's must outlive its session.
+    async fn own_process(&self, asker: &Asker, pid: u32) -> Result<ProcessIdentity, ApiError> {
+        let process = ProcessIdentity::of(pid).ok().flatten();
+        let job = match (self.host_jobs(), &process) {
+            (Some(host), Some(process)) => host.job_of_process(&asker.owner(), process).await,
+            _ => None,
+        };
+        let (Some(process), Some(job)) = (process, job) else {
+            return Err(invalid(
+                "pid",
+                "unknown",
+                format!(
+                    "no host job of yours runs a process {pid}: pid takes only those (job_list \
+                     lists your jobs)"
+                ),
+            ));
+        };
+        if asker.task.is_some() && job.kind != HostJobKind::Detached {
+            return Err(invalid(
+                "pid",
+                "not_detached",
+                format!(
+                    "process {pid} stops when your session ends, soon after you wait: start it \
+                     again with job_start and detached: true, and wait for that job"
+                ),
+            ));
+        }
+        Ok(process)
+    }
+
     /// The asker's own host job `id`. A member's that ends with its session cannot be waited
     /// for: its session ends soon after it waits.
     async fn wanted_job(&self, asker: &Asker, id: &str) -> Result<HostJob, ApiError> {
-        let owner = match &asker.task {
-            Some(task) => JobOwner::Member { task: task.clone() },
-            None => JobOwner::Lead {
-                goal: asker.goal.clone(),
-            },
-        };
         let found = match self.host_jobs() {
-            Some(host) => host.find(&owner, id).await,
+            Some(host) => host.find(&asker.owner(), id).await,
             None => None,
         };
         let job = found.ok_or_else(|| {

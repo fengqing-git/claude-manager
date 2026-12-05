@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 
 use cm_proto::{
@@ -12,6 +13,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use crate::crew::engine::End;
+use crate::crew::jobs::tests::{Sleeper, connection, record_as};
 use crate::crew::lead_port::{CrewForLead, LeadUpdate};
 use crate::crew::tests::{Fixture, fixture, share};
 
@@ -245,7 +247,7 @@ async fn what_a_wait_refuses() {
             "not in the project's folders",
         ),
         (json!({"file": "."}), "not a file"),
-        (json!({"pid": 999_999_999}), "no process"),
+        (json!({"pid": 999_999_999}), "no host job of yours"),
         (json!({"job": "j1"}), "no such job"),
     ];
     for (arguments, why) in refused {
@@ -283,6 +285,65 @@ async fn what_a_wait_refuses() {
         .await
         .unwrap_err();
     assert!(error.contains("you have not read"), "{error}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pid_wait_takes_only_a_process_of_the_askers_own_host_job() {
+    let fixture = shared().await;
+    led_by_boss(&fixture).await;
+    let (task, _run) = fixture.playing("Front").await;
+    worktree(&fixture, &task);
+    let owner = json!({"kind": "lead", "goal": fixture.goal});
+    let (lead, _) = connection(&fixture, owner).await;
+    let (member, _) = connection(&fixture, json!({"kind": "member", "task": task})).await;
+    let (stray, leads, sessions) = (Sleeper::start(), Sleeper::start(), Sleeper::start());
+    let now = Timestamp::now();
+    record_as(&lead, "job", "j1", leads.0.id(), None, now);
+    record_as(&member, "job", "j1", sessions.0.id(), None, now);
+
+    // Another's process reads as none: whether it runs is not told either.
+    for pid in [stray.0.id(), leads.0.id(), 999_999_999] {
+        let error = fixture
+            .member(&task, "wait", json!({"pid": pid}))
+            .await
+            .unwrap_err();
+        let why = format!("no host job of yours runs a process {pid}:");
+        assert!(error.contains(&why), "{error}");
+    }
+    let error = fixture
+        .member(&task, "wait", json!({"pid": sessions.0.id()}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("detached: true"), "{error}");
+    let error = fixture
+        .lead("watch", json!({"pid": sessions.0.id()}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("no host job of yours"), "{error}");
+    fixture
+        .lead("watch", json!({"pid": leads.0.id()}))
+        .await
+        .unwrap();
+
+    // What the shell of a detached job started is the job's too.
+    let file = fixture.root.join("started.pid");
+    let mut shell = std::process::Command::new("/bin/sh");
+    shell
+        .args(["-c", "sleep 30 & echo $! > \"$0\"; wait"])
+        .arg(&file)
+        .process_group(0);
+    let detached = Ending(cm_platform::spawn_std_child(&mut shell).unwrap());
+    record_as(&member, "detached", "d2", detached.0.id(), None, now);
+    let started: u32 = loop {
+        match fs::read_to_string(&file) {
+            Ok(text) if text.ends_with('\n') => break text.trim().parse().unwrap(),
+            _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    };
+    let answer = fixture.member(&task, "wait", json!({"pid": started})).await;
+    let group = nix::unistd::Pid::from_raw(i32::try_from(detached.0.id()).unwrap());
+    nix::sys::signal::killpg(group, nix::sys::signal::Signal::SIGKILL).unwrap();
+    assert!(answer.unwrap()["waiting_for"].is_string());
 }
 
 /// A watch of the lead sees what its account has shared with it.
@@ -346,6 +407,9 @@ async fn the_lead_watches_and_hears() {
     let logged = id_of(&answer);
     let mut sleep = std::process::Command::new("/bin/sleep");
     let mut process = Ending(cm_platform::spawn_std_child(sleep.arg("30")).unwrap());
+    let owner = json!({"kind": "lead", "goal": fixture.goal});
+    let (jobs, _) = connection(&fixture, owner).await;
+    record_as(&jobs, "job", "j1", process.0.id(), None, Timestamp::now());
     let answer = fixture
         .lead("watch", json!({"pid": process.0.id()}))
         .await

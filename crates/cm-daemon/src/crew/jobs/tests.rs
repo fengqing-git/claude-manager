@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use cm_platform::ProcessIdentity;
 use cm_proto::CrewJobState;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -16,12 +16,14 @@ use crate::crew::tests::{Fixture, fixture};
 use crate::mcp::HostJobs;
 
 /// A `host` connection's jobs folder of `owner`, written as cm-hostctl and the daemon do.
-async fn connection(fixture: &Fixture, owner: Value) -> (PathBuf, String) {
+pub(in crate::crew) async fn connection(fixture: &Fixture, owner: Value) -> (PathBuf, String) {
     let instances = fixture.root.join("jobs-instances");
-    let host = HostJobs::new(Some(instances.clone()), None);
-    // What a daemon before this one left running is ended first; these records are not that.
-    host.recover().await;
-    fixture.crew.bind_host_jobs(Arc::clone(&host));
+    if fixture.crew.host_jobs().is_none() {
+        let host = HostJobs::new(Some(instances.clone()), None);
+        // What a daemon before this one left running is ended first; these records are not that.
+        host.recover().await;
+        fixture.crew.bind_host_jobs(Arc::clone(&host));
+    }
     let id = uuid::Uuid::now_v7().to_string();
     let folder = instances
         .join(fixture.account().to_string())
@@ -35,15 +37,27 @@ async fn connection(fixture: &Fixture, owner: Value) -> (PathBuf, String) {
 
 /// The record of the job `name` run by `pid`, over with `code` or still running.
 fn record(folder: &Path, name: &str, pid: u32, code: Option<i32>) {
+    // Recent: records of long ago are forgotten.
+    record_as(folder, "job", name, pid, code, Timestamp::now());
+}
+
+/// [`record`] of a command of `kind` (`job`, `detached` or `run`) started at `at`.
+pub(in crate::crew) fn record_as(
+    folder: &Path,
+    kind: &str,
+    name: &str,
+    pid: u32,
+    code: Option<i32>,
+    at: Timestamp,
+) {
     let started = ProcessIdentity::of(pid)
         .unwrap()
         .map(|identity| identity.start_time_us);
-    // Recent: records of long ago are forgotten.
-    let now = Timestamp::now().as_millisecond();
+    let now = at.as_millisecond();
     let end = code
         .map(|code| json!({"endedMs": now, "code": code, "signal": null, "byConnection": false}));
     let record = json!({
-        "kind": "job",
+        "kind": kind,
         "id": name,
         "pid": pid,
         "startUs": started,
@@ -60,10 +74,10 @@ fn record(folder: &Path, name: &str, pid: u32, code: Option<i32>) {
 }
 
 /// A process leading its own group, ended however the test goes.
-struct Sleeper(Child);
+pub(in crate::crew) struct Sleeper(pub(in crate::crew) Child);
 
 impl Sleeper {
-    fn start() -> Self {
+    pub(in crate::crew) fn start() -> Self {
         let mut command = Command::new("/bin/sleep");
         command.arg("30").process_group(0);
         Self(cm_platform::spawn_std_child(&mut command).unwrap())
@@ -148,6 +162,24 @@ async fn a_running_job_keeps_the_lead_and_the_person_stops_it() {
         .await
         .unwrap_err();
     assert_eq!(again.param("reason"), Some("ended"));
+}
+
+#[tokio::test]
+async fn a_job_keeps_the_computer_awake_for_its_first_hours_only() {
+    let fixture = fixture().await;
+    let owner = json!({"kind": "lead", "goal": fixture.goal});
+    let (folder, _) = connection(&fixture, owner).await;
+    let hours_ago = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
+    let server = Sleeper::start();
+    record_as(&folder, "job", "j1", server.0.id(), None, hours_ago(13));
+    fixture.crew.follow_jobs().await;
+    assert!(fixture.crew.has_running_jobs(&fixture.goal), "not idle");
+    assert!(!fixture.crew.is_busy(), "a server left running");
+
+    let build = Sleeper::start();
+    record_as(&folder, "job", "j2", build.0.id(), None, hours_ago(11));
+    fixture.crew.follow_jobs().await;
+    assert!(fixture.crew.is_busy());
 }
 
 #[tokio::test(start_paused = true)]

@@ -36,14 +36,20 @@ pub(crate) async fn open_in_editor(
     instance: String,
     path: String,
     line: Option<u32>,
+    within: Option<Vec<String>>,
 ) -> Result<(), ApiError> {
     check_main(&webview)?;
     let request = Request::parse(&instance, &path, line)?;
     let folders = link.call_typed::<method::FolderList>(()).await?;
     let roots = shared_roots(&folders, request.instance);
-    tokio::task::spawn_blocking(move || open(&request, &roots))
-        .await
-        .map_err(ShellError::from)?
+    tokio::task::spawn_blocking(move || {
+        if let Some(within) = &within {
+            check_within(&request.path, within)?;
+        }
+        open(&request, &roots)
+    })
+    .await
+    .map_err(ShellError::from)?
 }
 
 struct Request {
@@ -103,6 +109,19 @@ fn shared_roots(folders: &[FolderView], instance: InstanceId) -> Vec<PathBuf> {
         .filter(|folder| folder.state == FolderState::Ok && folder.instances.contains(&instance))
         .map(|folder| cm_platform::without_verbatim_prefix(Path::new(&folder.path)))
         .collect()
+}
+
+/// Refuses `path` unless it is really inside one of `folders`, every link followed, answering
+/// as for a folder that is not shared. Blocking.
+pub(crate) fn check_within(path: &Path, folders: &[String]) -> Result<(), ApiError> {
+    let roots: Vec<PathBuf> = folders
+        .iter()
+        .map(|folder| cm_platform::without_verbatim_prefix(Path::new(folder)))
+        .filter(|folder| folder.is_absolute())
+        .collect();
+    target::resolve(&cm_platform::without_verbatim_prefix(path), &roots)
+        .map(drop)
+        .map_err(refused)
 }
 
 /// Blocking: looks at the disk and starts a program.
@@ -274,6 +293,36 @@ mod tests {
         assert_eq!(
             shared_roots(&folders, account),
             [PathBuf::from(r"C:\Users\Me\proj")]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_a_member_names_stays_inside_its_project_links_followed() {
+        let disk = tempfile::tempdir().unwrap();
+        let (project, outside) = (disk.path().join("project"), disk.path().join("outside"));
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(project.join("a.md"), "a").unwrap();
+        std::fs::write(outside.join("key"), "k").unwrap();
+        std::os::unix::fs::symlink(outside.join("key"), project.join("notes.md")).unwrap();
+        std::os::unix::fs::symlink(&outside, project.join("docs")).unwrap();
+        let folders = [project.display().to_string()];
+        let check = |path: PathBuf| check_within(&path, &folders).map_err(|error| error.code);
+        assert_eq!(check(project.join("a.md")), Ok(()));
+        assert_eq!(check(project.clone()), Ok(()));
+        for path in [
+            outside.join("key"),
+            project.join("notes.md"),
+            project.join("docs/key"),
+            project.join("../outside/key"),
+        ] {
+            assert_eq!(check(path), Err(ErrorCode::FolderNotShared));
+        }
+        assert_eq!(check(project.join("gone.md")), Err(ErrorCode::NotFound));
+        assert_eq!(
+            check_within(&project, &[]).map_err(|error| error.code),
+            Err(ErrorCode::FolderNotShared)
         );
     }
 

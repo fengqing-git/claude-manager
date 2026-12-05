@@ -1185,6 +1185,7 @@ dependencies = [
  "jiff",
  "libc",
  "liblzma",
+ "memchr",
  "nix 0.31.3",
  "pbkdf2 0.13.0",
  "portable-pty",

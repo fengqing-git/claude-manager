@@ -96,6 +96,8 @@ impl Crew {
 
     /// Hand-ins whose command ran when Claude Manager closed: nobody knows what came of it.
     pub(super) async fn recover_hand_ins(&self) {
+        // First, so that nothing still runs once they are told of.
+        self.end_left_commands();
         let sending: Vec<(String, Timestamp)> = {
             let state = self.state();
             state

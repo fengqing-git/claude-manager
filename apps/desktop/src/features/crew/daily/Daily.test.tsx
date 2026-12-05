@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -22,7 +22,16 @@ async function open() {
   return { ...view, connection, call, sheet };
 }
 
+// The sample day's entries are some hours old: just after midnight they would be yesterday's.
+beforeEach(() => {
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(noon);
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   for (const toast of [...toastQueue.visibleToasts]) toastQueue.replace(toast.key);
   resetCrew();
 });

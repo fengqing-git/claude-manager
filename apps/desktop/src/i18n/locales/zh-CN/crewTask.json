@@ -16,7 +16,9 @@
       "open": "打开",
       "named": "{action}：{name}",
       "seeAt": "查看 {file} 第 {line} 行",
-      "notFound": "找不到 {name}，可能已经移走了"
+      "notFound": "找不到 {name}，可能已经移走了",
+      "outside": "{name} 在项目文件夹之外，没有打开",
+      "outsideFolder": "在项目之外 · {folder}"
     },
     "review": {
       "verdict": {

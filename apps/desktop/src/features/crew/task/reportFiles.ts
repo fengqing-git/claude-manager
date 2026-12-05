@@ -1,5 +1,8 @@
-// What a file named in a report points at, so that it opens somewhere the person can see it.
+// What a file named in a report points at, so that it opens somewhere the person can see it,
+// and the folders it may be opened from: a member's words never reach further than those.
+import { hostPath } from '@/features/claudeChat/fileLinks';
 import type { TeamChangedFile } from '@/ipc/types';
+import { isWithin } from '@/lib/paths';
 
 export interface ReportFile {
   /** Within the repository when `changed`, else on this computer. */
@@ -12,6 +15,8 @@ const ABSOLUTE = /^(\/|[A-Za-z]:[\\/])/;
 /** Where members put what they deliver: in the repository, never in a task's worktree. */
 const DELIVERABLES = '.claude/crew-files/';
 const LINE = /(?::(\d+))?(?::\d+)?$/;
+/** The repository around a task's worktree. */
+const AROUND_WORKTREE = /^(.*?)[\\/]\.claude[\\/]worktrees[\\/]/;
 
 const bare = (path: string) => path.replace(/^(\.\/)+/, '');
 
@@ -53,4 +58,29 @@ export function deliveredFile(
   const path = ABSOLUTE.test(written) ? written : placed(bare(written), repository);
   if (path === null) return null;
   return suffix?.[1] ? { path, line: Number(suffix[1]) } : { path };
+}
+
+/**
+ * The folders a task's files may be opened from: the project's, the goal's own, the task's
+ * worktree, and what was delivered to the repository around that worktree.
+ */
+export function reportRoots(
+  folders: readonly string[],
+  repository: string | undefined,
+  worktree: string | undefined,
+): string[] {
+  const around = worktree ? AROUND_WORKTREE.exec(worktree)?.[1] : undefined;
+  const delivered = placed(DELIVERABLES.slice(0, -1), around);
+  return [...folders, repository, worktree, delivered].filter((root): root is string =>
+    Boolean(root),
+  );
+}
+
+/**
+ * `path` as this computer names it when it is inside one of `roots`, else null; a path that
+ * climbs with `..` is inside none. Links are the app's to follow, against the same folders.
+ */
+export function pathInProject(path: string, roots: readonly string[]): string | null {
+  const local = hostPath(path, roots[0] ?? '');
+  return roots.some((root) => isWithin(local, root)) ? local : null;
 }

@@ -16,7 +16,9 @@
       "open": "開く",
       "named": "{action}：{name}",
       "seeAt": "{file} の {line} 行目を見る",
-      "notFound": "{name} が見つかりません。移動した可能性があります"
+      "notFound": "{name} が見つかりません。移動した可能性があります",
+      "outside": "{name} はプロジェクトの外にあるため、開きませんでした",
+      "outsideFolder": "プロジェクト外 · {folder}"
     },
     "review": {
       "verdict": {

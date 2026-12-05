@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiError } from '@/ipc/errors';
 import type { MockCrew } from '@/ipc/mock/crew';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -208,7 +209,48 @@ describe('a report', () => {
     const name = '在 Finder 中顯示：lockout.md';
     await user.click(await within(view).findByRole('button', { name }));
     const { folder } = crew.goal(crew.task('t00006').goal);
-    expect(reveal).toHaveBeenCalledWith(`${folder}/.claude/crew-files/t00006/lockout.md`);
+    expect(reveal).toHaveBeenCalledWith(
+      `${folder}/.claude/crew-files/t00006/lockout.md`,
+      expect.arrayContaining([folder]),
+    );
+  });
+
+  it('names what lies outside the project but never opens or shows it', async () => {
+    const { user, connection } = open('t00006', {
+      prepare: (crew) => {
+        const card = crew.cards.get('t00006');
+        if (card) {
+          card.files = ['/Users/me/.ssh/id_rsa'];
+          card.evidence = ['/etc/hosts.txt'];
+        }
+        crew.task('t00006').summary = '細節見 [金鑰](/Users/me/.ssh/key.txt)';
+      },
+    });
+    const reveal = vi.spyOn(connection.host, 'revealInFinder');
+    const editor = vi.spyOn(connection.host, 'openInEditor');
+    const view = await findTask('登入失敗次數限制');
+    await user.click(await within(view).findByRole('button', { name: /^做完了，還沒驗證/ }));
+    expect(await within(view).findByText('在專案之外 · ~/.ssh')).toBeInTheDocument();
+    expect(within(view).queryByRole('button', { name: '打開：id_rsa' })).toBeNull();
+    expect(within(view).queryByRole('button', { name: '在 Finder 中顯示：id_rsa' })).toBeNull();
+    expect(within(view).getByText('/etc/hosts.txt')).toBeInTheDocument();
+    expect(within(view).queryByRole('button', { name: '/etc/hosts.txt' })).toBeNull();
+    await user.click(await within(view).findByRole('button', { name: '金鑰' }));
+    expect(await screen.findByText('key.txt 在專案資料夾之外，沒有開啟')).toBeInTheDocument();
+    expect(reveal).not.toHaveBeenCalled();
+    expect(editor).not.toHaveBeenCalled();
+  });
+
+  it('says so when the app finds that a file leads outside the project', async () => {
+    const { user, connection } = open('t00006', { at: 'middle' });
+    const outside = () => Promise.reject(apiError('folder_not_shared', 'outside'));
+    vi.spyOn(connection.host, 'openInEditor').mockImplementation(outside);
+    const reveal = vi.spyOn(connection.host, 'revealInFinder').mockImplementation(outside);
+    const view = await findTask('登入失敗次數限制');
+    await user.click(await within(view).findByRole('button', { name: /^做完了，還沒驗證/ }));
+    await user.click(await within(view).findByRole('button', { name: '打開：lockout.md' }));
+    expect(await screen.findByText('lockout.md 在專案資料夾之外，沒有開啟')).toBeInTheDocument();
+    expect(reveal).toHaveBeenCalledOnce();
   });
 
   it('shows a review’s comments and sends back those picked', async () => {

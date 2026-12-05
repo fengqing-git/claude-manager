@@ -51,6 +51,7 @@ hyper-util = { workspace = true, optional = true, features = ["tokio"] }
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
 jiff.workspace = true
 libc.workspace = true
+memchr.workspace = true
 nix = { workspace = true, features = ["dir", "fs", "hostname", "process", "signal", "user"] }
 pbkdf2 = { workspace = true, features = ["hmac"] }
 portable-pty = { workspace = true, optional = true }

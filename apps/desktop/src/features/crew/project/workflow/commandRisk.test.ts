@@ -50,11 +50,22 @@ describe('what members can change of a command', () => {
     ]);
   });
 
+  it('says git and gh run what the repository’s hooks and settings say', () => {
+    expect(risks('gh pr create --title "$CM_TASK_TITLE"')).toEqual([{ kind: 'git', word: 'gh' }]);
+    expect(risks('git push origin HEAD:refs/heads/queue')).toEqual([{ kind: 'git', word: 'git' }]);
+    expect(risks('/usr/bin/git fetch && git push')).toEqual([{ kind: 'git', word: 'git' }]);
+    expect(risks('bash -c "cd /tmp && GIT_TRACE=1 Git.exe push"')).toEqual([
+      { kind: 'git', word: 'Git.exe' },
+    ]);
+    expect(risks('mergebot --at "$(git rev-parse HEAD)"')).toEqual([{ kind: 'git', word: 'git' }]);
+    expect(risks('mergebot --pr `/opt/homebrew/bin/gh pr view`')).toEqual([
+      { kind: 'git', word: 'gh' },
+    ]);
+    expect(risks('digit-tool run; /opt/legit submit')).toEqual([]);
+  });
+
   it('leaves programs on PATH, outside files and branch names alone', () => {
-    expect(risks('gh pr create --title "$CM_TASK_TITLE"')).toEqual([]);
     expect(risks('/usr/local/bin/mergebot submit')).toEqual([]);
-    expect(risks('git push origin HEAD:refs/heads/queue')).toEqual([]);
-    expect(risks('curl -fsS https://ci.example.com/submit')).toEqual([]);
     expect(risks('scripts/../../elsewhere/x.sh')).toEqual([]);
   });
 });

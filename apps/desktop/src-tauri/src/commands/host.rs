@@ -17,7 +17,7 @@ use tauri_plugin_opener::OpenerExt as _;
 use tokio::sync::oneshot;
 
 use crate::error::ShellError;
-use crate::{accessibility, window};
+use crate::{accessibility, editor, window};
 
 const BACKUP_EXTENSION: &str = "cmbackup";
 const ACCOUNT_ARCHIVE_EXTENSION: &str = "cmaccount";
@@ -204,9 +204,18 @@ async fn destination(
     Ok(Some(BackupDestination { path, replaces }))
 }
 
+/// With `within`, only a path really inside one of those folders is shown: a name a crew member
+/// gave reaches no further than its project.
 #[tauri::command]
-pub(crate) fn reveal_path(app: AppHandle, path: String) -> Result<(), ApiError> {
+pub(crate) fn reveal_path(
+    app: AppHandle,
+    path: String,
+    within: Option<Vec<String>>,
+) -> Result<(), ApiError> {
     let path = absolute_path(&path)?;
+    if let Some(folders) = &within {
+        editor::check_within(&path, folders)?;
+    }
     app.opener().reveal_item_in_dir(path).map_err(|source| {
         ShellError::Open {
             what: "Finder",

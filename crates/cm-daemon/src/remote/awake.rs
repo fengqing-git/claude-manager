@@ -2,9 +2,9 @@
 //! remote control is on, someone is signed in and a phone is paired, and either
 //!
 //! - a turn is running in some conversation, counting a turn stopped on a permission, question
-//!   or plan card for at most 30 minutes, or 協作 works (a member, a lead's turn or a lead's job),
-//!   and for 60 seconds after the last of these ended (so the next queued turn does not let go
-//!   and take hold again), or
+//!   or plan card for at most 30 minutes, or 協作 works (a member, a lead's turn, or a lead's
+//!   job for the first 12 hours of it), and for 60 seconds after the last of these ended (so the
+//!   next queued turn does not let go and take hold again), or
 //! - a phone is connected and sent a request within the last 5 minutes.
 //!
 //! "A turn is running" comes from the chat service as a [`Turns`] watch ([`ChatTurns`]).

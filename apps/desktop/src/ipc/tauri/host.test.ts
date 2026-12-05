@@ -173,6 +173,27 @@ describe('the Tauri host bridge', () => {
     });
   });
 
+  it('hands the app the folders a file must really be in', async () => {
+    const calls: { command: string; payload: unknown }[] = [];
+    mockIPC((command, payload) => {
+      calls.push({ command, payload });
+      return null;
+    });
+    const host = createTauriHost();
+    await host.revealInFinder('/Users/me/app/a.md', ['/Users/me/app']);
+    await host.openInEditor('account', '/Users/me/app/a.md', 3, ['/Users/me/app']);
+    await host.openInEditor('account', '/Users/me/app/a.md');
+    const path = '/Users/me/app/a.md';
+    expect(calls).toEqual([
+      { command: 'reveal_path', payload: { path, within: ['/Users/me/app'] } },
+      {
+        command: 'open_in_editor',
+        payload: { instance: 'account', path, line: 3, within: ['/Users/me/app'] },
+      },
+      { command: 'open_in_editor', payload: { instance: 'account', path } },
+    ]);
+  });
+
   it('turns a refused command into the shell’s error', async () => {
     mockIPC(() => {
       throw { code: 'invalid_request', message: 'expected an absolute path' };
