@@ -22,12 +22,15 @@ const SETTLE_MS = 400;
 export function ModelEffortFields({
   kind,
   program,
+  codexHome,
   model,
   effort,
   onChange,
 }: {
   kind: HostAgentKind;
   program: string;
+  /** A Codex agent's own `CODEX_HOME`; empty for the usual one. */
+  codexHome: string;
   /** Empty for the agent's default; otherwise an id from the agent's own list. */
   model: string;
   effort: string;
@@ -36,8 +39,10 @@ export function ModelEffortFields({
   const { t } = useTranslation();
   const asks = asksForModels(kind);
   const settled = useDebounced(program.trim(), SETTLE_MS);
-  const canAsk = asks && isAbsoluteProgram(settled);
-  const options = useAgentOptions(kind, settled, canAsk);
+  // What that home signs in with may offer other models; one half typed is not asked.
+  const home = useDebounced(kind === 'codex' ? codexHome.trim() : '', SETTLE_MS);
+  const canAsk = asks && isAbsoluteProgram(settled) && (!home || isAbsoluteProgram(home));
+  const options = useAgentOptions(kind, settled, canAsk, home || undefined);
   const [resetFrom, setResetFrom] = useState<string | null>(null);
   if (!asks) return null;
 

@@ -13,7 +13,7 @@ use tokio::task::AbortHandle;
 use crate::audit::Audit;
 use crate::context::Context;
 use crate::protocol::{self, Message};
-use crate::shell::shell_name;
+use crate::shell::{shell_name, watch};
 use crate::tools;
 
 /// Longest request line accepted; typed text and stdin are far below it.
@@ -43,6 +43,7 @@ pub(crate) async fn serve(
     });
     let running: Running = Arc::default();
     let audit = audit.map(Arc::new);
+    let watching = tokio::spawn(watch(context.processes.clone()));
     let mut input = input;
     let mut line = Vec::new();
     tokio::pin!(stop);
@@ -116,6 +117,8 @@ pub(crate) async fn serve(
             () = &mut stop => {}
         }
     }
+    // Before the calls are dropped, which would force what they run to stop at once.
+    context.finish().await;
     for (_, call) in running
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -123,7 +126,7 @@ pub(crate) async fn serve(
     {
         call.abort();
     }
-    context.finish();
+    watching.abort();
     drop(sender);
     writer.await.map_err(io::Error::other)?
 }
@@ -239,7 +242,8 @@ fn instructions(context: &Context) -> String {
         "These tools act on the user's real {computer}, not on the Linux machine you run in.\n\
          - Commands (`run`, `job_start`) use {shell}; the default folder is {folder}. {paths}\n\
          - Builds, test suites and package installs run here at lower priority, and at most \
-           two run at once across all Claude Manager accounts, so one may wait for its turn. \
+           two run at once across all Claude Manager accounts, so one may wait for its turn \
+           (first come, first served; `build_queue` shows the line). \
            Start long builds with `job_start` and follow them with `job_read`; set `cwd` to \
            the project folder (its Linux path works for a shared folder).\n\
          - Look before acting: `screenshot` returns an image with a shot id; `ui_tree` and \

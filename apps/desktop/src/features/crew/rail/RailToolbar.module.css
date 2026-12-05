@@ -1,0 +1,157 @@
+/* A quiet line under the head: how the list is grouped, and the way to pick several tasks. */
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-top: -4px;
+  padding: 0 12px 6px;
+}
+
+.views {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+
+.view,
+.pick {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 560 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.view[data-hovered]:not([data-selected]),
+.pick[data-hovered] {
+  color: var(--crew-text);
+}
+
+.view[data-selected] {
+  background: var(--crew-well);
+  color: var(--crew-text);
+}
+
+.view[data-focus-visible],
+.pick[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.pick {
+  flex: none;
+}
+
+.tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.searchOpen {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  color: var(--crew-text-3);
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  width: 13px;
+  height: 13px;
+  color: var(--crew-text-4);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.field {
+  width: 100%;
+  height: 28px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--crew-well);
+  color: var(--crew-text);
+  font: 12.5px / 1 var(--font-ui);
+}
+
+.field::placeholder {
+  color: var(--crew-text-4);
+}
+
+.field:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+
+.clear {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-4);
+  transform: translateY(-50%);
+}
+
+.clear[data-hovered] {
+  color: var(--crew-text);
+}
+
+.clear[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+}
+
+.clear :global(.lucide) {
+  width: 12px;
+  height: 12px;
+}
+
+.pick[data-on] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view,
+  .pick {
+    transition: none;
+  }
+
+  .search {
+    animation: none;
+  }
+}

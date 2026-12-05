@@ -8,4 +8,4 @@ export type NewHostAgent = { name: string, kind: HostAgentKind,
 /**
  * The catalog id (`AgentCli::id`) of a `cli` agent; only for that kind.
  */
-cli: string | null, program: string, args: Array<string>, model: string | null, effort: string | null, concurrency: number, };
+cli: string | null, program: string, args: Array<string>, model: string | null, effort: string | null, concurrency: number, codexHome: string | null, };

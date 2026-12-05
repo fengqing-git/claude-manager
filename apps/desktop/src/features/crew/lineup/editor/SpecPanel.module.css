@@ -1,0 +1,264 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+.head {
+  composes: head from "./WhoPanel.module.css";
+  margin-bottom: -8px;
+}
+
+.back {
+  composes: back from "./WhoPanel.module.css";
+}
+
+.title {
+  composes: title from "./WhoPanel.module.css";
+  margin: 0;
+  font-size: inherit;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px;
+}
+
+.label {
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 11.5px;
+  font-weight: 640;
+}
+
+.usual {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--_group);
+}
+
+.usual p {
+  margin: 0;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.part {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 3px 0 10px;
+  border-radius: 999px;
+  outline: none;
+  background: var(--_group);
+  color: var(--crew-text);
+  font-size: 12.5px;
+  cursor: default;
+}
+
+.part[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.partName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  cursor: default;
+}
+
+.remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.remove[data-hovered] {
+  background: var(--crew-line-2);
+  color: var(--crew-text);
+}
+
+.remove[data-focus-visible],
+.addButton[data-focus-visible],
+.quietButton[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 9px;
+  outline: none;
+  background: var(--_group);
+  color: var(--crew-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.input::placeholder {
+  color: var(--crew-text-4);
+  opacity: 1;
+}
+
+.input[data-focused] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+.input[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+}
+
+.addButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  outline: none;
+  background: var(--_group);
+  color: var(--crew-text-2);
+  cursor: default;
+}
+
+.addButton svg {
+  width: 15px;
+  height: 15px;
+}
+
+.addButton[data-hovered] {
+  background: var(--crew-line-2);
+  color: var(--crew-text);
+}
+
+.addButton[data-disabled] {
+  opacity: 0.4;
+}
+
+.foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.about {
+  margin: 0;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.quietButton {
+  flex: none;
+  height: 24px;
+  margin: -4px -6px 0 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-live-ink);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.usual .quietButton {
+  margin: 0 0 0 -8px;
+}
+
+.quietButton[data-hovered] {
+  background: var(--crew-line);
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sections > * {
+  max-width: 100%;
+}
+
+/* Chosen but no longer in the handbook. */
+.sections > .gone {
+  box-shadow: none;
+  border: 1px dashed var(--crew-line-3);
+  color: var(--crew-text-3);
+}
+
+.warn {
+  margin: 0;
+  color: var(--crew-rest-ink);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.problem {
+  margin: 0;
+  color: var(--crew-danger-ink);
+  font-size: 11.5px;
+  line-height: 15px;
+  animation: var(--motion-drop-in);
+}
+
+@media (prefers-contrast: more) {
+  .part,
+  .input,
+  .usual {
+    box-shadow: inset 0 0 0 1px var(--crew-line-3);
+  }
+}

@@ -11,7 +11,7 @@ import type {
   CrewWait,
   CrewWorker,
 } from '@/ipc/types';
-import { taskLine, type WordContext, waitWords } from './taskWords';
+import { rowLine, taskLine, type WordContext, waitWords } from './taskWords';
 
 const AT = '2026-12-01T06:30:00.000Z';
 
@@ -246,4 +246,147 @@ it('never shows a task’s id', () => {
     { reason: 'dependency', tasks: ['t99999'] },
   ];
   for (const wait of waits) expect(line(task('waiting', { wait }))).not.toMatch(id);
+});
+
+describe('a task’s line in the rail', () => {
+  const row = (of: CrewTask, patch: Partial<WordContext> = {}, isInTray = false) =>
+    rowLine(of, context(patch), t, isInTray);
+
+  it('says what it is doing in its own words, the raw step in a tooltip', () => {
+    const of = task('working', {
+      summary: '登入表單做好了，\n正在調深色',
+      activity: { kind: 'command', text: 'cargo test', since: AT },
+    });
+    expect(row(of)).toMatchObject({
+      text: '登入表單做好了， 正在調深色',
+      tone: 'live',
+      detail: '執行 cargo test',
+    });
+  });
+
+  it('stays plain while it has no words of its own', () => {
+    const of = task('working', { activity: { kind: 'tool', text: 'SignIn.tsx', since: AT } });
+    expect(row(of)).toMatchObject({ text: '進行中', detail: '處理 SignIn.tsx' });
+    expect(row(task('working')).detail).toBeUndefined();
+  });
+
+  it('keeps saying that it starts, retries or pauses', () => {
+    const starting = task('working', { activity: { kind: 'starting', since: AT } });
+    expect(row(starting).text).toBe('準備中');
+    const retrying = task('working', { activity: { kind: 'retrying', since: AT } });
+    expect(row(retrying).text).toBe('剛才出錯，正在接著試');
+    expect(row(task('working'), { isPaused: true }).text).toBe('做完這一步就暫停');
+  });
+
+  it('does not say a stop waits for the person where it already stands as waiting for them', () => {
+    const of = task('stopped', { next: 'you', stop: { reason: 'refused' } });
+    expect(row(of, {}, true).text).toBe('服務商拒絕了這個要求');
+    expect(row(of).text).toBe('服務商拒絕了這個要求，等你處理');
+  });
+});
+
+describe('the newer waits, stops and hand-ins', () => {
+  const row = (of: CrewTask) => rowLine(of, context(), t);
+
+  it.each<[CrewWait, string]>([
+    [{ reason: 'quota' }, 'Codex 的額度快用完了'],
+    [{ reason: 'quota', until: AT }, 'Codex 的額度快用完了，14:30 恢復'],
+    [{ reason: 'chats' }, '等對話空位'],
+    [{ reason: 'condition', condition: { kind: 'time', at: AT } }, '等到 14:30'],
+    [
+      { reason: 'condition', condition: { kind: 'file', path: '/a/b/dist.zip' } },
+      '等 dist.zip 出現',
+    ],
+    [
+      { reason: 'condition', condition: { kind: 'log', path: '/a/ci.log', contains: '「OK」' } },
+      '等 ci.log 出現「『OK』」',
+    ],
+    [{ reason: 'condition' }, '等條件成立'],
+    [{ reason: 'hand_in', tasks: ['t00001'] }, '等「資料表」交件合併'],
+    [{ reason: 'hand_in', tasks: ['t99999'] }, '等前面的交件合併'],
+  ])('%o says 「%s」', (wait, words) => {
+    expect(line(task('waiting', { wait }))).toBe(words);
+  });
+
+  it('leads a waiting row with its place and when it may start, the holders in a tooltip', () => {
+    const wait: CrewWait = {
+      reason: 'seat',
+      position: 2,
+      queue: 3,
+      eta: AT,
+      holders: ['t00001', 't00002'],
+    };
+    const shown = row(task('waiting', { wait }));
+    expect(shown.text).toBe('排第 2／3 · 約 14:30 開始 · 等後端有空');
+    expect(shown.detail).toContain('目前佔用：「資料表」，「權杖」');
+  });
+
+  it('says what was known of a stop over its kind, the program’s words in a tooltip', () => {
+    const stop = { reason: 'error', cause: 'context_full', detail: 'context_length' } as const;
+    const shown = row(task('stopped', { next: 'lead', stop }));
+    expect(shown.text).toBe('對話太長，接不下去');
+    expect(shown.detail).toContain('context_length');
+  });
+
+  it('words Claude Manager’s own questions', () => {
+    const question = {
+      id: 'q1',
+      text: 'May I run it?',
+      to: 'you',
+      at: AT,
+      kind: 'command',
+      command: 'pnpm i',
+    } as const;
+    const shown = row(task('asking', { next: 'you', question }));
+    expect(shown.text).toBe('要執行指令，等你核准');
+    expect(shown.detail).toContain('pnpm i');
+  });
+
+  it.each<[Partial<CrewTask>, string]>([
+    [{ handIn: { state: 'sending', commit: 'a', at: AT } }, '交件中'],
+    [{ handIn: { state: 'queued', position: 2, commit: 'a', at: AT } }, '已交件，排第 2'],
+    [{ handIn: { state: 'verifying', commit: 'a', at: AT } }, '合併前驗證中'],
+    [{ handIn: { state: 'merged', commit: 'a', at: AT }, settledAt: AT }, '已合併'],
+    [
+      { handIn: { state: 'merged', reason: 'not here yet', commit: 'a', at: AT }, settledAt: AT },
+      '佇列已合併，等這台電腦接上',
+    ],
+    [
+      { handIn: { state: 'rejected', reason: '測試失敗', commit: 'a', at: AT } },
+      '交件被退回：測試失敗',
+    ],
+  ])('a hand-in says 「%#: %s」', (patch, words) => {
+    expect(line(task('done', { summary: '做好了', ...patch }))).toBe(words);
+  });
+
+  it('asks the person to merge what is merged by hand, and forgets a turned-down report', () => {
+    const byHand = { state: 'queued', byHand: true, commit: 'a', at: AT } as const;
+    const yours = task('done', { next: 'you', handIn: byHand });
+    expect(line(yours)).toBe('已交件，等你合併');
+    expect(tone(yours)).toBe('you');
+    const rejected = { state: 'rejected', commit: 'a', at: AT } as const;
+    const again = task('done', {
+      summary: '改好了',
+      handIn: rejected,
+      settledAt: '2026-12-01T07:00:00.000Z',
+    });
+    expect(line(again)).toBe('改好了');
+  });
+
+  it('says why a merged hand-in is not here yet, until the task goes on and leaves it', () => {
+    const handIn = { state: 'merged', reason: 'main lacks 9f1c2ab', commit: 'a', at: AT } as const;
+    const stuck = task('done', { summary: '改好了', handIn, settledAt: AT });
+    expect(row(stuck).detail).toBe('佇列已合併，等這台電腦接上\nmain lacks 9f1c2ab');
+    const again = task('done', {
+      summary: '改好了',
+      handIn,
+      settledAt: '2026-12-01T07:00:00.000Z',
+    });
+    expect(row(again)).toEqual({ text: '改好了', tone: 'ok' });
+  });
+
+  it('lets where it stands say more than the outcome', () => {
+    const of = task('done', { outcome: 'failed', standing: 'unverified', summary: '做好了' });
+    expect(line(of)).toBe('做好了');
+  });
 });

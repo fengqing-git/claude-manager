@@ -1,0 +1,69 @@
+/* The program's own words, for a stop without a known cause. */
+.detail {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-tile);
+  background: color-mix(in srgb, var(--crew-danger-ink) 8%, transparent);
+  color: var(--crew-danger-ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.card {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-danger-dot) 40%, transparent);
+  animation: var(--motion-rise-in);
+}
+
+.mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--color-danger-dot);
+}
+
+.words {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.say {
+  margin: 0;
+  color: var(--crew-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.said {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 11.5px / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.step {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

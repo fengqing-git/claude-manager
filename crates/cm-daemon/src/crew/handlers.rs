@@ -3,14 +3,18 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AddCrewMember, AddTeamImage, AnswerCrewTask, ApiError, ApplyCrewLineup, CloseCrewTask,
-    CrewGoal, CrewGoalTarget, CrewHandbook, CrewLineup, CrewLineupQuery, CrewLineupTarget,
+    AddCrewMember, AddTeamImage, AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup,
+    ApproveCrewCommand, ChangeCrewHandIn, CloseCrewTask, CrewAskTarget, CrewBatch,
+    CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewGoal, CrewGoalTarget, CrewHandbook,
+    CrewInbox, CrewJob, CrewJobTarget, CrewLineup, CrewLineupQuery, CrewLineupTarget, CrewMachines,
     CrewMemberTarget, CrewMerge, CrewOldWorktrees, CrewProject, CrewProjectTarget, CrewSent,
-    CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskTarget, CrewTasksQuery, CrewWorker,
-    EndTeamRest, FolderView, GiveCrewFolder, HoldCrewMember, HostUsage, MergeCrewTasks,
-    MoveCrewMember, MoveCrewTask, NewCrewProject, SendCrewGoal, SendCrewTask, SetCrewHandbook,
-    SetCrewMemberImage, StartCrewGoal, TeamImageAdded, TeamRoleImage, TeamTranscript,
-    TeamTranscriptQuery, TeamsPauseState, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject,
+    CrewTask, CrewTaskDetail, CrewTaskDiff, CrewTaskDiffQuery, CrewTaskPage, CrewTaskTarget,
+    CrewTasksQuery, CrewWatch, CrewWatchTarget, CrewWorker, CrewWorktrees, EndTeamRest, FolderView,
+    ForkCrewTask, GiveCrewFolder, HoldCrewMember, HostUsage, MergeCrewTasks, MoveCrewMember,
+    MoveCrewTask, NewCrewProject, OpenCrewGoal, RemoveCrewWorktree, SendBackCrewReview,
+    SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, TeamImageAdded,
+    TeamRoleImage, TeamTranscript, TeamTranscriptQuery, TeamsPauseState, UpdateCrewGoal,
+    UpdateCrewMember, UpdateCrewProject,
 };
 
 use super::person;
@@ -161,9 +165,14 @@ pub(crate) async fn start_goal(
 
 pub(crate) async fn open_goal(
     daemon: &Arc<Daemon>,
-    params: CrewGoalTarget,
+    params: OpenCrewGoal,
 ) -> Result<CrewGoal, ApiError> {
-    crew(daemon)?.open_goal(&params.goal).await
+    let crew = crew(daemon)?;
+    if params.anew {
+        crew.open_goal_anew(&params.goal).await
+    } else {
+        crew.open_goal(&params.goal).await
+    }
 }
 
 pub(crate) async fn send_goal(
@@ -308,4 +317,123 @@ pub(crate) async fn resume_all(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, 
 
 pub(crate) async fn pause_state(daemon: &Arc<Daemon>) -> Result<TeamsPauseState, ApiError> {
     Ok(crew(daemon)?.pause_state())
+}
+
+pub(crate) async fn inbox(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<CrewInbox, ApiError> {
+    crew(daemon)?.inbox(&params.project).await
+}
+
+pub(crate) async fn digest(
+    daemon: &Arc<Daemon>,
+    params: CrewDigestQuery,
+) -> Result<CrewDigest, ApiError> {
+    crew(daemon)?.day_digest(&params).await
+}
+
+pub(crate) async fn batch(
+    daemon: &Arc<Daemon>,
+    params: CrewBatch,
+) -> Result<Vec<CrewBatchOutcome>, ApiError> {
+    person::batch(crew(daemon)?, params).await
+}
+
+pub(crate) async fn fork_task(
+    daemon: &Arc<Daemon>,
+    params: ForkCrewTask,
+) -> Result<CrewTask, ApiError> {
+    person::fork_task(crew(daemon)?, params).await
+}
+
+pub(crate) async fn task_diff(
+    daemon: &Arc<Daemon>,
+    params: CrewTaskDiffQuery,
+) -> Result<CrewTaskDiff, ApiError> {
+    crew(daemon)?.task_diff(&params).await
+}
+
+pub(crate) async fn change_hand_in(
+    daemon: &Arc<Daemon>,
+    params: ChangeCrewHandIn,
+) -> Result<CrewTask, ApiError> {
+    person::change_hand_in(crew(daemon)?, params).await
+}
+
+pub(crate) async fn worktrees(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<CrewWorktrees, ApiError> {
+    crew(daemon)?.worktrees(&params.project).await
+}
+
+pub(crate) async fn remove_worktree(
+    daemon: &Arc<Daemon>,
+    params: RemoveCrewWorktree,
+) -> Result<CrewWorktrees, ApiError> {
+    person::remove_worktree(crew(daemon)?, params).await
+}
+
+pub(crate) async fn watches(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<Vec<CrewWatch>, ApiError> {
+    crew(daemon)?.watches(&params.project).await
+}
+
+pub(crate) async fn cancel_watch(
+    daemon: &Arc<Daemon>,
+    params: CrewWatchTarget,
+) -> Result<CrewWatch, ApiError> {
+    crew(daemon)?.cancel_watch(&params.watch).await
+}
+
+pub(crate) async fn jobs(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<Vec<CrewJob>, ApiError> {
+    crew(daemon)?.jobs(&params.project).await
+}
+
+pub(crate) async fn stop_job(
+    daemon: &Arc<Daemon>,
+    params: CrewJobTarget,
+) -> Result<CrewJob, ApiError> {
+    crew(daemon)?.stop_job(&params.project, &params.job).await
+}
+
+pub(crate) async fn machines(
+    daemon: &Arc<Daemon>,
+    params: CrewProjectTarget,
+) -> Result<CrewMachines, ApiError> {
+    crew(daemon)?.machines(&params.project).await
+}
+
+pub(crate) async fn answer_ask(
+    daemon: &Arc<Daemon>,
+    params: AnswerCrewAsk,
+) -> Result<CrewGoal, ApiError> {
+    person::answer_ask(crew(daemon)?, params).await
+}
+
+pub(crate) async fn dismiss_ask(
+    daemon: &Arc<Daemon>,
+    params: CrewAskTarget,
+) -> Result<CrewGoal, ApiError> {
+    crew(daemon)?.dismiss_ask(params).await
+}
+
+pub(crate) async fn approve(
+    daemon: &Arc<Daemon>,
+    params: ApproveCrewCommand,
+) -> Result<CrewTask, ApiError> {
+    person::approve(crew(daemon)?, params).await
+}
+
+pub(crate) async fn send_back(
+    daemon: &Arc<Daemon>,
+    params: SendBackCrewReview,
+) -> Result<CrewTask, ApiError> {
+    person::send_back(crew(daemon)?, params).await
 }

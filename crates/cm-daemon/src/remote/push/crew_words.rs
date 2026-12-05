@@ -3,10 +3,30 @@
 
 use cm_remote::{PushCrewNeed, PushMessage, PushMessageDetail, PushMessageKind};
 
+use super::crew_alerts::Alert;
 use super::words::Language;
 
+/// What the computer words itself, as the message's need does not say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Own {
+    /// A member waits for a command to be approved, which only the computer shows whole.
+    Command,
+    /// A card waits in the lead's chat.
+    Card,
+    /// The lead asks.
+    Asked,
+    /// A report has something for the person.
+    Report,
+    Lineup,
+}
+
 /// The line for `message` in `language`; `computer` is the name to show.
-pub(crate) fn fallback(message: &PushMessage, language: &str, computer: &str) -> String {
+pub(crate) fn fallback(
+    message: &PushMessage,
+    language: &str,
+    computer: &str,
+    own: Option<Own>,
+) -> String {
     let language = Language::of(language);
     let crew = message.crew.as_ref();
     let need = crew.and_then(|crew| crew.need);
@@ -19,10 +39,13 @@ pub(crate) fn fallback(message: &PushMessage, language: &str, computer: &str) ->
         Some(PushMessageDetail::Line { text }) => text.text.as_str(),
         _ => "",
     };
-    let head = match message.kind {
-        PushMessageKind::CrewTask => language.task(need, member, detail),
-        PushMessageKind::CrewGoal => language.goal(need).to_owned(),
-        PushMessageKind::CrewWorker => language.worker(need).to_owned(),
+    let head = match (own, message.kind) {
+        (Some(own), _) => language.own(own, member),
+        (_, PushMessageKind::CrewTask) => language.task(need, member, detail),
+        (_, PushMessageKind::CrewGoal) => language.goal(need).to_owned(),
+        (_, PushMessageKind::CrewWorker) => language.worker(need).to_owned(),
+        // An alert's title says it all.
+        (_, PushMessageKind::NeedsYou) => String::new(),
         _ => language.with(language.replied(), detail),
     };
     [head.as_str(), message.title.text.as_str(), computer]
@@ -32,7 +55,85 @@ pub(crate) fn fallback(message: &PushMessage, language: &str, computer: &str) ->
         .join(" · ")
 }
 
+/// The title of an alert, with the account's name when it names one.
+pub(crate) fn alert_title(alert: Alert, language: &str, account: &str) -> String {
+    let words = Language::of(language).pick(match alert {
+        Alert::Crashed => [
+            "Claude Manager 異常結束後已重新啟動",
+            "Claude Manager 异常退出后已重新启动",
+            "Claude Manager が異常終了後に再起動しました",
+            "Claude Manager restarted after a crash",
+        ],
+        Alert::GitGuard(_) => [
+            "Git 防護擋下了可疑的變更",
+            "Git 防护拦下了可疑的改动",
+            "Git の保護機能が不審な変更を隔離しました",
+            "The git guard stopped a suspicious change",
+        ],
+        Alert::FilesLow => [
+            "這台電腦能開的檔案快用完了",
+            "这台电脑能打开的文件快用完了",
+            "このコンピュータで開けるファイル数が残りわずかです",
+            "This computer is almost out of open files",
+        ],
+        Alert::LinuxStopped(_) => [
+            "Linux 異常停止了",
+            "Linux 异常停止了",
+            "Linux が異常停止しました",
+            "Linux stopped unexpectedly",
+        ],
+    });
+    [account, words]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 impl Language {
+    fn own(self, own: Own, member: &str) -> String {
+        let words = match own {
+            Own::Command => {
+                let space = space_after(member);
+                return match self {
+                    Self::TraditionalChinese => {
+                        format!("{member}{space}要執行指令，請到電腦上核准")
+                    }
+                    Self::SimplifiedChinese => format!("{member}{space}要运行命令，请到电脑上核准"),
+                    Self::Japanese => {
+                        format!("{member}のコマンドはコンピュータで実行を許可してください")
+                    }
+                    Self::English => format!("{member}: approve its command on the computer"),
+                };
+            }
+            Own::Card => [
+                "監工的對話在等你",
+                "监工的对话在等你",
+                "監督の会話があなたを待っています",
+                "The lead’s conversation waits for you",
+            ],
+            Own::Asked => [
+                "監工有問題問你",
+                "监工有问题问你",
+                "監督から質問があります",
+                "The lead has a question for you",
+            ],
+            Own::Report => [
+                "回報裡有給你的話",
+                "回报里有给你的话",
+                "レポートにあなた宛ての内容があります",
+                "A report has something for you",
+            ],
+            Own::Lineup => [
+                "有一份陣容等你確認",
+                "有一份阵容等你确认",
+                "編成があなたの確認を待っています",
+                "A lineup waits for you",
+            ],
+        };
+        self.pick(words).to_owned()
+    }
+
     fn with(self, head: &str, detail: &str) -> String {
         if detail.is_empty() {
             return head.to_owned();
@@ -193,7 +294,7 @@ mod tests {
         let mut prefs = NotificationPrefs::new(language);
         prefs.is_detailed = is_detailed;
         PushMessage::build(trigger, &target, &prefs, |message, language| {
-            fallback(message, language, "MacBook Pro")
+            fallback(message, language, "MacBook Pro", None)
         })
         .unwrap()
         .unwrap()

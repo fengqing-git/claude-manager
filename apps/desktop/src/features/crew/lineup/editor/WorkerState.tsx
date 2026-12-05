@@ -1,17 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { useDaemonMutation } from '@/ipc/mutations';
+import { useCrewWorkers } from '@/ipc/crewQueries';
 import { useInstances } from '@/ipc/queries';
-import { queryKeys } from '@/ipc/queryKeys';
 import type { ClaudeEngine, CrewWorker, TeamMemberRef } from '@/ipc/types';
 import { useNow } from '@/lib/useFormat';
 import { problemWords, workerWords } from '../../model/words';
+import { workerOf } from '../../model/workers';
 import { EngineFixButton } from '../../ui/EngineFixButton';
-import { useRefusal } from '../../useRefusal';
 import { useWhen } from '../../useWhen';
-import { canTryNow } from '../model/cards';
+import { canTryNow, holdsNewStarts } from '../model/cards';
+import { useStartAnyway } from '../useStartAnyway';
 import styles from './WorkerState.module.css';
 
 const isSignIn = ({ problem }: CrewWorker) =>
@@ -19,7 +18,8 @@ const isSignIn = ({ problem }: CrewWorker) =>
 
 /**
  * Why a worker takes nothing now, and the one thing to do about it: a usage limit may be over
- * sooner than it said, so it can be tried now; an account signs in or is authorized right here.
+ * sooner than it said, so it can be tried now; one nearly full can start anyway; an account
+ * signs in or is authorized right here.
  */
 export function WorkerState({
   worker,
@@ -36,14 +36,27 @@ export function WorkerState({
   const { clock } = useWhen();
   const now = useNow(30_000);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const refuse = useRefusal();
   const { data: instances } = useInstances();
-  const end = useDaemonMutation('crew.endRest', {
-    onSuccess: (workers) => queryClient.setQueryData(queryKeys.crewWorkers, workers),
-    onError: refuse,
-  });
-  if (worker && worker.state !== 'resting' && worker.state !== 'unavailable') return null;
+  const { data: signIns } = useCrewWorkers();
+  const startAnyway = useStartAnyway();
+  if (worker && worker.state !== 'resting' && worker.state !== 'unavailable') {
+    if (!holdsNewStarts(workerOf(signIns, reference), engine)) return null;
+    return (
+      <div className={styles.state} data-tone="rest" role="status">
+        <div className={styles.text}>
+          <span className={styles.main}>{t('crewPanels.quota.hold')}</span>
+          <span className={styles.detail}>{t('crewPanels.quota.holdAbout')}</span>
+        </div>
+        <Button
+          className={styles.action}
+          isPending={startAnyway.isStarting(reference)}
+          onPress={() => startAnyway.start(reference)}
+        >
+          {t('crewPanels.quota.startAnyway')}
+        </Button>
+      </div>
+    );
+  }
   const words = worker
     ? workerWords(t, worker, now, clock)
     : { text: problemWords(t, 'gone'), tone: 'danger' as const };
@@ -75,12 +88,8 @@ export function WorkerState({
       {canTryNow(worker) ? (
         <Button
           className={styles.action}
-          isPending={end.isPending}
-          onPress={() =>
-            end.mutate(
-              'account' in reference ? { helper: reference.account } : { agent: reference.agent },
-            )
-          }
+          isPending={startAnyway.isStarting(reference)}
+          onPress={() => startAnyway.start(reference)}
         >
           {t('crewLineup.editor.tryNow')}
         </Button>

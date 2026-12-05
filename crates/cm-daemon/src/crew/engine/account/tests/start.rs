@@ -381,3 +381,13 @@ async fn a_conversation_that_cannot_be_kept_as_the_crews_does_not_start() {
     );
     member.has_no_host().await;
 }
+
+#[tokio::test]
+async fn a_conversation_grown_too_large_is_not_taken_up_again() {
+    let member = Member::new();
+    *member.world.record_bytes.lock().unwrap() = Some(crate::chat::record_size::LIMIT_BYTES);
+    let run = member.start(member.spec(resume(None)));
+    let (end, _) = run.ended().await;
+    assert!(matches!(end, End::Anew { .. }), "{end:?}");
+    assert_eq!(member.runners.count(), 0, "nothing started");
+}

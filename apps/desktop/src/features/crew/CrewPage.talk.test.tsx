@@ -1,10 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { crewIds } from '@/ipc/mock/crew';
 import type { CrewTask } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { CrewPage } from './CrewPage';
-import { crewMock, findLead, findRail, findTask, rowOf } from './crewTestKit';
+import { crewMock, findLead, findRail, findTask, rowOf, unfoldRail } from './crewTestKit';
 
 let dispose: (() => void) | null = null;
 
@@ -68,7 +69,7 @@ describe('a message to a task', () => {
     expect(stops).toHaveLength(2);
     await user.click(stops[1] as HTMLElement);
     await waitFor(() => expect(view).toHaveTextContent('你停下的'));
-    await user.click(within(view).getByRole('button', { name: '接著做' }));
+    await user.click(within(view).getByRole('button', { name: '繼續' }));
     await waitFor(() => expect(view).toHaveTextContent('準備中'));
   });
 });
@@ -164,7 +165,7 @@ describe('taking a task in', () => {
   it('asks before it discards', async () => {
     const { user, client } = open('/team?task=t00006');
     const view = await findTask('登入失敗次數限制');
-    await user.click(within(view).getByRole('button', { name: '收掉' }));
+    await user.click(within(view).getByRole('button', { name: '關閉' }));
     await user.click(await screen.findByRole('menuitem', { name: /^丟掉/ }));
     const dialog = await screen.findByRole('alertdialog', { name: '丟掉「登入失敗次數限制」？' });
     expect(within(dialog).getByRole('button', { name: '取消' })).toHaveFocus();
@@ -227,7 +228,8 @@ describe('the box under 監工’s conversation', () => {
     await waitFor(() => expect(within(lead).queryByRole('button', { name: /一起停/ })).toBeNull());
     const { task } = await client.call('crew.taskDetail', { task: 't00002' });
     expect(task.stop?.reason).toBe('by_you');
-    await user.click(screen.getByRole('button', { name: '接著做' }));
+    const toasts = screen.getByRole('region', { name: '通知' });
+    await user.click(within(toasts).getByRole('button', { name: '繼續' }));
     await waitFor(async () => {
       const now = await client.call('crew.taskDetail', { task: 't00002' });
       expect(now.task.state).toBe('working');
@@ -252,6 +254,24 @@ describe('where a goal’s branch stands', () => {
     const status = await screen.findByText('List.tsx 有你還沒提交的修改，先提交或收起');
     expect(status).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '再合一次' })).toBeInTheDocument();
+  });
+
+  const handsIn = (crew: ReturnType<typeof crewMock>['crew']) => {
+    crew.project(crewIds.app).handIn = { command: 'scripts/submit.sh' };
+  };
+
+  it('offers no landing in the menu where the project hands its work in', async () => {
+    const { user } = open('/team', handsIn);
+    const lead = await findLead();
+    await user.click(within(lead).getByRole('button', { name: '目標選項' }));
+    expect(await screen.findByRole('menuitem', { name: '封存這個目標' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: '合進 main' })).toBeNull();
+  });
+
+  it('says only how far the branch is ahead there, with nothing to press', async () => {
+    open('/team?goal=o2scrl', handsIn);
+    expect(await screen.findByText('3 個提交還沒合進 main')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '再合一次' })).toBeNull();
   });
 });
 
@@ -314,6 +334,7 @@ describe('pausing all work', () => {
     await user.click(await screen.findByRole('button', { name: '全部暫停，3 個任務進行中' }));
     expect(await screen.findByText(/^進度已保留/)).toBeInTheDocument();
     const rail = await findRail();
+    await unfoldRail(rail, '等待中', user);
     await waitFor(() => expect(rail).toHaveTextContent('全部暫停中'));
     await user.click(screen.getAllByRole('button', { name: '全部繼續' }).at(-1) as HTMLElement);
     await waitFor(() => expect(rail).not.toHaveTextContent('全部暫停中'));

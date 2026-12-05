@@ -41,6 +41,11 @@ pub(crate) trait Crews: Send + Sync {
     /// Goals whose 監工 just finished a turn that read the person's words.
     fn answered(&self) -> broadcast::Receiver<String>;
 
+    /// Whether the daemon is back after it stopped unexpectedly.
+    fn recovered_from_crash(&self) -> bool {
+        false
+    }
+
     fn view(&self) -> Result<View, ApiError> {
         Ok(View {
             crew: self.crew()?,

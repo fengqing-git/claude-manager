@@ -1,6 +1,7 @@
 //! Codex over a fake `codex app-server` that speaks its protocol as 0.163.0 does, and the fall
 //! back to `codex exec`.
 
+mod sandbox;
 mod tiers;
 
 use std::sync::Arc;
@@ -40,7 +41,8 @@ turns = 0
 def notice(method, **params):
     out({'method': method, 'params': {'threadId': THREAD, **params}})
 def words(params):
-    return ' '.join(item.get('text', '') for item in params['input'])
+    said = ' '.join(item.get('text', '') for item in params['input'])
+    return said.removeprefix('由 Claude Manager 协作派出\n\n')
 def item(value, done):
     notice('item/completed' if done else 'item/started', turnId='t%d' % turns, item=value)
 def user(params):
@@ -76,8 +78,12 @@ while True:
             out({'id': id, 'error': {'code': -32600, 'message': 'Invalid request: unknown service tier'}})
             continue
         effort = (params.get('config') or {}).get('model_reasoning_effort', 'medium')
-        out({'id': id, 'result': {'thread': {'id': THREAD}, 'model': 'gpt-x', 'reasoningEffort': effort}})
+        sandbox = 'workspaceWrite' if os.path.exists(LAB + '/restricted') else 'dangerFullAccess'
+        out({'id': id, 'result': {'thread': {'id': THREAD}, 'model': 'gpt-x', 'reasoningEffort': effort, 'approvalPolicy': 'never', 'sandbox': {'type': sandbox}}})
     elif method == 'turn/start':
+        if os.path.exists(LAB + '/nopolicy') and 'sandboxPolicy' in params:
+            out({'id': id, 'error': {'code': -32600, 'message': 'sandbox policy is not allowed here'}})
+            continue
         turns += 1
         text = words(params)
         out({'id': id, 'result': {'turn': {'id': 't%d' % turns, 'status': 'inProgress'}}})
@@ -89,6 +95,8 @@ while True:
         if os.path.exists(LAB + '/notier') and 'serviceTier' in params:
             fail('{"error": {"message": "Unsupported service_tier: ultrafast"}}', 'badRequest')
             continue
+        if 'FREED' in text:
+            notice('thread/settings/updated', threadSettings={'sandboxPolicy': {'type': 'dangerFullAccess'}, 'approvalPolicy': 'never'})
         if 'OTHER' in text:
             out({'method': 'turn/completed', 'params': {'threadId': 'another', 'turn': {'id': 't%d' % turns, 'status': 'failed'}}})
         if 'LIMIT' in text:
@@ -181,6 +189,19 @@ impl Codex {
             .filter(|asked| asked["method"] == method)
             .collect()
     }
+
+    /// The first request of `method`, once the fake has taken one: it may still be on its way
+    /// when the run says what led to it.
+    async fn took(&self, method: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(asked) = self.asked(method).into_iter().next() {
+                return asked;
+            }
+            assert!(Instant::now() < deadline, "it never took {method}");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
 }
 
 #[tokio::test]
@@ -194,6 +215,8 @@ async fn a_thread_starts_with_full_access_its_tools_and_what_its_card_chose() {
     assert_eq!(run.session().await, SESSION);
     assert_eq!(run.turn_ended().await.as_deref(), Some("answer to Do it"));
     assert_eq!(said_effort(&mut run).await.as_deref(), Some("high"));
+    // Named once it has the first message; stopped at once, the program may not read that.
+    let named = codex.took("thread/name/set").await;
     run.input.send(Input::Stop).await.unwrap();
     assert_eq!(run.ended().await.0, End::Stopped);
 
@@ -212,6 +235,19 @@ async fn a_thread_starts_with_full_access_its_tools_and_what_its_card_chose() {
         !codex.lab.read("asked").contains("serviceTier\": null"),
         "never overridden without one"
     );
+    // Both say where the conversation came from, in the person's own Codex app too.
+    assert_eq!(named["params"]["threadId"], SESSION);
+    assert_eq!(
+        named["params"]["name"],
+        "[Claude Manager 协作] Fix the login"
+    );
+    let turn = codex.asked("turn/start").remove(0);
+    assert_eq!(
+        turn["params"]["input"][0]["text"],
+        "由 Claude Manager 协作派出\n\nDo it"
+    );
+    assert_eq!(turn["params"]["approvalPolicy"], "never");
+    assert_eq!(turn["params"]["sandboxPolicy"]["type"], "dangerFullAccess");
     let mut plain = codex.fresh("Do it").await;
     plain.turn_ended().await;
     let bare = codex.asked("thread/start").remove(1);
@@ -424,6 +460,23 @@ async fn a_thread_that_is_refused_runs_by_exec_this_once_unless_it_says_why() {
     .unwrap();
     let (end, _) = codex.start(codex.spec(resume(None))).await.ended().await;
     assert!(matches!(end, End::ConversationGone { .. }), "{end:?}");
+}
+
+#[tokio::test]
+async fn a_thread_another_window_writes_is_neither_run_by_exec_nor_tried_again() {
+    let codex = Codex::new().await;
+    std::fs::write(
+        codex.lab.dir.path().join("nothread"),
+        format!("thread {SESSION} already has an active writer"),
+    )
+    .unwrap();
+    let (end, _) = codex.start(codex.spec(resume(None))).await.ended().await;
+    assert!(
+        matches!(&end, End::Exited { detail } if detail.contains("active writer")),
+        "{end:?}"
+    );
+    assert!(codex.lab.read("execs").is_empty());
+    assert!(codex.fallbacks.is_live(&codex.agent));
 }
 
 #[tokio::test]

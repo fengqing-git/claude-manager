@@ -4,6 +4,7 @@ import {
   FolderX,
   KeyRound,
   MemoryStick,
+  MessagesSquare,
   TimerOff,
   UserRoundX,
   UsersRound,
@@ -12,6 +13,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCrewProjects } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewGoalWaitReason } from '@/ipc/types';
+import { useFormat } from '@/lib/useFormat';
 import { useGoalChange } from '../crewMutations';
 import { isAccount, workerKey } from '../model/workers';
 import { usePauseAll } from '../pause/usePauseAll';
@@ -24,6 +26,7 @@ import { useWhen } from '../useWhen';
 import { useEngineOf } from '../useWorkers';
 import styles from './GoalWaitPanel.module.css';
 import { goalWaitDetail, goalWaitWords } from './goalWords';
+import { useTakeOver } from './takeOver/useTakeOver';
 
 const ICONS: Readonly<Record<CrewGoalWaitReason, ReactNode>> = {
   no_lead: <UsersRound />,
@@ -37,6 +40,7 @@ const ICONS: Readonly<Record<CrewGoalWaitReason, ReactNode>> = {
   unavailable: <UserRoundX />,
   paused: <CirclePause />,
   memory: <MemoryStick />,
+  chats: <MessagesSquare />,
 };
 
 /** Reasons that only pass once the person, or another try, does something. */
@@ -66,6 +70,8 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   const go = useCrewNav();
   const refuse = useRefusal();
   const open = useGoalChange('crew.openGoal');
+  const anew = useTakeOver(goal);
+  const { bytes } = useFormat();
   const pause = usePauseAll();
   const reason = goal.waiting?.reason ?? 'unavailable';
   const wider = goal.waiting?.wider;
@@ -85,6 +91,11 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
     worker !== undefined &&
     isAccount(worker);
   const again = () => open.mutate({ goal: goal.id }, { onError: refuse });
+  // Claude Code that timed out on a conversation may never take it up: a new one gets round it.
+  const canStartAnew =
+    reason === 'claude_not_ready' &&
+    goal.waiting?.why === 'timed_out' &&
+    goal.session !== undefined;
   return (
     <div className={styles.wait} data-wait={reason} role="status">
       <span className={styles.icon} aria-hidden="true">
@@ -92,6 +103,13 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
       </span>
       <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t)}</h3>
       {detail && !isFolder && <p className={styles.body}>{detail}</p>}
+      {canStartAnew && (
+        <p className={styles.body}>
+          {goal.record
+            ? t('crew.goalWait.anewLarge', { size: bytes(goal.record.bytes) })
+            : t('crew.goalWait.anew')}
+        </p>
+      )}
       {wider && <GiveFolder project={goal.project} wider={wider} />}
       <div className={styles.actions}>
         {LINEUP.has(reason) && (
@@ -110,13 +128,24 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
             {t('crew.pause.pill.resume')}
           </TalkButton>
         )}
+        {canStartAnew && (
+          <TalkButton
+            variant="primary"
+            isPending={anew.isPending}
+            isDisabled={open.isPending}
+            onPress={() => anew.takeOver()}
+          >
+            {t('crew.anew.start')}
+          </TalkButton>
+        )}
         {TRY_AGAIN.has(reason) && !isFolder && (
           <TalkButton
-            variant={signsIn ? 'card' : 'primary'}
+            variant={signsIn || canStartAnew ? 'card' : 'primary'}
             isPending={open.isPending}
+            isDisabled={anew.isPending}
             onPress={again}
           >
-            {t('crew.retry')}
+            {t(canStartAnew ? 'crew.goalWait.again' : 'crew.retry')}
           </TalkButton>
         )}
         {signsIn && (

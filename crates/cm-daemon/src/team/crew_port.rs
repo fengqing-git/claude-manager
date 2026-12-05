@@ -8,8 +8,8 @@ use cm_proto::{
 
 use super::Team;
 use super::agent_quota::window::{Snapshot, Window};
-use super::agents::options::Offered;
-use super::agents::{Agent, kind_name};
+use super::agents::Agent;
+use super::agents::options::{Offered, offered_to};
 use super::quota::Reading;
 use super::quota::scoped::kind_of_scope;
 
@@ -130,9 +130,7 @@ impl Team {
             .agent_options
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let offered = options
-            .get(&(kind_name(agent.kind).to_owned(), agent.program.clone()))
-            .filter(|offered| offered.is_read())?;
+        let offered = offered_to(&options, &agent)?;
         let listed = offered.listed(model.or(agent.model.as_deref()));
         Some(listed.map(|model| model.tiers.clone()).unwrap_or_default())
     }
@@ -149,8 +147,8 @@ impl Team {
         let agents = records.into_iter().filter_map(Agent::from_record);
         Ok(agents
             .map(|agent| {
-                let key = (kind_name(agent.kind).to_owned(), agent.program.clone());
-                let models = options.get(&key).map(Offered::models).unwrap_or_default();
+                let offered = offered_to(&options, &agent);
+                let models = offered.map(Offered::models).unwrap_or_default();
                 (agent, models)
             })
             .collect())

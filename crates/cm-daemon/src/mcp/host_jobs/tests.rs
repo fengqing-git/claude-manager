@@ -1,0 +1,372 @@
+#![allow(clippy::unwrap_used)]
+
+use std::fs::OpenOptions;
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+
+use cm_platform::ProcessIdentity;
+
+use super::connection::JobsConnection;
+use super::record::{End, Record, RecordKind, write_json};
+use super::*;
+use crate::mcp::protocol::HubCaller;
+
+fn registry(dir: &Path) -> Arc<HostJobs> {
+    HostJobs::new(Some(dir.join("instances")), Some(dir.join("builds")))
+}
+
+fn caller() -> HubCaller {
+    HubCaller {
+        pid: 4000,
+        session: Some("01920000-0000-7000-8000-00000000beef".to_owned()),
+    }
+}
+
+fn start_of(pid: u32) -> Option<u64> {
+    ProcessIdentity::of(pid)
+        .unwrap()
+        .map(|identity| identity.start_time_us)
+}
+
+fn record(kind: RecordKind, id: &str, pid: u32) -> Record {
+    Record {
+        kind,
+        id: id.to_owned(),
+        pid,
+        start_us: start_of(pid),
+        command: "make test".to_owned(),
+        cwd: "/Users/someone/project".to_owned(),
+        started_ms: now_ms(),
+        log: None,
+        descendants: Vec::new(),
+        output: "compiling\n".to_owned(),
+        end: None,
+        group_gone: false,
+    }
+}
+
+fn write(folder: &Path, name: &str, record: &Record) {
+    fs::create_dir_all(folder).unwrap();
+    write_json(&record_path(folder, name), record).unwrap();
+}
+
+/// A shell leading its own group, as cm-hostctl starts them; reaped when it ends.
+fn shell(script: &str) -> u32 {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script]).process_group(0);
+    let mut child = cm_platform::spawn_std_child(&mut command).unwrap();
+    let pid = child.id();
+    std::thread::spawn(move || child.wait());
+    pid
+}
+
+fn is_gone(pid: u32) -> bool {
+    ProcessIdentity::of(pid).unwrap().is_none()
+}
+
+/// The pid a script wrote to `path`.
+async fn pid_in(path: &Path) -> u32 {
+    until(|| {
+        let text = fs::read_to_string(path).ok()?;
+        text.ends_with('\n').then(|| text.trim().parse().ok())?
+    })
+    .await
+}
+
+async fn until<T>(mut check: impl FnMut() -> Option<T>) -> T {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(found) = check() {
+            return found;
+        }
+        assert!(Instant::now() < deadline, "timed out");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn folder_of(connection: &JobsConnection) -> PathBuf {
+    PathBuf::from(&connection.arguments()[1])
+}
+
+fn closed_folder(dir: &Path) -> PathBuf {
+    dir.join("instances")
+        .join(InstanceId::generate().to_string())
+        .join("hostctl")
+        .join("jobs")
+        .join(uuid::Uuid::now_v7().to_string())
+}
+
+#[test]
+fn reads_what_cm_hostctl_writes() {
+    let record: Record = serde_json::from_str(include_str!(
+        "../../../../cm-hostctl/src/ledger/fixture.json"
+    ))
+    .unwrap();
+    assert!(record.kind == RecordKind::Job && record.id == "j1");
+    assert_eq!(record.descendants.len(), 1);
+    assert_eq!(record.end.and_then(|end| end.code), Some(0));
+    let note: queue::Note = serde_json::from_str(include_str!(
+        "../../../../cm-hostctl/src/build_slots/note-fixture.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        (note.account.as_str(), note.command.as_str(), note.since),
+        ("Work", "cargo test", 1_765_000_000_000)
+    );
+    assert!(note.connection.is_some());
+}
+
+#[tokio::test]
+async fn lists_crew_jobs_stops_leftovers_and_reports_each_end_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let instance = InstanceId::generate();
+    let connection = jobs.open(instance, Some(&caller())).await.unwrap();
+    assert_eq!(connection.arguments()[0], "--jobs");
+    let running = shell("sleep 30");
+    write(
+        &folder_of(&connection),
+        "j1",
+        &record(RecordKind::Job, "j1", running),
+    );
+    let listed = jobs.list().await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].state, HostJobState::Running);
+    assert_eq!(listed[0].instance, instance);
+    assert!(listed[0].owner.is_none() && listed[0].tail == "compiling");
+    // A detached command outlives its session: neither counted nor stopped with it.
+    let detached = shell("sleep 30");
+    write(
+        &folder_of(&connection),
+        "d1",
+        &record(RecordKind::Detached, "d1", detached),
+    );
+
+    // The crew server of the same conversation connects after `host`.
+    let owner = JobOwner::Member {
+        task: "t1".to_owned(),
+    };
+    jobs.note_caller(instance, &caller(), owner.clone()).await;
+    let found = jobs.find(&owner, "j1").await.unwrap();
+    assert_eq!(
+        found.key.to_string().parse::<HostJobKey>().unwrap(),
+        found.key
+    );
+    assert!(jobs.unreported_ends().await.is_empty());
+
+    // cm-hostctl ends without recording how the job did.
+    connection.close().await;
+    until(|| is_gone(running).then_some(())).await;
+    let ended = jobs.unreported_ends().await;
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].state, HostJobState::Exited);
+    assert_eq!(ended[0].cause, Some(EndCause::ConnectionEnded));
+    assert_eq!(ended[0].owner, Some(owner.clone()));
+    jobs.mark_reported(&ended[0].key).await;
+    assert!(jobs.unreported_ends().await.is_empty());
+    assert!(matches!(
+        jobs.stop(&ended[0].key).await,
+        Err(StopJobError::NotRunning)
+    ));
+    // The owner is on disk, so a restarted daemon still knows it.
+    let restarted = registry(dir.path()).list().await;
+    assert!(
+        restarted
+            .iter()
+            .all(|job| job.owner.as_ref() == Some(&owner))
+    );
+    let left = jobs.find(&owner, "d1").await.unwrap();
+    assert_eq!(left.state, HostJobState::Running);
+    jobs.stop(&left.key).await.unwrap();
+    until(|| is_gone(detached).then_some(())).await;
+}
+
+#[tokio::test]
+async fn stopping_a_job_ends_everything_it_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let connection = jobs.open(InstanceId::generate(), None).await.unwrap();
+    let marker = dir.path().join("child");
+    let job = shell(&format!(
+        "trap '' TERM; perl -e 'use POSIX; POSIX::setsid(); sleep 300' & echo $! > '{}'; sleep 300",
+        marker.display()
+    ));
+    let child = pid_in(&marker).await;
+    write(
+        &folder_of(&connection),
+        "j1",
+        &record(RecordKind::Job, "j1", job),
+    );
+    let key = jobs.list().await[0].key.clone();
+    jobs.stop(&key).await.unwrap();
+    until(|| (is_gone(job) && is_gone(child)).then_some(())).await;
+    connection.close().await;
+    let stopped = jobs.job(&key).await.unwrap();
+    assert_eq!(stopped.state, HostJobState::Exited);
+    assert_eq!(stopped.cause, Some(EndCause::Stopped));
+    let unknown = HostJobKey {
+        connection: uuid::Uuid::now_v7().to_string(),
+        name: "j1".to_owned(),
+    };
+    assert!(matches!(
+        jobs.stop(&unknown).await,
+        Err(StopJobError::NotFound)
+    ));
+    assert!("../x.j1".parse::<HostJobKey>().is_err());
+}
+
+#[tokio::test]
+async fn after_a_restart_ends_only_what_is_still_the_recorded_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = closed_folder(dir.path());
+    let job = shell("sleep 30");
+    let left = shell("sleep 30");
+    let reused = shell("sleep 30");
+    write(&folder, "j1", &record(RecordKind::Job, "j1", job));
+    write(&folder, "r1", &record(RecordKind::Run, "", left));
+    let mut other = record(RecordKind::Job, "j2", reused);
+    other.start_us = other.start_us.map(|start| start - 1);
+    write(&folder, "j2", &other);
+
+    let jobs = registry(dir.path());
+    jobs.recover().await;
+    until(|| (is_gone(job) && is_gone(left)).then_some(())).await;
+    assert!(!is_gone(reused), "another process with the recorded pid");
+    assert!(!record_path(&folder, "r1").exists());
+    let listed = jobs.list().await;
+    assert!(listed.iter().all(|job| {
+        job.state == HostJobState::Exited && job.cause == Some(EndCause::ConnectionEnded)
+    }));
+    assert_eq!(listed.len(), 2);
+    Alive::of(reused, start_of(reused), &[], false).end(Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn leaves_a_group_alone_once_it_was_seen_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let marker = dir.path().join("member");
+    // The leader ends at once; its group keeps the sleep.
+    let leader = shell(&format!("sleep 30 & echo $! > '{}'", marker.display()));
+    let member = pid_in(&marker).await;
+    until(|| is_gone(leader).then_some(())).await;
+    let mut ended = record(RecordKind::Job, "j1", leader);
+    ended.end = Some(End {
+        ended_ms: now_ms(),
+        code: Some(0),
+        signal: None,
+        by_connection: false,
+    });
+    for was_seen_empty in [true, false] {
+        ended.group_gone = was_seen_empty;
+        let connection = jobs.open(InstanceId::generate(), None).await.unwrap();
+        let folder = folder_of(&connection);
+        write(&folder, "j1", &ended);
+        let job = jobs
+            .list()
+            .await
+            .into_iter()
+            .find(|job| folder.ends_with(&job.key.connection))
+            .unwrap();
+        assert_eq!(job.is_lingering, !was_seen_empty);
+        if was_seen_empty {
+            assert!(matches!(
+                jobs.stop(&job.key).await,
+                Err(StopJobError::NotRunning)
+            ));
+        }
+        connection.close().await;
+        if was_seen_empty {
+            assert!(!is_gone(member), "the group is someone else's by now");
+        }
+    }
+    until(|| is_gone(member).then_some(())).await;
+}
+
+#[tokio::test]
+async fn reads_how_a_detached_job_ended_and_forgets_old_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = closed_folder(dir.path());
+    let logs = folder.parent().unwrap().parent().unwrap().join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let log = logs.join("1-2-3.log");
+    fs::write(&log, "building\nfailed\n").unwrap();
+    fs::write(log.with_extension("exit"), "3\n").unwrap();
+    let mut detached = record(RecordKind::Detached, "d999999", 999_999);
+    detached.start_us = Some(1);
+    detached.log = Some(log);
+    write(&folder, "d999999", &detached);
+    let outside = dir.path().join("secret.log");
+    fs::write(&outside, "not for the panel\n").unwrap();
+    let mut elsewhere = detached.clone();
+    elsewhere.log = Some(outside);
+    write(&folder, "d999998", &elsewhere);
+    let old = now_ms() - 8 * 24 * 3600 * 1000;
+    let mut ended = record(RecordKind::Job, "j1", 999_999);
+    ended.started_ms = old;
+    ended.end = Some(End {
+        ended_ms: old,
+        code: Some(0),
+        signal: None,
+        by_connection: false,
+    });
+    write(&folder, "j1", &ended);
+
+    let jobs = registry(dir.path());
+    let listed = jobs.list().await;
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    let by_name = |name: &str| listed.iter().find(|job| job.key.name == name).unwrap();
+    let exited = by_name("d999999");
+    assert_eq!(
+        (exited.state, exited.exit_code),
+        (HostJobState::Exited, Some(3))
+    );
+    assert_eq!(exited.tail, "building\nfailed");
+    assert_eq!(by_name("d999998").tail, "");
+    assert!(!record_path(&folder, "j1").exists());
+}
+
+#[tokio::test]
+async fn reads_who_builds_and_who_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let instance = InstanceId::generate();
+    let connection = jobs.open(instance, None).await.unwrap();
+    let folder = folder_of(&connection);
+    let id = folder.file_name().unwrap().to_str().unwrap();
+    let builds = dir.path().join("builds");
+    fs::create_dir_all(&builds).unwrap();
+    let held = |name: &str| {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(builds.join(name))
+            .unwrap();
+        file.try_lock().unwrap();
+        file
+    };
+    let note = |name: &str, text: String| fs::write(builds.join(name), text).unwrap();
+    let _slot = held("slot-1.lock");
+    note(
+        "slot-1.json",
+        format!(r#"{{"account":"A","connection":"{id}","command":"cargo test","since":1000}}"#),
+    );
+    fs::write(builds.join("slot-2.lock"), "").unwrap();
+    note("slot-2.json", r#"{"account":"gone"}"#.to_owned());
+    let _ticket = held("ticket-7.lock");
+    note(
+        "ticket-7.json",
+        r#"{"account":"B\u0007","since":2000}"#.to_owned(),
+    );
+    fs::write(builds.join("ticket-8.lock"), "").unwrap();
+    let queue = jobs.build_queue().await;
+    assert_eq!(queue.running.len(), 1);
+    assert_eq!(queue.running[0].account, "A");
+    assert_eq!(queue.running[0].instance, Some(instance));
+    assert_eq!(queue.running[0].command, "cargo test");
+    assert_eq!(queue.queued.len(), 1);
+    assert_eq!(queue.queued[0].account, "B");
+    assert_eq!(queue.queued[0].instance, None);
+}

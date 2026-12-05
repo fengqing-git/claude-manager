@@ -51,6 +51,8 @@ export type BarTone = 'ok' | 'warn' | 'full';
 export interface QuotaBar {
   /** Stable among one member's windows. */
   key: string;
+  /** A day or less (`five_hour`), or longer (`weekly`). */
+  window: TeamQuotaWindow;
   span: WindowSpan;
   /** The model or group it covers (`Fable`, `Pro`, `Claude/GPT`); null for all usage. */
   name: string | null;
@@ -91,6 +93,7 @@ export function barOf(reading: TeamQuotaReading, now: number): QuotaBar {
   const spanKey = 'count' in span ? `${span.kind}${span.count}` : span.kind;
   return {
     key: reading.name ? `${spanKey}:${reading.name}` : spanKey,
+    window: reading.window,
     span,
     name: reading.name ?? null,
     percent,
@@ -127,6 +130,28 @@ const SEVERITY: Readonly<Record<BarTone, number>> = { full: 2, warn: 1, ok: 0 };
 /** The fuller first: a limit reached, then one nearly so, then by the share used. */
 function byFullness(a: QuotaBar, b: QuotaBar): number {
   return SEVERITY[b.tone] - SEVERITY[a.tone] || (b.percent ?? -1) - (a.percent ?? -1);
+}
+
+const CLASSES: readonly TeamQuotaWindow[] = ['five_hour', 'weekly'];
+
+/** What a member card shows: its short and long window side by side, and any other nearly full. */
+export interface CardWindows {
+  main: QuotaBar[];
+  extra: QuotaBar[];
+}
+
+/** Of each kind, the window of all usage, else the fullest of the named ones. */
+export function cardWindows(bars: readonly QuotaBar[]): CardWindows {
+  const main = CLASSES.flatMap((kind) => {
+    const of = bars.filter((bar) => bar.window === kind).toSorted(byFullness);
+    const bar = of.find((each) => each.name === null) ?? of[0];
+    return bar ? [bar] : [];
+  });
+  const extra = bars
+    .filter((bar) => !main.includes(bar) && bar.tone !== 'ok')
+    .toSorted(byFullness)
+    .slice(0, 1);
+  return { main, extra };
 }
 
 /** The windows that matter at a glance: the fullest, and a second one only if it is full too. */

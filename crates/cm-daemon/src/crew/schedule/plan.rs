@@ -11,6 +11,7 @@ use jiff::Timestamp;
 
 use super::super::State;
 use super::super::board::Task;
+use super::super::handin;
 use super::super::workers::SignIn;
 use crate::team::scheduler::health::{Connections, room_hold};
 use crate::team::scheduler::host::{AGENT_MEMORY, HostRoom};
@@ -96,7 +97,7 @@ impl Room {
         let wider = self.wider.get(&(task.goal.clone(), account))?;
         Some(CrewWait {
             wider: Some(wider.clone()),
-            ..plain(CrewWaitReason::Folder)
+            ..CrewWait::of(CrewWaitReason::Folder)
         })
     }
 
@@ -200,7 +201,7 @@ pub(super) fn decide(
             .or_else(|| {
                 tried
                     .contains(&sign_in)
-                    .then(|| plain(CrewWaitReason::Resting))
+                    .then(|| CrewWait::of(CrewWaitReason::Resting))
             })
             .or_else(|| {
                 if task.usable_run().is_some() {
@@ -212,7 +213,7 @@ pub(super) fn decide(
                 let short = room.short_of(task, started)?;
                 Some(CrewWait {
                     short: Some(short),
-                    ..plain(CrewWaitReason::Memory)
+                    ..CrewWait::of(CrewWaitReason::Memory)
                 })
             })
             // Only what nothing else holds waits for the pause.
@@ -220,12 +221,12 @@ pub(super) fn decide(
                 state
                     .paused
                     .is_some()
-                    .then(|| plain(CrewWaitReason::Paused))
+                    .then(|| CrewWait::of(CrewWaitReason::Paused))
             })
             // A run told to end is still going, or nothing can run yet.
             .or_else(|| {
                 let is_ending = task.live.run.as_ref().is_some_and(|run| run.is_ending);
-                (is_ending || !has_engine).then(|| plain(CrewWaitReason::Seat))
+                (is_ending || !has_engine).then(|| CrewWait::of(CrewWaitReason::Seat))
             });
         if wait.is_none() {
             if is_trying(&sign_in) {
@@ -254,24 +255,49 @@ fn wait_of(
     capacities: &HashMap<(&str, &str), u32>,
     rest: Option<&Option<Timestamp>>,
 ) -> Option<CrewWait> {
+    if let Some(hold) = &task.live.hold {
+        return Some(CrewWait {
+            condition: Some(hold.condition.clone()),
+            watch: Some(hold.watch.clone()),
+            until: Some(hold.deadline),
+            ..CrewWait::of(CrewWaitReason::Condition)
+        });
+    }
     let missing = missing(state, task);
     if !missing.is_empty() {
+        let is_handed_in = missing
+            .iter()
+            .all(|id| state.tasks.get(id).is_some_and(handin::is_pending));
+        let reason = if is_handed_in {
+            CrewWaitReason::HandIn
+        } else {
+            CrewWaitReason::Dependency
+        };
         return Some(CrewWait {
             tasks: missing,
-            ..plain(CrewWaitReason::Dependency)
+            ..CrewWait::of(reason)
         });
+    }
+    if task.live.is_chat_busy {
+        return Some(CrewWait::of(CrewWaitReason::Chats));
     }
     if let Some(until) = rest {
         return Some(CrewWait {
             until: *until,
-            ..plain(CrewWaitReason::Resting)
+            ..CrewWait::of(CrewWaitReason::Resting)
+        });
+    }
+    if let Some(until) = state.quota_hold(task) {
+        return Some(CrewWait {
+            until,
+            ..CrewWait::of(CrewWaitReason::Quota)
         });
     }
     let has_seat = state.card(task).is_some_and(|card| {
         !card.is_held && seats.get(card.id.as_str()).copied().unwrap_or(0) < card.seats
     });
     if !has_seat {
-        return Some(plain(CrewWaitReason::Seat));
+        return Some(CrewWait::of(CrewWaitReason::Seat));
     }
     let project = state.project(&task.project)?;
     used(state, task)
@@ -287,17 +313,18 @@ fn wait_of(
         })
         .map(|(_, name)| CrewWait {
             capacity: Some(name.to_owned()),
-            ..plain(CrewWaitReason::Capacity)
+            ..CrewWait::of(CrewWaitReason::Capacity)
         })
 }
 
-/// The tasks it depends on that are not merged, accepted or kept.
+/// The tasks it depends on that are not merged, accepted or kept, nor let go of while handed in.
 fn missing(state: &State, task: &Task) -> Vec<String> {
     let mut seen = HashSet::new();
     task.depends_on
         .iter()
         .filter(|id| seen.insert(id.as_str()))
         .filter(|id| match state.tasks.get(*id) {
+            Some(other) if handin::lets_go(other) => false,
             Some(other) => {
                 other.state != CrewTaskState::Closed
                     || other
@@ -315,7 +342,7 @@ fn missing(state: &State, task: &Task) -> Vec<String> {
 }
 
 /// The project's capacities the task takes; one the project no longer has takes nothing.
-fn used<'a>(state: &'a State, task: &'a Task) -> Vec<(&'a str, &'a str)> {
+pub(super) fn used<'a>(state: &'a State, task: &'a Task) -> Vec<(&'a str, &'a str)> {
     let Some(project) = state.project(&task.project) else {
         return Vec::new();
     };
@@ -328,17 +355,6 @@ fn used<'a>(state: &'a State, task: &'a Task) -> Vec<(&'a str, &'a str)> {
         })
         .map(|capacity| (task.project.as_str(), capacity.name.as_str()))
         .collect()
-}
-
-fn plain(reason: CrewWaitReason) -> CrewWait {
-    CrewWait {
-        reason,
-        tasks: Vec::new(),
-        capacity: None,
-        until: None,
-        short: None,
-        wider: None,
-    }
 }
 
 #[cfg(test)]

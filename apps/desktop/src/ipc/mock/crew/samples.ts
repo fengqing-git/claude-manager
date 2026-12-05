@@ -16,7 +16,7 @@ import { HOME, ids } from '../fixtures';
 import { sampleWindows } from './quotaSamples';
 
 const MINUTE = 60_000;
-const FOLDER = `${HOME}/Developer/claude-manager`;
+export const FOLDER = `${HOME}/Developer/claude-manager`;
 
 /** The lead conversations of the sample goals. */
 export const LEAD_SESSION = '0192f7a0-0008-7000-8000-0000000a000';

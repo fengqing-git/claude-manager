@@ -168,6 +168,7 @@ async fn task(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiError>
             let close = local::CloseCrewTask {
                 task: close.task,
                 how,
+                keep_worktree: false,
             };
             let closed = person::close_task(crew, close).await.map_err(local_error)?;
             Ok(ApiResponse::CloseCrewTask(view.task(&closed)))
@@ -277,6 +278,12 @@ async fn project(
                             .collect()
                     }),
                     ask_before_landing: update.ask_before_landing,
+                    // Set only at the computer.
+                    hand_in: None,
+                    keep_merged_worktrees: None,
+                    spare_worktrees: None,
+                    member_commands: None,
+                    machine_command: None,
                 })
                 .await
                 .map_err(local_error)?;

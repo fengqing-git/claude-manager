@@ -1,5 +1,4 @@
-//! Merging and closing a task. Nothing else moves it on meanwhile, and a message that comes then
-//! is not lost with it: the task goes on with it instead.
+//! Merging and closing a task, claimed so that nothing else moves it on meanwhile.
 
 use std::sync::Arc;
 
@@ -9,104 +8,26 @@ use cm_proto::{
 };
 use jiff::Timestamp;
 
-use super::By;
+use super::{By, Claim};
 use crate::crew::Crew;
-use crate::crew::board::state::{Event, Refused};
-use crate::crew::git::{Cleaned, Keeping, Merged, TaskGit};
+use crate::crew::board::state::Event;
+use crate::crew::git::{Cleaned, Keeping, Merged, Ready, TaskGit};
 use crate::crew::persist::{refused, task_not_found};
 
 // The app and the phones read it (`mergeNotes.json`).
 const GOES_ON: &str = "a message came for it meanwhile: it goes on with that";
-
-/// A task held to be merged or closed, until this goes.
-struct Claim<'a> {
-    crew: &'a Crew,
-    id: &'a str,
-    /// What it had not read by then, which goes with it.
-    known: Vec<String>,
-}
-
-impl Drop for Claim<'_> {
-    fn drop(&mut self) {
-        self.crew.edit(self.id, |task| task.live.is_closing = false);
-        self.crew.kick();
-    }
-}
+const KEPT_ASKED: &str = "its worktree is kept, as asked";
+const HANDED_ALREADY: &str =
+    "it is handed in to the project's queue already; wait for the queue, or withdraw it";
 
 /// How a closing ended.
-enum Ended {
+pub(in crate::crew) enum Ended {
     Closed,
     /// Not closed: a message came for it.
     GoesOn,
 }
 
 impl Crew {
-    pub(super) fn not_closing(&self, id: &str) -> Result<(), ApiError> {
-        if self.edit(id, |task| task.live.is_closing) == Some(true) {
-            return Err(refused(&Refused(
-                "the task is being merged or closed now; look at it again in a moment",
-            )));
-        }
-        Ok(())
-    }
-
-    /// Holds a task whose state is one of `states`, its run ended.
-    async fn claim<'a>(
-        self: &'a Arc<Self>,
-        id: &'a str,
-        states: &[CrewTaskState],
-    ) -> Result<Claim<'a>, ApiError> {
-        self.must_be_open(id).await?;
-        self.not_closing(id)?;
-        let known = self
-            .edit(id, |task| {
-                if task.is_read_only {
-                    return Err(Refused(
-                        "the task is a record from before 協作 was rewritten and can only be read",
-                    ));
-                }
-                let state = task.state;
-                if !states.contains(&state) {
-                    return Err(Refused(match state {
-                        CrewTaskState::Working => {
-                            "it still works; stop it first, or wait until it is done"
-                        }
-                        CrewTaskState::Asking => {
-                            "it waits for an answer; answer or stop it first"
-                        }
-                        CrewTaskState::Waiting => "it has not finished; stop it first",
-                        _ => "it cannot be merged or closed now",
-                    }));
-                }
-                if state == CrewTaskState::Done && !task.live.unread.is_empty() {
-                    return Err(Refused(
-                        "there are messages it has not read; send it one more to have it go on with them",
-                    ));
-                }
-                task.live.is_closing = true;
-                Ok(task
-                    .live
-                    .unread
-                    .iter()
-                    .map(|message| message.id.clone())
-                    .collect::<Vec<_>>())
-            })
-            .ok_or_else(|| task_not_found(id))?
-            .map_err(|error| refused(&error))?;
-        let claim = Claim {
-            crew: self,
-            id,
-            known,
-        };
-        // Nothing writes in its worktree from here on.
-        if !self.end_run(id).await {
-            return Err(refused(&Refused(
-                "its program has not ended yet; try again in a moment",
-            )));
-        }
-        Ok(claim)
-    }
-
     /// Takes tasks' work into their goals' branches, one by one in the order given.
     pub(in crate::crew) async fn merge_tasks_by(
         self: &Arc<Self>,
@@ -132,6 +53,9 @@ impl Crew {
         if let Some(reason) = stopped {
             return self.merge_refused(id, reason.to_owned()).await;
         }
+        if self.is_handed_in(id) {
+            return self.merge_refused(id, HANDED_ALREADY.to_owned()).await;
+        }
         let claim = match self
             .claim(id, &[CrewTaskState::Done, CrewTaskState::Stopped])
             .await
@@ -139,10 +63,38 @@ impl Crew {
             Ok(claim) => claim,
             Err(error) => return self.merge_refused(id, error.message).await,
         };
+        // Another merge may have handed it in while this one waited.
+        if self.is_handed_in(id) {
+            drop(claim);
+            return self.merge_refused(id, HANDED_ALREADY.to_owned()).await;
+        }
+        self.record_paths(id).await;
         let Some(task) = self.state().tasks.get(id).cloned() else {
             return Err(task_not_found(id));
         };
         let goal = self.goal_git(&task.goal)?;
+        let keeps_merged = goal.keeps_merged;
+        if self.hands_in(id) {
+            match self.repos.ready(goal.clone(), TaskGit::of(&task)).await {
+                Ok(Ready::Branch { commit }) => {
+                    let is_handed_in = self.hand_in(&claim, id, commit, by).await;
+                    drop(claim);
+                    self.publish_task(id);
+                    if !is_handed_in {
+                        return self.merge_refused(id, GOES_ON.to_owned()).await;
+                    }
+                    return self
+                        .merged(id, CrewMergeResult::HandedIn, Vec::new(), None)
+                        .await;
+                }
+                // Nothing to hand in: it closes as accepted, as a merge would.
+                Ok(Ready::Nothing) => {}
+                Err(problem) => {
+                    drop(claim);
+                    return self.merge_refused(id, problem).await;
+                }
+            }
+        }
         let merged = self.repos.merge(goal, TaskGit::of(&task)).await;
         self.goal_changed(&task.goal).await;
         let (how, result, commit, cleaned) = match merged {
@@ -177,7 +129,10 @@ impl Crew {
             }
         };
         let kept = cleaned.kept.clone();
-        let ended = self.close_as(&claim, how, commit, by, cleaned).await?;
+        let keeps_worktree = how == CrewClosedHow::Merged && keeps_merged && !cleaned.is_gone;
+        let ended = self
+            .close_as(&claim, how, commit, by, cleaned, keeps_worktree)
+            .await?;
         drop(claim);
         let reason = match ended {
             Ended::Closed => kept,
@@ -206,11 +161,13 @@ impl Crew {
             .await
     }
 
-    /// Ends a task without merging it; its worktree goes, with its branch when discarded.
+    /// Ends a task without merging it; its worktree goes, with its branch when discarded,
+    /// unless it is kept.
     pub(in crate::crew) async fn close_task_by(
         self: &Arc<Self>,
         id: &str,
         how: CrewClosedHow,
+        keeps_worktree: bool,
         by: By,
     ) -> Result<CrewTask, ApiError> {
         if how == CrewClosedHow::Merged {
@@ -220,16 +177,33 @@ impl Crew {
                 "merge the task instead; close it as accepted, kept or discarded",
             ));
         }
+        if keeps_worktree && how == CrewClosedHow::Discarded {
+            return Err(crate::crew::directory::validate::invalid(
+                "keepWorktree",
+                "invalid",
+                "a discarded task's worktree goes with its branch; close it as accepted or kept",
+            ));
+        }
+        self.check_not_pending(id)?;
         let states = [
             CrewTaskState::Done,
             CrewTaskState::Stopped,
             CrewTaskState::Waiting,
         ];
         let claim = self.claim(id, &states).await?;
+        // A merge may have handed it in while this waited.
+        self.check_not_pending(id)?;
         let Some(task) = self.state().tasks.get(id).cloned() else {
             return Err(task_not_found(id));
         };
-        let cleaned = if task.branch.is_some() && task.workspace == CrewWorkspace::Own {
+        let has_worktree = task.branch.is_some() && task.workspace == CrewWorkspace::Own;
+        let keeps_worktree = keeps_worktree && has_worktree && task.worktree.is_some();
+        let cleaned = if keeps_worktree {
+            Cleaned {
+                is_gone: false,
+                kept: Some(KEPT_ASKED.to_owned()),
+            }
+        } else if has_worktree {
             let keeping = if how == CrewClosedHow::Discarded {
                 Keeping::Nothing
             } else {
@@ -250,7 +224,8 @@ impl Crew {
         } else {
             Cleaned::GONE
         };
-        self.close_as(&claim, how, None, by, cleaned).await?;
+        self.close_as(&claim, how, None, by, cleaned, keeps_worktree)
+            .await?;
         drop(claim);
         self.task_view(id).await
     }
@@ -261,29 +236,30 @@ impl Crew {
     }
 
     /// Closes the claimed task, unless a message came for it since.
-    async fn close_as(
+    pub(in crate::crew) async fn close_as(
         self: &Arc<Self>,
         claim: &Claim<'_>,
         how: CrewClosedHow,
         commit: Option<String>,
         by: By,
         Cleaned { is_gone, kept }: Cleaned,
+        keeps_worktree: bool,
     ) -> Result<Ended, ApiError> {
         let id = claim.id;
+        let is_variant = self.edit(id, |task| task.variant.is_some()) == Some(true);
         let closed = CrewClosed {
             how,
             commit: commit.clone(),
             by: by.actor(),
             at: Timestamp::now(),
+            keeps_worktree,
         };
-        let known = &claim.known;
         let is_closed = self
             .edit(id, |task| {
                 if is_gone {
                     task.worktree = None;
                 }
-                let is_new = |message: &crate::crew::board::Unread| !known.contains(&message.id);
-                let goes_on = task.live.unread.iter().any(is_new);
+                let goes_on = claim.heard(task);
                 let next = if goes_on {
                     Event::Wait
                 } else {
@@ -293,11 +269,16 @@ impl Crew {
             })
             .ok_or_else(|| task_not_found(id))?
             .map_err(|error| refused(&error))?;
+        // Before anyone looks for what waits for it.
+        let passed_on = self.pass_on_dependents(id);
         if by == By::Lead {
             // Its answer names them.
             self.knows_stuck(Some(id));
         }
         self.keep(id).await;
+        for waiting in passed_on {
+            self.keep(&waiting).await;
+        }
         self.publish_dependents(id);
         let what = if how == CrewClosedHow::Merged {
             CrewEventKind::Merged
@@ -314,10 +295,13 @@ impl Crew {
             }
             self.sweeps.wake.notify_one();
         }
+        if is_variant {
+            self.variant_changed(id);
+        }
         if !is_closed {
             return Ok(Ended::GoesOn);
         }
-        for message in known {
+        for message in &claim.known {
             self.forget_message(message).await;
         }
         self.kick();

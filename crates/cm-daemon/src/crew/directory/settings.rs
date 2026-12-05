@@ -1,0 +1,205 @@
+//! A project's settings that only the person writes (hand-in, worktrees, member commands, the
+//! machine status command) and a card's spec template: as the store keeps them, and checked.
+
+use cm_proto::{
+    ApiError, CrewHandInCommands, CrewMember, CrewProject, MAX_CREW_COMMAND_CHARS,
+    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_SPARE_WORKTREES,
+    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
+};
+use serde::{Deserialize, Serialize};
+
+use super::validate::{self, invalid};
+use crate::crew::board::record::{from_json, json};
+
+const MAX_SECTION_CHARS: usize = 80;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Settings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hand_in: Option<CrewHandInCommands>,
+    keep_merged_worktrees: bool,
+    spare_worktrees: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    member_commands: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine_command: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Template {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    spec_template: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    handbook_sections: Vec<String>,
+}
+
+pub(super) fn kept(view: &CrewProject) -> Option<String> {
+    Some(json(&Settings {
+        hand_in: view.hand_in.clone(),
+        keep_merged_worktrees: view.keep_merged_worktrees,
+        spare_worktrees: view.spare_worktrees,
+        member_commands: view.member_commands.clone(),
+        machine_command: view.machine_command.clone(),
+    }))
+}
+
+pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
+    let settings: Settings = kept.and_then(from_json).unwrap_or_default();
+    view.hand_in = settings.hand_in;
+    view.keep_merged_worktrees = settings.keep_merged_worktrees;
+    view.spare_worktrees = settings.spare_worktrees.min(MAX_CREW_SPARE_WORKTREES);
+    view.member_commands = settings.member_commands;
+    view.machine_command = settings.machine_command;
+}
+
+pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
+    if member.spec_template.is_empty() && member.handbook_sections.is_empty() {
+        return None;
+    }
+    Some(json(&Template {
+        spec_template: member.spec_template.clone(),
+        handbook_sections: member.handbook_sections.clone(),
+    }))
+}
+
+pub(super) fn restore_template(member: &mut CrewMember, kept: Option<&str>) {
+    let template: Template = kept.and_then(from_json).unwrap_or_default();
+    member.spec_template = template.spec_template;
+    member.handbook_sections = template.handbook_sections;
+}
+
+/// What an update changes of the settings, checked.
+pub(super) struct Changes {
+    hand_in: Option<Option<CrewHandInCommands>>,
+    keep_merged_worktrees: Option<bool>,
+    spare_worktrees: Option<u32>,
+    member_commands: Option<Vec<String>>,
+    machine_command: Option<Option<String>>,
+}
+
+impl Changes {
+    pub(super) fn of(update: &UpdateCrewProject) -> Result<Self, ApiError> {
+        let hand_in = match &update.hand_in {
+            None => None,
+            Some(commands) => {
+                let status = match &commands.status {
+                    None => None,
+                    Some(status) => command("handIn", status)?,
+                };
+                Some(
+                    command("handIn", &commands.command)?
+                        .map(|command| CrewHandInCommands { command, status }),
+                )
+            }
+        };
+        if let Some(spares) = update.spare_worktrees
+            && spares > MAX_CREW_SPARE_WORKTREES
+        {
+            return Err(invalid(
+                "spareWorktrees",
+                "range",
+                format!("a project keeps at most {MAX_CREW_SPARE_WORKTREES} spare worktrees"),
+            )
+            .with_param("limit", MAX_CREW_SPARE_WORKTREES));
+        }
+        Ok(Self {
+            hand_in,
+            keep_merged_worktrees: update.keep_merged_worktrees,
+            spare_worktrees: update.spare_worktrees,
+            member_commands: update
+                .member_commands
+                .as_deref()
+                .map(member_commands)
+                .transpose()?,
+            machine_command: update
+                .machine_command
+                .as_deref()
+                .map(|text| command("machineCommand", text))
+                .transpose()?,
+        })
+    }
+
+    pub(super) fn apply(self, view: &mut CrewProject) {
+        if let Some(hand_in) = self.hand_in {
+            view.hand_in = hand_in;
+        }
+        if let Some(keep) = self.keep_merged_worktrees {
+            view.keep_merged_worktrees = keep;
+        }
+        if let Some(spares) = self.spare_worktrees {
+            view.spare_worktrees = spares;
+        }
+        if let Some(commands) = self.member_commands {
+            view.member_commands = commands;
+        }
+        if let Some(command) = self.machine_command {
+            view.machine_command = command;
+        }
+    }
+}
+
+/// A command as the person wrote it; `None` when it is empty.
+fn command(field: &str, text: &str) -> Result<Option<String>, ApiError> {
+    let text = validate::text(field, text, MAX_CREW_COMMAND_CHARS * 4)?;
+    if text.chars().count() > MAX_CREW_COMMAND_CHARS {
+        return Err(invalid(
+            field,
+            "too_long",
+            format!("a command is at most {MAX_CREW_COMMAND_CHARS} characters"),
+        )
+        .with_param("limit", MAX_CREW_COMMAND_CHARS));
+    }
+    Ok((!text.is_empty()).then_some(text))
+}
+
+/// The commands members may run themselves: they are told to members, so no secrets.
+fn member_commands(commands: &[String]) -> Result<Vec<String>, ApiError> {
+    let kept = list(
+        "memberCommands",
+        commands,
+        MAX_CREW_MEMBER_COMMANDS,
+        MAX_CREW_COMMAND_CHARS,
+    )?;
+    for command in &kept {
+        validate::no_secret("memberCommands", command)?;
+    }
+    Ok(kept)
+}
+
+pub(super) fn spec_template(parts: &[String]) -> Result<Vec<String>, ApiError> {
+    list(
+        "specTemplate",
+        parts,
+        MAX_CREW_TEMPLATE_PARTS,
+        MAX_CREW_TEMPLATE_CHARS,
+    )
+}
+
+pub(super) fn handbook_sections(names: &[String]) -> Result<Vec<String>, ApiError> {
+    list(
+        "handbookSections",
+        names,
+        MAX_CREW_HANDBOOK_SECTIONS,
+        MAX_SECTION_CHARS,
+    )
+}
+
+/// At most `most` lines, each of at most `chars`, without repeats.
+fn list(field: &str, lines: &[String], most: usize, chars: usize) -> Result<Vec<String>, ApiError> {
+    if lines.len() > most {
+        return Err(
+            invalid(field, "too_many", format!("{field} holds at most {most}"))
+                .with_param("limit", most),
+        );
+    }
+    let mut kept: Vec<String> = Vec::with_capacity(lines.len());
+    for line in lines {
+        let line = validate::line(field, line, chars)?;
+        if !kept.contains(&line) {
+            kept.push(line);
+        }
+    }
+    Ok(kept)
+}

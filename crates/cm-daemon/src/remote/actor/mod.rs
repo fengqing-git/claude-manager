@@ -240,12 +240,12 @@ pub(crate) fn spawn(parts: Parts, commands: mpsc::Receiver<Command>) {
     }
     let chat_changes = Some(shared.chats.subscribe());
     let quota_alerts = Some(shared.accounts.alerts());
-    let crew_news = Some(super::push::crew::follow(
+    let crew_news = Some(super::push::crew_follow::follow(
         &shared.crews,
         shutdown.child_token(),
     ));
     let crew_seen = shared.chats.subscribe_crews_seen();
-    let crew_told = super::push::crew::keeper(&shared.crews, shutdown.child_token());
+    let crew_told = super::push::crew_follow::keeper(&shared.crews, shutdown.child_token());
     let actor = Actor {
         server,
         transport,

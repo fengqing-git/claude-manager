@@ -7,6 +7,8 @@
 //! - a goal itself newly waits for the person;
 //! - a member of some project newly cannot work at all;
 //! - 監工 finished a turn that read the person's words, and nobody saw it;
+//! - a goal asks the person something, or a lineup waits ([`super::crew_decisions`]);
+//! - something serious went wrong ([`super::crew_alerts`]);
 //! - settled: take down what went out.
 //!
 //! What a goal waits for is kept once it was told ([`Told`]): a goal that still waits for it after
@@ -15,28 +17,24 @@
 //! What needs the person must still do so five seconds later, as a conversation's does.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
-use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::{
-    CrewGoal, CrewGoalState, CrewNext, CrewTask, CrewWorker, CrewWorkerState, Event, TeamMemberRef,
+    CrewGoal, CrewGoalState, CrewLineup, CrewNext, CrewTask, CrewWorker, CrewWorkerState,
+    TeamMemberRef,
 };
 use cm_remote::api::CrewGoalNeed;
 use jiff::Timestamp;
 use sha2::{Digest, Sha256};
-use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
 use tokio::time::Instant;
-use tokio_util::sync::CancellationToken;
 
+use super::crew_alerts::{Alert, Alerts};
+use super::crew_decisions::{Change, Decisions};
 use super::policy::NEEDS_YOU_AFTER;
-use crate::remote::crew::Crews;
 use crate::remote::crew::view::need_of;
 
 /// After 監工's turn ended, whether it was seen is looked at this much later.
 const SEEN_AFTER: Duration = Duration::from_secs(2);
-/// How often a crew that cannot be read yet is looked at again.
-const LOOK_AGAIN: Duration = Duration::from_millis(500);
 /// Needs remembered as told.
 const MAX_TOLD: usize = 4000;
 
@@ -48,6 +46,10 @@ pub(crate) enum Subject {
     /// What 監工 of the goal answered.
     Reply(String),
     Worker(TeamMemberRef),
+    /// What the goal asks, beside what it waits for: questions, a card in its lead's chat,
+    /// lineups.
+    Decision(String),
+    Alert(Alert),
 }
 
 impl Subject {
@@ -58,6 +60,8 @@ impl Subject {
             Self::Goal(id) => ("goal", id.clone()),
             Self::Reply(id) => ("reply", id.clone()),
             Self::Worker(worker) => ("worker", worker.key()),
+            Self::Decision(id) => ("decision", id.clone()),
+            Self::Alert(alert) => ("alert", alert.key()),
         };
         let mut hash = Sha256::new();
         hash.update(b"cm crew\0");
@@ -85,100 +89,10 @@ pub(crate) enum News {
     ProjectRemoved(String),
     /// 監工 of the goal finished a turn that read the person's words.
     Answered(String),
+    Lineup(Box<CrewLineup>),
+    Alert(Alert),
     /// Some were missed.
     Lagged,
-}
-
-/// The crew's news, out of all the daemon's events, until it stops.
-pub(crate) fn follow(
-    crews: &Arc<dyn Crews>,
-    shutdown: CancellationToken,
-) -> mpsc::UnboundedReceiver<News> {
-    let (sender, receiver) = mpsc::unbounded_channel();
-    let (mut events, mut answered) = (crews.events(), crews.answered());
-    let crews = Arc::clone(crews);
-    tokio::spawn(async move {
-        let told = tokio::select! {
-            () = shutdown.cancelled() => return,
-            told = told_before(&crews) => told,
-        };
-        if sender.send(News::Told(told)).is_err() {
-            return;
-        }
-        loop {
-            let news = tokio::select! {
-                () = shutdown.cancelled() => return,
-                goal = answered.recv() => match goal {
-                    Ok(goal) => News::Answered(goal),
-                    Err(RecvError::Lagged(_)) => continue,
-                    Err(RecvError::Closed) => return,
-                },
-                event = events.recv() => match event {
-                    Ok(Event::CrewTask(task)) => News::Task(task),
-                    Ok(Event::CrewGoal(goal)) => News::Goal(goal),
-                    Ok(Event::CrewWorkers(workers)) => News::Workers(workers),
-                    Ok(Event::CrewProjectRemoved(removed)) => News::ProjectRemoved(removed.id),
-                    Ok(_) => continue,
-                    Err(RecvError::Lagged(_)) => News::Lagged,
-                    Err(RecvError::Closed) => return,
-                },
-            };
-            if sender.send(news).is_err() {
-                return;
-            }
-        }
-    });
-    receiver
-}
-
-/// What an earlier daemon told, once the crew can be read.
-async fn told_before(crews: &Arc<dyn Crews>) -> Told {
-    let crew = loop {
-        match crews.crew() {
-            Ok(crew) => break crew,
-            Err(_) => tokio::time::sleep(LOOK_AGAIN).await,
-        }
-    };
-    match crew.phones_told().await {
-        Ok(told) => told
-            .and_then(|told| serde_json::from_str(&told).ok())
-            .unwrap_or_default(),
-        Err(error) => {
-            tracing::warn!(code = %error.code, "could not read what phones were told of the crew");
-            Told::default()
-        }
-    }
-}
-
-/// Keeps what was told, the latest, until the daemon stops.
-pub(crate) fn keeper(
-    crews: &Arc<dyn Crews>,
-    shutdown: CancellationToken,
-) -> mpsc::UnboundedSender<Told> {
-    let (sender, mut receiver) = mpsc::unbounded_channel::<Told>();
-    let crews = Arc::clone(crews);
-    tokio::spawn(async move {
-        loop {
-            let mut told = tokio::select! {
-                biased;
-                told = receiver.recv() => match told {
-                    Some(told) => told,
-                    None => return,
-                },
-                () = shutdown.cancelled() => return,
-            };
-            while let Ok(later) = receiver.try_recv() {
-                told = later;
-            }
-            let (Ok(crew), Ok(told)) = (crews.crew(), serde_json::to_string(&told)) else {
-                continue;
-            };
-            if let Err(error) = crew.keep_phones_told(told).await {
-                tracing::warn!(code = %error.code, "could not keep what phones were told of the crew");
-            }
-        }
-    });
-    sender
 }
 
 /// One need of the person's: another question of the same task is another need.
@@ -210,6 +124,8 @@ pub(crate) struct CrewPolicy {
     before: Told,
     /// Goals whose 監工 answered, and their projects.
     replied: HashMap<String, String>,
+    decisions: Decisions,
+    alerts: Alerts,
     workers: Option<HashMap<TeamMemberRef, CrewWorkerState>>,
     checks: BTreeMap<Subject, Instant>,
 }
@@ -227,6 +143,8 @@ impl Default for CrewPolicy {
             is_told_new: false,
             before: Told::new(),
             replied: HashMap::new(),
+            decisions: Decisions::default(),
+            alerts: Alerts::default(),
             workers: None,
             checks: BTreeMap::new(),
         }
@@ -258,6 +176,7 @@ impl CrewPolicy {
         self.is_told_new |= self.told_goals.len() != self.before.len();
         self.told_goals.clone_from(&self.before);
         for goal in goals {
+            self.decisions.goal(goal, self.started);
             let Some(need) = need_of(goal) else {
                 continue;
             };
@@ -363,6 +282,7 @@ impl CrewPolicy {
             .keys()
             .chain(self.replied.keys())
             .chain(self.told_goals.keys())
+            .chain(self.decisions.goals().map(|(goal, _)| goal))
             .filter(|id| is_gone(id))
             .cloned()
             .collect();
@@ -383,6 +303,9 @@ impl CrewPolicy {
         if self.goals.remove(id).is_some() {
             settled.insert(0, Subject::Goal(id.to_owned()));
         }
+        if self.decisions.remove(id) {
+            settled.push(Subject::Decision(id.to_owned()));
+        }
         for subject in &settled {
             self.checks.remove(subject);
         }
@@ -394,6 +317,14 @@ impl CrewPolicy {
         if goal.is_archived {
             return self.goal_gone(&goal.id);
         }
+        let mut settled = self.waits(goal, now);
+        let change = self.decisions.goal(goal, self.started);
+        settled.extend(self.decided(&goal.id, change, now));
+        settled
+    }
+
+    /// What the change of what a goal waits for settles.
+    fn waits(&mut self, goal: &CrewGoal, now: Instant) -> Vec<Subject> {
         let subject = Subject::Goal(goal.id.clone());
         match need_of(goal) {
             None => {
@@ -416,6 +347,35 @@ impl CrewPolicy {
                 }
                 Vec::new()
             }
+        }
+    }
+
+    /// What a lineup that was proposed or decided settles.
+    pub(crate) fn lineup(&mut self, lineup: &CrewLineup, now: Instant) -> Option<Subject> {
+        let change = self.decisions.lineup(lineup, self.started);
+        self.decided(&lineup.goal, change, now)
+    }
+
+    /// What goes by a change of what a goal asks.
+    fn decided(&mut self, goal: &str, change: Change, now: Instant) -> Option<Subject> {
+        let subject = Subject::Decision(goal.to_owned());
+        match change {
+            Change::New => {
+                self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+                None
+            }
+            Change::Gone => {
+                self.checks.remove(&subject);
+                Some(subject)
+            }
+            Change::Same => None,
+        }
+    }
+
+    pub(crate) fn alert(&mut self, alert: Alert, now: Instant) {
+        if self.alerts.is_news(alert, now) {
+            self.checks
+                .insert(Subject::Alert(alert), now + NEEDS_YOU_AFTER);
         }
     }
 
@@ -468,6 +428,7 @@ impl CrewPolicy {
         let of_goals = self.goals.iter().map(|(id, (_, of))| (id, of));
         let gone: HashSet<String> = of_goals
             .chain(&self.replied)
+            .chain(self.decisions.goals())
             .filter(|(_, of)| *of == project)
             .map(|(id, _)| id.clone())
             .collect();
@@ -509,7 +470,10 @@ impl CrewPolicy {
                             self.told_goals.insert(id.clone(), *need) != Some(*need);
                         true
                     }
-                    Subject::Worker(_) | Subject::Reply(_) => self.still_holds(subject),
+                    Subject::Worker(_)
+                    | Subject::Reply(_)
+                    | Subject::Decision(_)
+                    | Subject::Alert(_) => self.still_holds(subject),
                 }
             })
             .collect()
@@ -520,7 +484,8 @@ impl CrewPolicy {
         match subject {
             Subject::Task(id) => self.tasks.contains_key(id),
             Subject::Goal(id) => self.goals.contains_key(id),
-            Subject::Reply(_) => true,
+            Subject::Decision(id) => self.decisions.has(id),
+            Subject::Reply(_) | Subject::Alert(_) => true,
             Subject::Worker(worker) => self
                 .workers
                 .as_ref()

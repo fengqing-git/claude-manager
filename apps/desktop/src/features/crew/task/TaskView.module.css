@@ -7,31 +7,113 @@
   min-height: 0;
 }
 
-/* What it asks or reported, then the box, on the conversation's column. */
+/*
+ * What it asks or reported, then the box, on the conversation's column. The cards scroll when
+ * they are many, so the conversation keeps its share and the box its place.
+ */
 .foot {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   max-width: calc(720px + 48px);
+  max-height: 72%;
+  min-height: 0;
   margin: 0 auto;
   padding: 0 16px 10px;
+}
+
+/* The box keeps its size; only the cards give way. */
+.foot > :not(.cards) {
+  flex: none;
 }
 
 .view[data-at="middle"] .foot {
   padding: 0 24px 14px;
 }
 
-.detail {
+/* A short window: what waits on the person may take the whole of it, buttons included. */
+@media (max-height: 640px) {
+  .foot {
+    max-height: 100%;
+  }
+}
+
+/* Wide enough around them for the cards' rings and drops; what runs past an edge fades. */
+.cards {
+  --cards-fade-start: 0px;
+  --cards-fade-end: 0px;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin: -4px -8px 0;
+  padding: 4px 8px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--cards-fade-start),
+    #000 calc(100% - var(--cards-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--cards-fade-start),
+    #000 calc(100% - var(--cards-fade-end)),
+    transparent 100%
+  );
+}
+
+.cards[data-more-start] {
+  --cards-fade-start: 16px;
+}
+
+.cards[data-more-end] {
+  --cards-fade-end: 28px;
+}
+
+.cards:empty {
+  display: none;
+}
+
+.cards > * {
+  flex: none;
+}
+
+/* In the box's place while its hand-in is on its way. */
+.held {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin: 0;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: var(--radius-tile);
-  background: color-mix(in srgb, var(--crew-danger-ink) 8%, transparent);
-  color: var(--crew-danger-ink);
+  background: var(--crew-well);
+  color: var(--crew-text-3);
   font-size: 12.5px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.held :global(.lucide) {
+  flex: none;
+}
+
+/* What it changed, over the conversation while open. */
+.changes {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .kept {

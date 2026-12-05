@@ -1,13 +1,13 @@
 import { Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCrewGoals, useCrewOpenTasks } from '@/ipc/crewQueries';
+import { useCrewGoals, useCrewOpenTasks, useCrewWorkers } from '@/ipc/crewQueries';
 import type { CrewMember, CrewProject } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { useNow } from '@/lib/useFormat';
 import { announce } from '@/ui/LiveRegion';
 import { needsAuthorization } from '../model/engines';
-import { isAccount } from '../model/workers';
+import { isAccount, workerOf } from '../model/workers';
 import { InfoTip } from '../ui/InfoTip';
 import { useEngineOf, useWorkers } from '../useWorkers';
 import { AddMember } from './AddMember';
@@ -19,16 +19,17 @@ import { HostCard } from './host/HostCard';
 import { Legend } from './Legend';
 import styles from './LineupTab.module.css';
 import { MemberCard } from './MemberCard';
-import { firstWorker, lookOf } from './model/cards';
+import { firstWorker, holdsNewStarts, lookOf } from './model/cards';
 import { MAX_MEMBERS } from './model/limits';
 import { freeName } from './model/names';
 import { speedOf } from './model/tiers';
 import { useCardDrag } from './motion/useCardDrag';
 import { useCardMotion } from './motion/useCardMotion';
 import { PRESET_LOOK, type PresetId } from './presets';
-import { barsOf, cardBars } from './quota/quotaBars';
+import { barsOf, cardWindows } from './quota/quotaBars';
 import { useLeadSwitch } from './useLeadSwitch';
 import { useRemoveMember } from './useRemoveMember';
+import { useStartAnyway } from './useStartAnyway';
 
 interface Editing {
   id: string;
@@ -65,6 +66,8 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
   const now = useNow(30_000);
   const { workers, workerFor } = useWorkers();
   const engineOf = useEngineOf();
+  const { data: signIns } = useCrewWorkers();
+  const startAnyway = useStartAnyway();
   const { data: tasks } = useCrewOpenTasks(project.id);
   const { data: goals } = useCrewGoals(project.id);
   const edits = useCrewEdits(project.id);
@@ -171,6 +174,10 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
       member.engine !== undefined &&
       isAccount(member.worker) &&
       member.engine !== engineOf(member.worker, undefined);
+    const look = lookOf({ member, worker, tasks: tasks ?? [], goals: goals ?? [], now });
+    const isHolding =
+      (look.state === 'ready' || look.state === 'working') &&
+      holdsNewStarts(workerOf(signIns, member.worker), engineOf(member.worker, member.engine));
     return (
       <MemberCard
         key={member.id}
@@ -180,8 +187,11 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
         }}
         project={project.id}
         member={member}
-        look={lookOf({ member, worker, tasks: tasks ?? [], goals: goals ?? [], now })}
-        bars={cardBars(barsOf(worker, now))}
+        look={look}
+        windows={cardWindows(barsOf(worker, now))}
+        isHolding={isHolding}
+        isStarting={startAnyway.isStarting(member.worker)}
+        onStartAnyway={() => startAnyway.start(member.worker)}
         speed={speedOf(member, worker)}
         engine={isOther ? (member.engine ?? null) : null}
         fixes={needsAuthorization(worker) ? engineOf(member.worker, member.engine) : null}

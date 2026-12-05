@@ -87,10 +87,15 @@ async fn what_only_the_terminal_can_answer_is_asked_once() {
         turn_start("t1"),
         event(json!({ "kind": "attention", "reason": "elicitation", "message": "m", "skipped": false })),
     ]);
-    run.until(
-        "a question",
-        |output| matches!(output, Output::Asked { text, .. } if text.contains("terminal")),
-    )
+    run.until("a question", |output| {
+        matches!(
+            output,
+            Output::Needs {
+                kind: CrewQuestionKind::Terminal,
+                ..
+            }
+        )
+    })
     .await;
     conversation.lines([says("t1", "Thanks."), turn_end("t1", "answer", "")]);
     assert_eq!(run.turn_ended().await.as_deref(), Some("Thanks."));
@@ -99,6 +104,6 @@ async fn what_only_the_terminal_can_answer_is_asked_once() {
     assert!(
         !rest
             .iter()
-            .any(|output| matches!(output, Output::Asked { .. }))
+            .any(|output| matches!(output, Output::Needs { .. } | Output::Asked { .. }))
     );
 }

@@ -4,6 +4,7 @@
 mod end;
 mod output;
 pub(super) mod report;
+mod signs;
 mod turn;
 
 use std::sync::Arc;
@@ -146,6 +147,8 @@ impl Crew {
                 .map_err(|error| error.message)?
         };
         let (spec, report) = texts.unwrap_or_default();
+        // What a conversation that takes the task over reads, else its latest report.
+        let report = self.takeover_text(id).await.or(report);
         let (instructions, start, carried) = {
             let mut state = self.state();
             if let Some(task) = state
@@ -172,6 +175,9 @@ impl Crew {
                 placed: &placed,
                 is_agent: matches!(task.worker, TeamMemberRef::Agent(_)),
                 is_again,
+                member_commands: state
+                    .project(&task.project)
+                    .map_or(&[], |project| &project.view.member_commands),
             };
             let instructions = prompt::instructions(&about);
             let start = match &task.session {

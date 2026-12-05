@@ -7,10 +7,12 @@ pub(super) mod view;
 
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    CrewActivity, CrewChanges, CrewClosed, CrewOutcome, CrewQuestion, CrewSpeaker, CrewStop,
-    CrewTaskState, CrewWait, CrewWorkspace, TeamMemberRef,
+    CrewActivity, CrewChanges, CrewClosed, CrewCondition, CrewHandIn, CrewOutcome, CrewQuestion,
+    CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall, CrewVariant,
+    CrewWait, CrewWorkspace, TeamMemberRef,
 };
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -53,6 +55,15 @@ pub(super) struct Task {
     pub(super) started_at: Option<Timestamp>,
     pub(super) settled_at: Option<Timestamp>,
     pub(super) since: Timestamp,
+    /// Path prefixes it is meant to change.
+    pub(super) scope: Vec<String>,
+    pub(super) variant: Option<CrewVariant>,
+    pub(super) forked_from: Option<String>,
+    /// It reviews another task.
+    pub(super) review: Option<CrewReview>,
+    /// Where its latest report said the work stands.
+    pub(super) standing: Option<CrewStanding>,
+    pub(super) hand_in: Option<CrewHandIn>,
     pub(super) live: Live,
 }
 
@@ -71,6 +82,8 @@ pub(super) struct Live {
     /// It reported and settles once its turn ends with nothing unread; a report it made before
     /// the person spoke to it again is no news.
     pub(super) reported: Option<Reported>,
+    /// The store holds `reported` too, for a daemon that starts again.
+    pub(super) is_report_kept: bool,
     pub(super) is_nudged: bool,
     /// It is being merged or closed: it starts nothing, and a message waits for how that ends.
     pub(super) is_closing: bool,
@@ -86,10 +99,34 @@ pub(super) struct Live {
     /// Transient errors, and failed starts, since a turn last ended.
     pub(super) transients: u32,
     pub(super) failed_starts: u32,
+    /// Those failed starts whose program did not get ready in time.
+    pub(super) not_ready: u32,
     /// It goes on after a failed run, as it was.
     pub(super) is_retry: bool,
     /// When a failed run is tried again.
     pub(super) retry_at: Option<Instant>,
+    /// Set while it waits for an external condition: the scheduler holds it.
+    pub(super) hold: Option<Hold>,
+    /// No chat host of the crew's was free: it waits for one.
+    pub(super) is_chat_busy: bool,
+    pub(super) last_tool: Option<CrewToolCall>,
+    pub(super) last_output_at: Option<Timestamp>,
+    /// Its place in the queue for a build slot.
+    pub(super) build_queue: Option<u32>,
+    /// Its sandbox lets it write less than it should.
+    pub(super) is_restricted: bool,
+    /// Open tasks whose scope overlaps its own.
+    pub(super) overlaps: Vec<String>,
+    /// Files it changed outside its scope.
+    pub(super) outside_scope: Vec<String>,
+}
+
+/// An external condition a task waits for (`waits`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Hold {
+    pub(super) watch: String,
+    pub(super) condition: CrewCondition,
+    pub(super) deadline: Timestamp,
 }
 
 /// What a program said of how it works; either may be unsaid.
@@ -99,7 +136,7 @@ pub(super) struct Said {
     pub(super) effort: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub(super) struct Reported {
     pub(super) outcome: CrewOutcome,
     pub(super) is_news: bool,

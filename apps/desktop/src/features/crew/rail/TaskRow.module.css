@@ -44,6 +44,80 @@
   padding-left: 22px;
 }
 
+/* In the tray the card is under it: hovered it takes the card's second tint. */
+.row[data-card] {
+  --crew-ring-gap: var(--crew-card);
+}
+
+.row[data-card][data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.row[data-card][data-open] {
+  --crew-ring-gap: var(--crew-card-2);
+  background: var(--crew-card-2);
+  box-shadow: none;
+}
+
+/* Picking tasks: a box opens before the face, and what is picked is washed in the accent. */
+.row[data-picked],
+.row[data-picked][data-hovered] {
+  --crew-ring-gap: color-mix(in srgb, var(--crew-live) 11%, var(--crew-canvas));
+  background: color-mix(in srgb, var(--crew-live) 11%, transparent);
+  box-shadow: none;
+}
+
+.row[data-card][data-picked] {
+  --crew-ring-gap: color-mix(in srgb, var(--crew-live) 11%, var(--crew-card));
+}
+
+.pick {
+  display: flex;
+  flex: none;
+  justify-content: flex-start;
+  width: 0;
+  /* Takes the row's gap back while closed. */
+  margin-right: -11px;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    width var(--duration-short) var(--ease-out),
+    margin-right var(--duration-short) var(--ease-out),
+    opacity var(--duration-short) var(--ease-out);
+}
+
+.row[data-picking] .pick {
+  width: 16px;
+  margin-right: 0;
+  overflow: visible;
+  opacity: 1;
+}
+
+.pickBox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-chip);
+  background: var(--color-field);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-accent-text);
+}
+
+.pickBox :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  animation: var(--motion-pop-in);
+}
+
+.row[data-picked] .pickBox {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
 /* Its button lies over the end of the second line, which keeps clear of it. */
 .withAction {
   position: relative;
@@ -133,6 +207,20 @@
   color: var(--crew-ok-ink);
 }
 
+/* What it needs of the person is read whole, even in a longer language. */
+.row[data-card] .bottom {
+  align-items: baseline;
+}
+
+.row[data-card] .line {
+  display: -webkit-box;
+  /* Japanese keeps 「マー」 together instead of breaking before the long vowel mark. */
+  line-break: strict;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* The model and effort it works with, quiet like the time above; how it goes keeps the room. */
 .runs {
   display: inline-flex;
@@ -173,6 +261,51 @@
   color: var(--crew-text-4);
 }
 
+/* What it is marked with: small capsules that wrap, warnings in the resting ink. */
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 17px;
+  padding: 0 6px 0 5px;
+  border-radius: 99px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 500 10.5px / 17px var(--font-ui);
+  white-space: nowrap;
+}
+
+.flag[data-tone="warn"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.flag[data-tone="ok"] {
+  background: var(--crew-ok-tint);
+  color: var(--crew-ok-ink);
+}
+
+.flagIcon {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+
+.flagText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dot {
   flex: none;
   width: 7px;
@@ -183,12 +316,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row {
+  .row,
+  .pick {
     transition: none;
   }
 
   .line,
-  .dot {
+  .dot,
+  .pickBox :global(.lucide) {
     animation: none;
   }
 }

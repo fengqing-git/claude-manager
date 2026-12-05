@@ -25,6 +25,7 @@ impl View {
             leading,
             is_live,
             desktop,
+            holds_new_starts: _,
         } = found;
         let places = self.places();
         phone::CrewWorker {
@@ -60,6 +61,7 @@ fn standing(places: &Places, sign_in: &CrewWorkerSignIn) -> phone::CrewStanding 
         problem,
         detail,
         windows,
+        holds_new_starts: _,
     } = sign_in;
     phone::CrewStanding {
         state: words::worker_state(*state),

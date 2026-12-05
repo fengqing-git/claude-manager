@@ -21,6 +21,10 @@ use crate::children::ChildRegistry;
 const EXIT_GRACE: Duration = Duration::from_secs(5);
 #[cfg_attr(windows, allow(dead_code))]
 const TERM_GRACE: Duration = Duration::from_secs(2);
+/// Claude Manager's `host` server stops what it started when asked to end (it gives that
+/// 2 s, then forces it); it gets longer than that before it is forced itself.
+#[cfg_attr(windows, allow(dead_code))]
+const HOST_CONTROL_GRACE: Duration = Duration::from_secs(8);
 /// Largest stderr size reported in the log per program.
 const MAX_STDERR: usize = 4096;
 
@@ -56,6 +60,8 @@ pub(crate) struct HostProcess {
     children: ChildRegistry,
     server: String,
     tail: Option<Tail>,
+    #[cfg_attr(windows, allow(dead_code))]
+    is_host_control: bool,
 }
 
 struct Tail {
@@ -111,7 +117,8 @@ impl HostProcess {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            // `host` must not be killed outright on a Mac: see `Drop`.
+            .kill_on_drop(!(cfg!(unix) && launch.is_host_control));
         #[cfg(unix)]
         command.process_group(0);
         let mut child = if launch.is_host_control {
@@ -162,6 +169,7 @@ impl HostProcess {
                 children: children.clone(),
                 server: launch.server.clone(),
                 tail,
+                is_host_control: launch.is_host_control,
             },
             stdin,
             stdout,
@@ -227,22 +235,38 @@ impl HostProcess {
         }
     }
 
-    /// Cancellation has no EOF grace period: stop the tree and reap its root now.
+    /// Cancellation has no EOF grace period: stop the tree and reap its root now. `host` is
+    /// asked first, so it can stop its commands, which run in groups of their own.
     pub(crate) async fn stop(mut self) {
         #[cfg(unix)]
-        self.signal_group(nix::sys::signal::Signal::SIGKILL);
+        {
+            if self.is_host_control {
+                self.terminate().await;
+                return;
+            }
+            self.signal_group(nix::sys::signal::Signal::SIGKILL);
+        }
         let _ = self.child.kill().await;
     }
 
-    /// Asks the whole group to end; what ignores it is killed on drop.
+    /// Asks the whole group to end; what ignores it is killed on drop, `host` right here.
     #[cfg(unix)]
     async fn terminate(&mut self) {
         self.signal_group(nix::sys::signal::Signal::SIGTERM);
-        if tokio::time::timeout(TERM_GRACE, self.child.wait())
+        let grace = if self.is_host_control {
+            HOST_CONTROL_GRACE
+        } else {
+            TERM_GRACE
+        };
+        if tokio::time::timeout(grace, self.child.wait())
             .await
             .is_err()
         {
             tracing::debug!(server = %self.server, "MCP server ignored SIGTERM");
+            if self.is_host_control {
+                self.signal_group(nix::sys::signal::Signal::SIGKILL);
+                let _ = self.child.kill().await;
+            }
         }
     }
 
@@ -284,6 +308,13 @@ fn host_command(launch: &Launch) -> io::Result<tokio::process::Command> {
 
 impl Drop for HostProcess {
     fn drop(&mut self) {
+        // `host` still running (the daemon is exiting) is only asked to end, which stops what
+        // it started. Its record stays, so the next daemon ends it if need be.
+        #[cfg(unix)]
+        if self.is_host_control && matches!(self.child.try_wait(), Ok(None)) {
+            self.signal_group(nix::sys::signal::Signal::SIGTERM);
+            return;
+        }
         #[cfg(unix)]
         self.signal_group(nix::sys::signal::Signal::SIGKILL);
         let _ = self.child.start_kill();
@@ -414,6 +445,41 @@ mod tests {
             .await
             .expect("cancellation must not wait for EXIT_GRACE");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn the_host_server_is_asked_before_it_is_forced() {
+        let dir = tempfile::tempdir().unwrap();
+        let records = dir.path().join("records");
+        std::fs::create_dir(&records).unwrap();
+        let registry = ChildRegistry::new(records);
+        for (name, is_dropped) in [("stopped", false), ("dropped", true)] {
+            let marker = dir.path().join(name);
+            // The line comes once the sleep has surely started, so the signal reaches it too.
+            let script = format!(
+                "trap 'echo asked > \"{}\"; exit 0' TERM; sleep 30 & sleep 0.3; echo started; wait",
+                marker.display()
+            );
+            let launch = Launch {
+                is_host_control: true,
+                ..launch(&script)
+            };
+            let (process, _stdin, mut stdout) = HostProcess::start(&launch, &registry).unwrap();
+            let mut line = [0; 8];
+            stdout.read_exact(&mut line).await.unwrap();
+            if is_dropped {
+                drop(process);
+            } else {
+                process.stop().await;
+            }
+            for _ in 0..200 {
+                if marker.exists() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            assert!(marker.exists(), "{name}: it was not asked to end");
+        }
     }
 
     #[tokio::test]

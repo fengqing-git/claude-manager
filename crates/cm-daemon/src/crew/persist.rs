@@ -14,13 +14,25 @@ use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::board::Task;
-use super::board::record::{from_json, word};
+use super::board::record::{from_json, json, word};
 use super::board::state::{Event as Move, Refused};
 use super::board::view::About;
 use super::{Crew, State};
 
 /// A task's activity is told at most this often.
 const ACTIVITY_EVERY: Duration = Duration::from_millis(250);
+
+/// The mark of a task's held report; the last colon keeps one id from matching another.
+fn report_mark(task: &str) -> String {
+    format!("report:{task}:")
+}
+
+fn may_hold_report(task: &Task) -> bool {
+    matches!(
+        task.state,
+        CrewTaskState::Waiting | CrewTaskState::Working | CrewTaskState::Asking
+    )
+}
 
 /// When each task was last told, and whose activity waits to be.
 #[derive(Default)]
@@ -172,6 +184,9 @@ impl Crew {
         .map_err(|error| refused(&error))?;
         self.keep(id).await;
         self.publish_dependents(id);
+        if self.edit(id, |task| task.variant.is_some()) == Some(true) {
+            self.variant_changed(id);
+        }
         Ok(())
     }
 
@@ -196,6 +211,7 @@ impl Crew {
 
     /// Writes the task as it is now and tells everyone. A closed one leaves the state.
     pub(super) async fn keep(&self, id: &str) {
+        self.edit(id, super::handin::forget_taken_in);
         self.publish_task(id);
         {
             let _saving = self.saving.lock().await;
@@ -209,8 +225,59 @@ impl Crew {
             if let Err(error) = saved {
                 tracing::warn!(task = id, code = %error.code, "could not keep a task");
             }
+            self.keep_held_report(id).await;
         }
         self.let_go(id);
+    }
+
+    /// A report held for the end of a turn outlives the daemon.
+    async fn keep_held_report(&self, id: &str) {
+        let change = self.edit(id, |task| {
+            let held = task.live.reported.filter(|_| may_hold_report(task));
+            let was_kept = std::mem::replace(&mut task.live.is_report_kept, held.is_some());
+            (was_kept || held.is_some()).then_some(held)
+        });
+        let Some(Some(held)) = change else { return };
+        let key = report_mark(id);
+        let kept = self
+            .store
+            .call(move |store| match held {
+                Some(held) => store.set_crew_mark(&key, &json(&held)),
+                None => store.forget_crew_marks(&key).map(drop),
+            })
+            .await;
+        if let Err(error) = kept {
+            tracing::warn!(task = id, code = %error.code, "could not keep a held report");
+        }
+    }
+
+    /// Puts back the held reports an earlier daemon kept, before its tasks go on.
+    pub(super) async fn recall_held_reports(&self) -> Result<(), ApiError> {
+        let ids: Vec<String> = {
+            let state = self.state();
+            let may_hold = state.tasks.values().filter(|task| may_hold_report(task));
+            may_hold.map(|task| task.id.clone()).collect()
+        };
+        let found = self
+            .store
+            .call(move |store| {
+                ids.into_iter()
+                    .map(|id| Ok((store.crew_mark(&report_mark(&id))?, id)))
+                    .collect::<Result<Vec<_>, cm_store::StoreError>>()
+            })
+            .await?;
+        for (held, id) in found {
+            let Some(held) = held.as_deref().and_then(from_json) else {
+                continue;
+            };
+            self.edit(&id, |task| {
+                task.live.reported = Some(held);
+                task.live.is_report_kept = true;
+                // The run that takes it up settles with it.
+                task.live.is_retry = true;
+            });
+        }
+        Ok(())
     }
 
     /// A closed task whose run ended stays only in the store.
@@ -227,27 +294,38 @@ impl Crew {
             return;
         };
         let goal = task.goal.clone();
+        let project = task.project.clone();
         let is_running = task.live.run.is_some();
-        if state.closed.insert(id.to_owned(), closed.how).is_none()
-            && let Some(goal) = state.goals.get_mut(&goal)
-        {
+        let is_new = state.closed.insert(id.to_owned(), closed.how).is_none();
+        if is_new && let Some(goal) = state.goals.get_mut(&goal) {
             goal.closed = goal.closed.saturating_add(1);
         }
         if !is_running {
             state.tasks.remove(id);
+        }
+        drop(state);
+        if is_new {
+            // Scopes overlap only among tasks that are not closed.
+            self.refresh_overlaps(&project);
         }
     }
 
     /// A closed task goes on: it is open again.
     pub(super) fn reopened(&self, id: &str) {
         let mut state = self.state();
-        let Some(goal) = state.tasks.get(id).map(|task| task.goal.clone()) else {
+        let Some((goal, project)) = state
+            .tasks
+            .get(id)
+            .map(|task| (task.goal.clone(), task.project.clone()))
+        else {
             return;
         };
         state.closed.remove(id);
         if let Some(goal) = state.goals.get_mut(&goal) {
             goal.closed = goal.closed.saturating_sub(1);
         }
+        drop(state);
+        self.refresh_overlaps(&project);
     }
 
     pub(super) fn publish_task(&self, id: &str) {
@@ -261,9 +339,10 @@ impl Crew {
                 is_waiting: false,
             },
         );
-        let goal = view.goal.clone();
+        let (goal, project) = (view.goal.clone(), view.project.clone());
         self.events.publish(Event::CrewTask(Box::new(view)));
         self.publish_counts(&goal);
+        self.inbox_changed(Some(&project));
     }
 
     /// The task's activity changed: told now, or soon.
@@ -387,6 +466,7 @@ impl Crew {
     /// Nudges the workers' view to be told again soon.
     pub(super) fn tell_workers(&self) {
         self.workers_wake.notify_one();
+        self.inbox_changed(None);
     }
 
     /// Runs `work` on the crew until the daemon closes.

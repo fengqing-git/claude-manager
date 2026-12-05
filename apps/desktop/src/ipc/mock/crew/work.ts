@@ -1,5 +1,5 @@
 // The mock's answers on goals and tasks.
-import type { CrewGoal, CrewSent } from '../../types';
+import type { CrewGoal, CrewSent, CrewTask } from '../../types';
 import { leadChatsOf } from './leadChats';
 import { type CrewState, type Handlers, missing, refused } from './state';
 
@@ -7,6 +7,12 @@ const LEFT_BEHIND =
   'it had changes that were not committed: they are committed on cm/sign-in-t00002, which stays';
 
 const copy = <T>(value: T): T => structuredClone(value);
+
+/** What `crew.tasks` searches of a task. */
+function searched(crew: CrewState, task: CrewTask): string {
+  const { id, ref, title, summary, scope } = task;
+  return [id, ref, title, summary, crew.specs.get(id), ...(scope ?? [])].join(' ');
+}
 
 /** What a conversation would never take is refused before anything waits for it. */
 function checkWords(text: string) {
@@ -54,8 +60,12 @@ export function workHandlers(crew: CrewState) {
       if (goal.chat) leadChatsOf(crew.runtime).start(session, text, images);
       return crew.changedGoal(goal);
     },
-    'crew.openGoal': ({ goal: id }) => {
+    'crew.openGoal': ({ goal: id, anew }) => {
       const goal = crew.goal(id);
+      if (anew) {
+        crew.delays.takeOver(goal);
+        return crew.changedGoal(goal);
+      }
       if (goal.state !== 'idle') return copy(goal);
       crew.delays.takeUp(goal);
       return crew.changedGoal(goal);
@@ -111,7 +121,7 @@ export function workHandlers(crew: CrewState) {
           (task) =>
             (goal ? task.goal === goal : !project || task.project === project) &&
             (task.state === 'closed') === (closed ?? false) &&
-            (!text || `${task.title} ${task.summary ?? ''} ${task.ref ?? ''}`.includes(text)),
+            (!text || searched(crew, task).includes(text)),
         )
         .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
       const from = after ? found.findIndex((task) => task.id === after) + 1 : 0;
@@ -130,6 +140,7 @@ export function workHandlers(crew: CrewState) {
         crew.projects
           .flatMap((project) => project.members)
           .find((member) => member.id === task.member) ?? {};
+      const watches = crew.watches.filter((watch) => watch.task === id);
       return {
         task: copy(task),
         ...(tier ? { tier } : {}),
@@ -138,6 +149,8 @@ export function workHandlers(crew: CrewState) {
           ? { report: `${task.summary ?? ''}\n\n- 改了 4 個檔案\n- 測試 12 項通過` }
           : {}),
         ...(crew.kept.has(id) ? { kept: crew.kept.get(id) } : {}),
+        ...(crew.cards.has(id) ? { reportCard: copy(crew.cards.get(id)) } : {}),
+        ...(watches.length > 0 ? { watches: copy(watches) } : {}),
         files: task.changes
           ? [
               { path: 'src/auth/session.rs', added: 120, removed: 8 },
@@ -221,6 +234,18 @@ export function workHandlers(crew: CrewState) {
         if (task.title.includes('權杖')) {
           return { task: copy(task), result: 'conflict', files: ['src/auth/session.rs'] };
         }
+        const { handIn } = crew.project(task.project);
+        if (handIn && task.changes) {
+          task.next = 'itself';
+          task.handIn = {
+            state: 'queued',
+            position: 1,
+            commit: 'e5f6a7b',
+            ...(handIn.status ? {} : { byHand: true }),
+            at: crew.runtime.timestamp(),
+          };
+          return { task: crew.changed(task), result: 'handed_in' as const };
+        }
         task.next = 'nobody';
         task.closed = {
           how: task.changes ? 'merged' : 'accepted',
@@ -234,10 +259,18 @@ export function workHandlers(crew: CrewState) {
           ...(task.title.includes('表單樣式') ? { reason: LEFT_BEHIND } : {}),
         };
       }),
-    'crew.closeTask': ({ task: id, how }) => {
+    'crew.closeTask': ({ task: id, how, keepWorktree }) => {
       const task = crew.task(id);
+      if (task.handIn && ['sending', 'queued', 'verifying'].includes(task.handIn.state)) {
+        throw refused('invalid_request', 'withdraw the hand-in first', { reason: 'handed_in' });
+      }
       task.next = 'nobody';
-      task.closed = { how, by: 'user', at: crew.runtime.timestamp() };
+      task.closed = {
+        how,
+        by: 'user',
+        at: crew.runtime.timestamp(),
+        ...(keepWorktree ? { keepsWorktree: true } : {}),
+      };
       return crew.changed(task, 'closed');
     },
   } satisfies Partial<Handlers>;

@@ -2,8 +2,9 @@
 //! remote control is on, someone is signed in and a phone is paired, and either
 //!
 //! - a turn is running in some conversation, counting a turn stopped on a permission, question
-//!   or plan card for at most 30 minutes, and for 60 seconds after the last one ended (so the
-//!   next queued turn does not let go and take hold again), or
+//!   or plan card for at most 30 minutes, or 協作 works (a member, a lead's turn or a lead's job),
+//!   and for 60 seconds after the last of these ended (so the next queued turn does not let go
+//!   and take hold again), or
 //! - a phone is connected and sent a request within the last 5 minutes.
 //!
 //! "A turn is running" comes from the chat service as a [`Turns`] watch ([`ChatTurns`]).
@@ -22,6 +23,8 @@ use super::api::{ChatChange, Chats};
 pub(crate) const CARD_LIMIT: Duration = Duration::from_secs(30 * 60);
 pub(crate) const LINGER: Duration = Duration::from_secs(60);
 pub(crate) const PHONE_ACTIVITY: Duration = Duration::from_secs(5 * 60);
+/// While 協作 works, it is looked at again this often: not every end of its work is announced.
+pub(crate) const CREW_RECHECK: Duration = Duration::from_secs(60);
 
 /// What the chat service reports of every conversation's turn.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -132,6 +135,7 @@ pub(crate) struct Inputs {
     /// On, signed in and with a paired phone.
     pub(crate) is_eligible: bool,
     pub(crate) turns: Turns,
+    pub(crate) is_crew_working: bool,
     /// The latest request from a phone that is connected now.
     pub(crate) last_request: Option<Instant>,
 }
@@ -163,7 +167,8 @@ impl AwakeRule {
             .waiting_since
             .and_then(|since| since.checked_add(CARD_LIMIT))
             .filter(|until| *until > now);
-        let is_working = inputs.turns.replying > 0 || card_until.is_some();
+        let is_working =
+            inputs.turns.replying > 0 || inputs.is_crew_working || card_until.is_some();
         if is_working {
             self.linger_until = None;
         } else if self.was_working {
@@ -175,10 +180,14 @@ impl AwakeRule {
             .last_request
             .and_then(|at| at.checked_add(PHONE_ACTIVITY))
             .filter(|until| *until > now);
+        let recheck = now
+            .checked_add(CREW_RECHECK)
+            .filter(|_| inputs.is_crew_working);
         let next = [
             card_until.filter(|_| inputs.turns.replying == 0),
             linger,
             phone_until,
+            recheck,
         ]
         .into_iter()
         .flatten()
@@ -198,6 +207,7 @@ mod tests {
         Inputs {
             is_eligible: true,
             turns,
+            is_crew_working: false,
             last_request,
         }
     }
@@ -315,12 +325,29 @@ mod tests {
     }
 
     #[test]
+    fn it_stays_awake_while_the_crew_works() {
+        let start = Instant::now();
+        let mut rule = AwakeRule::default();
+        let working = Inputs {
+            is_crew_working: true,
+            ..inputs(IDLE, None)
+        };
+        let decision = rule.decide(&working, start);
+        assert!(decision.hold);
+        assert_eq!(decision.next, Some(start + CREW_RECHECK));
+        let ended = start + CREW_RECHECK;
+        assert!(rule.decide(&inputs(IDLE, None), ended).hold, "it lingers");
+        assert!(!rule.decide(&inputs(IDLE, None), ended + LINGER).hold);
+    }
+
+    #[test]
     fn nothing_holds_when_off_or_signed_out() {
         let start = Instant::now();
         let mut rule = AwakeRule::default();
         let off = Inputs {
             is_eligible: false,
             turns: REPLYING,
+            is_crew_working: true,
             last_request: Some(start),
         };
         assert!(!rule.decide(&off, start).hold);

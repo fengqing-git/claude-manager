@@ -56,6 +56,43 @@ pub(super) struct Handover {
     pub(super) unanswered: Vec<String>,
 }
 
+/// Why the goal's conversation is to be left for a new one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Anew {
+    /// The person asked for it.
+    Asked,
+    /// Its record is too large to take up again.
+    TooLarge,
+}
+
+impl Anew {
+    pub(super) fn cause(self) -> TeamHandoverCause {
+        match self {
+            Self::Asked => TeamHandoverCause::StartedAnew,
+            Self::TooLarge => TeamHandoverCause::RecordTooLarge,
+        }
+    }
+}
+
+impl Handover {
+    /// It goes on in a new conversation, on the lead it was with.
+    pub(super) fn is_anew(&self) -> bool {
+        matches!(
+            self.cause,
+            Some(TeamHandoverCause::StartedAnew | TeamHandoverCause::RecordTooLarge)
+        )
+    }
+}
+
+/// How large a conversation's record was when it was last read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Measured {
+    pub(super) session: String,
+    pub(super) bytes: u64,
+}
+
 /// The lead it leaves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -193,6 +230,13 @@ pub(super) struct Pending {
     /// The person stopped the goal: its news waits for their next word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) is_held: bool,
+    /// A new conversation is to take this one's place, until a lead starts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) anew: Option<Anew>,
+    /// The record last read, once large: gone by when it can't be read as a lead takes the goal
+    /// up, its Linux not running yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) record: Option<Measured>,
 }
 
 /// What of it goes into the conversation.
@@ -601,6 +645,26 @@ mod tests {
             pending.took(&What::Said("k0".into()));
         });
         assert_eq!(say("late"), Said::Kept, "refused as full, it was not taken");
+    }
+
+    #[test]
+    fn a_new_conversation_asked_for_and_the_record_read_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("crew-leads");
+        let record = Measured {
+            session: "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f".into(),
+            bytes: 3_600_000_000,
+        };
+        change(&folder, "oabc12", |pending| {
+            pending.anew = Some(Anew::TooLarge);
+            pending.record = Some(record.clone());
+        });
+        let kept = read(&folder, "oabc12");
+        assert_eq!(
+            (kept.anew, kept.record),
+            (Some(Anew::TooLarge), Some(record))
+        );
+        assert_eq!(Anew::Asked.cause(), TeamHandoverCause::StartedAnew);
     }
 
     #[test]

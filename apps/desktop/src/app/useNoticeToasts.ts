@@ -1,6 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { switchedToast } from '@/features/crew/chat/takeOver/switchedToast';
+import { quotaNoticeToast } from '@/features/crew/lineup/quota/quotaNotice';
 import { useErrorActionResolver } from '@/features/errors/useErrorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { guardNoticeText } from '@/features/folders/guardText';
@@ -11,6 +14,7 @@ import { isErrorCode } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { ApiError, InstanceView } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
+import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
 
 /** Turns daemon notices that aren't tied to a view into toasts. */
@@ -22,7 +26,14 @@ export function useNoticeToasts(): void {
   const host = useHost();
   const showError = useErrorToast();
   const resolve = useErrorActionResolver();
+  const { locale } = useFormat();
+  const switched = useRef(new Set<string>());
   useDaemonEvents((event) => {
+    if (event.event === 'crew.goal') {
+      const told = switchedToast(event.data, switched.current, t, Date.now());
+      if (told) showToast(told, { timeout: 10_000 });
+      return;
+    }
     const guard = event.event === 'notice' ? guardNoticeText(event.data, t) : null;
     if (guard) {
       const { id, reveal } = guard;
@@ -57,6 +68,12 @@ export function useNoticeToasts(): void {
     }
     if (event.event !== 'notice') return;
     const notice = event.data;
+    // About a crew worker, which may be an agent: no account view goes with it.
+    const quota = quotaNoticeToast(notice, t, Date.now(), locale);
+    if (quota) {
+      showToast(quota, { timeout: 10_000 });
+      return;
+    }
     const instances = queryClient.getQueryData<InstanceView[]>(queryKeys.instances);
     const view = instances?.find((candidate) => candidate.instance.id === notice.instance);
     if (!view) return;

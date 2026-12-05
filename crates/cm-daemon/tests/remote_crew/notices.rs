@@ -90,7 +90,8 @@ async fn a_goal_that_waits_to_land_and_what_the_lead_answered_are_told() {
     let mut tools = crewed.whole.member_tools(crewed.whole.lucky, &lucky).await;
     report(&mut tools, "It answers").await;
     lucky.lines([said("m1", "Done."), turn_end("m1")]);
-    lead.hears("It answers").await;
+    // The report waits for the lead's turn to end.
+    lead.hears_after("t2", "t3", "It answers").await;
     lead.call("merge", json!({"tasks": [server]})).await;
     lead.call("land", json!({})).await;
     let waits = crewed

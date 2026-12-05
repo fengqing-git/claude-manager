@@ -1,21 +1,28 @@
 //! Commands started to outlive the connection. Their output goes to a file in the account's
-//! state folder, listed there so later connections can still read and stop them.
+//! state folder, listed there so later connections can still read and stop them, and their
+//! exit code to a file beside it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use super::command::Priority;
+use super::command::is_alive;
 #[cfg(unix)]
 use super::command::spawn_shell;
-use super::command::{Priority, is_alive, shell_command};
 use super::log::{Chunk, decode_whole};
+use super::recording::start_of;
+use super::wrapper::detached_command;
 
 /// Entries kept in the list, newest last; older ones are forgotten with their logs.
 const MAX_ENTRIES: usize = 50;
+/// Keeps the logs of commands started within one second apart.
+static LOGS: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Detached {
@@ -24,6 +31,34 @@ pub(crate) struct Detached {
     pub(crate) log: PathBuf,
     /// Seconds since the Unix epoch.
     pub(crate) started: u64,
+    /// When the process started, to tell it from a later one with its pid.
+    #[serde(default)]
+    pub(crate) start_us: Option<u64>,
+}
+
+impl Detached {
+    pub(crate) fn exit_file(&self) -> PathBuf {
+        self.log.with_extension("exit")
+    }
+
+    /// Whether it still runs, and not just a later process with its pid.
+    pub(crate) fn is_running(&self) -> bool {
+        match self.start_us {
+            Some(start) => start_of(self.pid) == Some(start),
+            None => is_alive(self.pid),
+        }
+    }
+
+    /// The exit code, once it ended by itself or its command was stopped.
+    pub(crate) fn exit_code(&self) -> Option<i32> {
+        let mut text = String::new();
+        File::open(self.exit_file())
+            .ok()?
+            .take(32)
+            .read_to_string(&mut text)
+            .ok()?;
+        text.trim().parse().ok()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -61,14 +96,17 @@ impl DetachedStore {
         let started = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
-        let log = logs.join(format!("{started}-{}.log", std::process::id()));
+        let number = LOGS.fetch_add(1, Ordering::Relaxed);
+        let log = logs.join(format!("{started}-{}-{number}.log", std::process::id()));
         let file = OpenOptions::new().create(true).append(true).open(&log)?;
-        let pid = spawn(script, cwd, env, priority, file)?;
+        let command = detached_command(script, env, priority, &log.with_extension("exit"));
+        let pid = spawn(command, cwd, priority, file)?;
         let entry = Detached {
             pid,
             command: script.to_owned(),
             log,
             started,
+            start_us: start_of(pid),
         };
         self.save_with(entry.clone())?;
         Ok(entry)
@@ -79,8 +117,9 @@ impl DetachedStore {
         entries.push(entry);
         let excess = entries.len().saturating_sub(MAX_ENTRIES);
         for old in entries.drain(..excess) {
-            if !is_alive(old.pid) {
+            if !old.is_running() {
                 let _ = fs::remove_file(&old.log);
+                let _ = fs::remove_file(old.exit_file());
             }
         }
         let bytes = serde_json::to_vec_pretty(&entries).map_err(io::Error::other)?;
@@ -113,16 +152,13 @@ pub(crate) fn read_log(path: &Path, offset: u64, max_bytes: usize) -> io::Result
 
 #[cfg(unix)]
 fn spawn(
-    script: &str,
+    mut command: tokio::process::Command,
     cwd: &Path,
-    env: &[(String, String)],
     priority: Priority,
     log: File,
 ) -> io::Result<u32> {
-    let mut command = shell_command(script, priority);
     command
         .current_dir(cwd)
-        .envs(env.iter().map(|(name, value)| (name, value)))
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
@@ -141,9 +177,8 @@ fn spawn(
 #[cfg(windows)]
 #[allow(clippy::disallowed_methods)] // Must not join cm_platform's kill-on-close job: it outlives us.
 fn spawn(
-    script: &str,
+    command: tokio::process::Command,
     cwd: &Path,
-    env: &[(String, String)],
     priority: Priority,
     log: File,
 ) -> io::Result<u32> {
@@ -158,25 +193,23 @@ fn spawn(
         Priority::Normal => 0,
         Priority::Low => BELOW_NORMAL_PRIORITY_CLASS,
     };
-    let build = |flags: u32| -> io::Result<std::process::Command> {
-        let mut command = shell_command(script, priority).into_std();
+    let mut command = command.into_std();
+    command.current_dir(cwd).stdin(Stdio::null());
+    let mut start = |flags: u32| -> io::Result<std::process::Child> {
         command
-            .current_dir(cwd)
-            .envs(env.iter().map(|(name, value)| (name, value)))
-            .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log.try_clone()?)
-            .creation_flags(flags | class);
-        Ok(command)
+            .creation_flags(flags | class)
+            .spawn()
     };
     let detached = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB;
-    let child = match build(detached)?.spawn() {
+    let child = match start(detached) {
         Ok(child) => child,
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             tracing::warn!(
                 "the job does not allow breakaway; the command ends with the connection"
             );
-            build(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)?.spawn()?
+            start(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)?
         }
         Err(error) => return Err(error),
     };
@@ -203,10 +236,42 @@ mod tests {
             .unwrap();
         let again = DetachedStore::new(state.path().to_owned());
         assert_eq!(again.find(entry.pid), Some(entry.clone()));
+        assert!(entry.is_running());
+        assert_eq!(entry.exit_code(), None);
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let chunk = read_log(&entry.log, 0, 1024).unwrap();
         assert_eq!(chunk.text, "first\nsecond\n");
         let rest = read_log(&entry.log, chunk.next, 1024).unwrap();
         assert_eq!(rest.text, "");
+        assert!(!entry.is_running());
+        assert_eq!(entry.exit_code(), Some(0));
+    }
+
+    async fn ended(entry: &Detached) -> Option<i32> {
+        for _ in 0..300 {
+            if !entry.is_running() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        entry.exit_code()
+    }
+
+    #[tokio::test]
+    async fn records_the_exit_code_also_when_stopped() {
+        let state = tempfile::tempdir().unwrap();
+        let store = DetachedStore::new(state.path().to_owned());
+        let failing = store
+            .start("exit 7", state.path(), &[], Priority::Low)
+            .unwrap();
+        assert_eq!(ended(&failing).await, Some(7));
+        let stopped = store
+            .start("sleep 30; echo late", state.path(), &[], Priority::Normal)
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        crate::shell::command::kill_tree(stopped.pid, false);
+        assert_eq!(ended(&stopped).await, Some(128 + 15));
+        assert_eq!(read_log(&stopped.log, 0, 1024).unwrap().text, "");
+        assert_ne!(failing.log, stopped.log);
     }
 }

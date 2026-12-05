@@ -1,0 +1,36 @@
+.entry {
+  flex: none;
+}
+
+.entry[aria-expanded="true"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.icon {
+  position: relative;
+  display: inline-flex;
+}
+
+/* How many jobs run, at the corner of the icon; the button's name says it in words. */
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 99px;
+  background: var(--crew-live);
+  box-shadow: 0 0 0 1.5px var(--color-content);
+  color: var(--color-accent-text);
+  font: 700 9.5px / 14px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .badge {
+    border: 1px solid CanvasText;
+  }
+}

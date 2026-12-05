@@ -506,13 +506,18 @@ export function useHostAgents() {
  * The models an agent program offers, asked of the program itself through the daemon, which
  * keeps the answer a few minutes; `refresh` asks the program again.
  */
-export function useAgentOptions(kind: HostAgentKind, program: string, enabled: boolean) {
+export function useAgentOptions(
+  kind: HostAgentKind,
+  program: string,
+  enabled: boolean,
+  codexHome?: string,
+) {
   const client = useDaemon();
   const queryClient = useQueryClient();
-  const queryKey = queryKeys.agentOptions(kind, program);
+  const queryKey = queryKeys.agentOptions(kind, program, codexHome);
   const query = useQuery({
     queryKey,
-    queryFn: () => client.call('team.agentOptions', { kind, program, refresh: false }),
+    queryFn: () => client.call('team.agentOptions', { kind, program, codexHome, refresh: false }),
     enabled,
     staleTime: 5 * 60_000,
     retry: false,
@@ -521,12 +526,13 @@ export function useAgentOptions(kind: HostAgentKind, program: string, enabled: b
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const fresh = await client.call('team.agentOptions', { kind, program, refresh: true });
-      queryClient.setQueryData(queryKeys.agentOptions(kind, program), fresh);
+      const asked = { kind, program, codexHome, refresh: true };
+      const fresh = await client.call('team.agentOptions', asked);
+      queryClient.setQueryData(queryKeys.agentOptions(kind, program, codexHome), fresh);
     } finally {
       setIsRefreshing(false);
     }
-  }, [client, queryClient, kind, program]);
+  }, [client, queryClient, kind, program, codexHome]);
   return { ...query, refresh, isRefreshing };
 }
 

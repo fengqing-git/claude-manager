@@ -1,0 +1,50 @@
+.bar {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: center;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--crew-line);
+}
+
+.hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.hint[data-warn] {
+  color: var(--crew-rest-ink);
+}
+
+/* Short windows keep the lines; the field's description still reads out. */
+@media (max-height: 640px) {
+  .hint:not([data-warn]) {
+    display: none;
+  }
+}
+
+.note {
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+  font: 13px / 1 var(--font-ui);
+}
+
+.note::placeholder {
+  color: var(--crew-text-4);
+}
+
+.note:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}

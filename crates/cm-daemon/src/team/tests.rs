@@ -99,6 +99,7 @@ impl Fixture {
                 seats: 1,
                 note: None,
                 is_held: false,
+                template: None,
             })
             .collect();
         let project = CrewProjectRecord {
@@ -108,6 +109,7 @@ impl Fixture {
             folders: "[]".into(),
             capacities: "[]".into(),
             ask_before_landing: false,
+            settings: None,
             members,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,

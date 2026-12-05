@@ -1,10 +1,18 @@
-/* The task list: a 56px head on the other columns' line, the member chips, then one scroller. */
+/*
+ * The task list: a 56px head on the other columns' line, how it is grouped, the member chips,
+ * what waits for the person, then one scroller. Picking floats its bar over the foot.
+ */
 .rail {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.barSlot {
+  display: contents;
 }
 
 .head {
@@ -70,6 +78,12 @@
 
 .scroll[data-more-start] {
   --rail-fade-start: 18px;
+}
+
+/* Room under the list for the bar that floats over it. */
+.rail[data-picking] .scroll {
+  padding-bottom: 134px;
+  scroll-padding-bottom: 126px;
 }
 
 .empty {

@@ -24,6 +24,7 @@ import {
   toAgentUpdate,
   toNewAgent,
 } from './agentForm';
+import { CodexHomeField } from './CodexHomeField';
 import { ModelEffortFields } from './ModelEffortFields';
 
 /** The kinds Claude Manager has an adapter for, listed before the catalog's CLIs. */
@@ -77,6 +78,7 @@ function Detected({ registered }: { registered: readonly HostAgent[] }) {
                 model: null,
                 effort: null,
                 concurrency: 1,
+                codexHome: null,
               })
             }
           >
@@ -117,6 +119,7 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
   };
   const error = (field: keyof AgentDraft) => {
     const problem = problems[field];
+    if (problem === 'homeAbsolute') return t('crewPanels.agent.homeAbsolute');
     return problem ? t(`crewLineup.agent.${problem}`) : undefined;
   };
   const choose = (choice: string) => {
@@ -216,10 +219,18 @@ export function AgentSheet({ agent, ...props }: ModalProps & { agent?: HostAgent
             <ModelEffortFields
               kind={draft.kind}
               program={draft.program}
+              codexHome={draft.codexHome}
               model={draft.model}
               effort={draft.effort}
               onChange={set}
             />
+            {draft.kind === 'codex' && (
+              <CodexHomeField
+                value={draft.codexHome}
+                onChange={(codexHome) => set({ codexHome })}
+                errorMessage={error('codexHome')}
+              />
+            )}
             {refusal && <ErrorNotice error={refusal} title={t('crewLineup.agent.refused')} />}
           </div>
         </SettingsGroup>

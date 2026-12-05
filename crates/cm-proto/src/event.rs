@@ -119,6 +119,15 @@ pub enum Event {
     CrewLineup(Box<crate::crew_lineup::CrewLineup>),
     #[serde(rename = "crew.pauseState")]
     CrewPauseState(crate::teams_pause::TeamsPauseState),
+    /// A watch or a member's wait was made or ended; whole.
+    #[serde(rename = "crew.watch")]
+    CrewWatch(Box<crate::crew_waits::CrewWatch>),
+    /// A background job of a lead or member started or ended; whole.
+    #[serde(rename = "crew.job")]
+    CrewJob(Box<crate::crew_jobs::CrewJob>),
+    /// What waits for the person in a project changed; the whole list.
+    #[serde(rename = "crew.inbox")]
+    CrewInbox(Box<crate::crew_overview::CrewInbox>),
     /// A registered SSH server was added, changed or removed; carries the whole list.
     #[serde(rename = "sshServer.changed")]
     SshServersChanged(Vec<crate::SshServer>),
@@ -210,6 +219,9 @@ impl Event {
             | Self::CrewTaskEvents(_)
             | Self::CrewLineup(_)
             | Self::CrewPauseState(_)
+            | Self::CrewWatch(_)
+            | Self::CrewJob(_)
+            | Self::CrewInbox(_)
             | Self::SshServersChanged(_)
             | Self::DeliveryChanged(_)
             | Self::FeedbackProgress(_)
@@ -327,6 +339,11 @@ pub enum NoticeCode {
     /// `params.percent`, `open`, `limit` and `programs` (the names of the programs holding the
     /// most, one per line). Sent once per peak.
     OpenFilesLow,
+    /// A crew worker's quota is nearly full: `params.name` (the account or agent), `window`
+    /// (`five_hour` or `weekly`), `percent`, `resetsAt` (RFC 3339, when known), `level`
+    /// (`90` or `95`) and `holds` (`true` while new tasks wait for it). Sent once per window,
+    /// reset and level.
+    CrewQuotaNearlyFull,
 }
 
 #[cfg(test)]

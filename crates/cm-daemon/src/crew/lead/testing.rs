@@ -10,7 +10,8 @@ use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
-    CrewShortage, CrewWaitingMessage, TeamLeadChange, TeamMemberName, TeamMemberRef,
+    CrewRecordSize, CrewShortage, CrewWaitingMessage, TeamLeadChange, TeamMemberName,
+    TeamMemberRef,
 };
 use futures::FutureExt;
 use futures::future::BoxFuture;
@@ -42,6 +43,7 @@ pub struct FakeGoal {
     pub host: Option<String>,
     pub menu_since: Option<Timestamp>,
     pub lead_changes: Vec<TeamLeadChange>,
+    pub record: Option<CrewRecordSize>,
     pub is_archived: bool,
 }
 
@@ -130,6 +132,7 @@ impl FakeCore {
             host: None,
             menu_since: None,
             lead_changes: Vec::new(),
+            record: None,
             is_archived: false,
         };
         lock(&self.0).goals.insert(id.into(), goal);
@@ -245,6 +248,9 @@ impl FakeGoal {
             branch: None,
             landing: None,
             counts: CrewCounts::default(),
+            asks: Vec::new(),
+            card_since: None,
+            record: self.record,
             is_archived: self.is_archived,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
@@ -280,6 +286,9 @@ impl FakeGoal {
         }
         if let Some(title) = update.title {
             self.title = title;
+        }
+        if let Some(record) = update.record {
+            self.record = record;
         }
         self.lead_changes.extend(update.lead_change);
     }
@@ -499,6 +508,11 @@ impl CrewLeads {
 
     pub async fn open(&self, goal: &str) -> Result<(), ApiError> {
         LeadSteps::open(&*self.0, goal).await
+    }
+
+    /// The person has the lead go on in a new conversation.
+    pub async fn open_anew(&self, goal: &str) -> Result<(), ApiError> {
+        LeadSteps::open_anew(&*self.0, goal).await
     }
 
     pub async fn say(&self, goal: &str, key: &str, text: &str) -> Result<(), ApiError> {

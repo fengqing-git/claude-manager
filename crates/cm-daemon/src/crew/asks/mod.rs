@@ -1,0 +1,366 @@
+//! What waits for the person without blocking anyone (`docs/crew.md`): the lead's `ask_user`
+//! questions and reports' lines for the person (both on the goal), and members' commands that
+//! wait for approval.
+
+mod approve;
+pub(super) mod notice;
+#[cfg(test)]
+mod tests;
+mod turn;
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+
+use cm_proto::{
+    AnswerCrewAsk, ApiError, CrewAsk, CrewAskKind, CrewAskTarget, CrewGoal, MAX_CREW_ASK_CHARS,
+    MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS, MAX_CREW_MESSAGE_BYTES, MAX_CREW_OPTION_CHARS,
+    MIN_CREW_ASK_OPTIONS,
+};
+use cm_store::CrewAskRecord;
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::Crew;
+use super::board::record::{from_json, from_word, json as to_json, word};
+use super::directory::validate::{self, invalid};
+use super::goals::goal_not_found;
+use super::messages::answered_already;
+use super::news::News;
+
+#[derive(Default)]
+pub(super) struct Asks {
+    /// Asks change one at a time, so that the store and the goals agree.
+    changing: tokio::sync::Mutex<()>,
+    /// Goals whose lead has a turn under way.
+    on_turn: Mutex<HashSet<String>>,
+}
+
+/// The lead's `ask_user`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AskUserArgs {
+    pub(super) question: String,
+    pub(super) options: Vec<String>,
+    #[serde(default)]
+    pub(super) recommended: Option<String>,
+}
+
+/// What of an ask is kept as JSON.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Body {
+    text: String,
+    #[serde(default)]
+    options: Vec<String>,
+    #[serde(default)]
+    recommended: Option<String>,
+}
+
+/// A question of the lead's, checked.
+fn question(args: &AskUserArgs) -> Result<Body, ApiError> {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = validate::line("question", &one_line(&args.question), MAX_CREW_ASK_CHARS)?;
+    if !(MIN_CREW_ASK_OPTIONS..=MAX_CREW_ASK_OPTIONS).contains(&args.options.len()) {
+        return Err(invalid(
+            "options",
+            "count",
+            format!("give {MIN_CREW_ASK_OPTIONS} to {MAX_CREW_ASK_OPTIONS} options"),
+        ));
+    }
+    let mut options: Vec<String> = Vec::with_capacity(args.options.len());
+    for option in &args.options {
+        let option = validate::line("options", &one_line(option), MAX_CREW_OPTION_CHARS)?;
+        if options
+            .iter()
+            .any(|other| validate::is_same_name(other, &option))
+        {
+            return Err(invalid("options", "same", "two options are the same"));
+        }
+        options.push(option);
+    }
+    let recommended = match args.recommended.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(wanted) => Some(
+            options
+                .iter()
+                .find(|option| validate::is_same_name(option, wanted))
+                .cloned()
+                .ok_or_else(|| {
+                    invalid(
+                        "recommended",
+                        "unknown",
+                        "recommended is one of the options",
+                    )
+                })?,
+        ),
+    };
+    validate::no_secret("question", &text)?;
+    for option in &options {
+        validate::no_secret("options", option)?;
+    }
+    Ok(Body {
+        text,
+        options,
+        recommended,
+    })
+}
+
+impl Crew {
+    /// The lead asks the person without waiting.
+    pub(super) async fn ask_user(
+        self: &Arc<Self>,
+        goal: &str,
+        args: AskUserArgs,
+    ) -> Result<Value, ApiError> {
+        let body = question(&args)?;
+        let _changing = self.asks.changing.lock().await;
+        let open: Vec<CrewAsk> = self
+            .state()
+            .goals
+            .get(goal)
+            .ok_or_else(|| goal_not_found(goal))?
+            .asks
+            .iter()
+            .filter(|ask| ask.kind == CrewAskKind::Question)
+            .cloned()
+            .collect();
+        let id = match open
+            .iter()
+            .find(|ask| ask.text == body.text && ask.options == body.options)
+        {
+            Some(same) => same.id.clone(),
+            None if open.len() >= MAX_CREW_ASKS => {
+                return Err(invalid(
+                    "question",
+                    "too_many",
+                    format!("{MAX_CREW_ASKS} questions are open already; wait for their answers"),
+                ));
+            }
+            None => {
+                self.add_ask(goal, None, CrewAskKind::Question, body)
+                    .await?
+            }
+        };
+        Ok(json!({
+            "asked": id,
+            "next": "Do not wait: the answer comes as a message. Go on with what does not depend on it.",
+        }))
+    }
+
+    /// `crew.answerAsk`.
+    pub(super) async fn answer_ask(
+        self: &Arc<Self>,
+        params: AnswerCrewAsk,
+    ) -> Result<CrewGoal, ApiError> {
+        let answer = validate::text("answer", &params.answer, MAX_CREW_MESSAGE_BYTES)?;
+        if answer.is_empty() {
+            return Err(invalid("answer", "empty", "the answer is empty"));
+        }
+        let _changing = self.asks.changing.lock().await;
+        let ask = self.open_ask(&params.goal, &params.ask)?;
+        let settled = self
+            .settle_ask(
+                &params.goal,
+                &ask.id,
+                "answered",
+                Some(&answer),
+                Some("user"),
+            )
+            .await?;
+        if !settled {
+            return Err(answered_already());
+        }
+        let news = News::UserAnswered {
+            question: asked(&ask),
+            answer: Some(answer),
+        };
+        self.tell(&params.goal, news, true).await;
+        self.goal_view(&params.goal)
+    }
+
+    /// `crew.dismissAsk`.
+    pub(super) async fn dismiss_ask(
+        self: &Arc<Self>,
+        params: CrewAskTarget,
+    ) -> Result<CrewGoal, ApiError> {
+        let _changing = self.asks.changing.lock().await;
+        let ask = self.open_ask(&params.goal, &params.ask)?;
+        let settled = self
+            .settle_ask(&params.goal, &ask.id, "dismissed", None, Some("user"))
+            .await?;
+        if !settled {
+            return Err(answered_already());
+        }
+        // A report's line only goes from the person's list; the lead's question gets a reply.
+        if ask.kind == CrewAskKind::Question {
+            let news = News::UserAnswered {
+                question: asked(&ask),
+                answer: None,
+            };
+            self.tell(&params.goal, news, true).await;
+        }
+        self.goal_view(&params.goal)
+    }
+
+    /// A report's line for the person goes on its goal; a later report of the task with another
+    /// line replaces it.
+    pub(super) async fn ask_from_report(&self, task: &str, for_boss: Option<&str>) {
+        let Some(text) = for_boss else { return };
+        let goal = self.state().tasks.get(task).map(|task| task.goal.clone());
+        let Some(goal) = goal else { return };
+        let _changing = self.asks.changing.lock().await;
+        let reports: Vec<CrewAsk> = match self.state().goals.get(&goal) {
+            Some(found) => found
+                .asks
+                .iter()
+                .filter(|ask| ask.kind == CrewAskKind::Report)
+                .cloned()
+                .collect(),
+            None => return,
+        };
+        let own = |ask: &CrewAsk| ask.task.as_deref() == Some(task);
+        if reports.iter().any(|ask| own(ask) && ask.text == text) {
+            return;
+        }
+        let kept = reports.iter().filter(|ask| !own(ask)).count();
+        let replaced = reports.iter().filter(|ask| own(ask));
+        // The oldest of others go once the goal holds as many as it may.
+        let oldest = reports
+            .iter()
+            .filter(|ask| !own(ask))
+            .take((kept + 1).saturating_sub(MAX_CREW_ASKS));
+        for ask in replaced.chain(oldest) {
+            if let Err(error) = self
+                .settle_ask(&goal, &ask.id, "dismissed", None, None)
+                .await
+            {
+                tracing::warn!(task, code = %error.code, "could not replace a report's line");
+            }
+        }
+        let body = Body {
+            text: text.to_owned(),
+            options: Vec::new(),
+            recommended: None,
+        };
+        if let Err(error) = self
+            .add_ask(&goal, Some(task.to_owned()), CrewAskKind::Report, body)
+            .await
+        {
+            tracing::warn!(task, code = %error.code, "could not keep a report's line for the person");
+        }
+    }
+
+    /// Puts the open questions back on their goals, as the crew is read.
+    pub(super) async fn load_asks(&self) -> Result<(), ApiError> {
+        let records = self.store.call(|store| store.open_crew_asks()).await?;
+        let mut state = self.state();
+        for record in records {
+            let Some(kind) = from_word::<CrewAskKind>(&record.kind) else {
+                continue;
+            };
+            let Some(body) = from_json::<Body>(&record.body) else {
+                continue;
+            };
+            if let Some(goal) = state.goals.get_mut(&record.goal) {
+                goal.asks.push(CrewAsk {
+                    id: record.id,
+                    goal: record.goal,
+                    task: record.task,
+                    kind,
+                    text: body.text,
+                    options: body.options,
+                    recommended: body.recommended,
+                    at: record.created_at,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn open_ask(&self, goal: &str, ask: &str) -> Result<CrewAsk, ApiError> {
+        self.state()
+            .goals
+            .get(goal)
+            .ok_or_else(|| goal_not_found(goal))?
+            .asks
+            .iter()
+            .find(|open| open.id == ask)
+            .cloned()
+            .ok_or_else(answered_already)
+    }
+
+    async fn add_ask(
+        &self,
+        goal: &str,
+        task: Option<String>,
+        kind: CrewAskKind,
+        body: Body,
+    ) -> Result<String, ApiError> {
+        let now = Timestamp::now();
+        let record = CrewAskRecord {
+            id: crate::team::live::token("k"),
+            goal: goal.to_owned(),
+            task,
+            kind: word(&kind),
+            body: to_json(&body),
+            state: "open".to_owned(),
+            answer: None,
+            answered_by: None,
+            // To the millisecond, as it is kept.
+            created_at: Timestamp::from_millisecond(now.as_millisecond()).unwrap_or(now),
+            answered_at: None,
+        };
+        let kept = record.clone();
+        self.store
+            .call(move |store| store.add_crew_ask(&kept))
+            .await?;
+        let id = record.id.clone();
+        if let Some(found) = self.state().goals.get_mut(goal) {
+            found.asks.push(CrewAsk {
+                id: record.id,
+                goal: record.goal,
+                task: record.task,
+                kind,
+                text: body.text,
+                options: body.options,
+                recommended: body.recommended,
+                at: record.created_at,
+            });
+        }
+        self.publish_goal(goal);
+        Ok(id)
+    }
+
+    /// Answers or dismisses an open ask; whether it was open.
+    async fn settle_ask(
+        &self,
+        goal: &str,
+        ask: &str,
+        state: &'static str,
+        answer: Option<&str>,
+        by: Option<&'static str>,
+    ) -> Result<bool, ApiError> {
+        let (id, answer) = (ask.to_owned(), answer.map(str::to_owned));
+        let was_open = self
+            .store
+            .call(move |store| {
+                store.settle_crew_ask(&id, state, answer.as_deref(), by, Timestamp::now())
+            })
+            .await?;
+        if let Some(found) = self.state().goals.get_mut(goal) {
+            found.asks.retain(|open| open.id != ask);
+        }
+        self.publish_goal(goal);
+        Ok(was_open)
+    }
+}
+
+/// An ask's words as the lead hears of them.
+fn asked(ask: &CrewAsk) -> String {
+    match (&ask.kind, &ask.task) {
+        (CrewAskKind::Report, Some(task)) => {
+            format!("(task {task}'s report asked the person) {}", ask.text)
+        }
+        _ => ask.text.clone(),
+    }
+}

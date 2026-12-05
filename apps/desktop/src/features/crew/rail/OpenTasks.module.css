@@ -11,53 +11,34 @@
   min-width: 0;
 }
 
-.headItem:not(:first-child) {
-  padding-top: 14px;
+/* Folded groups stack close; the one after an open group's rows stands apart from them. */
+.headItem + .headItem {
+  padding-top: 2px;
 }
 
-.head {
+.list > li:not(.headItem) + .headItem {
+  padding-top: 10px;
+}
+
+.face {
+  flex: none;
+  border-radius: 5px;
+}
+
+.foldRow {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 26px;
-  margin: 0;
-  padding: 0 10px;
-  color: var(--crew-text-3);
-  font: 600 12px / 1 var(--font-ui);
+  min-width: 0;
 }
 
-.headDot {
+.foldCheck {
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--crew-line-3);
+  margin-left: 10px;
+  animation: var(--motion-pop-in);
 }
 
-.head[data-tone="warn"] {
-  color: var(--crew-rest-ink);
-}
-
-.head[data-tone="warn"] .headDot {
-  background: var(--crew-rest);
-}
-
-.head[data-tone="live"] .headDot {
-  background: var(--crew-live);
-}
-
-.head[data-tone="lead"] .headDot {
-  background: var(--crew-lead);
-}
-
-.headCount {
-  color: var(--crew-text-4);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.head[data-tone="warn"] .headCount {
-  color: inherit;
+.foldCheck > [aria-hidden="true"] {
+  margin-top: 0;
 }
 
 /* Several tasks that wait for one thing: a stack of cards under the first one's face. */
@@ -179,5 +160,9 @@
   .fold,
   .chevron {
     transition: none;
+  }
+
+  .foldCheck {
+    animation: none;
   }
 }

@@ -1,0 +1,200 @@
+{
+  "crewTask": {
+    "standing": {
+      "unverified": "完了・未確認",
+      "waiting_external": "外部の対応待ち",
+      "needs_decision": "判断が必要"
+    },
+    "report": {
+      "forBoss": "あなたの判断が必要",
+      "nextStep": "次の一手",
+      "forLead": "監督へ",
+      "evidence": "根拠",
+      "delivered": "添付ファイル",
+      "full": "報告の全文",
+      "openChanges": "変更を見る",
+      "open": "開く",
+      "named": "{action}：{name}",
+      "seeAt": "{file} の {line} 行目を見る",
+      "notFound": "{name} が見つかりません。移動した可能性があります"
+    },
+    "review": {
+      "verdict": {
+        "ready": "マージ可",
+        "fix_then_merge": "直してからマージ"
+      },
+      "round": "{round} 回目",
+      "comments": "{count, plural, other {指摘 # 件}}",
+      "clean": "直すところはありません",
+      "test": "失敗するテスト：{test}",
+      "pick": "指摘 {number} を含める",
+      "note": "ひとこと添える（任意）",
+      "sendBack": "{count, plural, =0 {作成者に差し戻す} other {作成者に差し戻す（#）}}",
+      "sentBack": "差し戻しました。修正を待っています",
+      "sent": "{name}に差し戻しました",
+      "of": "「{title}」のレビュー",
+      "by": "レビュー：{verdict}",
+      "underway": "「{title}」でレビュー中"
+    },
+    "question": {
+      "permission": "操作の許可を待っています",
+      "plan": "計画ができました。確認を待っています",
+      "terminal": "ターミナルで回答を待っています",
+      "showTerminal": "ターミナルを開く",
+      "answerOnCard": "上のカードで回答してください。",
+      "answerInTerminal": "ターミナルで回答してください。"
+    },
+    "approval": {
+      "title": "このコマンドを実行しますか？",
+      "lead": "監督のコマンド承認待ち",
+      "decide": "自分で決める",
+      "command": "コマンド",
+      "copy": "コマンドをコピー",
+      "hidden": "目に見えない文字が含まれています。印を付けたので、よく確認してください。",
+      "note": "メモ（任意）",
+      "approve": "承認して実行",
+      "deny": "承認しない",
+      "runsHere": "{name}はこのコンピュータで作業するため、ここで実行されます",
+      "runsBy": "承認すると{name}が実行します",
+      "approved": "承認しました。{name}が実行します",
+      "denied": "承認しませんでした。{name}は実行しません"
+    },
+    "handIn": {
+      "action": "提出",
+      "again": "もう一度提出",
+      "hint": "ここでマージせず、プロジェクトのマージキューに渡します",
+      "sent": "「{title}」を提出しました",
+      "state": {
+        "sending": "提出中…",
+        "queued": "提出済み、順番待ち",
+        "queuedAt": "提出済み、{position} 番目",
+        "byHand": "提出済み。結果はあなたか監督が記録します",
+        "verifying": "マージキューで確認中",
+        "merged": "マージ済み",
+        "wrapping": "マージ済み、後片付け中",
+        "notTaken": "キューではマージ済み、仕上げ待ち",
+        "rejected": "差し戻されました",
+        "withdrawn": "取り下げました（未マージ）"
+      },
+      "whyNotTaken": "キューではマージ済みですが、このコンピュータではまだマージ後の版を取り込めません（pull していないことがよくあります）。自動で再試行しています。",
+      "commit": "コミット {commit}",
+      "mergedAs": "{commit} としてマージ",
+      "checked": "最終確認：{time}",
+      "waiting": "{count, plural, =1 {「{title}」がマージを待っています} other {# 件のタスクがマージを待っています}}",
+      "released": "後のタスクは待たずに開始しました",
+      "dontWait": "待たない",
+      "dontWaitTitle": "後のタスクを先に始めますか？",
+      "dontWaitBody": "この提出の変更を含まずに始まります。",
+      "withdraw": "取り下げる",
+      "withdrawTitle": "「{title}」の提出を取り下げますか？",
+      "withdrawBody": "Claude Manager はこの提出を追わなくなります。マージキューが受け付けていた場合は、そちらで取り消してください。",
+      "withdrawMergedBody": "キューではすでにマージされています。取り下げると Claude Manager がこの提出を追わなくなるだけで、タスクは完了に戻ります。",
+      "markMerged": "マージ済みにする",
+      "markRejected": "差し戻しにする",
+      "commitField": "マージしたコミット（任意）",
+      "commitNeeded": "このコンピュータにある、マージ後のコミット",
+      "commitInvalid": "コミット ID は 7 桁以上の 16 進数です",
+      "reasonField": "理由（任意）",
+      "confirmMerged": "マージ済み",
+      "confirmRejected": "差し戻し",
+      "held": "提出中のためメッセージは送れません。変更するには先に取り下げてください。",
+      "heldMerged": "マージ済み。後片付け中です。少し待ってください。",
+      "heldNotTaken": "仕上げが終わるまでメッセージは送れません。送るには先に取り下げてください。"
+    },
+    "quota": {
+      "title": "利用枠の回復待ち",
+      "say": "{name}の利用枠が残りわずかです。回復すると自動で始まります。"
+    },
+    "waits": {
+      "title": "待っていること",
+      "time": "{time} になる",
+      "file": "{path} ができるか変わる",
+      "log": "{path} に「{text}」が出る",
+      "process": "このコンピュータのプロセス {pid} の終了",
+      "job": "バックグラウンド作業 {job} の終了",
+      "deadline": "最長で {time} まで待ちます",
+      "cancel": "待つのをやめる",
+      "cancelHint": "待たずに続けます",
+      "cancelled": "待つのをやめました"
+    },
+    "notes": {
+      "restricted": "書き込みが制限されているため、今回はコミットしません",
+      "quiet": "{span}、新しい動きがありません",
+      "quietAfter": "{span}、新しい動きがありません。最後の操作：{tool}",
+      "buildQueue": "ビルドの順番待ち（{position} 番目）",
+      "forkedFrom": "「{title}」の別案",
+      "codex": "Codex アプリにも表示されます。タスクの実行中にそちらで開くと、続けられなくなることがあります"
+    },
+    "stop": {
+      "open_elsewhere": "この会話はほかの場所（Codex アプリなど）で開かれています。担当を変更すると新しい会話になります。同じ担当で続けるには、そちらを閉じてから「続ける」を押してください。",
+      "org_settings": "組織の設定により、このサインインは使えません。別のメンバーに任せてください。",
+      "chats_full": "コラボレーションの会話の枠がいっぱいです。空いたら「続ける」を押してください。",
+      "context_full": "会話が長くなりすぎて続けられません。担当を変更すると、要約を引き継いだ新しい会話になります。",
+      "disk_full": "ディスクの空きがありません。空きを作ってから「続ける」を押してください。",
+      "network": "ネットワークが切れました。戻ったら「続ける」を押してください。",
+      "signed_out": "このアカウントは再サインインが必要です。サインインしてから「続ける」を押してください。"
+    },
+    "fork": {
+      "action": "別案を試す",
+      "title": "別案を試す",
+      "about": "「{title}」の最後のコミットから新しいタスクを作り、指定の方向でもう一度取り組みます。未コミットの変更は引き継がれません。元のタスクには影響しません。",
+      "direction": "今回はどう試しますか？",
+      "placeholder": "例：入力を段階ごとに分ける",
+      "member": "担当",
+      "start": "試す",
+      "done": "別案を開始しました",
+      "tooLong": "長すぎます。短くしてください"
+    },
+    "close": {
+      "keepFolder": "受け取り、作業フォルダを残す",
+      "keepFolderHint": "作業フォルダは自動で削除されません",
+      "keptFolder": "作業フォルダを残す設定で閉じました"
+    },
+    "changes": {
+      "toggle": "変更",
+      "toggleCount": "{count, plural, other {変更、# ファイル}}",
+      "title": "変更",
+      "back": "会話に戻る",
+      "files": "{count, plural, other {# ファイル}}",
+      "list": "変更したファイル",
+      "cut": "多すぎるため、一部は表示していません",
+      "failed": "変更を読み込めません",
+      "none": "このタスクはファイルを変更していません",
+      "binary": "バイナリファイル（画像など）のため、内容は表示できません",
+      "empty": "表示する内容がありません",
+      "noSuchFile": "{file} は今回の変更に含まれていません",
+      "lineNotShown": "{line} 行目は変更の範囲外です。ファイルを開くと確認できます",
+      "renamed": "元の名前：{from}",
+      "status": {
+        "added": "追加",
+        "modified": "変更",
+        "deleted": "削除",
+        "renamed": "名前変更",
+        "copied": "コピー",
+        "type_changed": "種類変更"
+      },
+      "openFile": "ファイルを開く",
+      "column": "指摘",
+      "commentNew": "{line} 行目に指摘を書く",
+      "commentOld": "削除した {line} 行目に指摘を書く",
+      "commentCount": "{count, plural, other {指摘 # 件}}",
+      "field": "{line} 行目の指摘",
+      "placeholder": "何を直しますか？",
+      "save": "指摘を保存",
+      "orphan": "元の行が見つからない指摘",
+      "overall": "全体の感想（任意）",
+      "hint": "行の横の「＋」で指摘を書くと、まとめて{name}に送ります",
+      "pending": "{count, plural, other {指摘 # 件をまとめて{name}に送ります}}",
+      "held": "提出中です。差し戻すには先に取り下げてください",
+      "tooLong": "長すぎて送れません。指摘を短くしてください",
+      "sendBack": "{count, plural, =0 {差し戻す} other {差し戻す（#）}}",
+      "sentToast": "指摘を{name}に送りました",
+      "message": {
+        "intro": "差し戻します。指摘は次のとおりです：",
+        "lineNew": "{path} の {line} 行目",
+        "lineOld": "{path} の削除した {line} 行目",
+        "overall": "全体：{note}"
+      }
+    }
+  }
+}

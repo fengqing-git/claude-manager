@@ -1,0 +1,200 @@
+{
+  "crewTask": {
+    "standing": {
+      "unverified": "Done, not verified yet",
+      "waiting_external": "Waiting on something outside",
+      "needs_decision": "Needs a decision"
+    },
+    "report": {
+      "forBoss": "For you to decide",
+      "nextStep": "Next",
+      "forLead": "For the lead",
+      "evidence": "Evidence",
+      "delivered": "Delivered files",
+      "full": "Full report",
+      "openChanges": "View changes",
+      "open": "Open",
+      "named": "{action}: {name}",
+      "seeAt": "See {file} line {line}",
+      "notFound": "Couldn’t find {name}; it may have moved"
+    },
+    "review": {
+      "verdict": {
+        "ready": "Good to go in",
+        "fix_then_merge": "Fix, then merge"
+      },
+      "round": "Round {round}",
+      "comments": "{count, plural, one {# comment} other {# comments}}",
+      "clean": "Nothing that needs changing",
+      "test": "Failing test: {test}",
+      "pick": "Include comment {number}",
+      "note": "A word with them (optional)",
+      "sendBack": "{count, plural, =0 {Send back to the author} other {Send back to the author (#)}}",
+      "sentBack": "Sent back; waiting for the fix",
+      "sent": "Sent back to {name}",
+      "of": "Reviews “{title}”",
+      "by": "Review: {verdict}",
+      "underway": "Being reviewed in “{title}”"
+    },
+    "question": {
+      "permission": "Waiting for you to allow an action",
+      "plan": "A plan is ready for you to look at",
+      "terminal": "Waiting for you in the terminal",
+      "showTerminal": "Open the terminal",
+      "answerOnCard": "Answer it with the card above.",
+      "answerInTerminal": "Answer it in the terminal."
+    },
+    "approval": {
+      "title": "Run this command?",
+      "lead": "Waiting for the lead to approve a command",
+      "decide": "Decide it myself",
+      "command": "Command",
+      "copy": "Copy the command",
+      "hidden": "It holds characters you can’t see; they are marked. Read it closely.",
+      "note": "A note (optional)",
+      "approve": "Approve",
+      "deny": "Don’t run it",
+      "runsHere": "{name} works on this computer, so it runs here",
+      "runsBy": "{name} runs it once you approve",
+      "approved": "Approved; {name} will run it",
+      "denied": "Not approved; {name} won’t run it"
+    },
+    "handIn": {
+      "action": "Hand in",
+      "again": "Hand in again",
+      "hint": "Goes to the project’s own merge queue instead of merging here",
+      "sent": "Handed in “{title}”",
+      "state": {
+        "sending": "Handing in…",
+        "queued": "Handed in, in the queue",
+        "queuedAt": "Handed in, number {position} in the queue",
+        "byHand": "Handed in; you or the lead marks how it went",
+        "verifying": "The merge queue is checking it",
+        "merged": "Merged",
+        "wrapping": "Merged; finishing up",
+        "notTaken": "Merged in the queue, not finished here",
+        "rejected": "Turned down",
+        "withdrawn": "Withdrawn, not merged"
+      },
+      "whyNotTaken": "The queue says it is merged, but this computer cannot take the merged version in yet (often a pull is missing). It keeps trying by itself.",
+      "commit": "Commit {commit}",
+      "mergedAs": "Merged as {commit}",
+      "checked": "Last checked {time}",
+      "waiting": "{count, plural, one {“{title}” waits for it to merge} other {# tasks wait for it to merge}}",
+      "released": "Later tasks started without waiting for it",
+      "dontWait": "Don’t wait",
+      "dontWaitTitle": "Let later tasks start now?",
+      "dontWaitBody": "They start without this hand-in’s changes.",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw the hand-in of “{title}”?",
+      "withdrawBody": "Claude Manager stops following it. If the merge queue already has it, cancel it there.",
+      "withdrawMergedBody": "The queue has merged it already. Withdrawing only stops Claude Manager following this hand-in; the task goes back to done.",
+      "markMerged": "Mark as merged",
+      "markRejected": "Mark as turned down",
+      "commitField": "Merged commit (optional)",
+      "commitNeeded": "The commit it became, as found on this computer",
+      "commitInvalid": "A commit id is at least 7 hex digits",
+      "reasonField": "Why (optional)",
+      "confirmMerged": "It merged",
+      "confirmRejected": "It was turned down",
+      "held": "Handed in, so no messages for now. Withdraw it first to change anything.",
+      "heldMerged": "Merged; finishing up. One moment.",
+      "heldNotTaken": "Merged in the queue but not finished here, so no messages for now. Withdraw it first to say something."
+    },
+    "quota": {
+      "title": "Waiting for quota",
+      "say": "{name} is nearly out of quota. It starts by itself once the limit resets."
+    },
+    "waits": {
+      "title": "Waiting for",
+      "time": "{time}",
+      "file": "{path} to appear or change",
+      "log": "“{text}” in {path}",
+      "process": "Process {pid} on this computer to end",
+      "job": "Background job {job} to end",
+      "deadline": "Waits until {time} at the latest",
+      "cancel": "Stop waiting",
+      "cancelHint": "It goes on without it",
+      "cancelled": "No longer waiting"
+    },
+    "notes": {
+      "restricted": "Its program limits what it may write, so it won’t commit this time",
+      "quiet": "Quiet for {span}",
+      "quietAfter": "Quiet for {span}; last doing: {tool}",
+      "buildQueue": "Waiting for a build slot, number {position}",
+      "forkedFrom": "Another take on “{title}”",
+      "codex": "It also shows in your Codex app; opening it there while the task runs may keep it from going on"
+    },
+    "stop": {
+      "open_elsewhere": "This conversation is open somewhere else (the Codex app, say). Reassigning starts a new one; to keep this member, close it there first, then press Continue.",
+      "org_settings": "Its organization’s settings block this sign-in. Give the task to someone else.",
+      "chats_full": "Collaboration has no room for another conversation. Press Continue once there is.",
+      "context_full": "The conversation grew too long to go on. Reassigning it starts a new one with a summary.",
+      "disk_full": "The disk is full. Free some space, then press Continue.",
+      "network": "The network dropped. Press Continue once it is back.",
+      "signed_out": "This account needs to sign in again. Sign in, then press Continue."
+    },
+    "fork": {
+      "action": "Try another way",
+      "title": "Try another way",
+      "about": "Starts a new task from the last commit of “{title}”, going the way you say. Changes not committed yet are not carried over; the original is left as it is.",
+      "direction": "What should this one try?",
+      "placeholder": "e.g. Split the form into steps",
+      "member": "Who does it",
+      "start": "Start",
+      "done": "Started another version",
+      "tooLong": "Too long; make it shorter"
+    },
+    "close": {
+      "keepFolder": "Accept, keep its folder",
+      "keepFolderHint": "Its work folder isn’t cleaned up",
+      "keptFolder": "You chose to keep its work folder"
+    },
+    "changes": {
+      "toggle": "Changes",
+      "toggleCount": "{count, plural, one {Changes, # file} other {Changes, # files}}",
+      "title": "Changes",
+      "back": "Back to the conversation",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "list": "Changed files",
+      "cut": "Too much to show it all",
+      "failed": "Couldn’t read the changes",
+      "none": "This task changed no files",
+      "binary": "A binary file (a picture, say), so there is nothing to show",
+      "empty": "Nothing to show",
+      "noSuchFile": "{file} is not among these changes",
+      "lineNotShown": "Line {line} is outside the changed parts; open the file to see it",
+      "renamed": "Was {from}",
+      "status": {
+        "added": "New",
+        "modified": "Edited",
+        "deleted": "Deleted",
+        "renamed": "Renamed",
+        "copied": "Copied",
+        "type_changed": "Type changed"
+      },
+      "openFile": "Open the file",
+      "column": "Comments",
+      "commentNew": "Comment on line {line}",
+      "commentOld": "Comment on removed line {line}",
+      "commentCount": "{count, plural, one {# comment} other {# comments}}",
+      "field": "Comment on line {line}",
+      "placeholder": "What should change?",
+      "save": "Save comment",
+      "orphan": "Comments whose line is no longer there",
+      "overall": "Overall (optional)",
+      "hint": "Press + beside a line to comment; it all goes to {name} as one message",
+      "pending": "{count, plural, one {# comment goes to {name} as one message} other {# comments go to {name} as one message}}",
+      "held": "Handed in; withdraw it before sending it back",
+      "tooLong": "Too long to send; trim some comments",
+      "sendBack": "{count, plural, =0 {Send back} other {Send back (#)}}",
+      "sentToast": "Sent your comments to {name}",
+      "message": {
+        "intro": "Sent back for changes. Comments:",
+        "lineNew": "{path}, line {line}",
+        "lineOld": "{path}, removed line {line}",
+        "overall": "Overall: {note}"
+      }
+    }
+  }
+}

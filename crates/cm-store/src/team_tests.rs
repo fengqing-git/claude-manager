@@ -131,6 +131,7 @@ fn agent(store: &mut Store, id: &str, name: &str) {
             concurrency: 1,
             version: None,
             created_at: Timestamp::UNIX_EPOCH,
+            codex_home: None,
         })
         .unwrap();
 }

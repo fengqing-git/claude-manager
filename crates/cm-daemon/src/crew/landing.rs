@@ -48,6 +48,7 @@ impl Crew {
                     && task.workspace == CrewWorkspace::Goal
                     && task.live.run.is_some()
             }),
+            keeps_merged: project.view.keep_merged_worktrees,
             accounts,
         })
     }
@@ -134,6 +135,16 @@ impl Crew {
             .await
     }
 
+    /// Whether the goal's project hands work in instead of landing it here.
+    pub(super) fn goal_hands_in(&self, goal: &str) -> bool {
+        let state = self.state();
+        state
+            .goals
+            .get(goal)
+            .and_then(|goal| state.project(&goal.project))
+            .is_some_and(|project| project.view.hand_in.is_some())
+    }
+
     /// Lands a goal on its work branch. 監工 asks first when the project says so.
     pub(super) async fn land_goal_by(
         self: &Arc<Self>,
@@ -142,6 +153,12 @@ impl Crew {
         agreed: bool,
     ) -> Result<CrewGoal, ApiError> {
         let git = self.goal_git(goal)?;
+        if self.goal_hands_in(goal) {
+            return Err(ApiError::invalid_request(
+                "the project hands finished work in to its own queue, so goals are not landed here: merge each task to hand it in",
+            )
+            .with_param("reason", "not_now"));
+        }
         let (asks, is_paused, into, landing) = {
             let state = self.state();
             let found = state.goals.get(goal).ok_or_else(|| goal_not_found(goal))?;

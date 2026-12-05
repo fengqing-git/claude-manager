@@ -4,6 +4,7 @@ mod apps;
 mod builds;
 mod input;
 mod position;
+mod queue;
 mod render;
 mod screen;
 mod shell;
@@ -66,6 +67,7 @@ fn all() -> impl Iterator<Item = &'static Tool> {
         .chain(input::TOOLS)
         .chain(apps::TOOLS)
         .chain(status::TOOLS)
+        .chain(queue::TOOLS)
 }
 
 /// The `tools/list` answer.
@@ -130,6 +132,9 @@ async fn dispatch(name: &str, arguments: Value, context: &Context) -> Option<Too
 
 async fn route(name: &str, arguments: Value, context: &Context) -> Option<ToolResult> {
     if let Some(outcome) = shell::call(name, &arguments, context).await {
+        return Some(outcome);
+    }
+    if let Some(outcome) = queue::call(name, &arguments, context).await {
         return Some(outcome);
     }
     if let Some(outcome) = screen::call(name, &arguments, context).await {

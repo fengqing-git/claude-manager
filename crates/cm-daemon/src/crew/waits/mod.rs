@@ -1,0 +1,203 @@
+//! External conditions the lead watches and members wait for (`docs/crew.md`): a time, a file,
+//! a line in a log, a process of this computer or a host job. The daemon checks them without any
+//! model, across restarts.
+//!
+//! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
+//! out of `waiting` clears it.
+
+mod check;
+mod condition;
+mod hold;
+pub(in crate::crew) mod paths;
+mod prepare;
+#[cfg(all(test, unix))]
+mod races;
+mod roots;
+#[cfg(all(test, unix))]
+mod tests;
+mod tools;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use cm_proto::{ApiError, CrewWatch, CrewWatchState};
+use serde::Deserialize;
+
+use self::check::ReadTo;
+use self::condition::Fields;
+use super::Crew;
+use super::directory::project_not_found;
+
+/// Ended watches a project's list shows besides the pending ones.
+const ENDED_SHOWN: u32 = 50;
+/// Waits a task's detail shows.
+const TASK_SHOWN: u32 = 20;
+const CANCELLED_BY_PERSON: &str = "the person cancelled it";
+
+/// What the waits keep while the daemon lives.
+#[derive(Default)]
+pub(super) struct Waits {
+    /// How far each watched log was read, by watch.
+    read: Mutex<HashMap<String, ReadTo>>,
+}
+
+impl Waits {
+    fn read(&self) -> MutexGuard<'_, HashMap<String, ReadTo>> {
+        self.read.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The lead's `watch`. Exactly one condition with `add`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WatchArgs {
+    /// `add` (the default), `list` or `cancel`.
+    #[serde(default)]
+    pub(super) op: Option<String>,
+    /// With `cancel`.
+    #[serde(default)]
+    pub(super) id: Option<String>,
+    #[serde(default)]
+    pub(super) label: Option<String>,
+    /// RFC 3339.
+    #[serde(default)]
+    pub(super) at: Option<String>,
+    #[serde(default)]
+    pub(super) after_minutes: Option<u32>,
+    #[serde(default)]
+    pub(super) file: Option<String>,
+    #[serde(default)]
+    pub(super) log: Option<String>,
+    #[serde(default)]
+    pub(super) contains: Option<String>,
+    #[serde(default)]
+    pub(super) pid: Option<u32>,
+    #[serde(default)]
+    pub(super) job: Option<String>,
+    /// Until it is given up on.
+    #[serde(default)]
+    pub(super) hours: Option<u32>,
+}
+
+/// A member's `wait`. Exactly one condition.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct WaitArgs {
+    #[serde(default)]
+    pub(super) at: Option<String>,
+    #[serde(default)]
+    pub(super) after_minutes: Option<u32>,
+    #[serde(default)]
+    pub(super) file: Option<String>,
+    #[serde(default)]
+    pub(super) log: Option<String>,
+    #[serde(default)]
+    pub(super) contains: Option<String>,
+    #[serde(default)]
+    pub(super) pid: Option<u32>,
+    #[serde(default)]
+    pub(super) job: Option<String>,
+    #[serde(default)]
+    pub(super) hours: Option<u32>,
+    /// What it will do then.
+    #[serde(default)]
+    pub(super) note: Option<String>,
+}
+
+impl Crew {
+    /// `crew.watches`.
+    pub(super) async fn watches(&self, project: &str) -> Result<Vec<CrewWatch>, ApiError> {
+        if self.state().project(project).is_none() {
+            return Err(project_not_found(project));
+        }
+        let wanted = project.to_owned();
+        let records = self
+            .store
+            .call(move |store| store.crew_project_watches(&wanted, ENDED_SHOWN))
+            .await?;
+        Ok(records.into_iter().filter_map(condition::view).collect())
+    }
+
+    /// `crew.cancelWatch`: a member that waited goes on, the lead hears of its own.
+    pub(super) async fn cancel_watch(self: &Arc<Self>, watch: &str) -> Result<CrewWatch, ApiError> {
+        let record = self.watch_record(watch).await?;
+        let ended = self
+            .end_watch(
+                &record.id,
+                CrewWatchState::Cancelled,
+                Some(CANCELLED_BY_PERSON),
+            )
+            .await
+            .ok_or_else(ended_already)?;
+        self.tell_cancelled(&ended).await;
+        Ok(ended)
+    }
+
+    /// The person stopped the goal: what its lead watches no longer wakes it.
+    pub(super) async fn end_lead_watches(&self, goal: &str) {
+        let records = match self.store.call(|store| store.pending_crew_watches()).await {
+            Ok(records) => records,
+            Err(error) => {
+                tracing::warn!(code = %error.code, "could not read the crew's watches");
+                return;
+            }
+        };
+        for record in records {
+            if record.goal == goal && record.task.is_none() {
+                let why = Some("the person stopped the goal");
+                self.end_watch(&record.id, CrewWatchState::Cancelled, why)
+                    .await;
+            }
+        }
+    }
+
+    /// A task's waits, newest first (`crew.task`).
+    pub(super) async fn task_watches(&self, task: &str) -> Result<Vec<CrewWatch>, ApiError> {
+        let wanted = task.to_owned();
+        let records = self
+            .store
+            .call(move |store| store.crew_task_watches(&wanted, TASK_SHOWN))
+            .await?;
+        Ok(records.into_iter().filter_map(condition::view).collect())
+    }
+
+    async fn watch_record(&self, watch: &str) -> Result<cm_store::CrewWatchRecord, ApiError> {
+        let wanted = watch.to_owned();
+        self.store
+            .call(move |store| store.crew_watch(&wanted))
+            .await?
+            .ok_or_else(|| ApiError::not_found("watch", crate::team::stream::clean(watch, 20)))
+    }
+}
+
+fn ended_already() -> ApiError {
+    ApiError::invalid_request("that watch has ended already").with_param("reason", "ended")
+}
+
+impl WatchArgs {
+    fn fields(&self) -> Fields<'_> {
+        Fields {
+            at: self.at.as_deref(),
+            after_minutes: self.after_minutes,
+            file: self.file.as_deref(),
+            log: self.log.as_deref(),
+            contains: self.contains.as_deref(),
+            pid: self.pid,
+            job: self.job.as_deref(),
+        }
+    }
+}
+
+impl WaitArgs {
+    fn fields(&self) -> Fields<'_> {
+        Fields {
+            at: self.at.as_deref(),
+            after_minutes: self.after_minutes,
+            file: self.file.as_deref(),
+            log: self.log.as_deref(),
+            contains: self.contains.as_deref(),
+            pid: self.pid,
+            job: self.job.as_deref(),
+        }
+    }
+}

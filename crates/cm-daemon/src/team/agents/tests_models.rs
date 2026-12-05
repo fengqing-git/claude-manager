@@ -1,9 +1,50 @@
 //! Models and reasoning efforts: asked of the agent itself, and checked at registration.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use cm_proto::{HostAgentKind, NewHostAgent};
 
 use super::fake;
+use crate::team::agents::Agent;
+use crate::team::agents::options::{Offered, offered_key, offered_to};
 use crate::team::tests::fixture;
+
+#[test]
+fn a_codex_home_never_asked_reads_the_default_homes_list() {
+    let agent = Agent {
+        id: "a1".into(),
+        name: "Codex".into(),
+        kind: HostAgentKind::Codex,
+        cli: None,
+        program: PathBuf::from("/usr/bin/true"),
+        args: Vec::new(),
+        model: None,
+        effort: None,
+        concurrency: 1,
+        version: None,
+        codex_home: Some("/srv/work-codex".into()),
+    };
+    let default = offered_key(agent.kind, &agent.program, None);
+    let own = offered_key(agent.kind, &agent.program, agent.codex_home.as_deref());
+    let listed = || {
+        let mut offered = Offered::default();
+        offered.set_read(Vec::new());
+        offered
+    };
+    let mut offered = HashMap::new();
+    assert!(offered_to(&offered, &agent).is_none());
+    offered.insert(default.clone(), listed());
+    assert!(std::ptr::eq(
+        offered_to(&offered, &agent).unwrap(),
+        &offered[&default]
+    ));
+    offered.insert(own.clone(), listed());
+    assert!(std::ptr::eq(
+        offered_to(&offered, &agent).unwrap(),
+        &offered[&own]
+    ));
+}
 
 #[tokio::test]
 async fn agent_options_come_from_the_agent_itself() {
@@ -16,6 +57,7 @@ async fn agent_options_come_from_the_agent_itself() {
             kind: HostAgentKind::Codex,
             program: codex.display().to_string(),
             refresh: false,
+            codex_home: None,
         })
         .await
         .unwrap();
@@ -36,6 +78,7 @@ async fn agent_options_come_from_the_agent_itself() {
             kind: HostAgentKind::ClaudeCode,
             program: claude.display().to_string(),
             refresh: true,
+            codex_home: None,
         })
         .await
         .unwrap();
@@ -61,6 +104,7 @@ async fn agent_options_come_from_the_agent_itself() {
                 kind,
                 program,
                 refresh: false,
+                codex_home: None,
             })
             .await
             .unwrap();
@@ -73,10 +117,37 @@ async fn agent_options_come_from_the_agent_itself() {
             kind: HostAgentKind::Codex,
             program: "codex".into(),
             refresh: false,
+            codex_home: None,
         })
         .await
         .unwrap_err();
     assert_eq!(relative.code, cm_proto::ErrorCode::InvalidRequest);
+}
+
+#[tokio::test]
+async fn only_codex_takes_an_absolute_home_to_list_from() {
+    let fixture = fixture().await;
+    let codex = fake(&fixture.root.join("codex"), "codex");
+    let query = |kind, codex_home: &str| cm_proto::AgentOptionsQuery {
+        kind,
+        program: codex.display().to_string(),
+        refresh: false,
+        codex_home: Some(codex_home.to_owned()),
+    };
+    let home = fixture.root.join("work").display().to_string();
+    for (kind, refused) in [
+        (HostAgentKind::Codex, "work"),
+        (HostAgentKind::ClaudeCode, home.as_str()),
+    ] {
+        let error = fixture.team.agent_options(query(kind, refused)).await;
+        assert_eq!(error.unwrap_err().param("codexHome"), Some("invalid"));
+    }
+    let options = fixture
+        .team
+        .agent_options(query(HostAgentKind::Codex, &home))
+        .await
+        .unwrap();
+    assert!(!options.models.is_empty(), "{options:?}");
 }
 
 #[tokio::test]
@@ -92,6 +163,7 @@ async fn registered_models_and_efforts_must_be_offered() {
         model: model.map(str::to_owned),
         effort: effort.map(str::to_owned),
         concurrency: 1,
+        codex_home: None,
     };
     for (model, effort) in [
         (Some("gpt-z"), None),

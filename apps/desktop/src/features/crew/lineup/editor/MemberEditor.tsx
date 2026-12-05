@@ -6,9 +6,10 @@ import type { CrewEdits } from '../edits/useCrewEdits';
 import { LookPanel } from './LookPanel';
 import { MainPanel } from './MainPanel';
 import styles from './MemberEditor.module.css';
+import { SpecPanel } from './SpecPanel';
 import { WhoPanel } from './WhoPanel';
 
-export type EditorPanel = 'main' | 'who' | 'look';
+export type EditorPanel = 'main' | 'who' | 'look' | 'spec';
 
 /**
  * A card's settings beside it: its name and look, who does it, how, and what 監工 should know.
@@ -90,6 +91,13 @@ export function MemberEditor({
               />
             ) : panel === 'who' ? (
               <WhoPanel member={member} edits={edits} onBack={() => show('main')} />
+            ) : panel === 'spec' ? (
+              <SpecPanel
+                project={project.id}
+                member={member}
+                edits={edits}
+                onBack={() => show('main')}
+              />
             ) : (
               <LookPanel
                 project={project.id}

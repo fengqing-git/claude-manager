@@ -46,7 +46,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .face::before {
+  .face::before,
+  .face[data-tone="live"]::before {
     animation: none;
     transition: none;
   }

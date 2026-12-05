@@ -6,11 +6,13 @@ import { removeBy, upsertBy } from './events';
 import { queryKeys } from './queryKeys';
 import type {
   CrewGoal,
+  CrewJob,
   CrewLineup,
   CrewProject,
   CrewTask,
   CrewTaskDetail,
   CrewTaskPage,
+  CrewWatch,
   DaemonEvent,
 } from './types';
 
@@ -22,7 +24,10 @@ export type CrewEventName =
   | 'crew.goal'
   | 'crew.task'
   | 'crew.lineup'
-  | 'crew.pauseState';
+  | 'crew.pauseState'
+  | 'crew.watch'
+  | 'crew.job'
+  | 'crew.inbox';
 
 export type CrewDaemonEvent = Extract<DaemonEvent, { event: CrewEventName }>;
 
@@ -39,6 +44,13 @@ const CREW_ROOTS: readonly QueryKey[] = [
   ['crewHandbook'],
   ['crewLineups'],
   queryKeys.crewPause,
+  ['crewInbox'],
+  ['crewDigest'],
+  ['crewWatches'],
+  ['crewJobs'],
+  ['crewMachines'],
+  ['crewWorktrees'],
+  ['crewTaskDiff'],
 ];
 
 export function invalidateCrew(client: QueryClient): void {
@@ -111,8 +123,20 @@ function applyTask(client: QueryClient, task: CrewTask): void {
     detail.task.state === task.state &&
     detail.task.summary === task.summary &&
     detail.task.changes?.files === task.changes?.files &&
-    detail.task.member === task.member;
+    detail.task.member === task.member &&
+    detail.task.standing === task.standing;
   if (!isSame) void client.invalidateQueries({ queryKey: key });
+  if (detail.task.changes?.files !== task.changes?.files || detail.task.state !== task.state) {
+    void client.invalidateQueries({ queryKey: ['crewTaskDiff', task.id] });
+  }
+}
+
+/** A watch joins its project's list or changes in it; a task's detail reads its waits again. */
+function applyWatch(client: QueryClient, watch: CrewWatch): void {
+  changeList<CrewWatch>(client, queryKeys.crewWatches(watch.project), (list) =>
+    list.some((each) => each.id === watch.id) ? upsertBy(list, watch, byId) : [watch, ...list],
+  );
+  if (watch.task) void client.invalidateQueries({ queryKey: queryKeys.crewTask(watch.task) });
 }
 
 function forgetProject(client: QueryClient, project: string): void {
@@ -123,6 +147,12 @@ function forgetProject(client: QueryClient, project: string): void {
     queryKeys.crewOldWorktrees(project),
     queryKeys.crewHandbook(project),
     queryKeys.crewLineups(project),
+    queryKeys.crewInbox(project),
+    ['crewDigest', project],
+    queryKeys.crewWatches(project),
+    queryKeys.crewJobs(project),
+    queryKeys.crewMachines(project),
+    queryKeys.crewWorktrees(project),
   ]) {
     client.removeQueries({ queryKey: key });
   }
@@ -164,6 +194,19 @@ export function applyCrewEvent(client: QueryClient, event: CrewDaemonEvent): voi
       return;
     case 'crew.pauseState':
       replace(client, queryKeys.crewPause, event.data);
+      return;
+    case 'crew.watch':
+      applyWatch(client, event.data);
+      return;
+    case 'crew.job':
+      changeList<CrewJob>(client, queryKeys.crewJobs(event.data.project), (list) =>
+        list.some((each) => each.id === event.data.id)
+          ? upsertBy(list, event.data, byId)
+          : [event.data, ...list],
+      );
+      return;
+    case 'crew.inbox':
+      replace(client, queryKeys.crewInbox(event.data.project), event.data);
       return;
   }
 }

@@ -35,6 +35,11 @@ leading?: Array<string>,
  */
 isLive: boolean, 
 /**
+ * Nearly full: it starts nothing new until its window resets or the person says to start
+ * anyway (`crew.endRest`).
+ */
+holdsNewStarts?: boolean, 
+/**
  * An account whose 桌面版 engine is another sign-in than Claude Code's own: how that one
  * stands. The rest of the worker (`state`, `until`, `problem`, `windows`) is Claude Code's
  * own then.

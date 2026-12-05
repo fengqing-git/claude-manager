@@ -10,4 +10,8 @@ export type CrewWorkerSignIn = { state: CrewWorkerState, until?: string, problem
 /**
  * Read from its own conversations, while they run.
  */
-windows?: Array<TeamQuotaReading>, };
+windows?: Array<TeamQuotaReading>, 
+/**
+ * As `CrewWorker::holds_new_starts`, for this sign-in.
+ */
+holdsNewStarts?: boolean, };

@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ChatRef;
 use crate::crew::is_short;
+use crate::crew_handin::CrewHandIn;
+use crate::crew_overview::{CrewToolCall, CrewVariant};
+use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
+use crate::crew_waits::{CrewCondition, CrewWatch};
 use crate::team_live::{TeamDeliveryState, TeamInput};
 use crate::teams::{TeamActor, TeamMemberRef};
 
@@ -150,6 +154,54 @@ pub struct CrewTask {
     pub settled_at: Option<Timestamp>,
     /// Since when it is in this state.
     pub since: Timestamp,
+    /// Path prefixes it is meant to change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub scope: Vec<String>,
+    /// Unclosed tasks whose scope overlaps its.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub overlaps: Vec<String>,
+    /// Files it changed outside its scope.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub outside_scope: Vec<String>,
+    /// One of several members given the same spec.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub variant: Option<CrewVariant>,
+    /// The task it was forked from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub forked_from: Option<String>,
+    /// It reviews another task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub review: Option<CrewReview>,
+    /// Where its latest report said the work stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub standing: Option<CrewStanding>,
+    /// Handed to the project's merge queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub hand_in: Option<CrewHandIn>,
+    /// With `working`: the last tool it called.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub last_tool: Option<CrewToolCall>,
+    /// With `working`: when it last put anything out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub last_output_at: Option<Timestamp>,
+    /// Its place in the queue for a build slot; 1 is next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub build_queue: Option<u32>,
+    /// Its program's sandbox lets it write less than it should (no commits).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_restricted: bool,
 }
 
 #[expect(
@@ -231,7 +283,7 @@ pub struct CrewWait {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub capacity: Option<String>,
-    /// `resting`: when its worker is back, when known.
+    /// `resting` and `quota`: when its worker is back, when known; `condition`: the deadline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
@@ -243,6 +295,53 @@ pub struct CrewWait {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub wider: Option<CrewWiderFolder>,
+    /// `seat` and `capacity`: its place in the queue, 1 first, and the queue's length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub position: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub queue: Option<u32>,
+    /// `seat` and `capacity`: the tasks that hold what it waits for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub holders: Vec<String>,
+    /// A rough guess of when it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub eta: Option<Timestamp>,
+    /// The order in which the scheduler takes waiting tasks, smallest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub order: Option<u32>,
+    /// `condition`: what it waits for (`until` is the deadline), and its watch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub condition: Option<CrewCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub watch: Option<String>,
+}
+
+impl CrewWait {
+    /// A wait for `reason` that says no more.
+    pub fn of(reason: CrewWaitReason) -> Self {
+        Self {
+            reason,
+            tasks: Vec::new(),
+            capacity: None,
+            until: None,
+            short: None,
+            wider: None,
+            position: None,
+            queue: None,
+            holders: Vec::new(),
+            eta: None,
+            order: None,
+            condition: None,
+            watch: None,
+        }
+    }
 }
 
 /// A shared folder around the project's, which an account gets only from the person
@@ -292,6 +391,14 @@ pub enum CrewWaitReason {
     /// Its worker's account may not use the project's folder, and what it would need is wider
     /// (`wider`): the person gives it.
     Folder,
+    /// Its worker's sign-in is nearly full: new starts wait for the reset or the person.
+    Quota,
+    /// Claude Manager keeps as many conversations for crews as it may.
+    Chats,
+    /// An external condition (`condition`).
+    Condition,
+    /// A task it depends on is handed in and not confirmed merged (`tasks`).
+    HandIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,6 +412,28 @@ pub struct CrewQuestion {
     pub options: Vec<String>,
     pub to: CrewQuestionTo,
     pub at: Timestamp,
+    /// `kind` `command`: the command asked for, verbatim.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub command: Option<String>,
+    /// Claude Manager's own question, to be worded by the app; absent: the member's words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub kind: Option<CrewQuestionKind>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewQuestionKind {
+    /// A tool waits for permission in its conversation.
+    Permission,
+    /// A plan waits for approval in its conversation.
+    Plan,
+    /// Its terminal shows something only a person can answer.
+    Terminal,
+    /// It asks to run a command that is not on the project's list.
+    Command,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,6 +454,27 @@ pub struct CrewStop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub detail: Option<String>,
+    /// What it was, when known: the app says it plainly and offers the way out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub cause: Option<CrewStopCause>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewStopCause {
+    /// Another program holds its conversation (the Codex app).
+    OpenElsewhere,
+    /// The organization's remote managed settings could not be loaded.
+    OrgSettings,
+    /// Claude Manager keeps as many conversations as it may.
+    ChatsFull,
+    /// Its conversation is too long to go on.
+    ContextFull,
+    DiskFull,
+    Network,
+    SignedOut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -366,6 +516,10 @@ pub struct CrewClosed {
     pub commit: Option<String>,
     pub by: TeamActor,
     pub at: Timestamp,
+    /// Its worktree stays until the person removes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub keeps_worktree: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,7 +569,7 @@ pub struct CrewTasksQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub member: Option<String>,
-    /// In the title, the summary or the reference.
+    /// In the id, reference, title, summary, spec, report, scope or changed paths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub text: Option<String>,
@@ -479,6 +633,14 @@ pub struct CrewTaskDetail {
     pub files: Vec<crate::team::TeamChangedFile>,
     /// What happened to it, oldest first, at most the latest 200.
     pub history: Vec<CrewEvent>,
+    /// Its latest structured report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub report_card: Option<CrewReportCard>,
+    /// What it waits for or waited for, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewWatch>>"))]
+    pub watches: Vec<CrewWatch>,
 }
 
 /// What tasks of before the rewrite left (`crew.oldWorktrees`): their worktrees are cleaned up only
@@ -554,6 +716,21 @@ pub enum CrewEventKind {
     Closed,
     /// Closed, yet its worktree stays; the text says why.
     Kept,
+    /// A task was forked from it, or it was forked from one.
+    Forked,
+    /// Handed to the project's merge queue.
+    HandedIn,
+    /// Its hand-in was rejected or withdrawn.
+    Returned,
+    /// A command it asked for was approved.
+    Approved,
+    Denied,
+    /// It waits for a condition.
+    Waits,
+    /// The condition was met, or its deadline passed.
+    Woke,
+    /// A review's comments went back to it.
+    SentBack,
 }
 
 /// A message to a task (`crew.send`), in any state: a working member reads it at its next step
@@ -652,6 +829,8 @@ pub enum CrewMergeResult {
     Nothing,
     Conflict,
     Refused,
+    /// Handed to the project's merge queue; the task closes once it is confirmed merged.
+    HandedIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -661,6 +840,10 @@ pub struct CloseCrewTask {
     pub task: String,
     /// `accepted`, `kept` or `discarded`.
     pub how: CrewClosedHow,
+    /// Its worktree stays too (「完成，保留工作树」).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub keep_worktree: bool,
 }
 
 #[cfg(test)]

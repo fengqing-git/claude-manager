@@ -1,13 +1,39 @@
 // 協作's methods as the daemon answers them (docs/crew.md), on sample data.
 import type { MockRuntime } from '../runtime';
 import { directoryHandlers } from './directory';
+import { opsHandlers } from './opsHandlers';
 import { crewIds, goalIds } from './samples';
+import { showcase } from './showcase';
 import { CrewState, type Handlers, refused } from './state';
 import { workHandlers } from './work';
 
+/** `?crewOps`: the preview with tasks and settings in every state of 協作. */
+function opsFromUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).has('crewOps');
+}
+
 export class MockCrew extends CrewState {
+  private isShowcase = false;
+
+  constructor(runtime: MockRuntime) {
+    super(runtime);
+    if (opsFromUrl()) this.showOps();
+  }
+
+  /** For tests and the preview: add what `showcase.ts` holds, once. */
+  showOps(): void {
+    if (this.isShowcase) return;
+    this.isShowcase = true;
+    showcase(this);
+  }
+
   handlers(): Handlers {
-    const handlers: Handlers = { ...directoryHandlers(this), ...workHandlers(this) };
+    const handlers: Handlers = {
+      ...directoryHandlers(this),
+      ...workHandlers(this),
+      ...opsHandlers(this),
+    };
     const guarded = Object.entries(handlers).map(([method, handler]) => [
       method,
       (params: never) => {

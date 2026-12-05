@@ -4,10 +4,11 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    AnswerCrewTask, ApiError, ApplyCrewLineup, CloseCrewTask, CrewGoal, CrewGoalTarget,
+    AnswerCrewAsk, AnswerCrewTask, ApiError, ApplyCrewLineup, ApproveCrewCommand, ChangeCrewHandIn,
+    CloseCrewTask, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewGoal, CrewGoalTarget,
     CrewHandbook, CrewLineup, CrewLineupTarget, CrewMerge, CrewSent, CrewSpeaker, CrewTask,
-    CrewTaskTarget, GiveCrewFolder, MergeCrewTasks, MoveCrewTask, SendCrewTask, SetCrewHandbook,
-    TeamActor,
+    CrewTaskTarget, CrewWorktrees, ForkCrewTask, GiveCrewFolder, MergeCrewTasks, MoveCrewTask,
+    RemoveCrewWorktree, SendBackCrewReview, SendCrewTask, SetCrewHandbook, TeamActor,
 };
 use cm_store::FolderRecord;
 
@@ -89,7 +90,7 @@ pub(crate) async fn close_task(
     let closing = Arc::clone(crew);
     finish(crew, async move {
         closing
-            .close_task_by(&params.task, params.how, By::You)
+            .close_task_by(&params.task, params.how, params.keep_worktree, By::You)
             .await
     })
     .await
@@ -130,6 +131,85 @@ pub(crate) async fn set_handbook(
 ) -> Result<CrewHandbook, ApiError> {
     crew.set_handbook(&params.project, &params.text, TeamActor::User)
         .await
+}
+
+pub(crate) async fn batch(
+    crew: &Arc<Crew>,
+    params: CrewBatch,
+) -> Result<Vec<CrewBatchOutcome>, ApiError> {
+    let goes_on = matches!(
+        params.action,
+        CrewBatchAction::Send | CrewBatchAction::Move | CrewBatchAction::Continue
+    );
+    let batching = Arc::clone(crew);
+    let outcomes = finish(crew, async move { batching.batch(params, By::You).await }).await?;
+    for outcome in outcomes
+        .iter()
+        .filter(|outcome| goes_on && outcome.error.is_none())
+    {
+        crew.person_started(&outcome.id);
+    }
+    Ok(outcomes)
+}
+
+pub(crate) async fn fork_task(
+    crew: &Arc<Crew>,
+    params: ForkCrewTask,
+) -> Result<CrewTask, ApiError> {
+    let forking = Arc::clone(crew);
+    let forked = finish(
+        crew,
+        async move { forking.fork_task(params, By::You).await },
+    )
+    .await?;
+    crew.person_started(&forked.id);
+    Ok(forked)
+}
+
+pub(crate) async fn change_hand_in(
+    crew: &Arc<Crew>,
+    params: ChangeCrewHandIn,
+) -> Result<CrewTask, ApiError> {
+    let changing = Arc::clone(crew);
+    finish(crew, async move {
+        changing.change_hand_in(params, TeamActor::User).await
+    })
+    .await
+}
+
+pub(crate) async fn remove_worktree(
+    crew: &Arc<Crew>,
+    params: RemoveCrewWorktree,
+) -> Result<CrewWorktrees, ApiError> {
+    let removing = Arc::clone(crew);
+    finish(crew, async move { removing.remove_worktree(params).await }).await
+}
+
+pub(crate) async fn answer_ask(
+    crew: &Arc<Crew>,
+    params: AnswerCrewAsk,
+) -> Result<CrewGoal, ApiError> {
+    let goal = crew.answer_ask(params).await?;
+    crew.person_acted(&goal.id);
+    Ok(goal)
+}
+
+pub(crate) async fn approve(
+    crew: &Arc<Crew>,
+    params: ApproveCrewCommand,
+) -> Result<CrewTask, ApiError> {
+    let task = crew.approve(params, CrewSpeaker::You).await?;
+    crew.person_started(&task.id);
+    Ok(task)
+}
+
+pub(crate) async fn send_back(
+    crew: &Arc<Crew>,
+    params: SendBackCrewReview,
+) -> Result<CrewTask, ApiError> {
+    let task = crew.send_back(params, CrewSpeaker::You).await?;
+    crew.person_started(&task.id);
+    Ok(task)
 }
 
 /// The shared folder to give a member's account: one that holds a folder of the project's.

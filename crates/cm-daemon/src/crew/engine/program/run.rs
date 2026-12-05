@@ -17,7 +17,7 @@ use super::launch::{self, From, StartWith, Words};
 use super::process::{Heard, INTERRUPT_GRACE, Program, until};
 use crate::team::agents::{Agent, command};
 use crate::team::output::Parser;
-use crate::team::watchdog::{Quiet, Watchdog, watchdog};
+use crate::team::watchdog::{Patience, Quiet, patience};
 
 /// How long Claude Code may take to end a turn it was asked to interrupt.
 const INTERRUPT_ANSWER: Duration = Duration::from_secs(10);
@@ -69,7 +69,7 @@ pub(super) struct Run<'a> {
     written: VecDeque<Written>,
     steps: Steps,
     quiet: Quiet,
-    limits: Watchdog,
+    patience: Patience,
     /// A pause: when the turn under way is cut short.
     pause_at: Option<Instant>,
     /// Claude Code did not end the turn it was asked to interrupt by then.
@@ -116,7 +116,7 @@ impl<'a> Run<'a> {
             written: VecDeque::new(),
             steps: Steps::default(),
             quiet: Quiet::new(),
-            limits: watchdog(),
+            patience: patience(),
             pause_at: None,
             interrupt_at: None,
             line_said_at: None,
@@ -284,8 +284,7 @@ impl<'a> Run<'a> {
 
     pub(super) async fn follow(&mut self, input: &mut mpsc::Receiver<Input>) -> End {
         loop {
-            let quiet = self.quiet_limit();
-            let quiet_at = quiet.map(|limit| self.quiet.until(limit));
+            let quiet_at = self.silence_due();
             let pause_at = self
                 .pause_at
                 .filter(|_| self.turn.as_ref().is_some_and(|turn| !turn.is_interrupted));
@@ -310,11 +309,9 @@ impl<'a> Run<'a> {
                     None
                 }
                 () = until(quiet_at) => {
-                    let minutes = quiet.map_or(0, |limit| limit.as_secs() / 60);
-                    tracing::info!(task = self.spec.task, minutes, "a worker showed no output for too long; ending it");
-                    Some(End::Transient {
-                        detail: format!("it showed no output for {minutes} minutes"),
-                    })
+                    let minutes = self.quiet.tell();
+                    self.say(Output::Silent { minutes }).await;
+                    None
                 }
             };
             if let Some(end) = ended {
@@ -330,9 +327,14 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn quiet_limit(&self) -> Option<Duration> {
+    /// When the silence of the turn under way is to be told.
+    fn silence_due(&self) -> Option<Instant> {
         let turn = self.turn.as_ref()?;
-        (!turn.is_interrupted).then(|| self.quiet.limit(&self.limits, self.parser.is_mid_step()))
+        if turn.is_interrupted {
+            return None;
+        }
+        self.quiet
+            .tell_at(&self.patience, self.parser.is_mid_step())
     }
 
     async fn message(&mut self, message: Message, interrupt: bool) -> Option<End> {

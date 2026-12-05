@@ -46,6 +46,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 | `job_write` | 寫入背景工作的 stdin，可選擇關閉 stdin。 |
 | `job_signal` | 中斷或結束背景工作（Mac：INT／TERM／KILL 給整個程序群組；Windows：Ctrl+C／結束整個程序樹）。 |
 | `job_list` | 列出這條連線的背景工作。 |
+| `build_queue` | 唯讀（2026-12-05）：列出這台電腦上正在建置與排隊中的指令，排隊的照順序。自己帳號的顯示是誰、工作資料夾、指令開頭與多久；別的帳號只顯示是別的帳號、排在第幾與多久。本機 agent 或使用者自己在終端機跑的指令不排隊，也不會列出。 |
 
 ### 畫面
 
@@ -90,8 +91,9 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 **建置排隊與較低優先順序（2026-11-19）**
 - 編譯、測試、安裝套件預設在這台電腦上跑（`docs/host-builds.md`）。哪些指令算「重」由 `cm_model::heavy_command::is_heavy` 判斷（Mac 用 POSIX 語法、Windows 用 PowerShell 語法），規則與 Linux 裡的建置攔截共用 `table.json`。
 - 重的指令以較低優先順序執行（`run` 與 `job_start`，含 `detached`）：Mac 以 `/usr/bin/nice -n 10` 啟動 shell（`nice` 直接 exec，程序編號、程序群組與結束方式不變）；Windows 一般指令啟動後立即設成 `BELOW_NORMAL_PRIORITY_CLASS`（`cm_platform::spawn_child` 會覆蓋建立旗標），脫離的指令直接放在建立旗標。之後啟動的子程序都繼承。輕的指令維持一般優先順序。
-- 所有帳號共用 2 個建置名額：daemon 以 `--build-slots <資料夾>/run/host-builds` 交給每條連線。名額是 `slot-1.lock`、`slot-2.lock` 的獨佔檔案鎖（`try_lock`，每 500 ms 重試），持有的程式結束或當掉時由作業系統釋放；持有者記在 `slot-N.json`（Windows 的鎖會擋住讀取，所以不放在鎖檔裡），讀不到時當成「不明的帳號」。資料夾無法使用時，重的指令回錯誤，不會不排隊就執行。
-- 等名額另有上限，`run` 與 `job_start` 都最多 10 分鐘（`build_slots::WAIT`），Claude 取消呼叫時停止等待；還是沒有名額就回錯誤，列出正在建置的帳號，說明指令沒有開始。
+- 所有帳號共用 2 個建置名額：daemon 以 `--build-slots <資料夾>/run/host-builds` 交給每條連線。名額是 `slot-1.lock`、`slot-2.lock` 的獨佔檔案鎖（`try_lock`），持有的程式結束或當掉時由作業系統釋放；持有者記在 `slot-N.json`（Windows 的鎖會擋住讀取，所以不放在鎖檔裡），讀不到時當成「不明的帳號」。資料夾無法使用時，重的指令回錯誤，不會不排隊就執行。
+- **先到先得（2026-12-05）**：拿不到名額就在同一個資料夾取號（`ticket-N.lock`＋`ticket-N.json`，`next-ticket` 發號；看或改隊伍時短暫持有 `queue.lock`），只有排在最前面的能拿空出來的名額，新來的不能插隊。排隊中的每 500 ms 回來看一次，超過 15 秒沒回來的（程式卡住）不再擋住後面；取消呼叫或程式結束時離開隊伍。紀錄有帳號、持有者、連線編號、工作資料夾、指令開頭（第一個重的步驟，最多 80 字，像密碼的參數與網址帳密遮掉）與開始時間。daemon 讀同一組檔案（`mcp/host_jobs/queue.rs`）給協作的「機器與作業」。
+- 等名額另有上限，`run` 與 `job_start` 都最多 10 分鐘（`build_slots::WAIT`），Claude 取消呼叫時停止等待；還是沒有名額就回錯誤，列出正在建置的帳號（前面還有人排隊時另說明依先後順序、仍排在幾個建置後面），說明指令沒有開始。
 - `run`：`timeout_ms` 從拿到名額、開始執行時才算（2026-12-02 起；之前等名額的時間也算在裡面，排很久的建置還沒開始就逾時）；等過時結果第一行註明等了多久、不算在時限裡。名額保留到指令結束（逾時則等整個程序群組結束）。
 - `job_start`：重的一般工作的名額保留到工作結束、被 `job_signal` 結束或連線結束。`detached: true`、`app_launch`，以及會一直跑的開發伺服器與監看程式（`heavy_command::keeps_running`：`npm run dev`、`cargo watch`、沒有 `build` 的 `vite` 等）不占名額，仍以較低優先順序執行。
 - shell 結束就算建置結束：留在程序群組裡的背景程序（例如 Gradle daemon）不占名額，照舊跟著連線結束。
@@ -117,11 +119,25 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 
 既有橋接在連線結束後約 5 秒結束整個程序群組（Mac）或整個 Job（Windows）。內建伺服器改成：
 
-- `run` 與一般的 `job_start`：跟著連線結束，和現在一樣。
+- `run` 與一般的 `job_start`：跟著連線結束（工作階段結束、「全部停止」、停止帳號、daemon 結束）。
 - `app_launch` 與 `job_start` 加 `detached: true`：脫離連線，Claude 工作階段結束後仍在執行（就像使用者自己開的 App）。
   - Mac：以新的 session 啟動（`setsid`），不在 `cm-hostctl` 的程序群組裡；`.app` 經 LaunchServices 開啟。
   - Windows：daemon 以 `cm_platform::spawn_child_allowing_breakaway` 啟動 `cm-hostctl`，它的 Job 帶 `JOB_OBJECT_LIMIT_BREAKAWAY_OK`；脫離的程序以 `CREATE_BREAKAWAY_FROM_JOB` 啟動。一般指令不另建 Job（否則 PowerShell 一結束，它用 `Start-Process` 開的 App 就跟著被關），所以都留在 `cm-hostctl` 的 Job 裡，連線結束時一起結束。
-- 脫離的程序由 `cm-hostctl` 記在 daemon 的資料夾，`job_list` 可列出、`job_signal` 可結束；daemon 重新啟動後不再追蹤。
+- 脫離的程序由 `cm-hostctl` 記在帳號的狀態資料夾，之後的連線也能用 `job_list` 列出、`job_signal` 結束。脫離的指令由一層外殼啟動，指令結束時把結束碼寫到 log 旁的 `.exit` 檔，連線結束後也寫得到。
+
+怎麼停（2026-12-05）：
+
+- 連線結束時，`cm-hostctl` 先對自己啟動的每個程序群組與看到的子孫送 SIGTERM，2 秒後仍在的 SIGKILL，並記下每個工作怎麼結束。Mac 上 daemon 對 `host` 先送 SIGTERM、最多等 8 秒才強制；daemon 結束時只送 SIGTERM，由 `cm-hostctl` 自己收尾。Windows 沒有溫和的停止方式，照舊靠 Job 物件結束整棵樹。以前「全部停止」直接 SIGKILL `cm-hostctl`，工作在自己的程序群組裡，會留在背景繼續跑。
+- 跑到別的 session（`setsid`）的子孫在執行中每秒追蹤一次，停止時一併結束；指令自己正常結束後刻意常駐的程序不動。
+- `cm-hostctl` 沒收尾就消失（當掉、被強制結束）時，daemon 依指令紀錄補做：只對「pid 加啟動時間」仍相符的程序送訊號；剛結束的連線另外結束原 shell 的程序群組。群組一旦看過是空的（`groupGone`），之後不再依群組編號處理（編號可能已經是別人的）。daemon 重新啟動時只依相符的程序清理。
+- `job_signal` 對已經完全結束的工作回「已經結束」，不再對可能被重用的 pid 送訊號。
+
+## 指令紀錄（2026-12-05）
+
+- daemon 為每條 `host` 連線建一個私人資料夾 `instances/<帳號>/hostctl/jobs/<連線 uuid v7>/`，用 `--jobs` 交給 `cm-hostctl`。
+- 每個指令一個 `<名稱>.json`（`j1`、`d1234`、`r2`）：種類、工作編號、pid 與啟動時間、指令（最多 4000 字；`run` 不記）、cwd、開始時間、脫離工作的 log 路徑、跑到群組外的子孫、輸出最後 8 KiB、結束（時間、結束碼或訊號、是否因連線結束）、指令結束後群組是否已確認清空（`groupGone`）。格式由 `crates/cm-hostctl/src/ledger/fixture.json` 固定，兩邊的測試都讀它。`run` 的紀錄只在指令結束後還有東西在跑時保留。
+- 指令與輸出可能含密碼：檔案權限 0600、資料夾 0700，不寫進任何 log、不放共用資料夾；結束的紀錄保留 7 天。
+- 協作（`docs/crew.md`〈本機工作〉）靠它知道監工與成員起的工作還在不在、怎麼結束的，並能停掉。
 
 ## 平台實作
 

@@ -27,6 +27,13 @@ describe('an account as one of its sign-ins has it', () => {
     expect(desktop.until).toBeUndefined();
   });
 
+  it('holds new starts only where 桌面版’s own sign-in is nearly full', () => {
+    const both: CrewWorker = { ...worker, holdsNewStarts: true, desktop: { state: 'ready' } };
+    expect(workerAs(both, 'desktop').holdsNewStarts).toBeUndefined();
+    const full: CrewWorker = { ...worker, desktop: { state: 'ready', holdsNewStarts: true } };
+    expect(workerAs(full, 'desktop').holdsNewStarts).toBe(true);
+  });
+
   it('waits for the person while it is not authorized', () => {
     const both: CrewWorker = {
       ...worker,

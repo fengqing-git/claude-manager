@@ -324,6 +324,43 @@
   color: var(--crew-danger-ink);
 }
 
+/* A row that opens a panel of its own. */
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+  border: none;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.linkRow[data-hovered] {
+  background: var(--crew-line);
+}
+
+.linkRow[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.rowValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .foot {
   display: flex;
   justify-content: flex-start;

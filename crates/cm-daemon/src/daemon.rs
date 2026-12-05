@@ -265,6 +265,7 @@ impl Daemon {
                 })
             },
         });
+        crew.bind_host_jobs(Arc::clone(parts.mcp.host_jobs()));
         let ssh_servers = crate::ssh_servers::SshServers::new(
             parts.store.clone(),
             Arc::clone(&parts.secrets),

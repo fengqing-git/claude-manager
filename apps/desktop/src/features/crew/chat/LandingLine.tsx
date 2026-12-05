@@ -19,12 +19,20 @@ function isWorthSaying(landing: CrewLanding | undefined): landing is CrewLanding
   return landing !== undefined && (landing.state !== 'open' || landing.ahead > 0);
 }
 
+/** Without what asks for landing: how far ahead the branch is, or that it landed. */
+function standingOnly(landing: CrewLanding | undefined): CrewLanding | undefined {
+  if (!landing || landing.state === 'landed') return landing;
+  const { problem: _problem, files: _files, ...rest } = landing;
+  return { ...rest, state: 'open' };
+}
+
 /**
  * Where the goal's branch stands against the work branch, in one line: how much is not there yet,
- * that it landed, or the one thing only the person can do about it.
+ * that it landed, or the one thing only the person can do about it. A project that hands its
+ * work in to its own queue lands nothing here, so there is nothing to do about it.
  */
-export function LandingLine({ goal }: { goal: CrewGoal }) {
-  const { landing } = goal;
+export function LandingLine({ goal, isHandedIn }: { goal: CrewGoal; isHandedIn: boolean }) {
+  const landing = isHandedIn ? standingOnly(goal.landing) : goal.landing;
   return (
     <Collapse isOpen={isWorthSaying(landing)} className={styles.frame}>
       {landing && <Line goal={goal.id} landing={landing} />}

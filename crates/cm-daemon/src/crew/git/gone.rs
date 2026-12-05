@@ -70,7 +70,7 @@ impl LinuxRepos {
     }
 
     /// Whether some branch, remote branch or tag has `commit`.
-    async fn is_on_a_ref(&self, site: &Site<'_>, commit: &str) -> Result<bool, String> {
+    pub(super) async fn is_on_a_ref(&self, site: &Site<'_>, commit: &str) -> Result<bool, String> {
         let is_id =
             matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit());
         if !is_id {

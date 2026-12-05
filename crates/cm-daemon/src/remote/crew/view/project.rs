@@ -16,6 +16,12 @@ impl View {
             ask_before_landing,
             created_at,
             updated_at,
+            // Settings of this computer's, kept and shown only there.
+            hand_in: _,
+            keep_merged_worktrees: _,
+            spare_worktrees: _,
+            member_commands: _,
+            machine_command: _,
         } = project;
         let places = self.places();
         phone::CrewProject {
@@ -94,6 +100,8 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         note,
         engine,
         is_held,
+        spec_template: _,
+        handbook_sections: _,
     } = member;
     phone::CrewMember {
         id: id.clone(),
@@ -170,6 +178,9 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         seats,
         note,
         engine,
+        // Absent: the card keeps its own.
+        spec_template: None,
+        handbook_sections: None,
     })
 }
 
@@ -186,6 +197,8 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         seats,
         note,
         engine,
+        spec_template: _,
+        handbook_sections: _,
     } = card;
     phone::CrewMemberDraft {
         name: name_of(name),

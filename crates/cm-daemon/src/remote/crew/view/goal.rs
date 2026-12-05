@@ -36,6 +36,10 @@ impl View {
             is_archived,
             created_at,
             updated_at,
+            // Only at the computer.
+            asks: _,
+            card_since: _,
+            record: _,
         } = goal;
         let places = self.places_of_goal(project, folder);
         let cm_proto::CrewCounts {
@@ -181,7 +185,11 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
             | Reason::ClaudeNotReady
             | Reason::Unavailable => Some(Need::NoLead),
             // They go on by themselves.
-            Reason::SeatsFull | Reason::Resting | Reason::Paused | Reason::Memory => None,
+            Reason::SeatsFull
+            | Reason::Resting
+            | Reason::Paused
+            | Reason::Memory
+            | Reason::Chats => None,
         };
         if need.is_some() {
             return need;

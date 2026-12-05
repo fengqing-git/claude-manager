@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { resetSeen } from './attention/seenStore';
 import { CrewPage } from './CrewPage';
-import { crewMock, findLead, findRail, findTask, rowOf } from './crewTestKit';
+import { crewMock, findLead, findRail, findTask, rowOf, unfoldRail } from './crewTestKit';
 
 let dispose: (() => void) | null = null;
 
@@ -44,6 +44,7 @@ describe('what each task works with', () => {
       expect(tagOf(rowOf(rail, 't00004') as HTMLElement)).toBe('gpt-5.5-codex · 高強度'),
     );
     // An agent nobody set and that has not started: its own default.
+    await unfoldRail(rail, '等待中');
     const quiet = rowOf(rail, 't00007') as HTMLElement;
     expect(tagOf(quiet)).toBe('預設模型 · 預設強度');
     expect(quiet).toHaveAccessibleName(/模型：預設，推理強度：預設/);

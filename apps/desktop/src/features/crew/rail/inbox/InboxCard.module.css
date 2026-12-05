@@ -1,0 +1,209 @@
+/* One thing that waits: who and what, its words, then what to do. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 10px 10px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: calc(100% + 8px);
+  min-width: 0;
+  margin: -2px -4px -1px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 18px var(--font-ui);
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.head[data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.head[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.face {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.mark :global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.2;
+}
+
+.from {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  color: var(--crew-text-2);
+  font-weight: 600;
+}
+
+.time {
+  flex: none;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.text {
+  width: 100%;
+  margin: 0;
+  color: var(--crew-text);
+  font: 400 12.5px / 1.5 var(--font-ui);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.text[data-clamped] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.whole {
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink);
+  font: 560 11.5px / 16px var(--font-ui);
+  cursor: default;
+}
+
+.whole[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.whole[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.command {
+  max-height: 96px;
+  margin: 0;
+  padding: 6px 9px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--crew-well);
+  color: var(--crew-text);
+  font: var(--text-code) / 1.5 var(--font-mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* A way beside the main ones: words alone. */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 560 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.quiet[data-end] {
+  margin-left: auto;
+}
+
+.quiet[data-hovered] {
+  background: var(--crew-card-2);
+  color: var(--crew-text);
+}
+
+.quiet[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.quiet[data-disabled] {
+  opacity: 0.45;
+}
+
+.note textarea {
+  min-height: 0;
+  max-height: 100px;
+  field-sizing: content;
+  resize: none;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .head,
+  .quiet {
+    transition: none;
+  }
+}

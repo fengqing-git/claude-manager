@@ -27,8 +27,16 @@ export function useTaskActions(task: CrewTask) {
     setProblemAt(task.state);
   }
   const stopping = useTaskChange('crew.stopTask');
-  const moving = useTaskChange('crew.moveTask');
   const closing = useTaskChange('crew.closeTask');
+  // On the mutation itself: the view may be gone by the time the new member takes it up.
+  const moving = useDaemonMutation('crew.moveTask', {
+    onSuccess(moved) {
+      putTask(queryClient, moved);
+      const said = t('crew.task.moved', { member: spacedName(moved.memberName) });
+      showToast({ title: tightenPunctuation(said) });
+    },
+    onError,
+  });
   const isShown = useRef(true);
   useEffect(() => {
     isShown.current = true;
@@ -41,6 +49,10 @@ export function useTaskActions(task: CrewTask) {
     onMerged([merge]) {
       if (!merge) return;
       const { title } = merge.task;
+      if (merge.result === 'handed_in') {
+        showToast({ title: t('crewTask.handIn.sent', { title }), tone: 'success' });
+        return;
+      }
       if (merge.result === 'merged' || merge.result === 'nothing') {
         showToast({
           title: t(merge.result === 'merged' ? 'crew.merge.merged' : 'crew.merge.accepted', {
@@ -77,18 +89,12 @@ export function useTaskActions(task: CrewTask) {
       setProblem(null);
       merging.mutate({ tasks: [task.id] });
     },
-    close: (how: CrewClosedHow) => closing.mutate({ task: task.id, how }, { onError }),
-    move: (member: string, name: string) =>
-      moving.mutate(
-        { task: task.id, member },
-        {
-          onSuccess: () =>
-            showToast({
-              title: tightenPunctuation(t('crew.task.moved', { member: spacedName(name) })),
-            }),
-          onError,
-        },
+    close: (how: CrewClosedHow, keepWorktree = false) =>
+      closing.mutate(
+        { task: task.id, how, ...(keepWorktree ? { keepWorktree } : {}) },
+        { onError },
       ),
+    move: (member: string) => moving.mutate({ task: task.id, member }),
   };
 }
 

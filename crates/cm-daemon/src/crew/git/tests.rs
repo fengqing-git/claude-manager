@@ -2,7 +2,9 @@
 // The test Linux runs git and Mac paths.
 #![cfg(unix)]
 
+mod fork;
 mod sweep;
+mod trees;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -103,6 +105,7 @@ fn fixture() -> Fixture {
             folders: vec![repo.display().to_string()],
             placed: GoalPlaced::default(),
             is_worktree_used: false,
+            keeps_merged: false,
             accounts: vec![lead],
         },
         _dir: dir,
@@ -121,6 +124,7 @@ fn task(id: &str, placed: Option<&Placed>) -> TaskGit {
         branch: placed.and_then(|placed| placed.branch.clone()),
         base: placed.and_then(|placed| placed.base.clone()),
         worktree: placed.map(|placed| placed.worktree.display().to_string()),
+        from: None,
     }
 }
 

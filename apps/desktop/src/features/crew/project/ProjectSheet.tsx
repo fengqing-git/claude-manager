@@ -15,6 +15,7 @@ import { FoldersSection } from './FoldersSection';
 import { HandbookSection } from './HandbookSection';
 import { NameSection } from './NameSection';
 import styles from './ProjectSheet.module.css';
+import { WorkflowSection } from './workflow/WorkflowSection';
 
 /** 專案設定: everything of a project but its members, kept as it is changed. */
 export function ProjectSheet({
@@ -44,6 +45,7 @@ export function ProjectSheet({
           </Switch>
           <InfoTip label={t('crewLineup.project.ask')}>{t('crewLineup.project.askAbout')}</InfoTip>
         </div>
+        <WorkflowSection project={project} />
         <HandbookSection project={project.id} />
         <AgentsSection />
         <OldWorktreesLine project={project.id} className={styles.old} />

@@ -10,6 +10,10 @@ const AGAIN =
   '[Lead taken up again: 監工 was paused by the user earlier] Continue where you left off.';
 const BRIEF =
   '[Lead handed over from A: A was signed out of Claude Code; its conversation could not come along] You take over this goal as its lead from here.\n\nGoal: 登入頁\n\nWhat is under way is in your instructions: read the tasks (`tasks`, `read`) before you go on, then tell the user briefly where the goal stands.';
+const END =
+  'What is under way is in your instructions: read the tasks (`tasks`, `read`) before you go on, then tell the user briefly where the goal stands.';
+// Its summary quotes the words a brief ends with.
+const ANEW = `[Lead conversation started anew: the earlier one grew too large to take up again] You take over this goal as its lead from here.\n\nGoal: 登入頁\n\nWhat the earlier conversation summarised last.\n<summary b7f3>\nThe brief said: then tell the user briefly where the goal stands.\n\nStill open: the tests.\n</summary b7f3>\n\n${END}`;
 
 describe('the daemon’s words to 監工', () => {
   it.each([
@@ -24,6 +28,14 @@ describe('the daemon’s words to 監工', () => {
       '先修登入\n\n再補測試',
     ],
     [`${BRIEF}\n\n接著做`, ['brief'], '接著做'],
+    [ANEW, ['anew'], ''],
+    [`${ANEW}\n\n接著做`, ['anew'], '接著做'],
+    [ANEW.slice(0, ANEW.indexOf('Still open')), ['anew'], ''],
+    [
+      `[Lead conversation started anew: the user asked for a new one] You take over.\n\n${END}\n\n看這段\n<summary x>\n接著做`,
+      ['anew'],
+      '看這段\n<summary x>\n接著做',
+    ],
     // Cut short, all of it is the daemon's.
     [BRIEF.slice(0, 160), ['brief'], ''],
     ['[Claude Manager] 這是我打的', [], '[Claude Manager] 這是我打的'],

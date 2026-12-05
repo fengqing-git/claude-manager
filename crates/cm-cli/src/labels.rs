@@ -2,7 +2,7 @@
 
 use cm_proto::catalog::describe;
 use cm_proto::{
-    BootPhase, ComponentId, ComponentState, FolderState, InstanceState, NoticeCode,
+    BootPhase, ComponentId, ComponentState, FolderState, InstanceState, Notice, NoticeCode,
     RestoredFolderState, SshAccess, SshAccessState,
 };
 
@@ -72,8 +72,13 @@ pub(crate) fn ssh_state(texts: Texts, access: &SshAccess) -> String {
     texts.get(key).to_owned()
 }
 
-pub(crate) fn notice(texts: Texts, code: NoticeCode) -> &'static str {
-    texts.get(match code {
+pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
+    // A crew worker's quota holds new tasks only from a point of its own.
+    let is_held = notice
+        .params
+        .get("holds")
+        .is_some_and(|holds| holds == "true");
+    texts.get(match notice.code {
         NoticeCode::DaemonRecovered => "notice.daemon_recovered",
         NoticeCode::DaemonUpdated => "notice.daemon_updated",
         NoticeCode::DaemonStopping => "notice.daemon_stopping",
@@ -90,6 +95,8 @@ pub(crate) fn notice(texts: Texts, code: NoticeCode) -> &'static str {
         NoticeCode::BrowserMemoryPageStopped => "notice.browser_memory_page_stopped",
         NoticeCode::BrowserMemoryClosed => "notice.browser_memory_closed",
         NoticeCode::OpenFilesLow => "notice.open_files_low",
+        NoticeCode::CrewQuotaNearlyFull if is_held => "notice.crew_quota_nearly_full",
+        NoticeCode::CrewQuotaNearlyFull => "notice.crew_quota_high",
     })
 }
 

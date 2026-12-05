@@ -2,8 +2,7 @@
 
 use cm_model::InstanceId;
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, CrewTaskState,
-    TeamMemberRef,
+    ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, TeamMemberRef,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -11,9 +10,6 @@ use jiff::Timestamp;
 use super::Crew;
 use super::goals::Goal;
 use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate};
-
-/// Most tasks the brief names.
-const MAX_BRIEF_TASKS: usize = 40;
 
 fn lead_goal(goal: &Goal) -> LeadGoal {
     LeadGoal {
@@ -32,6 +28,10 @@ fn lead_goal(goal: &Goal) -> LeadGoal {
 impl CrewForLead for Crew {
     fn goal(&self, goal: &str) -> Option<LeadGoal> {
         self.state().goals.get(goal).map(lead_goal)
+    }
+
+    fn has_running_work(&self, goal: &str) -> bool {
+        self.has_running_jobs(goal)
     }
 
     fn goals(&self) -> Vec<LeadGoal> {
@@ -83,6 +83,18 @@ impl CrewForLead for Crew {
 
     fn news(&self, goal: &str) -> Option<LeadNews> {
         self.news_for(goal)
+    }
+
+    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
+        self.urgent_news_for(goal)
+    }
+
+    fn turn_state(&self, goal: &str, is_on: bool, card_since: Option<Timestamp>) {
+        self.lead_turn(goal, is_on, card_since);
+    }
+
+    fn open_items<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(self.open_items_text(goal))
     }
 
     fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()> {
@@ -199,7 +211,11 @@ impl Crew {
                 .collect();
             text.push_str(&format!("Capacities: {}\n", capacities.join(", ")));
         }
-        if project.view.ask_before_landing {
+        if project.view.hand_in.is_some() {
+            text.push_str(
+                "The project hands work in to its own queue: `merge` hands a task in. There is no landing here, so never `land` or offer to.\n",
+            );
+        } else if project.view.ask_before_landing {
             text.push_str(
                 "The project asks before landing: the user agrees first, then `land` with agreed: true.\n",
             );
@@ -209,30 +225,6 @@ impl Crew {
             "Tasks: {} working, {} waiting, {} for you, {} waiting for the person, {} closed\n",
             counts.working, counts.waiting, counts.for_lead, counts.needs_you, counts.closed
         ));
-        let yours: Vec<String> = state
-            .tasks
-            .values()
-            .filter(|task| {
-                task.goal == goal
-                    && matches!(
-                        task.state,
-                        CrewTaskState::Asking | CrewTaskState::Stopped | CrewTaskState::Done
-                    )
-            })
-            .take(MAX_BRIEF_TASKS)
-            .map(|task| {
-                format!(
-                    "- {} “{}” ({}): {}",
-                    task.id,
-                    task.title,
-                    task.member_name,
-                    super::board::record::word(&task.state)
-                )
-            })
-            .collect();
-        if !yours.is_empty() {
-            text.push_str(&format!("For you now:\n{}\n", yours.join("\n")));
-        }
         text
     }
 }

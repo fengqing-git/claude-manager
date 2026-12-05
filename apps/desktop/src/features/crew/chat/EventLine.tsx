@@ -1,8 +1,10 @@
-import { Clock, Flag } from 'lucide-react';
+import { Clock, Flag, MessageSquarePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TeamHandoverCause } from '@/ipc/types';
+import { workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
 import styles from './EventLine.module.css';
+import { isAnewCause } from './goalWords';
 import type { LeadEvent } from './leadRows';
 
 const LIMITS: ReadonlySet<TeamHandoverCause> = new Set(['five_hour_limit', 'weekly_limit']);
@@ -24,9 +26,13 @@ export function EventLine({
   const { change } = event;
   const time = when.clock(event.at);
   const cause = t(`crew.cause.${change.cause ?? 'other'}`);
+  const anew = isAnewCause(change.cause) ? change.cause : undefined;
+  const isSameLead = change.from && workerKey(change.from.worker) === workerKey(change.to.worker);
   let text: string;
   if (!change.from) text = t('crew.lead.took', { to: change.to.name, time });
-  else {
+  else if (anew && isSameLead) {
+    text = t(`crew.lead.anew.${anew}`, { to: change.to.name, time });
+  } else {
     text = t(change.contextLost ? 'crew.lead.changedFresh' : 'crew.lead.changed', {
       from: change.from.name,
       cause,
@@ -34,7 +40,7 @@ export function EventLine({
       time,
     });
   }
-  const Icon = change.cause && LIMITS.has(change.cause) ? Clock : Flag;
+  const Icon = anew ? MessageSquarePlus : change.cause && LIMITS.has(change.cause) ? Clock : Flag;
   return (
     <div
       className={styles.line}

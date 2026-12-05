@@ -70,7 +70,7 @@ pub(crate) fn window_of(kind: &str) -> Option<TeamQuotaWindow> {
 }
 
 /// The share of a window from which an account takes no new tasks.
-fn nearly_full_at(window: TeamQuotaWindow) -> u8 {
+pub(crate) fn nearly_full_at(window: TeamQuotaWindow) -> u8 {
     match window {
         TeamQuotaWindow::FiveHour => NEARLY_FULL_FIVE_HOUR_PERCENT,
         TeamQuotaWindow::Weekly => NEARLY_FULL_WEEKLY_PERCENT,

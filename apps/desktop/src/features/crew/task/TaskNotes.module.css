@@ -1,0 +1,52 @@
+/* Quiet lines under who does it, one fact each. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 18px 12px;
+  list-style: none;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.note[data-tone="warn"] {
+  color: var(--crew-rest-ink);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--crew-text-4);
+}
+
+.note[data-tone="warn"] .icon {
+  color: var(--color-warn-dot);
+}
+
+.icon :global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+.words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note .link {
+  display: inline;
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+  line-height: 17px;
+}

@@ -15,6 +15,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::Instant;
 
+use super::super::ends::NOT_READY_DETAIL;
 use super::super::program::process::until;
 use super::super::{End, Input, Output, RunSpec, Start};
 use super::Accounts;
@@ -23,7 +24,7 @@ use super::sent::{Held, Sent};
 use super::turns::{Question, Turns};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::RunnerEvent;
-use crate::team::watchdog::{Quiet, Watchdog, watchdog};
+use crate::team::watchdog::{Patience, Quiet, patience};
 
 /// How often the run looks around: who watches, what still waits.
 const TICK: Duration = Duration::from_millis(500);
@@ -88,7 +89,7 @@ pub(super) struct Run<'a> {
     is_watched: bool,
     limits: Vec<DesktopRateLimit>,
     quiet: Quiet,
-    watchdog: Watchdog,
+    patience: Patience,
     next_seq: Option<(String, u64)>,
     /// An end found among events that fell behind.
     late_end: Option<End>,
@@ -153,7 +154,7 @@ impl<'a> Run<'a> {
             is_watched: false,
             limits: Vec::new(),
             quiet: Quiet::new(),
-            watchdog: watchdog(),
+            patience: patience(),
             next_seq: None,
             late_end: None,
             settings: (None, None),
@@ -187,8 +188,7 @@ impl<'a> Run<'a> {
             return end;
         }
         loop {
-            let quiet = self.quiet_limit();
-            let quiet_at = quiet.map(|limit| self.quiet.until(limit));
+            let quiet_at = self.silence_due();
             let pause_at = self.pause_at.filter(|_| !self.is_interrupted);
             let interrupt_until = self.interrupt_until;
             let turn_over_at = self.turn_over.as_ref().map(|(at, _)| *at);
@@ -228,11 +228,9 @@ impl<'a> Run<'a> {
                     self.would_not_stop()
                 }
                 () = until(quiet_at) => {
-                    let minutes = quiet.map_or(0, |limit| limit.as_secs() / 60);
-                    tracing::info!(task = self.spec.task, minutes, "a member's conversation showed no progress for too long; ending it");
-                    Some(End::Transient {
-                        detail: format!("it showed no progress for {minutes} minutes"),
-                    })
+                    let minutes = self.quiet.tell();
+                    self.say(Output::Silent { minutes }).await;
+                    None
                 }
                 _ = tick.tick() => self.look_around().await,
             };
@@ -314,12 +312,13 @@ impl<'a> Run<'a> {
         self.asked.is_some() || self.waits_for.is_some()
     }
 
-    fn quiet_limit(&self) -> Option<Duration> {
-        let is_still = self.waits() || self.is_interrupted || self.is_watched;
-        (self.is_turn_on && !is_still).then(|| {
-            self.quiet
-                .limit(&self.watchdog, self.turns.steps.is_mid_step())
-        })
+    /// When the silence of the turn under way is to be told; `None` while it waits on anybody.
+    fn silence_due(&self) -> Option<Instant> {
+        if !self.is_turn_on || self.waits() || self.is_interrupted {
+            return None;
+        }
+        self.quiet
+            .tell_at(&self.patience, self.turns.steps.is_mid_step())
     }
 
     async fn subscribe(&mut self) -> Option<broadcast::Receiver<RunnerEvent>> {
@@ -368,9 +367,6 @@ impl<'a> Run<'a> {
             || self.launched.live.host.lock().has_window();
         if is_watched != self.is_watched {
             self.is_watched = is_watched;
-            if !is_watched {
-                self.quiet = Quiet::new();
-            }
             self.say(Output::Watched(is_watched)).await;
         }
         if let Some(end) = self.deliver().await {
@@ -442,7 +438,7 @@ fn not_ready(stuck: ClaudeStuck) -> End {
         ClaudeStuck::CodeMode => {
             "Claude Code asks whether to turn on Code Mode: open a conversation of that account and choose there"
         }
-        ClaudeStuck::NotReady => "Claude Code did not get ready in time after it started",
+        ClaudeStuck::NotReady => NOT_READY_DETAIL,
     };
     End::CannotStart {
         detail: detail.into(),

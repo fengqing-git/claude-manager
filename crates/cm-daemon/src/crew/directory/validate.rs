@@ -6,6 +6,7 @@ use cm_proto::{
     TeamColor, TeamMemberRef, TeamRoleAvatar, TeamRoleIcon,
 };
 
+use super::settings;
 use crate::teams::secrets;
 use crate::teams::validate;
 
@@ -206,6 +207,14 @@ pub(in crate::crew) fn member(
             Some(note)
         }
     };
+    let spec_template = match new.spec_template {
+        Some(parts) => settings::spec_template(&parts)?,
+        None => before.map_or_else(Vec::new, |before| before.spec_template.clone()),
+    };
+    let handbook_sections = match new.handbook_sections {
+        Some(names) => settings::handbook_sections(&names)?,
+        None => before.map_or_else(Vec::new, |before| before.handbook_sections.clone()),
+    };
     Ok(CrewMember {
         id,
         name,
@@ -220,6 +229,8 @@ pub(in crate::crew) fn member(
         note,
         engine: new.engine,
         is_held: before.is_some_and(|before| before.is_held),
+        spec_template,
+        handbook_sections,
     })
 }
 
@@ -385,6 +396,8 @@ mod tests {
             tier: None,
             seats: None,
             note: None,
+            spec_template: None,
+            handbook_sections: None,
         }
     }
 

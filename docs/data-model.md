@@ -325,6 +325,23 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - 轉換：團隊 → 專案；角色的每個成員 → 一張卡（角色名，重複的加號碼；角色的職責 → 備註；`team_worker_holds` → `is_held`）；`team_memory` → 手冊；目標與它的對話 id、整合分支照用；未結束的任務（含「已接受、還在舊合併佇列」的）→ `stopped`（`update`），保留分支、worktree、對話 id 與還沒讀的訊息；已結束的 → `closed`（合併過 `merged`，接受了 `accepted`，失敗與取消 `kept`）；`is_legacy` → 唯讀的 `closed`，放在專案的一個封存目標裡；`team_pause` → `crew_pause`。每個沒封存的目標留一則 `converted` 消息給監工。
 - 任務的逐字稿與舊報告檔沿用 `teams/<專案>/tasks/`；成員的圖片在 `teams/<專案>/roles/<成員>.png`。
 
+#### 協作的操作（`0067_crew_ops.sql`）
+
+第 67 版，只加欄位與表（2026-12-05）。
+
+| 加在哪裡 | 內容 |
+|---|---|
+| `crew_projects.settings` | 只有使用者能寫的 JSON：交件與狀態指令、成員可自己跑的指令、worktree 設定、機器狀態指令（64 KiB 內） |
+| `crew_members.template` | 成員卡的任務說明範本與固定附上的手冊段（16 KiB 內） |
+| `crew_tasks` | `scope`（路徑前綴的 JSON 陣列）、`variant`、`forked_from`、`review`、`standing`（`done`…`failed`）、`hand_in`（JSON） |
+| `crew_task_texts.card` | 最新的結構化回報（256 KiB 內） |
+| `crew_asks` | 等使用者看、但不擋事的東西：`question`、`report`、`command` 的紀錄與回答 |
+| `crew_watches` | 監工的條件（`task_id` NULL）與成員的等待：條件、附註、期限、狀態 |
+| `crew_task_digests` | 任務留給接手對話的摘要（64 KiB 內） |
+| `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用） |
+
+新表都跟著專案、目標或任務一起刪（`ON DELETE CASCADE`）。
+
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
 使用者登記的、這台電腦上的 agent（`docs/delegation.md`〈這台電腦上的 agent〉）。
@@ -340,6 +357,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `effort` | 推理強度，傳給 agent 自己的設定；只有 `codex`、`claude_code`、`antigravity` 能有，NULL 用 agent 的預設（`0023`） |
 | `concurrency` | 同時進行的任務，至少 1（`CHECK`），沒有上限（`0023` 拿掉了 `0022` 的上限 4） |
 | `version` | 上次檢查時 `--version` 印出的第一行（100 字元內）；`custom` 不執行，所以是 NULL |
+| `codex_home` | 只有 `codex`：它用的 `CODEX_HOME`（絕對路徑，4096 位元組內）；NULL 是 Codex 自己的（`0067`） |
 | `created_at` | Unix 毫秒；列表依此排序 |
 
 - `0023` 重建 `host_agents`（SQLite 不能改 `CHECK`）：先把 `team_agents` 另存，再重建兩張表、放回原本的列與順序，避免刪除舊表時連帶刪掉主帳號的清單。`0025` 用同樣的做法讓 `kind` 接受 `antigravity`，保留每個 agent 的強度與同時執行數。

@@ -39,4 +39,9 @@ version?: string,
 /**
  * Why it cannot run now, in plain words; `None` when it can.
  */
-problem?: string, };
+problem?: string, 
+/**
+ * `codex` only: the `CODEX_HOME` it runs with, so that one computer holds several Codex
+ * sign-ins; absent: Codex's own.
+ */
+codexHome?: string, };

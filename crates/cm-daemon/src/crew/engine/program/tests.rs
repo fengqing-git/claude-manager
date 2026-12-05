@@ -117,9 +117,19 @@ async fn a_turn_ends_and_the_next_message_resumes_the_conversation() {
     );
     let resumed = calls[1]["args"].to_string();
     assert!(resumed.starts_with("[\"exec\",\"resume\"") && resumed.contains(SESSION));
-    let texts = lab.read("texts");
-    assert!(texts.lines().next().unwrap().contains("You are a member."));
-    assert!(!texts.lines().nth(1).unwrap().contains("You are a member."));
+    let texts: Vec<String> = lab
+        .read("texts")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(
+        texts[0].starts_with("由 Claude Manager 协作派出\n\n"),
+        "{}",
+        texts[0]
+    );
+    assert!(texts[0].contains("You are a member."));
+    assert!(!texts[1].contains("You are a member."));
+    assert!(!texts[1].contains("由 Claude Manager 协作派出"));
 }
 
 #[tokio::test]
@@ -340,23 +350,27 @@ echo 'working'; echo 'warn' >&2; echo 'All done.'"#,
 }
 
 #[tokio::test]
-async fn a_program_quiet_for_too_long_is_ended() {
-    use crate::team::watchdog::{WATCHDOG, Watchdog};
-    WATCHDOG.with(|watchdog| {
-        watchdog.set(Some(Watchdog {
-            quiet_between: Duration::from_millis(300),
-            quiet_during: Duration::from_millis(300),
-            quiet_most: Duration::from_millis(400),
+async fn a_silent_program_is_told_of_once_for_each_silence_and_goes_on() {
+    use crate::team::watchdog::{PATIENCE, Patience};
+    PATIENCE.with(|patience| {
+        patience.set(Some(Patience {
+            between_steps: Duration::from_millis(300),
+            during_step: Duration::from_millis(300),
         }));
     });
+    let is_silence = |output: &Output| matches!(output, Output::Silent { .. });
     let lab = Lab::new();
     let program = lab.python("codex", CODEX);
-    let run = started(&lab, HostAgentKind::Codex, &program, fresh("SLOW")).await;
-    let (end, _) = run.ended().await;
-    assert!(
-        matches!(&end, End::Transient { detail } if detail.contains("no output")),
-        "{end:?}"
-    );
+    let mut run = started(&lab, HostAgentKind::Codex, &program, fresh("SLOW UNTIL")).await;
+    run.until("a silence", is_silence).await;
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    // Its output ends the silence; the next one is told again.
+    std::fs::write(lab.dir.path().join("go"), "").unwrap();
+    run.until("the next silence", is_silence).await;
+    run.input.send(Input::Stop).await.unwrap();
+    let (end, rest) = run.ended().await;
+    assert_eq!(end, End::Stopped);
+    assert!(!rest.iter().any(is_silence), "{rest:?}");
 }
 
 #[tokio::test]

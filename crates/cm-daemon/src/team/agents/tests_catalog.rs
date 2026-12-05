@@ -28,6 +28,7 @@ fn new_cli(name: &str, cli: Option<&str>, program: &Path) -> NewHostAgent {
         model: None,
         effort: None,
         concurrency: 1,
+        codex_home: None,
     }
 }
 
@@ -171,6 +172,7 @@ fn saved_agents_load_only_with_a_cli_this_daemon_knows() {
         concurrency: 1,
         version: None,
         created_at: jiff::Timestamp::UNIX_EPOCH,
+        codex_home: None,
     };
     let opencode = Agent::from_record(record("cli", Some("opencode"))).unwrap();
     assert_eq!(opencode.cli.map(|cli| cli.name), Some("OpenCode"));

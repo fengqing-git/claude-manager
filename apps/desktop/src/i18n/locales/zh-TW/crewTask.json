@@ -1,0 +1,200 @@
+{
+  "crewTask": {
+    "standing": {
+      "unverified": "做完了，還沒驗證",
+      "waiting_external": "在等外面的事",
+      "needs_decision": "需要決定"
+    },
+    "report": {
+      "forBoss": "要你決定",
+      "nextStep": "下一步",
+      "forLead": "給監工",
+      "evidence": "佐證",
+      "delivered": "附上的檔案",
+      "full": "完整報告",
+      "openChanges": "查看改動",
+      "open": "打開",
+      "named": "{action}：{name}",
+      "seeAt": "查看 {file} 第 {line} 行",
+      "notFound": "找不到 {name}，可能已經移走了"
+    },
+    "review": {
+      "verdict": {
+        "ready": "可放行",
+        "fix_then_merge": "修了再放行"
+      },
+      "round": "第 {round} 輪",
+      "comments": "{count, plural, other {# 則意見}}",
+      "clean": "沒有需要改的地方",
+      "test": "會失敗的測試：{test}",
+      "pick": "選第 {number} 則意見",
+      "note": "附帶說一句（可不填）",
+      "sendBack": "{count, plural, =0 {退回給作者} other {退回給作者（#）}}",
+      "sentBack": "已退回給作者，修好後再審",
+      "sent": "已退回給{name}",
+      "of": "審查「{title}」",
+      "by": "審查：{verdict}",
+      "underway": "「{title}」正在審查"
+    },
+    "question": {
+      "permission": "在等你允許一個操作",
+      "plan": "擬好了計畫，等你看",
+      "terminal": "在終端機裡等你回答",
+      "showTerminal": "看終端機",
+      "answerOnCard": "用上面的卡片回答。",
+      "answerInTerminal": "到終端機裡回答。"
+    },
+    "approval": {
+      "title": "要執行這個指令嗎？",
+      "lead": "在等監工核准指令",
+      "decide": "我來決定",
+      "command": "指令",
+      "copy": "複製指令",
+      "hidden": "指令裡有看不見的字元，已經標出來，請看清楚。",
+      "note": "附註（可不填）",
+      "approve": "核准執行",
+      "deny": "不核准",
+      "runsHere": "{name}在這台電腦上工作，會直接在這裡執行",
+      "runsBy": "核准後由{name}執行",
+      "approved": "已核准，{name}會執行",
+      "denied": "已拒絕，{name}不會執行"
+    },
+    "handIn": {
+      "action": "交件",
+      "again": "再交一次",
+      "hint": "交給專案自己的合併佇列，不在這裡直接合併",
+      "sent": "已交件「{title}」",
+      "state": {
+        "sending": "正在交件…",
+        "queued": "已交件，排隊中",
+        "queuedAt": "已交件，排第 {position}",
+        "byHand": "已交件，等你或監工標記結果",
+        "verifying": "合併佇列正在驗證",
+        "merged": "已併入",
+        "wrapping": "已併入，正在收尾",
+        "notTaken": "佇列已併入，這裡還沒收尾",
+        "rejected": "被退回",
+        "withdrawn": "已撤回，還沒併"
+      },
+      "whyNotTaken": "佇列說已經併好了，但這台電腦還接不上併好的版本（常見原因：還沒 pull），所以還不能收尾。系統會自己再試。",
+      "commit": "提交 {commit}",
+      "mergedAs": "併成 {commit}",
+      "checked": "上次查看：{time}",
+      "waiting": "{count, plural, =1 {「{title}」在等它併完} other {# 個任務在等它併完}}",
+      "released": "後面的任務已經先開始，不再等它",
+      "dontWait": "不用等",
+      "dontWaitTitle": "讓後面的任務先開始？",
+      "dontWaitBody": "它們開始時看不到這次交件的改動。",
+      "withdraw": "撤回",
+      "withdrawTitle": "撤回「{title}」的交件？",
+      "withdrawBody": "Claude Manager 不再追蹤這次交件。合併佇列如果已經收下，要在那邊自己取消。",
+      "withdrawMergedBody": "佇列那邊已經併好了。撤回只是讓 Claude Manager 不再追蹤這次交件，任務回到「做完了」。",
+      "markMerged": "標記為已併",
+      "markRejected": "標記為退回",
+      "commitField": "併成的提交（可不填）",
+      "commitNeeded": "併成的提交（這台電腦上找得到的）",
+      "commitInvalid": "提交編號至少 7 個十六進位字元",
+      "reasonField": "原因（可不填）",
+      "confirmMerged": "確認已併",
+      "confirmRejected": "確認退回",
+      "held": "交件中，暫時不能傳話。要改的話先撤回。",
+      "heldMerged": "已併入，正在收尾，稍等一下。",
+      "heldNotTaken": "佇列已併入，但這裡還沒收尾，暫時不能傳話。要傳話請先撤回。"
+    },
+    "quota": {
+      "title": "在等額度恢復",
+      "say": "{name}的額度快用完了，恢復後會自己開始。"
+    },
+    "waits": {
+      "title": "在等",
+      "time": "{time}",
+      "file": "{path} 出現或改變",
+      "log": "{path} 出現「{text}」",
+      "process": "這台電腦上的程序 {pid} 結束",
+      "job": "背景工作 {job} 結束",
+      "deadline": "最晚等到 {time}",
+      "cancel": "不等了",
+      "cancelHint": "讓它接著做",
+      "cancelled": "不再等了"
+    },
+    "notes": {
+      "restricted": "這次它的寫入權限受限，不會自己提交（commit）",
+      "quiet": "已經 {span}沒有新動靜",
+      "quietAfter": "已經 {span}沒有新動靜，最後在做：{tool}",
+      "buildQueue": "在排隊等建置名額，第 {position} 位",
+      "forkedFrom": "從「{title}」分出來的另一版",
+      "codex": "也會出現在你的 Codex 應用裡；任務進行中在那邊打開，可能讓它續不下去"
+    },
+    "stop": {
+      "open_elsewhere": "這段對話正在別的地方開著（例如 Codex 應用）。換人會開一段新的對話；想讓原本的人接著做，先關掉那邊再按「繼續」。",
+      "org_settings": "這個登入被組織的設定擋住了，換一位成員做吧。",
+      "chats_full": "協作的對話位置滿了，有位置後按「繼續」。",
+      "context_full": "對話太長，原本那段接不下去了。換人會開一段新的對話，帶著目前的摘要。",
+      "disk_full": "磁碟空間滿了。清出空間後按「繼續」。",
+      "network": "網路中斷了。恢復後按「繼續」。",
+      "signed_out": "這個帳號要重新登入。登入後按「繼續」。"
+    },
+    "fork": {
+      "action": "另試一版",
+      "title": "另試一版",
+      "about": "從「{title}」最後一次提交的進度開一個新任務，照你說的方向再做一次。還沒提交的修改不會帶過去，原本的任務不受影響。",
+      "direction": "這次想怎麼試？",
+      "placeholder": "例如：改成分步驟填寫",
+      "member": "由誰做",
+      "start": "開始試",
+      "done": "已開出另一版",
+      "tooLong": "太長了，請縮短"
+    },
+    "close": {
+      "keepFolder": "接受，保留工作資料夾",
+      "keepFolderHint": "工作資料夾不會被自動清掉",
+      "keptFolder": "你選了保留工作資料夾"
+    },
+    "changes": {
+      "toggle": "改動",
+      "toggleCount": "{count, plural, other {改動，# 個檔案}}",
+      "title": "改動",
+      "back": "回到對話",
+      "files": "{count, plural, other {# 個檔案}}",
+      "list": "改動的檔案",
+      "cut": "太多了，後面的沒有列出",
+      "failed": "讀不到改動",
+      "none": "這個任務沒有改動任何檔案",
+      "binary": "這是二進位檔（例如圖片），看不到內容",
+      "empty": "沒有可以顯示的內容",
+      "noSuchFile": "這次改動裡沒有 {file}",
+      "lineNotShown": "第 {line} 行不在改動的範圍裡，打開檔案可以看到",
+      "renamed": "原本叫 {from}",
+      "status": {
+        "added": "新增",
+        "modified": "修改",
+        "deleted": "刪除",
+        "renamed": "改名",
+        "copied": "複製",
+        "type_changed": "類型改變"
+      },
+      "openFile": "打開檔案",
+      "column": "意見",
+      "commentNew": "在第 {line} 行寫意見",
+      "commentOld": "在刪掉的第 {line} 行寫意見",
+      "commentCount": "{count, plural, other {# 則意見}}",
+      "field": "第 {line} 行的意見",
+      "placeholder": "要改什麼？",
+      "save": "存下意見",
+      "orphan": "找不到原本那一行的意見",
+      "overall": "總評（可不填）",
+      "hint": "在行號旁按「＋」寫意見，會合成一則訊息傳給{name}",
+      "pending": "{count, plural, other {# 則意見會合成一則訊息傳給{name}}}",
+      "held": "交件中，要先撤回才能退回",
+      "tooLong": "意見太長了，請刪短一些",
+      "sendBack": "{count, plural, =0 {退回} other {退回（#）}}",
+      "sentToast": "意見已退回給{name}",
+      "message": {
+        "intro": "退回修改，意見如下：",
+        "lineNew": "{path} 第 {line} 行",
+        "lineOld": "{path} 刪掉的第 {line} 行",
+        "overall": "總評：{note}"
+      }
+    }
+  }
+}

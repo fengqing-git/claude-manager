@@ -78,6 +78,7 @@ export class MockAgents {
           ...(params.effort ? { effort: params.effort } : {}),
           concurrency: params.concurrency,
           version: sampleDetected().find((found) => found.program === params.program)?.version,
+          ...(params.kind === 'codex' && params.codexHome ? { codexHome: params.codexHome } : {}),
         };
         this.agents = [...this.agents, agent];
         emit();
@@ -93,6 +94,7 @@ export class MockAgents {
           model: fields.model ?? undefined,
           effort: fields.effort ?? undefined,
           concurrency: fields.concurrency,
+          codexHome: agent.kind === 'codex' ? (fields.codexHome ?? undefined) : undefined,
         });
         emit();
         return structuredClone(agent);

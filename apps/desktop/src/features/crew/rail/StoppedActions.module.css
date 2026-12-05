@@ -1,0 +1,71 @@
+/* A stopped task's ways on, under its words: quiet capsules, continuing the one that leads. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* Under the title: past the row's padding, the face and the gap. */
+  padding: 0 10px 8px 51px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 560 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease);
+}
+
+.action[data-hovered],
+.action[aria-expanded="true"] {
+  background: var(--stopped-hover, var(--crew-card));
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+}
+
+.action[data-pressed] {
+  background: var(--crew-card-2);
+}
+
+.action[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.action[data-primary] {
+  background: var(--crew-live-tint);
+  box-shadow: none;
+  color: var(--crew-live-ink);
+}
+
+.action[data-primary][data-hovered] {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.action[data-pending] {
+  opacity: 0.7;
+}
+
+.more {
+  width: 12px;
+  height: 12px;
+  margin-right: -3px;
+  color: var(--crew-text-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action {
+    transition: none;
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "crewPanels": {
+    "agent": {
+      "chooseHome": "Choose folder…",
+      "codexHome": "Codex home (optional)",
+      "codexHomeHint": "Leave empty for the usual ~/.codex. Another folder lets this agent use another Codex account.",
+      "homeAbsolute": "Use the folder’s full path."
+    },
+    "command": {
+      "risk": {
+        "file": "“{word}” is in “{folder}”, which members can change; whatever they put there runs as you.",
+        "more": "{count, plural, one {# more like this} other {# more like these}}",
+        "runner": "“{word}” does what files in the project say, and members can change them.",
+        "worktree": "“{word}” is in the task’s own worktree, written by the member doing the task."
+      },
+      "risks": "Risks in this command",
+      "tooLong": "A command can be at most {count} characters."
+    },
+    "commands": {
+      "about": "Members normally keep to their own worktree. What is listed here is the exception: they may run it as written, even where it reaches outside, such as claiming a ticket or a pre-check before handing in.",
+      "add": "Add a command",
+      "addButton": "Add",
+      "advisory": "This is a rule the members are told, not a technical limit. Don’t put passwords or keys here.",
+      "empty": "No commands yet. Members ask first when they need one.",
+      "full": "At most {count} commands.",
+      "placeholder": "e.g. gh pr create",
+      "remove": "Remove “{command}”",
+      "secret": "This looks like a password or key, which doesn’t belong here.",
+      "taken": "It is already on the list.",
+      "title": "Commands members may run",
+      "tooLong": "A command can be at most {count} characters."
+    },
+    "common": {
+      "done": "Done",
+      "notSaved": "Not saved",
+      "save": "Save"
+    },
+    "daily": {
+      "day": "Day",
+      "figure": {
+        "merged": "Merged",
+        "returned": "Sent back",
+        "waiting": "Waiting",
+        "working": "Working"
+      },
+      "how": {
+        "accepted": "Accepted",
+        "discarded": "Discarded",
+        "kept": "Branch kept"
+      },
+      "less": "Show fewer",
+      "more": "{count, plural, one {Show # more} other {Show # more}}",
+      "needs": "Waiting for you",
+      "noReading": "No usage reading yet",
+      "quietToday": "No task has finished or come back yet today.",
+      "quietYesterday": "No task finished or came back yesterday.",
+      "quota": "Usage",
+      "reason": "Reason: {reason}",
+      "title": "Daily summary",
+      "today": "Today",
+      "unread": "Couldn’t read this day’s summary",
+      "yesterday": "Yesterday"
+    },
+    "entry": {
+      "daily": "Today",
+      "dailyLabel": "Today’s summary",
+      "machines": "Machines and jobs",
+      "machinesRunning": "{count, plural, one {Machines and jobs, # job running} other {Machines and jobs, # jobs running}}"
+    },
+    "handIn": {
+      "about": "When the project has a merge queue of its own, the lead’s merges run your command instead.",
+      "command": "Hand-in command",
+      "commandHint": "The task is given in environment variables, such as CM_BRANCH, CM_COMMIT and CM_TASK_REF.",
+      "contract": "What the commands receive and print",
+      "env": {
+        "CM_BASE": "Where the task started",
+        "CM_BRANCH": "The task’s branch",
+        "CM_COMMIT": "The commit handed in",
+        "CM_GOAL_BRANCH": "The goal’s branch",
+        "CM_HAND_IN_ID": "The id your hand-in command printed; empty while handing in",
+        "CM_PROJECT_DIR": "The project folder",
+        "CM_TASK_ID": "Task id",
+        "CM_TASK_REF": "Ticket number, empty when none",
+        "CM_TASK_TITLE": "Task title",
+        "CM_WORKTREE": "The task’s worktree"
+      },
+      "handInPrints": "The hand-in command may print one line of JSON with an id; a non-zero exit sends the task back.",
+      "saved": "Hand-in saved",
+      "status": "Status command (optional)",
+      "statusHint": "Asked now and then for the place in line, verifying, merged or rejected. Without it, you or the lead mark the outcome.",
+      "statusPrints": "The status command prints:",
+      "title": "Hand-in",
+      "turnOff": "Turn hand-in off",
+      "turnedOff": "Hand-in is off; merges happen on this computer again",
+      "warning": "These commands run on this computer as you and can do anything you can. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too. Only use commands you trust."
+    },
+    "inbox": {
+      "aMember": "A member",
+      "approval": "{name} needs your OK to run a command",
+      "ask": "The lead asks you",
+      "authorize": "{name} needs your authorization once",
+      "chat_card": "A question waits in the lead’s conversation",
+      "folder": "Let {name} use the folder “{folder}”?",
+      "lead_menu": "The lead is stopped at a screen where you choose",
+      "lineup": "The lead suggests lineup changes",
+      "merge": "Ready to merge, waiting for your OK",
+      "org_settings": "{name} can’t load its organization’s settings",
+      "question": "{name} asks you",
+      "report": "A note for you",
+      "sign_in": "{name} needs to sign in again"
+    },
+    "jobs": {
+      "aTask": "A task",
+      "command": "Command",
+      "copy": "Copy command",
+      "detached": "Keeps going after its conversation ends",
+      "failed": "Failed, exit code {code}",
+      "lead": "Lead",
+      "leadOf": "Lead · {goal}",
+      "noOutput": "No output",
+      "none": "Nothing is running in the background.",
+      "output": "Command and output",
+      "state": {
+        "ended": "Done",
+        "lost": "Lost track",
+        "running": "Running"
+      },
+      "stop": "Stop",
+      "stopAsk": "Stop this job?",
+      "stopBody": "It and every process it started will end.",
+      "stopOf": "Stop “{command}”",
+      "stopRefused": "Not stopped",
+      "tail": "Last output",
+      "title": "Background jobs",
+      "unread": "Couldn’t read the background jobs"
+    },
+    "machineCommand": {
+      "about": "A command that reports on your build and test machines. The lead and members can see the result, read-only.",
+      "command": "Command",
+      "format": "The command prints JSON like this:",
+      "remove": "Remove command",
+      "removed": "Machine status command removed",
+      "saved": "Machine status command saved",
+      "title": "Machine status command",
+      "warning": "This command runs on this computer as you whenever the machines are looked up, with 60 seconds each time. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
+    },
+    "machines": {
+      "busy": "{running} of {slots} busy",
+      "checked": "Checked {time}",
+      "editCommand": "Edit command…",
+      "for": "{time} so far",
+      "free": "Free",
+      "idle": "Idle",
+      "noCommand": "Add a status command to see your build and test machines here.",
+      "none": "The command reported no machines.",
+      "others": "Other machines",
+      "problem": "The last check failed",
+      "queue": "Waiting in line",
+      "running": "{count, plural, other {# running}}",
+      "setUp": "Set command…",
+      "slot": "Slot {number}",
+      "slots": "Build slots on this computer",
+      "slotsAbout": "{count, plural, one {All accounts share # slot, first come, first served. Local agents and your own terminal don’t queue and aren’t shown here.} other {All accounts share # slots, first come, first served. Local agents and your own terminal don’t queue and aren’t shown here.}}",
+      "title": "Machines and jobs",
+      "unread": "Couldn’t read the machines",
+      "waited": "Waited {time}"
+    },
+    "notice": {
+      "quota": {
+        "fiveHour": "{name}’s 5-hour limit is nearly used up",
+        "holds": "new tasks wait until then",
+        "join": ", ",
+        "open": "new tasks still start for now",
+        "resets": "resets {time}",
+        "used": "{percent}% used",
+        "weekly": "{name}’s weekly limit is nearly used up"
+      }
+    },
+    "quota": {
+      "hold": "Nearly used up, so new tasks are waiting",
+      "holdAbout": "No new tasks start until the limit resets; those under way carry on.",
+      "holdShort": "New tasks waiting",
+      "startAnyway": "Start anyway",
+      "startAnywayFor": "Start new tasks for “{name}” anyway"
+    },
+    "spec": {
+      "add": "Add a part",
+      "customize": "Start from the usual",
+      "full": "At most {count} parts",
+      "gone": "No longer in the handbook: {names}",
+      "loading": "Reading the handbook…",
+      "noSections": "Split the handbook with “## Title” lines to choose sections here.",
+      "parts": "Each task for this member should cover",
+      "partsAbout": "A spec missing a part still goes out; the lead is warned.",
+      "placeholder": "e.g. Background",
+      "remove": "Remove",
+      "reset": "Use the usual",
+      "row": "Task spec",
+      "sections": "Handbook sections sent along",
+      "sectionsAbout": "This member gets these sections with each task.",
+      "summaryCustom": "{count, plural, one {# part} other {# parts}}",
+      "summarySections": "{count, plural, one {# handbook section} other {# handbook sections}}",
+      "summaryUsual": "Usual parts",
+      "taken": "That part is already there.",
+      "title": "Task spec template",
+      "tooLong": "At most {count} characters.",
+      "usual": {
+        "do": "what to do",
+        "handIn": "how to hand in",
+        "keep": "what not to touch",
+        "verify": "how to verify",
+        "why": "why"
+      },
+      "usualAre": "The usual parts are {parts}."
+    },
+    "workflow": {
+      "cleanedAfterMerge": "Cleared after merge",
+      "commands": "Member commands",
+      "commandsCount": "{count, plural, =0 {None} one {# command} other {# commands}}",
+      "handIn": "Hand-in",
+      "handInOff": "Merged on this computer",
+      "handInOn": "Merges run your command",
+      "keptAfterMerge": "Kept after merge",
+      "machine": "Machine status command",
+      "notSet": "Not set",
+      "set": "Set",
+      "spares": "{count, plural, one {# spare} other {# spares}}",
+      "title": "Hand-in, permissions and machines",
+      "worktrees": "Work folders"
+    },
+    "worktrees": {
+      "about": "Each task works in a folder of its own (a git worktree), then merges into its goal.",
+      "clean": "Clear after merging",
+      "cleanAbout": "Removes a task’s worktree once its work is confirmed merged. Off, it stays, and you can remove it from the list.",
+      "list": "All work folders",
+      "measuring": "Measuring sizes",
+      "none": "No worktrees now.",
+      "notRemoved": "Not removed",
+      "remove": "Remove",
+      "removeAnyway": "Remove anyway",
+      "removeAsk": "Remove this work folder?",
+      "removeBody": "Its folder is deleted from disk. Committed work stays, and changes that are not committed are never thrown away.",
+      "removeOf": "Remove “{name}”",
+      "removed": "Removed “{name}”",
+      "spares": "Spares kept ready",
+      "sparesAbout": "When the disk is slow and making a worktree times out, keep a few ready ahead.",
+      "state": {
+        "active": "Task under way",
+        "done": "Done, not closed yet",
+        "hand_in": "Handing in",
+        "kept": "Kept",
+        "merged": "Merged",
+        "spare": "Spare",
+        "unknown": "No task found"
+      },
+      "title": "Work folders",
+      "total": "{count, plural, one {# worktree, {size}} other {# worktrees, {size}}}",
+      "unmerged": "Not merged",
+      "unmergedBody": "Its work is not merged yet. Only the folder goes: the branch stays, and changes that are not committed are never thrown away.",
+      "unread": "Couldn’t read the worktrees",
+      "stays": "The folder is still there, usually because it holds changes that are not committed, or it is in use again."
+    }
+  }
+}

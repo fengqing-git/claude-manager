@@ -1,5 +1,6 @@
 //! The shell commands run in: the user's login shell on macOS, PowerShell on Windows.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
@@ -22,6 +23,16 @@ const NICENESS: &str = "10";
 /// The program and arguments that run `script`; start it with [`spawn_shell`].
 pub(crate) fn shell_command(script: &str, priority: Priority) -> Command {
     let (program, arguments) = invocation(script);
+    let arguments = arguments.into_iter().map(Into::into).collect();
+    at_priority(program, arguments, priority)
+}
+
+/// `program`, niced when it is to run at low priority (Windows lowers it once started).
+pub(super) fn at_priority(
+    program: PathBuf,
+    arguments: Vec<OsString>,
+    priority: Priority,
+) -> Command {
     #[cfg(not(windows))]
     if priority == Priority::Low {
         if std::path::Path::new(NICE).is_file() {
@@ -77,15 +88,17 @@ fn invocation(script: &str) -> (PathBuf, Vec<String>) {
     (shell, vec!["-c".to_owned(), script.to_owned()])
 }
 
+/// UTF-8 output whatever the console code page, and no progress records on stdout.
+#[cfg(windows)]
+pub(super) const POWERSHELL_PRELUDE: &str = "$ProgressPreference='SilentlyContinue';\
+    [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);\
+    $OutputEncoding=[Console]::OutputEncoding;";
+
 #[cfg(windows)]
 fn invocation(script: &str) -> (PathBuf, Vec<String>) {
     use base64::Engine;
 
-    // UTF-8 output whatever the console code page, and no progress records on stdout.
-    let prelude = "$ProgressPreference='SilentlyContinue';\
-        [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);\
-        $OutputEncoding=[Console]::OutputEncoding;";
-    let utf16: Vec<u8> = format!("{prelude}\n{script}")
+    let utf16: Vec<u8> = format!("{POWERSHELL_PRELUDE}\n{script}")
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
@@ -165,7 +178,24 @@ pub(crate) fn interrupt_tree(pid: u32) {
     kill_tree(pid, false);
 }
 
-/// Whether a process (or, on Unix, its group) still exists.
+/// Whether the group `pid` led still has members after it ended (Unix; on Windows the
+/// connection's job object ends what is left).
+pub(crate) fn group_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        use nix::sys::signal::killpg;
+        use nix::unistd::Pid;
+
+        i32::try_from(pid).is_ok_and(|pid| killpg(Pid::from_raw(pid), None).is_ok())
+    }
+    #[cfg(windows)]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+/// Whether a process still exists.
 pub(crate) fn is_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {

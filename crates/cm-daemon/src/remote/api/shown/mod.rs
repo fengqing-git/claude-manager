@@ -13,7 +13,8 @@
 //! command's output, a background task's summary, and the plain-text fallback of anything that
 //! lost its content. Streamed pieces are kept only for Claude's words this phone was shown
 //! streaming. From the person's words, queued and taken back ones too, goes the app's note
-//! about attached files ([`attachment_note`]).
+//! about attached files ([`attachment_note`]). From a message of 協作's goes a command a member
+//! asked to have approved, as from that call's line: it is decided at the computer.
 
 pub(crate) mod attachment_note;
 mod controls;

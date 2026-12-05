@@ -135,6 +135,12 @@ impl Engine for Engines {
         Box::pin(self.fitness(sign_in))
     }
 
+    fn chat_room(&self) -> usize {
+        self.accounts
+            .chat()
+            .map_or(usize::MAX, |chat| chat.member_chat_room())
+    }
+
     fn is_live(&self, worker: &TeamMemberRef) -> bool {
         match worker {
             TeamMemberRef::Account(_) => true,

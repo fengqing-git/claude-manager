@@ -53,7 +53,17 @@ impl Unran {
 impl Git<'_> {
     /// Keeps the worktrees out of `git status` when nothing ignores them yet.
     pub(crate) async fn exclude_worktrees(&self, repository: &Path) -> Result<(), String> {
-        let probe = format!("{WORKTREES}/probe");
+        self.exclude_folder(repository, WORKTREES).await
+    }
+
+    /// Keeps `folder` (relative to the repository's top) out of `git status` when nothing
+    /// ignores it yet.
+    pub(crate) async fn exclude_folder(
+        &self,
+        repository: &Path,
+        folder: &str,
+    ) -> Result<(), String> {
+        let probe = format!("{folder}/probe");
         let ignored = self
             .run(repository, &["check-ignore", "-q", &probe])
             .await?;
@@ -69,13 +79,13 @@ impl Git<'_> {
         }
         // The path reaches the script as an argument, never as script text.
         let script = "mkdir -p -- \"$(dirname -- \"$1\")\" && printf '%s\\n' \"$2\" >> \"$1\"";
-        let pattern = format!("/{WORKTREES}/");
+        let pattern = format!("/{folder}/");
         let argv = ["sh", "-c", script, "sh", exclude, &pattern];
         let ran = self.exec(repository, &argv).await?;
         if ran.code == Some(0) {
             Ok(())
         } else {
-            Err("the worktree folder could not be added to .git/info/exclude".into())
+            Err(format!("{folder} could not be added to .git/info/exclude"))
         }
     }
 
@@ -150,6 +160,19 @@ impl Git<'_> {
     ) -> Result<Ran, Unran> {
         let argv: Vec<&str> = std::iter::once("git").chain(args.iter().copied()).collect();
         self.exec_env_within(cwd, &argv, env, limit).await
+    }
+
+    /// Like [`Git::run_with`], keeping up to `max` bytes of what it prints.
+    pub(crate) async fn run_capped(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        env: Vec<(String, String)>,
+        limit: Duration,
+        max: usize,
+    ) -> Result<Ran, Unran> {
+        let argv: Vec<&str> = std::iter::once("git").chain(args.iter().copied()).collect();
+        self.exec_bounded(cwd, &argv, env, limit, max).await
     }
 
     /// What a git command lists with `-z`, whole.

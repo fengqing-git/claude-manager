@@ -5,12 +5,14 @@ import type { TFunction } from 'i18next';
 import type {
   CrewClosedHow,
   CrewMember,
-  CrewStopReason,
+  CrewStop,
   CrewTask,
   CrewWait,
   CrewWorker,
 } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
+import { handInWords, takeInProblem } from './handIn';
+import { conditionWords, holderWords, queueParts } from './waitDetails';
 import { heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
 
 /** What the line takes from the rest of the project. */
@@ -22,6 +24,9 @@ export interface WordContext {
   clock: (at: string) => string;
   isPaused: boolean;
 }
+
+/** Between the parts of a line put together from several. */
+const PART = ' · ';
 
 /** One line of plain text: a question or a report may run over several. */
 export function oneLine(text: string | undefined): string {
@@ -48,9 +53,12 @@ function working(task: CrewTask, context: WordContext, t: TFunction): string {
   }
 }
 
+const firstTitle = (ids: readonly string[], context: WordContext) =>
+  ids.map(context.titleOf).find((title) => title !== undefined);
+
 function dependency(wait: CrewWait, isLeads: boolean, context: WordContext, t: TFunction): string {
   const ids = wait.tasks ?? [];
-  const first = ids.map(context.titleOf).find((title) => title !== undefined);
+  const first = firstTitle(ids, context);
   if (first === undefined) return t('crew.line.wait.dependencyUnknown', { count: ids.length });
   if (isLeads) return t('crew.line.wait.dependencyStuck', { title: first });
   return ids.length > 1
@@ -89,17 +97,144 @@ export function waitWords(
       return tightenPunctuation(t('crew.line.wait.folder', { name: spacedName(task.workerName) }));
     case 'paused':
       return t('crew.line.wait.paused');
+    case 'quota': {
+      const name = spacedName(task.workerName);
+      return tightenPunctuation(
+        wait.until === undefined
+          ? t('crewRail.wait.quota', { name })
+          : t('crewRail.wait.quotaUntil', { name, time: context.clock(wait.until) }),
+      );
+    }
+    case 'chats':
+      return t('crewRail.wait.chats');
+    case 'condition':
+      return conditionWords(wait.condition, context.clock, t);
+    case 'hand_in': {
+      const first = firstTitle(wait.tasks ?? [], context);
+      return first === undefined
+        ? t('crewRail.wait.handInUnknown')
+        : t('crewRail.wait.handIn', { title: first });
+    }
     case undefined:
       return t('crew.line.wait.plain');
   }
 }
 
-export function stopWords(reason: CrewStopReason | undefined, t: TFunction): string {
-  return reason ? t(`crew.line.stopped.${reason}`) : t('crew.line.stopped.plain');
+/** What was known of the stop says more than its kind. */
+export function stopWords(stop: CrewStop | undefined, t: TFunction): string {
+  if (!stop) return t('crew.line.stopped.plain');
+  return stop.cause
+    ? t(`crewRail.stop.cause.${stop.cause}`)
+    : t(`crew.line.stopped.${stop.reason}`);
 }
 
 export function closedWords(how: CrewClosedHow | undefined, t: TFunction): string {
   return how ? t(`crew.line.closed.${how}`) : t('crew.line.closed.plain');
+}
+
+export interface RowWords extends StateWords {
+  /** What a tooltip says: a working task's step word for word, or the rest of what is known. */
+  detail?: string;
+}
+
+const tooltip = (line: StateWords, more: string | undefined): RowWords =>
+  more ? { ...line, detail: `${line.text}\n${more}` } : line;
+
+function workingRow(
+  task: CrewTask,
+  line: StateWords,
+  context: WordContext,
+  t: TFunction,
+): RowWords {
+  const kind = task.activity?.kind;
+  if (context.isPaused || kind === 'starting' || kind === 'retrying') return line;
+  const text = oneLine(task.summary) || t('crew.line.working.plain');
+  return {
+    text,
+    tone: line.tone,
+    ...(task.activity && line.text !== text ? { detail: line.text } : {}),
+  };
+}
+
+/** A waiting row leads with its place in the queue and when it may start. */
+function waitingRow(
+  wait: CrewWait,
+  line: StateWords,
+  context: WordContext,
+  t: TFunction,
+): RowWords {
+  const text = [...queueParts(wait, context.clock, t), line.text].join(PART);
+  return tooltip({ text, tone: line.tone }, holderWords(wait, context.titleOf, t));
+}
+
+/**
+ * A row's line, in plain words only: a working task says its latest note, or just that it is at
+ * work; the command or file it is on, and what the program said as it stopped, go to `detail`. In
+ * the tray, where everything waits for the person, a stop does not say so again.
+ */
+export function rowLine(
+  task: CrewTask,
+  context: WordContext,
+  t: TFunction,
+  isInTray = false,
+): RowWords {
+  const line = taskLine(task, context, t);
+  switch (task.state) {
+    case 'working':
+      return workingRow(task, line, context, t);
+    case 'waiting':
+      return task.wait ? waitingRow(task.wait, line, context, t) : line;
+    case 'stopped': {
+      const shown = isInTray ? { text: stopWords(task.stop, t), tone: line.tone } : line;
+      return tooltip(shown, oneLine(task.stop?.detail) || undefined);
+    }
+    case 'asking':
+      return tooltip(line, task.question?.command);
+    case 'done':
+      return tooltip(line, oneLine(takeInProblem(task)) || undefined);
+    default:
+      return line;
+  }
+}
+
+function asking(task: CrewTask, t: TFunction, isBrief: boolean): StateWords {
+  const isYours = task.next === 'you';
+  const question = task.question;
+  const to = question?.to ?? (isYours ? 'you' : 'lead');
+  const tone = isYours ? 'you' : 'quiet';
+  // Claude Manager's own questions are worded here, not as its programs say them.
+  if (!isBrief && question?.kind) {
+    return { text: t(`crewRail.question.${to}.${question.kind}`), tone };
+  }
+  const text = isBrief ? '' : oneLine(question?.text);
+  return {
+    text: text
+      ? t(`crew.line.asking.${to}`, { text })
+      : t(to === 'you' ? 'crew.state.asking' : 'crew.line.asking.leadBare'),
+    tone,
+  };
+}
+
+function done(task: CrewTask, t: TFunction, isBrief: boolean): StateWords {
+  const isYours = task.next === 'you';
+  const handed = handInWords(task, t, isBrief);
+  if (handed) return isYours ? { text: handed.text, tone: 'you' } : handed;
+  const summary = isBrief ? '' : oneLine(task.summary);
+  // The member's own word on where it stands says more than the outcome (not every
+  // shortfall is a failure).
+  const isFailed = task.standing ? task.standing === 'failed' : task.outcome === 'failed';
+  if (isFailed) {
+    return {
+      text: summary
+        ? t('crew.line.done.failed', { text: summary })
+        : t('crew.line.done.failedBare'),
+      tone: isYours ? 'you' : 'danger',
+    };
+  }
+  return {
+    text: summary || t(isYours ? 'crew.line.done.forYou' : 'crew.line.done.plain'),
+    tone: isYours ? 'you' : 'ok',
+  };
 }
 
 /** Its line; `isBrief` where the question or the report stands in full beside it. */
@@ -115,37 +250,17 @@ export function taskLine(
       return { text: working(task, context, t), tone: isYours ? 'you' : 'live' };
     case 'waiting':
       return { text: waitWords(task, context, t), tone: isYours ? 'you' : 'quiet' };
-    case 'asking': {
-      const text = isBrief ? '' : oneLine(task.question?.text);
-      const to = task.question?.to ?? (isYours ? 'you' : 'lead');
-      return {
-        text: text
-          ? t(`crew.line.asking.${to}`, { text })
-          : t(to === 'you' ? 'crew.state.asking' : 'crew.line.asking.leadBare'),
-        tone: isYours ? 'you' : 'quiet',
-      };
-    }
+    case 'asking':
+      return asking(task, t, isBrief);
     case 'stopped': {
-      const text = stopWords(task.stop?.reason, t);
+      const text = stopWords(task.stop, t);
       if (isYours) return { text: t('crew.line.forYou', { text }), tone: 'you' };
-      const isPlain = task.stop?.reason === 'by_you' || task.stop?.reason === 'by_lead';
-      return { text, tone: isPlain || task.stop?.reason === 'update' ? 'quiet' : 'danger' };
+      const reason = task.stop?.reason;
+      const isPlain = reason === 'by_you' || reason === 'by_lead' || reason === 'update';
+      return { text, tone: isPlain ? 'quiet' : 'danger' };
     }
-    case 'done': {
-      const summary = isBrief ? '' : oneLine(task.summary);
-      if (task.outcome === 'failed') {
-        return {
-          text: summary
-            ? t('crew.line.done.failed', { text: summary })
-            : t('crew.line.done.failedBare'),
-          tone: isYours ? 'you' : 'danger',
-        };
-      }
-      return {
-        text: summary || t(isYours ? 'crew.line.done.forYou' : 'crew.line.done.plain'),
-        tone: isYours ? 'you' : 'ok',
-      };
-    }
+    case 'done':
+      return done(task, t, isBrief);
     case 'closed':
       return {
         text: closedWords(task.closed?.how, t),

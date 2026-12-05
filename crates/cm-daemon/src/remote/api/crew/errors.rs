@@ -39,6 +39,10 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
 
 /// A word of the crew's own.
 fn reason_of(word: &str) -> Option<CrewRefusal> {
+    // A command is approved only where all of it is shown: at the computer.
+    if word == "needs_approval" {
+        return Some(CrewRefusal::NeedsPerson);
+    }
     let reason: CrewRefusal = serde_json::from_value(serde_json::Value::from(word)).ok()?;
     (reason != CrewRefusal::Unknown).then_some(reason)
 }
@@ -96,6 +100,20 @@ mod tests {
             ApiError::TooLarge {
                 field: "text".into(),
                 limit: 16384
+            }
+        );
+    }
+
+    #[test]
+    fn a_command_is_approved_at_the_computer_only() {
+        let approval = cm_proto::ApiError::invalid_request("approve it on the computer")
+            .with_param("reason", "needs_approval");
+        assert_eq!(
+            to_phone(&approval),
+            ApiError::Crew {
+                reason: CrewRefusal::NeedsPerson,
+                field: None,
+                line: None
             }
         );
     }

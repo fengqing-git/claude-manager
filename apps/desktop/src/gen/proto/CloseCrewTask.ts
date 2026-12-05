@@ -5,4 +5,8 @@ export type CloseCrewTask = { task: string,
 /**
  * `accepted`, `kept` or `discarded`.
  */
-how: CrewClosedHow, };
+how: CrewClosedHow, 
+/**
+ * Its worktree stays too (「完成，保留工作树」).
+ */
+keepWorktree?: boolean, };

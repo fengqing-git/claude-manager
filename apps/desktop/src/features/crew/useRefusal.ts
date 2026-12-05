@@ -22,14 +22,26 @@ const REASONS = [
   'command',
   'control',
   'crew_unreadable',
+  'handed_in',
+  'no_hand_in',
+  'active',
+  'unmerged',
+  'ended',
+  'not_a_command',
+  'not_a_review',
+  'needs_approval',
 ] as const;
 
 export type RefusalReason = (typeof REASONS)[number];
 
+/** `reason` when it is one the page has words for. */
+export function knownReason(reason: unknown): RefusalReason | null {
+  return REASONS.find((known) => known === reason) ?? null;
+}
+
 /** Why the daemon refused a change, when it is one the page has words for. */
 export function refusalReason(error: ApiError): RefusalReason | null {
-  const reason = error.params?.reason;
-  return REASONS.find((known) => known === reason) ?? null;
+  return knownReason(error.params?.reason);
 }
 
 /** Says a refusal kindly; one the page has no words for is said as any error is. */

@@ -23,6 +23,7 @@ mod pick;
 mod pictures;
 mod plan;
 mod prompt;
+mod record;
 mod run;
 mod sending;
 mod share;
@@ -344,7 +345,11 @@ impl Leads {
                     wakes = false;
                     break;
                 }
-                Command::Archive | Command::Recheck | Command::Interrupt(_) => {}
+                Command::Archive
+                | Command::Recheck
+                | Command::Interrupt(_)
+                | Command::Anew
+                | Command::Measured { .. } => {}
             }
         }
         if wakes {

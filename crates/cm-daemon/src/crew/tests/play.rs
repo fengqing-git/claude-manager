@@ -1,6 +1,7 @@
 //! Engines, git and leads the test plays.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ use crate::team::live::images::Image;
 pub(in crate::crew) struct Engines {
     started: mpsc::UnboundedSender<Played>,
     runs: tokio::sync::Mutex<mpsc::UnboundedReceiver<Played>>,
+    /// How many more conversations of accounts it says could start.
+    pub(in crate::crew) room: AtomicUsize,
 }
 
 impl Default for Engines {
@@ -29,6 +32,7 @@ impl Default for Engines {
         Self {
             started,
             runs: tokio::sync::Mutex::new(runs),
+            room: AtomicUsize::new(usize::MAX),
         }
     }
 }
@@ -54,6 +58,10 @@ impl Engine for Engines {
     /// Accounts read while they work.
     fn is_live(&self, worker: &TeamMemberRef) -> bool {
         matches!(worker, TeamMemberRef::Account(_))
+    }
+
+    fn chat_room(&self) -> usize {
+        self.room.load(Ordering::SeqCst)
     }
 
     fn run<'a>(
@@ -164,6 +172,9 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) swept: Mutex<Vec<String>>,
     pub(in crate::crew) commits: Mutex<Committed>,
     pub(in crate::crew) committed: Mutex<Vec<String>>,
+    /// The files every task is said to have changed.
+    pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
+    pub(in crate::crew) trees: super::trees::Script,
 }
 
 impl Places {
@@ -291,7 +302,8 @@ impl Repos for Places {
         _goal: GoalGit,
         _task: TaskGit,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let changed = self.changed.lock().unwrap().clone();
+        Box::pin(async move { Ok(changed) })
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
@@ -396,6 +408,10 @@ impl LeadSteps for Leads {
     }
 
     fn recheck(&self) {}
+
+    fn try_again(&self, account: InstanceId) {
+        self.ask("try_again", &account.to_string());
+    }
 
     fn leading(&self, _account: InstanceId) -> Vec<String> {
         Vec::new()

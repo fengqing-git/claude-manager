@@ -19,9 +19,10 @@ export function useAgentReading(worker: TeamMemberRef): {
   const agent = 'agent' in worker ? agents?.find((each) => each.id === worker.agent) : undefined;
   const kind = agent?.kind ?? 'custom';
   const program = agent?.program ?? '';
+  const codexHome = agent?.codexHome;
   const { data: options } = useQuery({
-    queryKey: queryKeys.agentOptions(kind, program),
-    queryFn: () => daemon.call('team.agentOptions', { kind, program, refresh: false }),
+    queryKey: queryKeys.agentOptions(kind, program, codexHome),
+    queryFn: () => daemon.call('team.agentOptions', { kind, program, codexHome, refresh: false }),
     enabled: false,
   });
   return { agent, options };

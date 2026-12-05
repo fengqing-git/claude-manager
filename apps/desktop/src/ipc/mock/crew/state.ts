@@ -5,12 +5,15 @@ import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
   CrewGoal,
+  CrewJob,
   CrewLineup,
   CrewMember,
   CrewOldWorktrees,
   CrewProject,
+  CrewReportCard,
   CrewTask,
   CrewTaskState,
+  CrewWatch,
   CrewWorker,
   NewCrewMember,
   TeamMemberRef,
@@ -22,6 +25,8 @@ import { GoalDelays } from './goalDelays';
 import { leadChatsOf } from './leadChats';
 import { leadHostOf } from './leadTerminals';
 import { sampleLineups } from './lineupSamples';
+import { sampleJobs, sampleWatches } from './opsSamples';
+import { inboxOf } from './opsViews';
 import {
   goalIds,
   sampleGoals,
@@ -91,6 +96,12 @@ export class CrewState {
   readonly old = new Map<string, CrewOldWorktrees>();
   /** Why closed tasks' worktrees stay. */
   readonly kept = new Map<string, string>();
+  watches: CrewWatch[];
+  jobs: CrewJob[];
+  /** Structured reports, by task. */
+  readonly cards = new Map<string, CrewReportCard>();
+  /** Paths of the worktrees the person removed. */
+  readonly removedWorktrees = new Set<string>();
   readonly transcripts: MockTranscripts;
   readonly delays: GoalDelays;
 
@@ -102,6 +113,8 @@ export class CrewState {
     this.tasks = sampleTasks(now);
     this.workers = sampleWorkers(now);
     this.lineups = sampleLineups(now, this.workers);
+    this.watches = sampleWatches(now);
+    this.jobs = sampleJobs(now);
     this.transcripts = new MockTranscripts(
       runtime,
       (id) =>
@@ -218,9 +231,12 @@ export class CrewState {
       needsYou:
         of((task) => task.next === 'you') +
         (goal.waiting?.reason === 'needs_authorization' ? 1 : 0),
-      working: of((task) => task.state === 'working'),
-      waiting: of((task) => task.state === 'waiting'),
-      forLead: of((task) => task.next === 'lead'),
+      working: of((task) => task.state === 'working' && task.next !== 'you'),
+      waiting: of((task) => task.state === 'waiting' && task.next !== 'you'),
+      // Every other open task is the lead's to see through, as the daemon counts it.
+      forLead: of(
+        (task) => ['asking', 'stopped', 'done'].includes(task.state) && task.next !== 'you',
+      ),
       closed: of((task) => task.state === 'closed'),
     };
   }
@@ -240,7 +256,12 @@ export class CrewState {
     this.count(goal);
     goal.updatedAt = this.runtime.timestamp();
     this.runtime.emit({ event: 'crew.goal', data: structuredClone(goal) });
+    this.tellInbox(goal.project);
     return structuredClone(goal);
+  }
+
+  tellInbox(project: string): void {
+    this.runtime.emit({ event: 'crew.inbox', data: inboxOf(this, project) });
   }
 
   changed(task: CrewTask, state?: CrewTaskState): CrewTask {
@@ -248,7 +269,12 @@ export class CrewState {
       task.state = state;
       task.since = this.runtime.timestamp();
     }
-    if (task.state !== 'working') delete task.activity;
+    if (task.state !== 'working') {
+      delete task.activity;
+      delete task.lastTool;
+      delete task.lastOutputAt;
+      delete task.buildQueue;
+    }
     if (task.state !== 'waiting') delete task.wait;
     if (task.state !== 'asking') delete task.question;
     if (task.state !== 'stopped') delete task.stop;

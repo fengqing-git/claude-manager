@@ -2,6 +2,9 @@
 //! (`docs/crew.md`〈失敗〉). Their tasks wait meanwhile and go on by themselves.
 
 mod agents;
+mod chats;
+mod hold;
+mod quota;
 mod sign_in;
 mod view;
 
@@ -22,6 +25,7 @@ pub(crate) use self::agents::AgentReading;
 pub(crate) use self::sign_in::SignIn;
 use self::sign_in::is_persons;
 use super::board::record::{from_word, word};
+use super::engine::ORG_SETTINGS_DETAIL;
 use super::{Crew, State};
 
 /// How long a worker rests when nothing says when its limit resets.
@@ -30,6 +34,13 @@ const UNKNOWN_REST: SignedDuration = SignedDuration::from_hours(1);
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const LAST_CHECK: Duration = Duration::from_secs(30 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(15);
+
+/// What else keeps tasks from starting: quota nearly used up, and conversations all in use.
+#[derive(Default)]
+pub(super) struct Capacity {
+    quota: quota::Holds,
+    chats: chats::Waiting,
+}
 
 /// A worker at a limit, or that cannot work.
 #[derive(Debug, Clone)]
@@ -64,7 +75,31 @@ pub(super) enum Kind {
 impl Worker {
     /// One task at a time may start on it.
     pub(super) fn is_trying(&self) -> bool {
-        self.kind == Kind::Trying
+        self.kind == Kind::Trying || self.is_trying_settings()
+    }
+
+    /// Settings its organization requires did not load, which no check can see: only a run
+    /// tells whether they do now.
+    fn is_trying_settings(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Unavailable {
+                problem: CrewProblem::OrgSettings,
+                is_trying: true,
+                ..
+            }
+        )
+    }
+
+    /// Settings its organization requires do not load, whether or not a task tries now.
+    pub(super) fn lacks_org_settings(&self) -> bool {
+        matches!(
+            self.kind,
+            Kind::Unavailable {
+                problem: CrewProblem::OrgSettings,
+                ..
+            }
+        )
     }
 
     /// Only a person ends it.
@@ -311,9 +346,20 @@ impl Crew {
         });
     }
 
-    /// Its model answered in the middle of a turn: it is at no limit any more.
+    /// Its model answered in the middle of a turn: it is at no limit any more, and has the
+    /// settings it requires.
     pub(super) fn worker_answers(&self, sign_in: &SignIn) {
-        self.worker_held(sign_in, |kind| kind == Kind::Trying);
+        self.worker_held(sign_in, |kind| {
+            matches!(
+                kind,
+                Kind::Trying
+                    | Kind::Unavailable {
+                        problem: CrewProblem::OrgSettings,
+                        is_trying: true,
+                        ..
+                    }
+            )
+        });
     }
 
     fn worker_held(&self, sign_in: &SignIn, is_over: impl Fn(Kind) -> bool) {
@@ -355,6 +401,9 @@ impl Crew {
             if let TeamMemberRef::Account(account) = sign_in.worker {
                 self.state().second_windows.insert(account, readings);
                 self.tell_workers();
+                if let Some(crew) = self.arc() {
+                    tokio::spawn(async move { crew.watch_quota().await });
+                }
             }
             return;
         }
@@ -375,16 +424,26 @@ impl Crew {
                 return Err(ApiError::invalid_request("name an account or an agent"));
             }
         };
-        self.team.lift_readings(&worker).await;
         let mut sign_ins = vec![SignIn::from(&worker)];
         if let TeamMemberRef::Account(account) = worker {
             sign_ins.push(SignIn::second_of(account));
         }
+        // "Start anyway" for what is nearly full, noted from the readings before they lift.
+        for sign_in in &sign_ins {
+            self.start_anyway(sign_in).await;
+        }
+        self.team.lift_readings(&worker).await;
         for sign_in in sign_ins {
             if self.state().workers.remove(&sign_in).is_some() {
                 self.forget_worker_state(&sign_in);
             }
         }
+        if let TeamMemberRef::Account(account) = worker
+            && let Some(lead) = self.lead()
+        {
+            lead.try_again(account);
+        }
+        self.watch_quota().await;
         self.pass().await;
         self.workers().await
     }
@@ -483,6 +542,8 @@ impl Crew {
                 }
             }
         }
+        self.check_chats().await;
+        self.watch_quota().await;
     }
 
     /// The agents on this computer changed, or one was checked: those that could not work are
@@ -549,6 +610,9 @@ impl Crew {
             .sign_in_of(&TeamMemberRef::Account(account), choice);
         let until = until.filter(|until| *until > Timestamp::now());
         let record = match problem {
+            Some(CrewProblem::OrgSettings) => {
+                self.note_unavailable(&sign_in, CrewProblem::OrgSettings, ORG_SETTINGS_DETAIL)
+            }
             Some(problem) => self.note_unavailable(&sign_in, problem, ""),
             None => self.note_limited(&sign_in, until, ""),
         };

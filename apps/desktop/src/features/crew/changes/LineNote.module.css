@@ -1,0 +1,64 @@
+/* Both sit under their line, set in from the numbers, on the app's own typeface. */
+.editor,
+.note {
+  margin: 4px 12px 8px 36px;
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-lift);
+  animation: var(--motion-drop-in);
+}
+
+.field textarea {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 640px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--crew-live);
+  border-radius: 0 8px 8px 0;
+  background: var(--crew-live-tint);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--crew-text);
+  font: 12.5px / 1.55 var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.note .actions {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor {
+    animation: none;
+  }
+}

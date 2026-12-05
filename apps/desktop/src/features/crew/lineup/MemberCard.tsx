@@ -25,7 +25,7 @@ import { type CardLook, canLead } from './model/cards';
 import { cardSentence, lineWords } from './model/words';
 import { meterSentence, resetShort, valueWords, windowLabel } from './quota/barWords';
 import { CardQuota } from './quota/CardQuota';
-import type { QuotaBar } from './quota/quotaBars';
+import type { CardWindows } from './quota/quotaBars';
 import { SeatsStepper } from './SeatsStepper';
 import { SpeedMark, useTierLabel } from './SpeedMark';
 
@@ -34,7 +34,11 @@ export interface MemberCardProps {
   project: string;
   member: CrewMember;
   look: CardLook;
-  bars: readonly QuotaBar[];
+  windows: CardWindows;
+  /** Nearly full: it takes no new work until a window resets, unless told to start anyway. */
+  isHolding: boolean;
+  isStarting: boolean;
+  onStartAnyway: () => void;
   /** The speed above the standard one it asks Codex for. */
   speed: string | null;
   /** Its own engine, where the account works with the other. */
@@ -76,7 +80,10 @@ export function MemberCard({
   project,
   member,
   look,
-  bars,
+  windows,
+  isHolding,
+  isStarting,
+  onStartAnyway,
   speed,
   engine,
   fixes,
@@ -101,20 +108,19 @@ export function MemberCard({
   const [isMenuOpen, setMenuOpen] = useState(false);
   const line = lineWords(t, look, clock);
   const speedName = useTierLabel(member.worker, speed);
-  const quota = bars.map((bar) =>
-    meterSentence(t, bar, now, format.locale, (at) => format.relative(at, now)),
-  );
-  const windows = bars.map((bar) =>
+  const bars = [...windows.main, ...windows.extra];
+  const quota = [
+    ...bars.map((bar) =>
+      meterSentence(t, bar, now, format.locale, (at) => format.relative(at, now)),
+    ),
+    ...(isHolding ? [t('crewPanels.quota.hold')] : []),
+  ];
+  const resets = bars.map((bar) =>
     [windowLabel(t, bar), valueWords(t, bar), resetShort(t, bar, now, format.locale)]
       .filter(Boolean)
       .join(' · '),
   );
-  const isCut = useIsCut(
-    body,
-    [member.name, member.workerName, line.text, ...bars.map((bar) => windowLabel(t, bar))].join(
-      '\n',
-    ),
-  );
+  const isCut = useIsCut(body, [member.name, member.workerName, line.text, ...resets].join('\n'));
   return (
     <li
       className={styles.card}
@@ -134,7 +140,7 @@ export function MemberCard({
             <span className={styles.tipName}>{member.name}</span>
             <span>{member.workerName}</span>
             <span>{[line.text, line.extra].filter(Boolean).join(' ')}</span>
-            {windows.map((text) => (
+            {resets.map((text) => (
               <span key={text}>{text}</span>
             ))}
           </span>
@@ -208,7 +214,22 @@ export function MemberCard({
           )}
           <span className={styles.seatsRoom} />
         </div>
-        <CardQuota bars={bars} />
+        <CardQuota windows={windows} now={now} />
+        {isHolding && (
+          <div className={styles.hold} data-no-drag="">
+            <span className={styles.holdText} aria-hidden="true">
+              {t('crewPanels.quota.holdShort')}
+            </span>
+            <Button
+              className={styles.startAnyway}
+              aria-label={t('crewPanels.quota.startAnywayFor', { name: member.name })}
+              isPending={isStarting}
+              onPress={onStartAnyway}
+            >
+              {t('crewPanels.quota.startAnyway')}
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className={styles.seats} data-no-drag="">

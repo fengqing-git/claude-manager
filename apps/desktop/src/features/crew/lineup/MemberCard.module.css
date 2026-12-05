@@ -152,6 +152,61 @@
   font-weight: 600;
 }
 
+/* Nearly full, with the way past it; only the button takes the pointer from the card. */
+.hold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: -3px -7px -6px -5px;
+  padding: 4px 4px 4px 9px;
+  border-radius: 10px;
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font-size: 11.5px;
+  line-height: 16px;
+  animation: var(--motion-drop-in);
+}
+
+.holdText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.startAnyway {
+  flex: none;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background: var(--crew-card);
+  box-shadow: var(--crew-shadow-card);
+  color: var(--crew-text);
+  font: 600 11.5px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  pointer-events: auto;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.startAnyway[data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.startAnyway[data-pending] {
+  opacity: 0.6;
+}
+
+.startAnyway[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
 /* The seats' room: the same whether they rest or step. */
 .seatsRoom {
   flex: none;

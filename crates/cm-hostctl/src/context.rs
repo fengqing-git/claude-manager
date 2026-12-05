@@ -2,16 +2,21 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use crate::build_slots::BuildSlots;
 use crate::imaging::Shots;
 use crate::lease::InputLease;
+use crate::ledger::Ledger;
 use crate::platform::{DesktopHandle, ElementRef, Rect};
 use crate::shell::{DetachedStore, Jobs, Processes};
 
 /// Element positions remembered for clicking by element.
 const MAX_ELEMENTS: usize = 8000;
+/// How long what the connection started may take to stop politely when it ends. Shorter than
+/// the daemon waits for this program, at a normal stop and when it clears up after a crash.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 pub(crate) struct Context {
     pub(crate) desktop: DesktopHandle,
@@ -63,6 +68,14 @@ impl Context {
         self
     }
 
+    /// Records every command for the daemon.
+    pub(crate) fn with_records(self, ledger: Option<Ledger>) -> Self {
+        if let Some(ledger) = ledger {
+            self.processes.record_into(Arc::new(ledger));
+        }
+        self
+    }
+
     pub(crate) fn shots(&self) -> MutexGuard<'_, Shots> {
         self.shots.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -98,9 +111,9 @@ impl Context {
             .copied()
     }
 
-    /// Stops what this connection started that should not outlive it.
-    pub(crate) fn finish(&self) {
-        self.processes.stop_all();
+    /// Stops what this connection started that should not outlive it, politely first.
+    pub(crate) async fn finish(&self) {
+        self.processes.shutdown(STOP_GRACE).await;
     }
 
     pub(crate) fn folder(&self) -> &Path {

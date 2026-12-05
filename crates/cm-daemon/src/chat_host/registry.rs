@@ -21,6 +21,7 @@ use super::host::{Host, Surroundings};
 use super::signals::{HostSignal, Signals};
 use super::store::{self, Saved};
 use super::supervisor;
+use super::team_owned;
 use crate::events::EventBus;
 
 /// How long an ended host is kept for a window to come back to it.
@@ -310,12 +311,7 @@ impl ChatHosts {
     ) -> Result<ChatHost, ApiError> {
         self.ready().await;
         let _changing = self.changes.lock().await;
-        if self.map().len() >= MAX_CHAT_HOSTS {
-            return Err(ApiError::new(
-                ErrorCode::Busy,
-                format!("at most {MAX_CHAT_HOSTS} chats can be kept"),
-            ));
-        }
+        self.check_room(&record)?;
         let saved = Saved::new(super::limits::new_id(), instance, cwd, app_version, record);
         let root = self.root.clone();
         let written = saved.clone();
@@ -337,6 +333,38 @@ impl ChatHosts {
         };
         tracing::info!(host = %host.id, %instance, "kept a new chat");
         Ok(view)
+    }
+
+    /// The person's chats and the crew's members are counted apart, so that neither fills up the
+    /// other's room.
+    fn check_room(&self, record: &ChatRecord) -> Result<(), ApiError> {
+        if team_owned::is_members(record) {
+            if self.member_room() == 0 {
+                return Err(team_owned::members_full());
+            }
+        } else if !team_owned::is_teams(record)
+            && self.count(|record| !team_owned::is_teams(record)) >= MAX_CHAT_HOSTS
+        {
+            return Err(ApiError::new(
+                ErrorCode::Busy,
+                format!("at most {MAX_CHAT_HOSTS} chats can be kept"),
+            ));
+        }
+        Ok(())
+    }
+
+    /// How many more members' conversations could start.
+    pub(crate) fn member_room(&self) -> usize {
+        team_owned::MAX_MEMBER_HOSTS.saturating_sub(self.count(team_owned::is_members))
+    }
+
+    fn count(&self, counts: impl Fn(&ChatRecord) -> bool) -> usize {
+        // As `team_hosts`: no host is locked while the map is.
+        let hosts: Vec<Arc<Host>> = self.map().values().cloned().collect();
+        hosts
+            .iter()
+            .filter(|host| counts(&host.lock().record))
+            .count()
     }
 
     /// Removes a host for good: its programs end, its files go, and clients are told.

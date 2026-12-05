@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { createMockConnection } from '@/ipc/mock';
+import type { DaemonEvent } from '@/ipc/types';
+import { crewIds, latestMockCrew } from '.';
+
+const project = crewIds.app;
+
+function connect({ showcase = false } = {}) {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const events: DaemonEvent[] = [];
+  connection.client.subscribe((event) => events.push(event));
+  if (showcase) latestMockCrew()?.showOps();
+  return { client: connection.client, events };
+}
+
+describe('the sample data as it is', () => {
+  it('computes the inbox and a day from it', async () => {
+    const { client } = connect();
+    const inbox = await client.call('crew.inbox', { project });
+    expect(inbox.items.map((item) => item.kind)).toEqual(['question', 'lineup']);
+    const digest = await client.call('crew.digest', { project, day: 'today' });
+    expect(digest.working.length).toBeGreaterThan(0);
+    expect(digest.boss).toEqual(inbox.items);
+  });
+
+  it('lists a task changes and one file of them', async () => {
+    const { client } = connect();
+    const diff = await client.call('crew.taskDiff', { task: 't00002' });
+    expect(diff.hunks).toEqual([]);
+    const path = diff.files[0]?.path ?? '';
+    const file = await client.call('crew.taskDiff', { task: 't00002', path });
+    expect(file.hunks.length).toBeGreaterThan(0);
+    for (const hunk of file.hunks) {
+      const count = (...marks: string[]) =>
+        hunk.lines.filter((line) => marks.includes(line.slice(0, 1))).length;
+      expect([count(' ', '-'), count(' ', '+')]).toEqual([hunk.oldLines, hunk.newLines]);
+    }
+  });
+
+  it('answers for each task of a batch on its own', async () => {
+    const { client } = connect();
+    const outcomes = await client.call('crew.batch', {
+      tasks: ['t00002', 't00006'],
+      action: 'continue',
+    });
+    expect(outcomes.map((outcome) => Boolean(outcome.error))).toEqual([true, true]);
+    expect(outcomes.map((outcome) => outcome.reason)).toEqual(['not_now', 'not_now']);
+    const stopped = await client.call('crew.batch', { tasks: ['t00005'], action: 'continue' });
+    expect(stopped[0]?.task?.state).toBe('working');
+  });
+});
+
+describe('every newer state', () => {
+  it('shows waits, hand-ins, asks and a command to approve', async () => {
+    const { client } = connect({ showcase: true });
+    const { tasks } = await client.call('crew.tasks', { project });
+    const reasons = new Set(tasks.flatMap((task) => (task.wait ? [task.wait.reason] : [])));
+    for (const reason of ['hand_in', 'condition', 'quota', 'chats'] as const) {
+      expect(reasons).toContain(reason);
+    }
+    const inbox = await client.call('crew.inbox', { project });
+    expect(inbox.items.map((item) => item.kind)).toEqual(
+      expect.arrayContaining(['approval', 'ask', 'report', 'chat_card']),
+    );
+    const detail = await client.call('crew.taskDetail', { task: 'th0005' });
+    expect(detail.watches?.[0]?.state).toBe('pending');
+    expect((await client.call('crew.machines', { project })).machines).toHaveLength(2);
+  });
+
+  it('lets go of what waited once a hand-in is marked merged', async () => {
+    const { client, events } = connect({ showcase: true });
+    const merged = await client.call('crew.handIn', { task: 'th0001', step: 'mark_merged' });
+    expect(merged.state).toBe('closed');
+    const waited = await client.call('crew.taskDetail', { task: 'th0004' });
+    expect(waited.task.wait?.reason).toBe('seat');
+    expect(events.map((event) => event.event)).toContain('crew.inbox');
+  });
+
+  it('refuses to remove work that is not merged until told so', async () => {
+    const { client } = connect({ showcase: true });
+    const { items } = await client.call('crew.worktrees', { project });
+    const unknown = items.find((item) => item.state === 'unknown')?.path ?? '';
+    await expect(
+      client.call('crew.removeWorktree', { project, path: unknown }),
+    ).rejects.toMatchObject({ apiError: { params: { reason: 'unmerged' } } });
+    const left = await client.call('crew.removeWorktree', {
+      project,
+      path: unknown,
+      unmerged: true,
+    });
+    expect(left.items.map((item) => item.path)).not.toContain(unknown);
+  });
+
+  it('sends a review back and takes an answer once', async () => {
+    const { client } = connect({ showcase: true });
+    const author = await client.call('crew.sendBack', { task: 'th0012' });
+    expect([author.id, author.state]).toEqual(['t00006', 'working']);
+    const answer = { goal: 'o1role', ask: 'k00001', answer: '附上' };
+    const goal = await client.call('crew.answerAsk', answer);
+    expect(goal.asks?.map((ask) => ask.id)).toEqual(['k00002']);
+    await expect(client.call('crew.answerAsk', answer)).rejects.toMatchObject({
+      apiError: { code: 'conflict' },
+    });
+  });
+});

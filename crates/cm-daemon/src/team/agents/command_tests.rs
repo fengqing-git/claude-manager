@@ -18,6 +18,7 @@ fn agent(kind: HostAgentKind, model: Option<&str>) -> Agent {
         effort: None,
         concurrency: 1,
         version: None,
+        codex_home: None,
     }
 }
 

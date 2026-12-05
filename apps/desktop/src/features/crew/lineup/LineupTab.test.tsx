@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -61,7 +62,10 @@ describe('陣容', () => {
     const view = open();
     const named = async (name: string, what: RegExp) =>
       waitFor(async () => expect(await findCard(name)).toHaveAccessibleName(what));
-    await named('後端', /由 Codex 做，登入狀態與權杖更新，\+1，2／4，速度：Fast，每週額度已用 63%/);
+    await named(
+      '後端',
+      /由 Codex 做，登入狀態與權杖更新，\+1，2／4，速度：Fast，5 小時額度已用 41%.*每週額度已用 63%/,
+    );
     await named('前端', /等你回答，1／2/);
     await named('測試', /休息到 .*，3 個等著，0／3/);
     await named('文件', /已暫停，0／1/);
@@ -371,6 +375,44 @@ describe('a card’s speed', () => {
     // Pressing it opens the card as anywhere else on it does.
     await view.user.click(mark);
     expect(await editor('後端')).toBeVisible();
+    view.unmount();
+  });
+});
+
+describe('a card’s task spec and a nearly full sign-in', () => {
+  it('starts the spec from the usual parts and sends handbook sections along', async () => {
+    const view = open();
+    latestMockCrew()?.handbooks.set(crewIds.app, '## 建置\n用 pnpm。\n## 測試\n跑 vitest。');
+    await view.user.click(await findCard('後端'));
+    const box = await editor('後端');
+    await view.user.click(within(box).getByRole('button', { name: /^任務說明/ }));
+    await view.user.click(within(box).getByRole('button', { name: '以預設為底來改' }));
+    const add = within(box).getByRole('textbox', { name: '加一段' });
+    await view.user.type(add, '完成標準{Enter}');
+    await view.user.click(await within(box).findByRole('button', { name: '建置' }));
+    await waitFor(async () =>
+      expect(await memberOf(view.connection, crewIds.backend)).toMatchObject({
+        specTemplate: ['為什麼', '要做什麼', '怎麼驗', '別動什麼', '怎麼交件', '完成標準'],
+        handbookSections: ['建置'],
+      }),
+    );
+    await view.user.click(within(box).getByRole('button', { name: /^移除 完成標準/ }));
+    await view.user.click(within(box).getByRole('button', { name: '用回預設' }));
+    await waitFor(async () =>
+      expect((await memberOf(view.connection, crewIds.backend))?.specTemplate ?? []).toEqual([]),
+    );
+    view.unmount();
+  });
+
+  it('says a nearly full sign-in holds new tasks, and starts them anyway when asked', async () => {
+    const view = open();
+    latestMockCrew()?.showOps();
+    const start = await screen.findByRole('button', { name: '讓「前端」照樣開始新任務' });
+    await view.user.click(start);
+    await waitFor(() => expect(view.call).toHaveBeenCalledWith('crew.endRest', expect.any(Object)));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '讓「前端」照樣開始新任務' })).toBeNull(),
+    );
     view.unmount();
   });
 });

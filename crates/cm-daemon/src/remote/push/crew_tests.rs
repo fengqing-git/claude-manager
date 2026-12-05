@@ -279,3 +279,66 @@ fn each_subject_has_a_tag_of_its_own() {
     assert_eq!(ids.len(), subjects.len());
     assert_eq!(task().id(), task().id());
 }
+
+fn asking(ask: &str) -> CrewGoal {
+    let mut goal = idle();
+    goal.asks = vec![
+        serde_json::from_value(serde_json::json!({
+            "id": ask, "goal": GOAL, "kind": "question", "text": "Which?",
+            "at": "2026-12-01T00:00:00Z",
+        }))
+        .unwrap(),
+    ];
+    goal
+}
+
+#[test]
+fn a_question_of_the_lead_is_told_once_and_settled_when_answered() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let decision = Subject::Decision(GOAL.into());
+    assert_eq!(policy.goal(&asking("a1"), now), []);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    assert_eq!(policy.goal(&asking("a1"), now + NOW), []);
+    assert_eq!(policy.due(now + NOW * 4), [], "told already");
+    assert_eq!(
+        policy.goal(&idle(), now + NOW),
+        std::slice::from_ref(&decision)
+    );
+    let mut card = idle();
+    card.card_since = Some("2026-12-01T00:00:00Z".parse().unwrap());
+    policy.goal(&card, now);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    let mut old = asking("a2");
+    old.asks[0].at = "2026-10-01T00:00:00Z".parse().unwrap();
+    policy.goal(&old, now);
+    assert_eq!(
+        policy.due(now + NOW * 4),
+        [],
+        "asked before the daemon started"
+    );
+}
+
+#[test]
+fn a_lineup_that_waits_is_told_of_until_it_is_decided() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let decision = Subject::Decision("o1a2b3".into());
+    let mut lineup = sample::lineup();
+    lineup.created_at = "2026-12-01T00:00:00Z".parse().unwrap();
+    assert_eq!(policy.lineup(&lineup, now), None);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    assert!(policy.still_holds(&decision));
+    lineup.state = cm_proto::TeamLineupState::Applied;
+    assert_eq!(policy.lineup(&lineup, now + NOW), Some(decision.clone()));
+    assert!(!policy.still_holds(&decision));
+}
+
+#[test]
+fn an_alert_is_told_after_five_seconds_and_never_settled() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.alert(Alert::FilesLow, now);
+    policy.alert(Alert::FilesLow, now);
+    let alert = Subject::Alert(Alert::FilesLow);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&alert));
+    assert_ne!(alert.id(), Subject::Alert(Alert::Crashed).id());
+    assert_eq!(policy.missed(&[], &[], now + NOW), []);
+}

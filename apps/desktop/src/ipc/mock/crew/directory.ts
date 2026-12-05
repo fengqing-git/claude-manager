@@ -24,7 +24,14 @@ export function directoryHandlers(crew: CrewState) {
       crew.projects.push(project);
       return crew.changedProject(project);
     },
-    'crew.updateProject': ({ project: id, name, folders, capacities, askBeforeLanding }) => {
+    'crew.updateProject': ({
+      project: id,
+      name,
+      folders,
+      capacities,
+      askBeforeLanding,
+      ...more
+    }) => {
       const project = crew.project(id);
       if (name !== undefined) {
         if (name.trim() === '') delete project.name;
@@ -33,6 +40,18 @@ export function directoryHandlers(crew: CrewState) {
       if (folders) project.folders = folders;
       if (capacities) project.capacities = capacities;
       if (askBeforeLanding !== undefined) project.askBeforeLanding = askBeforeLanding;
+      const { handIn, keepMergedWorktrees, spareWorktrees, memberCommands, machineCommand } = more;
+      if (handIn) {
+        if (handIn.command.trim()) project.handIn = handIn;
+        else delete project.handIn;
+      }
+      if (keepMergedWorktrees !== undefined) project.keepMergedWorktrees = keepMergedWorktrees;
+      if (spareWorktrees !== undefined) project.spareWorktrees = spareWorktrees;
+      if (memberCommands) project.memberCommands = memberCommands;
+      if (machineCommand !== undefined) {
+        if (machineCommand.trim()) project.machineCommand = machineCommand.trim();
+        else delete project.machineCommand;
+      }
       return crew.changedProject(project);
     },
     'crew.deleteProject': ({ project: id }) => {
@@ -130,8 +149,15 @@ export function directoryHandlers(crew: CrewState) {
         if (workerKey(each.worker) !== key) continue;
         each.state = 'ready';
         delete each.until;
+        delete each.holdsNewStarts;
+        // Trying again forgets settings that did not load; a sign-in's own trouble stays.
+        if (each.problem === 'org_settings') {
+          delete each.problem;
+          delete each.detail;
+        }
       }
       crew.runtime.emit({ event: 'crew.workers', data: copy(crew.workers) });
+      for (const project of crew.projects) crew.tellInbox(project.id);
       return copy(crew.workers);
     },
     'crew.lineups': ({ project }) =>

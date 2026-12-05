@@ -1,0 +1,264 @@
+{
+  "crewPanels": {
+    "agent": {
+      "chooseHome": "フォルダを選択…",
+      "codexHome": "Codex ホーム（任意）",
+      "codexHomeHint": "空欄なら標準の ~/.codex を使います。別のフォルダを指定すると、この agent は別の Codex アカウントを使えます。",
+      "homeAbsolute": "フルパスを入力してください。"
+    },
+    "command": {
+      "risk": {
+        "file": "「{word}」はメンバーが書き換えられる「{folder}」フォルダにあります。書き換えた内容もあなたとして実行されます。",
+        "more": "{count, plural, other {ほかに # 件}}",
+        "runner": "「{word}」はプロジェクト内のファイルに従って動き、そのファイルはメンバーが書き換えられます。",
+        "worktree": "「{word}」はタスク専用の worktree にあり、中身はそのタスクを担当するメンバーが書きます。"
+      },
+      "risks": "このコマンドのリスク",
+      "tooLong": "コマンドは {count} 文字までです。"
+    },
+    "commands": {
+      "about": "メンバーは普段、自分の worktree の中だけで作業します。一覧のコマンドは例外で、外に影響するもの（チケットの作成や引き受け、提出前のチェックなど）も、そのまま実行できます。",
+      "add": "コマンドを追加",
+      "addButton": "追加",
+      "advisory": "これはメンバーに伝えるルールで、技術的な制限ではありません。パスワードや鍵は入れないでください。",
+      "empty": "コマンドはまだありません。必要なときはメンバーが先に確認します。",
+      "full": "{count} 件までです。",
+      "placeholder": "例：gh pr create",
+      "remove": "「{command}」を削除",
+      "secret": "パスワードか鍵のように見えるため、ここには入れられません。",
+      "taken": "すでに一覧にあります。",
+      "title": "メンバーが自分で実行できるコマンド",
+      "tooLong": "コマンドは {count} 文字までです。"
+    },
+    "common": {
+      "done": "完了",
+      "notSaved": "保存できませんでした",
+      "save": "保存"
+    },
+    "daily": {
+      "day": "日付",
+      "figure": {
+        "merged": "統合済み",
+        "returned": "差し戻し",
+        "waiting": "待機中",
+        "working": "作業中"
+      },
+      "how": {
+        "accepted": "受け入れ済み",
+        "discarded": "破棄",
+        "kept": "ブランチを保持"
+      },
+      "less": "閉じる",
+      "more": "{count, plural, other {あと # 件を表示}}",
+      "needs": "あなたの判断待ち",
+      "noReading": "使用量の読み取りはまだありません",
+      "quietToday": "今日はまだ完了や差し戻しのタスクはありません。",
+      "quietYesterday": "昨日は完了や差し戻しのタスクはありませんでした。",
+      "quota": "使用量",
+      "reason": "理由：{reason}",
+      "title": "日ごとのまとめ",
+      "today": "今日",
+      "unread": "この日のまとめを読み込めませんでした",
+      "yesterday": "昨日"
+    },
+    "entry": {
+      "daily": "今日",
+      "dailyLabel": "今日のまとめ",
+      "machines": "マシンとジョブ",
+      "machinesRunning": "{count, plural, other {マシンとジョブ、# 件のジョブを実行中}}"
+    },
+    "handIn": {
+      "about": "プロジェクトに独自のマージキューがある場合、監督がタスクを統合するとき代わりにあなたのコマンドを実行します。",
+      "command": "提出コマンド",
+      "commandHint": "タスクの情報は CM_BRANCH、CM_COMMIT、CM_TASK_REF などの環境変数で渡します。",
+      "contract": "コマンドが受け取るものと出力するもの",
+      "env": {
+        "CM_BASE": "タスクの起点",
+        "CM_BRANCH": "タスクのブランチ",
+        "CM_COMMIT": "提出するコミット",
+        "CM_GOAL_BRANCH": "ゴールのブランチ",
+        "CM_HAND_IN_ID": "提出コマンドが返した ID（提出時はまだ空）",
+        "CM_PROJECT_DIR": "プロジェクトフォルダ",
+        "CM_TASK_ID": "タスク ID",
+        "CM_TASK_REF": "チケット番号（なければ空）",
+        "CM_TASK_TITLE": "タスクのタイトル",
+        "CM_WORKTREE": "タスクの worktree のパス"
+      },
+      "handInPrints": "提出コマンドは ID を含む JSON を 1 行出力できます。終了コードが 0 以外なら差し戻しです。",
+      "saved": "提出コマンドを保存しました",
+      "status": "状態を調べるコマンド（任意）",
+      "statusHint": "定期的に実行し、順番、検証中、統合、差し戻しを調べます。未入力なら、あなたか監督が結果を記録します。",
+      "statusPrints": "状態コマンドの出力：",
+      "title": "提出",
+      "turnOff": "提出を使わない",
+      "turnedOff": "提出を停止しました。今後はこのコンピュータで直接統合します",
+      "warning": "この 2 つのコマンドは、このコンピュータであなたとして実行され、あなたにできることは何でもできます。共有フォルダ内の git フック、git の設定、スクリプトはアカウントのサンドボックスから書き換えられ、書き換えられた内容もこのコンピュータで実行されます。信頼できるコマンドだけを入力してください。"
+    },
+    "inbox": {
+      "aMember": "あるメンバー",
+      "approval": "{name}がコマンドの承認を待っています",
+      "ask": "監督から質問",
+      "authorize": "{name}に一度認可が必要です",
+      "chat_card": "監督の会話に回答待ちの質問があります",
+      "folder": "{name}にフォルダ「{folder}」を使わせますか？",
+      "lead_menu": "監督が選択画面で止まっています",
+      "lineup": "監督がメンバーの変更を提案しています",
+      "merge": "統合の準備ができ、同意を待っています",
+      "org_settings": "{name}は組織の管理設定を読み込めません",
+      "question": "{name}から質問",
+      "report": "あなたへの連絡",
+      "sign_in": "{name}は再サインインが必要です"
+    },
+    "jobs": {
+      "aTask": "タスク",
+      "command": "コマンド",
+      "copy": "コマンドをコピー",
+      "detached": "会話が終わっても続きます",
+      "failed": "失敗、終了コード {code}",
+      "lead": "監督",
+      "leadOf": "監督 · {goal}",
+      "noOutput": "出力はありません",
+      "none": "バックグラウンドジョブはありません。",
+      "output": "コマンドと出力",
+      "state": {
+        "ended": "終了",
+        "lost": "追跡できません",
+        "running": "実行中"
+      },
+      "stop": "停止",
+      "stopAsk": "このジョブを停止しますか？",
+      "stopBody": "このジョブと、そこから起動したプロセスがすべて終了します。",
+      "stopOf": "「{command}」を停止",
+      "stopRefused": "停止できませんでした",
+      "tail": "直近の出力",
+      "title": "バックグラウンドジョブ",
+      "unread": "バックグラウンドジョブを読み込めませんでした"
+    },
+    "machineCommand": {
+      "about": "ビルド機やテスト機の状況を調べるコマンドです。監督とメンバーも結果を閲覧できます。",
+      "command": "コマンド",
+      "format": "コマンドは次のような JSON を出力します：",
+      "remove": "コマンドを削除",
+      "removed": "マシン状態コマンドを削除しました",
+      "saved": "マシン状態コマンドを保存しました",
+      "title": "マシン状態コマンド",
+      "warning": "マシンを調べるたびに、このコマンドはこのコンピュータであなたとして実行されます（制限時間は 60 秒）。共有フォルダ内の git フック、git の設定、スクリプトはアカウントのサンドボックスから書き換えられ、書き換えられた内容もこのコンピュータで実行されます。"
+    },
+    "machines": {
+      "busy": "{running}/{slots} 使用中",
+      "checked": "{time} に確認",
+      "editCommand": "コマンドを編集…",
+      "for": "{time}経過",
+      "free": "空き",
+      "idle": "待機中",
+      "noCommand": "状態を調べるコマンドを設定すると、ビルド機やテスト機がここに表示されます。",
+      "none": "コマンドはマシンを報告しませんでした。",
+      "others": "その他のマシン",
+      "problem": "前回の確認に失敗しました",
+      "queue": "順番待ち",
+      "running": "{count, plural, other {# 件実行中}}",
+      "setUp": "コマンドを設定…",
+      "slot": "枠 {number}",
+      "slots": "このコンピュータのビルド枠",
+      "slotsAbout": "{count, plural, other {すべてのアカウントで # 枠を先着順に使います。ローカルの agent とあなた自身のターミナルは順番を待たず、ここには表示されません。}}",
+      "title": "マシンとジョブ",
+      "unread": "マシンの状況を読み込めませんでした",
+      "waited": "{time}待機"
+    },
+    "notice": {
+      "quota": {
+        "fiveHour": "{name}の 5 時間上限が近づいています",
+        "holds": "リセットまで新しいタスクは待ちます",
+        "join": "、",
+        "open": "今のところ新しいタスクは始まります",
+        "resets": "{time} にリセット",
+        "used": "{percent}% 使用",
+        "weekly": "{name}の週間上限が近づいています"
+      }
+    },
+    "quota": {
+      "hold": "上限が近いため、新しいタスクは待機中です",
+      "holdAbout": "上限がリセットされるまで新しいタスクは始めません。進行中のタスクは続きます。",
+      "holdShort": "新規タスクは待機",
+      "startAnyway": "それでも開始",
+      "startAnywayFor": "「{name}」の新しいタスクをそれでも開始"
+    },
+    "spec": {
+      "add": "項目を追加",
+      "customize": "標準をもとに編集",
+      "full": "{count} 項目まで",
+      "gone": "ハンドブックにない節：{names}",
+      "loading": "ハンドブックを読み込み中…",
+      "noSections": "ハンドブックを「## 見出し」で区切ると、ここで節を選べます。",
+      "parts": "このメンバーに任せるときに書く項目",
+      "partsAbout": "足りない項目があると監督に注意が届きますが、タスクはそのまま渡ります。",
+      "placeholder": "例：背景",
+      "remove": "削除",
+      "reset": "標準に戻す",
+      "row": "タスクの指示書",
+      "sections": "一緒に渡すハンドブックの節",
+      "sectionsAbout": "このメンバーはタスクと一緒にこれらの節を受け取ります。",
+      "summaryCustom": "{count, plural, other {独自 # 項目}}",
+      "summarySections": "{count, plural, other {添付 # 節}}",
+      "summaryUsual": "標準",
+      "taken": "すでにある項目です。",
+      "title": "タスク指示書のひな形",
+      "tooLong": "{count} 文字までです。",
+      "usual": {
+        "do": "やること",
+        "handIn": "提出方法",
+        "keep": "触れない部分",
+        "verify": "確認方法",
+        "why": "目的"
+      },
+      "usualAre": "標準の項目：{parts}。"
+    },
+    "workflow": {
+      "cleanedAfterMerge": "統合後に削除",
+      "commands": "メンバーのコマンド",
+      "commandsCount": "{count, plural, =0 {なし} other {# 件}}",
+      "handIn": "提出",
+      "handInOff": "このコンピュータで直接統合",
+      "handInOn": "統合はあなたのコマンドで",
+      "keptAfterMerge": "統合後も保持",
+      "machine": "マシン状態コマンド",
+      "notSet": "未設定",
+      "set": "設定済み",
+      "spares": "{count, plural, other {予備 # 件}}",
+      "title": "提出・権限・マシン",
+      "worktrees": "作業フォルダ"
+    },
+    "worktrees": {
+      "about": "各タスクは専用の作業フォルダ（git worktree）で作業し、終わるとゴールに統合します。",
+      "clean": "統合後に自動で削除",
+      "cleanAbout": "統合を確認できたタスクの worktree を削除します。オフにすると残り、一覧から削除できます。",
+      "list": "すべての作業フォルダ",
+      "measuring": "サイズを計算中",
+      "none": "worktree はありません。",
+      "notRemoved": "削除できませんでした",
+      "remove": "削除",
+      "removeAnyway": "それでも削除",
+      "removeAsk": "この作業フォルダを削除しますか？",
+      "removeBody": "フォルダはディスクから削除されます。コミット済みの内容は残り、未コミットの変更が捨てられることもありません。",
+      "removeOf": "「{name}」を削除",
+      "removed": "「{name}」を削除しました",
+      "spares": "予備を用意",
+      "sparesAbout": "ディスクが遅く worktree の作成が時間切れになるときは、あらかじめいくつか用意しておきます。",
+      "state": {
+        "active": "タスク進行中",
+        "done": "完了、処理待ち",
+        "hand_in": "提出中",
+        "kept": "保持",
+        "merged": "統合済み",
+        "spare": "予備",
+        "unknown": "タスクが見つかりません"
+      },
+      "title": "作業フォルダ",
+      "total": "{count, plural, other {# 件、合計 {size}}}",
+      "unmerged": "未統合",
+      "unmergedBody": "変更はまだ統合されていません。削除するのはフォルダだけです。ブランチは残り、未コミットの変更が捨てられることはありません。",
+      "unread": "worktree の一覧を読み込めませんでした",
+      "stays": "フォルダは残っています。多くは、未コミットの変更があるか、また使われ始めたためです。"
+    }
+  }
+}

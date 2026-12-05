@@ -1,0 +1,213 @@
+.file {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--crew-pane);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 40px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid var(--crew-line);
+}
+
+.status {
+  flex: none;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 600 10.5px / 18px var(--font-ui);
+}
+
+.status[data-status="added"] {
+  background: var(--crew-ok-tint);
+  color: var(--crew-ok-ink);
+}
+
+.status[data-status="deleted"] {
+  background: color-mix(in srgb, var(--crew-danger-ink) 12%, transparent);
+  color: var(--crew-danger-ink);
+}
+
+.status[data-status="renamed"],
+.status[data-status="copied"],
+.status[data-status="type_changed"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+/* Cut at its start, so the name stays readable. */
+.path {
+  flex: 1;
+  min-width: 80px;
+  overflow: hidden;
+  color: var(--crew-text);
+  direction: rtl;
+  font: 12px / 18px var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.from {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--crew-line);
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* The comment button of a line: there to the pointer and the keyboard, quiet until then. */
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  background: var(--crew-accent-fill);
+  color: #ffffff;
+  cursor: pointer;
+  opacity: 0;
+  vertical-align: top;
+  transition:
+    opacity var(--duration-micro) var(--ease),
+    transform var(--duration-short) var(--ease-spring);
+}
+
+.add :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.4;
+}
+
+.body tr:hover .add,
+.add:focus-visible,
+.add[data-commented] {
+  opacity: 1;
+}
+
+.add[data-commented] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.add:hover {
+  transform: scale(calc(1 + 0.08 * var(--motion-scale)));
+}
+
+.add:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Without hover, as on a touch screen, they are always there. */
+@media (hover: none) {
+  .add {
+    opacity: 0.7;
+  }
+}
+
+.quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 24px;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.quiet p {
+  margin: 0;
+}
+
+.cut {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--crew-line);
+  color: var(--crew-text-4);
+  font-size: 12px;
+  text-align: center;
+}
+
+.orphans {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--crew-line);
+}
+
+.orphans h4 {
+  margin: 0 0 6px;
+  color: var(--crew-text-3);
+  font: 600 12px / 16px var(--font-ui);
+}
+
+.orphans ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orphans li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 12.5px;
+}
+
+.orphans code {
+  color: var(--crew-text-4);
+  font: 11.5px / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.orphans p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add {
+    transition: none;
+  }
+}

@@ -53,6 +53,8 @@ pub(crate) struct Agent {
     pub(crate) effort: Option<String>,
     pub(crate) concurrency: u32,
     pub(crate) version: Option<String>,
+    /// `codex` only: its own `CODEX_HOME`; `None` is Codex's own.
+    pub(crate) codex_home: Option<PathBuf>,
 }
 
 impl Agent {
@@ -75,6 +77,7 @@ impl Agent {
             effort: record.effort,
             concurrency: record.concurrency,
             version: record.version,
+            codex_home: record.codex_home.map(PathBuf::from),
         })
     }
 
@@ -91,6 +94,10 @@ impl Agent {
             concurrency: self.concurrency,
             version: self.version.clone(),
             created_at,
+            codex_home: self
+                .codex_home
+                .as_ref()
+                .map(|home| home.display().to_string()),
         }
     }
 

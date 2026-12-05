@@ -345,6 +345,9 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
     case 'crew.task':
     case 'crew.lineup':
     case 'crew.pauseState':
+    case 'crew.watch':
+    case 'crew.job':
+    case 'crew.inbox':
       applyCrewEvent(client, event);
       return;
     case 'crew.taskEvents':

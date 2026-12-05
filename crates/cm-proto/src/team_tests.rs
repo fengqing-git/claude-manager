@@ -23,6 +23,7 @@ fn catalog_agents_round_trip_with_their_cli() {
         concurrency: 1,
         version: Some("1.18.30".into()),
         problem: None,
+        codex_home: None,
     };
     let value = serde_json::to_value(&agent).unwrap();
     assert_eq!(value["kind"], "cli");

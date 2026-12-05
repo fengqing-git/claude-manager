@@ -92,6 +92,49 @@ fn the_persons_words_and_images_stay_without_the_ref() {
 }
 
 #[test]
+fn a_command_asked_for_stays_at_the_computer() {
+    let notice = "[Claude Manager refusal] The person refused the command you asked about. Do \
+                  not run it:\ngit push";
+    let said = item(ChatItem {
+        id: "u2".to_owned(),
+        order: 2,
+        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+        fallback: Some(notice.to_owned()),
+        body: ItemBody::User {
+            text: notice.to_owned(),
+            text_total: Some(90_000),
+            images: Vec::new(),
+            from_queue: false,
+            is_automatic: true,
+            reference: None,
+        },
+    });
+    let asked = leaky::items()
+        .into_iter()
+        .find_map(|mut given| match &mut given.body {
+            ItemBody::Tool(call) => {
+                call.name = "mcp__task__ask".to_owned();
+                call.target = Some("git push".to_owned());
+                Some(item(given))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let waiting = queue(vec![QueuedMessage {
+        id: "q1".to_owned(),
+        key: "k1".to_owned(),
+        text: notice.to_owned(),
+        images: Vec::new(),
+        is_failed: false,
+        stage: None,
+    }]);
+    let all = json(&(said, asked, waiting));
+    assert!(!all.contains("git push"), "{all}");
+    let told = "[Claude Manager refusal] The person refused the command you asked about.";
+    assert_eq!(all.matches(told).count(), 2, "{all}");
+}
+
+#[test]
 fn waiting_messages_come_without_the_attachment_note() {
     let words = format!("{}\n- /a", "w".repeat(1900));
     let sent = format!("{words}{}", attachment_note::NOTE);

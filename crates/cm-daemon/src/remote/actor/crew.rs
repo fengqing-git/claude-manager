@@ -54,6 +54,12 @@ impl Actor {
                     self.withdraw_crew(subject, now);
                 }
             }
+            News::Lineup(lineup) => {
+                if let Some(subject) = self.pushes.crew.lineup(&lineup, now) {
+                    self.withdraw_crew(subject, now);
+                }
+            }
+            News::Alert(alert) => self.pushes.crew.alert(alert, now),
             News::Answered(goal) => {
                 let goal = self
                     .shared
@@ -139,8 +145,10 @@ impl Actor {
             is_chat
                 || match subject {
                     Subject::Task(id) => shown.task.as_ref() == Some(id),
-                    Subject::Goal(id) | Subject::Reply(id) => shown.goal.as_ref() == Some(id),
-                    Subject::Worker(_) => false,
+                    Subject::Goal(id) | Subject::Reply(id) | Subject::Decision(id) => {
+                        shown.goal.as_ref() == Some(id)
+                    }
+                    Subject::Worker(_) | Subject::Alert(_) => false,
                 }
         })
     }
@@ -157,7 +165,7 @@ impl Actor {
             Subject::Worker(worker) => !is_member(&view, worker),
             // What a turn came to waits for the person to look away; what needs them does not.
             Subject::Reply(_) => chat.as_ref().is_none_or(|chat| self.desk.is_watching(chat)),
-            Subject::Task(_) | Subject::Goal(_) => false,
+            Subject::Task(_) | Subject::Goal(_) | Subject::Decision(_) | Subject::Alert(_) => false,
         };
         if is_held_back {
             return;
@@ -293,18 +301,24 @@ impl Actor {
         let trigger = said.as_ref().map_or(PushTrigger::Withdraw, |said| {
             trigger_of(&pending.subject, said)
         });
+        let alert_title = said.as_ref().and_then(|said| {
+            said.alert
+                .map(|alert| crew_words::alert_title(alert, &prefs.language, &said.title))
+        });
+        let title = said.as_ref().map_or("", |said| said.title.as_str());
         let target = PushTarget {
             computer: pairings.computer_id,
             account: said.as_ref().map_or([0; 16], |said| said.account),
             conversation: None,
-            title: said.as_ref().map_or("", |said| said.title.as_str()),
+            title: alert_title.as_deref().unwrap_or(title),
             collapse_tag: &tag,
             created_at_millis: u64::try_from(Timestamp::now().as_millisecond()).unwrap_or_default(),
             capabilities: &capabilities,
         };
         let computer = self.shared.machine.name();
+        let own = said.as_ref().and_then(|said| said.own);
         let built = PushMessage::build(trigger, &target, &prefs, |message, language| {
-            crew_words::fallback(message, language, &computer)
+            crew_words::fallback(message, language, &computer, own)
         });
         let message = match built {
             Ok(Some(message)) => message,

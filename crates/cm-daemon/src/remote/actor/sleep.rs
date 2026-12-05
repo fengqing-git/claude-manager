@@ -76,9 +76,12 @@ impl Actor {
             .filter(|peer| peer.is_connected())
             .filter_map(|peer| peer.last_request)
             .max();
+        let is_crew_working =
+            is_eligible && self.shared.crews.crew().is_ok_and(|crew| crew.is_busy());
         let inputs = Inputs {
             is_eligible,
             turns: *self.turns.borrow(),
+            is_crew_working,
             last_request,
         };
         let decision = self.awake.decide(&inputs, now);

@@ -22,6 +22,7 @@ import styles from './MainPanel.module.css';
 import type { EditorPanel } from './MemberEditor';
 import { NameField } from './NameField';
 import { NoteField } from './NoteField';
+import { specSummary } from './specModel';
 import { WorkerState } from './WorkerState';
 
 /** The editor's first panel: everything of the card on one page. */
@@ -116,6 +117,17 @@ export function MainPanel({
         member={member}
         onNote={(note) => edits.patch(member.id, { note }, { waits: true })}
       />
+
+      {/* A lead takes no tasks of its own. */}
+      {!member.isLead && (
+        <div className={styles.rows}>
+          <Button className={styles.linkRow} onPress={() => onShow('spec')}>
+            <span className={styles.rowLabel}>{t('crewPanels.spec.row')}</span>
+            <span className={styles.rowValue}>{specSummary(t, member)}</span>
+            <ChevronRight className={styles.chevron} aria-hidden="true" />
+          </Button>
+        </div>
+      )}
 
       <div className={styles.rows}>
         <div className={styles.row}>

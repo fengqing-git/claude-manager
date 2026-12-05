@@ -49,6 +49,7 @@ impl Task {
             Event::Wait | Event::Speak => {
                 self.outcome = None;
                 self.settled_at = None;
+                self.standing = None;
             }
             Event::Close(closed) => {
                 self.closed = Some(closed);
@@ -61,6 +62,7 @@ impl Task {
         }
         if next != State::Waiting {
             self.live.wait = None;
+            self.live.hold = None;
         }
         if next != self.state {
             self.state = next;
@@ -129,6 +131,8 @@ mod tests {
                     options: Vec::new(),
                     to: CrewQuestionTo::Lead,
                     at,
+                    command: None,
+                    kind: None,
                 }),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
@@ -137,6 +141,7 @@ mod tests {
                 Event::Stop(CrewStop {
                     reason: CrewStopReason::ByYou,
                     detail: None,
+                    cause: None,
                 }),
             ),
             ("wait", Event::Wait),
@@ -148,6 +153,7 @@ mod tests {
                     commit: None,
                     by: TeamActor::Lead,
                     at,
+                    keeps_worktree: false,
                 }),
             ),
         ]
@@ -229,6 +235,7 @@ mod tests {
         let stop = CrewStop {
             reason: CrewStopReason::ByLead,
             detail: Some("why".into()),
+            cause: None,
         };
         task.apply(Event::Stop(stop), now).unwrap();
         assert!(task.question.is_none() && task.stop.is_some());

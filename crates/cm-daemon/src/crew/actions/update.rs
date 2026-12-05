@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cm_proto::{ApiError, CrewTask, CrewTaskState};
 
-use super::hand_out::{capacities_named, check_links, first_rank};
+use super::links::{capacities_named, check_links, first_rank};
 use crate::crew::board::state::Refused;
 use crate::crew::directory::validate::invalid;
 use crate::crew::persist::{refused, task_not_found};

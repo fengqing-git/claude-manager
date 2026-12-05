@@ -6,4 +6,8 @@ export type CrewClosed = { how: CrewClosedHow,
 /**
  * With `merged`: the merge on the goal's branch.
  */
-commit?: string, by: TeamActor, at: string, };
+commit?: string, by: TeamActor, at: string, 
+/**
+ * Its worktree stays until the person removes it.
+ */
+keepsWorktree?: boolean, };

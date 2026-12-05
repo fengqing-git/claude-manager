@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -10,66 +9,21 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::ChildStdin;
 use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 
-use super::command::{Priority, interrupt_tree, is_alive, kill_tree, shell_command, spawn_shell};
-use super::detached::{DetachedStore, read_log};
-use super::log::{Chunk, OutputLog};
+use super::command::{shell_command, spawn_shell};
+use super::detached::{Detached, DetachedStore, read_log};
+pub(crate) use super::job_types::{
+    JobError, JobRead, JobSignal, JobState, JobSummary, StartRequest,
+};
+use super::log::OutputLog;
 use super::processes::Processes;
+use super::recording::Started;
 use super::run::Exit;
-use crate::build_slots::Slot;
+use crate::ledger::Kind;
 
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum JobError {
-    #[error("no job `{0}`; job_list shows the jobs")]
-    NotFound(String),
-    #[error("job `{0}` does not take input (it is detached, or its input was closed)")]
-    NoInput(String),
-    #[error("detached jobs need Claude Manager's state folder, which this connection lacks")]
-    NoStateFolder,
-    #[error(transparent)]
-    Io(#[from] io::Error),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum JobState {
-    Running,
-    Exited(Exit),
-    /// A detached job that is gone; its exit status is not known.
-    Ended,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JobSignal {
-    Interrupt,
-    Terminate,
-    Kill,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct JobSummary {
-    pub(crate) id: String,
-    pub(crate) pid: u32,
-    pub(crate) command: String,
-    pub(crate) state: JobState,
-    /// Seconds since the Unix epoch.
-    pub(crate) started: u64,
-    pub(crate) is_detached: bool,
-}
-
-pub(crate) struct JobRead {
-    pub(crate) chunk: Chunk,
-    pub(crate) state: JobState,
-}
-
-pub(crate) struct StartRequest {
-    pub(crate) script: String,
-    pub(crate) cwd: PathBuf,
-    pub(crate) env: Vec<(String, String)>,
-    pub(crate) is_detached: bool,
-    pub(crate) priority: Priority,
-    /// Held until the job's shell exits; detached jobs take none.
-    pub(crate) slot: Option<Slot>,
-}
+/// How long output still on its way is waited for before a job's end is recorded.
+const DRAIN: Duration = Duration::from_secs(1);
 
 struct Job {
     pid: u32,
@@ -113,6 +67,7 @@ impl Jobs {
                 &request.env,
                 request.priority,
             )?;
+            self.processes.record_detached(&entry, &request.cwd);
             return Ok(JobSummary {
                 id: format!("d{}", entry.pid),
                 pid: entry.pid,
@@ -122,12 +77,18 @@ impl Jobs {
                 is_detached: true,
             });
         }
-        let job = self.spawn(request)?;
-        let summary = summary(&self.register(Arc::clone(&job)), &job);
-        Ok(summary)
+        let number = {
+            let mut inner = self.lock();
+            inner.next += 1;
+            inner.next
+        };
+        let id = format!("j{number}");
+        let job = self.spawn(request, &id)?;
+        self.lock().jobs.insert(number, Arc::clone(&job));
+        Ok(summary(&id, &job))
     }
 
-    fn spawn(&self, request: StartRequest) -> Result<Arc<Job>, JobError> {
+    fn spawn(&self, request: StartRequest, id: &str) -> Result<Arc<Job>, JobError> {
         let mut command = shell_command(&request.script, request.priority);
         command
             .current_dir(&request.cwd)
@@ -142,29 +103,40 @@ impl Jobs {
         let pid = child
             .id()
             .ok_or_else(|| io::Error::other("the command exited before it started"))?;
-        let tracked = self.processes.track(pid);
+        let log: Arc<Mutex<OutputLog>> = Arc::default();
+        let tracked = self.processes.track(
+            pid,
+            Started {
+                kind: Kind::Job,
+                id: Some(id.to_owned()),
+                command: request.script.clone(),
+                cwd: request.cwd.clone(),
+                output: Some(Arc::clone(&log)),
+            },
+        );
         let job = Arc::new(Job {
             pid,
             command: request.script,
             started: now(),
-            log: Arc::default(),
+            log,
             state: Arc::new(Mutex::new(JobState::Running)),
             changed: Arc::default(),
             stdin: Arc::new(tokio::sync::Mutex::new(child.stdin.take())),
         });
-        for pipe in [
+        let readers: Vec<JoinHandle<()>> = [
             child.stdout.take().map(boxed),
             child.stderr.take().map(boxed),
         ]
         .into_iter()
         .flatten()
-        {
+        .map(|pipe| {
             tokio::spawn(collect(
                 pipe,
                 Arc::clone(&job.log),
                 Arc::clone(&job.changed),
-            ));
-        }
+            ))
+        })
+        .collect();
         let state = Arc::clone(&job.state);
         let changed = Arc::clone(&job.changed);
         tokio::spawn(async move {
@@ -177,20 +149,18 @@ impl Jobs {
             };
             // The build is over (ended, stopped or killed): the next one may start.
             drop(slot);
-            // What it started in its group stops with the connection.
-            tracked.keep();
-            *state.lock().unwrap_or_else(PoisonError::into_inner) = JobState::Exited(exit);
+            *state.lock().unwrap_or_else(PoisonError::into_inner) = JobState::Exited(exit.clone());
             changed.notify_waiters();
+            let drained = async {
+                for reader in readers {
+                    let _ = reader.await;
+                }
+            };
+            let _ = tokio::time::timeout(DRAIN, drained).await;
+            // What it started in its group stops with the connection.
+            tracked.keep(Some(&exit));
         });
         Ok(job)
-    }
-
-    fn register(&self, job: Arc<Job>) -> String {
-        let mut inner = self.lock();
-        inner.next += 1;
-        let number = inner.next;
-        inner.jobs.insert(number, job);
-        format!("j{number}")
     }
 
     /// Output from `offset`, or from where this connection last read; waits up to `wait`
@@ -221,8 +191,8 @@ impl Jobs {
                     .ok_or_else(|| JobError::NotFound(id.to_owned()))?;
                 let deadline = tokio::time::Instant::now() + wait;
                 loop {
+                    let state = detached_state(&entry);
                     let chunk = read_log(&entry.log, from, max_bytes)?;
-                    let state = detached_state(pid);
                     if !chunk.text.is_empty()
                         || state != JobState::Running
                         || tokio::time::Instant::now() >= deadline
@@ -268,21 +238,23 @@ impl Jobs {
     }
 
     pub(crate) fn signal(&self, id: &str, signal: JobSignal) -> Result<(), JobError> {
-        let pid = match parse_id(id) {
-            Some(JobId::Session(number)) => self.lock().jobs.get(&number).map(|job| job.pid),
-            Some(JobId::Detached(pid)) => self
-                .detached
-                .as_ref()
-                .and_then(|store| store.find(pid))
-                .map(|entry| entry.pid),
-            None => None,
+        let not_found = || JobError::NotFound(id.to_owned());
+        let (pid, may_run) = match parse_id(id).ok_or_else(not_found)? {
+            JobId::Session(number) => {
+                let pid = self.lock().jobs.get(&number).map(|job| job.pid);
+                let pid = pid.ok_or_else(not_found)?;
+                (pid, self.processes.holds(pid))
+            }
+            JobId::Detached(pid) => {
+                let entry = self.detached.as_ref().and_then(|store| store.find(pid));
+                (pid, entry.ok_or_else(not_found)?.is_running())
+            }
+        };
+        // Once it is all over, its pid may be someone else's.
+        if !may_run {
+            return Err(JobError::NotRunning(id.to_owned()));
         }
-        .ok_or_else(|| JobError::NotFound(id.to_owned()))?;
-        match signal {
-            JobSignal::Interrupt => interrupt_tree(pid),
-            JobSignal::Terminate => kill_tree(pid, false),
-            JobSignal::Kill => kill_tree(pid, true),
-        }
+        self.processes.signal(pid, signal);
         Ok(())
     }
 
@@ -297,8 +269,8 @@ impl Jobs {
             summaries.extend(store.list().into_iter().map(|entry| JobSummary {
                 id: format!("d{}", entry.pid),
                 pid: entry.pid,
+                state: detached_state(&entry),
                 command: entry.command,
-                state: detached_state(entry.pid),
                 started: entry.started,
                 is_detached: true,
             }));
@@ -370,9 +342,11 @@ async fn read_session(job: &Job, from: u64, max_bytes: usize, wait: Duration) ->
     }
 }
 
-fn detached_state(pid: u32) -> JobState {
-    if is_alive(pid) {
+fn detached_state(entry: &Detached) -> JobState {
+    if entry.is_running() {
         JobState::Running
+    } else if let Some(code) = entry.exit_code() {
+        JobState::Exited(Exit::Code(code))
     } else {
         JobState::Ended
     }
@@ -418,112 +392,5 @@ fn now() -> u64 {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    fn jobs() -> Jobs {
-        Jobs::new(Processes::default(), None)
-    }
-
-    fn start(script: &str) -> StartRequest {
-        StartRequest {
-            script: script.to_owned(),
-            cwd: std::env::temp_dir(),
-            env: Vec::new(),
-            is_detached: false,
-            priority: Priority::Normal,
-            slot: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn a_job_holds_its_build_slot_until_it_ends() {
-        use crate::build_slots::{BuildSlots, SlotError};
-
-        let folder = tempfile::tempdir().unwrap();
-        let slots = BuildSlots::new(folder.path().to_owned(), "A".to_owned());
-        let _other = slots.take().await.unwrap();
-        let jobs = jobs();
-        jobs.start(StartRequest {
-            priority: Priority::Low,
-            slot: Some(slots.take().await.unwrap()),
-            ..start("sleep 30")
-        })
-        .await
-        .unwrap();
-        assert!(matches!(
-            slots.clone().waiting(Duration::ZERO).take().await,
-            Err(SlotError::Busy { .. })
-        ));
-        jobs.signal("j1", JobSignal::Kill).unwrap();
-        assert!(slots.waiting(Duration::from_secs(5)).take().await.is_ok());
-    }
-
-    #[tokio::test]
-    async fn reads_new_output_as_it_arrives_and_the_exit_code() {
-        let jobs = jobs();
-        let job = jobs
-            .start(start("echo one; sleep 0.3; echo two; exit 4"))
-            .await
-            .unwrap();
-        assert_eq!(job.id, "j1");
-        let first = jobs
-            .read("j1", None, 1024, Duration::from_secs(5))
-            .await
-            .unwrap();
-        assert_eq!(first.chunk.text, "one\n");
-        let mut rest = String::new();
-        let state = loop {
-            let read = jobs
-                .read("j1", None, 1024, Duration::from_secs(5))
-                .await
-                .unwrap();
-            rest.push_str(&read.chunk.text);
-            if read.state != JobState::Running && read.chunk.text.is_empty() {
-                break read.state;
-            }
-        };
-        assert_eq!(rest, "two\n");
-        assert_eq!(state, JobState::Exited(Exit::Code(4)));
-    }
-
-    #[tokio::test]
-    async fn takes_input_and_stops_on_request() {
-        let jobs = jobs();
-        jobs.start(start("cat")).await.unwrap();
-        jobs.write("j1", Some("hello\n"), false).await.unwrap();
-        let read = jobs
-            .read("j1", None, 1024, Duration::from_secs(5))
-            .await
-            .unwrap();
-        assert_eq!(read.chunk.text, "hello\n");
-        jobs.signal("j1", JobSignal::Terminate).unwrap();
-        let read = jobs
-            .read("j1", None, 1024, Duration::from_secs(5))
-            .await
-            .unwrap();
-        assert!(matches!(read.state, JobState::Exited(_)));
-        assert!(matches!(
-            jobs.write("d1", Some("x"), false).await,
-            Err(JobError::NoInput(_))
-        ));
-    }
-
-    #[tokio::test]
-    async fn stops_everything_with_the_connection() {
-        let processes = Processes::default();
-        let jobs = Jobs::new(processes.clone(), None);
-        let job = jobs.start(start("sleep 30")).await.unwrap();
-        processes.stop_all();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert!(!is_alive(job.pid));
-        assert!(matches!(
-            jobs.start(StartRequest {
-                is_detached: true,
-                ..start("true")
-            })
-            .await,
-            Err(JobError::NoStateFolder)
-        ));
-    }
-}
+#[path = "jobs_tests.rs"]
+mod tests;

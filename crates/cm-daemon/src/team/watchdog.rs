@@ -1,83 +1,85 @@
-//! When a run takes its program for hung. Any output, on stdout or stderr, is progress: no run
-//! ends for how long it took, only for going quiet.
+//! When a run counts as quiet. Nothing is ended for it (`docs/crew.md`〈執行〉): a build, or a
+//! wait for another machine, can be silent for long, and ending the run would kill what it waits
+//! on. 監工 hears of each silence once. Any output, on stdout or stderr, ends a silence.
 
 use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// When a run takes its program for hung.
+/// How long a run may put nothing out before that is told.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Watchdog {
-    /// Quiet between steps after which a helper is taken for hung, at the least.
-    pub(crate) quiet_between: Duration,
-    /// The same during a step, while a command or tool call has not answered yet. Builds,
-    /// tests and commands waiting their turn on another machine's queue are quiet for long, and
-    /// stopping one kills what it waits on: 45 minutes cut such waits short in a user's report.
-    pub(crate) quiet_during: Duration,
-    /// The longest any run may stay quiet, however long the quiet it came through.
-    pub(crate) quiet_most: Duration,
+pub(crate) struct Patience {
+    pub(crate) between_steps: Duration,
+    /// While a command or tool call has not answered yet.
+    pub(crate) during_step: Duration,
 }
 
-impl Watchdog {
+impl Patience {
     const DEFAULT: Self = Self {
-        quiet_between: Duration::from_secs(20 * 60),
-        quiet_during: Duration::from_secs(3 * 60 * 60),
-        quiet_most: Duration::from_secs(6 * 60 * 60),
+        between_steps: Duration::from_mins(15),
+        during_step: Duration::from_mins(45),
     };
 }
 
+/// How often a run says that something still comes.
+const BEAT_EVERY: Duration = Duration::from_secs(30);
+
 #[cfg(test)]
 thread_local! {
-    /// Shorter watchdogs for the runs a test starts on its own thread.
-    pub(crate) static WATCHDOG: std::cell::Cell<Option<Watchdog>> = const { std::cell::Cell::new(None) };
+    /// Shorter patience for the runs a test starts on its own thread.
+    pub(crate) static PATIENCE: std::cell::Cell<Option<Patience>> = const { std::cell::Cell::new(None) };
 }
 
-pub(crate) fn watchdog() -> Watchdog {
+pub(crate) fn patience() -> Patience {
     #[cfg(test)]
-    if let Some(watchdog) = WATCHDOG.with(std::cell::Cell::get) {
-        return watchdog;
+    if let Some(patience) = PATIENCE.with(std::cell::Cell::get) {
+        return patience;
     }
-    Watchdog::DEFAULT
+    Patience::DEFAULT
 }
 
-/// How long a run's helper has been quiet, and the longest quiet it came through.
+/// Since when a run has put nothing out.
 pub(crate) struct Quiet {
     since: Instant,
-    longest: Duration,
+    is_told: bool,
+    beat_at: Option<Instant>,
 }
 
 impl Quiet {
     pub(crate) fn new() -> Self {
         Self {
             since: Instant::now(),
-            longest: Duration::ZERO,
+            is_told: false,
+            beat_at: None,
         }
     }
 
-    /// The helper wrote something: the quiet before it is one the run came through.
-    pub(crate) fn heard(&mut self) {
+    /// Something came; `true` when it is time to say that something still does.
+    pub(crate) fn heard(&mut self) -> bool {
         let now = Instant::now();
-        self.longest = self.longest.max(now.saturating_duration_since(self.since));
         self.since = now;
+        self.is_told = false;
+        let is_due = self.beat_at.is_none_or(|at| now >= at + BEAT_EVERY);
+        if is_due {
+            self.beat_at = Some(now);
+        }
+        is_due
     }
 
-    /// How long it may stay quiet after its last output: the least for where it is, or twice
-    /// the longest quiet it came through when that is more (a task whose builds take 30
-    /// minutes gets 60), never more than the most.
-    pub(crate) fn limit(&self, watchdog: &Watchdog, is_mid_step: bool) -> Duration {
-        let least = if is_mid_step {
-            watchdog.quiet_during
+    /// When this silence is to be told; `None` once it was.
+    pub(crate) fn tell_at(&self, patience: &Patience, is_mid_step: bool) -> Option<Instant> {
+        let wait = if is_mid_step {
+            patience.during_step
         } else {
-            watchdog.quiet_between
+            patience.between_steps
         };
-        least
-            .max(self.longest.saturating_mul(2))
-            .min(watchdog.quiet_most)
+        (!self.is_told).then(|| self.since + wait)
     }
 
-    /// When the helper counts as hung, quiet for `limit`.
-    pub(crate) fn until(&self, limit: Duration) -> Instant {
-        self.since + limit
+    /// The silence is told; how many minutes it has lasted.
+    pub(crate) fn tell(&mut self) -> u32 {
+        self.is_told = true;
+        u32::try_from(self.since.elapsed().as_secs() / 60).unwrap_or(u32::MAX)
     }
 }
 
@@ -85,37 +87,27 @@ impl Quiet {
 mod tests {
     use super::*;
 
-    const MINUTE: Duration = Duration::from_secs(60);
+    const MINUTE: Duration = Duration::from_mins(1);
 
     #[tokio::test(start_paused = true)]
-    async fn the_quiet_allowed_grows_with_the_longest_quiet_the_run_came_through() {
-        let watchdog = Watchdog::DEFAULT;
+    async fn a_silence_is_told_once_and_a_longer_one_during_a_step() {
+        let patience = Patience::DEFAULT;
         let mut quiet = Quiet::new();
-        assert_eq!(quiet.limit(&watchdog, false), 20 * MINUTE);
-        assert_eq!(quiet.limit(&watchdog, true), 3 * 60 * MINUTE);
-        tokio::time::advance(30 * MINUTE).await;
-        quiet.heard();
+        let started = Instant::now();
+        assert_eq!(quiet.tell_at(&patience, false), Some(started + 15 * MINUTE));
+        assert_eq!(quiet.tell_at(&patience, true), Some(started + 45 * MINUTE));
+        tokio::time::advance(16 * MINUTE).await;
+        assert_eq!(quiet.tell(), 16);
+        assert_eq!(quiet.tell_at(&patience, false), None, "told once");
+        assert!(quiet.heard(), "the first output is said");
         assert_eq!(
-            quiet.limit(&watchdog, true),
-            3 * 60 * MINUTE,
-            "a step keeps its 3 hours"
+            quiet.tell_at(&patience, false),
+            Some(Instant::now() + 15 * MINUTE),
+            "the next silence is told again"
         );
-        assert_eq!(
-            quiet.limit(&watchdog, false),
-            60 * MINUTE,
-            "twice the 30 minutes"
-        );
-        assert_eq!(quiet.until(60 * MINUTE), Instant::now() + 60 * MINUTE);
-        // A shorter quiet afterwards does not lower it.
-        tokio::time::advance(MINUTE).await;
-        quiet.heard();
-        assert_eq!(quiet.limit(&watchdog, false), 60 * MINUTE);
-        tokio::time::advance(5 * 60 * MINUTE).await;
-        quiet.heard();
-        assert_eq!(
-            quiet.limit(&watchdog, true),
-            6 * 60 * MINUTE,
-            "at most 6 hours"
-        );
+        tokio::time::advance(Duration::from_secs(29)).await;
+        assert!(!quiet.heard(), "twice a minute at most");
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(quiet.heard());
     }
 }

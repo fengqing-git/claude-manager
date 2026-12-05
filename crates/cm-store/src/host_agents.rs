@@ -25,10 +25,12 @@ pub struct HostAgentRecord {
     pub concurrency: u32,
     pub version: Option<String>,
     pub created_at: Timestamp,
+    /// A Codex agent's own `CODEX_HOME`.
+    pub codex_home: Option<String>,
 }
 
-const COLUMNS: &str =
-    "id, name, kind, cli, program, args, model, effort, concurrency, version, created_at";
+const COLUMNS: &str = "id, name, kind, cli, program, args, model, effort, concurrency, version, \
+    created_at, codex_home";
 
 impl Store {
     /// Every agent, in the order they were added.
@@ -72,7 +74,7 @@ impl Store {
         tx.execute(
             &format!(
                 "INSERT INTO host_agents ({COLUMNS}) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"
             ),
             params![
                 record.id,
@@ -86,6 +88,7 @@ impl Store {
                 record.concurrency,
                 record.version,
                 millis(record.created_at),
+                record.codex_home,
             ],
         )?;
         tx.commit()?;
@@ -98,7 +101,7 @@ impl Store {
         require_free_name(&tx, &record.name, &record.id)?;
         let changed = tx.execute(
             "UPDATE host_agents SET name = ?2, program = ?3, args = ?4, model = ?5, \
-             effort = ?6, concurrency = ?7, version = ?8 WHERE id = ?1",
+             effort = ?6, concurrency = ?7, version = ?8, codex_home = ?9 WHERE id = ?1",
             params![
                 record.id,
                 record.name,
@@ -108,6 +111,7 @@ impl Store {
                 record.effort,
                 record.concurrency,
                 record.version,
+                record.codex_home,
             ],
         )?;
         if changed == 0 {
@@ -194,6 +198,7 @@ fn agent_from_row(row: &Row<'_>) -> rusqlite::Result<HostAgentRecord> {
         concurrency: row.get("concurrency")?,
         version: row.get("version")?,
         created_at: timestamp(row, "created_at")?,
+        codex_home: row.get("codex_home")?,
     })
 }
 

@@ -5,34 +5,42 @@ use cm_proto::{CrewHandbook, CrewMember, CrewProject, TeamMemberRef, TeamRoleAva
 use cm_store::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord, TeamWorkerRecord};
 
 use super::Project;
+use super::settings;
 use super::validate::fitting_avatar;
 use crate::crew::board::record::{from_json, from_word, json};
 
 pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbookRecord) -> Project {
+    let mut view = CrewProject {
+        folders: from_json(&record.folders).unwrap_or_default(),
+        capacities: from_json(&record.capacities).unwrap_or_default(),
+        members: record.members.into_iter().map(member).collect(),
+        id: record.id,
+        name: record.name,
+        from_account: record.from_account,
+        ask_before_landing: record.ask_before_landing,
+        hand_in: None,
+        keep_merged_worktrees: false,
+        spare_worktrees: 0,
+        member_commands: Vec::new(),
+        machine_command: None,
+        created_at: record.created_at,
+        updated_at: record.updated_at,
+    };
+    settings::restore(&mut view, record.settings.as_deref());
     Project {
         handbook: CrewHandbook {
-            project: record.id.clone(),
+            project: view.id.clone(),
             text: handbook.text,
             updated_at: handbook.updated_at,
             by: handbook.by.as_deref().and_then(from_word),
             before: handbook.before,
         },
-        view: CrewProject {
-            folders: from_json(&record.folders).unwrap_or_default(),
-            capacities: from_json(&record.capacities).unwrap_or_default(),
-            members: record.members.into_iter().map(member).collect(),
-            id: record.id,
-            name: record.name,
-            from_account: record.from_account,
-            ask_before_landing: record.ask_before_landing,
-            created_at: record.created_at,
-            updated_at: record.updated_at,
-        },
+        view,
     }
 }
 
 fn member(record: CrewMemberRecord) -> CrewMember {
-    CrewMember {
+    let mut member = CrewMember {
         avatar: from_json::<TeamRoleAvatar>(&record.avatar)
             .unwrap_or_else(|| fitting_avatar(&record.name, record.is_lead)),
         id: record.id,
@@ -50,7 +58,11 @@ fn member(record: CrewMemberRecord) -> CrewMember {
         note: record.note,
         engine: record.engine.as_deref().and_then(ClaudeEngine::from_word),
         is_held: record.is_held,
-    }
+        spec_template: Vec::new(),
+        handbook_sections: Vec::new(),
+    };
+    settings::restore_template(&mut member, record.template.as_deref());
+    member
 }
 
 pub(in crate::crew) fn record(project: &Project) -> CrewProjectRecord {
@@ -62,6 +74,7 @@ pub(in crate::crew) fn record(project: &Project) -> CrewProjectRecord {
         folders: json(&view.folders),
         capacities: json(&view.capacities),
         ask_before_landing: view.ask_before_landing,
+        settings: settings::kept(view),
         members: view.members.iter().map(member_record).collect(),
         created_at: view.created_at,
         updated_at: view.updated_at,
@@ -86,5 +99,6 @@ pub(in crate::crew) fn member_record(member: &CrewMember) -> CrewMemberRecord {
         note: member.note.clone(),
         engine: member.engine.map(|engine| engine.as_str().to_owned()),
         is_held: member.is_held,
+        template: settings::kept_template(member),
     }
 }

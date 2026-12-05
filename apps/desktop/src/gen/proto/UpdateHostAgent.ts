@@ -3,4 +3,4 @@
 /**
  * Parameters of `team.updateAgent`; replaces every field but the id and kind.
  */
-export type UpdateHostAgent = { agent: string, name: string, program: string, args: Array<string>, model: string | null, effort: string | null, concurrency: number, };
+export type UpdateHostAgent = { agent: string, name: string, program: string, args: Array<string>, model: string | null, effort: string | null, concurrency: number, codexHome: string | null, };

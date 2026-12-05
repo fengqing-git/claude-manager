@@ -5,15 +5,17 @@ use std::sync::Arc;
 
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewLanding,
-    CrewLandingState, CrewNext, CrewTaskState, CrewWaitingMessage, Event, MAX_STEER_IMAGES,
-    SendCrewGoal, StartCrewGoal, TeamLeadChange, TeamMemberName, TeamMemberRef, UpdateCrewGoal,
+    ApiError, CrewAsk, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
+    CrewLanding, CrewLandingState, CrewNext, CrewRecordSize, CrewTaskState, CrewWaitingMessage,
+    Event, MAX_STEER_IMAGES, SendCrewGoal, StartCrewGoal, TeamLeadChange, TeamMemberName,
+    TeamMemberRef, UpdateCrewGoal,
 };
 use cm_store::CrewGoalRecord;
 use jiff::Timestamp;
 
 use super::board::record::{from_json, from_word, json, word};
 use super::directory::validate::{self, invalid};
+use super::inbox::PendingLineup;
 use super::lead_port::LeadUpdate;
 use super::{Crew, ids, words};
 use crate::team::live::images::Image;
@@ -59,6 +61,14 @@ pub(super) struct Goal {
     pub(super) closed: u32,
     /// Its counts as last told.
     pub(super) told: CrewCounts,
+    /// What waits for the person without blocking anyone, oldest first (`asks`).
+    pub(super) asks: Vec<CrewAsk>,
+    /// Since when its lead's conversation shows a question card of its own.
+    pub(super) card_since: Option<Timestamp>,
+    /// Its conversation's record, once large enough to say so.
+    pub(super) record_size: Option<CrewRecordSize>,
+    /// The lineups proposed for it that wait for the person.
+    pub(super) lineups: Vec<PendingLineup>,
 }
 
 impl Goal {
@@ -92,6 +102,10 @@ impl Goal {
             spoke_at: None,
             closed: 0,
             told: CrewCounts::default(),
+            asks: Vec::new(),
+            card_since: None,
+            record_size: None,
+            lineups: Vec::new(),
         }
     }
 
@@ -186,6 +200,9 @@ impl super::State {
             is_archived: goal.is_archived,
             created_at: goal.created_at,
             updated_at: goal.updated_at,
+            asks: goal.asks.clone(),
+            card_since: goal.card_since,
+            record: goal.record_size,
         }
     }
 
@@ -195,15 +212,10 @@ impl super::State {
             .values()
             .filter(|task| task.goal == goal.id)
             .map(|task| (task.state, task.next(self.about(task, false))));
-        let mut counts = counts(tasks, goal.closed);
-        let needs_authorization = goal.state == CrewGoalState::Waiting
-            && goal.waiting.as_ref().is_some_and(|waiting| {
-                waiting.reason == cm_proto::CrewGoalWaitReason::NeedsAuthorization
-            });
-        if needs_authorization {
-            counts.needs_you += 1;
+        CrewCounts {
+            needs_you: self.needs_you(goal),
+            ..counts(tasks, goal.closed)
         }
-        counts
     }
 }
 
@@ -290,7 +302,9 @@ impl Crew {
             }
             view
         };
+        let project = view.project.clone();
         self.events.publish(Event::CrewGoal(Box::new(view)));
+        self.inbox_changed(Some(&project));
     }
 
     /// Tells of a goal whose counts changed.
@@ -393,6 +407,15 @@ impl Crew {
         self.goal_view(goal)?;
         if let Some(lead) = self.lead() {
             lead.open(goal).await?;
+        }
+        self.goal_view(goal)
+    }
+
+    /// The person has the goal's lead go on in a new conversation.
+    pub(crate) async fn open_goal_anew(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
+        self.goal_view(goal)?;
+        if let Some(lead) = self.lead() {
+            lead.open_anew(goal).await?;
         }
         self.goal_view(goal)
     }
@@ -509,13 +532,15 @@ impl Crew {
         Ok(view)
     }
 
-    /// Interrupts 監工's turn and stops every task of the goal that works or waits.
+    /// Interrupts 監工's turn, ends what it watches, and stops every task of the goal that
+    /// works or waits.
     pub(crate) async fn stop_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
         self.goal_view(goal)?;
         let _stopped = self.stops.stop(goal).await;
         if let Some(lead) = self.lead() {
             lead.interrupt(goal).await;
         }
+        self.end_lead_watches(goal).await;
         let tasks: Vec<String> = {
             let state = self.state();
             state
@@ -586,6 +611,9 @@ impl Crew {
             }
             if let Some(menu_since) = update.menu_since {
                 found.menu_since = menu_since;
+            }
+            if let Some(record) = update.record {
+                found.record_size = record;
             }
             if let Some(title) = update.title {
                 found.title = title.chars().take(MAX_TITLE_CHARS).collect();

@@ -8,7 +8,7 @@ use cm_store::CrewTaskFilter;
 
 use crate::crew::Crew;
 use crate::crew::board::Task;
-use crate::crew::board::record::{from_word, word};
+use crate::crew::board::record::{from_json, from_word, word};
 use crate::crew::directory::validate::invalid;
 use crate::crew::git::TaskGit;
 
@@ -146,6 +146,11 @@ impl Crew {
             .call(move |store| store.crew_history(&wanted))
             .await?;
         let (spec, report) = self.texts_of(&task).await?;
+        let wanted = id.to_owned();
+        let card = self
+            .store
+            .call(move |store| store.crew_task_card(&wanted))
+            .await?;
         let kept_word = word(&CrewEventKind::Kept);
         let kept = history
             .iter()
@@ -161,6 +166,8 @@ impl Crew {
             tier: task.tier.clone(),
             report,
             kept,
+            report_card: card.as_deref().and_then(from_json),
+            watches: self.task_watches(id).await?,
             files: self.files_of(&task).await,
             history: history
                 .into_iter()

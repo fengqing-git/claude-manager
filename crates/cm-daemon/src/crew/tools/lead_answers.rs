@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use cm_proto::{
     AgentTier, CrewDelivery, CrewGoal, CrewLandingProblem, CrewLandingState, CrewMerge,
-    CrewMergeResult, CrewProject, CrewSent, CrewShortage, CrewTask, CrewTaskDetail, CrewTaskState,
-    CrewWaitReason, CrewWorker, TeamQuotaReading, TeamQuotaWindow,
+    CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard, CrewSent, CrewShortage, CrewTask,
+    CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker, TeamQuotaReading, TeamQuotaWindow,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -62,6 +62,15 @@ impl Data {
     }
 }
 
+/// Why a command was not decided: it shows the one asked for now, with the id to approve it by.
+pub(super) fn unread_command(question: &CrewQuestion) -> String {
+    format!(
+        "nothing was decided: approve with question, the id of the command you read. The task asks now (question {}) to run\n{}\nApprove it only if you would run it yourself; else deny it.",
+        question.id,
+        Data::new().mark(question.command.as_deref().unwrap_or_default()),
+    )
+}
+
 pub(super) fn row(task: &CrewTask) -> Value {
     row_in(task, &Data::new())
 }
@@ -80,6 +89,12 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             "tasks": wait.tasks,
             "capacity": wait.capacity,
             "until": wait.until.map(local),
+            "place": wait.position.map(|position| match wait.queue {
+                Some(queue) => format!("{position} of {queue}"),
+                None => position.to_string(),
+            }),
+            "held_by": wait.holders,
+            "starts_about": wait.eta.map(local),
             "needs": (wait.reason == CrewWaitReason::Folder).then_some(
                 "its member's account may not use the project's folder; the person lets it use the wider shared folder around it, with a button on the task"
             ),
@@ -91,11 +106,26 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             }),
         }))),
         "question": data.maybe(task.question.as_ref().map(|question| question.text.as_str())),
-        "stop": task.stop.as_ref().map(|stop| compact(json!({
+        "command": data.maybe(task.question.as_ref().and_then(|question| question.command.as_deref())),
+        "command_question": task
+            .question
+            .as_ref()
+            .filter(|question| question.command.is_some())
+            .map(|question| &question.id),
+        "stop":task.stop.as_ref().map(|stop| compact(json!({
             "reason": stop.reason,
             "detail": data.maybe(stop.detail.as_deref()),
         }))),
         "outcome": task.outcome,
+        "standing": task.standing,
+        "review": task.review.as_ref().map(|review| compact(json!({
+            "of": review.of,
+            "round": review.round,
+            "verdict": review.verdict,
+            "sent_back": review.is_sent_back,
+        }))),
+        "variant": task.variant.as_ref().map(|variant| format!("{} of {}", variant.index, variant.of)),
+        "hand_in": task.hand_in.as_ref().map(|hand_in| hand_in.state),
         "closed": task.closed.as_ref().map(|closed| closed.how),
         "summary": data.maybe(task.summary.as_deref()),
         "doing": data.maybe(task.activity.as_ref().and_then(|activity| activity.text.as_deref())),
@@ -104,6 +134,10 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             "{} files +{} -{}", changes.files, changes.insertions, changes.deletions
         )),
         "branch": task.branch,
+        "scope_overlaps": task.overlaps,
+        "outside_scope": (!task.outside_scope.is_empty())
+            .then(|| format!("{} files", task.outside_scope.len())),
+        "build_queue": task.build_queue,
         "worktree": task.worktree.as_deref().and_then(worktree),
         "unread": (task.unread > 0).then_some(task.unread),
     }))
@@ -190,6 +224,7 @@ pub(super) fn members(
                         problem: second.problem,
                         detail: second.detail.clone(),
                         windows: second.windows.clone(),
+                        holds_new_starts: second.holds_new_starts,
                         desktop: None,
                         ..found.clone()
                     }),
@@ -331,7 +366,7 @@ pub(super) fn after_list(tasks: &[CrewTask]) -> &'static str {
         return "Answer what asks (answer), then merge or close what is done.";
     }
     if tasks.iter().any(|task| task.state == CrewTaskState::Done) {
-        return "Merge what is done, send it more, or close it.";
+        return "Merge (or hand in) what is done, send it more, or close it.";
     }
     if tasks
         .iter()
@@ -342,7 +377,39 @@ pub(super) fn after_list(tasks: &[CrewTask]) -> &'static str {
     WAIT
 }
 
-pub(super) fn whole(detail: &CrewTaskDetail, words: &[String]) -> Value {
+/// The report card, member's words marked.
+fn card(card: &CrewReportCard, data: &Data) -> Value {
+    let comments: Vec<String> = card
+        .comments
+        .iter()
+        .map(|comment| {
+            let line = comment
+                .line
+                .map(|line| format!(":{line}"))
+                .unwrap_or_default();
+            let test = comment
+                .test
+                .as_deref()
+                .map(|test| format!(" (failing test: {test})"))
+                .unwrap_or_default();
+            format!("{}{line}: {}{test}", comment.file, comment.text)
+        })
+        .collect();
+    let joined = |lines: &[String]| data.maybe(Some(&lines.join("\n")));
+    compact(json!({
+        "standing": card.standing,
+        "conclusion": data.maybe(Some(&card.conclusion)),
+        "evidence": joined(&card.evidence),
+        "next_step": data.maybe(card.next_step.as_deref()),
+        "for_lead": data.maybe(card.for_lead.as_deref()),
+        "for_boss": data.maybe(card.for_boss.as_deref()),
+        "verdict": card.verdict,
+        "comments": joined(&comments),
+    }))
+}
+
+/// `done`: what to do next with a done task, as the facts have it.
+pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<String>) -> Value {
     let words = words.join("\n");
     let count = words.chars().count();
     let tail: String = words
@@ -350,18 +417,21 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String]) -> Value {
         .skip(count.saturating_sub(MAX_WORDS_CHARS))
         .collect();
     let next = match detail.task.state {
-        CrewTaskState::Asking => "Answer it with answer.",
-        CrewTaskState::Done => "Merge it, send it more, or close it.",
-        CrewTaskState::Stopped => "Send it a message to go on, move it, or close it.",
-        CrewTaskState::Waiting if detail.task.member.is_none() => {
-            "Its member is gone: move it to another."
+        CrewTaskState::Asking => "Answer it with answer.".to_owned(),
+        CrewTaskState::Done => {
+            done.unwrap_or_else(|| "Merge it, send it more, or close it.".to_owned())
         }
-        _ => WAIT,
+        CrewTaskState::Stopped => "Send it a message to go on, move it, or close it.".to_owned(),
+        CrewTaskState::Waiting if detail.task.member.is_none() => {
+            "Its member is gone: move it to another.".to_owned()
+        }
+        _ => WAIT.to_owned(),
     };
     let data = Data::new();
     json!({
         "task": row_in(&detail.task, &data),
         "spec": detail.spec,
+        "card": detail.report_card.as_ref().map(|found| card(found, &data)),
         "report": data.maybe(detail.report.as_deref()),
         "options": detail
             .task
@@ -421,12 +491,19 @@ pub(super) fn merged(merge: &CrewMerge) -> Value {
     }))
 }
 
-pub(super) fn after_merge(worst: CrewMergeResult) -> &'static str {
+/// `is_by_hand`: a task was handed in to a queue that no status command reads.
+pub(super) fn after_merge(worst: CrewMergeResult, is_by_hand: bool) -> &'static str {
     match worst {
         CrewMergeResult::Conflict => {
             "Send the task in conflict a message: merge the goal's branch into its own, resolve the files named, report again. Nothing was changed by the attempt."
         }
         CrewMergeResult::Refused => "See the reason of what was refused; the others are merged.",
+        CrewMergeResult::HandedIn if is_by_hand => {
+            "Handed in to the project's queue, which nothing here reads: once you know how it went, say so with update (hand_in merged or rejected), or leave that to the person. Do not send it more meanwhile."
+        }
+        CrewMergeResult::HandedIn => {
+            "Handed in to the project's queue: you hear when it merges or rejects it. Do not send it more meanwhile."
+        }
         CrewMergeResult::Merged | CrewMergeResult::Nothing => {
             "When the goal is whole and checked, land it; otherwise go on."
         }
@@ -472,6 +549,29 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
+    use crate::crew::board::view::About;
+
+    #[test]
+    fn a_row_shows_its_place_in_the_queue_and_overlapping_scopes() {
+        let about = About {
+            has_card: true,
+            is_live: true,
+            needs_person: false,
+            is_stuck: false,
+        };
+        let mut view = crate::crew::board::record::tests::task("t00001").view(about);
+        view.wait = Some(cm_proto::CrewWait {
+            position: Some(2),
+            queue: Some(3),
+            holders: vec!["t00000".into()],
+            ..cm_proto::CrewWait::of(CrewWaitReason::Seat)
+        });
+        view.overlaps = vec!["t00002".into()];
+        let row = row(&view);
+        assert_eq!(row["wait"]["place"], "2 of 3");
+        assert_eq!(row["wait"]["held_by"], json!(["t00000"]));
+        assert_eq!(row["scope_overlaps"], json!(["t00002"]));
+    }
 
     #[test]
     fn a_usage_window_says_when_it_was_read_and_whether_that_is_stale() {

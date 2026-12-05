@@ -3,10 +3,16 @@
 //! passes (the crew tries it again a few times, then stops it with these words); a program that
 //! ended without a word of why just ended.
 
-use cm_proto::CrewProblem;
+mod words;
+
+use cm_proto::{CrewProblem, CrewStopCause, CrewStopReason};
 use jiff::Timestamp;
 use serde_json::Value;
 
+use self::words::{
+    CONTEXT_FULL, CONVERSATION_GONE, DISK_FULL, LIMIT, NETWORK, OPEN_ELSEWHERE, PASSING, REFUSED,
+    SIGNED_OUT,
+};
 use super::End;
 use crate::team::stream;
 use crate::team::{cause, recovery};
@@ -16,11 +22,22 @@ const MAX_DETAIL_CHARS: usize = 300;
 const MAX_LINE_CHARS: usize = 300;
 /// What Claude Code says when its organization allows only older versions than this one.
 const VERSION_REFUSED: &str = "newer than the maximum version";
+/// A member's Claude Code that did not get going once its terminal opened.
+pub(in crate::crew) const NOT_READY_DETAIL: &str =
+    "Claude Code did not get ready in time after it started";
+pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str =
+    "Claude Code could not load the remote managed settings its organization requires";
+const OPEN_ELSEWHERE_DETAIL: &str = "the conversation is open in another Codex window or app (it \
+                                     already has an active writer)";
 
 /// What words say, apart from where they were said.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Says {
     VersionNotAllowed,
+    /// Claude Code does nothing without the settings its organization requires.
+    OrgSettings,
+    /// Another process writes the conversation, such as the person's own Codex app.
+    OpenElsewhere,
     SignedOut,
     Limit,
     Refused,
@@ -31,117 +48,18 @@ enum Says {
     Passing,
 }
 
-const DISK_FULL: &[&str] = &[
-    "no space left on device",
-    "enospc",
-    "disk quota exceeded",
-    "not enough space on the disk",
-];
-
-const SIGNED_OUT: &[&str] = &[
-    "/login",
-    "invalid api key",
-    "not logged in",
-    "not signed in",
-    "please log in",
-    "please sign in",
-    "sign in again",
-    "login required",
-    "authentication_error",
-    "not authenticated",
-    "oauth token has expired",
-    "oauth session expired",
-    "access token could not be refreshed",
-    "refresh token was already used",
-    "codex login",
-    "401 unauthorized",
-    "please set an auth method",
-    "gemini_api_key",
-    // Catalog CLIs (`team::agents::catalog`): Kimi Code, Crush, Goose, Copilot CLI, Cursor CLI.
-    "no model configured",
-    "no providers configured",
-    "no provider configured",
-    "missing_credential",
-    "no api key",
-    "no authentication information found",
-    "[unauthenticated]",
-];
-
-/// The plan's limits; a rate limit of the service itself (429) passes within minutes.
-const LIMIT: &[&str] = &[
-    "usage limit",
-    "usage_limit_reached",
-    "limit reached",
-    "hit your limit",
-    "you've hit your",
-    "you\u{2019}ve hit your",
-    "out of extra usage",
-    "credit balance is too low",
-    "quota exceeded",
-    // Antigravity: "Individual quota reached. … Resets in 127h14m10s."
-    "quota reached",
-    // Gemini CLI: "You have exhausted your capacity on this model. Your quota will reset after …"
-    "exhausted your capacity",
-    "exhausted your daily quota",
-];
-
-const REFUSED: &[&str] = &[
-    "flagged for possible cybersecurity",
-    "content was flagged",
-    "was flagged as potentially",
-    "violate our usage policy",
-    "violates our usage polic",
-    "violating our usage policy",
-    "cyber_policy",
-    "invalid_prompt",
-    "content_filter",
-    "content policy",
-    "prohibited_content",
-    "blocked by safety",
-    "blocked due to safety",
-    // The model itself: the same request is refused again.
-    "model_not_found",
-    "is not supported when using codex",
-    "prompt is too long",
-    "context_length_exceeded",
-    "exceeds the context window",
-    "ran out of room in the model's context window",
-];
-
-const CONVERSATION_GONE: &[&str] = &[
-    "no conversation found",
-    "no rollout found",
-    "no saved session found",
-    "conversation not found",
-    "session not found",
-    "invalid session identifier",
-];
-
-/// Besides [`recovery::is_transient`].
-const PASSING: &[&str] = &[
-    "not_found (code 404)",
-    "404 not found",
-    "status 404",
-    "http 404",
-    "rate limit",
-    "rate_limit",
-    "429",
-    "resource_exhausted",
-    "at capacity",
-    "no capacity",
-    "(code 5",
-    "deadline_exceeded",
-    "longer than a minute",
-    "took longer than",
-    "reconnecting",
-    "network",
-];
-
 fn says(said: &str) -> Option<Says> {
     let lowered = said.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| lowered.contains(word));
     if lowered.contains(VERSION_REFUSED) {
         return Some(Says::VersionNotAllowed);
+    }
+    // Before what passes: its words mention the network.
+    if says_org_settings(&lowered) {
+        return Some(Says::OrgSettings);
+    }
+    if has(OPEN_ELSEWHERE) {
+        return Some(Says::OpenElsewhere);
     }
     if has(DISK_FULL) {
         return Some(Says::DiskFull);
@@ -169,6 +87,17 @@ fn says(said: &str) -> Option<Says> {
     None
 }
 
+/// Matched without any space: a terminal wraps the words anywhere.
+fn says_org_settings(lowered: &str) -> bool {
+    let joined: String = lowered.split_whitespace().collect();
+    joined.contains("remotemanagedsettings")
+}
+
+/// The same of words from outside a member's run, such as 監工's conversation.
+pub(in crate::crew) fn is_org_settings(said: &str) -> bool {
+    says_org_settings(&said.to_lowercase())
+}
+
 fn says_401(lowered: &str) -> bool {
     ["status 401", "http 401", "api error: 401", "(code 401)"]
         .iter()
@@ -182,6 +111,13 @@ fn end(says: Says, said: &str, now: Timestamp) -> End {
             problem: CrewProblem::VersionNotAllowed,
             detail,
         },
+        Says::OrgSettings => End::Unavailable {
+            problem: CrewProblem::OrgSettings,
+            detail: ORG_SETTINGS_DETAIL.into(),
+        },
+        Says::OpenElsewhere => End::Exited {
+            detail: OPEN_ELSEWHERE_DETAIL.into(),
+        },
         Says::SignedOut => End::Unavailable {
             problem: CrewProblem::SignedOut,
             detail,
@@ -190,11 +126,15 @@ fn end(says: Says, said: &str, now: Timestamp) -> End {
             until: reset_of(said, now, &jiff::tz::TimeZone::system()),
             detail,
         },
-        Says::Refused => End::Refused { detail },
+        Says::Refused => End::Refused {
+            detail: telling(said, CONTEXT_FULL),
+        },
         Says::ConversationGone => End::ConversationGone {
             detail: format!("its conversation could not be resumed: {detail}"),
         },
-        Says::DiskFull => End::Exited { detail },
+        Says::DiskFull => End::Exited {
+            detail: telling(said, DISK_FULL),
+        },
         Says::Passing => End::Transient { detail },
     }
 }
@@ -296,9 +236,14 @@ pub(super) fn of_codex(message: &str, info: &Value, extra: &str) -> End {
         .and_then(Value::as_u64);
     match code {
         Some("usageLimitExceeded") => end(Says::Limit, &said, Timestamp::now()),
-        Some("cyberPolicy" | "misalignmentPolicyViolation" | "contextWindowExceeded") => {
-            End::Refused { detail }
-        }
+        Some("cyberPolicy" | "misalignmentPolicyViolation") => End::Refused { detail },
+        Some("contextWindowExceeded") => End::Refused {
+            detail: if has_any(&detail, CONTEXT_FULL) {
+                detail
+            } else {
+                format!("{detail} (its context window is full)")
+            },
+        },
         Some("unauthorized") => End::Unavailable {
             problem: CrewProblem::SignedOut,
             detail,
@@ -311,6 +256,54 @@ pub(super) fn of_codex(message: &str, info: &Value, extra: &str) -> End {
             "serverOverloaded" | "rateLimitExceeded" | "internalServerError" | "flexUnavailable",
         ) => End::Transient { detail },
         _ => of_turn(&said),
+    }
+}
+
+/// Whether `said` is Codex refusing a conversation that another process writes.
+pub(super) fn is_open_elsewhere(said: &str) -> bool {
+    has_any(said, OPEN_ELSEWHERE)
+}
+
+fn has_any(said: &str, words: &[&str]) -> bool {
+    let lowered = said.to_lowercase();
+    words.iter().any(|word| lowered.contains(word))
+}
+
+/// [`detail`], or when that leaves them out, the line that says one of `words`.
+fn telling(said: &str, words: &[&str]) -> String {
+    let shown = detail(said);
+    if has_any(&shown, words) {
+        return shown;
+    }
+    said.lines()
+        .find(|line| has_any(line, words))
+        .map_or(shown, detail)
+}
+
+/// Why a task stopped, where the app has one sentence for it and a button that helps. A full
+/// chat limit never stops one: it waits.
+pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<CrewStopCause> {
+    use CrewStopReason as Reason;
+    let lowered = detail.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| lowered.contains(word));
+    match reason {
+        Reason::Quiet | Reason::ByLead | Reason::ByYou | Reason::Update => None,
+        Reason::Refused => has(CONTEXT_FULL).then_some(CrewStopCause::ContextFull),
+        Reason::Exited | Reason::Error | Reason::CannotStart => {
+            if has(OPEN_ELSEWHERE) {
+                Some(CrewStopCause::OpenElsewhere)
+            } else if says_org_settings(&lowered) {
+                Some(CrewStopCause::OrgSettings)
+            } else if has(DISK_FULL) {
+                Some(CrewStopCause::DiskFull)
+            } else if has(CONTEXT_FULL) {
+                Some(CrewStopCause::ContextFull)
+            } else if has(SIGNED_OUT) || says_401(&lowered) {
+                Some(CrewStopCause::SignedOut)
+            } else {
+                (reason == Reason::Error && has(NETWORK)).then_some(CrewStopCause::Network)
+            }
+        }
     }
 }
 

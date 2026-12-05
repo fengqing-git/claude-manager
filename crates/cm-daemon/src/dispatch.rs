@@ -526,6 +526,55 @@ async fn run(
         Call::CrewPauseStateGet(()) => {
             reply::<method::CrewPauseStateGet>(crew::pause_state(daemon).await)
         }
+        Call::CrewInboxGet(params) => {
+            reply::<method::CrewInboxGet>(crew::inbox(daemon, params).await)
+        }
+        Call::CrewDigestGet(params) => {
+            reply::<method::CrewDigestGet>(crew::digest(daemon, params).await)
+        }
+        Call::CrewBatchRun(params) => {
+            reply::<method::CrewBatchRun>(crew::batch(daemon, params).await)
+        }
+        Call::CrewForkTask(params) => {
+            reply::<method::CrewForkTask>(crew::fork_task(daemon, params).await)
+        }
+        Call::CrewTaskDiffGet(params) => {
+            reply::<method::CrewTaskDiffGet>(crew::task_diff(daemon, params).await)
+        }
+        Call::CrewChangeHandIn(params) => {
+            reply::<method::CrewChangeHandIn>(crew::change_hand_in(daemon, params).await)
+        }
+        Call::CrewWorktreesGet(params) => {
+            reply::<method::CrewWorktreesGet>(crew::worktrees(daemon, params).await)
+        }
+        Call::CrewRemoveWorktree(params) => {
+            reply::<method::CrewRemoveWorktree>(crew::remove_worktree(daemon, params).await)
+        }
+        Call::CrewWatches(params) => {
+            reply::<method::CrewWatches>(crew::watches(daemon, params).await)
+        }
+        Call::CrewCancelWatch(params) => {
+            reply::<method::CrewCancelWatch>(crew::cancel_watch(daemon, params).await)
+        }
+        Call::CrewJobs(params) => reply::<method::CrewJobs>(crew::jobs(daemon, params).await),
+        Call::CrewStopJob(params) => {
+            reply::<method::CrewStopJob>(crew::stop_job(daemon, params).await)
+        }
+        Call::CrewMachinesGet(params) => {
+            reply::<method::CrewMachinesGet>(crew::machines(daemon, params).await)
+        }
+        Call::CrewAnswerAsk(params) => {
+            reply::<method::CrewAnswerAsk>(crew::answer_ask(daemon, params).await)
+        }
+        Call::CrewDismissAsk(params) => {
+            reply::<method::CrewDismissAsk>(crew::dismiss_ask(daemon, params).await)
+        }
+        Call::CrewApproveCommand(params) => {
+            reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)
+        }
+        Call::CrewSendBack(params) => {
+            reply::<method::CrewSendBack>(crew::send_back(daemon, params).await)
+        }
         Call::HostStop(()) => reply::<method::HostStop>(mcp::host_stop(daemon)),
         Call::HostUsageGet(()) => reply::<method::HostUsageGet>(crew::host_usage(daemon).await),
         Call::SshServerList(()) => reply::<method::SshServerList>(daemon.ssh_servers.list().await),

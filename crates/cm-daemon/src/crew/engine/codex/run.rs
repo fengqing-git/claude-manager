@@ -19,7 +19,7 @@ use super::open::{self, Failed, Opened, Opening};
 use super::requests::Question;
 use super::rpc::{Incoming, Rpc};
 use crate::team::agents::Agent;
-use crate::team::watchdog::{Quiet, Watchdog, watchdog};
+use crate::team::watchdog::{Patience, Quiet, patience};
 
 /// How long an interrupted turn may take to end before the program is.
 const INTERRUPT_WAIT: Duration = Duration::from_secs(15);
@@ -86,7 +86,13 @@ pub(super) struct Run<'a> {
     pause_at: Option<Instant>,
     interrupt_until: Option<Instant>,
     quiet: Quiet,
-    limits: Watchdog,
+    patience: Patience,
+    /// Its sandbox keeps `.git` read-only.
+    is_restricted: bool,
+    /// No turn has taken the words that say so yet.
+    owes_no_commit: bool,
+    /// `turn/start` says the sandbox and approvals; not once Codex refused that.
+    sends_policy: bool,
 }
 
 impl<'a> Run<'a> {
@@ -125,7 +131,10 @@ impl<'a> Run<'a> {
             pause_at: None,
             interrupt_until: None,
             quiet: Quiet::new(),
-            limits: watchdog(),
+            patience: patience(),
+            is_restricted: opened.is_restricted,
+            owes_no_commit: opened.is_restricted,
+            sends_policy: true,
         }
     }
 
@@ -164,9 +173,12 @@ impl<'a> Run<'a> {
             session: Some(self.thread.clone()),
         }]))
         .await;
+        if self.is_restricted {
+            self.say(Output::Restricted(true)).await;
+        }
         match &self.spec.start {
             Start::Fresh { prompt } => {
-                let first = vec![text_input(prompt)];
+                let first = vec![text_input(&frame::from_crew(prompt))];
                 self.start_turn(first, None).await;
             }
             Start::Resume {
@@ -182,8 +194,7 @@ impl<'a> Run<'a> {
             }
         }
         loop {
-            let quiet = self.quiet_limit();
-            let quiet_at = quiet.map(|limit| self.quiet.until(limit));
+            let quiet_at = self.silence_due();
             let pause_at = self
                 .pause_at
                 .filter(|_| self.turn.as_ref().is_some_and(|turn| !turn.is_interrupted));
@@ -209,11 +220,9 @@ impl<'a> Run<'a> {
                 }
                 () = until(interrupt_until) => self.would_not_stop(input).await,
                 () = until(quiet_at) => {
-                    let minutes = quiet.map_or(0, |limit| limit.as_secs() / 60);
-                    tracing::info!(task = self.spec.task, minutes, "codex showed no progress for too long; ending it");
-                    Some(End::Transient {
-                        detail: format!("it showed no progress for {minutes} minutes"),
-                    })
+                    let minutes = self.quiet.tell();
+                    self.say(Output::Silent { minutes }).await;
+                    None
                 }
             };
             if let Some(end) = ended {
@@ -232,15 +241,43 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn quiet_limit(&self) -> Option<Duration> {
+    /// When the silence of the turn under way is to be told; `None` while it waits on anybody.
+    fn silence_due(&self) -> Option<Instant> {
         let turn = self.turn.as_ref()?;
-        (!turn.is_interrupted && self.asked.is_none())
-            .then(|| self.quiet.limit(&self.limits, self.steps.is_mid_step()))
+        if turn.is_interrupted || self.asked.is_some() {
+            return None;
+        }
+        self.quiet.tell_at(&self.patience, self.steps.is_mid_step())
+    }
+
+    /// The person's own Codex app lists the thread too: its name says where it came from.
+    async fn name_thread(&mut self) {
+        let name = frame::crew_thread_name(&self.spec.title);
+        let params = json!({"threadId": self.thread, "name": name});
+        if let Some(rpc) = &mut self.rpc {
+            // Its answer, or a Codex without the method, changes nothing.
+            rpc.ask("thread/name/set", params).await;
+        }
+    }
+
+    async fn sandbox_is(&mut self, is_restricted: bool) {
+        if std::mem::replace(&mut self.is_restricted, is_restricted) != is_restricted {
+            self.owes_no_commit = is_restricted;
+            self.say(Output::Restricted(is_restricted)).await;
+        }
     }
 
     async fn start_turn(&mut self, input: Vec<Value>, client_id: Option<&str>) {
-        let mut params = json!({"threadId": self.thread, "input": input});
+        let mut said = input.clone();
+        if self.owes_no_commit {
+            said.push(text_input(frame::NO_COMMIT));
+        }
+        let mut params = json!({"threadId": self.thread, "input": said});
         self.turn_input = Some(input);
+        if self.sends_policy {
+            params["approvalPolicy"] = json!("never");
+            params["sandboxPolicy"] = json!({"type": "dangerFullAccess"});
+        }
         if let Some(id) = client_id {
             params["clientUserMessageId"] = json!(id);
         }
@@ -356,6 +393,7 @@ impl<'a> Run<'a> {
             Ok(opened) => {
                 self.rpc = Some(opened.rpc);
                 self.thread = opened.thread;
+                self.sandbox_is(opened.is_restricted).await;
                 None
             }
             Err(Failed::End(end)) => Some(end),
@@ -436,6 +474,18 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// The refused turn's words again.
+    async fn turn_again(&mut self) {
+        let input = self.turn_input.take();
+        if self.steered.is_empty() {
+            let again = input.unwrap_or_else(|| vec![text_input(frame::AGAIN)]);
+            self.start_turn(again, None).await;
+        } else {
+            self.steered_wait();
+            self.next_turn().await;
+        }
+    }
+
     /// The service tier was refused: the thread goes on in another server without one, with what
     /// the turn was to read when it has not got that.
     async fn without_tier(&mut self, input: &mut mpsc::Receiver<Input>) -> Option<End> {
@@ -451,14 +501,7 @@ impl<'a> Run<'a> {
         if let Some(end) = self.reopen(input).await {
             return Some(end);
         }
-        let input = self.turn_input.take();
-        if self.steered.is_empty() {
-            let again = input.unwrap_or_else(|| vec![text_input(frame::AGAIN)]);
-            self.start_turn(again, None).await;
-        } else {
-            self.steered_wait();
-            self.next_turn().await;
-        }
+        self.turn_again().await;
         None
     }
 }

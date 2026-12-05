@@ -45,6 +45,7 @@
 - 不能開始時：`engine_not_authorized`、`engine_signed_out`、`engine_sign_in_ended`（`engine`、`account`、有的話 `email`；登入解決不了的另有 `reason`：`key`、`link`、`taken`）。對話在 host 終端機角色的 `failed.error`（`chat.start` 本身照常回答，不會自動重試），`setEngine` 直接回。
 - 協作：`CrewProblem::needs_authorization`，任務照舊等、`next` 是使用者（「需要你」），目標等著時 `CrewGoalWaitReason::needs_authorization`；各說一次，授權好了自己接著做。
 - 兩個登入是不同帳號時，用量上限、休息、失效各算各的（`crew/workers/sign_in.rs`），`CrewWorker.desktop` 是第二個的狀態。帳號的額度讀數（`claude -p /usage`、對話回報）只算 Claude Code 自己的；第二個登入沒有人替它讀，只有它自己的協作成員執行時回報的，對話的用量不算進帳號。
+- 協作的額度快用完（`docs/crew.md`〈額度快用完〉）與組織受管設定載入不了（〈失敗〉）同樣各算各的：暫停、提醒、收件匣卡片與「照樣開始」「現在試試」只管那一個登入；第二個登入的提醒名稱帶「 (Claude Desktop)」。
 - `engine.refresh` 重新讀；`engine.signOut` 登出一個引擎（`claude auth logout`，不動桌面版）。
 
 ## 授權

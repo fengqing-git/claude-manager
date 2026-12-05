@@ -6,10 +6,11 @@ use jiff::Timestamp;
 use super::super::account;
 use super::super::code_mode::{self, Refused};
 use super::super::limits::{self, Trouble};
-use super::super::pending::Handover;
+use super::super::pending::{Anew, Handover};
 use super::super::pick::Lead;
 use super::{Follow, Next};
 use crate::chat::handle::ClaudeStuck;
+use crate::crew::engine::is_org_settings;
 use crate::daemon::Daemon;
 use crate::engines::standing::problem_of;
 
@@ -24,7 +25,7 @@ impl Follow<'_> {
     }
 
     /// The run ends and the next lead takes the goal.
-    async fn hand_over(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Next {
+    pub(super) async fn hand_over(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Next {
         self.carry_waiting().await;
         self.end().await;
         Next::Switch(self.handover(cause, is_interrupted))
@@ -39,6 +40,7 @@ impl Follow<'_> {
         Next::NotReady {
             lead: self.started.lead.clone(),
             stuck,
+            session: self.chat.session.clone(),
         }
     }
 
@@ -108,10 +110,13 @@ impl Follow<'_> {
             self.end().await;
             return Some(Next::Idle);
         }
-        if let Some(cause) = self.leave_after_turn {
-            return Some(self.hand_over(cause, false).await);
+        let cause = self
+            .leave_after_turn
+            .or(self.anew_after_turn.map(Anew::cause));
+        match cause {
+            Some(cause) => Some(self.hand_over(cause, false).await),
+            None => None,
         }
-        None
     }
 
     /// Whether the account or the daemon stops: the program ends with it, which is no reason
@@ -176,6 +181,11 @@ impl Follow<'_> {
             return Next::Switch(self.handover(TeamHandoverCause::SignInEnded, was_on));
         }
         if !self.went_live {
+            // No conversation of the account gets going without them, nor does a task of its.
+            if last_words.as_deref().is_some_and(is_org_settings) {
+                let problem = Some(CrewProblem::OrgSettings);
+                self.leads.core.observed(account, engine, None, problem);
+            }
             self.leads
                 .book
                 .unavailable(self.key(), last_words, Timestamp::now());

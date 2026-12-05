@@ -9,6 +9,7 @@ use cm_remote::api::limits::{CREW_EVENT_TEXT_BYTES, CREW_LINE_BYTES};
 
 use super::text::Places;
 use super::{View, name_of, words};
+use crate::crew::{ASK_CALL, without_command};
 
 const MAX_TODOS: usize = 50;
 const MAX_ID_BYTES: usize = 128;
@@ -96,7 +97,8 @@ fn item(item: &TeamJobItem, places: &Places) -> Option<phone::CrewTranscriptItem
             id: named,
         } => Item::Message {
             from: words::transcript_speaker(*from),
-            text: text(said),
+            // A decision on a command says here how it was decided, never the command.
+            text: text(without_command(said).as_deref().unwrap_or(said)),
             images: u32::try_from(images.len()).unwrap_or(u32::MAX),
             id: named.as_deref().map(id),
         },
@@ -132,7 +134,8 @@ fn item(item: &TeamJobItem, places: &Places) -> Option<phone::CrewTranscriptItem
             id: id(named),
             name: name_of(name),
             category: cm_chat::translate::tool_category(name),
-            target: target(input, places),
+            // What a member asks to run is its line's target: not for a phone either.
+            target: target(input, places).filter(|_| name != ASK_CALL),
             parent: parent.as_deref().map(id),
         },
         TeamJobItem::ToolResult {
@@ -247,6 +250,33 @@ mod tests {
             parent: None,
         });
         assert!(!serde_json::to_string(&thought).unwrap().contains("hidden"));
+    }
+
+    #[test]
+    fn a_decision_on_a_command_says_nothing_of_the_command() {
+        let command = "git push origin HEAD";
+        let said = format!(
+            "[Claude Manager approval] The person approved the command you asked about. Run it \
+             once:\n{command}"
+        );
+        let decided = shown(&TeamJobItem::Message {
+            from: cm_proto::TeamSpeaker::User,
+            text: said,
+            images: Vec::new(),
+            id: Some("s1".into()),
+        });
+        let asked = shown(&TeamJobItem::Tool {
+            id: "c2".into(),
+            name: ASK_CALL.into(),
+            input: json!({"question": "May I?", "command": command}),
+            parent: None,
+        });
+        let all = serde_json::to_string(&(decided, asked)).unwrap();
+        assert!(!all.contains("git push"), "{all}");
+        assert!(
+            all.contains("The person approved the command you asked about."),
+            "{all}"
+        );
     }
 
     #[test]

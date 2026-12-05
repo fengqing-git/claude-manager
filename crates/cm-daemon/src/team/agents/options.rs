@@ -2,9 +2,11 @@
 //! (`team.agentOptions`): Codex through `codex app-server` (`initialize`, `initialized`,
 //! `model/list`), Claude Code through its stream-json `initialize` request, which uses no
 //! model, Antigravity CLI through `agy models` and the efforts its `--help` lists. Each answer
-//! is kept for five minutes per kind and program. Codex lists models its sign-in may not
-//! take: those known to need an API key are left out under a ChatGPT sign-in.
+//! is kept for five minutes per kind and program (and Codex home). Codex lists models its
+//! sign-in may not take: those known to need an API key are left out under a ChatGPT
+//! sign-in.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::PoisonError;
 use std::time::Duration;
@@ -15,7 +17,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::process::Launch;
-use super::{Problem, kind_name, program};
+use super::{Agent, Problem, kind_name, program};
 use crate::team::Team;
 use crate::team::converse::{Failure, Heard, converse};
 use crate::team::models;
@@ -112,12 +114,40 @@ impl Offered {
     }
 }
 
+/// What an agent's answer is kept under: a Codex with a home of its own may be signed in
+/// otherwise, and offer other models.
+pub(in crate::team) fn offered_key(
+    kind: HostAgentKind,
+    program: &Path,
+    codex_home: Option<&Path>,
+) -> (String, PathBuf) {
+    let kind = match codex_home {
+        Some(home) => format!("{} {}", kind_name(kind), home.display()),
+        None => kind_name(kind).to_owned(),
+    };
+    (kind, program.to_owned())
+}
+
+/// What was listed for `agent`; what its program listed with the default home while its own
+/// was never asked.
+pub(in crate::team) fn offered_to<'a>(
+    offered: &'a HashMap<(String, PathBuf), Offered>,
+    agent: &Agent,
+) -> Option<&'a Offered> {
+    let read = |home: Option<&Path>| {
+        let key = offered_key(agent.kind, &agent.program, home);
+        offered.get(&key).filter(|offered| offered.is_read())
+    };
+    read(agent.codex_home.as_deref()).or_else(|| read(None))
+}
+
 impl Team {
     /// `team.agentOptions`; works before the agent is registered.
     pub(crate) async fn agent_options(
         &self,
         query: AgentOptionsQuery,
     ) -> Result<AgentOptions, ApiError> {
+        let home = super::registry::codex_home(query.kind, query.codex_home)?;
         let text = query.program.clone();
         let checked = tokio::task::spawn_blocking(move || program::program(&text))
             .await
@@ -137,18 +167,17 @@ impl Team {
                 });
             }
         };
-        Ok(
-            match self.models_of(query.kind, &program, query.refresh).await {
-                Ok(models) => AgentOptions {
-                    models,
-                    problem: None,
-                },
-                Err(problem) => AgentOptions {
-                    models: Vec::new(),
-                    problem: Some(problem.text(language)),
-                },
+        let models = self.models_of(query.kind, &program, home.as_deref(), query.refresh);
+        Ok(match models.await {
+            Ok(models) => AgentOptions {
+                models,
+                problem: None,
             },
-        )
+            Err(problem) => AgentOptions {
+                models: Vec::new(),
+                problem: Some(problem.text(language)),
+            },
+        })
     }
 
     /// What the agent offers, from the last five minutes unless `refresh`.
@@ -156,6 +185,7 @@ impl Team {
         &self,
         kind: HostAgentKind,
         program: &Path,
+        codex_home: Option<&Path>,
         refresh: bool,
     ) -> Result<Vec<AgentModel>, Problem> {
         if matches!(
@@ -164,7 +194,7 @@ impl Team {
         ) {
             return Err(Problem::NoModelList);
         }
-        let key = (kind_name(kind).to_owned(), program.to_owned());
+        let key = offered_key(kind, program, codex_home);
         if !refresh
             && let Some(offered) = self
                 .agent_options
@@ -176,7 +206,7 @@ impl Team {
         {
             return Ok(offered.usable(models));
         }
-        let (models, sign_in) = self.ask(kind, program).await?;
+        let (models, sign_in) = self.ask(kind, program, codex_home).await?;
         let mut options = self
             .agent_options
             .lock()
@@ -197,6 +227,7 @@ impl Team {
         &self,
         kind: HostAgentKind,
         program: &Path,
+        codex_home: Option<&Path>,
     ) -> Result<(Vec<AgentModel>, SignIn), Problem> {
         if kind == HostAgentKind::Antigravity {
             let models = self.ask_antigravity(program).await?;
@@ -216,7 +247,7 @@ impl Team {
         let launch = Launch {
             program: program.to_owned(),
             args,
-            env: self.computer.environment().await,
+            env: self.computer.environment_of(codex_home).await,
             cwd: folder.path().to_owned(),
         };
         let process = self
@@ -226,7 +257,7 @@ impl Team {
         let (answer, sign_in) = match kind {
             HostAgentKind::Codex => tokio::join!(
                 converse(process, codex_opening(), ASK_LIMIT, codex_heard()),
-                self.codex_sign_in(program),
+                self.codex_sign_in(program, codex_home),
             ),
             _ => (
                 converse(process, vec![claude_request()], ASK_LIMIT, claude_heard).await,
@@ -265,10 +296,11 @@ impl Team {
 
 impl Team {
     /// `codex login status`; nothing it prints is kept.
-    async fn codex_sign_in(&self, program: &Path) -> SignIn {
+    async fn codex_sign_in(&self, program: &Path, codex_home: Option<&Path>) -> SignIn {
+        let env = self.computer.environment_of(codex_home).await;
         match self
             .computer
-            .check(program, &["login", "status"], ASK_LIMIT)
+            .check_in(env, program, &["login", "status"], ASK_LIMIT)
             .await
         {
             Ok(ran) if ran.code == Some(0) => sign_in(&format!("{}\n{}", ran.stdout, ran.stderr)),

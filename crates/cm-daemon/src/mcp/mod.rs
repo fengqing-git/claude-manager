@@ -23,6 +23,7 @@ mod expand;
 #[cfg(test)]
 mod feedback_tests;
 mod host_control;
+mod host_jobs;
 #[cfg(all(unix, any(test, feature = "fake")))]
 pub(crate) mod host_linux;
 mod host_process;
@@ -71,6 +72,10 @@ use self::catalog::{Catalog, Place, Plan, Server};
 pub(crate) use self::desktop::DesktopOffer;
 use self::discovery::{Discovery, Scope};
 pub(crate) use self::host_control::HostControl;
+pub(crate) use self::host_jobs::{
+    BUILD_SLOTS, BuildEntry, EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, HostJobs,
+    JobOwner, StopJobError,
+};
 pub(crate) use self::host_process::Launch;
 pub(crate) use self::hub::{AccountBridge, Ended, serve};
 pub(crate) use self::login_env::{Environment, LoginEnvironment};
@@ -170,6 +175,8 @@ pub(crate) struct McpHost {
     /// Whether someone looks at the MCP list, so the VMs' own settings are scanned.
     vm_watch: vm_watch::VmWatch,
     host_control: Arc<HostControl>,
+    /// The commands accounts run on this computer through `host`.
+    host_jobs: Arc<HostJobs>,
     devtools: Arc<devtools::Service>,
     crew: OnceLock<Arc<crate::crew::Crew>>,
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
@@ -203,15 +210,17 @@ impl McpHost {
         children: ChildRegistry,
         instances: PathBuf,
     ) -> Arc<Self> {
+        let host_control = HostControl::new(
+            builtin::program(),
+            Some(instances.clone()),
+            store.clone(),
+            children.clone(),
+        );
         Arc::new(Self {
             environment: LoginEnvironment::new(home.clone()),
-            devtools: devtools::Service::new(instances.clone()),
-            host_control: HostControl::new(
-                builtin::program(),
-                Some(instances),
-                store.clone(),
-                children.clone(),
-            ),
+            host_jobs: HostJobs::new(Some(instances.clone()), host_control.build_slots()),
+            devtools: devtools::Service::new(instances),
+            host_control,
             home,
             store,
             secret_reads: secret_reads::SecretReads::new(Arc::clone(&secrets)),
@@ -244,6 +253,10 @@ impl McpHost {
             environment: LoginEnvironment::fixed(environment),
             devtools: devtools::Service::new(home.join("instances")),
             host_control: HostControl::new(None, None, store.clone(), children.clone()),
+            host_jobs: HostJobs::new(
+                Some(home.join("instances")),
+                Some(home.join("run").join("host-builds")),
+            ),
             home,
             store,
             secret_reads: secret_reads::SecretReads::new(Arc::clone(&secrets)),
@@ -270,6 +283,10 @@ impl McpHost {
         tokio::spawn(async move {
             environment.get().await;
         });
+        let jobs = Arc::clone(&self.host_jobs);
+        tokio::spawn(async move {
+            jobs.recover().await;
+        });
     }
 
     pub(crate) fn children(&self) -> &ChildRegistry {
@@ -291,6 +308,10 @@ impl McpHost {
 
     pub(crate) fn host_control(&self) -> &Arc<HostControl> {
         &self.host_control
+    }
+
+    pub(crate) fn host_jobs(&self) -> &Arc<HostJobs> {
+        &self.host_jobs
     }
 
     pub(crate) async fn host_status(&self) -> HostControlStatus {

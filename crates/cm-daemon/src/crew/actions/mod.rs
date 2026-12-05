@@ -1,18 +1,27 @@
 //! What 監工 and the person do with tasks: hand out, stop, move, merge, close.
 
+mod batch;
+mod claim;
 mod close;
+mod fan_out;
+mod fork;
 mod hand_out;
+mod links;
 mod list;
 mod sweep;
+mod tier;
 mod update;
+mod variants;
 
 use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewSpeaker, CrewStop, CrewStopReason, CrewTask, CrewTaskState,
-    MoveCrewTask, TeamActor,
+    MoveCrewTask, TeamActor, TeamMemberRef,
 };
 
+pub(super) use self::claim::Claim;
+pub(super) use self::close::Ended;
 pub(super) use self::hand_out::NewTask;
 pub(super) use self::list::Query;
 pub(super) use self::sweep::Sweeps;
@@ -61,6 +70,7 @@ impl Crew {
         let stop = CrewStop {
             reason,
             detail: None,
+            cause: None,
         };
         self.apply_with(id, Event::Stop(stop), |task| task.live.reported = None)
             .await?;
@@ -131,6 +141,7 @@ impl Crew {
             .await?;
         let name = card.name.clone();
         self.not_closing(id)?;
+        self.check_not_pending(id)?;
         self.apply_with(id, Event::Wait, |task| {
             task.member = Some(card.id);
             task.member_name = card.name;
@@ -144,10 +155,15 @@ impl Crew {
                 run.is_replaced = true;
             }
             task.worker = card.worker;
+            // Only the accounts' conversations are limited, so an agent has none to wait for.
+            if matches!(task.worker, TeamMemberRef::Agent(_)) {
+                task.live.is_chat_busy = false;
+            }
             task.live.said = super::board::Said::default();
             task.live.reported = None;
             task.live.transients = 0;
             task.live.failed_starts = 0;
+            task.live.not_ready = 0;
         })
         .await?;
         if was_closed {

@@ -3,11 +3,16 @@ import type { ChatRef } from "./ChatRef";
 import type { CrewActivity } from "./CrewActivity";
 import type { CrewChanges } from "./CrewChanges";
 import type { CrewClosed } from "./CrewClosed";
+import type { CrewHandIn } from "./CrewHandIn";
 import type { CrewNext } from "./CrewNext";
 import type { CrewOutcome } from "./CrewOutcome";
 import type { CrewQuestion } from "./CrewQuestion";
+import type { CrewReview } from "./CrewReview";
+import type { CrewStanding } from "./CrewStanding";
 import type { CrewStop } from "./CrewStop";
 import type { CrewTaskState } from "./CrewTaskState";
+import type { CrewToolCall } from "./CrewToolCall";
+import type { CrewVariant } from "./CrewVariant";
 import type { CrewWait } from "./CrewWait";
 import type { CrewWorkspace } from "./CrewWorkspace";
 import type { TeamInput } from "./TeamInput";
@@ -107,4 +112,52 @@ unread?: number, createdAt: string, startedAt?: string, settledAt?: string,
 /**
  * Since when it is in this state.
  */
-since: string, };
+since: string, 
+/**
+ * Path prefixes it is meant to change.
+ */
+scope?: Array<string>, 
+/**
+ * Unclosed tasks whose scope overlaps its.
+ */
+overlaps?: Array<string>, 
+/**
+ * Files it changed outside its scope.
+ */
+outsideScope?: Array<string>, 
+/**
+ * One of several members given the same spec.
+ */
+variant?: CrewVariant, 
+/**
+ * The task it was forked from.
+ */
+forkedFrom?: string, 
+/**
+ * It reviews another task.
+ */
+review?: CrewReview, 
+/**
+ * Where its latest report said the work stands.
+ */
+standing?: CrewStanding, 
+/**
+ * Handed to the project's merge queue.
+ */
+handIn?: CrewHandIn, 
+/**
+ * With `working`: the last tool it called.
+ */
+lastTool?: CrewToolCall, 
+/**
+ * With `working`: when it last put anything out.
+ */
+lastOutputAt?: string, 
+/**
+ * Its place in the queue for a build slot; 1 is next.
+ */
+buildQueue?: number, 
+/**
+ * Its program's sandbox lets it write less than it should (no commits).
+ */
+isRestricted?: boolean, };

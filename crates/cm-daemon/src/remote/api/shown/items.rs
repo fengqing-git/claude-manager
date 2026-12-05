@@ -7,6 +7,7 @@ use cm_chat_proto::{
 };
 
 use super::attachment_note::without_attachment_note;
+use crate::crew::{ASK_CALL, without_command};
 use crate::remote::crew::view::text::Places;
 
 /// `item` as a phone may see it.
@@ -38,17 +39,23 @@ fn body_of(body: ItemBody) -> (ItemBody, bool) {
             from_queue,
             is_automatic,
             reference: _,
-        } => (
-            ItemBody::User {
-                text: without_attachment_note(&text, text_total.is_some()),
-                text_total,
-                images,
-                from_queue,
-                is_automatic,
-                reference: None,
-            },
-            true,
-        ),
+        } => {
+            let text = without_attachment_note(&text, text_total.is_some());
+            // A command a member asked to run stays at the computer.
+            let cut = without_command(&text);
+            let is_whole = cut.is_none();
+            (
+                ItemBody::User {
+                    text: cut.unwrap_or(text),
+                    text_total: text_total.filter(|_| is_whole),
+                    images,
+                    from_queue,
+                    is_automatic,
+                    reference: None,
+                },
+                is_whole,
+            )
+        }
         ItemBody::Assistant {
             text,
             text_total,
@@ -156,6 +163,8 @@ fn tool(call: ToolCall) -> ToolCall {
         ended_at,
         crew,
     } = call;
+    // What a member asks to have approved is its line's target: not for a phone.
+    let target = target.filter(|_| name != ASK_CALL);
     ToolCall {
         call,
         name,
@@ -316,10 +325,11 @@ fn queued(message: QueuedMessage) -> QueuedMessage {
     } = message;
     // A preview as long as they get may stop inside the note.
     let is_cut = text.chars().count() >= MAX_QUEUE_PREVIEW_CHARS;
+    let text = without_attachment_note(&text, is_cut);
     QueuedMessage {
         id,
         key,
-        text: without_attachment_note(&text, is_cut),
+        text: without_command(&text).unwrap_or(text),
         images,
         is_failed,
         stage,

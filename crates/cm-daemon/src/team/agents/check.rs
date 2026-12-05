@@ -59,7 +59,7 @@ impl Computer {
                 };
             }
         };
-        let problem = match self.is_signed_in(agent.kind, &agent.program).await {
+        let problem = match self.is_signed_in(agent).await {
             Some(false) => Some(Problem::SignedOut),
             Some(true) | None => None,
         };
@@ -76,18 +76,19 @@ impl Computer {
     }
 
     /// `None` when it cannot be told.
-    async fn is_signed_in(&self, kind: HostAgentKind, program: &Path) -> Option<bool> {
-        match kind {
+    async fn is_signed_in(&self, agent: &Agent) -> Option<bool> {
+        match agent.kind {
             HostAgentKind::Codex => {
+                let env = self.environment_of(agent.codex_home.as_deref()).await;
                 let ran = self
-                    .check(program, &["login", "status"], CHECK_LIMIT)
+                    .check_in(env, &agent.program, &["login", "status"], CHECK_LIMIT)
                     .await
                     .ok()?;
                 Some(ran.code == Some(0))
             }
             HostAgentKind::ClaudeCode => {
                 let ran = self
-                    .check(program, &["auth", "status", "--json"], CHECK_LIMIT)
+                    .check(&agent.program, &["auth", "status", "--json"], CHECK_LIMIT)
                     .await
                     .ok()?;
                 is_logged_in(&ran.stdout)
