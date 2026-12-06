@@ -160,6 +160,7 @@ mod tests {
                     by: TeamActor::Lead,
                     at,
                     keeps_worktree: false,
+                    landed_at: None,
                 }),
             ),
         ]

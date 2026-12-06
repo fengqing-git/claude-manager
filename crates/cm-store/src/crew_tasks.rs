@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params, params_from_iter};
 
 use crate::Store;
 use crate::convert::{millis, optional_timestamp, timestamp};
+use crate::crew_results::CrewResult;
 use crate::error::StoreError;
 
 /// History entries kept per task; the oldest go first.
@@ -104,6 +105,8 @@ pub struct CrewTaskFilter {
     /// Tasks made before the one with this `seq`.
     pub before: Option<i64>,
     pub limit: u32,
+    /// Only those of one result, whatever their state.
+    pub result: Option<CrewResult>,
 }
 
 pub(crate) const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference, member_id, member_name, \
@@ -270,6 +273,9 @@ impl Store {
             values.push(Value::Text(format!("%{}%", escaped(text))));
             let mark = values.len();
             wheres.push(text_condition(mark));
+        }
+        if let Some(result) = filter.result {
+            wheres.push(result.condition());
         }
         let condition = |wheres: &[String]| {
             if wheres.is_empty() {

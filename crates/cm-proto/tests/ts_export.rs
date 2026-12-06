@@ -333,6 +333,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewOutcome>(&config, write);
     export::<cm_proto::CrewClosed>(&config, write);
     export::<cm_proto::CrewClosedHow>(&config, write);
+    export::<cm_proto::CrewTaskResult>(&config, write);
     export::<cm_proto::CrewWorkspace>(&config, write);
     export::<cm_proto::CrewChanges>(&config, write);
     export::<cm_proto::CrewTasksQuery>(&config, write);
@@ -401,6 +402,11 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewDigestEntry>(&config, write);
     export::<cm_proto::CrewDigestQuota>(&config, write);
     export::<cm_proto::CrewDigest>(&config, write);
+    export::<cm_proto::CrewFlowStep>(&config, write);
+    export::<cm_proto::CrewFlowStage>(&config, write);
+    export::<cm_proto::CrewBranchState>(&config, write);
+    export::<cm_proto::CrewBranchHealth>(&config, write);
+    export::<cm_proto::CrewFlow>(&config, write);
     export::<cm_proto::CrewBatchAction>(&config, write);
     export::<cm_proto::CrewBatch>(&config, write);
     export::<cm_proto::CrewBatchOutcome>(&config, write);

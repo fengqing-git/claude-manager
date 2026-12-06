@@ -286,6 +286,7 @@ mod tests {
             by: TeamActor::Lead,
             at: Timestamp::UNIX_EPOCH,
             keeps_worktree: false,
+            landed_at: None,
         });
         task
     }

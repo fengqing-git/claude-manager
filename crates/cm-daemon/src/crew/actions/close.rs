@@ -254,17 +254,26 @@ impl Crew {
     ) -> Result<Ended, ApiError> {
         let id = claim.id;
         let is_variant = self.edit(id, |task| task.variant.is_some()) == Some(true);
-        let closed = CrewClosed {
+        let mut closed = CrewClosed {
             how,
             commit: commit.clone(),
             by: by.actor(),
             at: Timestamp::now(),
             keeps_worktree,
+            landed_at: None,
         };
         let (is_closed, later) = self
             .edit(id, |task| {
                 if is_gone {
                     task.worktree = None;
+                }
+                // What the project's queue took in was found in the work branch.
+                let is_taken_in = task
+                    .hand_in
+                    .as_ref()
+                    .is_some_and(|hand_in| hand_in.state == cm_proto::CrewHandInState::Merged);
+                if how == CrewClosedHow::Merged && is_taken_in {
+                    closed.landed_at = Some(closed.at);
                 }
                 let goes_on = claim.heard(task);
                 let next = if goes_on {

@@ -24,6 +24,7 @@ mod conversations;
 mod crew;
 mod crew_asks;
 mod crew_diff;
+mod crew_flow;
 mod crew_handin;
 mod crew_jobs;
 mod crew_lineup;
@@ -153,6 +154,7 @@ pub use crew_diff::{
     CrewDiffFile, CrewDiffHunk, CrewDiffStatus, CrewTaskDiff, CrewTaskDiffQuery,
     MAX_CREW_DIFF_FILES, MAX_CREW_DIFF_LINE_CHARS, MAX_CREW_DIFF_LINES,
 };
+pub use crew_flow::{CrewBranchHealth, CrewBranchState, CrewFlow, CrewFlowStage, CrewFlowStep};
 pub use crew_handin::{
     ChangeCrewHandIn, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewHandInStep,
     CrewWorktreeEntry, CrewWorktreeState, CrewWorktrees, MAX_CREW_COMMAND_CHARS,
@@ -182,6 +184,7 @@ pub use crew_report::{
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_REVIEW_ROUNDS,
     SendBackCrewReview,
 };
+pub use crew_tasks::CrewTaskResult;
 pub use crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewActivity, CrewActivityKind, CrewChanges, CrewClosed,
     CrewClosedHow, CrewDelivery, CrewEvent, CrewEventKind, CrewMerge, CrewMergeResult, CrewNext,

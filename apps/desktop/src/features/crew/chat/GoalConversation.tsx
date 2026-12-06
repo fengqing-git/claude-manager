@@ -18,6 +18,7 @@ import { useWhen } from '../useWhen';
 import { ChatWaits, MenuNotice } from './ChatWaits';
 import styles from './Conversation.module.css';
 import { showPane, useOwnTerminal, usePaneView } from './chatPane';
+import { FlowCard } from './flow/FlowCard';
 import { requestLeadFocus } from './focusLead';
 import { GoalWaitPanel } from './GoalWaitPanel';
 import { groupOf } from './goalGroups';
@@ -61,9 +62,10 @@ function useLeadLine(goal: CrewGoal): string {
 }
 
 /**
- * One goal's conversation: its title and state, where its branch stands, the conversation with
- * 監工 as the chat keeps it, and the box to talk to it; or, switched to, 監工's own terminal in
- * their place. An idle goal is taken up again on its lead as it opens.
+ * One goal's conversation: its title and state, where its branch stands, how its work flows into
+ * the work branch, the conversation with 監工 as the chat keeps it, and the box to talk to it; or,
+ * switched to, 監工's own terminal in their place. An idle goal is taken up again on its lead as
+ * it opens.
  */
 export function GoalConversation({
   project,
@@ -181,6 +183,7 @@ export function GoalConversation({
       </div>
       <LandingLine goal={goal} isHandedIn={isHandedIn} />
       <RecordLine goal={goal} />
+      <FlowCard project={project} goal={goal} />
       <TakeOverDialog goal={goal} isOpen={isAskingAnew} onOpenChange={setAskingAnew} />
       <LinkAccountProvider value={goal.chat?.instance ?? null}>
         {/* Both views stay laid out, one over the other: switching only uncovers. */}

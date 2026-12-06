@@ -10,6 +10,7 @@ import type { CrewQuestion } from "./CrewQuestion";
 import type { CrewReview } from "./CrewReview";
 import type { CrewStanding } from "./CrewStanding";
 import type { CrewStop } from "./CrewStop";
+import type { CrewTaskResult } from "./CrewTaskResult";
 import type { CrewTaskState } from "./CrewTaskState";
 import type { CrewToolCall } from "./CrewToolCall";
 import type { CrewVariant } from "./CrewVariant";
@@ -145,6 +146,10 @@ standing?: CrewStanding,
  * Handed to the project's merge queue.
  */
 handIn?: CrewHandIn, 
+/**
+ * What its work came to, once it is done.
+ */
+result?: CrewTaskResult, 
 /**
  * With `working`: the last tool it called.
  */

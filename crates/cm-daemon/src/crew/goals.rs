@@ -17,7 +17,7 @@ use super::board::record::{from_json, from_word, json, word};
 use super::directory::validate::{self, invalid};
 use super::inbox::PendingLineup;
 use super::lead_port::LeadUpdate;
-use super::{Crew, ids, words};
+use super::{Crew, ids, results, words};
 use crate::team::live::images::Image;
 
 const MAX_TITLE_CHARS: usize = 80;
@@ -59,6 +59,8 @@ pub(super) struct Goal {
     /// When the person last spoke to it, while the daemon knows.
     pub(super) spoke_at: Option<Timestamp>,
     pub(super) closed: u32,
+    /// How its closed tasks ended, as last counted.
+    pub(super) ended: results::Ended,
     /// Its counts as last told.
     pub(super) told: CrewCounts,
     /// What waits for the person without blocking anyone, oldest first (`asks`).
@@ -101,6 +103,7 @@ impl Goal {
             wanted: None,
             spoke_at: None,
             closed: 0,
+            ended: results::Ended::default(),
             told: CrewCounts::default(),
             asks: Vec::new(),
             card_since: None,
@@ -207,13 +210,15 @@ impl super::State {
     }
 
     pub(super) fn counts(&self, goal: &Goal) -> CrewCounts {
-        let tasks = self
-            .tasks
-            .values()
-            .filter(|task| task.goal == goal.id)
-            .map(|task| (task.state, task.next(self.about(task, false))));
+        let of_goal = || self.tasks.values().filter(|task| task.goal == goal.id);
+        let tasks = of_goal().map(|task| (task.state, task.next(self.about(task, false))));
+        let unlanded = of_goal().filter(|task| results::is_unlanded(task)).count();
+        let results::Ended { landed, merged } = goal.ended;
         CrewCounts {
             needs_you: self.needs_you(goal),
+            landed,
+            unlanded: merged.saturating_add(u32::try_from(unlanded).unwrap_or(u32::MAX)),
+            unmerged: goal.closed.saturating_sub(landed.saturating_add(merged)),
             ..counts(tasks, goal.closed)
         }
     }

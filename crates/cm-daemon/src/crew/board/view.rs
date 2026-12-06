@@ -87,6 +87,7 @@ impl Task {
             review: self.review.clone(),
             standing: self.standing,
             hand_in: self.hand_in.clone(),
+            result: crate::crew::results::result_of(self),
             last_tool: last_tool.clone().filter(|_| is_working),
             last_output_at: last_output_at.filter(|_| is_working),
             build_queue: *build_queue,

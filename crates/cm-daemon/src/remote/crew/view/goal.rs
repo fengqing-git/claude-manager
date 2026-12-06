@@ -48,6 +48,10 @@ impl View {
             waiting: waiting_tasks,
             for_lead,
             closed,
+            // Only at the computer.
+            landed: _,
+            unlanded: _,
+            unmerged: _,
         } = *counts;
         phone::CrewGoal {
             id: id.clone(),

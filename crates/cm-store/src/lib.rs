@@ -17,6 +17,7 @@ mod crew_asks;
 mod crew_goals;
 mod crew_messages;
 mod crew_ops;
+mod crew_results;
 mod crew_sessions;
 mod crew_tasks;
 mod crew_watches;
@@ -73,6 +74,7 @@ pub use crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
 };
 pub use crew_ops::MAX_CREW_TASK_PATHS;
+pub use crew_results::{CrewClosedTally, CrewFlowRecord, CrewResult};
 pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
 };

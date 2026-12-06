@@ -109,6 +109,9 @@ export const queryKeys = {
   crewClosedTasks: (project: string, goal: string | null, text: string) =>
     ['crewClosedTasks', project, goal, text] as const,
   crewClosedTitles: (project: string) => ['crewClosedTitles', project] as const,
+  /** A project's or a goal's tasks of one result (`docs/crew.md`〈結果〉), by pages. */
+  crewResultTasks: (project: string, goal: string | null, result: string, text: string) =>
+    ['crewResultTasks', project, goal, result, text] as const,
   crewTask: (task: string) => ['crewTask', task] as const,
   crewMemberImage: (project: string, member: string, version: string) =>
     ['crewMemberImage', project, member, version] as const,
@@ -118,6 +121,8 @@ export const queryKeys = {
   /** What waits for the person; `crew.inbox` keeps it current. */
   crewInbox: (project: string) => ['crewInbox', project] as const,
   crewDigest: (project: string, day: string) => ['crewDigest', project, day] as const,
+  /** A goal's flow into the work branch; read again when its counts or the inbox change. */
+  crewFlow: (project: string, goal: string) => ['crewFlow', project, goal] as const,
   /** Watches and members' waits; `crew.watch` keeps them current. */
   crewWatches: (project: string) => ['crewWatches', project] as const,
   /** Background jobs; `crew.job` keeps them current. */

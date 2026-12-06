@@ -37,6 +37,7 @@ mod persist;
 pub(crate) mod person;
 mod port;
 mod prompt;
+mod results;
 mod review;
 mod run;
 mod schedule;
@@ -449,6 +450,7 @@ impl Crew {
         self.is_loaded
             .store(true, std::sync::atomic::Ordering::SeqCst);
         self.recall_closed().await?;
+        self.recall_results().await?;
         self.load_news().await?;
         self.load_asks().await?;
         self.recall_waits().await?;

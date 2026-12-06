@@ -532,6 +532,7 @@ async fn run(
         Call::CrewDigestGet(params) => {
             reply::<method::CrewDigestGet>(crew::digest(daemon, params).await)
         }
+        Call::CrewFlowGet(params) => reply::<method::CrewFlowGet>(crew::flow(daemon, params).await),
         Call::CrewBatchRun(params) => {
             reply::<method::CrewBatchRun>(crew::batch(daemon, params).await)
         }

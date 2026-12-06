@@ -1,12 +1,14 @@
-// Reading what 協作 shows beyond goals and tasks (docs/crew.md): the inbox, a day's page, waits,
-// jobs, machines, worktrees and a task's changes. `crewEvents.ts` keeps the inbox, watches and
-// jobs current; the rest is read again as it is shown.
+// Reading what 協作 shows beyond goals and tasks (docs/crew.md): the inbox, a day's page, a goal's
+// flow, waits, jobs, machines, worktrees and a task's changes. `crewEvents.ts` keeps the inbox,
+// watches and jobs current; the rest is read again as it is shown.
 import { useQuery } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
 import { queryKeys } from './queryKeys';
 import type { CrewDay } from './types';
 
 const MACHINES_EVERY_MS = 10_000;
+/** How long things have waited moves on by itself, and the merge queue says nothing by event. */
+const FLOW_EVERY_MS = 60_000;
 const MEASURING_EVERY_MS = 2_000;
 
 /** Everything of a project that waits for the person, oldest first. */
@@ -26,6 +28,18 @@ export function useCrewDigest(project: string, day: CrewDay, isWanted = true) {
     queryFn: () => client.call('crew.digest', { project, day }),
     enabled: isWanted && project !== '',
     staleTime: 0,
+  });
+}
+
+/** How a goal's work flows into the work branch; `crewEvents.ts` reads it again as it moves. */
+export function useCrewFlow(project: string, goal: string, isWanted = true) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.crewFlow(project, goal),
+    queryFn: () => client.call('crew.flow', { goal }),
+    enabled: isWanted && project !== '' && goal !== '',
+    refetchInterval: FLOW_EVERY_MS,
+    refetchIntervalInBackground: false,
   });
 }
 

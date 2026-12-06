@@ -70,6 +70,7 @@ impl View {
             review: _,
             standing: _,
             hand_in: _,
+            result: _,
             last_tool: _,
             last_output_at: _,
             build_queue: _,

@@ -7,7 +7,15 @@
       "stopped": "停下了",
       "asking": "问监工",
       "waiting": "等待中",
-      "done": "已完成"
+      "done": "已关闭"
+    },
+    "results": {
+      "label": "按结果筛选",
+      "landed": "已合入工作分支",
+      "unlanded": "做完未验收",
+      "unmerged": "关闭未合入",
+      "chip": "{name}，{count, plural, other {# 个任务}}",
+      "none": "这里没有符合的任务"
     },
     "group": {
       "label": "{group}，{count, plural, other {# 个任务}}",

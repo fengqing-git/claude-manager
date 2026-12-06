@@ -25,6 +25,7 @@ import { NeedsYouTray } from './NeedsYouTray';
 import { OpenTasks } from './OpenTasks';
 import { RailToolbar } from './RailToolbar';
 import { isSearchKey, railKey } from './railKeys';
+import { resultCounts } from './results';
 import { SearchResults } from './SearchResults';
 import styles from './TaskRail.module.css';
 import { UpdateStopped } from './UpdateStopped';
@@ -114,6 +115,10 @@ export function TaskRail({
   const grouped = rail.groups.flatMap((group) => group.tasks);
   const count = rail.you.length + grouped.length;
   const closedCount = goalId === null ? null : (goal?.counts.closed ?? 0);
+  const ended = useMemo(
+    () => resultCounts(goals ?? [], goalId === null ? null : (goal ?? null)),
+    [goals, goal, goalId],
+  );
   const trayRows = tray.entries.flatMap((entry) => (entry.kind === 'task' ? [entry.task] : []));
   // What can be picked: the rows on screen, folded or not.
   const inView = once([...trayRows, ...(isShowingResults ? results.found : grouped)]);
@@ -243,6 +248,7 @@ export function TaskRail({
           goal={goalId}
           member={member}
           count={closedCount}
+          results={ended}
           isOpen={closedOpen}
           onToggle={() => list.setOpen(CLOSED_GROUP, !closedOpen)}
           openTask={openTask}

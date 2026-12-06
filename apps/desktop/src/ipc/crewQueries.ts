@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
 import { toApiError } from './errors';
 import { queryKeys } from './queryKeys';
-import type { CrewTask } from './types';
+import type { CrewTask, CrewTaskResult } from './types';
 
 /** The daemon's largest page (`MAX_CREW_TASK_PAGE`). */
 const OPEN_PAGE = 500;
@@ -86,6 +86,31 @@ export function useCrewClosedTasks(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next,
     enabled: isWanted && scope.project !== '',
+  });
+}
+
+/**
+ * The tasks of a goal (or the whole project) whose work came to `result`, open or closed, newest
+ * first, a page at a time.
+ */
+export function useCrewResultTasks(
+  scope: { project: string; goal?: string | undefined; result: CrewTaskResult | null },
+  isWanted = true,
+) {
+  const client = useDaemon();
+  const { result } = scope;
+  return useInfiniteQuery({
+    queryKey: queryKeys.crewResultTasks(scope.project, scope.goal ?? null, result ?? '', ''),
+    queryFn: ({ pageParam }) =>
+      client.call('crew.tasks', {
+        ...(scope.goal ? { goal: scope.goal } : { project: scope.project }),
+        ...(result ? { result } : {}),
+        limit: CLOSED_PAGE,
+        ...(pageParam ? { after: pageParam } : {}),
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next,
+    enabled: isWanted && scope.project !== '' && result !== null,
   });
 }
 

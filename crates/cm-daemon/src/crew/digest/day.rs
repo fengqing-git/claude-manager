@@ -198,6 +198,7 @@ mod tests {
             by: TeamActor::Lead,
             at: at(hour),
             keeps_worktree: false,
+            landed_at: None,
         });
         task
     }

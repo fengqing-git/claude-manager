@@ -7,7 +7,15 @@
       "stopped": "Stopped",
       "asking": "Asking the lead",
       "waiting": "Waiting",
-      "done": "Done"
+      "done": "Closed"
+    },
+    "results": {
+      "label": "Filter by result",
+      "landed": "In the work branch",
+      "unlanded": "Done, not accepted",
+      "unmerged": "Closed unmerged",
+      "chip": "{name}, {count, plural, one {# task} other {# tasks}}",
+      "none": "No matching tasks here"
     },
     "group": {
       "label": "{group}, {count, plural, one {# task} other {# tasks}}",

@@ -1,7 +1,7 @@
 // The mock's answers on goals and tasks.
 import type { CrewGoal, CrewSent, CrewTask } from '../../types';
 import { leadChatsOf } from './leadChats';
-import { type CrewState, type Handlers, missing, refused } from './state';
+import { type CrewState, type Handlers, missing, refused, resultOf } from './state';
 
 const LEFT_BEHIND =
   'it had changes that were not committed: they are committed on cm/sign-in-t00002, which stays';
@@ -52,7 +52,16 @@ export function workHandlers(crew: CrewState) {
                 { key: 'first', text, ...(images ? { images: images.length } : {}), at },
               ],
             }),
-        counts: { needsYou: 0, working: 0, waiting: 0, forLead: 0, closed: 0 },
+        counts: {
+          needsYou: 0,
+          working: 0,
+          waiting: 0,
+          forLead: 0,
+          closed: 0,
+          landed: 0,
+          unlanded: 0,
+          unmerged: 0,
+        },
         createdAt: at,
         updatedAt: at,
       };
@@ -105,22 +114,27 @@ export function workHandlers(crew: CrewState) {
     },
     'crew.landGoal': ({ goal: id }) => {
       const goal = crew.goal(id);
+      const at = crew.runtime.timestamp();
       goal.landing = {
         state: 'landed',
         into: goal.landing?.into ?? 'main',
         ahead: 0,
         commit: 'b7d31f2',
-        at: crew.runtime.timestamp(),
+        at,
         by: 'user',
       };
+      crew.landed(goal, at);
       return crew.changedGoal(goal);
     },
-    'crew.tasks': ({ project, goal, text, closed, after, limit }) => {
+    'crew.tasks': ({ project, goal, text, closed, result, after, limit }) => {
       const found = crew.tasks
         .filter(
           (task) =>
             (goal ? task.goal === goal : !project || task.project === project) &&
-            (task.state === 'closed') === (closed ?? false) &&
+            // A result is of open tasks and closed ones alike.
+            (result
+              ? resultOf(task) === result
+              : (task.state === 'closed') === (closed ?? false)) &&
             (!text || searched(crew, task).includes(text)),
         )
         .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));

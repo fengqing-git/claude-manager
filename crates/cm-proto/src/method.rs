@@ -45,6 +45,7 @@ use crate::crew::{
 };
 use crate::crew_asks::{AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
+use crate::crew_flow::CrewFlow;
 use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
@@ -547,6 +548,8 @@ methods! {
     "crew.inbox" => CrewInboxGet(CrewProjectTarget) -> CrewInbox;
     /// One day of a project on one page.
     "crew.digest" => CrewDigestGet(CrewDigestQuery) -> CrewDigest;
+    /// How a goal's work flows into the work branch, at a glance.
+    "crew.flow" => CrewFlowGet(CrewGoalTarget) -> CrewFlow;
     /// One action on several tasks; each answers for itself.
     "crew.batch" => CrewBatchRun(CrewBatch) -> Vec<CrewBatchOutcome>;
     /// A new task from this one's branch and spec, trying another way.

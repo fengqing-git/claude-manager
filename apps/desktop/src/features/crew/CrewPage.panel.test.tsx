@@ -40,7 +40,7 @@ describe('the task list', () => {
       .getAllByRole('heading', { level: 3 })
       .map((head) => head.textContent);
     // A member’s question and 監工’s lineup suggestion wait for the person.
-    expect(heads).toEqual(['等你決定2', '進行中3', '待驗收1', '停下了1', '等待中6', '已完成23']);
+    expect(heads).toEqual(['等你決定2', '進行中3', '待驗收1', '停下了1', '等待中6', '已關閉23']);
     const working = rowOf(rail, 't00003') as HTMLElement;
     expect(working).toHaveTextContent('進行中');
     expect(within(working).getByTitle('執行 cargo test -p auth')).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe('the task list', () => {
     expect(within(rail).getByRole('button', { name: '再顯示，還有 13 個' })).toBeInTheDocument();
   });
 
-  it('opens 已完成 on request, reads it by pages and finds what is closed', async () => {
+  it('opens 已關閉 on request, reads it by pages and finds what is closed', async () => {
     const { connection, crew } = crewMock();
     dispose = connection.dispose;
     crew.addTasks(60, 't00035', (index) => `舊任務 ${index + 1}`);
@@ -103,9 +103,9 @@ describe('the task list', () => {
       connection,
     });
     const rail = await findRail();
-    await user.click(await within(rail).findByRole('button', { name: /^已完成/ }));
-    await waitFor(() => expect(rowOf(rail, 't00013')).toHaveTextContent('已合併'));
-    const closed = within(rail).getByRole('region', { name: '已完成' });
+    await user.click(await within(rail).findByRole('button', { name: /^已關閉/ }));
+    await waitFor(() => expect(rowOf(rail, 't00013')).toHaveTextContent('做完未驗收'));
+    const closed = within(rail).getByRole('region', { name: '已關閉' });
     const shown = () => closed.querySelectorAll('[data-task-open]').length;
     expect(shown()).toBe(50);
     await user.click(within(closed).getByRole('button', { name: '再顯示' }));
@@ -115,7 +115,7 @@ describe('the task list', () => {
       within(rail).getByRole('textbox', { name: '搜尋單號、檔名或文字' }),
       '第 22 項',
     );
-    const found = await within(rail).findByRole('region', { name: '已完成1' });
+    const found = await within(rail).findByRole('region', { name: '已關閉1' });
     await waitFor(() => expect(found.querySelectorAll('[data-task-open]')).toHaveLength(1));
     expect(found).toHaveTextContent('登入改版：第 22 項');
     // Escape empties the words, then puts the search away.
@@ -223,7 +223,7 @@ describe('a task at the side', () => {
     const { user, crew } = open();
     for (const project of crew.projects) crew.leaveOld(project.id, 2);
     const rail = await findRail();
-    const head = await within(rail).findByRole('button', { name: /^已完成/ });
+    const head = await within(rail).findByRole('button', { name: /^已關閉/ });
     // The app remembers that another test opened it.
     if (head.getAttribute('aria-expanded') === 'false') await user.click(head);
     expect(await within(rail).findByText('2 個舊任務還留著工作資料夾')).toBeInTheDocument();

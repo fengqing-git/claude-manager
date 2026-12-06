@@ -2,7 +2,7 @@
 //! looked at, every value in it is checked and bounded, and lines that look like secrets are left
 //! out of what is kept.
 
-use cm_proto::{CrewHandInState, MAX_CREW_HAND_IN_REASON_CHARS};
+use cm_proto::{CrewBranchState, CrewHandInState, MAX_CREW_HAND_IN_REASON_CHARS};
 use serde_json::Value;
 
 use super::command::Ran;
@@ -19,6 +19,8 @@ pub(super) struct Status {
     pub(super) position: Option<u32>,
     pub(super) reason: Option<String>,
     pub(super) commit: Option<String>,
+    /// How the work branch stands, when it says.
+    pub(super) branch: Option<CrewBranchState>,
 }
 
 /// The JSON object with `key` in `stdout`: all of it, or its last line that is one.
@@ -44,7 +46,8 @@ pub(super) fn hand_in_id(stdout: &str) -> Option<String> {
     (!id.is_empty()).then_some(id)
 }
 
-/// `{"state": "queued|verifying|merged|rejected", "position": n, "reason": …, "commit": …}`.
+/// `{"state": "queued|verifying|merged|rejected", "position": n, "reason": …, "commit": …,
+/// "branch": "green|red"}`.
 pub(super) fn status(stdout: &str) -> Result<Status, String> {
     let found = answer(stdout, "state").ok_or("it printed no JSON with a state")?;
     let state = match found.get("state").and_then(Value::as_str) {
@@ -74,6 +77,11 @@ pub(super) fn status(stdout: &str) -> Result<Status, String> {
             .map(reason)
             .filter(|reason| !reason.is_empty()),
         commit: commit.map(str::to_owned),
+        branch: match found.get("branch").and_then(Value::as_str) {
+            Some("green") => Some(CrewBranchState::Green),
+            Some("red") => Some(CrewBranchState::Red),
+            _ => None,
+        },
     })
 }
 
@@ -153,6 +161,16 @@ mod tests {
         .unwrap();
         assert_eq!(found.commit.as_deref(), Some("0123abc"));
         assert_eq!((found.reason, found.position), (None, None));
+        assert_eq!(found.branch, None);
+        let said = |branch: &str| {
+            status(&format!("{{\"state\":\"queued\",\"branch\":{branch}}}"))
+                .unwrap()
+                .branch
+        };
+        assert_eq!(said("\"red\""), Some(CrewBranchState::Red));
+        assert_eq!(said("\"green\""), Some(CrewBranchState::Green));
+        assert_eq!(said("\"GREEN\""), None, "only the words it knows");
+        assert_eq!(said("true"), None);
         for bad in [
             "",
             "{}",

@@ -163,6 +163,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) fails: Mutex<Option<String>>,
     pub(in crate::crew) merges: Mutex<Vec<Result<Merged, String>>>,
     pub(in crate::crew) landed: Mutex<Option<Landed>>,
+    /// How far a goal's branch is ahead of the work branch, when not 1.
+    pub(in crate::crew) ahead: Mutex<Option<u32>>,
     pub(in crate::crew) cleaned: Mutex<Vec<(String, Keeping)>>,
     pub(in crate::crew) shared: Mutex<Vec<(String, TeamMemberRef)>>,
     /// How cleaning and sweeping end, when not well.
@@ -307,10 +309,11 @@ impl Repos for Places {
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
-        Box::pin(async {
+        let ahead = self.ahead.lock().unwrap().unwrap_or(1);
+        Box::pin(async move {
             Ok(Some(Standing {
                 into: "main".into(),
-                ahead: 1,
+                ahead,
             }))
         })
     }

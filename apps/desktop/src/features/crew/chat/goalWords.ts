@@ -102,7 +102,7 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
       return { text: goalWaitWords(goal.waiting, clock, t), tone: 'rest' };
     }
     if (goal.menuSince !== undefined) return { text: t('crew.goals.menu'), tone: 'you' };
-    const { needsYou, working, forLead, waiting } = goal.counts;
+    const { needsYou, working, forLead, waiting, unlanded } = goal.counts;
     if (needsYou > 0) {
       return { text: t('crew.goals.parts.needsYou', { count: needsYou }), tone: 'you' };
     }
@@ -117,7 +117,9 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
     if (working > 0) return quiet(t('crew.goals.parts.working', { count: working }));
     if (forLead > 0) return quiet(t('crew.goals.parts.forLead', { count: forLead }));
     if (waiting > 0) return quiet(t('crew.goals.parts.waiting', { count: waiting }));
-    // Nothing open is left: closed tasks tell a goal that did them from one with none yet.
+    // Nothing open is left: what was merged and is not in the work branch yet, else closed tasks
+    // tell a goal that did them from one with none yet.
+    if (unlanded > 0) return quiet(t('crew.goals.parts.merged', { count: unlanded }));
     return quiet(goal.counts.closed > 0 ? t('crew.goals.allDone') : t('crew.goals.empty'));
   };
 }

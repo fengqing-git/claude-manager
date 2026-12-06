@@ -106,6 +106,7 @@ mod tests {
             by: TeamActor::User,
             at: Timestamp::now(),
             keeps_worktree: false,
+            landed_at: None,
         })
     }
 

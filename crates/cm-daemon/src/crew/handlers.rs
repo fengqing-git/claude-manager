@@ -333,6 +333,13 @@ pub(crate) async fn digest(
     crew(daemon)?.day_digest(&params).await
 }
 
+pub(crate) async fn flow(
+    daemon: &Arc<Daemon>,
+    params: CrewGoalTarget,
+) -> Result<cm_proto::CrewFlow, ApiError> {
+    crew(daemon)?.flow(&params.goal).await
+}
+
 pub(crate) async fn batch(
     daemon: &Arc<Daemon>,
     params: CrewBatch,

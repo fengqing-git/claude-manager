@@ -552,6 +552,15 @@ pub struct CrewCounts {
     /// `stopped`, or `done` and not merged or closed yet: 監工's to handle.
     pub for_lead: u32,
     pub closed: u32,
+    /// What finished work came to (`CrewTaskResult`): `landed` and `unmerged` are closed ones,
+    /// `unlanded` open ones that are done or handed in, and closed ones merged into the goal's
+    /// branch only.
+    #[serde(default)]
+    pub landed: u32,
+    #[serde(default)]
+    pub unlanded: u32,
+    #[serde(default)]
+    pub unmerged: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

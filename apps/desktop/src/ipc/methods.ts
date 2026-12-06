@@ -79,6 +79,7 @@ import type {
   CrewBatchOutcome,
   CrewDigest,
   CrewDigestQuery,
+  CrewFlow,
   CrewGoal,
   CrewGoalTarget,
   CrewHandbook,
@@ -588,6 +589,8 @@ export interface Methods {
   'crew.inbox': { params: CrewProjectTarget; result: CrewInbox };
   /** One day of a project on one page. */
   'crew.digest': { params: CrewDigestQuery; result: CrewDigest };
+  /** How a goal's work flows into the work branch, at a glance. */
+  'crew.flow': { params: CrewGoalTarget; result: CrewFlow };
   /** One action on several tasks; each answers for itself. */
   'crew.batch': { params: CrewBatch; result: CrewBatchOutcome[] };
   /** A new task from this one's branch and spec, trying another way. */
@@ -885,6 +888,7 @@ export const PROTOCOL_METHODS = [
   'crew.closeTask',
   'crew.inbox',
   'crew.digest',
+  'crew.flow',
   'crew.batch',
   'crew.forkTask',
   'crew.taskDiff',

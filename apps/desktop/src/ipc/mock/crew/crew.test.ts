@@ -40,6 +40,29 @@ describe('tasks', () => {
     expect(found.tasks.map((task) => task.title)).toEqual(['登入改版：第 7 項']);
   });
 
+  it('tells what finished work came to, lists each result and lands what was merged', async () => {
+    const { client, events } = connect();
+    const goal = (await client.call('crew.goals', { project: crewIds.app }))[0];
+    const id = goal?.id ?? '';
+    expect(goal?.counts).toMatchObject({ closed: 23, landed: 11, unlanded: 10, unmerged: 3 });
+    const of = async (result: 'landed' | 'unlanded' | 'unmerged') =>
+      (await client.call('crew.tasks', { goal: id, result, closed: true })).tasks;
+    // Done and not accepted: open ones as well as closed.
+    const unlanded = await of('unlanded');
+    expect(unlanded.map((task) => task.state)).toContain('done');
+    expect(unlanded.every((task) => task.result === 'unlanded')).toBe(true);
+    expect((await of('unmerged')).every((task) => task.closed?.how === 'discarded')).toBe(true);
+    expect(await of('landed')).toHaveLength(11);
+
+    const landed = await client.call('crew.landGoal', { goal: id });
+    expect(landed.counts).toMatchObject({ landed: 20, unlanded: 1, unmerged: 3 });
+    const marked = events.flatMap((event) =>
+      event.event === 'crew.task' && event.data.result === 'landed' ? [event.data] : [],
+    );
+    expect(marked).toHaveLength(9);
+    expect(marked.every((task) => task.closed?.landedAt === landed.landing?.at)).toBe(true);
+  });
+
   it('takes a message in any state and says what happened to it', async () => {
     const { client } = connect();
     const open = await openTasks(client);

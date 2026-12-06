@@ -81,10 +81,15 @@ impl Crew {
     /// Counts again how far the goal's branch is ahead of the work branch.
     pub(super) async fn goal_changed(&self, goal: &str) {
         let Ok(git) = self.goal_git(goal) else { return };
+        let asked = Timestamp::now();
         if let Ok(Some(standing)) = self.repos.standing(git).await {
             let _ = self
                 .change_goal(goal, |found| stand(found, &standing))
                 .await;
+            // The work branch has all of the goal's: what was merged before is in it.
+            if standing.ahead == 0 {
+                self.mark_landed(goal, asked, Timestamp::now()).await;
+            }
         }
     }
 
@@ -199,19 +204,23 @@ impl Crew {
         .await?;
         match self.repos.land(git).await {
             Ok(Landed::Done { into, commit }) => {
+                let at = Timestamp::now();
                 self.change_goal(goal, |found| {
                     found.worktree = None;
                     found.landing = Some(CrewLanding {
                         state: CrewLandingState::Landed,
                         commit: Some(commit),
-                        at: Some(Timestamp::now()),
+                        at: Some(at),
                         by: Some(by.actor()),
                         ..open_landing(into, 0)
                     });
                 })
-                .await
+                .await?;
+                self.mark_landed(goal, at, at).await;
+                self.goal_view(goal)
             }
             Ok(Landed::Nothing { into }) => {
+                let at = Timestamp::now();
                 self.change_goal(goal, |found| {
                     found.landing = Some(CrewLanding {
                         ahead: 0,
@@ -219,6 +228,7 @@ impl Crew {
                     });
                 })
                 .await?;
+                self.mark_landed(goal, at, at).await;
                 Err(
                     ApiError::invalid_request(format!("{into} has everything of the goal already"))
                         .with_param("reason", "nothing_to_land"),

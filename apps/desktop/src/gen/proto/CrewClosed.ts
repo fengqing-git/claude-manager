@@ -10,4 +10,9 @@ commit?: string, by: TeamActor, at: string,
 /**
  * Its worktree stays until the person removes it.
  */
-keepsWorktree?: boolean, };
+keepsWorktree?: boolean, 
+/**
+ * With `merged`: since when its work is in the work branch (the project's queue took it
+ * in, or the goal landed).
+ */
+landedAt?: string, };

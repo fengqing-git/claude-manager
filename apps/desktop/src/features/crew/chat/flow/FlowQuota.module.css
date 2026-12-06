@@ -1,0 +1,78 @@
+/* Each account's week on one line: its name, the bar, how much is used and when it starts again. */
+.quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 500 11.5px / 16px var(--font-ui);
+}
+
+/* As many columns as fit, each wide enough for a name, a bar and a reset. */
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 6px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 7em) minmax(48px, 1fr) 3.4em minmax(0, max-content);
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--crew-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  align-self: center;
+}
+
+.value {
+  color: var(--crew-text-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.reset {
+  max-width: 10em;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-tone="warn"] .value {
+  color: var(--crew-rest-ink);
+}
+
+.row[data-tone="full"] .value {
+  color: var(--crew-danger-ink);
+}
+
+.none {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--crew-text-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

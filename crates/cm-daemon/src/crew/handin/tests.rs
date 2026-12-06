@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::{
-    ChangeCrewHandIn, CrewClosedHow, CrewHandInCommands, CrewHandInState, CrewHandInStep,
-    CrewLanding, CrewLandingState, CrewTask, CrewTaskState, TeamActor, UpdateCrewProject,
+    ChangeCrewHandIn, CrewBranchState, CrewClosedHow, CrewHandInCommands, CrewHandInState,
+    CrewHandInStep, CrewLanding, CrewLandingState, CrewTask, CrewTaskResult, CrewTaskState,
+    TeamActor, UpdateCrewProject,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -134,6 +135,7 @@ async fn a_handed_in_task_closes_only_once_the_merge_is_here() {
         .await;
     let view = until_hand_in(&fixture, &task, CrewHandInState::Queued).await;
     assert_eq!(view.state, CrewTaskState::Done);
+    assert_eq!(view.result, Some(CrewTaskResult::Unlanded));
     let hand_in = view.hand_in.unwrap();
     assert_eq!(hand_in.id.as_deref(), Some("mq-1"));
     assert!(!hand_in.by_hand);
@@ -150,8 +152,16 @@ async fn a_handed_in_task_closes_only_once_the_merge_is_here() {
         assert!(refused.contains("handed in"), "{tool}: {refused}");
     }
 
-    says(&fixture, &json!({"state": "verifying", "position": 2}));
+    says(
+        &fixture,
+        &json!({"state": "verifying", "position": 2, "branch": "red"}),
+    );
     assert!(fixture.crew.look_at_hand_in(&task).await);
+    let branch = fixture.crew.flow(&fixture.goal).await.unwrap().branch;
+    assert_eq!(
+        branch.map(|branch| branch.state),
+        Some(CrewBranchState::Red)
+    );
     let hand_in = fixture.view(&task).await.hand_in.unwrap();
     assert_eq!(
         (hand_in.state, hand_in.position),
@@ -188,6 +198,13 @@ async fn a_handed_in_task_closes_only_once_the_merge_is_here() {
         (closed.how, closed.commit.as_deref()),
         (CrewClosedHow::Merged, Some(commit.as_str()))
     );
+    assert_eq!(
+        closed.landed_at,
+        Some(closed.at),
+        "the queue's merge is in the work branch"
+    );
+    let counts = fixture.crew.goal_view(&fixture.goal).unwrap().counts;
+    assert_eq!((counts.landed, counts.unlanded), (1, 0));
     let confirmed = fixture.places.trees.confirmed.lock().unwrap().clone();
     assert_eq!(confirmed, vec![(task.clone(), commit.clone()); 2]);
     assert_eq!(fixture.engines.next().await.spec.task, dependent);

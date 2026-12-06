@@ -7,7 +7,15 @@
       "stopped": "停止中",
       "asking": "監督に質問中",
       "waiting": "待機中",
-      "done": "完了"
+      "done": "終了"
+    },
+    "results": {
+      "label": "結果で絞り込み",
+      "landed": "作業ブランチに取り込み済み",
+      "unlanded": "完了・未検収",
+      "unmerged": "マージせず終了",
+      "chip": "{name}、{count, plural, other {# 件}}",
+      "none": "ここには該当するタスクがありません"
     },
     "group": {
       "label": "{group}、{count, plural, other {タスク # 件}}",

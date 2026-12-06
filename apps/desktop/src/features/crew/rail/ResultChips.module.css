@@ -1,0 +1,110 @@
+/*
+ * The closed group's results under its heading, each chip in a place of its own: a dot in the
+ * result's colour, its name and count. The first dot stands under the heading's; they wrap
+ * rather than hide one under an edge.
+ */
+.chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px 8px 16px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 12px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease),
+    opacity var(--duration-micro) var(--ease);
+}
+
+.chip[data-hovered] {
+  background: color-mix(in srgb, var(--crew-text) 4%, transparent);
+}
+
+.chip[data-pressed] {
+  background: color-mix(in srgb, var(--crew-text) 7%, transparent);
+}
+
+.chip[data-selected] {
+  background: var(--crew-live-tint);
+  box-shadow: inset 0 0 0 1px transparent;
+  color: var(--crew-live-ink);
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* None of it here: it keeps its place, quietly. */
+.chip[data-disabled] {
+  box-shadow: inset 0 0 0 1px var(--crew-line);
+  color: var(--crew-text-4);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--crew-line-3);
+}
+
+/* In the work branch: done done. */
+.landed .dot {
+  background: var(--crew-ok);
+}
+
+/* Done, its way into the work branch not over: the same green, still open. */
+.unlanded .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--crew-ok);
+}
+
+.chip[data-disabled] .dot {
+  opacity: 0.55;
+}
+
+.count {
+  color: var(--crew-text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-selected] .count {
+  color: inherit;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .chip[data-selected] {
+    outline: 2px solid Highlight;
+  }
+
+  .dot {
+    forced-color-adjust: none;
+  }
+}

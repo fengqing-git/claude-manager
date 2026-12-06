@@ -996,7 +996,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 協作（crew，`docs/crew.md`）
 
-型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`）。
+型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`）。
 
 | 方法 | 說明 |
 |---|---|
@@ -1005,7 +1005,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），監工用這個帳號時一起重試 |
 | `crew.goals`、`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`stopGoal`、`landGoal` | 目標。`sendGoal` 是使用者對監工說的話（同一個 `key` 只送一次），沒人在跑就立刻接手；`delay` 說回應在等什麼。`openGoal {goal, anew?}`：`anew` 讓監工改在一段新對話接著做（`docs/crew.md`〈監工對話〉）；監工對話的紀錄超過 500 MB 時目標帶 `record {bytes, limit}`。`stopGoal` 打斷監工、取消監工自己的等待條件，並停下它等待、進行、詢問中的任務（監工不會因此被叫醒，下次說話時才知道） |
-| `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；`after` 是上一頁的 `next` |
+| `crew.tasks` | 一個專案或目標的任務，新的在前。沒給 `closed` 是還沒收掉的，給了**只有**收掉的；給了 `result`（`landed`／`unlanded`／`unmerged`，`docs/crew.md`〈結果〉）是那一種、不論狀態；`after` 是上一頁的 `next`。任務帶 `result`，收掉的 `closed` 帶 `landedAt`；目標的 `counts` 另有 `landed`、`unlanded`、`unmerged` |
 | `crew.taskDetail` | 規格、報告、歷史；`files` 由 git 算，帳號的 Linux 都沒在跑時是空的（不為了看檔案開機） |
 | `crew.oldWorktrees`、`cleanOldWorktrees` | 舊版轉來、已收掉的任務還留著的 worktree，與上次為什麼沒清掉。`cleanOldWorktrees` 是使用者同意清理（每個專案一次，之後在背景清），也讓沒清掉的再試一次；只在 App，手機連線沒有 |
 | `crew.transcript`、`addImage` | 本機 agent 的逐字稿（`job` 是任務 id）；訊息的圖片 |
@@ -1014,6 +1014,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.pauseAll`、`resumeAll`、`pauseState` | `held`：做到一半而停著（或正要停）的；`waiting`：只因為暫停而沒開始的 |
 | `crew.inbox` | `{project}` → 要使用者處理的事（`docs/crew.md`〈批次、收件匣與每日摘要〉） |
 | `crew.digest` | `{project, day: today｜yesterday}` → 那一天的摘要 |
+| `crew.flow` | `{goal}` → 今天與昨天合入工作分支幾件、還差幾件與平均等多久、工作分支紅綠、最卡的幾關（`docs/crew.md`〈流動〉） |
 | `crew.batch` | `{tasks, action: send｜close｜move｜stop｜first｜continue, text?, how?, member?}`，1–200 個任務 id → 每個一個結果（`id`；成功帶 `task`，否則 `error` 與 `reason`） |
 | `crew.forkTask` | `{task, direction, member?}` → 新任務 |
 | `crew.taskDiff` | `{task, path?}` → 改動的檔案；給 `path` 時帶那個檔案的差異 |

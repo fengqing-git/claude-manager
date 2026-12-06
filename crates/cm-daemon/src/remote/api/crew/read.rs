@@ -166,6 +166,7 @@ async fn tasks(
             member: query.member.clone(),
             text: query.text.clone(),
             closed: query.closed,
+            result: None,
             after: query.after.clone(),
             limit: Some(limit),
         };

@@ -1,9 +1,10 @@
-// The mock's answers on the inbox, batches, forks, hand-ins, worktrees, waits, jobs, machines,
-// asks, approvals and reviews (docs/crew.md). The refusal reasons are those the daemon uses.
+// The mock's answers on the inbox, a goal's flow, batches, forks, hand-ins, worktrees, waits,
+// jobs, machines, asks, approvals and reviews (docs/crew.md). The refusal reasons are those the
+// daemon uses.
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewTask } from '../../types';
 import { sampleDiff } from './opsSamples';
-import { digestOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
+import { digestOf, flowOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
 import { type CrewState, type Handlers, missing, refused } from './state';
 import { workHandlers } from './work';
 
@@ -39,6 +40,7 @@ export function opsHandlers(crew: CrewState) {
       return inboxOf(crew, project);
     },
     'crew.digest': ({ project, day }) => digestOf(crew, project, day),
+    'crew.flow': ({ goal }) => flowOf(crew, goal),
     'crew.batch': ({ tasks, action, text, how, member }) => {
       if (action === 'send' && !text?.trim()) {
         throw refused('invalid_request', 'say what to send', { reason: 'text' });

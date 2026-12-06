@@ -11,4 +11,10 @@ needsYou: number, working: number, waiting: number,
 /**
  * `stopped`, or `done` and not merged or closed yet: 監工's to handle.
  */
-forLead: number, closed: number, };
+forLead: number, closed: number, 
+/**
+ * What finished work came to (`CrewTaskResult`): `landed` and `unmerged` are closed ones,
+ * `unlanded` open ones that are done or handed in, and closed ones merged into the goal's
+ * branch only.
+ */
+landed: number, unlanded: number, unmerged: number, };
