@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { switchedToast } from '@/features/crew/chat/takeOver/switchedToast';
+import { leadNoticeToast } from '@/features/crew/handover/leadNotice';
 import { quotaNoticeToast } from '@/features/crew/lineup/quota/quotaNotice';
 import { dueNoticeToast } from '@/features/crew/rail/inbox/dueNotice';
 import { useErrorActionResolver } from '@/features/errors/useErrorActions';
@@ -80,6 +81,11 @@ export function useNoticeToasts(): void {
     });
     if (due) {
       showToast(due, { timeout: 10_000 });
+      return;
+    }
+    const lead = leadNoticeToast(notice, t, Date.now(), locale);
+    if (lead) {
+      showToast(lead, { timeout: 15_000 });
       return;
     }
     const instances = queryClient.getQueryData<InstanceView[]>(queryKeys.instances);

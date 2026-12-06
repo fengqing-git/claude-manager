@@ -192,6 +192,7 @@
   "notice.crew_quota_nearly_full": "A crew account or agent is close to its usage limit, so new tasks for it wait. You can start them anyway under Collaboration in the app.",
   "notice.crew_quota_high": "A crew account or agent is close to its usage limit. New tasks still start on it for now.",
   "notice.crew_ask_due": "A crew lead's question is close to or past the time it is needed by. Answer it under Collaboration in the app.",
+  "notice.crew_lead_nearly_full": "A goal's lead is close to its usage limit and no other lead card can take the goal over. Add or free another lead card under Collaboration in the app.",
   "guard.none": "Claude Manager hasn't taken anything out of shared repositories.",
   "guard.kind.config": "Took out the git settings {details}",
   "guard.kind.hook": "Moved away the git hooks {details}",

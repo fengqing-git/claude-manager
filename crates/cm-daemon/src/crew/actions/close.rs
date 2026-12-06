@@ -328,6 +328,8 @@ impl Crew {
         if !is_closed {
             return Ok(Ended::GoesOn);
         }
+        let (crew, task) = (Arc::clone(self), id.to_owned());
+        self.spawn(async move { crew.stop_task_jobs(&task).await });
         for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }

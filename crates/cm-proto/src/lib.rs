@@ -28,6 +28,7 @@ mod crew_diff;
 mod crew_disks;
 mod crew_flow;
 mod crew_handin;
+mod crew_handover;
 mod crew_jobs;
 mod crew_lineup;
 mod crew_overview;
@@ -173,6 +174,10 @@ pub use crew_handin::{
     CrewWorktreeEntry, CrewWorktreeState, CrewWorktrees, MAX_CREW_COMMAND_CHARS,
     MAX_CREW_HAND_IN_REASON_CHARS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_WORKTREES,
     RemoveCrewWorktree,
+};
+pub use crew_handover::{
+    CrewHandover, CrewHandoverAnswer, CrewHandoverMerge, CrewHandoverNote, CrewHandoverPlan,
+    MAX_CREW_HANDOVER_NOTE_BYTES, MAX_CREW_HANDOVER_NOTES,
 };
 pub use crew_jobs::{
     CrewBuildSlots, CrewChatSeats, CrewJob, CrewJobState, CrewJobTarget, CrewMachine,

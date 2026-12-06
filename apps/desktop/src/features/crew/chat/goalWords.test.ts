@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { CrewGoalWaiting, CrewGoalWaitReason, CrewGoalWaitWhy } from '@/ipc/types';
-import { goalWaitDetail } from './goalWords';
+import { delayWords, goalWaitDetail } from './goalWords';
 
 const t = i18n.t.bind(i18n);
 
@@ -42,5 +42,26 @@ describe('what a goal’s wait comes to', () => {
   it('is what the programs said where that is all there is', () => {
     expect(goalWaitDetail(waiting(), t)).toBe('in plain English');
     expect(goalWaitDetail(undefined, t)).toBeUndefined();
+  });
+});
+
+describe('a goal handed over ahead of its lead’s limit', () => {
+  afterAll(() => i18n.changeLanguage('zh-TW'));
+
+  it.each([
+    ['zh-TW', 'Work 額度快用完，正在換 Personal 接手…'],
+    ['zh-CN', 'Work 额度快用完，正在换 Personal 接手…'],
+    ['en', 'Work had nearly used up its usage; Personal is taking over…'],
+    ['ja', 'Work が利用枠をほぼ使い切ったため、Personal に引き継いでいます…'],
+  ])('says why in %s', async (language, said) => {
+    await i18n.changeLanguage(language);
+    const delay = {
+      reason: 'handover' as const,
+      since: '2026-12-05T10:00:00Z',
+      worker: { worker: { account: '1' }, name: 'Work' },
+      cause: 'nearly_full' as const,
+    };
+    const lead = { worker: { account: '2' }, name: 'Personal' };
+    expect(delayWords({ delay, lead }, t)).toBe(said);
   });
 });

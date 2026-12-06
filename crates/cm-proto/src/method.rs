@@ -50,6 +50,7 @@ use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
 use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_handover::CrewHandover;
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
 use crate::crew_overview::{
@@ -575,6 +576,8 @@ methods! {
     "crew.machines" => CrewMachinesGet(CrewProjectTarget) -> CrewMachines;
     /// The numbers the project's dashboard command printed last, with their daily trend.
     "crew.dashboard" => CrewDashboardGet(CrewDashboardQuery) -> CrewDashboard;
+    /// What a new lead conversation of the goal starts from, with its leads' notes.
+    "crew.handover" => CrewHandoverGet(CrewGoalTarget) -> CrewHandover;
     "crew.answerAsk" => CrewAnswerAsk(AnswerCrewAsk) -> CrewGoal;
     "crew.dismissAsk" => CrewDismissAsk(CrewAskTarget) -> CrewGoal;
     /// The project's answered and dismissed asks, newest first.

@@ -191,6 +191,51 @@
       "turnedOff": "Hand-in is off; merges happen on this computer again",
       "warning": "These commands run on this computer as you and can do anything you can. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too. Only use commands you trust."
     },
+    "handover": {
+      "about": "When “{title}” goes to another lead or a new conversation, the lead taking over starts from this page.",
+      "answer": "Answered: {answer}",
+      "at": "As of {time}",
+      "dismissed": "Dismissed",
+      "empty": "Nothing to hand over yet",
+      "emptyAbout": "No open tasks, waits or handover notes. A lead taking over starts from the goal itself.",
+      "menu": "Handover page",
+      "none": {
+        "answered": "Nothing answered today.",
+        "asks": "Nothing waits for your reply.",
+        "jobs": "No background jobs running.",
+        "merged": "Nothing merged today.",
+        "tasks": "No open tasks.",
+        "watches": "The lead is not waiting on anything."
+      },
+      "notes": {
+        "none": "No handover notes yet. The lead writes one before it hands over.",
+        "older": "{count, plural, one {# earlier note} other {# earlier notes}}",
+        "title": "Handover notes"
+      },
+      "planned": {
+        "anew": "A new conversation takes over soon",
+        "asked": "The lead was asked for a handover note",
+        "to": "{to} takes over as lead soon",
+        "toAsk": "The lead is asked for a handover note once this turn ends",
+        "until": "Hands over by {time} at the latest",
+        "wait": "Not while the lead is answering or a task is being merged: it waits for that to finish.",
+        "why": {
+          "nearly_full": "The lead has nearly used up its usage.",
+          "record_too_large": "This conversation’s record has grown large."
+        }
+      },
+      "sections": {
+        "answered": "Answered today",
+        "asks": "Waiting for your reply",
+        "jobs": "Background jobs running",
+        "merged": "Merged today",
+        "tasks": "Tasks",
+        "watches": "The lead’s waits and timers"
+      },
+      "title": "Handover page",
+      "unread": "Couldn’t read the handover page",
+      "until": "by {time} at the latest"
+    },
     "inbox": {
       "aMember": "A member",
       "approval": "{name} needs your OK to run a command",
@@ -276,6 +321,12 @@
       "due": {
         "overdue": "A question on “{title}” is overdue",
         "soon": "A question on “{title}” is due soon"
+      },
+      "lead": {
+        "alone": "and no other lead card can take over: add or free another lead card",
+        "fiveHour": "{name} has used {percent}% of its 5-hour usage",
+        "title": "The lead of “{title}” is nearly out of usage",
+        "weekly": "{name} has used {percent}% of its weekly usage"
       },
       "quota": {
         "fiveHour": "{name}’s 5-hour limit is nearly used up",

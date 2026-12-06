@@ -129,3 +129,25 @@ describe('an account left idle', () => {
     unmount();
   });
 });
+
+describe('a goal’s lead with no other lead card to take over', () => {
+  it('says how much its lead used and what would help', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const send = eventFeed(connection);
+    const { unmount } = await renderListener(connection);
+    const params = { goal: 'o1', title: '登入頁', name: 'Work', window: 'weekly', percent: '91' };
+    act(() =>
+      send({
+        event: 'notice',
+        data: { code: 'crew_lead_nearly_full', instance: ids.work, params },
+      }),
+    );
+    const toast = await findToast('「登入頁」的監工額度快用完了');
+    expect(
+      toast.getByText(
+        'Work 的每週額度已用 91%，又沒有其他監工卡能接手，可以加一張或空出一張監工卡',
+      ),
+    ).toBeInTheDocument();
+    unmount();
+  });
+});

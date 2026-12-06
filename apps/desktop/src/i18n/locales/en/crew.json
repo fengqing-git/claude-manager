@@ -186,11 +186,17 @@
         "opened": "The lead of “{from}” opened this goal",
         "openedBody": "Another goal’s lead in this project opened this goal and wrote the brief below for its lead; those aren’t your words. You were told when it opened, and can archive it if it isn’t needed.",
         "anew": "The lead takes over in a new conversation",
-        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up."
+        "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up.",
+        "handoverAsk": "The lead was asked for a handover note",
+        "handoverAskBody": "Before the goal goes to another lead or a new conversation, Claude Manager asks the lead for a short handover note for the one taking over. It hands over once the note is written or the time is up; the note stays on the Handover page under Goal options."
       },
       "anew": {
-        "record_too_large": "The record grew too large; {to} went on in a new conversation · {time}",
+        "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
         "started_anew": "As you asked, {to} went on in a new conversation · {time}"
+      },
+      "ahead": {
+        "title": "{to} now leads “{title}”",
+        "body": "{from} had nearly used up its usage, so it handed over before running out."
       }
     },
     "anew": {
@@ -203,10 +209,10 @@
       "afterTurn": "A reply under way finishes first.",
       "whenTaken": "No lead can take it up right now: the new conversation starts once one can.",
       "switched": "“{title}” went on in a new conversation",
-      "switchedBody": "Its record grew too large to take up again. The earlier one is kept."
+      "switchedBody": "Its record grew large, so the lead goes on in a new one. The earlier conversation is kept."
     },
     "record": {
-      "large": "The conversation’s record is {size}; at {limit} a new conversation takes over by itself",
+      "large": "The conversation’s record is {size}: the lead writes a handover note, then goes on in a new conversation by itself",
       "over": "The record is {size}, past {limit}: a new conversation takes over next"
     },
     "cause": {
@@ -221,6 +227,7 @@
       "escalated": "handed it on",
       "record_too_large": "outgrew its conversation",
       "started_anew": "started a new conversation",
+      "nearly_full": "had nearly used up its usage",
       "other": "handed it on"
     },
     "terminal": {

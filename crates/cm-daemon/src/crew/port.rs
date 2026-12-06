@@ -4,14 +4,15 @@ use std::sync::Arc;
 
 use cm_model::{InstanceId, Language};
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, TeamMemberRef,
+    ApiError, ClaudeEngine, CrewGoal, CrewLandingState, CrewMember, CrewProblem, CrewShortage,
+    Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
 use super::Crew;
 use super::goals::Goal;
-use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate};
+use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate, LeadUsage};
 
 fn lead_goal(goal: &Goal) -> LeadGoal {
     LeadGoal {
@@ -34,6 +35,60 @@ impl CrewForLead for Crew {
 
     fn has_running_work(&self, goal: &str) -> bool {
         self.has_running_jobs(goal)
+    }
+
+    fn handover_page<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, String> {
+        Box::pin(self.handover_text(goal))
+    }
+
+    fn is_merging(&self, goal: &str) -> bool {
+        let state = self.state();
+        let is_landing = state.goals.get(goal).is_some_and(|found| {
+            found
+                .landing
+                .as_ref()
+                .is_some_and(|landing| landing.state == CrewLandingState::Landing)
+        });
+        is_landing
+            || state
+                .tasks
+                .values()
+                .any(|task| task.goal == goal && task.live.is_closing)
+    }
+
+    fn usage(&self, account: InstanceId, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+        self.lead_usage(account, choice)
+    }
+
+    fn lead_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
+        let (title, name) = {
+            let state = self.state();
+            let Some(found) = state.goals.get(goal) else {
+                return;
+            };
+            let card = state.project(&found.project).and_then(|project| {
+                project.view.members.iter().find(|member| {
+                    member.is_lead && member.worker == TeamMemberRef::Account(account)
+                })
+            });
+            let name = card.map(|card| card.name.clone()).unwrap_or_default();
+            (found.title.clone(), name)
+        };
+        let mut notice = Notice::new(NoticeCode::CrewLeadNearlyFull, Some(account));
+        let mut param = |key: &str, value: String| notice.params.insert(key.into(), value);
+        param("goal", goal.to_owned());
+        param("title", title);
+        param("name", name);
+        let window = match usage.window {
+            TeamQuotaWindow::FiveHour => "five_hour",
+            TeamQuotaWindow::Weekly => "weekly",
+        };
+        param("window", window.into());
+        param("percent", usage.percent.to_string());
+        if let Some(resets_at) = usage.resets_at {
+            param("resetsAt", resets_at.to_string());
+        }
+        self.events.publish(Event::Notice(notice));
     }
 
     fn goals(&self) -> Vec<LeadGoal> {

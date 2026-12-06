@@ -26,6 +26,7 @@ import type { MockRuntime } from '../runtime';
 import { leadSamples, taskSample } from './chatSamples';
 import { sampleDecisions } from './decisionSamples';
 import { GoalDelays } from './goalDelays';
+import { type HandoverKept, sampleHandovers } from './handover';
 import { leadChatsOf } from './leadChats';
 import { leadHostOf } from './leadTerminals';
 import { sampleLineups } from './lineupSamples';
@@ -131,6 +132,8 @@ export class CrewState {
   jobs: CrewJob[];
   /** Members' conversations on this computer, every project's; null: the daemon says nothing. */
   chatSeats: CrewChatSeats | null = { inUse: 9, limit: 64, waiting: 0 };
+  /** What each goal's handover page keeps beyond the rest: its leads' notes, a planned switch. */
+  readonly handovers: Map<string, HandoverKept>;
   /** Structured reports, by task. */
   readonly cards = new Map<string, CrewReportCard>();
   /** Paths of the worktrees the person removed. */
@@ -151,6 +154,7 @@ export class CrewState {
     this.decisions = sampleDecisions(now);
     this.watches = sampleWatches(now);
     this.jobs = sampleJobs(now);
+    this.handovers = sampleHandovers(now);
     this.transcripts = new MockTranscripts(
       runtime,
       (id) =>

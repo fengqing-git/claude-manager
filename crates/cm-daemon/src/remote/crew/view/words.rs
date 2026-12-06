@@ -52,6 +52,7 @@ same! {
         Rerouted Escalated;
         RecordTooLarge as Unavailable
         StartedAnew as Unknown
+        NearlyFull as Unknown
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
     landing_problem: CrewLandingProblem => CrewLandingProblem {

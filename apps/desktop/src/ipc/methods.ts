@@ -87,6 +87,7 @@ import type {
   CrewGoal,
   CrewGoalTarget,
   CrewHandbook,
+  CrewHandover,
   CrewInbox,
   CrewJob,
   CrewJobTarget,
@@ -616,6 +617,8 @@ export interface Methods {
   'crew.machines': { params: CrewProjectTarget; result: CrewMachines };
   /** The numbers the project's dashboard command printed last, with their daily trend. */
   'crew.dashboard': { params: CrewDashboardQuery; result: CrewDashboard };
+  /** What a new lead conversation of the goal starts from, with its leads' notes. */
+  'crew.handover': { params: CrewGoalTarget; result: CrewHandover };
   'crew.answerAsk': { params: AnswerCrewAsk; result: CrewGoal };
   'crew.dismissAsk': { params: CrewAskTarget; result: CrewGoal };
   /** The project's answered and dismissed asks, newest first. */
@@ -909,6 +912,7 @@ export const PROTOCOL_METHODS = [
   'crew.stopJob',
   'crew.machines',
   'crew.dashboard',
+  'crew.handover',
   'crew.answerAsk',
   'crew.dismissAsk',
   'crew.decisions',

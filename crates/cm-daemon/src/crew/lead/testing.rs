@@ -9,16 +9,18 @@ use std::time::Duration;
 use cm_model::InstanceId;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
-    CrewRecordSize, CrewShortage, CrewWaitingMessage, TeamLeadChange, TeamMemberName,
-    TeamMemberRef,
+    ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
+    CrewHandoverNote, CrewHandoverPlan, CrewMember, CrewRecordSize, CrewShortage,
+    CrewWaitingMessage, TeamLeadChange, TeamMemberName, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
-use super::{Leads, MENU, READY, Timing, goal_not_found, lock};
-use crate::crew::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate};
+use super::{Leads, MENU, NOTE, READY, Timing, goal_not_found, lock};
+use crate::crew::lead_port::{
+    CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
+};
 use crate::team::live::images::Image;
 
 /// Apart from the daemon's own goals', whose folder keeps only theirs.
@@ -64,6 +66,10 @@ struct State {
     is_unreadable: bool,
     admissions: Vec<Admission>,
     spoke: Vec<Timestamp>,
+    usage: HashMap<InstanceId, Vec<LeadUsage>>,
+    is_merging: bool,
+    page: String,
+    alone: Vec<(String, InstanceId, LeadUsage)>,
 }
 
 /// What was asked of this computer's memory.
@@ -193,6 +199,38 @@ impl FakeCore {
 
     pub fn set_paused(&self, is_paused: bool) {
         lock(&self.0).is_paused = is_paused;
+    }
+
+    /// What `account`'s latest readings say it used of each window, from now on.
+    pub fn set_usage(&self, account: InstanceId, usage: &[(TeamQuotaWindow, u8)]) {
+        let usage = usage
+            .iter()
+            .map(|&(window, percent)| LeadUsage {
+                window,
+                percent,
+                resets_at: None,
+            })
+            .collect();
+        lock(&self.0).usage.insert(account, usage);
+    }
+
+    /// Whether a task of every goal is being merged from now on.
+    pub fn set_merging(&self, is_merging: bool) {
+        lock(&self.0).is_merging = is_merging;
+    }
+
+    /// Where every goal stands, as its handover page says, from now on.
+    pub fn set_page(&self, page: &str) {
+        lock(&self.0).page = page.into();
+    }
+
+    /// Whom the person was told no other lead card could take over from: goal, account and
+    /// the window nearly used up.
+    pub fn alone(&self) -> Vec<(String, InstanceId, TeamQuotaWindow)> {
+        let state = lock(&self.0);
+        let told = state.alone.iter();
+        told.map(|(goal, account, usage)| (goal.clone(), *account, usage.window))
+            .collect()
     }
 
     /// Whether a run holds lead tools `server` now.
@@ -358,6 +396,31 @@ impl CrewForLead for FakeCore {
         lock(&self.0).spoke.push(at);
     }
 
+    fn handover_page<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, String> {
+        let page = lock(&self.0).page.clone();
+        async move { page }.boxed()
+    }
+
+    fn is_merging(&self, _goal: &str) -> bool {
+        lock(&self.0).is_merging
+    }
+
+    fn usage(
+        &self,
+        account: InstanceId,
+        _choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Vec<LeadUsage> {
+        lock(&self.0)
+            .usage
+            .get(&account)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn lead_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
+        lock(&self.0).alone.push((goal.into(), account, usage));
+    }
+
     fn is_paused(&self) -> bool {
         lock(&self.0).is_paused
     }
@@ -468,6 +531,7 @@ pub async fn start_crew_leads(
         ready: READY,
         menu: MENU,
         between_boots: Duration::ZERO,
+        note: NOTE,
     });
     Some(leads)
 }
@@ -495,6 +559,20 @@ impl CrewLeads {
             between_boots,
             ..self.0.timing()
         });
+    }
+
+    /// A switch planned ahead waits this long for the lead's note.
+    pub fn time_notes(&self, note: Duration) {
+        self.set_timing(Timing {
+            note,
+            ..self.0.timing()
+        });
+    }
+
+    /// The notes of `goal`'s leads, newest first, and the switch planned now.
+    pub async fn handover(&self, goal: &str) -> (Vec<CrewHandoverNote>, Option<CrewHandoverPlan>) {
+        let kept = LeadSteps::handover(&*self.0, goal).await;
+        (kept.notes, kept.planned)
     }
 
     /// The person started something in `goal`.

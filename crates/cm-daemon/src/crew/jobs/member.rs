@@ -1,6 +1,7 @@
 //! Members' background jobs (`docs/crew.md`〈本機工作〉): the command of a member that works on
 //! this computer, started by the daemon apart from its turn, so that it runs on after the turn
-//! ends. The lead sees it, and its end wakes the task. A member sees and stops only its own.
+//! ends. The lead sees it, and its end wakes the task. A member sees and stops only its own; a
+//! task's are stopped as it is closed.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -204,6 +205,24 @@ impl Crew {
         // Its member stopped it, and knows: its end wakes nobody.
         host.mark_reported(&stopped.key).await;
         Ok(json!({"stopped": stopped.id, "how": how_it_ended(&stopped)}))
+    }
+
+    /// A closed task's jobs that still run are stopped: nobody is left to hear of their end.
+    /// A task that is only done keeps them.
+    pub(in crate::crew) async fn stop_task_jobs(&self, task: &str) {
+        let Some(host) = self.host_jobs() else {
+            return;
+        };
+        let jobs = self.owned_jobs(task).await;
+        for job in jobs.iter().filter(|job| job.state == HostJobState::Running) {
+            match host.stop(&job.key).await {
+                Ok(stopped) => host.mark_reported(&stopped.key).await,
+                Err(StopJobError::NotFound | StopJobError::NotRunning) => {}
+                Err(error) => {
+                    tracing::warn!(task, job = job.id, %error, "could not stop a closed task's job");
+                }
+            }
+        }
     }
 
     /// The task's own jobs, running ones first, then newest first.

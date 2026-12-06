@@ -191,6 +191,51 @@
       "turnedOff": "已停用交件，合并改回在这台电脑直接做",
       "warning": "这两个命令会以你的身份在这台电脑上运行，能做你能做的任何事。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。只填你信得过的命令。"
     },
+    "handover": {
+      "about": "“{title}”换监工或开新对话时，接手的监工从这一页开始。",
+      "answer": "回复：{answer}",
+      "at": "整理于 {time}",
+      "dismissed": "略过了",
+      "empty": "还没有要交接的事",
+      "emptyAbout": "没有未完成的任务、等候或交接笔记。换手时，接手的监工从目标本身开始。",
+      "menu": "交接页",
+      "none": {
+        "answered": "今天还没有回复过。",
+        "asks": "没有等你回复的事。",
+        "jobs": "没有在运行的后台作业。",
+        "merged": "今天还没有合并的任务。",
+        "tasks": "没有未完成的任务。",
+        "watches": "监工没有在等什么。"
+      },
+      "notes": {
+        "none": "还没有交接笔记。换手前，监工会先写一则。",
+        "older": "{count, plural, other {较早的 # 则笔记}}",
+        "title": "交接笔记"
+      },
+      "planned": {
+        "anew": "即将开新对话接手",
+        "asked": "已请监工写交接笔记",
+        "to": "即将改由 {to} 担任监工",
+        "toAsk": "这一轮结束后，会请监工写交接笔记",
+        "until": "最晚 {time} 换手",
+        "wait": "监工正在回答，或有任务正在合并时，会等它结束再换。",
+        "why": {
+          "nearly_full": "目前监工的额度快用完了。",
+          "record_too_large": "这段对话的记录变大了。"
+        }
+      },
+      "sections": {
+        "answered": "今天回复过的",
+        "asks": "等你回复",
+        "jobs": "运行中的后台作业",
+        "merged": "今天合并的",
+        "tasks": "任务",
+        "watches": "监工的等候与计时"
+      },
+      "title": "交接页",
+      "unread": "读取不到交接页",
+      "until": "最晚 {time}"
+    },
     "inbox": {
       "aMember": "某位成员",
       "approval": "{name}要你批准一个命令",
@@ -276,6 +321,12 @@
       "due": {
         "overdue": "“{title}”的问题已过期限",
         "soon": "“{title}”的问题快到期限了"
+      },
+      "lead": {
+        "alone": "又没有其他监工卡能接手，可以加一张或空出一张监工卡",
+        "fiveHour": "{name}的 5 小时额度已用 {percent}%",
+        "title": "“{title}”的监工额度快用完了",
+        "weekly": "{name}的每周额度已用 {percent}%"
       },
       "quota": {
         "fiveHour": "{name}的 5 小时额度快满了",

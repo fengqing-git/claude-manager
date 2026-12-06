@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import type { DaemonEvent } from '@/ipc/types';
-import { crewIds, latestMockCrew } from '.';
+import { crewIds, goalIds, latestMockCrew } from '.';
 
 const project = crewIds.app;
 
@@ -163,5 +163,57 @@ describe('a project’s settings', () => {
     await expect(
       client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
     ).rejects.toMatchObject({ apiError: { params: range } });
+  });
+});
+
+describe('a goal’s handover page', () => {
+  it('is put together from what the goal keeps', async () => {
+    const { client } = connect();
+    const page = await client.call('crew.handover', { goal: goalIds.signIn });
+    expect(page.tasks.length).toBeGreaterThan(0);
+    for (const task of page.tasks) {
+      expect([task.goal, task.state === 'closed']).toEqual([goalIds.signIn, false]);
+    }
+    const since = page.tasks.map((task) => task.since);
+    expect(since).toEqual(since.toSorted().reverse());
+    // The lead's own, the soonest due first; members' waits are on their tasks.
+    expect(page.watches.map((watch) => watch.id)).toEqual(['w00004', 'w00002']);
+    expect(page.jobs.map((job) => job.id)).toEqual(['j00001']);
+    expect(page.notes.map((note) => note.by)).toEqual(['監工', '備援監工']);
+    expect(page.planned).toMatchObject({ cause: 'nearly_full', isAsked: false, to: '備援監工' });
+    const today = new Date().toDateString();
+    for (const merge of page.merged) expect(new Date(merge.at).toDateString()).toBe(today);
+  });
+
+  it('is empty for a goal with nothing to hand over', async () => {
+    const { client } = connect();
+    const page = await client.call('crew.handover', { goal: goalIds.scroll });
+    const none = {
+      tasks: [],
+      watches: [],
+      jobs: [],
+      asks: [],
+      answered: [],
+      merged: [],
+      notes: [],
+    };
+    expect(page).toMatchObject(none);
+    expect(page.planned).toBeUndefined();
+    await expect(client.call('crew.handover', { goal: 'onone1' })).rejects.toMatchObject({
+      apiError: { code: 'not_found' },
+    });
+  });
+
+  it('lists what the person answered or dismissed today, the latest first', async () => {
+    const { client } = connect({ showcase: true });
+    expect((await client.call('crew.handover', { goal: goalIds.signIn })).asks).toHaveLength(2);
+    await client.call('crew.answerAsk', { goal: goalIds.signIn, ask: 'k00001', answer: '附上' });
+    await client.call('crew.dismissAsk', { goal: goalIds.signIn, ask: 'k00002' });
+    const page = await client.call('crew.handover', { goal: goalIds.signIn });
+    expect(page.asks).toEqual([]);
+    const [dismissed, answered] = page.answered;
+    expect(dismissed).toMatchObject({ id: 'k00002', kind: 'report' });
+    expect(dismissed).not.toHaveProperty('answer');
+    expect(answered).toMatchObject({ id: 'k00001', kind: 'question', answer: '附上' });
   });
 });

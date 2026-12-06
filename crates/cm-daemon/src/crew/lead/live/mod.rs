@@ -2,17 +2,18 @@
 //! turn ended (a usage limit or a sign-in moves it to the next lead at once), its tasks' news,
 //! the idle rule, archiving, and its lead leaving the lead cards.
 //!
-//! Only a limit, a sign-in that ended, or the lead's card going or being held moves the goal to
-//! another lead. Its program ending because the account or the daemon stops, or for no reason
-//! it says, leaves it idle on the same lead. The person's messages still waiting in the
-//! conversation go along whenever it moves or stops (`pending`), and what the daemon put in
-//! counts as taken only once Claude Code took it ([`deliver`]).
+//! Only a limit, a sign-in that ended, the lead's card going or being held, or a switch planned
+//! ahead ([`planned`]) moves the goal to another lead. Its program ending because the account or
+//! the daemon stops, or for no reason it says, leaves it idle on the same lead. The person's
+//! messages still waiting in the conversation go along whenever it moves or stops (`pending`),
+//! and what the daemon put in counts as taken only once Claude Code took it ([`deliver`]).
 
 mod anew;
 mod deliver;
 mod entered;
 mod leave;
 mod lost_pictures;
+mod planned;
 mod turns;
 
 use std::sync::Arc;
@@ -92,6 +93,10 @@ struct Follow<'a> {
     look_at: Instant,
     menu: menu::MenuWatch,
     turns: turns::Turns<'a>,
+    /// The switch planned ahead.
+    planned: Option<planned::Planned>,
+    /// When another lead card was last looked for, the lead's account being nearly full.
+    looked_for_spare: Option<Instant>,
 }
 
 fn is_turn(state: ConversationState) -> bool {
@@ -165,6 +170,8 @@ pub(super) async fn follow(
         is_picture_refused: false,
         menu: menu::MenuWatch::default(),
         turns: turns::Turns::new(leads, &slot.goal),
+        planned: None,
+        looked_for_spare: None,
     };
     let live = Arc::clone(&follow.started.live);
     let finished = live.runner.finished();
@@ -235,6 +242,7 @@ impl Follow<'_> {
             daemon.chat.end_and_remove(&self.started.live).await;
         }
         self.slot.set_running(None);
+        *super::lock(&self.slot.planned) = None;
         self.update(not_running()).await;
         self.leads.tell_waiting(&self.slot.goal, &[]).await;
     }
@@ -273,6 +281,7 @@ impl Follow<'_> {
             Some(Command::Anew) => self.anew_asked().await,
             Some(Command::Measured { session, bytes }) => self.measured(&session, bytes).await,
             Some(Command::Recheck) => {
+                self.looked_for_spare = None;
                 let next = self.recheck().await;
                 if next.is_none() {
                     self.deliver().await;
@@ -434,6 +443,7 @@ impl Follow<'_> {
 
     async fn event(&mut self, event: &ChatEvent) -> Option<Next> {
         let body = &event.body;
+        self.hear_note(body);
         if let ChatEventBody::QueueChanged { queue } = body {
             self.entered.queued(queue, event.at);
             self.look_at_pictures(queue).await;
@@ -475,6 +485,7 @@ impl Follow<'_> {
                 self.turns_ended = self.turns_ended.wrapping_add(1);
                 self.unanswered.clear();
                 self.settle_sent().await;
+                self.note_turn_ended(*reason == TurnEndReason::Done);
                 // What waited for the turn's end happens now: the next turn may follow before
                 // the conversation is seen idle.
                 if self.close_after_turn
@@ -483,6 +494,12 @@ impl Follow<'_> {
                 {
                     self.is_turn_on = false;
                     return self.turn_over().await;
+                }
+                if self.planned.is_some() {
+                    self.is_turn_on = false;
+                    if let Some(next) = self.go_ahead().await {
+                        return Some(next);
+                    }
                 }
                 // News waits for a turn that ended well, so none goes to a lead that cannot
                 // take it.
@@ -496,6 +513,7 @@ impl Follow<'_> {
                 is_automatic,
                 ..
             } => {
+                self.saw_row(text);
                 if !is_automatic {
                     let row = entered::Row {
                         text,

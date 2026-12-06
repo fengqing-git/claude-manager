@@ -1,0 +1,416 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  animation: var(--motion-fade-in);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 28px;
+}
+
+/* A switch planned ahead: who or what takes over, why, and where it stands. */
+.plan {
+  display: flex;
+  gap: 11px;
+  padding: 12px 14px 13px 12px;
+  border-radius: var(--radius-list);
+  background: var(--color-tint-info);
+}
+
+.planIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--color-accent-tint);
+  color: var(--color-accent-ink);
+}
+
+.planIcon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.planText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.planTitle {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.planWhy,
+.planWait {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.planWhy {
+  color: var(--color-text-secondary);
+}
+
+.planWait {
+  margin-top: 2px;
+  color: var(--color-text-tertiary);
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 7px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-secondary);
+}
+
+.step svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--color-text-tertiary);
+}
+
+.step[data-done] svg {
+  color: var(--color-ok);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
+.count[data-urgent] {
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+}
+
+.none {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+/* What a lead wrote for the next one: read whole, and copied as it is. */
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 14px 13px;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+}
+
+.noteHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.noteBy {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noteTime {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: var(--radius-chip);
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.noteText {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.older {
+  margin-top: 2px;
+}
+
+.olderNotes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0 2px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--crew-line-3);
+}
+
+.group[data-tone="you"] .dot {
+  background: var(--crew-rest);
+}
+
+.group[data-tone="live"] .dot {
+  background: var(--crew-live);
+}
+
+.group[data-tone="ok"] .dot {
+  background: var(--crew-ok);
+}
+
+.group[data-tone="danger"] .dot {
+  background: var(--color-danger-dot);
+}
+
+.group[data-tone="lead"] .dot {
+  background: var(--crew-lead);
+}
+
+.groupCount {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+}
+
+.list > li + li {
+  border-top: 1px solid var(--color-separator);
+}
+
+/* A row: what it is over a quieter line, and a time or length at the end, which goes under
+   it where the sheet is narrow. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 12px 7px 13px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.row[data-hovered] {
+  background: var(--color-fill);
+}
+
+.row[data-pressed] {
+  background: var(--color-fill-hover);
+}
+
+.row[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 14em;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowMain,
+.rowSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMain {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.rowMain[data-wrap] {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.rowMain[data-mono] {
+  font: 12px / var(--leading-body) var(--font-mono);
+}
+
+.rowSub {
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.rowSub[data-tone="you"] {
+  color: var(--crew-rest-ink);
+}
+
+.rowSub[data-tone="danger"] {
+  color: var(--crew-danger-ink);
+}
+
+.rowSub[data-tone="ok"] {
+  color: var(--crew-ok-ink);
+}
+
+.side {
+  flex: none;
+  max-width: 100%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  font-size: var(--text-secondary);
+  cursor: default;
+}
+
+.more[data-hovered] {
+  background: var(--color-fill);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.at {
+  margin: -8px 0 0;
+  padding: 0 2px;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (prefers-contrast: more) {
+  .plan,
+  .note,
+  .list {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

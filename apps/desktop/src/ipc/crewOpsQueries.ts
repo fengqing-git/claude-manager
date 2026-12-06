@@ -1,6 +1,7 @@
 // Reading what 協作 shows beyond goals and tasks (docs/crew.md): the inbox, a day's page, a goal's
-// flow, waits, jobs, machines, worktrees, a task's changes and what the person decided.
-// `crewEvents.ts` keeps the inbox, watches and jobs current; the rest is read again as it is shown.
+// flow, waits, jobs, machines, a goal's handover page, worktrees, a task's changes and what the
+// person decided. `crewEvents.ts` keeps the inbox, watches and jobs current; the rest is read
+// again as it is shown.
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
 import { queryKeys } from './queryKeys';
@@ -11,6 +12,7 @@ const MACHINES_EVERY_MS = 10_000;
 const FLOW_EVERY_MS = 60_000;
 const MEASURING_EVERY_MS = 2_000;
 const DECISIONS_PAGE = 50;
+const HANDOVER_EVERY_MS = 30_000;
 
 /** Everything of a project that waits for the person, oldest first. */
 export function useCrewInbox(project: string) {
@@ -93,6 +95,19 @@ export function useCrewMachines(project: string, isWanted = true) {
     enabled: isWanted && project !== '',
     staleTime: 0,
     refetchInterval: MACHINES_EVERY_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/** A goal's handover page: read again every half minute while shown, as no event says it changed. */
+export function useCrewHandover(goal: string, isWanted = true) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.crewHandover(goal),
+    queryFn: () => client.call('crew.handover', { goal }),
+    enabled: isWanted && goal !== '',
+    staleTime: 0,
+    refetchInterval: HANDOVER_EVERY_MS,
     refetchIntervalInBackground: false,
   });
 }

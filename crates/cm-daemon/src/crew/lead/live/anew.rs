@@ -1,5 +1,6 @@
 //! Leaving the conversation for a new one on purpose: asked for by the person, or its record
 //! grew too large to be taken up again ([`super::super::record`]). A turn under way ends first.
+//! One that grew large only is left as planned ([`super::planned`]).
 
 use std::sync::Arc;
 
@@ -47,9 +48,14 @@ impl Follow<'_> {
         self.leads
             .note_record(&self.slot.goal, session, bytes)
             .await;
-        if !record::is_too_large(bytes) || self.anew_after_turn.is_some() {
+        if !record::is_too_large(bytes) {
+            self.plan_for_record(bytes);
+            return self.go_ahead().await;
+        }
+        if self.anew_after_turn.is_some() {
             return None;
         }
+        self.drop_plan();
         tracing::info!(
             goal = self.slot.goal,
             bytes,

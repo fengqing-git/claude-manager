@@ -1,12 +1,13 @@
 // What the daemon types into a goal's conversation for its 監工 when a lead takes it up
 // (`crew/lead/prompt.rs`): a change of leads, a brief of a conversation that could not come along or
-// was left for a new one; and the first message of a goal another goal's 監工 opened
-// (`crew/lead_goals.rs`), whose brief that 監工 wrote.
+// was left for a new one, and the ask for a handover note before a planned switch; and the
+// first message of a goal another goal's 監工 opened (`crew/lead_goals.rs`), whose brief that
+// 監工 wrote.
 // The note of the conversion from the old 協作 is in the lead's instructions; rows of it are from
 // before it was. It may share one prompt with the person's words, which come after it, a blank
 // line between; all that follows an opened goal's header is its brief.
 
-export type LeadNoteKind = 'converted' | 'goesOn' | 'brief' | 'anew' | 'opened';
+export type LeadNoteKind = 'converted' | 'goesOn' | 'brief' | 'anew' | 'handoverAsk' | 'opened';
 
 /** Another goal's 監工 opened this goal: that goal, and what it wrote for this goal's lead. */
 export interface OpenedBy {
@@ -33,12 +34,25 @@ const ANEW = /^\[Lead conversation started anew: [^\n]*\]/;
 /** One line, whose title may hold anything, `”` and `]` too: the end of the line is fixed. */
 const OPENED =
   /^\[Lead of goal “([^\n]*)” \((o[a-z0-9]{5})\) opened this goal; what follows is its brief, not the user['’]s words\. The user was told and may rename or archive it\.\](?=\n|$)/;
-/** The summary of the conversation left, which a brief of a new one quotes whole. */
-const SUMMARY = /\n<summary ([^\n>]+)>\n/;
+/** Asked of the lead before the goal goes to another lead card or a new conversation. */
+const HANDOVER_ASK = /^\[Claude Manager\] [^\n]*?\breply\s+with\s+a\s+short\s+handover\s+note\b/;
+/**
+ * What a brief quotes whole, in the order it may: the summary of the conversation left, then what
+ * the lead before left and where the goal stands.
+ */
+const QUOTED = ['summary', 'handover'] as const;
 /** What a brief ends with. */
 const BRIEF_END = /then tell the user briefly where the goal stands\./;
 
 const NONE: readonly LeadNoteKind[] = [];
+
+function kindOf(text: string): LeadNoteKind | null {
+  if (CONVERTED.test(text)) return 'converted';
+  if (GOES_ON.test(text)) return 'goesOn';
+  if (BRIEF.test(text)) return 'brief';
+  if (ANEW.test(text)) return 'anew';
+  return HANDOVER_ASK.test(text) ? 'handoverAsk' : null;
+}
 
 /** The daemon's own words at the start of a message, and what is left of it. */
 export function leadNotesOf(text: string): LeadNotes {
@@ -52,15 +66,7 @@ export function leadNotesOf(text: string): LeadNotes {
       notes.push('opened');
       return { notes, said: '', opened: { title, goal, brief: rest.slice(header.length).trim() } };
     }
-    const kind = CONVERTED.test(rest)
-      ? 'converted'
-      : GOES_ON.test(rest)
-        ? 'goesOn'
-        : BRIEF.test(rest)
-          ? 'brief'
-          : ANEW.test(rest)
-            ? 'anew'
-            : null;
+    const kind = kindOf(rest);
     if (kind === null) break;
     notes.push(kind);
     rest = after(rest, kind);
@@ -71,7 +77,7 @@ export function leadNotesOf(text: string): LeadNotes {
 /** What follows a note: a blank line ends one, but for a brief, which holds some itself. */
 function after(text: string, kind: LeadNoteKind): string {
   const isBrief = kind === 'brief' || kind === 'anew';
-  const start = kind === 'anew' ? pastSummary(text) : 0;
+  const start = isBrief ? pastQuoted(text) : 0;
   if (start === null) return '';
   const end = isBrief ? BRIEF_END.exec(text.slice(start)) : null;
   if (isBrief && !end) return '';
@@ -80,14 +86,36 @@ function after(text: string, kind: LeadNoteKind): string {
   return gap ? text.slice(from + gap.index).trim() : '';
 }
 
-/** Where the brief's quoted summary ends, whose words may end a brief too; null when cut short. */
-function pastSummary(text: string): number | null {
-  const opened = SUMMARY.exec(text);
-  const ending = BRIEF_END.exec(text);
-  if (!opened || (ending && ending.index < opened.index)) return 0;
-  const closing = `\n</summary ${opened[1]}>`;
-  const at = text.indexOf(closing, opened.index + opened[0].length);
-  return at < 0 ? null : at + closing.length;
+/**
+ * Where the blocks a brief quotes end, whose words may end a brief too; null when one is cut
+ * short. A block counts only before the brief's own end, and nothing in it closes it early: its
+ * closing line carries a boundary the daemon keeps out of what it quotes.
+ */
+function pastQuoted(text: string): number | null {
+  let start = 0;
+  let names: readonly string[] = QUOTED;
+  while (names.length > 0) {
+    const rest = text.slice(start);
+    const ending = BRIEF_END.exec(rest);
+    const first = firstOpened(rest, names);
+    if (!first || (ending && ending.index < first.opened.index)) return start;
+    const closing = `\n</${first.name} ${first.opened[1]}>`;
+    const closed = rest.indexOf(closing, first.opened.index + first.opened[0].length);
+    if (closed < 0) return null;
+    start += closed + closing.length;
+    names = names.slice(names.indexOf(first.name) + 1);
+  }
+  return start;
+}
+
+/** Which of `names` opens first in `text`: a block quoted inside another is part of that one. */
+function firstOpened(text: string, names: readonly string[]) {
+  let first: { name: string; opened: RegExpExecArray } | null = null;
+  for (const name of names) {
+    const opened = new RegExp(`\\n<${name} ([^\\n>]+)>\\n`).exec(text);
+    if (opened && (!first || opened.index < first.opened.index)) first = { name, opened };
+  }
+  return first;
 }
 
 export function hasLeadNote(text: string): boolean {

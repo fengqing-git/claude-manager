@@ -7,11 +7,12 @@ use std::process::{Child, Command};
 use std::sync::Arc;
 
 use cm_platform::ProcessIdentity;
-use cm_proto::CrewJobState;
+use cm_proto::{CrewJobState, CrewTaskState};
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use crate::crew::engine::End;
 use crate::crew::tests::{Fixture, fixture};
 use crate::mcp::HostJobs;
 
@@ -384,6 +385,46 @@ async fn a_member_stops_its_own_job_only() {
         .await
         .unwrap_err();
     assert!(refused.contains("needs the command"), "{refused}");
+}
+
+#[tokio::test]
+async fn closing_a_task_stops_its_jobs_and_being_done_does_not() {
+    let fixture = fixture().await;
+    let (task, run) = at_work(&fixture, "Codex").await;
+    fixture
+        .member(&task, "job", json!({"command": "sleep 30"}))
+        .await
+        .unwrap();
+    let report = json!({"outcome": "succeeded", "summary": "Built."});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("Built.").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    run.end(End::Stopped);
+    fixture.crew.follow_jobs().await;
+    let jobs = fixture.crew.jobs(&fixture.project).await.unwrap();
+    let job = jobs.iter().find(|job| job.task.as_deref() == Some(&task));
+    assert_eq!(
+        job.map(|job| job.state),
+        Some(CrewJobState::Running),
+        "the lead may still send a done task on"
+    );
+
+    fixture
+        .lead("close", json!({"task": task, "how": "accepted"}))
+        .await
+        .unwrap();
+    let pid = ended(&fixture, &task, "d1").await.pid.unwrap();
+    let mut is_gone = false;
+    for _ in 0..200 {
+        is_gone = ProcessIdentity::of(pid).unwrap().is_none();
+        if is_gone {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(is_gone, "its process is gone");
+    fixture.crew.follow_jobs().await;
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
 }
 
 #[tokio::test]

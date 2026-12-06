@@ -348,6 +348,10 @@ pub enum NoticeCode {
     /// `params.stage` (`soon` or `overdue`), `due` (RFC 3339), `project`, `goal`, `ask`, `title`
     /// (the goal's) and `question`. Sent once per question and stage.
     CrewAskDue,
+    /// A goal's lead has nearly used up a window and no other lead card can take the goal over
+    /// before the limit: `params.goal`, `title` (the goal's), `name` (the lead card's), `window`,
+    /// `percent` and `resetsAt` (when known). Sent once per goal, account and reset of the window.
+    CrewLeadNearlyFull,
 }
 
 #[cfg(test)]

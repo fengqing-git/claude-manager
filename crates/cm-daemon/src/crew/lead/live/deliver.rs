@@ -210,6 +210,10 @@ impl Follow<'_> {
         };
         let goes_along = self.is_person_heard || self.has_news();
         self.deliver_kept(&daemon, goes_along).await;
+        // News and open items wait for the lead that takes over.
+        if self.is_handing_over() {
+            return;
+        }
         self.give_open_items(&daemon, is_turn_on).await;
         if self.leads.core.is_paused() {
             return;
@@ -310,9 +314,13 @@ impl Follow<'_> {
         self.settle_sent().await;
         self.deliver().await;
         self.leads.look_at_menu(&self.slot, &self.menu).await;
+        if let Some(next) = self.plan_ahead().await {
+            return Some(next);
+        }
         let daemon = self.daemon()?;
         let idle = self.leads.timing().idle;
-        if self.is_turn_on || !self.went_live || self.close_after_turn {
+        // A switch planned ahead keeps it running until it is made.
+        if self.is_turn_on || !self.went_live || self.close_after_turn || self.planned.is_some() {
             return None;
         }
         let now = Instant::now();

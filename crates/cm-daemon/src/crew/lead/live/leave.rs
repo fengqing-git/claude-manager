@@ -15,20 +15,28 @@ use crate::daemon::Daemon;
 use crate::engines::standing::problem_of;
 
 impl Follow<'_> {
-    fn handover(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Handover {
+    pub(super) fn handover(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Handover {
         Handover {
             from: Some(self.started.lead.left()),
             cause: Some(cause),
             is_interrupted,
             unanswered: self.unanswered.clone(),
+            note: None,
+            to: None,
         }
     }
 
     /// The run ends and the next lead takes the goal.
     pub(super) async fn hand_over(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Next {
+        self.hand_over_as(self.handover(cause, is_interrupted))
+            .await
+    }
+
+    /// The run ends and `handover` takes the goal on.
+    pub(super) async fn hand_over_as(&self, handover: Handover) -> Next {
         self.carry_waiting().await;
         self.end().await;
-        Next::Switch(self.handover(cause, is_interrupted))
+        Next::Switch(handover)
     }
 
     /// Its Claude Code could not get going by itself (`chat::runner::lead_start`): the run

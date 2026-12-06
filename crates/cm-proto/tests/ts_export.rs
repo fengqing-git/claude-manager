@@ -377,6 +377,11 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewDashboardProblem>(&config, write);
     export::<cm_proto::CrewDashboard>(&config, write);
     export::<cm_proto::CrewDashboardQuery>(&config, write);
+    export::<cm_proto::CrewHandover>(&config, write);
+    export::<cm_proto::CrewHandoverAnswer>(&config, write);
+    export::<cm_proto::CrewHandoverMerge>(&config, write);
+    export::<cm_proto::CrewHandoverNote>(&config, write);
+    export::<cm_proto::CrewHandoverPlan>(&config, write);
     export::<cm_proto::CrewHandInCommands>(&config, write);
     export::<cm_proto::CrewHandInState>(&config, write);
     export::<cm_proto::CrewHandIn>(&config, write);

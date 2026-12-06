@@ -114,20 +114,23 @@ fn compose(open: &Open) -> String {
         }
     }
     let watching = open.watches.iter().map(watch_line).collect();
-    listed([
-        ("Your move:", yours),
-        ("The person's move:", persons),
-        ("Under way:", under_way),
-        ("You watch:", watching),
-    ])
+    listed(
+        &[
+            ("Your move:", yours),
+            ("The person's move:", persons),
+            ("Under way:", under_way),
+            ("You watch:", watching),
+        ],
+        MAX_BYTES,
+    )
 }
 
-/// The sections that hold anything, as many lines as fit.
-fn listed(sections: [(&str, Vec<String>); 4]) -> String {
+/// The sections that hold anything, as many lines as fit in `max` bytes.
+pub(super) fn listed(sections: &[(&str, Vec<String>)], max: usize) -> String {
     let total: usize = sections.iter().map(|(_, lines)| lines.len()).sum();
     let mut text = String::new();
     let mut told = 0;
-    'sections: for (head, lines) in &sections {
+    'sections: for (head, lines) in sections {
         for (index, line) in lines.iter().enumerate() {
             let head = if index == 0 {
                 format!("{head}\n")
@@ -135,7 +138,7 @@ fn listed(sections: [(&str, Vec<String>); 4]) -> String {
                 String::new()
             };
             // Room is kept for the line that says how many more there are.
-            if text.len() + head.len() + line.len() + 1 > MAX_BYTES - 80 {
+            if text.len() + head.len() + line.len() + 1 > max - 80 {
                 break 'sections;
             }
             text.push_str(&head);
@@ -154,7 +157,7 @@ fn listed(sections: [(&str, Vec<String>); 4]) -> String {
     text
 }
 
-fn task_line(task: &CrewTask, tasks: &[CrewTask]) -> String {
+pub(super) fn task_line(task: &CrewTask, tasks: &[CrewTask]) -> String {
     let mut parts = vec![state_words(task)];
     if let Some(review) = &task.review {
         let verdict = review
@@ -262,7 +265,7 @@ fn waiting_words(task: &CrewTask) -> String {
     }
 }
 
-fn ask_line(ask: &CrewAsk, mark: &str) -> String {
+pub(super) fn ask_line(ask: &CrewAsk, mark: &str) -> String {
     match (ask.kind, &ask.task) {
         (CrewAskKind::Report, Some(task)) => format!(
             "- for the person, from {task}'s report (since {}):\n<data {mark}>\n{}\n</data {mark}>",
@@ -286,7 +289,7 @@ fn ask_line(ask: &CrewAsk, mark: &str) -> String {
     }
 }
 
-fn watch_line(watch: &CrewWatch) -> String {
+pub(super) fn watch_line(watch: &CrewWatch) -> String {
     let what = match &watch.condition {
         CrewCondition::Time { at: time } => format!("the time {}", at(*time)),
         CrewCondition::File { path } => format!("the file {path} appears or changes"),
@@ -314,7 +317,7 @@ fn watch_line(watch: &CrewWatch) -> String {
     )
 }
 
-fn at(time: Timestamp) -> String {
+pub(super) fn at(time: Timestamp) -> String {
     time.to_zoned(TimeZone::system())
         .strftime("%m-%d %H:%M")
         .to_string()
@@ -329,12 +332,15 @@ mod tests {
         let lines: Vec<String> = (0..200)
             .map(|number| format!("- t{number:04} {}", "長".repeat(20)))
             .collect();
-        let text = listed([
-            ("Your move:", lines),
-            ("The person's move:", vec!["- a lineup".to_owned()]),
-            ("Under way:", Vec::new()),
-            ("You watch:", Vec::new()),
-        ]);
+        let text = listed(
+            &[
+                ("Your move:", lines),
+                ("The person's move:", vec!["- a lineup".to_owned()]),
+                ("Under way:", Vec::new()),
+                ("You watch:", Vec::new()),
+            ],
+            MAX_BYTES,
+        );
         assert!(text.len() <= MAX_BYTES, "{}", text.len());
         assert!(text.starts_with("Your move:\n- t0000"));
         let told = text.matches("\n- t").count();

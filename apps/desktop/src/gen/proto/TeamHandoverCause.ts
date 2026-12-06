@@ -3,4 +3,4 @@
 /**
  * Why a goal went from one lead to another.
  */
-export type TeamHandoverCause = "weekly_limit" | "five_hour_limit" | "failures" | "sign_in_ended" | "member_held" | "member_removed" | "unavailable" | "rerouted" | "escalated" | "record_too_large" | "started_anew";
+export type TeamHandoverCause = "weekly_limit" | "five_hour_limit" | "failures" | "sign_in_ended" | "member_held" | "member_removed" | "unavailable" | "rerouted" | "escalated" | "record_too_large" | "started_anew" | "nearly_full";

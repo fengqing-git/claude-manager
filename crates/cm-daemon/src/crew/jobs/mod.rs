@@ -15,6 +15,7 @@ use cm_proto::{ApiError, CrewJob, CrewJobState, Event, MAX_CREW_JOBS};
 use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::follow::without_secrets;
 pub(super) use self::member::JobArgs;
 pub(super) use self::view::how_it_ended;
 use super::Crew;

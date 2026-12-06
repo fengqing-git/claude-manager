@@ -30,6 +30,15 @@ export function sampleWatches(now: number): CrewWatch[] {
     },
     {
       ...of,
+      id: 'w00004',
+      condition: { kind: 'time', at: at(25) },
+      note: '再看一次預覽站台',
+      deadline: at(25),
+      state: 'pending',
+      at: at(-5),
+    },
+    {
+      ...of,
       id: 'w00003',
       condition: { kind: 'time', at: at(-30) },
       deadline: at(-30),

@@ -11,6 +11,7 @@ use cm_proto::{
 use jiff::{SignedDuration, Timestamp};
 
 use super::SignIn;
+use crate::crew::lead_port::LeadUsage;
 use crate::crew::news::News;
 use crate::crew::{Crew, State};
 use crate::team::quota::book::nearly_full_at;
@@ -270,6 +271,26 @@ impl Crew {
                 }))
             }
         }
+    }
+
+    /// What a lead on `account` working with `choice` has used of each window, as its latest
+    /// fresh readings say (`lead::live::planned`).
+    pub(in crate::crew) fn lead_usage(
+        &self,
+        account: cm_model::InstanceId,
+        choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Vec<LeadUsage> {
+        let sign_in = self
+            .state()
+            .sign_in_of(&TeamMemberRef::Account(account), choice);
+        self.used_of(&sign_in, Timestamp::now())
+            .into_iter()
+            .map(|used| LeadUsage {
+                window: used.window,
+                percent: used.percent,
+                resets_at: used.resets_at,
+            })
+            .collect()
     }
 
     /// Warns of the highest level newly reached; the levels below count as told with it.

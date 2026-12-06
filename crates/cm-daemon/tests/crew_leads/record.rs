@@ -1,15 +1,19 @@
 //! A goal's conversation left for a new one: asked for by the person, or its record too large for
 //! Claude Code to take up again, read before a resume, after a compaction and when the lead could
-//! not get ready. The earlier record stays as it is.
+//! not get ready; one only large is left ahead, once its lead wrote a handover note. The earlier
+//! record stays as it is.
 
 use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use cm_daemon::testing::{FakeGoal, ScriptedConversation};
 use cm_proto::{CrewGoalDelayReason, CrewGoalWaitReason, TeamHandoverCause};
 use serde_json::json;
 
-use crate::support::{Crew, GOAL, Setup, entered, event, hello, settle, turn_end, until_closed};
+use crate::support::{
+    Crew, GOAL, Setup, entered, event, hello, said, settle, took, turn_end, until_closed,
+};
 
 /// Past the size a conversation is taken up at, and past the one the person is told from.
 const OVER: u64 = 1_100_000_000;
@@ -17,6 +21,7 @@ const LARGE: u64 = 600_000_000;
 const SUMMARY: &str = "The login form is done; the tests are next.";
 const TOO_LARGE: &str = "[Lead conversation started anew: the earlier one grew too large";
 const ASKED: &str = "[Lead conversation started anew: the user asked for a new one]";
+const LEFT_AHEAD: &str = "[Lead conversation started anew: the earlier one grew large, so it was";
 
 fn path(crew: &Crew, session: &str) -> PathBuf {
     crew.daemon
@@ -151,6 +156,46 @@ async fn a_record_grown_too_large_is_left_once_the_turn_ends() {
     work.line(turn_end("t1"));
     let (moved, _) = moved_on(&crew, &old).await;
     changed_for(&moved, TeamHandoverCause::RecordTooLarge);
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_record_is_left_ahead_once_its_lead_wrote_a_note() {
+    let note = "Half of the form is done; the user wants Safari checked.";
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_notes(Duration::from_secs(60));
+    crew.core
+        .set_page("Tasks at work:\n- t0001 “Login form” (Codex): working");
+    let (goal, work) = crew.answered(GOAL).await;
+    let old = goal.session.unwrap();
+    grow(&crew, &old, LARGE);
+
+    // Read again after a compaction.
+    work.line(event(json!({ "kind": "compact", "isOn": true })));
+    crew.until(GOAL, "said to compact", |goal| {
+        goal.delay
+            .as_ref()
+            .is_some_and(|delay| delay.reason == CrewGoalDelayReason::Compacting)
+    })
+    .await;
+    work.line(event(json!({ "kind": "compact", "isOn": false })));
+    let ask = entered(&work, "reply with a short handover note").await;
+    assert!(ask.contains("has grown large"), "{ask}");
+    assert!(!work.is_closed(), "it waits for the note");
+    work.lines(took("t2", &ask));
+    work.line(said("t2", note));
+    work.line(turn_end("t2"));
+
+    let (moved, next) = moved_on(&crew, &old).await;
+    changed_for(&moved, TeamHandoverCause::RecordTooLarge);
+    next.lines(hello());
+    crew.leads.say(GOAL, "k1", "How far is it?").await.unwrap();
+    let brief = entered(&next, LEFT_AHEAD).await;
+    for words in [SUMMARY, note, "Tasks at work:"] {
+        assert!(brief.contains(words), "{words}: {brief}");
+    }
+    let summary_at = brief.find(SUMMARY).unwrap();
+    assert!(summary_at < brief.find(note).unwrap(), "{brief}");
     crew.stop().await;
 }
 

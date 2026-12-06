@@ -166,7 +166,7 @@ fn leading(jobs: &[HostJob]) -> HashMap<String, Timestamp> {
 
 /// What a job ran or printed, as the lead is told it: the lead may be another account's Claude,
 /// so a line that looks like it holds a secret is left out, as a hand-in's reason leaves it out.
-pub(super) fn without_secrets(text: &str) -> String {
+pub(in crate::crew) fn without_secrets(text: &str) -> String {
     text.lines()
         .map(|line| match crate::teams::secrets::secret_line(line) {
             Some(_) => LEFT_OUT,

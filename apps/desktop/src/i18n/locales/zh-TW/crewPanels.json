@@ -191,6 +191,51 @@
       "turnedOff": "已停用交件，合併改回在這台電腦直接做",
       "warning": "這兩個指令會用你的身分在這台電腦上執行，能做你能做的任何事。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。只填你信得過的指令。"
     },
+    "handover": {
+      "about": "「{title}」換監工或開新對話時，接手的監工從這一頁開始。",
+      "answer": "回覆：{answer}",
+      "at": "整理於 {time}",
+      "dismissed": "略過了",
+      "empty": "還沒有要交接的事",
+      "emptyAbout": "沒有未完成的任務、等候或交接筆記。換手時，接手的監工從目標本身開始。",
+      "menu": "交接頁",
+      "none": {
+        "answered": "今天還沒有回覆過。",
+        "asks": "沒有等你回覆的事。",
+        "jobs": "沒有在執行的背景作業。",
+        "merged": "今天還沒有合併的任務。",
+        "tasks": "沒有未完成的任務。",
+        "watches": "監工沒有在等什麼。"
+      },
+      "notes": {
+        "none": "還沒有交接筆記。換手前，監工會先寫一則。",
+        "older": "{count, plural, other {較早的 # 則筆記}}",
+        "title": "交接筆記"
+      },
+      "planned": {
+        "anew": "即將開新對話接手",
+        "asked": "已請監工寫交接筆記",
+        "to": "即將改由 {to} 擔任監工",
+        "toAsk": "這一輪結束後，會請監工寫交接筆記",
+        "until": "最晚 {time} 換手",
+        "wait": "監工正在回答，或有任務正在合併時，會等它結束再換。",
+        "why": {
+          "nearly_full": "目前監工的額度快用完了。",
+          "record_too_large": "這段對話的紀錄變大了。"
+        }
+      },
+      "sections": {
+        "answered": "今天回覆過的",
+        "asks": "等你回覆",
+        "jobs": "執行中的背景作業",
+        "merged": "今天合併的",
+        "tasks": "任務",
+        "watches": "監工的等候與計時"
+      },
+      "title": "交接頁",
+      "unread": "讀不到交接頁",
+      "until": "最晚 {time}"
+    },
     "inbox": {
       "aMember": "有位成員",
       "approval": "{name}要你核准一個指令",
@@ -276,6 +321,12 @@
       "due": {
         "overdue": "「{title}」的問題已過期限",
         "soon": "「{title}」的問題快到期限了"
+      },
+      "lead": {
+        "alone": "又沒有其他監工卡能接手，可以加一張或空出一張監工卡",
+        "fiveHour": "{name}的 5 小時額度已用 {percent}%",
+        "title": "「{title}」的監工額度快用完了",
+        "weekly": "{name}的每週額度已用 {percent}%"
       },
       "quota": {
         "fiveHour": "{name}的 5 小時額度快滿了",
