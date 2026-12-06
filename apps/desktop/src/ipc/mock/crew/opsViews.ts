@@ -1,5 +1,6 @@
 // What the mock's 協作 computes from its state: the inbox, a day's page, a goal's flow,
 // worktrees, machines.
+import { isForPerson } from '@/features/crew/model/approval';
 import { enginesOf, resolveEngine } from '@/features/engines/engineModel';
 import type {
   ClaudeEngine,
@@ -39,7 +40,7 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     if (task.project !== project) continue;
     const of = { goal: task.goal, task: task.id, title: task.title };
     const { question } = task;
-    if (task.state === 'asking' && question?.to === 'you') {
+    if (task.state === 'asking' && question && isForPerson(question)) {
       const kind = question.kind === 'command' ? 'approval' : 'question';
       items.push({
         ...of,
@@ -49,8 +50,10 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
         text: question.text,
         ...(question.command ? { detail: question.command } : {}),
         ...(question.options ? { options: [...question.options] } : {}),
+        ...(question.summary ? { summary: question.summary } : {}),
+        ...(question.passedOn ? { passedOn: structuredClone(question.passedOn) } : {}),
         id: question.id,
-        at: question.at,
+        at: question.passedOn?.at ?? question.at,
       });
     }
     const asked = crew.handInAsks.get(task.id);

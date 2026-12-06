@@ -247,3 +247,28 @@ async fn an_approval_or_refusal_goes_without_its_command() {
     assert!(!shown.contains("COMMAND-SECRET"), "{shown}");
     assert!(shown.contains("Go on."), "{shown}");
 }
+
+#[tokio::test]
+async fn a_command_passed_on_is_the_persons_and_goes_without_its_words() {
+    let (_fixture, view) = viewing().await;
+    let mut task = sample::task("t1a2b3", "asking", "lead");
+    let question = task.question.as_mut().expect("a question");
+    question.to = cm_proto::CrewQuestionTo::Lead;
+    question.kind = Some(cm_proto::CrewQuestionKind::Command);
+    question.command = Some("make COMMAND-SECRET".into());
+    question.summary = Some("Builds SUMMARY-SECRET".into());
+    let asked = is_kept(&view.task(&task));
+    assert!(asked.contains(r#""to":"lead""#), "{asked}");
+    task.question.as_mut().expect("a question").passed_on = Some(cm_proto::CrewPassedOn {
+        advice: Some(cm_proto::CrewAdvice {
+            approve: true,
+            note: Some("ADVICE-SECRET".into()),
+        }),
+        at: sample::AT.parse().expect("a time"),
+    });
+    let passed = is_kept(&view.task(&task));
+    assert!(passed.contains(r#""to":"you""#), "{passed}");
+    for secret in ["COMMAND-SECRET", "SUMMARY-SECRET", "ADVICE-SECRET"] {
+        assert!(!passed.contains(secret), "{passed}");
+    }
+}

@@ -22,6 +22,9 @@ pub(in crate::crew) enum News {
         /// The id approving that command takes.
         #[serde(default)]
         asked: Option<String>,
+        /// What the command does, in the member's words.
+        #[serde(default)]
+        summary: Option<String>,
     },
     Done {
         task: String,

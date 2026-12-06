@@ -53,6 +53,7 @@ fn state(seats: u32, working: usize, waiting: usize, since: Timestamp) -> State 
                 keep_merged_worktrees: false,
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
+                member_read_folders: Vec::new(),
                 machine_command: None,
                 dashboard_command: None,
                 created_at: Timestamp::UNIX_EPOCH,

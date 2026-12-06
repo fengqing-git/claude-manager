@@ -220,6 +220,36 @@ async fn an_answer_for_a_task_that_asks_nothing_goes_to_it_as_a_message() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_late_answer_wakes_no_task_that_does_not_work() {
+    let fixture = fixture().await;
+    let task = done(&fixture, "Front").await;
+    let answered = fixture
+        .lead("answer", json!({"task": task, "answer": "Use 8080."}))
+        .await
+        .unwrap();
+    assert_eq!(
+        (&answered["as"], &answered["sent"]),
+        (&json!("message"), &json!("kept")),
+        "{answered}"
+    );
+    let view = fixture.view(&task).await;
+    assert_eq!((view.state, view.unread), (CrewTaskState::Done, 1));
+    assert!(fixture.engines.is_idle().await, "nothing starts for it");
+
+    fixture
+        .lead("close", json!({"task": task, "how": "kept"}))
+        .await
+        .unwrap();
+    let late = fixture
+        .lead("answer", json!({"task": task, "answer": "Or 8081."}))
+        .await
+        .unwrap();
+    assert_eq!(late["sent"], "kept", "{late}");
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
+    assert!(fixture.engines.is_idle().await, "it is not reopened");
+}
+
+#[tokio::test(start_paused = true)]
 async fn several_tasks_close_keeping_their_worktrees() {
     let fixture = fixture().await;
     let one = done(&fixture, "Codex").await;

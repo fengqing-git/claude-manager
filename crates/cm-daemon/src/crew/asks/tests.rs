@@ -74,6 +74,7 @@ async fn words_never_approve_a_command_and_the_lead_sees_it_whole() {
         question,
         approve: true,
         note: None,
+        always: false,
     };
     let refused = fixture
         .crew
@@ -202,6 +203,7 @@ async fn a_command_put_to_the_person_is_theirs_alone_to_approve() {
         question,
         approve: true,
         note: None,
+        always: false,
     };
     fixture
         .crew

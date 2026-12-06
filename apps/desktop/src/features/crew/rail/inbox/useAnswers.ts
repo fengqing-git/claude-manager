@@ -14,6 +14,13 @@ import { draftKeyOf } from '../../model/inbox';
 import { useRefusal } from '../../useRefusal';
 import { forgetReply, setSending } from './useReplies';
 
+/** What a decision on a command is announced as. */
+const SAID = {
+  approved: 'crewRail.tray.said.approved',
+  always: 'crewRail.tray.said.approvedAlways',
+  denied: 'crewRail.tray.said.denied',
+} as const;
+
 function removeCard(client: QueryClient, project: string, card: string): void {
   client.setQueryData<CrewInbox>(queryKeys.crewInbox(project), (inbox) =>
     inbox ? { ...inbox, items: inbox.items.filter((item) => draftKeyOf(item) !== card) } : inbox,
@@ -61,16 +68,32 @@ export function useAnswers(project: string, card: string) {
       run(action, t('crewRail.tray.said.answered'), async () => {
         putTask(queryClient, await client.call('crew.answer', { task, question, answer }));
       }),
-    /** A member's command waiting for approval. */
-    decide: (task: string, question: string, approve: boolean, note?: string) =>
-      run(
+    /**
+     * A member's command waiting for approval; `always` approves the same command whenever the
+     * task asks it again, and goes only with a yes.
+     */
+    decide: (
+      task: string,
+      question: string,
+      approve: boolean,
+      { note, always = false }: { note?: string | undefined; always?: boolean } = {},
+    ) => {
+      const stands = approve && always;
+      return run(
         approve ? 'approve' : 'deny',
-        t(approve ? 'crewRail.tray.said.approved' : 'crewRail.tray.said.denied'),
+        t(SAID[approve ? (stands ? 'always' : 'approved') : 'denied']),
         async () => {
-          const params = { task, question, approve, ...(note ? { note } : {}) };
+          const params = {
+            task,
+            question,
+            approve,
+            ...(note ? { note } : {}),
+            ...(stands ? { always: true } : {}),
+          };
           putTask(queryClient, await client.call('crew.approve', params));
         },
-      ),
+      );
+    },
     /** One of 監工's questions, or a reply to what it told the person. */
     answerAsk: (goal: string, ask: string, answer: string, action = answer) =>
       run(action, t('crewRail.tray.said.answered'), async () => {

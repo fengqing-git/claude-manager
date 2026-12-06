@@ -45,6 +45,10 @@ spareWorktrees?: number,
  */
 memberCommands?: Array<string>, 
 /**
+ * Folders members may read without asking, and never change, resolved. The person's only.
+ */
+memberReadFolders?: Array<string>, 
+/**
  * Says how other build machines stand, as JSON; runs on this computer.
  */
 machineCommand?: string, 

@@ -73,7 +73,7 @@ pub(super) async fn call_as(
                 .await
         }
         "answer" => {
-            lead.answer(read(arguments).map_err(|error| error.message)?)
+            lead.answer_any(read(arguments).map_err(|error| error.message)?)
                 .await
         }
         "stop" => {
@@ -443,14 +443,30 @@ impl Lead<'_> {
         Ok(answers::sent(&sent, !wakes))
     }
 
-    async fn answer(&self, answer: Answer) -> Result<Value, ApiError> {
-        let view = self.own(&answer.task).await?;
+    /// One task's question; `answer_any` takes several commands too.
+    pub(super) async fn answer(&self, answer: Answer) -> Result<Value, ApiError> {
+        let task = answer
+            .task
+            .clone()
+            .ok_or_else(|| invalid("task", "empty", "name the task, or give decisions"))?;
+        let view = self.own(&task).await?;
         let Some(question) = view.question.clone() else {
             return self.answer_without_question(answer, &view).await;
         };
+        if answer.to_person {
+            return self.pass_to_person(&task, &answer, &question).await;
+        }
+        let is_command = question.kind == Some(CrewQuestionKind::Command);
+        if answer.always && (!is_command || answer.approve != Some(true)) {
+            return Err(invalid(
+                "always",
+                "needs_approval",
+                "always goes with approve true on a command",
+            ));
+        }
         let begun = self.call.begin().await?;
         let words = answer.answer.clone();
-        let answered = if question.kind == Some(CrewQuestionKind::Command) {
+        let answered = if is_command {
             let approve = answer.approve.ok_or_else(|| {
                 invalid(
                     "approve",
@@ -461,7 +477,7 @@ impl Lead<'_> {
             // The task may ask for another command than the one the lead read; one asked
             // again for the same command is the one read.
             let is_other = match &answer.question {
-                Some(read) => !self.crew.counts_for(&answer.task, read, &question.id),
+                Some(read) => !self.crew.counts_for(&task, read, &question.id),
                 None => approve,
             };
             if is_other {
@@ -472,16 +488,17 @@ impl Lead<'_> {
                 ));
             }
             let params = ApproveCrewCommand {
-                task: answer.task.clone(),
+                task: task.clone(),
                 question: question.id,
                 approve,
                 note: words,
+                always: answer.always,
             };
             self.crew.approve(params, CrewSpeaker::Lead).await
         } else {
             let words = words.ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
             let params = AnswerCrewTask {
-                task: answer.task.clone(),
+                task: task.clone(),
                 question: question.id,
                 answer: words,
             };
@@ -492,7 +509,7 @@ impl Lead<'_> {
             // Answered meanwhile, or it went on: as if it had asked nothing.
             Err(error) if error.param("reason") == Some("answered") => {
                 drop(begun);
-                let view = self.own(&answer.task).await?;
+                let view = self.own(&task).await?;
                 self.answer_without_question(answer, &view).await
             }
             Err(error) => Err(error),
@@ -524,11 +541,12 @@ impl Lead<'_> {
             }));
         };
         let _begun = self.call.begin().await?;
+        // A late answer wakes nothing: one that does not work keeps it for when it goes on.
         let sent = self
             .crew
-            .send(&answer.task, CrewSpeaker::Lead, &words, &[], false)
+            .leave_message(&view.id, CrewSpeaker::Lead, &words)
             .await?;
-        let mut said = answers::sent(&sent, false);
+        let mut said = answers::sent(&sent, true);
         said["answered"] = json!(false);
         said["as"] = json!("message");
         said["why"] = json!("it asked nothing now: your words went to it as a message");

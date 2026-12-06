@@ -131,7 +131,7 @@ fn shared_folder<'a>(path: &Path, shared: &'a [FolderRecord]) -> Option<&'a Fold
 }
 
 /// Without Windows' `\\?\` prefix, which the system adds to the paths it resolves.
-fn plain(path: &Path) -> PathBuf {
+pub(crate) fn plain(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     match text.strip_prefix(r"\\?\") {
         Some(rest) if cfg!(windows) && rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),

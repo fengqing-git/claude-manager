@@ -73,18 +73,44 @@ pub(super) struct Send {
     pub(super) from_review: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Answer {
-    pub(super) task: String,
+    /// None only with `decisions`.
+    #[serde(default)]
+    pub(super) task: Option<String>,
     #[serde(default)]
     pub(super) answer: Option<String>,
-    /// For a command it asks to run.
+    /// For a command it asks to run; with `to_person`, the lead's advice.
     #[serde(default)]
     pub(super) approve: Option<bool>,
     /// The question whose command the lead read.
     #[serde(default)]
     pub(super) question: Option<String>,
+    /// The same command, asked again before the task closes, is approved at once.
+    #[serde(default)]
+    pub(super) always: bool,
+    /// The person decides the command too.
+    #[serde(default)]
+    pub(super) to_person: bool,
+    /// Several commands at once, instead of `task`.
+    #[serde(default)]
+    pub(super) decisions: Option<Vec<Decision>>,
+}
+
+/// One of several commands decided in one call.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Decision {
+    pub(super) task: String,
+    pub(super) question: String,
+    pub(super) approve: bool,
+    #[serde(default)]
+    pub(super) always: bool,
+    #[serde(default)]
+    pub(super) to_person: bool,
+    #[serde(default)]
+    pub(super) answer: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

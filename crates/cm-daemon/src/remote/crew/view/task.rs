@@ -1,5 +1,5 @@
 use cm_chat_proto::ChatRef;
-use cm_proto::{CrewEventKind, CrewQuestionKind, CrewTaskDetail, TeamMemberRef};
+use cm_proto::{CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewTaskDetail, TeamMemberRef};
 use cm_remote::api as phone;
 use cm_remote::api::limits::{
     CREW_LINE_BYTES, CREW_QUESTION_BYTES, CREW_REPORT_BYTES, CREW_SPEC_BYTES,
@@ -116,7 +116,12 @@ impl View {
                     .take(MAX_OPTIONS)
                     .map(|option| places.line(option, CREW_LINE_BYTES))
                     .collect(),
-                to: words::question_to(question.to),
+                // One 監工 passed on is the person's to decide, as the task's next step says.
+                to: words::question_to(if question.passed_on.is_some() {
+                    CrewQuestionTo::You
+                } else {
+                    question.to
+                }),
                 at: question.at,
             }),
             stop: stop.as_ref().map(|stop| phone::CrewStop {

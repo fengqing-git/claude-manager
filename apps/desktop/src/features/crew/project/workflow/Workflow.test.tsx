@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
@@ -77,6 +77,62 @@ describe('交件、權限、機器與儀表板', () => {
     await view.user.clear(field);
     await view.user.click(within(sheet).getByRole('button', { name: '移除「gh pr create」' }));
     await waitFor(async () => expect((await view.project()).memberCommands).toEqual([]));
+    view.unmount();
+  });
+
+  it('lets members read a folder, and says why one cannot be read', async () => {
+    const view = await open();
+    const docs = '/Users/me/Developer/claude-manager/docs';
+    expect(view.row(/^成員可只讀的資料夾/)).toHaveTextContent('沒有');
+    await view.user.click(view.row(/^成員可只讀的資料夾/));
+    const sheet = await screen.findByRole('dialog', { name: '成員可只讀的資料夾' });
+    expect(sheet).toHaveTextContent('不是沙箱');
+    const field = within(sheet).getByRole('textbox', { name: '加入資料夾' });
+    await view.user.type(field, 'docs');
+    expect(sheet).toHaveTextContent('請填完整路徑。');
+    expect(within(sheet).getByRole('button', { name: '加入' })).toBeDisabled();
+    await view.user.clear(field);
+    await view.user.type(field, '/Users/me/Developer/claude-manager/../keys');
+    expect(sheet).toHaveTextContent('路徑裡不能有「..」。');
+    await view.user.clear(field);
+    await view.user.type(field, '/Users/me/Private{Enter}');
+    expect(
+      await within(sheet).findByText('只能是專案資料夾或共用資料夾裡的資料夾。'),
+    ).toBeInTheDocument();
+    expect(field).toHaveValue('/Users/me/Private');
+    await view.user.clear(field);
+    await view.user.type(field, `${docs}/{Enter}`);
+    await waitFor(async () => expect((await view.project()).memberReadFolders).toEqual([docs]));
+    expect(field).toHaveValue('');
+    await view.user.type(field, docs);
+    expect(sheet).toHaveTextContent('清單裡已經有了。');
+    await view.user.clear(field);
+    await view.user.click(within(sheet).getByRole('button', { name: '完成' }));
+    await waitFor(() => expect(view.row(/^成員可只讀的資料夾/)).toHaveTextContent('1 個'));
+    view.unmount();
+  });
+
+  it('adds a folder picked on the computer, and removes one', async () => {
+    const view = await open();
+    const docs = '/Users/me/Developer/claude-manager/docs';
+    const design = '/Users/me/Developer/claude-manager/design';
+    vi.spyOn(view.connection.host, 'pickFolder').mockResolvedValue(design);
+    await view.user.click(view.row(/^成員可只讀的資料夾/));
+    const sheet = await screen.findByRole('dialog', { name: '成員可只讀的資料夾' });
+    expect(sheet).toHaveTextContent('還沒有資料夾。');
+    const field = within(sheet).getByRole('textbox', { name: '加入資料夾' });
+    await view.user.type(field, `${docs}{Enter}`);
+    await waitFor(async () => expect((await view.project()).memberReadFolders).toEqual([docs]));
+    await view.user.click(within(sheet).getByRole('button', { name: '選擇資料夾…' }));
+    await waitFor(async () =>
+      expect((await view.project()).memberReadFolders).toEqual([docs, design]),
+    );
+    const list = within(sheet).getByRole('list', { name: '成員可只讀的資料夾' });
+    expect(list).toHaveTextContent('~/Developer/claude-manager/design');
+    await view.user.click(
+      within(list).getByRole('button', { name: '移除「~/Developer/claude-manager/docs」' }),
+    );
+    await waitFor(async () => expect((await view.project()).memberReadFolders).toEqual([design]));
     view.unmount();
   });
 

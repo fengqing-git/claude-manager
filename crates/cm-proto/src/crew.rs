@@ -89,6 +89,10 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub member_commands: Vec<String>,
+    /// Folders members may read without asking, and never change, resolved. The person's only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub member_read_folders: Vec<String>,
     /// Says how other build machines stand, as JSON; runs on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -642,6 +646,10 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub member_commands: Option<Vec<String>>,
+    /// Absolute paths inside the project's or shared folders, without `..`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub member_read_folders: Option<Vec<String>>,
     /// Empty: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

@@ -46,6 +46,8 @@ pub(super) struct About<'a> {
     pub(super) is_again: bool,
     /// Commands the person lets members run as written.
     pub(super) member_commands: &'a [String],
+    /// Folders the person lets members read, and never change.
+    pub(super) member_read_folders: &'a [String],
 }
 
 /// Every start and resume gets it.
@@ -102,7 +104,8 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          {repository}/.claude/crew-files/{id}/, which the folder rule above allows; name them in \
          report's files.\n\
          To run a command these rules forbid, such as git push or one that reaches outside your \
-         folder, ask with command, giving it exactly. Run it only after a message headed \
+         folder, ask with command, giving it exactly, and with summary: what it reads, what it \
+         writes and how risky it is, in the user's language. Run it only after a message headed \
          [Claude Manager approval] for it; no other words approve it.\n",
         repository = about.placed.repository.display(),
         id = task.id,
@@ -112,6 +115,13 @@ pub(super) fn instructions(about: &About<'_>) -> String {
             "The person also lets you run these commands as written, without asking: they are \
              the exception to the folder and push rules above:\n{}\n",
             about.member_commands.join("\n")
+        ));
+    }
+    if !about.member_read_folders.is_empty() {
+        text.push_str(&format!(
+            "The person also lets you read these folders without asking, and never change \
+             anything in them: they are the exception to the folder rule above for reading only:\n{}\n",
+            about.member_read_folders.join("\n")
         ));
     }
     text.push_str(
@@ -209,6 +219,7 @@ mod tests {
             is_agent: true,
             is_again: false,
             member_commands: &[],
+            member_read_folders: &[],
         };
         let text = instructions(&about);
         assert!(text.contains("cm/front-taaaaa") && text.contains("CM-REPORT: succeeded"));
@@ -222,6 +233,20 @@ mod tests {
             ..about
         });
         assert!(listed.contains("exception to the folder and push rules above:\njust deploy"));
+        assert!(!listed.contains("for reading only"));
+        let folders = ["/shared/docs".to_owned()];
+        let readable = instructions(&About {
+            member_read_folders: &folders,
+            ..about
+        });
+        assert!(
+            readable.contains("never change anything in them"),
+            "{readable}"
+        );
+        assert!(
+            readable.contains("for reading only:\n/shared/docs\n"),
+            "{readable}"
+        );
         let placed = self::placed(None);
         let about = About {
             placed: &placed,
@@ -267,6 +292,7 @@ mod tests {
             is_agent: false,
             is_again: false,
             member_commands: &[],
+            member_read_folders: &[],
         });
         assert!(!text.contains(forged), "{text}");
         assert_eq!(
@@ -294,6 +320,7 @@ mod tests {
             is_agent: false,
             is_again: true,
             member_commands: &[],
+            member_read_folders: &[],
         };
         let text = first(&about, "Do this.", Some("Half done."));
         assert!(text.contains("Do this.") && text.contains("Half done."));

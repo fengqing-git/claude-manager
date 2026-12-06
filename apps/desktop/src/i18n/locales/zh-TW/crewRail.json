@@ -230,6 +230,7 @@
         "answered": "已回覆",
         "approved": "已核准",
         "denied": "沒有核准",
+        "approvedAlways": "已核准，這個任務之後同一條指令也直接核准",
         "dismissed": "已收起",
         "landing": "正在合併",
         "handedIn": "已交件"

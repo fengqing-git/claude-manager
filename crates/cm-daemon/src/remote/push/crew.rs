@@ -95,6 +95,16 @@ pub(crate) enum News {
     Lagged,
 }
 
+/// Since when the task needs the person: a command 監工 had first, since it became theirs too.
+fn need_since(task: &CrewTask) -> Timestamp {
+    task.question.as_ref().map_or(task.since, |asked| {
+        asked
+            .passed_on
+            .as_ref()
+            .map_or(asked.at, |passed| passed.at)
+    })
+}
+
 /// One need of the person's: another question of the same task is another need.
 pub(crate) fn need_key(task: &CrewTask) -> String {
     match &task.question {
@@ -158,7 +168,7 @@ impl CrewPolicy {
             return;
         }
         for task in tasks {
-            let at = task.question.as_ref().map_or(task.since, |asked| asked.at);
+            let at = need_since(task);
             if at < self.started {
                 let key = need_key(task);
                 self.tell(&key);
@@ -235,7 +245,7 @@ impl CrewPolicy {
             .get(&task.id)
             .is_some_and(|known| known.key == key);
         if !is_known {
-            let at = task.question.as_ref().map_or(task.since, |asked| asked.at);
+            let at = need_since(task);
             if at < self.started {
                 self.tell(&key);
             } else if !self.told.contains(&key) {

@@ -91,6 +91,26 @@ fn what_needed_the_person_before_the_daemon_started_is_no_news() {
     );
 }
 
+#[test]
+fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
+    let mut task = asks("q1");
+    if let Some(asked) = &mut task.question {
+        asked.at = "2026-10-31T23:55:00Z".parse().unwrap();
+        asked.passed_on = Some(cm_proto::CrewPassedOn {
+            advice: None,
+            at: "2026-11-01T00:05:00Z".parse().unwrap(),
+        });
+    }
+    let mut policy = CrewPolicy {
+        started: "2026-11-01T00:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    policy.seed(std::slice::from_ref(&task), &[]);
+    let now = Instant::now();
+    assert_eq!(policy.task(&task, now), None);
+    assert_eq!(policy.due(now + NOW), [self::task()]);
+}
+
 fn waiting(reason: &str) -> CrewGoal {
     let mut goal = sample::goal_json(GOAL);
     goal["waiting"] = serde_json::json!({ "reason": reason });

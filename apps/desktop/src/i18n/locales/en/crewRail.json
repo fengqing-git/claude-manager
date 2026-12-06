@@ -230,6 +230,7 @@
         "answered": "Answered",
         "approved": "Approved",
         "denied": "Not approved",
+        "approvedAlways": "Approved, along with the same command later in this task",
         "dismissed": "Dismissed",
         "landing": "Merging",
         "handedIn": "Handed in"

@@ -192,9 +192,12 @@ export function titleInAnswer(item: ToolChild, id: string): string | undefined {
   }
 }
 
-/** The tasks a call is about, by id. */
+/** The tasks a call is about, by id; an `answer` deciding several commands, each task once. */
 export function tasksOfCall(item: ToolChild): string[] {
-  const { task, tasks } = record(item.input) ?? {};
+  const { task, tasks, decisions } = record(item.input) ?? {};
+  if (Array.isArray(decisions)) {
+    return [...new Set(decisions.flatMap((decision) => taskIn(decision) ?? []))];
+  }
   return (Array.isArray(tasks) ? tasks : [task]).flatMap((value) => taskIn(value) ?? []);
 }
 
@@ -208,14 +211,82 @@ export function leavesMessage(item: ToolChild): boolean {
   return record(item.input)?.wake === false;
 }
 
+export type AnswerWent = 'answered' | 'message' | 'nothing' | 'approved' | 'denied' | 'passed_on';
+
 /**
- * What became of an `answer` call: with no question open, its words went as a message, or a
- * decision had nothing to decide (docs/crew.md〈監工的工具〉).
+ * What became of an `answer` call: words to a question, a command approved or not, or passed on
+ * to the person to decide; with no question open, its words went as a message, or a decision had
+ * nothing to decide (docs/crew.md〈監工的工具〉).
  */
-export function answerWent(item: ToolChild): 'answered' | 'message' | 'nothing' {
+export function answerWent(item: ToolChild): AnswerWent {
   const answer = item.output ? answerOf(item.output) : null;
-  if (answer?.answered !== false) return 'answered';
-  return answer.as === 'message' ? 'message' : 'nothing';
+  if (answer?.answered === false) return answer.as === 'message' ? 'message' : 'nothing';
+  const asked = record(item.input);
+  if (answer?.passed_on === true || asked?.to_person === true) return 'passed_on';
+  if (typeof asked?.approve !== 'boolean') return 'answered';
+  return asked.approve ? 'approved' : 'denied';
+}
+
+/** A yes that stands: the same command, asked again by the task, is approved at once. */
+function isStanding(fields: Fields | null): boolean {
+  return fields?.always === true && fields.approve === true && fields.to_person !== true;
+}
+
+export function approvesAlways(item: ToolChild): boolean {
+  return isStanding(record(item.input));
+}
+
+/** What 監工 advised of a command it passed on; null where it said neither way. */
+export function adviceOf(item: ToolChild): boolean | null {
+  const { approve } = record(item.input) ?? {};
+  return typeof approve === 'boolean' ? approve : null;
+}
+
+export interface Decision {
+  id: string | null;
+  title: string;
+  /** None while the call runs, or where its answer could not be read. */
+  result: 'approved' | 'denied' | 'passed_on' | 'refused' | null;
+  reason: string;
+  /** Approved for the rest of its task. */
+  isStanding: boolean;
+}
+
+const DECIDED = ['approved', 'denied', 'passed_on', 'refused'] as const;
+
+/** The commands an `answer` decided at once, each with what became of it; null for one alone. */
+export function decisionsOf(item: ToolChild): Decision[] | null {
+  const { decisions } = record(item.input) ?? {};
+  if (!Array.isArray(decisions)) return null;
+  const asked = decisions.map(record);
+  const answers = entriesOf(item.output, ['results']);
+  if (answers.length === 0) {
+    return asked.map((fields) => ({
+      id: taskIn(fields),
+      title: '',
+      result: null,
+      reason: '',
+      isStanding: isStanding(fields),
+    }));
+  }
+  return answers.map((answer, at) => {
+    const id = taskIn(answer);
+    const question = text(answer.question);
+    const fields =
+      asked.find(
+        (each) =>
+          id !== null && taskIn(each) === id && (!question || text(each?.question) === question),
+      ) ??
+      asked[at] ??
+      null;
+    return {
+      id,
+      title: text(record(answer.task)?.title) || text(answer.title),
+      result: DECIDED.find((one) => one === answer.result) ?? null,
+      reason: text(answer.reason),
+      isStanding: answer.result === 'approved' && isStanding(fields),
+    };
+  });
 }
 
 export function memberOfCall(item: ToolChild): string {

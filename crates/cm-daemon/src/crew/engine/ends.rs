@@ -91,10 +91,15 @@ fn says(said: &str) -> Option<Says> {
     None
 }
 
-/// Matched without any space: a terminal wraps the words anywhere.
+/// Matched without any space: a terminal wraps the words anywhere. Newer versions say they
+/// could not load the organization's settings; what those settings forbid is another matter.
 fn says_org_settings(lowered: &str) -> bool {
     let joined: String = lowered.split_whitespace().collect();
+    let letters: String = lowered.chars().filter(|c| c.is_alphanumeric()).collect();
     joined.contains("remotemanagedsettings")
+        || ["couldntload", "couldnotload"]
+            .iter()
+            .any(|could| letters.contains(&format!("{could}yourorganizationssettings")))
 }
 
 /// The same of words from outside a member's run, such as 監工's conversation.

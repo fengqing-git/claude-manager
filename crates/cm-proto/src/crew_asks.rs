@@ -22,6 +22,11 @@ pub const MIN_CREW_ASK_DUE_MINUTES: u32 = 5;
 pub const MAX_CREW_ASK_DUE_MINUTES: u32 = 7 * 24 * 60;
 /// Most decisions on one page of `crew.decisions`.
 pub const MAX_CREW_DECISION_PAGE: u32 = 100;
+/// Most folders a project lets its members read without asking, and the longest path of one.
+pub const MAX_CREW_READ_FOLDERS: usize = 16;
+pub const MAX_CREW_FOLDER_CHARS: usize = 1024;
+/// Longest summary of a command a member asks to run, in characters.
+pub const MAX_CREW_COMMAND_SUMMARY_CHARS: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -135,6 +140,11 @@ pub struct ApproveCrewCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub note: Option<String>,
+    /// With `approve`: the same command, asked again by the task, is approved at once until the
+    /// task closes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub always: bool,
 }
 
 /// `crew.decisions`: the project's questions and reports' lines the person answered or

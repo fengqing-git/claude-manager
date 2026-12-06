@@ -1,11 +1,12 @@
 //! Approving or refusing the command a member asked to run: `crew.approve`, and the lead's
-//! `answer` with `approve`. Both show the whole command; no other words answer it.
+//! `answer` with `approve`. Both show the whole command; no other words answer it. An approval
+//! may hold for the same command until the task closes (`always`).
 
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, ApproveCrewCommand, CrewQuestionKind, CrewQuestionTo, CrewSpeaker, CrewTask,
-    MAX_CREW_MESSAGE_BYTES,
+    ApiError, ApproveCrewCommand, CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewSpeaker,
+    CrewTask, MAX_CREW_MESSAGE_BYTES,
 };
 use cm_store::CrewAskRecord;
 use jiff::Timestamp;
@@ -14,7 +15,7 @@ use serde_json::json;
 use super::notice;
 use crate::crew::Crew;
 use crate::crew::directory::validate::{self, invalid};
-use crate::crew::messages::answered_already;
+use crate::crew::messages::{Decision, answered_already};
 use crate::crew::persist::task_not_found;
 
 impl Crew {
@@ -44,6 +45,13 @@ impl Crew {
                 ));
             }
         };
+        if params.always && !params.approve {
+            return Err(invalid(
+                "always",
+                "needs_approval",
+                "always goes with an approval: it approves the same command again",
+            ));
+        }
         let note = params
             .note
             .as_deref()
@@ -73,42 +81,117 @@ impl Crew {
                     "that question asks to run no command: answer it",
                 )
             })?;
-        // One the member put to the person is theirs alone to allow.
-        if params.approve && by != CrewSpeaker::You && question.to == CrewQuestionTo::You {
+        // One the member put to the person is theirs alone to allow; so is one 監工 passed on.
+        let is_persons = question.to == CrewQuestionTo::You
+            || question
+                .passed_on
+                .as_ref()
+                .is_some_and(|passed| passed.advice.is_some());
+        if params.approve && by != CrewSpeaker::You && is_persons {
             return Err(invalid(
                 "question",
                 "needs_person",
-                "that command was put to the user: only they can approve it. Leave it to them, \
-                 or deny it",
+                "that command is the user's to decide now: only they can approve it. Leave it to \
+                 them, or deny it",
             ));
         }
-        let text = notice::decision(&command, by, params.approve, note.as_deref());
+        let (text, decision) = match (params.approve, params.always) {
+            (false, _) => (
+                notice::decision(&command, by, false, note.as_deref()),
+                Decision::Refused,
+            ),
+            (true, for_task) => (
+                notice::approval(&command, by, for_task, note.as_deref()),
+                Decision::Approved { for_task },
+            ),
+        };
         let words = match &note {
             Some(note) => format!("{command}\n{note}"),
             None => command.clone(),
         };
         let sent = self
-            .answer_command(&params.task, by, question.id, &text, params.approve, words)
+            .answer_command(&params.task, by, question.id, &text, decision, words)
             .await?;
+        let kept = Kept {
+            goal,
+            task: params.task,
+            asked_at: question.at,
+            by: answered_by,
+            is_approved: params.approve,
+        };
+        self.keep_decision(
+            kept,
+            json!({"command": command, "note": note, "always": params.always}),
+        )
+        .await;
+        Ok(sent.task)
+    }
+
+    /// A command approved until the task closes was asked again: approved at once, by whoever
+    /// approved it, as its history and the record of decisions say.
+    pub(in crate::crew) async fn approved_again(
+        &self,
+        id: &str,
+        command: &str,
+        by: CrewSpeaker,
+    ) -> Result<String, ApiError> {
+        let goal = self
+            .edit(id, |task| task.goal.clone())
+            .ok_or_else(|| task_not_found(id))?;
+        let words = format!("{command}\n(approved before, for the rest of the task)");
+        self.note(id, CrewEventKind::Approved, Some(by), Some(words))
+            .await;
+        let kept = Kept {
+            goal,
+            task: id.to_owned(),
+            asked_at: Timestamp::now(),
+            by: if by == CrewSpeaker::You {
+                "user"
+            } else {
+                "lead"
+            },
+            is_approved: true,
+        };
+        self.keep_decision(kept, json!({"command": command, "again": true}))
+            .await;
+        Ok(notice::approved_again(command, by))
+    }
+
+    async fn keep_decision(&self, kept: Kept, body: serde_json::Value) {
         let record = CrewAskRecord {
             id: crate::team::live::token("k"),
-            goal,
-            task: Some(params.task),
+            goal: kept.goal,
+            task: Some(kept.task),
             kind: "command".to_owned(),
-            body: json!({"command": command, "note": note}).to_string(),
+            body: body.to_string(),
             state: "answered".to_owned(),
-            answer: Some(if params.approve { "approved" } else { "denied" }.to_owned()),
-            answered_by: Some(answered_by.to_owned()),
-            created_at: question.at,
+            answer: Some(
+                if kept.is_approved {
+                    "approved"
+                } else {
+                    "denied"
+                }
+                .to_owned(),
+            ),
+            answered_by: Some(kept.by.to_owned()),
+            created_at: kept.asked_at,
             answered_at: Some(Timestamp::now()),
         };
-        let kept = self
+        let added = self
             .store
             .call(move |store| store.add_crew_ask(&record))
             .await;
-        if let Err(error) = kept {
+        if let Err(error) = added {
             tracing::warn!(code = %error.code, "could not keep how a command was decided");
         }
-        Ok(sent.task)
     }
+}
+
+/// What the record of decisions keeps of one.
+struct Kept {
+    goal: String,
+    task: String,
+    asked_at: Timestamp,
+    by: &'static str,
+    is_approved: bool,
 }

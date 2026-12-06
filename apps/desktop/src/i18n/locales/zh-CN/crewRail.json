@@ -230,6 +230,7 @@
         "answered": "已回复",
         "approved": "已批准",
         "denied": "没有批准",
+        "approvedAlways": "已批准，这个任务之后同一条命令也直接批准",
         "dismissed": "已收起",
         "landing": "正在合并",
         "handedIn": "已交件"

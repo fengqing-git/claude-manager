@@ -152,7 +152,8 @@ pub use crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAsk, CrewAskKind, CrewAskTarget, CrewDecision,
     CrewDecisionPage, CrewDecisionsQuery, CrewDueReminder, CrewDueStage, CrewUrgency,
     MAX_CREW_ASK_CHARS, MAX_CREW_ASK_DUE_MINUTES, MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS,
-    MAX_CREW_DECISION_PAGE, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS,
+    MAX_CREW_COMMAND_SUMMARY_CHARS, MAX_CREW_DECISION_PAGE, MAX_CREW_FOLDER_CHARS,
+    MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS, MAX_CREW_READ_FOLDERS,
     MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
 };
 pub use crew_dashboard::{
@@ -198,14 +199,15 @@ pub use crew_report::{
 };
 pub use crew_tasks::CrewTaskResult;
 pub use crew_tasks::{
-    AnswerCrewTask, CloseCrewTask, CrewActivity, CrewActivityKind, CrewChanges, CrewClosed,
-    CrewClosedHow, CrewDelivery, CrewEvent, CrewEventKind, CrewMerge, CrewMergeResult, CrewNext,
-    CrewOldWorktree, CrewOldWorktrees, CrewOutcome, CrewQuestion, CrewQuestionKind, CrewQuestionTo,
-    CrewSent, CrewShortage, CrewSpeaker, CrewStop, CrewStopCause, CrewStopReason, CrewTask,
-    CrewTaskDetail, CrewTaskPage, CrewTaskState, CrewTaskTarget, CrewTasksQuery, CrewWait,
-    CrewWaitReason, CrewWiderFolder, CrewWorkspace, MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS,
-    MAX_CREW_SPEC_BYTES, MAX_CREW_START, MAX_CREW_TASK_PAGE, MAX_CREW_TITLE_CHARS, MergeCrewTasks,
-    MoveCrewTask, SendCrewTask, is_crew_task_id,
+    AnswerCrewTask, CloseCrewTask, CrewActivity, CrewActivityKind, CrewAdvice, CrewChanges,
+    CrewClosed, CrewClosedHow, CrewDelivery, CrewEvent, CrewEventKind, CrewMerge, CrewMergeResult,
+    CrewNext, CrewOldWorktree, CrewOldWorktrees, CrewOutcome, CrewPassedOn, CrewQuestion,
+    CrewQuestionKind, CrewQuestionTo, CrewSent, CrewShortage, CrewSpeaker, CrewStop, CrewStopCause,
+    CrewStopReason, CrewTask, CrewTaskDetail, CrewTaskPage, CrewTaskState, CrewTaskTarget,
+    CrewTasksQuery, CrewWait, CrewWaitReason, CrewWiderFolder, CrewWorkspace,
+    MAX_CREW_MESSAGE_BYTES, MAX_CREW_REPORT_CHARS, MAX_CREW_SPEC_BYTES, MAX_CREW_START,
+    MAX_CREW_TASK_PAGE, MAX_CREW_TITLE_CHARS, MergeCrewTasks, MoveCrewTask, SendCrewTask,
+    is_crew_task_id,
 };
 pub use crew_waits::{
     CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_HOURS,

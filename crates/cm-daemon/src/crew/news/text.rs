@@ -88,6 +88,7 @@ fn entry(news: &News, boundary: &str) -> String {
             options,
             command,
             asked,
+            summary,
         } => {
             let options = if options.is_empty() {
                 String::new()
@@ -98,9 +99,18 @@ fn entry(news: &News, boundary: &str) -> String {
                 .as_deref()
                 .map(|id| format!(", question {id}"))
                 .unwrap_or_default();
+            let summary = summary
+                .as_deref()
+                .map(|summary| {
+                    format!(
+                        "\nIts summary, as the person reads it first:\n{}",
+                        data(summary)
+                    )
+                })
+                .unwrap_or_default();
             match command {
                 Some(command) => format!(
-                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}\nNext: answer with approve true or false (task {task}{asked}). Approve only what you would run yourself; else deny it, or tell the person it waits for them on the task.",
+                    "{member} asks to run a command for {} ({task}). Read it whole:\n{}\nWhy:\n{}{summary}\nNext: answer with approve true or false (task {task}{asked}); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.",
                     quoted(title),
                     data(&cut(command, MAX_WORDS_CHARS)),
                     data(&cut(question, MAX_WORDS_CHARS))

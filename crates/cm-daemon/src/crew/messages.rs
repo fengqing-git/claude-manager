@@ -49,6 +49,16 @@ pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread 
     }
 }
 
+/// How the command a task asked to run was decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Decision {
+    Refused,
+    /// `for_task`: the same command, asked again before the task closes, is approved at once.
+    Approved {
+        for_task: bool,
+    },
+}
+
 /// What a message is, as the task's history says it.
 enum What {
     Message(String),
@@ -62,7 +72,7 @@ enum What {
     /// Approves or refuses the command that question asks to run.
     Approval {
         question: String,
-        is_approved: bool,
+        decision: Decision,
         words: String,
     },
     /// Claude Manager's own message, and what the history says of it.
@@ -89,11 +99,11 @@ impl What {
             Self::Message(words) | Self::Left(words) => (CrewEventKind::Messaged, words),
             Self::Answer { words, .. } => (CrewEventKind::Answered, words),
             Self::Approval {
-                is_approved: true,
+                decision: Decision::Refused,
                 words,
                 ..
-            } => (CrewEventKind::Approved, words),
-            Self::Approval { words, .. } => (CrewEventKind::Denied, words),
+            } => (CrewEventKind::Denied, words),
+            Self::Approval { words, .. } => (CrewEventKind::Approved, words),
             Self::Noted { kind, words } => (kind, words),
         }
     }
@@ -239,12 +249,12 @@ impl Crew {
         from: CrewSpeaker,
         question: String,
         text: &str,
-        is_approved: bool,
+        decision: Decision,
         words: String,
     ) -> Result<CrewSent, ApiError> {
         let what = What::Approval {
             question,
-            is_approved,
+            decision,
             words,
         };
         self.put(id, from, text, Vec::new(), false, what).await
@@ -392,6 +402,13 @@ impl Crew {
             let answered = answers
                 .and(task.question.as_ref())
                 .and_then(|question| question.command.clone());
+            let allowed = match what {
+                What::Approval {
+                    decision: Decision::Approved { for_task: true },
+                    ..
+                } => answered.clone(),
+                _ => None,
+            };
             let kept_before = task
                 .live
                 .unread
@@ -434,6 +451,9 @@ impl Crew {
             };
             if let Some(command) = &answered {
                 task.forget_asked(command);
+            }
+            if let Some(command) = &allowed {
+                task.allow(command, message.from);
             }
             if matches!(reach, Reach::Kept) {
                 message.stage = Stage::Later;

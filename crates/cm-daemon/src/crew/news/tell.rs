@@ -51,6 +51,7 @@ impl Crew {
                 options: question.options.clone(),
                 command: question.command.clone(),
                 asked: question.command.as_ref().map(|_| question.id.clone()),
+                summary: question.summary.clone(),
             })
         })
         .await;

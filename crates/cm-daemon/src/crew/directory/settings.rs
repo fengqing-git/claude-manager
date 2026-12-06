@@ -1,6 +1,6 @@
-//! A project's settings that only the person writes (hand-in, worktrees, member commands, the
-//! machine status and dashboard commands) and a card's spec template: as the store keeps them,
-//! and checked.
+//! A project's settings that only the person writes (hand-in, worktrees, member commands and
+//! read folders, the machine status and dashboard commands) and a card's spec template: as the
+//! store keeps them, and checked.
 
 use cm_proto::{
     ApiError, CrewHandInCommands, CrewMember, CrewProject, MAX_CREW_COMMAND_CHARS,
@@ -23,6 +23,8 @@ struct Settings {
     spare_worktrees: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     member_commands: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    member_read_folders: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     machine_command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -44,6 +46,7 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         keep_merged_worktrees: view.keep_merged_worktrees,
         spare_worktrees: view.spare_worktrees,
         member_commands: view.member_commands.clone(),
+        member_read_folders: view.member_read_folders.clone(),
         machine_command: view.machine_command.clone(),
         dashboard_command: view.dashboard_command.clone(),
     }))
@@ -55,6 +58,7 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
     view.keep_merged_worktrees = settings.keep_merged_worktrees;
     view.spare_worktrees = settings.spare_worktrees.min(MAX_CREW_SPARE_WORKTREES);
     view.member_commands = settings.member_commands;
+    view.member_read_folders = settings.member_read_folders;
     view.machine_command = settings.machine_command;
     view.dashboard_command = settings.dashboard_command;
 }

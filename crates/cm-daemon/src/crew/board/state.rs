@@ -54,6 +54,8 @@ impl Task {
             Event::Close(closed) => {
                 self.closed = Some(closed);
                 self.settled_at.get_or_insert(now);
+                // What was approved for the rest of it ends with it.
+                self.live.allowed.clear();
             }
         }
         if next != State::Working {
@@ -139,6 +141,8 @@ mod tests {
                     at,
                     command: None,
                     kind: None,
+                    summary: None,
+                    passed_on: None,
                 }),
             ),
             ("report", Event::Report(CrewOutcome::Succeeded)),
@@ -275,6 +279,8 @@ mod tests {
                 at: now,
                 command: Some("make".into()),
                 kind: Some(CrewQuestionKind::Command),
+                summary: None,
+                passed_on: None,
             })
         };
         let mut task = task("taaaaa");
@@ -310,6 +316,49 @@ mod tests {
             "read once it goes on"
         );
         assert!(task.has_unread());
+    }
+
+    #[test]
+    fn a_command_approved_for_the_task_is_that_very_one_only_until_it_closes() {
+        use cm_proto::{CrewClosed, CrewSpeaker};
+
+        let now = Timestamp::now();
+        let mut task = task("taaaaa");
+        task.allow(" cargo test\n", CrewSpeaker::Lead);
+        task.allow(r#"rm -rf "a b""#, CrewSpeaker::You);
+        assert_eq!(task.allowed_by("cargo test"), Some(CrewSpeaker::Lead));
+        assert_eq!(task.allowed_by("\tcargo test "), Some(CrewSpeaker::Lead));
+        // A blank inside may be part of what it names: another path is another command.
+        for other in [
+            "cargo  test",
+            "cargo\ttest",
+            "cargo test\nrm -rf /",
+            r#"rm -rf "a  b""#,
+            "rm -rf \"a\tb\"",
+        ] {
+            assert_eq!(task.allowed_by(other), None, "{other:?}");
+        }
+        assert_eq!(task.allowed_by(r#"rm -rf "a b""#), Some(CrewSpeaker::You));
+        task.allow("cargo test", CrewSpeaker::You);
+        assert_eq!(task.allowed_by("cargo test"), Some(CrewSpeaker::You));
+        for number in 0..40 {
+            task.allow(&format!("echo {number}"), CrewSpeaker::Lead);
+        }
+        assert_eq!(task.live.allowed.len(), 32, "the oldest go");
+        assert!(task.allowed_by("echo 39").is_some());
+        let closed = CrewClosed {
+            how: CrewClosedHow::Kept,
+            by: TeamActor::Lead,
+            at: now,
+            commit: None,
+            keeps_worktree: false,
+            landed_at: None,
+        };
+        task.apply(Event::Close(closed), now).unwrap();
+        assert!(
+            task.allowed_by("echo 39").is_none(),
+            "it ends with the task"
+        );
     }
 
     #[test]

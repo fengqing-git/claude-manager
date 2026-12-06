@@ -178,6 +178,9 @@ impl Crew {
                 member_commands: state
                     .project(&task.project)
                     .map_or(&[], |project| &project.view.member_commands),
+                member_read_folders: state
+                    .project(&task.project)
+                    .map_or(&[], |project| &project.view.member_read_folders),
             };
             let instructions = prompt::instructions(&about);
             let start = match &task.session {

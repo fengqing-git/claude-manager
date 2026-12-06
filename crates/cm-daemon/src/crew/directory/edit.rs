@@ -11,7 +11,7 @@ use cm_proto::{
 use jiff::Timestamp;
 
 use super::validate::{self, invalid};
-use super::{Project, convert, member_not_found, project_not_found, settings};
+use super::{Project, convert, member_not_found, project_not_found, read_folders, settings};
 use crate::crew::{Crew, ids};
 
 impl Crew {
@@ -79,6 +79,7 @@ impl Crew {
                 keep_merged_worktrees: false,
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
+                member_read_folders: Vec::new(),
                 machine_command: None,
                 dashboard_command: None,
                 created_at: now,
@@ -107,6 +108,13 @@ impl Crew {
             Some(folders) => Some(self.checked_folders(folders).await?),
             None => None,
         };
+        let read_folders = match params.member_read_folders {
+            Some(read) => Some(
+                self.checked_read_folders(&params.project, read, folders.as_deref())
+                    .await?,
+            ),
+            None => None,
+        };
         let capacities: Option<Vec<CrewCapacity>> =
             params.capacities.map(validate::capacities).transpose()?;
         let name = match params.name.as_deref().map(str::trim) {
@@ -120,6 +128,9 @@ impl Crew {
             }
             if let Some(folders) = folders {
                 project.view.folders = folders;
+            }
+            if let Some(read) = read_folders {
+                project.view.member_read_folders = read;
             }
             if let Some(capacities) = capacities {
                 project.view.capacities = capacities;
@@ -393,6 +404,27 @@ impl Crew {
         }
         let shared = self.store.call(|store| store.list_folders()).await?;
         tokio::task::spawn_blocking(move || crate::teams::validate::folders(folders, &shared))
+            .await
+            .map_err(|_| ApiError::internal("the folders could not be checked"))?
+    }
+
+    /// Folders members may read, against the project's folders as they are about to be.
+    async fn checked_read_folders(
+        &self,
+        project: &str,
+        read: Vec<String>,
+        folders: Option<&[String]>,
+    ) -> Result<Vec<String>, ApiError> {
+        let own = match folders {
+            Some(folders) => folders.to_vec(),
+            None => self
+                .state()
+                .project(project)
+                .map(|project| project.view.folders.clone())
+                .ok_or_else(|| project_not_found(project))?,
+        };
+        let shared = self.store.call(|store| store.list_folders()).await?;
+        tokio::task::spawn_blocking(move || read_folders::checked(&read, &own, &shared))
             .await
             .map_err(|_| ApiError::internal("the folders could not be checked"))?
     }

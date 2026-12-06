@@ -2,9 +2,12 @@
 //! questions and reports' lines for the person (both on the goal), and members' commands that
 //! wait for approval.
 
+#[cfg(test)]
+mod approvals_tests;
 mod approve;
 mod decisions;
 mod due;
+pub(super) mod lead_first;
 pub(super) mod notice;
 #[cfg(test)]
 mod tests;

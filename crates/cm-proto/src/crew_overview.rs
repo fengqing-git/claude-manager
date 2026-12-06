@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::crew_asks::CrewUrgency;
-use crate::crew_tasks::{CrewClosedHow, CrewTask, CrewWiderFolder};
+use crate::crew_tasks::{CrewClosedHow, CrewPassedOn, CrewTask, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamMemberName, TeamMemberRef};
 
@@ -128,6 +128,14 @@ pub struct CrewInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub due: Option<Timestamp>,
+    /// An approval's plain words on what the command does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub summary: Option<String>,
+    /// An approval put to 監工 first: passed on with its advice, or not decided in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub passed_on: Option<CrewPassedOn>,
     /// The question, ask or lineup to act on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

@@ -11,6 +11,10 @@ export type UpdateCrewProject = { project: string, name?: string, folders?: Arra
  */
 handIn?: CrewHandInCommands, keepMergedWorktrees?: boolean, spareWorktrees?: number, memberCommands?: Array<string>, 
 /**
+ * Absolute paths inside the project's or shared folders, without `..`.
+ */
+memberReadFolders?: Array<string>, 
+/**
  * Empty: none.
  */
 machineCommand?: string, 

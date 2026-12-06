@@ -283,6 +283,7 @@ async fn project(
                     keep_merged_worktrees: None,
                     spare_worktrees: None,
                     member_commands: None,
+                    member_read_folders: None,
                     machine_command: None,
                     dashboard_command: None,
                 })

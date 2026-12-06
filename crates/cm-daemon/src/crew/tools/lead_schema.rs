@@ -2,22 +2,25 @@
 
 use serde_json::{Value, json};
 
+/// What is empty is left out, as is what the tools enforce anyway (an unknown field is refused
+/// by name): the lead reads every byte of it.
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required,
-            "additionalProperties": false,
-        },
-    })
+    let mut schema = json!({"type": "object"});
+    if properties
+        .as_object()
+        .is_some_and(|properties| !properties.is_empty())
+    {
+        schema["properties"] = properties;
+    }
+    if !required.is_empty() {
+        schema["required"] = json!(required);
+    }
+    json!({"name": name, "description": description, "inputSchema": schema})
 }
 
 pub(super) fn definitions() -> Value {
     let text = || json!({"type": "string"});
-    let task = || json!({"type": "string", "description": "A task's id."});
+    let task = || json!({"type": "string"});
     let tasks = || json!({"type": "array", "items": {"type": "string"}});
     Value::Array(vec![
         tool(
@@ -28,7 +31,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "start",
-            "Hands out 1 to 20 tasks, each to the member you name; nobody else ever takes it. A task gets its own branch and worktree from the goal's branch. spec is all the member knows: what to do, what not to touch, and when it is done. One bad item does not stop the others.",
+            "Hands out 1 to 20 tasks, each to the member named; no other ever takes it. Each gets its own branch and worktree from the goal's branch. spec is all the member knows: what to do, what not to touch, when it is done. One bad item stops no other.",
             json!({
                 "tasks": {
                     "type": "array",
@@ -44,13 +47,13 @@ pub(super) fn definitions() -> Value {
                             "scope": {"type": "array", "items": text(), "description": "Path prefixes it is to change."},
                             "sections": {"type": "array", "items": text(), "description": "Handbook ## headings to add."},
                             "review_of": {"type": "string", "description": "A done task to review."},
-                            "depends_on": {"type": "array", "items": text(), "description": "Ids of tasks to be merged or closed first; #1 is the first task of this call."},
-                            "uses": {"type": "array", "items": text(), "description": "The project's capacities it takes while it works."},
+                            "depends_on": {"type": "array", "items": text(), "description": "Tasks to be merged or closed first; #1 is this call's first."},
+                            "uses": {"type": "array", "items": text(), "description": "Capacities it takes while it works."},
                             "workspace": {"type": "string", "enum": ["own", "goal"], "description": "goal: in the goal's worktree, for work that changes nothing (research, review)."},
                             "model": text(),
                             "effort": text(),
-                            "tier": {"type": "string", "description": "A speed the member's model lists, or default; instead of the card's."},
-                            "ref": {"type": "string", "description": "The project's own number for it, such as an issue."},
+                            "tier": {"type": "string", "description": "A speed its model lists, or default; instead of the card's."},
+                            "ref": {"type": "string", "description": "The project's own number for it, e.g. an issue."},
                             "first": {"type": "boolean", "description": "Ahead of everything that waits."},
                         },
                         "required": ["title", "spec"],
@@ -68,28 +71,28 @@ pub(super) fn definitions() -> Value {
                 "member": text(),
                 "query": {"type": "string", "description": "In ref, title, summary, spec, report, scope, changed files."},
                 "ref": text(),
-                "after": {"type": "string", "description": "The next_page of the answer before."},
+                "after": {"type": "string", "description": "next_page of the last answer."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100},
             }),
             &[],
         ),
         tool(
             "read",
-            "One task whole: its spec, its report, its question, its last words, the files it changed, its history.",
+            "One task whole: spec, report, question, last words, changed files, history.",
             json!({"task": task()}),
             &["task"],
         ),
         tool(
             "send",
-            "A message to a task in any state: one that works reads it at its next step or turn, one that stopped, is done or closed goes on with it unless wake is false. The answer says when it is read. interrupt ends its turn under way.",
+            "A message to a task in any state: one at work reads it at its next step or turn; one stopped, done or closed goes on with it unless wake is false. The answer says when it is read. interrupt ends the turn under way.",
             json!({"task": task(), "tasks": tasks(), "text": text(), "interrupt": {"type": "boolean"}, "wake": {"type": "boolean"}, "from_review": {"type": "string", "description": "A review whose comments go to its author, with text."}}),
             &["text"],
         ),
         tool(
             "answer",
-            "Answers a task's question. For a command: approve, plus question, its id (answer is a note).",
-            json!({"task": task(), "answer": text(), "approve": {"type": "boolean"}, "question": {"type": "string"}}),
-            &["task"],
+            "Answers a task's question; a command: approve, with question, its id (answer: a note). always: approves the same command asked again until the task closes. to_person: the person decides it, approve being your advice. decisions: up to 20 commands, each with these fields.",
+            json!({"task": task(), "answer": text(), "approve": {"type": "boolean"}, "question": text(), "always": {"type": "boolean"}, "to_person": {"type": "boolean"}, "decisions": {"type": "array", "items": {"type": "object"}}}),
+            &[],
         ),
         tool(
             "stop",
@@ -111,13 +114,13 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "merge",
-            "Takes done (or stopped) tasks into the goal's branch, in the order given; leftovers are committed first. A conflict names the files and changes nothing: send the task back to merge the goal's branch into its own and resolve it.",
+            "Takes done (or stopped) tasks into the goal's branch, in order; leftovers are committed first. A conflict names the files and changes nothing: have the task merge the goal's branch into its own and resolve it.",
             json!({"tasks": {"type": "array", "items": text(), "minItems": 1, "maxItems": 50}}),
             &["tasks"],
         ),
         tool(
             "close",
-            "Ends a task unmerged: accepted (nothing to merge, such as research), kept (its branch stays) or discarded (its branch goes).",
+            "Ends a task unmerged: accepted (nothing to merge, e.g. research), kept (its branch stays) or discarded (its branch goes).",
             json!({"task": task(), "tasks": tasks(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}, "keep_worktree": {"type": "boolean"}}),
             &["how"],
         ),
@@ -137,7 +140,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "land",
-            "Puts the goal's branch on the branch its folder is on. Never pushes, never touches what the person has not committed; says what is in the way. Where the person wants to be asked first, ask in this conversation, and give agreed only once their latest message clearly agrees.",
+            "Puts the goal's branch on the branch its folder is on. Never pushes or touches what the person has not committed; says what is in the way. Where the person wants to be asked first, ask in this conversation.",
             json!({"agreed": {"type": "boolean", "description": "The person's latest message, after everything was done, clearly agrees to land it."}}),
             &[],
         ),
@@ -161,7 +164,7 @@ pub(super) fn definitions() -> Value {
                             "effort": text(),
                             "tier": text(),
                             "seats": {"type": "integer", "minimum": 1, "maximum": 256},
-                            "note": {"type": "string", "description": "What to know about it when handing out work."},
+                            "note": {"type": "string", "description": "What to know when handing it work."},
                         },
                         "required": ["name", "worker", "reason"],
                         "additionalProperties": false,
@@ -172,13 +175,13 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "apply_lineup",
-            "Applies a lineup you proposed, as proposed: only when the person told you to. One that adds an account or agent the project does not have, or changes who leads, is for the person to apply.",
+            "Applies a lineup you proposed, as is, only when the person says so. One that adds an account or agent new to the project, or changes who leads, is the person's to apply.",
             json!({"lineup": text()}),
             &["lineup"],
         ),
         tool(
             "notes",
-            "The project's handbook, which every lead of it reads when it takes a goal up. With text: replaces it (at most 32 KiB, no secrets); the person is told and can take it back.",
+            "The project's handbook, which each of its leads reads on taking up a goal. With text: replaces it (at most 32 KiB, no secrets); the person is told and can undo it.",
             json!({"text": text()}),
             &[],
         ),

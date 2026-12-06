@@ -1,4 +1,12 @@
-import { ChevronRight, FolderGit2, Gauge, Send, Server, SquareTerminal } from 'lucide-react';
+import {
+  ChevronRight,
+  FolderGit2,
+  FolderSearch,
+  Gauge,
+  Send,
+  Server,
+  SquareTerminal,
+} from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -9,13 +17,15 @@ import { DashboardCommandSheet } from './DashboardCommandSheet';
 import { HandInSheet } from './HandInSheet';
 import { MachineCommandSheet } from './MachineCommandSheet';
 import { MemberCommandsSheet } from './MemberCommandsSheet';
+import { ReadFoldersSheet } from './ReadFoldersSheet';
 import styles from './WorkflowSection.module.css';
 
-type Panel = 'handIn' | 'commands' | 'worktrees' | 'machine' | 'dashboard';
+type Panel = 'handIn' | 'commands' | 'readFolders' | 'worktrees' | 'machine' | 'dashboard';
 
 const SHEETS = {
   handIn: HandInSheet,
   commands: MemberCommandsSheet,
+  readFolders: ReadFoldersSheet,
   worktrees: WorktreesSheet,
   machine: MachineCommandSheet,
   dashboard: DashboardCommandSheet,
@@ -28,7 +38,8 @@ interface Row {
   summary: string;
 }
 
-/** How work is handed in, what members may run, the worktrees, the machines and the dashboard. */
+/** How work is handed in, what members may run and read, the worktrees, the machines and the
+ * dashboard. */
 export function WorkflowSection({ project }: { project: CrewProject }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<Panel | null>(null);
@@ -48,6 +59,14 @@ export function WorkflowSection({ project }: { project: CrewProject }) {
       title: t('crewPanels.workflow.commands'),
       summary: t('crewPanels.workflow.commandsCount', {
         count: project.memberCommands?.length ?? 0,
+      }),
+    },
+    {
+      id: 'readFolders',
+      icon: <FolderSearch />,
+      title: t('crewPanels.workflow.readFolders'),
+      summary: t('crewPanels.workflow.readFoldersCount', {
+        count: project.memberReadFolders?.length ?? 0,
       }),
     },
     {

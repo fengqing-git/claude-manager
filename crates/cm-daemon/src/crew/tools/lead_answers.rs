@@ -4,7 +4,10 @@
 use std::collections::{HashMap, HashSet};
 
 use cm_proto::{
-    AgentTier, CrewAskKind, CrewDecision, CrewDelivery, CrewGoal, CrewJob, CrewLandingProblem, CrewLandingState, CrewMerge, CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard, CrewSent, CrewShortage, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker, CrewWorkerState, TeamQuotaReading, TeamQuotaWindow,
+    AgentTier, CrewAskKind, CrewDecision, CrewDelivery, CrewGoal, CrewJob, CrewLandingProblem,
+    CrewLandingState, CrewMerge, CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard,
+    CrewSent, CrewShortage, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker,
+    CrewWorkerState, TeamQuotaReading, TeamQuotaWindow,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -115,6 +118,12 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             .as_ref()
             .filter(|question| question.command.is_some())
             .map(|question| &question.id),
+        "command_summary": data.maybe(task.question.as_ref().and_then(|question| question.summary.as_deref())),
+        "with_person": task.question.as_ref().and_then(|question| question.passed_on.as_ref()).map(|passed| match &passed.advice {
+            Some(advice) if advice.approve => "you passed it on, advising approval: only the person approves it now",
+            Some(_) => "you passed it on, advising refusal: only the person approves it now",
+            None => "undecided for 10 minutes, so the person may decide it too; you still can",
+        }),
         "stop":task.stop.as_ref().map(|stop| compact(json!({
             "reason": stop.reason,
             "detail": data.maybe(stop.detail.as_deref()),

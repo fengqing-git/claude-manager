@@ -230,6 +230,7 @@
         "answered": "回答しました",
         "approved": "承認しました",
         "denied": "承認しませんでした",
+        "approvedAlways": "承認しました。このタスクでは同じコマンドも承認します",
         "dismissed": "閉じました",
         "landing": "マージしています",
         "handedIn": "提出しました"

@@ -8,8 +8,8 @@ pub(super) mod view;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     CrewActivity, CrewChanges, CrewClosed, CrewCondition, CrewHandIn, CrewOutcome, CrewQuestion,
-    CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall, CrewVariant,
-    CrewWait, CrewWorkspace, TeamMemberRef,
+    CrewQuestionTo, CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall,
+    CrewVariant, CrewWait, CrewWorkspace, TeamMemberRef,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,11 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::engine::Input;
+
+/// Whether the person is to decide it: put to them, or a command put to 監工 and passed on.
+pub(super) fn is_for_person(question: &CrewQuestion) -> bool {
+    question.to == CrewQuestionTo::You || question.passed_on.is_some()
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct Task {
@@ -123,6 +128,8 @@ pub(super) struct Live {
     pub(in crate::crew) hand_in_ask: Option<super::handin::HandInAsk>,
     /// Commands it asked to run that left it unanswered, newest last: the id and the command.
     pub(super) asked: Vec<(String, String)>,
+    /// Commands approved for the rest of the task, trimmed, and by whom.
+    pub(super) allowed: Vec<(String, CrewSpeaker)>,
 }
 
 /// An external condition a task waits for (`waits`).
@@ -201,6 +208,8 @@ pub(super) enum Stage {
 
 /// Commands asked earlier that are remembered, of one task.
 const MAX_ASKED: usize = 8;
+/// Commands one task may have approved for the rest of it.
+const MAX_ALLOWED: usize = 32;
 
 impl Task {
     /// The question of that id, while it waits for its answer.
@@ -235,6 +244,26 @@ impl Task {
     /// The command was answered: no earlier question of it counts any more.
     pub(super) fn forget_asked(&mut self, command: &str) {
         self.live.asked.retain(|(_, asked)| asked != command);
+    }
+
+    /// Who approved `command` for the rest of the task, if anyone did. Only that very command
+    /// counts: a blank inside it may be part of what it names, such as a path in quotes.
+    pub(super) fn allowed_by(&self, command: &str) -> Option<CrewSpeaker> {
+        let command = command.trim();
+        self.live
+            .allowed
+            .iter()
+            .find(|(allowed, _)| allowed == command)
+            .map(|(_, by)| *by)
+    }
+
+    /// `command` is approved for the rest of the task, the oldest such forgotten past the most.
+    pub(super) fn allow(&mut self, command: &str, by: CrewSpeaker) {
+        let command = command.trim();
+        self.live.allowed.retain(|(allowed, _)| allowed != command);
+        self.live.allowed.push((command.to_owned(), by));
+        let over = self.live.allowed.len().saturating_sub(MAX_ALLOWED);
+        self.live.allowed.drain(..over);
     }
 
     /// Messages kept for later are read once it goes on.

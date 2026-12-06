@@ -7,6 +7,7 @@ import {
   answerWent,
   type CrewTool,
   crewToolOf,
+  decisionsOf,
   leavesMessage,
   lineupSize,
   memberOfCall,
@@ -36,7 +37,7 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
   const known = first ? titleOf(first) : undefined;
   const task = known ? t('crew.call.task', { title: known }) : t('crew.call.someTask');
   if (!isLive && refusalIn(item) !== null)
-    return t('crew.call.refused', { what: refused(tool, t) });
+    return t('crew.call.refused', { what: refused(item, tool, t) });
   switch (tool) {
     case 'start':
       return t(`crew.call.${mood}.start`, { count: startedTasks(item).length });
@@ -52,13 +53,8 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
     case 'propose_lineup':
     case 'apply_lineup':
       return t(`crew.call.${mood}.${tool}`, { count: lineupSize(item) });
-    case 'answer': {
-      // With no question open, its words went as a message, or nothing was decided.
-      const went = isLive ? 'answered' : answerWent(item);
-      if (went === 'message') return t('crew.call.done.send', { task });
-      if (went === 'nothing') return t('crew.call.noQuestion', { task });
-      return t(`crew.call.${mood}.answer`, { task });
-    }
+    case 'answer':
+      return answerTitle(item, isLive, task, t);
     case 'send':
       if (leavesMessage(item)) return t(isLive ? 'crew.call.leaving' : 'crew.call.left', { task });
       return t(`crew.call.${mood}.send`, { task });
@@ -77,7 +73,40 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
   }
 }
 
+/** 監工's answer: words, its say on a command or on several at once, or a command passed on. */
+function answerTitle(item: ToolChild, isLive: boolean, task: string, t: TFunction): string {
+  const decided = decisionsOf(item);
+  if (decided) {
+    if (isLive) return t('crew.call.decidingMany', { count: decided.length });
+    const settled = decided.filter((one) => one.result !== 'refused');
+    if (settled.length === 0) return t('crew.call.decidedNone');
+    return t('crew.call.decidedMany', { count: settled.length });
+  }
+  const went = answerWent(item);
+  if (isLive) {
+    if (went === 'passed_on') return t('crew.call.passingOnTask', { task });
+    if (went === 'approved' || went === 'denied') return t('crew.call.decidingTask', { task });
+    return t('crew.call.live.answer', { task });
+  }
+  switch (went) {
+    // With no question open, its words went as a message, or nothing was decided.
+    case 'message':
+      return t('crew.call.done.send', { task });
+    case 'nothing':
+      return t('crew.call.noQuestion', { task });
+    case 'passed_on':
+      return t('crew.call.passedOnTask', { task });
+    case 'approved':
+      return t('crew.call.approvedTask', { task });
+    case 'denied':
+      return t('crew.call.deniedTask', { task });
+    case 'answered':
+      return t('crew.call.done.answer', { task });
+  }
+}
+
 /** What did not happen, as a noun for 「沒有成功：…」. */
-function refused(tool: CrewTool | 'unknown', t: TFunction): string {
+function refused(item: ToolChild, tool: CrewTool | 'unknown', t: TFunction): string {
+  if (tool === 'answer' && decisionsOf(item)) return t('crew.call.what.decide');
   return t(`crew.call.what.${tool}`);
 }

@@ -352,6 +352,9 @@ fn managed_settings_that_cannot_be_loaded_stop_the_whole_sign_in() {
         "Your organization requires remote managed settings to load, but they could not be \
          loaded. Check your connection, and join your organization's network.",
         "Your organization requires remote mana\nged   sett\nings to load",
+        "Claude Code couldn't load your organization's settings, which are required before a \
+         session can start.",
+        "Claude Code couldn’t load your organi\nzation’s settings.",
     ] {
         for end in [
             of_turn(said),
@@ -361,6 +364,10 @@ fn managed_settings_that_cannot_be_loaded_stop_the_whole_sign_in() {
             assert_eq!(kind(&end), "organization settings", "{said}");
         }
     }
+    // What those settings forbid is no failure to load them.
+    let forbidden = "This tool is restricted by your organization's settings.";
+    assert!(!is_org_settings(forbidden));
+    assert_ne!(kind(&of_turn(forbidden)), "organization settings");
     // What the lead and the person read says what to check, and is known again as this.
     for fix in ["network or proxy", "sign in again", "admin"] {
         assert!(ORG_SETTINGS_DETAIL.contains(fix), "{fix}");

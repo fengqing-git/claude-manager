@@ -201,7 +201,11 @@ fn state_words(task: &CrewTask) -> String {
         CrewTaskState::Working => "working".to_owned(),
         CrewTaskState::Asking => match &task.question {
             Some(question) if question.kind == Some(CrewQuestionKind::Command) => {
-                "asks to run a command (read it)".to_owned()
+                match question.passed_on {
+                    Some(_) => "asks to run a command, which the person decides too (read it)",
+                    None => "asks to run a command (read it)",
+                }
+                .to_owned()
             }
             Some(question) if question.to == CrewQuestionTo::You => "asks the person".to_owned(),
             _ => "asks".to_owned(),

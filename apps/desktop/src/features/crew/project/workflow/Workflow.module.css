@@ -160,6 +160,33 @@
   user-select: text;
 }
 
+.itemIcon,
+.itemWarn {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-tertiary);
+  stroke-width: 1.8;
+}
+
+.itemWarn {
+  color: var(--color-warn);
+}
+
+.itemText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.itemProblem {
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
 .empty {
   margin: 0;
   padding: 18px 16px;

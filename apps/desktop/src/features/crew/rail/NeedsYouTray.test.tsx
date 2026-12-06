@@ -113,6 +113,40 @@ describe('what waits for the person', () => {
     expect(approval).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
   });
 
+  it('leads with what is said of a command 監工 passed on, and may approve it for the task', async () => {
+    const { user, call } = open(undefined, {
+      showcase: true,
+      arrange: (crew) => {
+        const asked = crew.task('th0009').question;
+        if (!asked) return;
+        asked.to = 'lead';
+        asked.summary = '只把 dist/ 上傳到預覽站台，不動正式站。';
+        asked.passedOn = {
+          at: new Date(crew.runtime.now()).toISOString(),
+          advice: { approve: false, note: '預覽站台今天在維護' },
+        };
+      },
+    });
+    const approval = await card(await findRail(), /^要你核准：部署登入頁預覽/);
+    expect(approval).toHaveTextContent('前端的說明只把 dist/ 上傳到預覽站台，不動正式站。');
+    expect(approval).toHaveTextContent('監工建議不核准預覽站台今天在維護');
+    expect(approval).not.toHaveTextContent('pnpm run deploy:preview');
+    await user.click(within(approval).getByRole('button', { name: '顯示完整指令' }));
+    expect(approval).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
+    await user.click(
+      within(approval).getByRole('checkbox', { name: '這個任務之後再跑同一條指令，也直接核准' }),
+    );
+    await user.click(
+      within(approval).getByRole('button', { name: '核准「部署登入頁預覽」的指令' }),
+    );
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0009',
+      question: 'q2',
+      approve: true,
+      always: true,
+    });
+  });
+
   it('hands in what 監工 merged only once the person says so, naming the command', async () => {
     const { user, call } = open(undefined, {
       showcase: true,

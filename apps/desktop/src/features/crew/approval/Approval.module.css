@@ -1,0 +1,168 @@
+/* What a member says its command does: its own words, set apart as a quote. */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 1px 0 1px 10px;
+  border-inline-start: 2px solid var(--crew-line-3);
+}
+
+.summaryBy {
+  margin: 0;
+  color: var(--crew-text-4);
+  font: 560 11px / 15px var(--font-ui);
+}
+
+.summaryText {
+  margin: 0;
+  color: var(--crew-text);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.summary[data-compact] .summaryText {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* 監工's word on it, tinted the way it leans. */
+.advice {
+  --advice-ink: var(--crew-ok-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+  border-radius: 9px;
+  background: var(--crew-ok-tint);
+}
+
+.advice[data-leans="deny"] {
+  --advice-ink: var(--crew-danger-ink);
+  background: color-mix(in srgb, var(--color-danger-dot) 11%, transparent);
+}
+
+.adviceHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--advice-ink);
+  font: 600 12.5px / 17px var(--font-ui);
+}
+
+.adviceHead :global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.adviceNote {
+  margin: 0;
+  padding-inline-start: 20px;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.late {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.late :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+}
+
+/* The full command one press away; what it holds unfolds under the press. */
+.reveal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.revealPress {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  margin-inline-start: -4px;
+  padding: 0 7px 0 3px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-live-ink);
+  font: 560 12px / 1 var(--font-ui);
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.revealPress[data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.revealPress[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.revealPress :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.revealPress[aria-expanded="true"] :global(.lucide) {
+  transform: rotate(90deg);
+}
+
+.revealBody {
+  padding-top: 6px;
+}
+
+/* A standing yes, in the card's own type rather than a form's. */
+.always.always {
+  --text-body: 12.5px;
+  --leading-body: 17px;
+  --text-secondary: 11.5px;
+  --leading-secondary: 16px;
+  --color-text-tertiary: var(--crew-text-4);
+  align-self: flex-start;
+  color: var(--crew-text-2);
+}
+
+.always.compact {
+  --text-body: 12px;
+  --leading-body: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revealPress,
+  .revealPress :global(.lucide) {
+    transition: none;
+  }
+}

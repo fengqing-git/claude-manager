@@ -46,6 +46,7 @@ describe('a command to approve', () => {
     const card = await region(view, '要執行這個指令嗎？');
     expect(card).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
     expect(card).toHaveTextContent('想把登入頁部署到預覽站台給你看。');
+    expect(within(card).queryByRole('button', { name: '顯示完整指令' })).toBeNull();
     await user.click(within(card).getByRole('button', { name: '核准執行' }));
     expect(call).toHaveBeenCalledWith('crew.approve', {
       task: 'th0009',
@@ -72,6 +73,102 @@ describe('a command to approve', () => {
       question: 'q2',
       approve: false,
       note: '先別部署',
+    });
+  });
+});
+
+describe('a command with the member’s summary', () => {
+  const summary = '只把 dist/ 上傳到預覽站台，不動正式站。風險低。';
+
+  it('leads with the summary and 監工’s advice, the whole command a press away', async () => {
+    const { user } = open('th0009', {
+      prepare: (crew) => {
+        const { question } = crew.task('th0009');
+        if (!question) return;
+        question.to = 'lead';
+        question.summary = summary;
+        question.passedOn = {
+          at: new Date(crew.runtime.now()).toISOString(),
+          advice: { approve: true, note: '預覽站台本來就是給人看的' },
+        };
+      },
+    });
+    const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
+    expect(card).toHaveTextContent('前端的說明');
+    expect(card).toHaveTextContent(summary);
+    expect(card).toHaveTextContent('監工建議核准預覽站台本來就是給人看的');
+    expect(card).not.toHaveTextContent('pnpm run deploy:preview');
+    expect(within(card).getByRole('button', { name: '核准執行' })).toBeInTheDocument();
+    const reveal = within(card).getByRole('button', { name: '顯示完整指令' });
+    expect(reveal).toHaveAttribute('aria-expanded', 'false');
+    await user.click(reveal);
+    expect(card).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
+    const words = card.textContent ?? '';
+    expect(words.indexOf('監工建議核准')).toBeLessThan(words.indexOf('pnpm run deploy:preview'));
+    expect(within(card).getByRole('button', { name: '收起指令' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('says so when 監工 did not decide in time', async () => {
+    open('th0009', {
+      prepare: (crew) => {
+        const { question } = crew.task('th0009');
+        if (!question) return;
+        question.to = 'lead';
+        question.passedOn = { at: new Date(crew.runtime.now()).toISOString() };
+      },
+    });
+    const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
+    expect(card).toHaveTextContent('監工 10 分鐘內沒有決定，改由你決定');
+    expect(card).toHaveTextContent('pnpm run deploy:preview -- --site sign-in');
+    expect(within(card).queryByRole('button', { name: '顯示完整指令' })).toBeNull();
+  });
+
+  it('keeps what cannot be seen in sight, open from the start and when folded', async () => {
+    const { user } = open('th0009', {
+      prepare: (crew) => {
+        const { question } = crew.task('th0009');
+        if (!question) return;
+        question.command = 'pnpm run deploy:preview\u202e -- --site sign-in';
+        question.summary = summary;
+      },
+    });
+    const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
+    expect(card).toHaveTextContent('pnpm run deploy:preview⟨U+202E⟩ -- --site sign-in');
+    await user.click(within(card).getByRole('button', { name: '收起指令' }));
+    expect(card).not.toHaveTextContent('pnpm run deploy:preview');
+    expect(card).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
+  });
+
+  it('approves the same command for the rest of the task only along with a yes', async () => {
+    const { user, call } = open('th0009');
+    const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
+    const always = within(card).getByRole('checkbox', { name: /^這個任務之後再跑同一條指令/ });
+    expect(card).toHaveTextContent('只限一字不差的同一條指令，到任務收掉為止。');
+    await user.click(always);
+    await user.click(within(card).getByRole('button', { name: '核准執行' }));
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0009',
+      question: 'q2',
+      approve: true,
+      always: true,
+    });
+    expect(
+      await screen.findByText('已核准，前端會執行；這個任務再跑同一條指令也直接核准'),
+    ).toBeInTheDocument();
+  });
+
+  it('never stands a no for the rest of the task', async () => {
+    const { user, call } = open('th0009');
+    const card = await region(await findTask('部署登入頁預覽'), '要執行這個指令嗎？');
+    await user.click(within(card).getByRole('checkbox', { name: /^這個任務之後再跑同一條指令/ }));
+    await user.click(within(card).getByRole('button', { name: '不核准' }));
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0009',
+      question: 'q2',
+      approve: false,
     });
   });
 });

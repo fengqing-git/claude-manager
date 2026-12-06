@@ -3,8 +3,8 @@
 // daemon uses.
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewTask } from '../../types';
-import { withDisks } from './disks';
 import { decisionsOf, recordDecision } from './decisions';
+import { withDisks } from './disks';
 import { sampleDiff } from './opsSamples';
 import { digestOf, flowOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
 import { type CrewState, type Handlers, missing, refused } from './state';
@@ -189,13 +189,16 @@ export function opsHandlers(crew: CrewState) {
     },
     'crew.dismissAsk': ({ goal, ask }) => withoutAsk(crew, goal, ask),
     'crew.decisions': (query) => decisionsOf(crew, query),
-    'crew.approve': ({ task: id, question }) => {
+    'crew.approve': ({ task: id, question, approve, always }) => {
       const task = crew.task(id);
       if (task.question?.id !== question) {
         throw refused('conflict', 'the question was answered already', { reason: 'answered' });
       }
       if (task.question.kind !== 'command') {
         throw refused('invalid_request', 'it asks for no command', { reason: 'not_a_command' });
+      }
+      if (always && !approve) {
+        throw refused('invalid_request', 'always goes only with approve', { field: 'always' });
       }
       return crew.goOn(task);
     },
