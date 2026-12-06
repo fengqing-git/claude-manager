@@ -132,7 +132,7 @@ async fn lists_crew_jobs_stops_leftovers_and_reports_each_end_once() {
     let listed = jobs.list().await;
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].state, HostJobState::Running);
-    assert_eq!(listed[0].instance, instance);
+    assert_eq!(listed[0].instance, Some(instance));
     assert!(listed[0].owner.is_none() && listed[0].tail == "compiling");
     // A detached command outlives its session: neither counted nor stopped with it.
     let detached = shell("sleep 30");

@@ -152,7 +152,7 @@ struct TaskTools {
 #[async_trait]
 impl builtin_rpc::Tools for TaskTools {
     fn definitions(&self) -> Value {
-        member_schema::definitions()
+        member_schema::definitions_for(self.account.is_none())
     }
 
     async fn call(&self, name: String, arguments: Value) -> Value {

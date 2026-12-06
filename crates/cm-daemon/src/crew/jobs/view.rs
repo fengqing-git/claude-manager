@@ -41,6 +41,13 @@ impl Crew {
             started_at: job.started_at,
             ended_at: job.ended_at.filter(|_| !is_running),
             tail: (!job.tail.is_empty()).then(|| job.tail.clone()),
+            pid: Some(job.pid),
+            // The daemon's own log: an account's is in that account's folder.
+            log: job
+                .log
+                .as_ref()
+                .filter(|_| job.instance.is_none())
+                .map(|log| log.display().to_string()),
         })
     }
 

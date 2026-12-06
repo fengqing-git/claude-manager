@@ -1,6 +1,7 @@
 // The words a member card says: its one line, and the sentence a screen reader hears.
 import type { TFunction } from 'i18next';
 import type { CrewMember } from '@/ipc/types';
+import { conditionWords } from '../../model/waitDetails';
 import {
   type Clock,
   heldWords,
@@ -16,18 +17,38 @@ export interface LineWords extends StateWords {
   extra?: string;
 }
 
+/** 「+1」 for a second one, nothing for none. */
+const moreWords = (t: TFunction, more: number) =>
+  more > 0 ? [t('crewLineup.line.more', { count: more })] : [];
+
+const extraOf = (parts: readonly string[]) =>
+  parts.length > 0 ? { extra: parts.join(' · ') } : {};
+
 export function lineWords(t: TFunction, look: CardLook, clock: Clock): LineWords {
   const { line, waiting } = look;
   const held = waiting > 0 ? { extra: t('crewLineup.line.waiting', { count: waiting }) } : {};
   switch (line.kind) {
-    case 'doing':
+    case 'doing': {
+      const queue = line.buildQueue;
       return {
         text: line.title,
-        ...(line.more > 0 ? { extra: t('crewLineup.line.more', { count: line.more }) } : {}),
+        ...extraOf([
+          ...(queue === undefined ? [] : [t('crewRail.flags.queue', { position: queue })]),
+          ...moreWords(t, line.more),
+        ]),
         tone: 'live',
       };
+    }
     case 'asking':
       return { text: t('crew.state.asking'), tone: 'you' };
+    case 'approval':
+      return { text: t('crewRail.question.lead.command'), tone: 'quiet' };
+    case 'condition':
+      return {
+        text: conditionWords(line.condition, clock, t),
+        ...extraOf(moreWords(t, line.more)),
+        tone: 'quiet',
+      };
     case 'resting':
       return { text: restWords(t, line.until, clock), ...held, tone: 'rest' };
     case 'held':

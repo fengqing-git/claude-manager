@@ -8,6 +8,7 @@ import type {
   CrewTaskDiff,
   CrewWatch,
 } from '../../types';
+import { HOME } from '../fixtures';
 import { crewIds, FOLDER, goalIds } from './samples';
 
 const MINUTE = 60_000;
@@ -52,6 +53,8 @@ export function sampleJobs(now: number): CrewJob[] {
       state: 'running',
       startedAt: at(-2),
       tail: '   Compiling auth v0.1.0\nrunning 12 tests\ntest lockout::five_failures ... ok',
+      pid: 48213,
+      log: `${HOME}/Library/Application Support/dev.zoe.claude-manager.dev/jobs/j00001.log`,
     },
     {
       ...of,
@@ -62,6 +65,7 @@ export function sampleJobs(now: number): CrewJob[] {
       startedAt: at(-34),
       endedAt: at(-30),
       tail: '✓ built in 3m 51s',
+      pid: 47120,
     },
     {
       ...of,

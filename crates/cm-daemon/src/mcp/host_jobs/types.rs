@@ -2,6 +2,7 @@
 //! output may hold secrets, so nothing here prints them.
 
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use cm_model::InstanceId;
@@ -92,7 +93,8 @@ pub(crate) enum EndCause {
 #[derive(Clone)]
 pub(crate) struct HostJob {
     pub(crate) key: HostJobKey,
-    pub(crate) instance: InstanceId,
+    /// The account whose `host` connection ran it; `None` for one the daemon started itself.
+    pub(crate) instance: Option<InstanceId>,
     /// `None` for a session that is not a crew's.
     pub(crate) owner: Option<JobOwner>,
     pub(crate) kind: HostJobKind,
@@ -111,6 +113,10 @@ pub(crate) struct HostJob {
     pub(crate) is_lingering: bool,
     /// Its last lines; never log them.
     pub(crate) tail: String,
+    /// The shell that runs the command.
+    pub(crate) pid: u32,
+    /// A detached command's output file.
+    pub(crate) log: Option<PathBuf>,
 }
 
 impl fmt::Debug for HostJob {

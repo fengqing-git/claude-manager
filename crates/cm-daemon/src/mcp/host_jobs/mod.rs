@@ -5,6 +5,7 @@
 mod alive;
 mod cleanup;
 mod connection;
+mod own;
 mod queue;
 mod record;
 mod state;
@@ -26,6 +27,7 @@ use tokio::sync::OnceCell;
 use self::alive::Alive;
 use self::cleanup::is_expired;
 use self::connection::{Live, caller_key, persist_owner};
+pub(crate) use self::own::{MAX_OWN_RUNNING, OwnStart, OwnStartError};
 use self::record::{
     CONNECTION_FILE, ConnectionNote, Marker, Record, has_marker, read_json, record_path, records,
     remove_record, set_marker,
@@ -52,6 +54,11 @@ pub(crate) struct HostJobs {
     instances: Option<PathBuf>,
     /// The build slot folder every account's cm-hostctl shares.
     build_slots: Option<PathBuf>,
+    /// What the daemon starts itself (`own.rs`): records in `jobs/<connection>`, output in
+    /// `logs`, as in an account's folder.
+    own: Option<PathBuf>,
+    /// Held while one of those starts, so that each gets a name of its own.
+    starting: Mutex<()>,
     /// Process ids are taken again after this computer restarts, so shells that ended before
     /// the daemon started are not matched by their group alone.
     started_ms: u64,
@@ -62,16 +69,23 @@ pub(crate) struct HostJobs {
 
 /// One connection's folder on disk.
 struct Folder {
-    instance: InstanceId,
+    /// `None` for the daemon's own.
+    instance: Option<InstanceId>,
     connection: String,
     path: PathBuf,
 }
 
 impl HostJobs {
     pub(crate) fn new(instances: Option<PathBuf>, build_slots: Option<PathBuf>) -> Arc<Self> {
+        let own = instances
+            .as_deref()
+            .and_then(Path::parent)
+            .map(|data| data.join("crew-jobs"));
         Arc::new(Self {
             instances,
             build_slots,
+            own,
+            starting: Mutex::default(),
             started_ms: now_ms(),
             live: Mutex::default(),
             recovered: OnceCell::new(),
@@ -285,7 +299,9 @@ impl HostJobs {
         if note.owner.is_some() {
             return (false, note.owner);
         }
-        let owner = caller_key(folder.instance, note.caller_pid, note.session.as_deref())
+        let owner = folder
+            .instance
+            .and_then(|instance| caller_key(instance, note.caller_pid, note.session.as_deref()))
             .and_then(|key| live.callers.get(&key).cloned());
         if let Some(owner) = &owner {
             persist_owner(&folder.path, owner);
@@ -312,12 +328,15 @@ impl HostJobs {
                     .into_iter()
                     .filter(|(name, _)| is_connection_id(name))
                     .map(move |(connection, path)| Folder {
-                        instance,
+                        instance: Some(instance),
                         connection,
                         path,
                     })
             })
             .collect();
+        if let Some(own) = &self.own {
+            folders.extend(self::own::folders(own));
+        }
         folders.sort_by(|first, second| second.connection.cmp(&first.connection));
         folders.truncate(MAX_CONNECTIONS);
         folders

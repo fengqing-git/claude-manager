@@ -282,7 +282,12 @@ fn wait_of(
         });
     }
     if task.live.is_chat_busy {
-        return Some(CrewWait::of(CrewWaitReason::Chats));
+        let (position, queue) = state.chat_place(&task.id).unzip();
+        return Some(CrewWait {
+            position,
+            queue,
+            ..CrewWait::of(CrewWaitReason::Chats)
+        });
     }
     if let Some(until) = rest {
         return Some(CrewWait {

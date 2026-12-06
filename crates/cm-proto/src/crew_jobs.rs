@@ -56,6 +56,14 @@ pub struct CrewJob {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub tail: Option<String>,
+    /// The process that runs it on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub pid: Option<u32>,
+    /// Where its output goes, when it has a file of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub log: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,4 +149,19 @@ pub struct CrewMachines {
     pub checked_at: Option<Timestamp>,
     /// The project has a status command.
     pub has_command: bool,
+    /// Members' conversations on this computer, which have a limit of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub chats: Option<CrewChatSeats>,
+}
+
+/// How many members' conversations are open, of how many there may be, and how many tasks wait
+/// for one; across every project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewChatSeats {
+    pub in_use: u32,
+    pub limit: u32,
+    pub waiting: u32,
 }

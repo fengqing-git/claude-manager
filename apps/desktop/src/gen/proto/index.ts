@@ -191,6 +191,7 @@ export type * from './CrewBatchOutcome';
 export type * from './CrewBuildSlots';
 export type * from './CrewCapacity';
 export type * from './CrewChanges';
+export type * from './CrewChatSeats';
 export type * from './CrewClosed';
 export type * from './CrewClosedHow';
 export type * from './CrewCondition';

@@ -160,9 +160,9 @@ pub use crew_handin::{
     RemoveCrewWorktree,
 };
 pub use crew_jobs::{
-    CrewBuildSlots, CrewJob, CrewJobState, CrewJobTarget, CrewMachine, CrewMachineEntry,
-    CrewMachines, CrewSlotUse, MAX_CREW_JOB_COMMAND_CHARS, MAX_CREW_JOB_TAIL_BYTES, MAX_CREW_JOBS,
-    MAX_CREW_MACHINES,
+    CrewBuildSlots, CrewChatSeats, CrewJob, CrewJobState, CrewJobTarget, CrewMachine,
+    CrewMachineEntry, CrewMachines, CrewSlotUse, MAX_CREW_JOB_COMMAND_CHARS,
+    MAX_CREW_JOB_TAIL_BYTES, MAX_CREW_JOBS, MAX_CREW_MACHINES,
 };
 pub use crew_lineup::{
     ApplyCrewLineup, CrewLineup, CrewLineupCard, CrewLineupQuery, CrewLineupTarget,
@@ -194,7 +194,8 @@ pub use crew_tasks::{
 };
 pub use crew_waits::{
     CrewCondition, CrewWatch, CrewWatchState, CrewWatchTarget, DEFAULT_CREW_WATCH_HOURS,
-    MAX_CREW_WATCH_HOURS, MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES,
+    MAX_CREW_WATCH_FILES, MAX_CREW_WATCH_HOURS, MAX_CREW_WATCH_NOTE_CHARS,
+    MAX_CREW_WATCH_TEXT_CHARS, MAX_CREW_WATCHES,
 };
 pub use delivery::{DeliveryState, DeliveryUpdate};
 pub use desktop_app::{

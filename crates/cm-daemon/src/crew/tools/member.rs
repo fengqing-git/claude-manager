@@ -1,4 +1,4 @@
-//! A member's tools: `ask`, `report`, `wait`, `note`, `machines`.
+//! A member's tools: `ask`, `report`, `wait`, `job`, `note`, `machines`.
 
 use std::sync::Arc;
 
@@ -18,6 +18,7 @@ use crate::crew::board::Reported;
 use crate::crew::board::record::json as to_json;
 use crate::crew::board::state::Event;
 use crate::crew::directory::validate::{self, invalid};
+use crate::crew::jobs::JobArgs;
 use crate::crew::persist::task_not_found;
 use crate::crew::run::report::Written;
 use crate::crew::waits::WaitArgs;
@@ -66,6 +67,11 @@ pub(super) async fn call(
             let wait: WaitArgs =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             crew.member_wait(task, wait).await
+        }
+        "job" => {
+            let job: JobArgs =
+                serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
+            crew.member_job(task, job).await
         }
         "machines" => match crew.task_view(task).await {
             Ok(view) => crew.machines_tool(&view.project).await,

@@ -119,6 +119,7 @@
       "handInUnknown": "等前面的交件合併",
       "time": "等到 {time}",
       "file": "等 {name} 出現",
+      "files": "等 {name} 或另外 {count, plural, other {# 個檔案}}出現",
       "log": "等 {name} 出現「{text}」",
       "process": "等一個程式跑完",
       "job": "等背景作業跑完",

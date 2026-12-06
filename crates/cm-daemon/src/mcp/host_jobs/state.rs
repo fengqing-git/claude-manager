@@ -15,7 +15,7 @@ use super::types::{EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, Job
 
 /// What surrounds a record.
 pub(super) struct Around<'a> {
-    pub(super) instance: InstanceId,
+    pub(super) instance: Option<InstanceId>,
     pub(super) connection: &'a str,
     /// The connection's jobs folder, `<state>/jobs/<connection>`.
     pub(super) folder: &'a Path,
@@ -79,6 +79,8 @@ pub(super) fn describe(around: &Around<'_>, name: &str, record: &Record) -> Host
         cause: ending.cause,
         is_lingering,
         tail: tail_of(around.folder, record),
+        pid: record.pid,
+        log: record.log.clone(),
     }
 }
 
@@ -144,7 +146,7 @@ fn tail_of(folder: &Path, record: &Record) -> String {
     let Some(log) = &record.log else {
         return tail::last_lines(&record.output);
     };
-    // Only a log in the account's own folder, as cm-hostctl writes them.
+    // Only a log in the account's own folder, as cm-hostctl writes them, or the daemon's.
     let logs = folder
         .parent()
         .and_then(Path::parent)

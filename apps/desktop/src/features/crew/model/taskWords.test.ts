@@ -298,6 +298,18 @@ describe('the newer waits, stops and hand-ins', () => {
       '等 dist.zip 出現',
     ],
     [
+      {
+        reason: 'condition',
+        condition: { kind: 'files', paths: ['/a/b/a.done', '/a/b/b.done', '/a/c.done'] },
+      },
+      '等 a.done 或另外 2 個檔案出現',
+    ],
+    [
+      { reason: 'condition', condition: { kind: 'files', paths: ['/a/b/a.done'] } },
+      '等 a.done 出現',
+    ],
+    [{ reason: 'condition', condition: { kind: 'files', paths: [] } }, '等條件成立'],
+    [
       { reason: 'condition', condition: { kind: 'log', path: '/a/ci.log', contains: '「OK」' } },
       '等 ci.log 出現「『OK』」',
     ],
@@ -319,6 +331,13 @@ describe('the newer waits, stops and hand-ins', () => {
     const shown = row(task('waiting', { wait }));
     expect(shown.text).toBe('排第 2／3 · 約 14:30 開始 · 等後端有空');
     expect(shown.detail).toContain('目前佔用：「資料表」，「權杖」');
+  });
+
+  it('leads a row waiting for a conversation with its place in that line', () => {
+    const wait: CrewWait = { reason: 'chats', position: 3, queue: 5 };
+    expect(row(task('waiting', { wait })).text).toBe('排第 3／5 · 等對話空位');
+    const first: CrewWait = { reason: 'chats', position: 1, queue: 1 };
+    expect(row(task('waiting', { wait: first })).text).toBe('排第 1 · 等對話空位');
   });
 
   it('says what was known of a stop over its kind, the program’s words in a tooltip', () => {

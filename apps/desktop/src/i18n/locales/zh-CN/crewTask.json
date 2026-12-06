@@ -111,6 +111,7 @@
       "title": "在等",
       "time": "{time}",
       "file": "{path} 出现或改变",
+      "files": "{paths} 其中一个出现或改变",
       "log": "{path} 出现“{text}”",
       "process": "这台电脑上的进程 {pid} 结束",
       "job": "后台作业 {job} 结束",

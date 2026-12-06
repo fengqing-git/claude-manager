@@ -111,6 +111,7 @@
       "title": "Waiting for",
       "time": "{time}",
       "file": "{path} to appear or change",
+      "files": "Any of {paths} to appear or change",
       "log": "“{text}” in {path}",
       "process": "Process {pid} on this computer to end",
       "job": "Background job {job} to end",

@@ -16,6 +16,14 @@ export function conditionWords(
       return t('crewRail.wait.time', { time: clock(condition.at) });
     case 'file':
       return t('crewRail.wait.file', { name: baseName(condition.path) });
+    case 'files': {
+      const [first, ...others] = condition.paths;
+      if (first === undefined) return t('crewRail.wait.condition');
+      const name = baseName(first);
+      return others.length === 0
+        ? t('crewRail.wait.file', { name })
+        : t('crewRail.wait.files', { name, count: others.length });
+    }
     case 'log': {
       const name = baseName(condition.path);
       const wrapper = wrapperIn(t('crewRail.wait.log', { name: '', text: '' }));

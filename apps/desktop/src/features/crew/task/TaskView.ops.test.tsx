@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@/ipc/errors';
 import type { MockCrew } from '@/ipc/mock/crew';
+import { FOLDER } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { CrewPage } from '../CrewPage';
@@ -358,6 +359,23 @@ describe('what a stopped or waiting task needs', () => {
     await user.click(within(card).getByRole('button', { name: '不等了' }));
     expect(call).toHaveBeenCalledWith('crew.cancelWatch', { watch: 'w00001' });
     expect(await screen.findByText('不再等了')).toBeInTheDocument();
+  });
+
+  it('names every file of a wait that any of several may end', async () => {
+    open('th0005', {
+      prepare: (crew) => {
+        const watch = crew.watches.find((each) => each.id === 'w00001');
+        if (!watch) throw new Error('no watch w00001');
+        watch.condition = {
+          kind: 'files',
+          paths: [`${FOLDER}/design/sign-in@2x.png`, `${FOLDER}/design/sign-in@3x.png`],
+        };
+      },
+    });
+    const card = await region(await findTask('等設計稿匯出後切圖'), '在等');
+    expect(card).toHaveTextContent(
+      'design/sign-in@2x.png，design/sign-in@3x.png 其中一個出現或改變',
+    );
   });
 
   it('notes a long silence and its limits', async () => {

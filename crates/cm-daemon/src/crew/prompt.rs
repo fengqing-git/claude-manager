@@ -88,6 +88,10 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          the user's language). End your turn after report, ask or wait.\n",
     );
     if about.is_agent {
+        text.push_str(
+            "Start a command that must run past your turn, such as a long build, with job, not \
+             with & or nohup, which can end with your turn; you hear when it ends.\n",
+        );
         text.push_str(&format!(
             "If you have no such tools, end your last message with a line `{REPORT} succeeded` or \
              `{REPORT} failed` followed by your report, or with a line `{ASK} <your question>`.\n"
@@ -208,6 +212,7 @@ mod tests {
         };
         let text = instructions(&about);
         assert!(text.contains("cm/front-taaaaa") && text.contains("CM-REPORT: succeeded"));
+        assert!(text.contains("with job, not with & or nohup"), "{text}");
         assert!(text.contains("/repo/.claude/crew-files/taaaaa/"), "{text}");
         assert!(text.contains("[Claude Manager approval]"));
         assert!(!text.contains("as written"));
@@ -225,6 +230,7 @@ mod tests {
         };
         let text = instructions(&about);
         assert!(text.contains("Change nothing in it") && !text.contains("CM-REPORT"));
+        assert!(!text.contains("with job"), "{text}");
     }
 
     #[test]

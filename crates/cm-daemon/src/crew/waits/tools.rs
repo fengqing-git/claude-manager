@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::condition::{self, Kept, words};
 use super::prepare::Asker;
-use super::{WaitArgs, WatchArgs, ended_already};
+use super::{CANCELLED_BY_LEAD, WaitArgs, WatchArgs, ended_already};
 use crate::crew::Crew;
 use crate::crew::board::Hold;
 use crate::crew::board::record::{json as to_json, word};
@@ -30,7 +30,7 @@ impl Crew {
         match op.unwrap_or("add") {
             "add" => self.add_watch(goal, &args).await,
             "list" => self.list_watches(goal).await,
-            "cancel" => self.cancel_own(goal, args.id.as_deref()).await,
+            "cancel" => self.cancel_in(goal, args.id.as_deref()).await,
             _ => Err(invalid("op", "unknown", "op is add, list or cancel")),
         }
     }
@@ -45,8 +45,8 @@ impl Crew {
         let wanted = condition::wanted(&args.fields(), now)?;
         let deadline = condition::deadline(&wanted, args.hours, now)?;
         let note = condition::note(args.note.as_deref());
+        // One at a time: waiting ends its turn, and no other task's waits take its room.
         let asker = self.member_asker(task)?;
-        self.check_room(&asker.goal).await?;
         let id = token("w");
         let prepared = self.prepare(&id, &asker, wanted).await?;
         if let Some(seen) = prepared.already {
@@ -113,22 +113,25 @@ impl Crew {
         }))
     }
 
+    /// The goal's watches, its members' waits too, the pending ones first.
     async fn list_watches(&self, goal: &str) -> Result<Value, ApiError> {
         let project = self.lead_asker(goal)?.project;
         let records = self
             .store
             .call(move |store| store.crew_project_watches(&project, LISTED_ENDED))
             .await?;
-        let rows: Vec<Value> = records
+        let mut watches: Vec<CrewWatch> = records
             .into_iter()
-            .filter(|record| record.goal == goal && record.task.is_none())
+            .filter(|record| record.goal == goal)
             .filter_map(condition::view)
-            .map(row)
             .collect();
+        watches.sort_by_key(|watch| watch.state != CrewWatchState::Pending);
+        let rows: Vec<Value> = watches.into_iter().map(row).collect();
         Ok(json!({"watches": rows}))
     }
 
-    async fn cancel_own(&self, goal: &str, id: Option<&str>) -> Result<Value, ApiError> {
+    /// Cancels one of the goal's: the lead's own, or a member's wait, whose member goes on.
+    async fn cancel_in(&self, goal: &str, id: Option<&str>) -> Result<Value, ApiError> {
         let Some(id) = id.filter(|id| !id.is_empty()) else {
             return Err(invalid("id", "empty", "cancel needs the watch's id"));
         };
@@ -136,7 +139,7 @@ impl Crew {
             .watch_record(id)
             .await
             .ok()
-            .filter(|record| record.goal == goal && record.task.is_none())
+            .filter(|record| record.goal == goal)
             .ok_or_else(|| {
                 invalid(
                     "id",
@@ -144,13 +147,17 @@ impl Crew {
                     "the goal has no such watch: op list lists them",
                 )
             })?;
-        self.end_watch(
-            &record.id,
-            CrewWatchState::Cancelled,
-            Some("you cancelled it"),
-        )
-        .await
-        .ok_or_else(ended_already)?;
+        let why = match record.task {
+            Some(_) => CANCELLED_BY_LEAD,
+            None => "you cancelled it",
+        };
+        let ended = self
+            .end_watch(&record.id, CrewWatchState::Cancelled, Some(why))
+            .await
+            .ok_or_else(ended_already)?;
+        if ended.task.is_some() {
+            self.tell_cancelled(&ended, why).await;
+        }
         Ok(json!({"cancelled": record.id}))
     }
 }
@@ -182,6 +189,7 @@ fn record(
 fn row(watch: CrewWatch) -> Value {
     let mut row = json!({
         "id": watch.id,
+        "task": watch.task,
         "waiting_for": words(&watch.condition),
         "state": watch.state,
         "until": watch.deadline,

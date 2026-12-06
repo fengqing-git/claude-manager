@@ -12,6 +12,7 @@ use jiff::tz::TimeZone;
 use super::text::{boundary, stop_words};
 use crate::crew::Crew;
 use crate::crew::board::record::word;
+use crate::crew::waits::condition_words;
 
 /// Most bytes of the list.
 const MAX_BYTES: usize = 6 * 1024;
@@ -244,8 +245,16 @@ fn waiting_words(task: &CrewTask) -> String {
         ),
         CrewWaitReason::Paused => "waiting, all work is paused".to_owned(),
         CrewWaitReason::Folder => "waiting for a folder the person must give".to_owned(),
-        CrewWaitReason::Chats => "waiting for a free conversation".to_owned(),
-        CrewWaitReason::Condition => format!("waiting for what it watches{until}"),
+        CrewWaitReason::Chats => match (wait.position, wait.queue) {
+            (Some(position), Some(queue)) => {
+                format!("waiting for a free conversation, {position} of {queue} in line")
+            }
+            _ => "waiting for a free conversation".to_owned(),
+        },
+        CrewWaitReason::Condition => match &wait.condition {
+            Some(condition) => format!("waiting for {}{until}", condition_words(condition)),
+            None => format!("waiting for what it watches{until}"),
+        },
     }
 }
 
@@ -268,6 +277,9 @@ fn watch_line(watch: &CrewWatch) -> String {
     let what = match &watch.condition {
         CrewCondition::Time { at: time } => format!("the time {}", at(*time)),
         CrewCondition::File { path } => format!("the file {path} appears or changes"),
+        CrewCondition::Files { paths } => {
+            format!("one of the files {} appears or changes", paths.join(", "))
+        }
         CrewCondition::Log { path, contains } => format!("{path} contains “{contains}”"),
         CrewCondition::Process { pid } => format!("process {pid} ends"),
         CrewCondition::Job { job } => format!("job {job} ends"),

@@ -119,6 +119,7 @@
       "handInUnknown": "Waiting for an earlier hand-in to merge",
       "time": "Waiting until {time}",
       "file": "Waiting for {name} to appear",
+      "files": "Waiting for {name} or {count, plural, one {# other file} other {# other files}} to appear",
       "log": "Waiting for “{text}” in {name}",
       "process": "Waiting for a program to end",
       "job": "Waiting for a background job",

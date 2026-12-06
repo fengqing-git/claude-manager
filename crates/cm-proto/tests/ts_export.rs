@@ -365,6 +365,7 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewMachineEntry>(&config, write);
     export::<cm_proto::CrewMachine>(&config, write);
     export::<cm_proto::CrewMachines>(&config, write);
+    export::<cm_proto::CrewChatSeats>(&config, write);
     export::<cm_proto::CrewHandInCommands>(&config, write);
     export::<cm_proto::CrewHandInState>(&config, write);
     export::<cm_proto::CrewHandIn>(&config, write);

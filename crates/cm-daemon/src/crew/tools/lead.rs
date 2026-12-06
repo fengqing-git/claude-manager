@@ -385,7 +385,12 @@ impl Lead<'_> {
             let verdict = detail.report_card.as_ref().and_then(|card| card.verdict);
             self.crew.done_next(&one.task, verdict)
         });
-        Ok(answers::whole(&detail, &words, done))
+        let mut answer = answers::whole(&detail, &words, done);
+        let jobs = self.crew.task_jobs(&one.task).await;
+        if !jobs.is_empty() {
+            answer["jobs"] = answers::jobs(&jobs);
+        }
+        Ok(answer)
     }
 
     async fn send(&self, send: Send) -> Result<Value, ApiError> {

@@ -9,8 +9,8 @@ use cm_proto::{
 use cm_store::{CrewMessageRecord, CrewWatchRecord};
 use jiff::Timestamp;
 
-use super::CANCELLED_BY_PERSON;
 use super::condition::{self, Kept, words};
+use super::{CANCELLED_BY_LEAD, CANCELLED_BY_PERSON};
 use crate::crew::Crew;
 use crate::crew::asks::notice::not_a_notice;
 use crate::crew::board::record::word;
@@ -141,10 +141,21 @@ impl Crew {
         released == Some(true)
     }
 
-    /// A wait whose task went on, or was moved to another conversation, ends unheard.
+    /// A wait whose task went on, ended, or was moved to another conversation, ends unheard.
     pub(super) async fn drop_wait(&self, task: &str, watch: &str) {
         let was_held = self.release_hold(task, watch);
-        self.end_watch(watch, CrewWatchState::Cancelled, Some("the task went on"))
+        let is_open = self.state().tasks.get(task).is_some_and(|task| {
+            !matches!(
+                task.state,
+                CrewTaskState::Done | CrewTaskState::Stopped | CrewTaskState::Closed
+            )
+        });
+        let why = if is_open {
+            "the task went on"
+        } else {
+            "the task ended"
+        };
+        self.end_watch(watch, CrewWatchState::Cancelled, Some(why))
             .await;
         if was_held {
             self.publish_task(task);
@@ -224,18 +235,23 @@ impl Crew {
         self.go_on(task, &watch.id, text, history).await;
     }
 
-    /// A watch the person cancelled: its member goes on, or the lead hears of it.
-    pub(super) async fn tell_cancelled(&self, watch: &CrewWatch) {
+    /// A watch the person, or for a member's the lead, cancelled (`why`): its member goes on,
+    /// or the lead hears of its own.
+    pub(super) async fn tell_cancelled(&self, watch: &CrewWatch, why: &str) {
         let what = words(&watch.condition);
         match &watch.task {
             Some(task) => {
+                let who = if why == CANCELLED_BY_LEAD {
+                    "the lead"
+                } else {
+                    "the person"
+                };
                 let text = format!(
-                    "Claude Manager: the person cancelled your wait for {}. Go on without it, \
-                     or ask if you cannot.",
+                    "Claude Manager: {who} cancelled your wait for {}. Go on without it, or ask \
+                     if you cannot.",
                     not_a_notice(&what)
                 );
-                self.go_on(task, &watch.id, text, CANCELLED_BY_PERSON.to_owned())
-                    .await;
+                self.go_on(task, &watch.id, text, why.to_owned()).await;
             }
             None => {
                 let news = News::Watch {

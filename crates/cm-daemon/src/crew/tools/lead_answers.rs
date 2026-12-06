@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use cm_proto::{
-    AgentTier, CrewDelivery, CrewGoal, CrewLandingProblem, CrewLandingState, CrewMerge,
+    AgentTier, CrewDelivery, CrewGoal, CrewJob, CrewLandingProblem, CrewLandingState, CrewMerge,
     CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard, CrewSent, CrewShortage, CrewTask,
     CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker, CrewWorkerState, TeamQuotaReading,
     TeamQuotaWindow,
@@ -14,6 +14,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Map, Value, json};
 
 use crate::crew::news::text::boundary;
+use crate::crew::waits::condition_words;
 
 pub(super) const WAIT: &str =
     "Nothing to wait for here: go on, or end your turn; you hear when it asks, is done or stops.";
@@ -95,6 +96,7 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
                 None => position.to_string(),
             }),
             "held_by": wait.holders,
+            "waiting_for": wait.condition.as_ref().map(condition_words),
             "starts_about": wait.eta.map(local),
             "needs": (wait.reason == CrewWaitReason::Folder).then_some(
                 "its member's account may not use the project's folder; the person lets it use the wider shared folder around it, with a button on the task"
@@ -142,6 +144,25 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
         "worktree": task.worktree.as_deref().and_then(worktree),
         "unread": (task.unread > 0).then_some(task.unread),
     }))
+}
+
+/// A task's background jobs as `read` shows them; what they ran and printed is its member's.
+pub(super) fn jobs(jobs: &[CrewJob]) -> Value {
+    let data = Data::new();
+    let rows = jobs.iter().map(|job| {
+        compact(json!({
+            "id": job.id.rsplit_once('.').map_or(job.id.as_str(), |(_, name)| name),
+            "state": job.state,
+            "pid": job.pid,
+            "log": job.log,
+            "exit_code": job.exit_code,
+            "started_at": local(job.started_at),
+            "ended_at": job.ended_at.map(local),
+            "command": data.maybe(Some(job.command.as_str())),
+            "last_lines": data.maybe(job.tail.as_deref()),
+        }))
+    });
+    Value::Array(rows.collect())
 }
 
 /// Where a worktree is in the repository: no path of this computer's.
@@ -600,6 +621,34 @@ mod tests {
         assert_eq!(row["wait"]["place"], "2 of 3");
         assert_eq!(row["wait"]["held_by"], json!(["t00000"]));
         assert_eq!(row["scope_overlaps"], json!(["t00002"]));
+    }
+
+    #[test]
+    fn a_row_says_what_its_member_waits_for() {
+        let about = About {
+            has_card: true,
+            is_live: true,
+            needs_person: false,
+            is_stuck: false,
+        };
+        let mut view = crate::crew::board::record::tests::task("t00001").view(about);
+        view.wait = Some(cm_proto::CrewWait {
+            condition: Some(cm_proto::CrewCondition::Files {
+                paths: vec!["/repo/a.out".into(), "/repo/b.out".into()],
+            }),
+            ..cm_proto::CrewWait::of(CrewWaitReason::Condition)
+        });
+        let waits = row(&view);
+        assert_eq!(
+            waits["wait"]["waiting_for"],
+            "one of the files /repo/a.out, /repo/b.out to appear or change"
+        );
+        view.wait = Some(cm_proto::CrewWait {
+            position: Some(4),
+            queue: Some(9),
+            ..cm_proto::CrewWait::of(CrewWaitReason::Chats)
+        });
+        assert_eq!(row(&view)["wait"]["place"], "4 of 9");
     }
 
     #[test]

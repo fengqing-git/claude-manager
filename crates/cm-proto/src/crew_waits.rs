@@ -12,8 +12,10 @@ pub const MAX_CREW_WATCH_HOURS: u32 = 7 * 24;
 pub const MAX_CREW_WATCH_NOTE_CHARS: usize = 200;
 /// Longest string a log is searched for, in characters.
 pub const MAX_CREW_WATCH_TEXT_CHARS: usize = 200;
-/// Most watches of one goal pending at once.
+/// Most watches of one goal's lead pending at once; each member's task has one wait of its own.
 pub const MAX_CREW_WATCHES: usize = 32;
+/// Most files one condition waits for.
+pub const MAX_CREW_WATCH_FILES: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -23,6 +25,8 @@ pub enum CrewCondition {
     Time { at: Timestamp },
     /// The file appears or changes. A path inside the goal's project folders.
     File { path: String },
+    /// Any of the files appears or changes.
+    Files { paths: Vec<String> },
     /// The file contains the string.
     Log { path: String, contains: String },
     /// A process on this computer ends.

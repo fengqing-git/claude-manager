@@ -4,6 +4,7 @@
 import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
+  CrewChatSeats,
   CrewGoal,
   CrewJob,
   CrewLineup,
@@ -98,6 +99,8 @@ export class CrewState {
   readonly kept = new Map<string, string>();
   watches: CrewWatch[];
   jobs: CrewJob[];
+  /** Members' conversations on this computer, every project's; null: the daemon says nothing. */
+  chatSeats: CrewChatSeats | null = { inUse: 9, limit: 64, waiting: 0 };
   /** Structured reports, by task. */
   readonly cards = new Map<string, CrewReportCard>();
   /** Paths of the worktrees the person removed. */

@@ -153,8 +153,9 @@ export function showcase(crew: CrewState): void {
   add('th0007', '整理登入相關文件', crewIds.design, 9, {
     state: 'waiting',
     next: 'itself',
-    wait: { reason: 'chats' },
+    wait: { reason: 'chats', position: 1, queue: 1 },
   });
+  crew.chatSeats = { inUse: 64, limit: 64, waiting: 1 };
   add('th0008', '登入 API 速率限制', crewIds.backend, 8, {
     state: 'waiting',
     next: 'itself',

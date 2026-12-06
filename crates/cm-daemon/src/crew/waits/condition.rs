@@ -1,8 +1,8 @@
 //! A watch's condition: what was asked, how it is kept, and how it reads in words.
 
 use cm_proto::{
-    ApiError, CrewCondition, CrewWatch, DEFAULT_CREW_WATCH_HOURS, MAX_CREW_WATCH_HOURS,
-    MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS,
+    ApiError, CrewCondition, CrewWatch, DEFAULT_CREW_WATCH_HOURS, MAX_CREW_WATCH_FILES,
+    MAX_CREW_WATCH_HOURS, MAX_CREW_WATCH_NOTE_CHARS, MAX_CREW_WATCH_TEXT_CHARS,
 };
 use cm_store::CrewWatchRecord;
 use jiff::{SignedDuration, Timestamp};
@@ -20,6 +20,7 @@ pub(super) struct Fields<'a> {
     pub(super) at: Option<&'a str>,
     pub(super) after_minutes: Option<u32>,
     pub(super) file: Option<&'a str>,
+    pub(super) files: &'a [String],
     pub(super) log: Option<&'a str>,
     pub(super) contains: Option<&'a str>,
     pub(super) pid: Option<u32>,
@@ -31,7 +32,12 @@ pub(super) struct Fields<'a> {
 pub(super) enum Wanted {
     Time(Timestamp),
     File(String),
-    Log { path: String, contains: String },
+    /// Two or more.
+    Files(Vec<String>),
+    Log {
+        path: String,
+        contains: String,
+    },
     Process(u32),
     Job(String),
 }
@@ -43,6 +49,9 @@ pub(super) struct Kept {
     pub(super) condition: CrewCondition,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) mark: Option<Mark>,
+    /// Of `Files`: what each was when asked, in their order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) marks: Vec<Option<Mark>>,
     /// A member's wait: its card and conversation then, as a task moved since waits no more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) member: Option<String>,
@@ -79,10 +88,17 @@ pub(super) fn wanted(fields: &Fields<'_>, now: Timestamp) -> Result<Wanted, ApiE
         given(fields.job),
     );
     let contains = fields.contains.filter(|text| !text.is_empty());
+    let mut files: Vec<&str> = fields
+        .files
+        .iter()
+        .filter_map(|file| given(Some(file.as_str())))
+        .collect();
+    files.dedup();
     let count = [
         at.is_some(),
         fields.after_minutes.is_some(),
         file.is_some(),
+        !files.is_empty(),
         log.is_some(),
         fields.pid.is_some(),
         job.is_some(),
@@ -94,7 +110,7 @@ pub(super) fn wanted(fields: &Fields<'_>, now: Timestamp) -> Result<Wanted, ApiE
         return Err(invalid(
             "condition",
             "count",
-            "give exactly one of at, after_minutes, file, log with contains, pid or job",
+            "give exactly one of at, after_minutes, file, files, log with contains, pid or job",
         ));
     }
     if log.is_none() && contains.is_some() {
@@ -108,6 +124,9 @@ pub(super) fn wanted(fields: &Fields<'_>, now: Timestamp) -> Result<Wanted, ApiE
     }
     if let Some(file) = file {
         return Ok(Wanted::File(path("file", file)?));
+    }
+    if !files.is_empty() {
+        return any_of(&files);
     }
     if let Some(log) = log {
         let Some(contains) = contains else {
@@ -171,6 +190,24 @@ fn too_far(field: &str) -> ApiError {
     invalid(field, "range", format!("at most {days} days ahead"))
 }
 
+fn any_of(files: &[&str]) -> Result<Wanted, ApiError> {
+    if files.len() > MAX_CREW_WATCH_FILES {
+        return Err(invalid(
+            "files",
+            "too_many",
+            format!("files is at most {MAX_CREW_WATCH_FILES} paths"),
+        ));
+    }
+    let mut paths = files
+        .iter()
+        .map(|file| path("files", file))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(match paths.len() {
+        1 => Wanted::File(paths.remove(0)),
+        _ => Wanted::Files(paths),
+    })
+}
+
 fn path(field: &str, text: &str) -> Result<String, ApiError> {
     if text.len() > MAX_PATH_BYTES || text.chars().any(char::is_control) {
         return Err(invalid(
@@ -232,10 +269,13 @@ pub(super) fn note(text: Option<&str>) -> Option<String> {
 }
 
 /// What is waited for, after "waits for".
-pub(super) fn words(condition: &CrewCondition) -> String {
+pub(in crate::crew) fn words(condition: &CrewCondition) -> String {
     match condition {
         CrewCondition::Time { at } => format!("the time {at}"),
         CrewCondition::File { path } => format!("the file {path} to appear or change"),
+        CrewCondition::Files { paths } => {
+            format!("one of the files {} to appear or change", paths.join(", "))
+        }
         CrewCondition::Log { path, contains } => {
             format!("{path} to contain \"{contains}\"")
         }
@@ -281,6 +321,7 @@ mod tests {
             at: Some("  "),
             after_minutes: None,
             file: Some(""),
+            files: &[],
             log: None,
             contains: None,
             pid: None,
@@ -303,6 +344,28 @@ mod tests {
             ..at
         };
         assert!(wanted(&far, now).is_err());
+        let paths = ["a.done".to_owned(), " ".to_owned(), "a.failed".to_owned()];
+        let files = Fields {
+            at: None,
+            files: &paths,
+            ..none
+        };
+        assert_eq!(
+            wanted(&files, now).unwrap(),
+            Wanted::Files(vec!["a.done".into(), "a.failed".into()])
+        );
+        let one = ["a.done".to_owned(), "a.done".to_owned()];
+        let files = Fields {
+            files: &one,
+            ..files
+        };
+        assert_eq!(wanted(&files, now).unwrap(), Wanted::File("a.done".into()));
+        let many: Vec<String> = (0..9).map(|index| format!("{index}.done")).collect();
+        let files = Fields {
+            files: &many,
+            ..files
+        };
+        assert!(wanted(&files, now).is_err());
         assert_eq!(job_name("0192-aaaa.j3"), "j3");
         assert_eq!(note(Some(" two\n words ")).as_deref(), Some("two words"));
     }

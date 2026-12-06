@@ -126,6 +126,7 @@ export type {
   CrewBuildSlots,
   CrewCapacity,
   CrewChanges,
+  CrewChatSeats,
   CrewClosed,
   CrewClosedHow,
   CrewCondition,

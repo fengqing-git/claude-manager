@@ -300,5 +300,6 @@ export function machinesOf(crew: CrewState, project: string): CrewMachines {
       : [],
     ...(view.machineCommand ? { checkedAt: since(0) } : {}),
     hasCommand: view.machineCommand !== undefined,
+    ...(crew.chatSeats ? { chats: { ...crew.chatSeats } } : {}),
   };
 }

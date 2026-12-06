@@ -119,6 +119,7 @@
       "handInUnknown": "先の提出のマージを待っています",
       "time": "{time} まで待機",
       "file": "{name} ができるのを待っています",
+      "files": "{name} ほか {count, plural, other {# 件}}のどれかができるのを待っています",
       "log": "{name} に「{text}」が出るのを待っています",
       "process": "プログラムの終了を待っています",
       "job": "バックグラウンド処理を待っています",
