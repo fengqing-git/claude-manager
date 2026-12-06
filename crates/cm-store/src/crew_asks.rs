@@ -131,7 +131,7 @@ impl Store {
         let mut values = vec![Value::Text(filter.project.clone())];
         let mut wheres = vec![
             "goal_id IN (SELECT id FROM crew_goals WHERE project_id = ?1)".to_owned(),
-            "kind <> 'command' AND state <> 'open'".to_owned(),
+            "kind IN ('question', 'report') AND state <> 'open'".to_owned(),
             "answered_by IS NOT NULL AND answered_at IS NOT NULL".to_owned(),
         ];
         if let Some(goal) = &filter.goal {

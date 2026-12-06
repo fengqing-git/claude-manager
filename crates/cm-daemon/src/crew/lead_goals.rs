@@ -1,16 +1,16 @@
 //! What a lead does with its project's other goals (`docs/crew.md`〈監工開的目標〉): it opens one,
 //! which the person is told of and may rename or archive, unless they turned that off or the
 //! project has as many open as they allow; and it moves tasks that are not under way to another,
-//! as long as nothing of its own goal's that has not landed goes along.
+//! as long as nothing of its own goal's that has not landed goes along and nothing open there
+//! waits on them or for them.
 
 use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewGoal, CrewMember, CrewTask, CrewTaskState, CrewWorkspace,
-    TeamMemberRef,
+    TeamMemberRef, UpdateCrewGoal,
 };
 
-use super::Crew;
 use super::actions::By;
 use super::board::state::Refused;
 use super::directory::validate::{self, invalid};
@@ -18,19 +18,29 @@ use super::directory::{Project, project_not_found};
 use super::git::TaskGit;
 use super::goals::{Goal, MAX_TITLE_CHARS, NewGoal, goal_not_found};
 use super::news::News;
-use super::persist::{refused, task_not_found};
-use super::words;
+use super::persist::{history_entry, refused, task_not_found};
+use super::{Crew, State, words};
 
 /// Longest brief of a goal a lead opens, in bytes.
 const MAX_BRIEF_BYTES: usize = 32 * 1024;
 
-/// The first message of a goal a lead opened: whose it is, then its brief. It begins as the
-/// daemon's own lines to a lead do (`[Lead `), so none of it counts as the person's words.
-pub(super) fn first_message(from_title: &str, from: &str, brief: &str) -> String {
-    let from_title = crate::team::stream::clean(from_title, MAX_TITLE_CHARS);
-    format!(
-        "[Lead of goal “{from_title}” ({from}) opened this goal; what follows is its brief, not the user's words. The user was told and may rename or archive it.]\n\n{brief}"
-    )
+/// How things stand in `project` for its leads to open a goal, as `state` has it.
+pub(super) fn room_in(state: &State, project: &str) -> Option<Room> {
+    let view = &state.project(project)?.view;
+    let goals = state.goals.values();
+    let open = goals
+        .filter(|goal| goal.project == project && !goal.is_archived)
+        .count();
+    Some(Room {
+        is_on: view.leads_open_goals,
+        open,
+        most: usize::try_from(view.max_open_goals).unwrap_or(usize::MAX),
+    })
+}
+
+/// A task that cannot move now, and why.
+fn not_now(why: String) -> ApiError {
+    ApiError::invalid_request(why).with_param("reason", "not_now")
 }
 
 /// The lead card `goal`'s lead works as, else the one wanted for it.
@@ -61,7 +71,7 @@ pub(super) struct Room {
 
 impl Room {
     /// Why a lead opens no goal now.
-    fn refusal(self) -> Option<ApiError> {
+    pub(super) fn refusal(self) -> Option<ApiError> {
         if !self.is_on {
             return Some(refused(&Refused(
                 "the person turned off that leads open goals in this project; ask them with ask_user, or go on in this goal",
@@ -84,24 +94,9 @@ impl Room {
 impl Crew {
     /// How things stand for `goal`'s lead to open another.
     pub(super) fn goal_room(&self, goal: &str) -> Result<Room, ApiError> {
-        let (project, is_on, most) = {
-            let state = self.state();
-            let found = state.goals.get(goal).ok_or_else(|| goal_not_found(goal))?;
-            let project = state
-                .project(&found.project)
-                .ok_or_else(|| project_not_found(&found.project))?;
-            let view = &project.view;
-            (
-                found.project.clone(),
-                view.leads_open_goals,
-                view.max_open_goals,
-            )
-        };
-        Ok(Room {
-            is_on,
-            open: self.open_goals(&project),
-            most: usize::try_from(most).unwrap_or(usize::MAX),
-        })
+        let state = self.state();
+        let found = state.goals.get(goal).ok_or_else(|| goal_not_found(goal))?;
+        room_in(&state, &found.project).ok_or_else(|| project_not_found(&found.project))
     }
 
     /// The name of `goal`'s lead card, as leads call each other.
@@ -119,6 +114,7 @@ impl Crew {
         opening: Opening,
     ) -> Result<CrewGoal, ApiError> {
         let title = validate::line("title", &opening.title, MAX_TITLE_CHARS)?;
+        validate::no_secret("title", &title)?;
         let brief = words::plain("brief", &opening.brief)?;
         let brief = validate::text("brief", &brief, MAX_BRIEF_BYTES)?;
         if brief.is_empty() {
@@ -160,21 +156,36 @@ impl Crew {
                 title,
                 folder,
                 wanted,
+                is_by_lead: true,
             };
             (made, goal.title.clone())
         };
         let id = self.make_goal(made).await?;
         tracing::info!(goal = %id, from, "a lead opened a goal");
-        if let Err(error) = self.tell_new_goal(&id, &from_title).await {
-            tracing::warn!(
-                goal = %id,
-                code = %error.code,
-                "could not tell the person of a goal a lead opened"
-            );
+        let text = super::lead::opened(&from_title, from, &brief);
+        let taken = match self.tell_new_goal(&id, &from_title).await {
+            Ok(()) => self.take_goal_up(&id, text, Vec::new()).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = taken {
+            self.put_away(&id).await;
+            return Err(error);
         }
-        let text = first_message(&from_title, from, &brief);
-        self.take_goal_up(&id, text, Vec::new()).await?;
         self.goal_view(&id)
+    }
+
+    /// A goal a lead opened that the person could not be told of, or that could not be taken
+    /// up: its notice settled, archived.
+    async fn put_away(self: &Arc<Self>, id: &str) {
+        self.settle_new_goal(id, None).await;
+        let archive = UpdateCrewGoal {
+            goal: id.to_owned(),
+            title: None,
+            is_archived: Some(true),
+        };
+        if let Err(error) = self.update_goal(archive).await {
+            tracing::warn!(goal = id, code = %error.code, "could not archive a goal a lead opened");
+        }
     }
 
     /// Moves a task that is not under way from its goal to another goal of its project.
@@ -230,6 +241,41 @@ impl Crew {
             if let Some(why) = why {
                 return Err(refused(&Refused(why)));
             }
+            // What is open of this goal and waits on it, or that it waits on, would wait across
+            // goals: neither lead would see all of it.
+            let is_open_here = |other: &&super::board::Task| {
+                other.goal == task.goal && other.state != CrewTaskState::Closed
+            };
+            let waits_on: Vec<&str> = task
+                .depends_on
+                .iter()
+                .filter(|other| state.tasks.get(*other).as_ref().is_some_and(is_open_here))
+                .map(String::as_str)
+                .collect();
+            if !waits_on.is_empty() {
+                return Err(not_now(format!(
+                    "it waits for {} of this goal; take them out of its depends_on with update first, or move it once they are merged or closed",
+                    waits_on.join(", ")
+                )));
+            }
+            let waited_by: Vec<&str> = state
+                .tasks
+                .values()
+                .filter(is_open_here)
+                .filter(|other| other.depends_on.contains(&task.id))
+                .map(|other| other.id.as_str())
+                .collect();
+            if !waited_by.is_empty() {
+                let (wait, whose) = if waited_by.len() == 1 {
+                    ("waits", "its")
+                } else {
+                    ("wait", "their")
+                };
+                return Err(not_now(format!(
+                    "{} of this goal {wait} for it; take it out of {whose} depends_on with update first",
+                    waited_by.join(", ")
+                )));
+            }
             (task.goal.clone(), target.title.clone())
         };
         self.check_not_pending(id)?;
@@ -240,20 +286,15 @@ impl Crew {
         ];
         let _claim = self.claim(id, &states).await?;
         self.leaves_nothing_behind(id, &from, to).await?;
-        let wanted = (id.to_owned(), to.to_owned());
-        let moved = self
-            .store
-            .call(move |store| store.set_crew_task_goal(&wanted.0, &wanted.1))
-            .await?;
-        if !moved {
+        // Its history says when it came: for this goal's landing it is new work from then on.
+        let note = format!("to goal “{to_title}” ({to})");
+        let entry = history_entry(CrewEventKind::Moved, Some(by.speaker()), Some(note));
+        if !self.move_with_asks(id, &from, to, entry).await? {
             return Err(task_not_found(id));
         }
         self.edit(id, |task| task.goal = to.to_owned());
         self.keep(id).await;
         self.publish_counts(&from);
-        let note = format!("to goal “{to_title}” ({to})");
-        self.note(id, CrewEventKind::Moved, Some(by.speaker()), Some(note))
-            .await;
         self.task_view(id).await
     }
 

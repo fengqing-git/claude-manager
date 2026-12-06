@@ -97,7 +97,7 @@ impl Entered {
         match &sent.what {
             Sending::News(_) | Sending::Kept(What::Line) => push(&mut self.ours, words),
             // A goal another lead opened begins with that lead's brief, not the person's words.
-            Sending::Kept(What::First) if sent.text.starts_with(prompt::HANDOVER) => {
+            Sending::Kept(What::First) if prompt::is_opened(&sent.text) => {
                 push(&mut self.ours, words);
             }
             Sending::Kept(What::First | What::Said(_)) => push(&mut self.said, (words, sent.at)),
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_goal_another_lead_opened_begins_with_none_of_the_persons_words() {
-        let opened = crate::crew::lead_goals::first_message("Login", "oabc12", "Make signup.");
+        let opened = prompt::opened("Login", "oabc12", "Make signup.");
         let mut entered = Entered::default();
         entered.note(&sent(Sending::Kept(What::First), &opened, 5));
         assert_eq!(persons(&mut entered, &opened), None);

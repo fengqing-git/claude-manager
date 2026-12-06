@@ -1,7 +1,7 @@
 //! Engines, git and leads the test plays.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -369,6 +369,8 @@ pub(in crate::crew) struct Leads {
     pub(in crate::crew) pictures: Mutex<Vec<Image>>,
     /// The first message of each goal it started.
     pub(in crate::crew) firsts: Mutex<Vec<(String, String)>>,
+    /// Starting a goal fails.
+    pub(in crate::crew) refuses_start: AtomicBool,
 }
 
 impl Leads {
@@ -391,6 +393,9 @@ impl LeadSteps for Leads {
         self.ask("start", goal);
         self.firsts.lock().unwrap().push((goal.to_owned(), text));
         self.pictures.lock().unwrap().extend(pictures);
+        if self.refuses_start.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ApiError::internal("the first message was not kept")) });
+        }
         Box::pin(async { Ok(()) })
     }
 

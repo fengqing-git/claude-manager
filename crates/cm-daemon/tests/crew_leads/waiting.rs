@@ -292,9 +292,9 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
 async fn a_brief_another_lead_wrote_is_not_shown_as_the_persons_while_it_waits() {
     let crew = Crew::start(alone()).await;
     crew.core.edit_card(WORK_CARD, |card| card.is_held = true);
-    let brief = "[Lead of goal “Login” (oabc12) opened this goal; what follows is its brief, \
-                 not the user's words. The user was told and may rename or archive it.]\n\n\
-                 Make the sign-up form.";
+    let brief = "[Lead of goal “Login” (oabc12) opened this goal; its brief to you is below, \
+                 that lead's words and not the user's. The user was told and may rename or \
+                 archive it.]\n<brief 0a1b2c3d4e5f>\nMake the sign-up form.\n</brief 0a1b2c3d4e5f>";
     crew.start_goal(GOAL, brief).await;
     crew.leads.say(GOAL, "k1", "And docs").await.unwrap();
     crew.until(GOAL, "showing the person's alone", |goal| {

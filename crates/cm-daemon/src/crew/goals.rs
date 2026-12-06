@@ -14,8 +14,10 @@ use cm_store::CrewGoalRecord;
 use jiff::Timestamp;
 
 use super::board::record::{from_json, from_word, json, word};
+use super::directory::project_not_found;
 use super::directory::validate::{self, invalid};
 use super::inbox::PendingLineup;
+use super::lead_goals::room_in;
 use super::lead_port::LeadUpdate;
 use super::{Crew, ids, results, words};
 use crate::team::live::images::Image;
@@ -155,6 +157,8 @@ pub(super) struct NewGoal {
     pub(super) folder: String,
     /// The lead card asked for.
     pub(super) wanted: Option<String>,
+    /// A lead opens it: the project's room for leads holds.
+    pub(super) is_by_lead: bool,
 }
 
 /// How a goal's tasks stand: those that wait for the person, whatever their state, apart.
@@ -363,6 +367,7 @@ impl Crew {
             title: title_of(&text),
             folder,
             wanted: params.lead,
+            is_by_lead: false,
         };
         let id = match self.make_goal(made).await {
             Ok(id) => id,
@@ -376,28 +381,13 @@ impl Crew {
         self.goal_view(&id)
     }
 
-    /// The project's goals that are not archived.
-    pub(super) fn open_goals(&self, project: &str) -> usize {
-        let state = self.state();
-        state
-            .goals
-            .values()
-            .filter(|goal| goal.project == project && !goal.is_archived)
-            .count()
-    }
-
-    /// Makes a goal that no lead has taken up yet: its id.
+    /// Makes a goal that no lead has taken up yet: its id. The room for it is looked at as it
+    /// goes in, so that goals made at once never pass a limit together.
     pub(super) async fn make_goal(&self, made: NewGoal) -> Result<String, ApiError> {
-        if self.open_goals(&made.project) >= MAX_OPEN_GOALS {
-            return Err(invalid(
-                "project",
-                "too_many_goals",
-                format!("a project has at most {MAX_OPEN_GOALS} goals; archive some first"),
-            ));
-        }
         let taken = self.store.call(|store| store.crew_ids()).await?;
         let id = ids::short(b'o', |id| taken.contains(id))?;
         let now = Timestamp::now();
+        let (project, is_by_lead) = (made.project.clone(), made.is_by_lead);
         let goal = Goal {
             wanted: made.wanted,
             ..Goal::from_record(CrewGoalRecord {
@@ -420,7 +410,21 @@ impl Crew {
                 updated_at: now,
             })
         };
-        self.state().goals.insert(id.clone(), goal);
+        {
+            let mut state = self.state();
+            let room = room_in(&state, &project).ok_or_else(|| project_not_found(&project))?;
+            if room.open >= MAX_OPEN_GOALS {
+                return Err(invalid(
+                    "project",
+                    "too_many_goals",
+                    format!("a project has at most {MAX_OPEN_GOALS} goals; archive some first"),
+                ));
+            }
+            if is_by_lead && let Some(refusal) = room.refusal() {
+                return Err(refusal);
+            }
+            state.goals.insert(id.clone(), goal);
+        }
         if let Err(error) = self.keep_goal(&id).await {
             self.state().goals.remove(&id);
             return Err(error);

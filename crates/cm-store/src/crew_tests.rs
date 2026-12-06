@@ -3,6 +3,7 @@ use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 
 use crate::crew::{CrewMemberRecord, CrewProjectRecord};
+use crate::crew_asks::CrewAskRecord;
 use crate::crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 use crate::crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
@@ -302,14 +303,78 @@ fn a_tasks_changes_texts_and_history_are_kept() {
 fn a_task_moves_to_another_goal_of_its_project_only() {
     let (_dir, mut store, _) = with_goal();
     store.save_crew_goal(&goal("obbbbb")).unwrap();
-    store
-        .add_crew_tasks(&[(task("taaaaa", "oaaaaa", "waiting"), "spec".into())])
-        .unwrap();
-    assert!(store.set_crew_task_goal("taaaaa", "obbbbb").unwrap());
+    let mut done = task("taaaaa", "oaaaaa", "done");
+    done.settled_at = Some(at(5));
+    store.add_crew_tasks(&[(done, "spec".into())]).unwrap();
+    let line = |id: &str, state: &str| CrewAskRecord {
+        id: id.into(),
+        goal: "oaaaaa".into(),
+        task: Some("taaaaa".into()),
+        kind: "report".into(),
+        body: r#"{"text":"Rotate the key."}"#.into(),
+        state: state.into(),
+        answer: None,
+        answered_by: None,
+        created_at: at(4),
+        answered_at: None,
+    };
+    store.add_crew_ask(&line("qaaaaa", "open")).unwrap();
+    store.add_crew_ask(&line("qbbbbb", "dismissed")).unwrap();
+    assert_eq!(store.crew_goal_settled_at("obbbbb").unwrap(), None);
+    let moved = |second| CrewHistoryRecord {
+        at: at(second),
+        speaker: Some("lead".into()),
+        what: "moved".into(),
+        text: Some("to goal “B” (obbbbb)".into()),
+    };
+
+    assert!(
+        store
+            .set_crew_task_goal("taaaaa", "obbbbb", &moved(9))
+            .unwrap()
+    );
     assert_eq!(store.crew_task("taaaaa").unwrap().unwrap().goal, "obbbbb");
-    assert!(!store.set_crew_task_goal("taaaaa", "onone0").unwrap());
-    assert!(!store.set_crew_task_goal("tnone0", "oaaaaa").unwrap());
+    let goal_of = |store: &Store, ask: &str| store.crew_ask(ask).unwrap().unwrap().goal;
+    assert_eq!(
+        goal_of(&store, "qaaaaa"),
+        "obbbbb",
+        "an open ask goes along"
+    );
+    assert_eq!(goal_of(&store, "qbbbbb"), "oaaaaa", "a settled one stays");
+    assert_eq!(store.crew_history("taaaaa").unwrap(), [moved(9)]);
+    assert_eq!(
+        store.crew_goal_settled_at("obbbbb").unwrap(),
+        Some(at(9)),
+        "new work for the goal it came to"
+    );
+    assert_eq!(store.crew_goal_settled_at("oaaaaa").unwrap(), None);
+
+    assert!(
+        !store
+            .set_crew_task_goal("taaaaa", "onone0", &moved(10))
+            .unwrap()
+    );
+    assert!(
+        !store
+            .set_crew_task_goal("tnone0", "oaaaaa", &moved(10))
+            .unwrap()
+    );
     assert_eq!(store.crew_task("taaaaa").unwrap().unwrap().goal, "obbbbb");
+    assert_eq!(store.crew_history("taaaaa").unwrap().len(), 1);
+
+    for index in 0..i64::from(MAX_CREW_HISTORY) {
+        let entry = CrewHistoryRecord {
+            at: at(1),
+            speaker: None,
+            what: "note".into(),
+            text: Some(index.to_string()),
+        };
+        store.add_crew_history("taaaaa", &entry).unwrap();
+    }
+    let history = store.crew_history("taaaaa").unwrap();
+    assert_eq!(history.len(), MAX_CREW_HISTORY as usize + 1);
+    assert_eq!(history[0], moved(9), "when it moved stays");
+    assert_eq!(store.crew_goal_settled_at("obbbbb").unwrap(), Some(at(9)));
 }
 
 #[test]

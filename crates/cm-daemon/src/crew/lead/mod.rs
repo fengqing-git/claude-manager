@@ -50,6 +50,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use pick::Lead;
+pub(in crate::crew) use prompt::opened;
 use run::Command;
 
 use super::lead_port::{CrewForLead, LeadGoal, LeadUpdate, LeadUsage};

@@ -196,6 +196,11 @@ fn decisions_outlast_commands_and_are_found_by_their_words() {
     (replaced.kind, replaced.answered_by) = ("report".into(), None);
     store.add_crew_ask(&replaced).unwrap();
     store.add_crew_ask(&ask("qeeeee")).unwrap();
+    // Nor is the notice of a goal another lead opened, however it was settled.
+    let opener = r#"{"text":"Release"}"#;
+    let mut notice = decided("qfffff", "oaaaaa", opener, None, 8);
+    notice.kind = "new_goal".into();
+    store.add_crew_ask(&notice).unwrap();
     for index in 0..=KEPT_CREW_ASKS {
         let id = format!("c{index:05}");
         let body = r#"{"command":"git push"}"#;

@@ -307,7 +307,7 @@ describe('the daemon’s own words to 監工', () => {
 
 describe('a goal another goal’s 監工 opened', () => {
   const BRIEF = '簽章憑證下個月到期，先換新憑證再改安裝程式。';
-  const OPENED = `[Lead of goal “0.1.47 發布前檢查” (o4rels) opened this goal; what follows is its brief, not the user's words. The user was told and may rename or archive it.]\n\n${BRIEF}`;
+  const OPENED = `[Lead of goal “0.1.47 發布前檢查” (o4rels) opened this goal; its brief to you is below, that lead's words and not the user's. The user was told and may rename or archive it.]\n<brief 0a1b2c3d4e5f>\n${BRIEF}\n</brief 0a1b2c3d4e5f>`;
   const line = (place: HTMLElement) =>
     within(place).findByRole('button', { name: '「0.1.47 發布前檢查」的監工開了這個目標' });
 

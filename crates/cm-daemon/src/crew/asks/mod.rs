@@ -21,7 +21,7 @@ use cm_proto::{
     CrewUrgency, MAX_CREW_ASK_CHARS, MAX_CREW_ASK_DUE_MINUTES, MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS,
     MAX_CREW_MESSAGE_BYTES, MAX_CREW_OPTION_CHARS, MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
 };
-use cm_store::CrewAskRecord;
+use cm_store::{CrewAskRecord, CrewHistoryRecord};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -369,6 +369,11 @@ impl Crew {
     /// The person changed a goal a lead opened, archived it or spoke to it: they know of it.
     /// Whether a notice of it was open.
     pub(super) async fn new_goal_seen(&self, goal: &str) -> bool {
+        self.settle_new_goal(goal, Some("user")).await
+    }
+
+    /// Settles the notice of `goal` as `by` did (`None`: Claude Manager); whether one was open.
+    pub(super) async fn settle_new_goal(&self, goal: &str, by: Option<&'static str>) -> bool {
         let notices = || -> Vec<String> {
             self.state().goals.get(goal).map_or_else(Vec::new, |found| {
                 let notices = found
@@ -385,14 +390,55 @@ impl Crew {
         let notices = notices();
         let was_open = !notices.is_empty();
         for ask in notices {
-            let settled = self
-                .settle_ask(goal, &ask, "dismissed", None, Some("user"))
-                .await;
+            let settled = self.settle_ask(goal, &ask, "dismissed", None, by).await;
             if let Err(error) = settled {
                 tracing::warn!(goal, code = %error.code, "could not settle a new goal's notice");
             }
         }
         was_open
+    }
+
+    /// Moves `task` from goal `from` to `to` with its open asks, `entry` in its history, all at
+    /// once in the store; whether it moved. The task itself is the caller's to change.
+    pub(super) async fn move_with_asks(
+        &self,
+        task: &str,
+        from: &str,
+        to: &str,
+        entry: CrewHistoryRecord,
+    ) -> Result<bool, ApiError> {
+        let _changing = self.asks.changing.lock().await;
+        let (id, goal) = (task.to_owned(), to.to_owned());
+        let moved = self
+            .store
+            .call(move |store| store.set_crew_task_goal(&id, &goal, &entry))
+            .await?;
+        if !moved {
+            return Ok(false);
+        }
+        {
+            let mut state = self.state();
+            let going = state.goals.get_mut(from).map_or_else(Vec::new, |found| {
+                let asks = std::mem::take(&mut found.asks);
+                let (going, staying): (Vec<CrewAsk>, Vec<CrewAsk>) = asks
+                    .into_iter()
+                    .partition(|ask| ask.task.as_deref() == Some(task));
+                found.asks = staying;
+                going
+            });
+            if let Some(found) = state.goals.get_mut(to) {
+                let going = going.into_iter().map(|ask| CrewAsk {
+                    goal: to.to_owned(),
+                    ..ask
+                });
+                found.asks.extend(going);
+                // As the store gives them back.
+                found.asks.sort_by_key(|ask| ask.at);
+            }
+        }
+        self.publish_goal(from);
+        self.publish_goal(to);
+        Ok(true)
     }
 
     /// Puts the open questions back on their goals, as the crew is read.

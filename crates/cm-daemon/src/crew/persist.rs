@@ -52,6 +52,20 @@ pub(super) fn refused(refused: &Refused) -> ApiError {
     ApiError::invalid_request(refused.0).with_param("reason", "not_now")
 }
 
+/// An entry of a task's history, as it is kept: now.
+pub(super) fn history_entry(
+    what: CrewEventKind,
+    by: Option<CrewSpeaker>,
+    text: Option<String>,
+) -> CrewHistoryRecord {
+    CrewHistoryRecord {
+        at: Timestamp::now(),
+        speaker: by.map(|by| word(&by)),
+        what: word(&what),
+        text: text.map(|text| crate::team::stream::clean(&text, 2000)),
+    }
+}
+
 impl State {
     pub(super) fn about(&self, task: &Task, is_live: bool) -> About {
         let card = self.card(task);
@@ -436,12 +450,7 @@ impl Crew {
         by: Option<CrewSpeaker>,
         text: Option<String>,
     ) {
-        let entry = CrewHistoryRecord {
-            at: Timestamp::now(),
-            speaker: by.map(|by| word(&by)),
-            what: word(&what),
-            text: text.map(|text| crate::team::stream::clean(&text, 2000)),
-        };
+        let entry = history_entry(what, by, text);
         let task = id.to_owned();
         let added = self
             .store

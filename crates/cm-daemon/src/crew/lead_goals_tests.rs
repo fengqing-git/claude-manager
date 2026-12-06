@@ -2,14 +2,20 @@
 #![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use cm_proto::{
     AddCrewMember, AnswerCrewAsk, CrewAskKind, CrewAskTarget, CrewInboxKind, CrewTaskState,
     NewCrewMember, SendCrewGoal, StartCrewGoal, TeamMemberRef, UpdateCrewGoal, UpdateCrewProject,
 };
+use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use super::Opening;
 use crate::crew::lead_port::CrewForLead;
+use crate::crew::tests::play::Played;
 use crate::crew::tests::{Fixture, card, fixture};
 
 async fn open(fixture: &Fixture, title: &str) -> Result<String, String> {
@@ -42,13 +48,20 @@ async fn settings(fixture: &Fixture, is_on: Option<bool>, most: Option<u32>) {
         .unwrap();
 }
 
-/// A task of the goal that waits for another, so it does not start.
-async fn waiting(fixture: &Fixture) -> String {
-    let (first, _run) = fixture.playing("Front").await;
-    let task = fixture
-        .start_with("Codex", json!({"depends_on": [first]}))
-        .await;
+/// A task of the goal that waits for Front's only seat, which the run that comes with it has,
+/// so it does not start.
+async fn waiting(fixture: &Fixture) -> (String, Played) {
+    let (_, busy) = fixture.playing("Front").await;
+    let task = fixture.start("Front").await;
     fixture.until(&task, CrewTaskState::Waiting).await;
+    (task, busy)
+}
+
+/// A task of the goal that ran and was stopped.
+async fn stopped(fixture: &Fixture) -> String {
+    let (task, _run) = fixture.playing("Front").await;
+    fixture.lead("stop", json!({"task": task})).await.unwrap();
+    fixture.until(&task, CrewTaskState::Stopped).await;
     task
 }
 
@@ -71,7 +84,7 @@ async fn a_lead_opens_a_goal_and_the_person_is_told() {
         "{first}"
     );
     assert!(
-        first.ends_with("\n\nDo Login form.\nWith tests."),
+        first.contains(">\nDo Login form.\nWith tests.\n</brief "),
         "{first}"
     );
     assert!(
@@ -170,6 +183,10 @@ async fn what_a_lead_gives_a_new_goal_is_checked() {
         (json!({"title": "Login", "brief": "  "}), "brief"),
         (
             json!({"title": "Login", "brief": "-----BEGIN RSA PRIVATE KEY-----"}),
+            "key, token or password",
+        ),
+        (
+            json!({"title": "-----BEGIN RSA PRIVATE KEY-----", "brief": "Do it."}),
             "key, token or password",
         ),
         (
@@ -354,7 +371,7 @@ async fn goals_lists_the_open_goals_of_the_project() {
 async fn a_task_not_under_way_moves_to_another_goal_whose_lead_hears_of_it() {
     let fixture = fixture().await;
     let to = open(&fixture, "Login form").await.unwrap();
-    let task = waiting(&fixture).await;
+    let (task, _busy) = waiting(&fixture).await;
 
     let moved = fixture
         .lead("move", json!({"task": task, "goal": to}))
@@ -441,7 +458,7 @@ async fn move_to_a_goal_refuses_what_cannot_go_along() {
     assert_eq!(fixture.view(&working).await.goal, fixture.goal);
 
     fixture.places.unlanded.lock().unwrap().clear();
-    let other = waiting(&fixture).await;
+    let (other, _busy) = waiting(&fixture).await;
     let moved = tried(json!({"tasks": [working, other, "tnone1"], "goal": to}))
         .await
         .unwrap();
@@ -453,4 +470,139 @@ async fn move_to_a_goal_refuses_what_cannot_go_along() {
     }
     let news = fixture.crew.news_for(&to).unwrap().text;
     assert!(news.contains(&working) && news.contains(&other), "{news}");
+}
+
+#[tokio::test]
+async fn move_to_a_goal_leaves_nothing_of_its_goal_waiting_across_goals() {
+    let fixture = fixture().await;
+    let to = open(&fixture, "Login form").await.unwrap();
+    let (first, _run) = fixture.playing("Front").await;
+    let then = fixture
+        .start_with("Codex", json!({"depends_on": [first]}))
+        .await;
+    fixture.until(&then, CrewTaskState::Waiting).await;
+
+    let refused = fixture
+        .lead("move", json!({"task": then, "goal": to}))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.contains(&format!("it waits for {first} of this goal")),
+        "{refused}"
+    );
+    fixture.lead("stop", json!({"task": first})).await.unwrap();
+    fixture.until(&first, CrewTaskState::Stopped).await;
+    let refused = fixture
+        .lead("move", json!({"task": first, "goal": to}))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.contains(&format!("{then} of this goal waits for it")),
+        "{refused}"
+    );
+    for task in [&first, &then] {
+        assert_eq!(fixture.view(task).await.goal, fixture.goal);
+    }
+}
+
+#[tokio::test]
+async fn a_task_moved_in_is_new_work_for_landing_its_new_goal_even_after_a_restart() {
+    let mut fixture = fixture().await;
+    let to = open(&fixture, "Login form").await.unwrap();
+    let task = stopped(&fixture).await;
+    // The person spoke to the new goal after the task stopped, before it came there.
+    let spoke = Timestamp::now();
+    fixture.crew.goal_spoken_to(&to, spoke);
+    assert!(fixture.crew.may_have_agreed(&to).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(5)).await;
+
+    fixture
+        .lead("move", json!({"task": task, "goal": to}))
+        .await
+        .unwrap();
+    assert!(!fixture.crew.may_have_agreed(&to).await.unwrap());
+    fixture.restart().await;
+    // Read again from its conversation, what the person said is as old as it was.
+    fixture.crew.goal_spoken_to(&to, spoke);
+    assert!(!fixture.crew.may_have_agreed(&to).await.unwrap());
+    fixture.crew.goal_spoken_to(&to, Timestamp::now());
+    assert!(fixture.crew.may_have_agreed(&to).await.unwrap());
+}
+
+#[tokio::test]
+async fn the_open_asks_of_a_task_go_along_to_its_new_goal() {
+    let fixture = fixture().await;
+    let to = open(&fixture, "Login form").await.unwrap();
+    let (task, run) = fixture.playing("Front").await;
+    let report = json!({"standing": "needs_decision", "conclusion": "Blocked.", "for_boss": "Rotate the key."});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("done").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    let reports = |goal: &str| -> Vec<(String, String, String)> {
+        let asks = fixture.crew.goal_view(goal).unwrap().asks;
+        let reports = asks
+            .into_iter()
+            .filter(|ask| ask.kind == CrewAskKind::Report);
+        reports.map(|ask| (ask.id, ask.goal, ask.text)).collect()
+    };
+    let ask = reports(&fixture.goal)[0].0.clone();
+
+    fixture
+        .lead("move", json!({"task": task, "goal": to}))
+        .await
+        .unwrap();
+    assert_eq!(reports(&fixture.goal), Vec::new());
+    assert_eq!(
+        reports(&to),
+        vec![(ask.clone(), to.clone(), "Rotate the key.".to_owned())]
+    );
+    let kept = fixture
+        .store
+        .call(move |store| store.crew_ask(&ask))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.goal, to);
+}
+
+#[tokio::test]
+async fn leads_opening_goals_at_once_never_pass_the_limit_together() {
+    let fixture = fixture().await;
+    settings(&fixture, Some(true), Some(2)).await;
+    let opening = |title: &str| Opening {
+        title: title.into(),
+        brief: "Do it.".into(),
+        lead: None,
+    };
+    let (first, second) = tokio::join!(
+        fixture
+            .crew
+            .open_goal_by_lead(&fixture.goal, opening("Login form")),
+        fixture
+            .crew
+            .open_goal_by_lead(&fixture.goal, opening("Sign-up")),
+    );
+    assert!(first.is_ok() != second.is_ok(), "{first:?} {second:?}");
+    let refused = first.err().or(second.err()).unwrap();
+    assert!(refused.message.contains("2 goals open"), "{refused:?}");
+    let goals = fixture.crew.goals(&fixture.project).unwrap();
+    assert_eq!(goals.iter().filter(|goal| !goal.is_archived).count(), 2);
+}
+
+#[tokio::test]
+async fn a_goal_a_lead_opened_that_could_not_be_taken_up_is_put_away() {
+    let fixture = fixture().await;
+    fixture.leads.refuses_start.store(true, Ordering::SeqCst);
+    assert!(open(&fixture, "Login form").await.is_err());
+
+    let goals = fixture.crew.goals(&fixture.project).unwrap();
+    let new = goals
+        .iter()
+        .find(|goal| goal.title == "Login form")
+        .unwrap();
+    assert!(new.is_archived);
+    assert_eq!(notices(&fixture, &new.id), Vec::<String>::new());
+    let inbox = fixture.crew.inbox(&fixture.project).await.unwrap();
+    let mut items = inbox.items.iter();
+    assert!(items.all(|item| item.kind != CrewInboxKind::NewGoal));
 }

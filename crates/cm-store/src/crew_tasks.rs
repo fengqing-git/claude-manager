@@ -388,14 +388,31 @@ impl Store {
         Ok(())
     }
 
-    /// Moves the task to another goal of its project; whether it did.
-    pub fn set_crew_task_goal(&mut self, id: &str, goal: &str) -> Result<bool, StoreError> {
-        let changed = self.conn.execute(
+    /// Moves the task to another goal of its project, with its open asks, and adds `entry` to
+    /// its history, all at once; whether it moved.
+    pub fn set_crew_task_goal(
+        &mut self,
+        id: &str,
+        goal: &str,
+        entry: &CrewHistoryRecord,
+    ) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE crew_tasks SET goal_id = ?2 WHERE id = ?1 AND project_id = \
              (SELECT project_id FROM crew_goals WHERE id = ?2)",
             params![id, goal],
         )?;
-        Ok(changed == 1)
+        if changed != 1 {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE crew_asks SET goal_id = ?2 WHERE task_id = ?1 AND state = 'open'",
+            params![id, goal],
+        )?;
+        insert_history(&tx, id, entry)?;
+        keep_latest_history(&tx, id)?;
+        tx.commit()?;
+        Ok(true)
     }
 
     /// The task's spec and its latest report.
@@ -428,11 +445,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
         insert_history(&tx, task, entry)?;
-        tx.execute(
-            "DELETE FROM crew_task_history WHERE task_id = ?1 AND id NOT IN \
-             (SELECT id FROM crew_task_history WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2)",
-            params![task, MAX_CREW_HISTORY],
-        )?;
+        keep_latest_history(&tx, task)?;
         tx.commit()?;
         Ok(())
     }
@@ -478,6 +491,19 @@ pub(crate) fn escaped(text: &str) -> String {
     text.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
+}
+
+/// Lets go of the task's oldest history past [`MAX_CREW_HISTORY`], but for when it last moved:
+/// a goal's landing goes by that (`crew_goal_settled_at`).
+fn keep_latest_history(tx: &Transaction<'_>, task: &str) -> Result<(), StoreError> {
+    tx.execute(
+        "DELETE FROM crew_task_history WHERE task_id = ?1 AND id NOT IN \
+         (SELECT id FROM crew_task_history WHERE task_id = ?1 ORDER BY id DESC LIMIT ?2) \
+         AND id IS NOT \
+         (SELECT MAX(id) FROM crew_task_history WHERE task_id = ?1 AND what = 'moved')",
+        params![task, MAX_CREW_HISTORY],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn insert_history(
