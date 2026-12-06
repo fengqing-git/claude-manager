@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use cm_proto::{
     CrewAskKind, CrewGoalState, CrewGoalWaitReason, CrewInboxItem, CrewInboxKind,
     CrewLandingProblem, CrewLandingState, CrewNext, CrewProblem, CrewQuestionTo, CrewTaskState,
-    CrewWaitReason, TeamMemberName, TeamMemberRef,
+    CrewUrgency, CrewWaitReason, TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 
@@ -45,6 +45,8 @@ fn item(key: String, kind: CrewInboxKind, at: Timestamp) -> CrewInboxItem {
         detail: None,
         options: Vec::new(),
         recommended: None,
+        urgency: CrewUrgency::Normal,
+        due: None,
         id: None,
         folder: None,
         at,
@@ -226,6 +228,8 @@ impl State {
             found.text = Some(ask.text.clone());
             found.options.clone_from(&ask.options);
             found.recommended.clone_from(&ask.recommended);
+            found.urgency = ask.urgency;
+            found.due = ask.due;
             found.id = Some(ask.id.clone());
             of.add(found);
         }

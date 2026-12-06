@@ -1,0 +1,323 @@
+/* 決定紀錄: a search over the decisions, then each one as a quiet row of the sheet's group. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 30px;
+  padding: 0 30px;
+  border: 0;
+  border-radius: var(--radius-field);
+  outline: none;
+  background: var(--color-sheet-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.searchInput[data-focused] {
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+}
+
+.searchClear {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-tertiary);
+  transform: translateY(-50%);
+  cursor: default;
+}
+
+.searchClear svg {
+  width: 13px;
+  height: 13px;
+}
+
+.searchClear[data-hovered] {
+  background: var(--color-fill);
+  color: var(--color-text);
+}
+
+.searchClear[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 28px;
+}
+
+.quiet {
+  margin: 0;
+  padding: 22px 16px;
+  border: 1px dashed var(--color-separator);
+  border-radius: var(--radius-list);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  list-style: none;
+  transition: opacity var(--duration-micro) var(--ease);
+}
+
+/* What other words found until the new ones are read. */
+.list[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 14px 12px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-separator);
+}
+
+.rowHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+.kind {
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.urgency {
+  padding: 0 7px;
+  border-radius: 99px;
+  font: 600 10.5px / 16px var(--font-ui);
+}
+
+.urgency[data-urgency="high"] {
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+}
+
+.urgency[data-urgency="low"] {
+  background: var(--color-fill);
+  color: var(--color-text-secondary);
+}
+
+.time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.question {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: var(--radius-chip);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.option[data-chosen] {
+  background: var(--color-tint-ok);
+  box-shadow: none;
+  color: var(--color-ok);
+  font-weight: var(--weight-semibold);
+}
+
+.check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.recommended {
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.recommended::before {
+  content: "· ";
+}
+
+.answer {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--color-ok-dot);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--color-tint-ok);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+
+.goal {
+  max-width: 100%;
+  min-height: 18px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.goal[data-hovered] {
+  background: var(--color-fill);
+}
+
+.goal[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.more {
+  align-self: center;
+  min-height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--color-link);
+  font: inherit;
+  font-size: var(--text-secondary);
+  cursor: default;
+}
+
+.more[data-hovered] {
+  background: var(--color-fill);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .urgency,
+  .option[data-chosen] {
+    border: 1px solid CanvasText;
+  }
+}

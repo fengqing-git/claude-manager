@@ -18,6 +18,10 @@ pub(crate) enum Own {
     /// A report has something for the person.
     Report,
     Lineup,
+    /// A question of the lead's nears its due time, unanswered.
+    DueSoon,
+    /// A question of the lead's is past its due time.
+    Overdue,
 }
 
 /// The line for `message` in `language`; `computer` is the name to show.
@@ -129,6 +133,18 @@ impl Language {
                 "有一份阵容等你确认",
                 "編成があなたの確認を待っています",
                 "A lineup waits for you",
+            ],
+            Own::DueSoon => [
+                "監工的問題快到期限了",
+                "监工的问题快到期限了",
+                "監督の質問の期限が近づいています",
+                "A question of the lead’s is due soon",
+            ],
+            Own::Overdue => [
+                "監工的問題已過期限",
+                "监工的问题已过期限",
+                "監督の質問が期限を過ぎています",
+                "A question of the lead’s is overdue",
             ],
         };
         self.pick(words).to_owned()
@@ -338,6 +354,22 @@ mod tests {
             line(asks("Codex"), "zh-TW", false),
             "Codex 等你回答 · 登入表單 · MacBook Pro",
             "without detail, not what it asks"
+        );
+    }
+
+    #[test]
+    fn a_reminder_of_a_due_time_says_so_in_each_language() {
+        for (language, said) in [
+            ("zh-Hant-TW", "監工的問題已過期限"),
+            ("zh-Hans", "监工的问题已过期限"),
+            ("ja", "監督の質問が期限を過ぎています"),
+            ("en", "A question of the lead’s is overdue"),
+        ] {
+            assert_eq!(Language::of(language).own(Own::Overdue, ""), said);
+        }
+        assert_eq!(
+            Language::of("zh-TW").own(Own::DueSoon, ""),
+            "監工的問題快到期限了"
         );
     }
 

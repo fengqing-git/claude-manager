@@ -81,6 +81,31 @@
       "title": "Dashboard command",
       "warning": "This command runs on this computer as you every 10 minutes while the project has open goals and work isn’t paused, and when you check now, with 60 seconds each time. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
     },
+    "decisions": {
+      "by": {
+        "lead": "The lead",
+        "you": "You"
+      },
+      "chosen": "chosen",
+      "clear": "Clear search",
+      "goal": "This goal",
+      "menu": "See decisions",
+      "more": "Load more",
+      "none": "No decisions yet. When you answer the lead’s questions, or say no answer is needed, they’re kept here.",
+      "notFound": "No decisions with “{text}”",
+      "options": "Options",
+      "outcome": {
+        "answered": "{who} answered",
+        "dismissed": "{who} said no answer was needed",
+        "replied": "{who} replied",
+        "seen": "{who} read it"
+      },
+      "project": "Whole project",
+      "scope": "Show",
+      "search": "Search questions and answers",
+      "title": "Decisions",
+      "unread": "Couldn’t read the decisions"
+    },
     "disks": {
       "about": "About disk space",
       "free": "{size} free",
@@ -100,6 +125,7 @@
     "entry": {
       "daily": "Today",
       "dailyLabel": "Today’s summary",
+      "decisions": "Decisions",
       "machines": "Machines and jobs",
       "machinesRunning": "{count, plural, one {Machines and jobs, # job running} other {Machines and jobs, # jobs running}}"
     },
@@ -246,6 +272,10 @@
       "waited": "Waited {time}"
     },
     "notice": {
+      "due": {
+        "overdue": "A question on “{title}” is overdue",
+        "soon": "A question on “{title}” is due soon"
+      },
       "quota": {
         "fiveHour": "{name}’s 5-hour limit is nearly used up",
         "holds": "new tasks wait until then",

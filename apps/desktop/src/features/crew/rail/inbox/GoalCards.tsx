@@ -64,6 +64,9 @@ export function LeadAskCard({ item, task, setting }: CardProps) {
     text: item.text ?? '',
     ...(item.options ? { options: item.options } : {}),
     ...(item.recommended ? { recommended: item.recommended } : {}),
+    ...(item.urgency ? { urgency: item.urgency } : {}),
+    ...(item.due ? { due: item.due } : {}),
+    at: item.at,
   };
   return (
     <>

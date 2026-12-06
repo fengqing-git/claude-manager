@@ -344,6 +344,10 @@ pub enum NoticeCode {
     /// (`90` or `95`) and `holds` (`true` while new tasks wait for it). Sent once per window,
     /// reset and level.
     CrewQuotaNearlyFull,
+    /// A question of a crew lead's comes near its due time or passes it unanswered:
+    /// `params.stage` (`soon` or `overdue`), `due` (RFC 3339), `project`, `goal`, `ask`, `title`
+    /// (the goal's) and `question`. Sent once per question and stage.
+    CrewAskDue,
 }
 
 #[cfg(test)]

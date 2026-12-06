@@ -42,6 +42,8 @@ export function useWhen() {
       /** How long since, for a list's edge: 「22 分」; `span` says it in full. */
       short: (at: string, now: number) => lengthOf(now - Date.parse(at), 'short', t),
       span: (at: string, now: number) => lengthOf(now - Date.parse(at), 'span', t),
+      /** How long until, in full: 「25 分鐘」. */
+      until: (at: string, now: number) => lengthOf(Date.parse(at) - now, 'span', t),
     }),
     [t, format],
   );

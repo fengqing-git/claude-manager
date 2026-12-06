@@ -3,8 +3,8 @@
 
 use cm_chat_proto::ChatRef;
 use cm_proto::{
-    CrewAskKind, CrewGoal, CrewNext, CrewQuestionKind, CrewTask, CrewTaskState, CrewWaitReason,
-    TeamMemberRef,
+    CrewAskKind, CrewDueStage, CrewGoal, CrewNext, CrewQuestionKind, CrewTask, CrewTaskState,
+    CrewWaitReason, TeamMemberRef,
 };
 use cm_remote::api::CrewGoalNeed;
 use cm_remote::{PushCrewNeed, PushTrigger};
@@ -104,7 +104,16 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 return None;
             }
             let has_ask = |kind| goal.asks.iter().any(|ask| ask.kind == kind);
-            let own = if goal.card_since.is_some() {
+            let is_reminded = |stage| {
+                goal.asks
+                    .iter()
+                    .any(|ask| ask.reminded.is_some_and(|reminded| reminded.stage == stage))
+            };
+            let own = if is_reminded(CrewDueStage::Overdue) {
+                Own::Overdue
+            } else if is_reminded(CrewDueStage::Soon) {
+                Own::DueSoon
+            } else if goal.card_since.is_some() {
                 Own::Card
             } else if has_ask(CrewAskKind::Question) {
                 Own::Asked

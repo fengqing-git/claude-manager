@@ -319,6 +319,35 @@ fn a_question_of_the_lead_is_told_once_and_settled_when_answered() {
 }
 
 #[test]
+fn each_reminder_of_a_due_time_is_told_once() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let decision = Subject::Decision(GOAL.into());
+    let mut goal = asking("a1");
+    policy.goal(&goal, now);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    let reminded = |stage, at: &str| {
+        Some(cm_proto::CrewDueReminder {
+            stage,
+            at: at.parse().unwrap(),
+        })
+    };
+    goal.asks[0].reminded = reminded(cm_proto::CrewDueStage::Soon, "2026-12-01T01:00:00Z");
+    assert_eq!(policy.goal(&goal, now + NOW), []);
+    assert_eq!(policy.due(now + NOW * 2), std::slice::from_ref(&decision));
+    policy.goal(&goal, now + NOW * 2);
+    assert_eq!(policy.due(now + NOW * 4), [], "told already");
+    goal.asks[0].reminded = reminded(cm_proto::CrewDueStage::Overdue, "2026-12-01T02:00:00Z");
+    policy.goal(&goal, now + NOW * 4);
+    assert_eq!(policy.due(now + NOW * 5), std::slice::from_ref(&decision));
+    // One kept from before the daemon started is no news.
+    let mut old = asking("a2");
+    old.asks[0].at = "2026-10-01T00:00:00Z".parse().unwrap();
+    old.asks[0].reminded = reminded(cm_proto::CrewDueStage::Soon, "2026-10-02T00:00:00Z");
+    policy.goal(&old, now + NOW * 5);
+    assert_eq!(policy.due(now + NOW * 7), []);
+}
+
+#[test]
 fn a_lineup_that_waits_is_told_of_until_it_is_decided() {
     let (mut policy, now) = (policy(), Instant::now());
     let decision = Subject::Decision("o1a2b3".into());

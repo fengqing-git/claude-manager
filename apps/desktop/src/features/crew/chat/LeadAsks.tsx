@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { CrewAsk, CrewGoal } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useFormat, useNow } from '@/lib/useFormat';
+import { urgencyRank } from '../model/inbox';
 import { AskBody } from '../rail/inbox/AskBody';
 import styles from './LeadAsks.module.css';
 
@@ -27,12 +28,16 @@ function LeadAsk({ project, ask }: { project: string; ask: CrewAsk }) {
 }
 
 /**
- * 監工's open questions to the person (`ask_user`), over its box: answered in one press or in
- * their own words, and shown in the tray too.
+ * 監工's open questions to the person (`ask_user`), over its box, the most urgent first: answered
+ * in one press or in their own words, and shown in the tray too.
  */
 export function LeadAsks({ project, goal }: { project: string; goal: CrewGoal }) {
   const { t } = useTranslation();
-  const asks = (goal.asks ?? []).filter((ask) => ask.kind === 'question');
+  const asks = (goal.asks ?? [])
+    .filter((ask) => ask.kind === 'question')
+    .toSorted(
+      (a, b) => urgencyRank(a.urgency) - urgencyRank(b.urgency) || a.at.localeCompare(b.at),
+    );
   return (
     <Collapse isOpen={asks.length > 0}>
       {asks.length > 0 && (

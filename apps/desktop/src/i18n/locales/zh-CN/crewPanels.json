@@ -81,6 +81,31 @@
       "title": "仪表板命令",
       "warning": "项目有未归档的目标、协作也没有暂停时，这个命令每 10 分钟会以你的身份在这台电脑上运行一次，点“立即读取”时也会运行，限时 60 秒。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。"
     },
+    "decisions": {
+      "by": {
+        "lead": "监工",
+        "you": "你"
+      },
+      "chosen": "已选",
+      "clear": "清除搜索",
+      "goal": "这个目标",
+      "menu": "查看决定记录",
+      "more": "加载更多",
+      "none": "还没有记录。你回答监工的问题、或表示不用回答之后，会留在这里。",
+      "notFound": "没有含“{text}”的记录",
+      "options": "选项",
+      "outcome": {
+        "answered": "{who}回答了",
+        "dismissed": "{who}表示不用回答",
+        "replied": "{who}回复了",
+        "seen": "{who}看过了"
+      },
+      "project": "整个项目",
+      "scope": "显示范围",
+      "search": "搜索问题或回答",
+      "title": "决定记录",
+      "unread": "读不到决定记录"
+    },
     "disks": {
       "about": "关于磁盘空间",
       "free": "可用 {size}",
@@ -100,6 +125,7 @@
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
+      "decisions": "决定记录",
       "machines": "机器与作业",
       "machinesRunning": "{count, plural, other {机器与作业，# 个作业运行中}}"
     },
@@ -246,6 +272,10 @@
       "waited": "等了{time}"
     },
     "notice": {
+      "due": {
+        "overdue": "“{title}”的问题已过期限",
+        "soon": "“{title}”的问题快到期限了"
+      },
       "quota": {
         "fiveHour": "{name}的 5 小时额度快满了",
         "holds": "重置前暂不开始新任务",

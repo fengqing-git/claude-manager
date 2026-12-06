@@ -3,6 +3,8 @@
 //! wait for approval.
 
 mod approve;
+mod decisions;
+mod due;
 pub(super) mod notice;
 #[cfg(test)]
 mod tests;
@@ -12,9 +14,9 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use cm_proto::{
-    AnswerCrewAsk, ApiError, CrewAsk, CrewAskKind, CrewAskTarget, CrewGoal, MAX_CREW_ASK_CHARS,
-    MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS, MAX_CREW_MESSAGE_BYTES, MAX_CREW_OPTION_CHARS,
-    MIN_CREW_ASK_OPTIONS,
+    AnswerCrewAsk, ApiError, CrewAsk, CrewAskKind, CrewAskTarget, CrewDueReminder, CrewGoal,
+    CrewUrgency, MAX_CREW_ASK_CHARS, MAX_CREW_ASK_DUE_MINUTES, MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS,
+    MAX_CREW_MESSAGE_BYTES, MAX_CREW_OPTION_CHARS, MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
 };
 use cm_store::CrewAskRecord;
 use jiff::Timestamp;
@@ -40,10 +42,30 @@ pub(super) struct Asks {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct AskUserArgs {
+    #[serde(default)]
     pub(super) question: String,
+    #[serde(default)]
     pub(super) options: Vec<String>,
     #[serde(default)]
     pub(super) recommended: Option<String>,
+    #[serde(default)]
+    pub(super) urgency: Option<CrewUrgency>,
+    #[serde(default)]
+    pub(super) due_minutes: Option<i64>,
+    /// Instead of asking: the project's decisions with these words, `""` for the latest.
+    #[serde(default)]
+    pub(super) past: Option<String>,
+}
+
+impl AskUserArgs {
+    /// `past` lists, alone.
+    pub(super) fn is_only_past(&self) -> bool {
+        self.question.is_empty()
+            && self.options.is_empty()
+            && self.recommended.is_none()
+            && self.urgency.is_none()
+            && self.due_minutes.is_none()
+    }
 }
 
 /// What of an ask is kept as JSON.
@@ -54,10 +76,73 @@ struct Body {
     options: Vec<String>,
     #[serde(default)]
     recommended: Option<String>,
+    #[serde(default, skip_serializing_if = "CrewUrgency::is_normal")]
+    urgency: CrewUrgency,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    due: Option<Timestamp>,
+    /// The latest reminder of `due` the person had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reminded: Option<CrewDueReminder>,
+}
+
+impl Body {
+    fn line(text: String) -> Self {
+        Self {
+            text,
+            options: Vec::new(),
+            recommended: None,
+            urgency: CrewUrgency::Normal,
+            due: None,
+            reminded: None,
+        }
+    }
+
+    fn of(ask: &CrewAsk) -> Self {
+        Self {
+            text: ask.text.clone(),
+            options: ask.options.clone(),
+            recommended: ask.recommended.clone(),
+            urgency: ask.urgency,
+            due: ask.due,
+            reminded: ask.reminded,
+        }
+    }
+
+    fn into_ask(self, record: &CrewAskRecord, kind: CrewAskKind) -> CrewAsk {
+        CrewAsk {
+            id: record.id.clone(),
+            goal: record.goal.clone(),
+            task: record.task.clone(),
+            kind,
+            text: self.text,
+            options: self.options,
+            recommended: self.recommended,
+            at: record.created_at,
+            urgency: self.urgency,
+            due: self.due,
+            reminded: self.reminded,
+        }
+    }
+}
+
+/// By when, `minutes` from `now`.
+fn due_in(minutes: Option<i64>, now: Timestamp) -> Result<Option<Timestamp>, ApiError> {
+    let Some(minutes) = minutes else {
+        return Ok(None);
+    };
+    let range = i64::from(MIN_CREW_ASK_DUE_MINUTES)..=i64::from(MAX_CREW_ASK_DUE_MINUTES);
+    if !range.contains(&minutes) {
+        return Err(invalid(
+            "due_minutes",
+            "range",
+            format!("due_minutes is {MIN_CREW_ASK_DUE_MINUTES} to {MAX_CREW_ASK_DUE_MINUTES}"),
+        ));
+    }
+    Ok(Timestamp::from_second(now.as_second() + minutes * 60).ok())
 }
 
 /// A question of the lead's, checked.
-fn question(args: &AskUserArgs) -> Result<Body, ApiError> {
+fn question(args: &AskUserArgs, now: Timestamp) -> Result<Body, ApiError> {
     let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let text = validate::line("question", &one_line(&args.question), MAX_CREW_ASK_CHARS)?;
     if !(MIN_CREW_ASK_OPTIONS..=MAX_CREW_ASK_OPTIONS).contains(&args.options.len()) {
@@ -99,9 +184,11 @@ fn question(args: &AskUserArgs) -> Result<Body, ApiError> {
         validate::no_secret("options", option)?;
     }
     Ok(Body {
-        text,
         options,
         recommended,
+        urgency: args.urgency.unwrap_or_default(),
+        due: due_in(args.due_minutes, now)?,
+        ..Body::line(text)
     })
 }
 
@@ -112,7 +199,7 @@ impl Crew {
         goal: &str,
         args: AskUserArgs,
     ) -> Result<Value, ApiError> {
-        let body = question(&args)?;
+        let body = question(&args, Timestamp::now())?;
         let _changing = self.asks.changing.lock().await;
         let open: Vec<CrewAsk> = self
             .state()
@@ -128,7 +215,21 @@ impl Crew {
             .iter()
             .find(|ask| ask.text == body.text && ask.options == body.options)
         {
-            Some(same) => same.id.clone(),
+            // Asked again, it may come sooner or later.
+            Some(same) => {
+                let mut changed = same.clone();
+                if args.urgency.is_some() {
+                    changed.urgency = body.urgency;
+                }
+                if args.due_minutes.is_some() {
+                    changed.due = body.due;
+                    changed.reminded = None;
+                }
+                if changed != *same {
+                    self.change_ask(changed).await?;
+                }
+                same.id.clone()
+            }
             None if open.len() >= MAX_CREW_ASKS => {
                 return Err(invalid(
                     "question",
@@ -237,11 +338,7 @@ impl Crew {
                 tracing::warn!(task, code = %error.code, "could not replace a report's line");
             }
         }
-        let body = Body {
-            text: text.to_owned(),
-            options: Vec::new(),
-            recommended: None,
-        };
+        let body = Body::line(text.to_owned());
         if let Err(error) = self
             .add_ask(&goal, Some(task.to_owned()), CrewAskKind::Report, body)
             .await
@@ -262,16 +359,7 @@ impl Crew {
                 continue;
             };
             if let Some(goal) = state.goals.get_mut(&record.goal) {
-                goal.asks.push(CrewAsk {
-                    id: record.id,
-                    goal: record.goal,
-                    task: record.task,
-                    kind,
-                    text: body.text,
-                    options: body.options,
-                    recommended: body.recommended,
-                    at: record.created_at,
-                });
+                goal.asks.push(body.into_ask(&record, kind));
             }
         }
         Ok(())
@@ -314,21 +402,33 @@ impl Crew {
         self.store
             .call(move |store| store.add_crew_ask(&kept))
             .await?;
-        let id = record.id.clone();
         if let Some(found) = self.state().goals.get_mut(goal) {
-            found.asks.push(CrewAsk {
-                id: record.id,
-                goal: record.goal,
-                task: record.task,
-                kind,
-                text: body.text,
-                options: body.options,
-                recommended: body.recommended,
-                at: record.created_at,
-            });
+            found.asks.push(body.into_ask(&record, kind));
         }
         self.publish_goal(goal);
-        Ok(id)
+        Ok(record.id)
+    }
+
+    /// Keeps what changed of an open ask; whether it was still open.
+    async fn change_ask(&self, ask: CrewAsk) -> Result<bool, ApiError> {
+        let (id, body) = (ask.id.clone(), to_json(&Body::of(&ask)));
+        let is_open = self
+            .store
+            .call(move |store| store.set_crew_ask_body(&id, &body))
+            .await?;
+        if is_open {
+            let goal = ask.goal.clone();
+            if let Some(found) = self
+                .state()
+                .goals
+                .get_mut(&goal)
+                .and_then(|found| found.asks.iter_mut().find(|open| open.id == ask.id))
+            {
+                *found = ask;
+            }
+            self.publish_goal(&goal);
+        }
+        Ok(is_open)
     }
 
     /// Answers or dismisses an open ask; whether it was open.

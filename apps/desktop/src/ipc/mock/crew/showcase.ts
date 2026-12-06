@@ -251,6 +251,8 @@ export function showcase(crew: CrewState): void {
       options: ['附上', '不附'],
       recommended: '附上',
       at: at(14),
+      urgency: 'high',
+      due: later(25),
     },
     {
       id: 'k00002',

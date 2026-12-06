@@ -2,7 +2,8 @@ use std::collections::HashSet;
 
 use cm_proto::{
     CrewAsk, CrewGoalWaiting, CrewHandInCommands, CrewHandbook, CrewLanding, CrewMember,
-    CrewProject, CrewQuestion, CrewWait, CrewWiderFolder, TeamColor, TeamMemberRef, TeamRoleAvatar,
+    CrewProject, CrewQuestion, CrewUrgency, CrewWait, CrewWiderFolder, TeamColor, TeamMemberRef,
+    TeamRoleAvatar,
 };
 use cm_store::CrewGoalRecord;
 use pretty_assertions::assert_eq;
@@ -322,6 +323,9 @@ fn what_the_goal_itself_waits_for_is_listed_and_an_archived_one_has_nothing() {
             options: vec!["yes".into(), "no".into()],
             recommended: Some("yes".into()),
             at: at(1),
+            urgency: CrewUrgency::High,
+            due: Some(at(3601)),
+            reminded: None,
         }];
         goal.lineups = vec![PendingLineup {
             id: "l00001".into(),
@@ -342,6 +346,10 @@ fn what_the_goal_itself_waits_for_is_listed_and_an_archived_one_has_nothing() {
         ]
     );
     assert_eq!(of.items[0].recommended.as_deref(), Some("yes"));
+    assert_eq!(
+        (of.items[0].urgency, of.items[0].due),
+        (CrewUrgency::High, Some(at(3601)))
+    );
     assert_eq!(state.needs_you(&state.goals["oaaaaa"]), 4);
 
     state.goals.get_mut("oaaaaa").unwrap().is_archived = true;

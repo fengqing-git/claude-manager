@@ -438,6 +438,13 @@ pub(crate) async fn dismiss_ask(
     crew(daemon)?.dismiss_ask(params).await
 }
 
+pub(crate) async fn decisions(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewDecisionsQuery,
+) -> Result<cm_proto::CrewDecisionPage, ApiError> {
+    crew(daemon)?.decisions(params).await
+}
+
 pub(crate) async fn approve(
     daemon: &Arc<Daemon>,
     params: ApproveCrewCommand,

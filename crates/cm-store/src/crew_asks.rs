@@ -2,14 +2,28 @@
 //! daemon writes and reads.
 
 use jiff::Timestamp;
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::types::Value;
+use rusqlite::{OptionalExtension, Row, params, params_from_iter};
 
 use crate::Store;
 use crate::convert::{millis, optional_timestamp, timestamp};
+use crate::crew_tasks::escaped;
 use crate::error::StoreError;
 
-/// Settled asks kept per goal.
-const KEPT_ASKS: u32 = 200;
+/// Settled asks kept per goal: as many decisions (questions and reports' lines) as commands.
+pub const KEPT_CREW_ASKS: u32 = 200;
+
+/// Which of a project's decisions to read, latest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CrewDecisionFilter {
+    pub project: String,
+    pub goal: Option<String>,
+    /// In the question, its options, the answer or the goal's title, case aside.
+    pub text: Option<String>,
+    /// Decided before this one: when, and its id.
+    pub before: Option<(Timestamp, String)>,
+    pub limit: u32,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewAskRecord {
@@ -53,11 +67,13 @@ impl Store {
                 ask.answered_at.map(millis),
             ],
         )?;
+        // Commands, which come often, never push decisions out.
         tx.execute(
-            "DELETE FROM crew_asks WHERE goal_id = ?1 AND state <> 'open' AND id NOT IN \
+            "DELETE FROM crew_asks WHERE goal_id = ?1 AND state <> 'open' \
+             AND (kind = 'command') = ?3 AND id NOT IN \
              (SELECT id FROM crew_asks WHERE goal_id = ?1 AND state <> 'open' \
-             ORDER BY created_at DESC, id LIMIT ?2)",
-            params![ask.goal, KEPT_ASKS],
+             AND (kind = 'command') = ?3 ORDER BY created_at DESC, id LIMIT ?2)",
+            params![ask.goal, KEPT_CREW_ASKS, ask.kind == "command"],
         )?;
         tx.commit()?;
         Ok(())
@@ -95,6 +111,63 @@ impl Store {
             .query_map(params![goal, limit], ask_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(asks)
+    }
+
+    /// Rewrites an open ask's body; whether it was open.
+    pub fn set_crew_ask_body(&mut self, id: &str, body: &str) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE crew_asks SET body = ?2 WHERE id = ?1 AND state = 'open'",
+            params![id, body],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// The project's questions and reports' lines that someone answered or dismissed; a line a
+    /// later report replaced is none.
+    pub fn crew_decisions(
+        &self,
+        filter: &CrewDecisionFilter,
+    ) -> Result<Vec<CrewAskRecord>, StoreError> {
+        let mut values = vec![Value::Text(filter.project.clone())];
+        let mut wheres = vec![
+            "goal_id IN (SELECT id FROM crew_goals WHERE project_id = ?1)".to_owned(),
+            "kind <> 'command' AND state <> 'open'".to_owned(),
+            "answered_by IS NOT NULL AND answered_at IS NOT NULL".to_owned(),
+        ];
+        if let Some(goal) = &filter.goal {
+            values.push(Value::Text(goal.clone()));
+            wheres.push(format!("goal_id = ?{}", values.len()));
+        }
+        if let Some((at, id)) = &filter.before {
+            values.push(Value::Integer(millis(*at)));
+            values.push(Value::Text(id.clone()));
+            let (at, id) = (values.len() - 1, values.len());
+            wheres.push(format!(
+                "(answered_at < ?{at} OR (answered_at = ?{at} AND id < ?{id}))"
+            ));
+        }
+        if let Some(text) = &filter.text {
+            values.push(Value::Text(format!("%{}%", escaped(text))));
+            let like = |column: &str| format!("{column} LIKE ?{} ESCAPE '\\'", values.len());
+            wheres.push(format!(
+                "({} OR {} OR EXISTS (SELECT 1 FROM json_each(body, '$.options') WHERE {}) \
+                 OR goal_id IN (SELECT id FROM crew_goals WHERE project_id = ?1 AND {}))",
+                like("json_extract(body, '$.text')"),
+                like("answer"),
+                like("value"),
+                like("title"),
+            ));
+        }
+        values.push(Value::Integer(i64::from(filter.limit)));
+        let mut statement = self.conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM crew_asks WHERE {} ORDER BY answered_at DESC, id DESC LIMIT ?{}",
+            wheres.join(" AND "),
+            values.len()
+        ))?;
+        let decisions = statement
+            .query_map(params_from_iter(values.iter()), ask_from_row)?
+            .collect::<Result<_, _>>()?;
+        Ok(decisions)
     }
 
     /// Answers or dismisses an open ask; whether it was open.

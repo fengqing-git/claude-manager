@@ -236,6 +236,14 @@
       },
       "send": "送出",
       "recommended": "建議",
+      "urgency": {
+        "high": "緊急",
+        "low": "不急"
+      },
+      "due": {
+        "by": "期限 {time}，還有 {left}",
+        "overdue": "期限 {time}，已超過 {late}"
+      },
       "more": "展開",
       "less": "收起",
       "openTask": "打開任務",

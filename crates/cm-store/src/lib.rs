@@ -68,7 +68,7 @@ pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
-pub use crew_asks::CrewAskRecord;
+pub use crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,

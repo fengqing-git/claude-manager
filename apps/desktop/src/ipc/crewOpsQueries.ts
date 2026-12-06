@@ -1,7 +1,7 @@
 // Reading what 協作 shows beyond goals and tasks (docs/crew.md): the inbox, a day's page, a goal's
-// flow, waits, jobs, machines, worktrees and a task's changes. `crewEvents.ts` keeps the inbox,
-// watches and jobs current; the rest is read again as it is shown.
-import { useQuery } from '@tanstack/react-query';
+// flow, waits, jobs, machines, worktrees, a task's changes and what the person decided.
+// `crewEvents.ts` keeps the inbox, watches and jobs current; the rest is read again as it is shown.
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
 import { queryKeys } from './queryKeys';
 import type { CrewDay } from './types';
@@ -10,6 +10,7 @@ const MACHINES_EVERY_MS = 10_000;
 /** How long things have waited moves on by itself, and the merge queue says nothing by event. */
 const FLOW_EVERY_MS = 60_000;
 const MEASURING_EVERY_MS = 2_000;
+const DECISIONS_PAGE = 50;
 
 /** Everything of a project that waits for the person, oldest first. */
 export function useCrewInbox(project: string) {
@@ -40,6 +41,28 @@ export function useCrewFlow(project: string, goal: string, isWanted = true) {
     enabled: isWanted && project !== '' && goal !== '',
     refetchInterval: FLOW_EVERY_MS,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** What the person decided of the project's (or a goal's) asks, newest first, a page at a time. */
+export function useCrewDecisions(scope: { project: string; goal: string | null; text: string }) {
+  const client = useDaemon();
+  return useInfiniteQuery({
+    queryKey: queryKeys.crewDecisions(scope.project, scope.goal, scope.text),
+    queryFn: ({ pageParam }) =>
+      client.call('crew.decisions', {
+        project: scope.project,
+        ...(scope.goal ? { goal: scope.goal } : {}),
+        ...(scope.text ? { text: scope.text } : {}),
+        limit: DECISIONS_PAGE,
+        ...(pageParam ? { after: pageParam } : {}),
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next,
+    enabled: scope.project !== '',
+    staleTime: 0,
+    // What was found stays while other words are looked for.
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -81,6 +81,31 @@
       "title": "儀表板指令",
       "warning": "專案有未封存的目標、協作也沒有暫停時，這個指令每 10 分鐘會用你的身分在這台電腦上執行一次，按「立即讀取」時也會執行，限時 60 秒。共享資料夾裡的 git hooks、git 設定和腳本，帳號的沙箱改得到，改過的內容也會在這台電腦上跟著執行。"
     },
+    "decisions": {
+      "by": {
+        "lead": "監工",
+        "you": "你"
+      },
+      "chosen": "已選",
+      "clear": "清除搜尋",
+      "goal": "這個目標",
+      "menu": "看決定紀錄",
+      "more": "載入更多",
+      "none": "還沒有紀錄。你回答監工的問題、或表示不用回答之後，會留在這裡。",
+      "notFound": "沒有含「{text}」的紀錄",
+      "options": "選項",
+      "outcome": {
+        "answered": "{who}回答了",
+        "dismissed": "{who}表示不用回答",
+        "replied": "{who}回覆了",
+        "seen": "{who}看過了"
+      },
+      "project": "整個專案",
+      "scope": "顯示範圍",
+      "search": "搜尋問題或回答",
+      "title": "決定紀錄",
+      "unread": "讀不到決定紀錄"
+    },
     "disks": {
       "about": "關於磁碟空間",
       "free": "可用 {size}",
@@ -100,6 +125,7 @@
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
+      "decisions": "決定紀錄",
       "machines": "機器與作業",
       "machinesRunning": "{count, plural, other {機器與作業，# 個作業執行中}}"
     },
@@ -246,6 +272,10 @@
       "waited": "等了{time}"
     },
     "notice": {
+      "due": {
+        "overdue": "「{title}」的問題已過期限",
+        "soon": "「{title}」的問題快到期限了"
+      },
       "quota": {
         "fiveHour": "{name}的 5 小時額度快滿了",
         "holds": "重置前先不開新任務",

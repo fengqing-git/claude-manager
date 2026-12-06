@@ -43,7 +43,9 @@ use crate::crew::{
     OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
     UpdateCrewMember, UpdateCrewProject,
 };
-use crate::crew_asks::{AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget};
+use crate::crew_asks::{
+    AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
+};
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
@@ -575,6 +577,8 @@ methods! {
     "crew.dashboard" => CrewDashboardGet(CrewDashboardQuery) -> CrewDashboard;
     "crew.answerAsk" => CrewAnswerAsk(AnswerCrewAsk) -> CrewGoal;
     "crew.dismissAsk" => CrewDismissAsk(CrewAskTarget) -> CrewGoal;
+    /// The project's answered and dismissed asks, newest first.
+    "crew.decisions" => CrewDecisionsGet(CrewDecisionsQuery) -> CrewDecisionPage;
     /// The person decides on a member's request to run a command.
     "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask;
     /// A review's comments go to the author of the task under review, which is returned.

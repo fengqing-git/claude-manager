@@ -236,6 +236,14 @@
       },
       "send": "Send",
       "recommended": "Suggested",
+      "urgency": {
+        "high": "Urgent",
+        "low": "No rush"
+      },
+      "due": {
+        "by": "Due {time}, {left} left",
+        "overdue": "Was due {time}, {late} ago"
+      },
       "more": "More",
       "less": "Less",
       "openTask": "Open the task",

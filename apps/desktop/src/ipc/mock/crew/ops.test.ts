@@ -102,4 +102,28 @@ describe('every newer state', () => {
       apiError: { code: 'conflict' },
     });
   });
+
+  it('puts an urgent question first and keeps what the person decided, found by its words', async () => {
+    const { client } = connect({ showcase: true });
+    const inbox = await client.call('crew.inbox', { project });
+    expect(inbox.items[0]).toMatchObject({ kind: 'ask', id: 'k00001', urgency: 'high' });
+    expect(inbox.items[0]?.due).toBeDefined();
+    await client.call('crew.answerAsk', { goal: 'o1role', ask: 'k00001', answer: '附上' });
+    await client.call('crew.dismissAsk', { goal: 'o1role', ask: 'k00002' });
+    const found = await client.call('crew.decisions', { project, text: '登入裝置' });
+    expect(found.decisions).toMatchObject([
+      { id: 'k00001', answer: '附上', urgency: 'high', title: '登入頁改版並補測試' },
+    ]);
+    const ofGoal = await client.call('crew.decisions', { project, goal: 'o1role' });
+    expect(ofGoal.decisions.map((each) => each.id)).toEqual(
+      expect.arrayContaining(['k00001', 'k00002']),
+    );
+    expect(ofGoal.decisions.find((each) => each.id === 'k00002')?.answer).toBeUndefined();
+    const first = await client.call('crew.decisions', { project, limit: 2 });
+    expect(first.next).toBeDefined();
+    const after = first.next ?? '';
+    const second = await client.call('crew.decisions', { project, limit: 2, after });
+    const ids = [...first.decisions, ...second.decisions].map((each) => each.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
 });

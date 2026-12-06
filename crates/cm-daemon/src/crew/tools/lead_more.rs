@@ -186,7 +186,18 @@ impl Lead<'_> {
         self.crew.watch_tool(self.goal, args).await
     }
 
-    pub(super) async fn ask_user(&self, args: AskUserArgs) -> Result<Value, ApiError> {
+    pub(super) async fn ask_user(&self, mut args: AskUserArgs) -> Result<Value, ApiError> {
+        if let Some(text) = args.past.take() {
+            if !args.is_only_past() {
+                return Err(invalid(
+                    "past",
+                    "alone",
+                    "past lists what the person decided before: give it alone",
+                ));
+            }
+            let (decisions, more) = self.crew.past_decisions(self.goal, &text).await?;
+            return Ok(answers::decisions(&decisions, more));
+        }
         let _begun = self.call.begin().await?;
         self.crew.ask_user(self.goal, args).await
     }

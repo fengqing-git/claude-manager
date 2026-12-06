@@ -5,6 +5,7 @@ import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
   CrewChatSeats,
+  CrewDecision,
   CrewGoal,
   CrewJob,
   CrewLineup,
@@ -23,6 +24,7 @@ import type {
 } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { leadSamples, taskSample } from './chatSamples';
+import { sampleDecisions } from './decisionSamples';
 import { GoalDelays } from './goalDelays';
 import { leadChatsOf } from './leadChats';
 import { leadHostOf } from './leadTerminals';
@@ -112,6 +114,8 @@ export class CrewState {
   tasks: CrewTask[];
   workers: CrewWorker[];
   lineups: CrewLineup[] = [];
+  /** What the person answered or dismissed of the goals' asks, newest first. */
+  decisions: CrewDecision[];
   pause: TeamsPauseState = { paused: false, held: 0, waiting: 0 };
   /** For tests and the preview: every method answers that its data could not be read. */
   isUnreadable = unreadableFromUrl();
@@ -144,6 +148,7 @@ export class CrewState {
     this.tasks = sampleTasks(now);
     this.workers = sampleWorkers(now);
     this.lineups = sampleLineups(now, this.workers);
+    this.decisions = sampleDecisions(now);
     this.watches = sampleWatches(now);
     this.jobs = sampleJobs(now);
     this.transcripts = new MockTranscripts(

@@ -573,6 +573,9 @@ async fn run(
         Call::CrewDismissAsk(params) => {
             reply::<method::CrewDismissAsk>(crew::dismiss_ask(daemon, params).await)
         }
+        Call::CrewDecisionsGet(params) => {
+            reply::<method::CrewDecisionsGet>(crew::decisions(daemon, params).await)
+        }
         Call::CrewApproveCommand(params) => {
             reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)
         }

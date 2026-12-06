@@ -17,6 +17,7 @@ import type {
   CrewMember,
   CrewProblem,
   CrewTask,
+  CrewUrgency,
   CrewWaitReason,
   CrewWorker,
   CrewWorktreeEntry,
@@ -86,6 +87,8 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
         text: ask.text,
         ...(ask.options ? { options: [...ask.options] } : {}),
         ...(ask.recommended ? { recommended: ask.recommended } : {}),
+        ...(ask.urgency ? { urgency: ask.urgency } : {}),
+        ...(ask.due ? { due: ask.due } : {}),
         id: ask.id,
         at: ask.at,
       });
@@ -114,8 +117,14 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     });
   }
   items.push(...signInItems(crew, view?.members ?? []));
-  return { project, items: items.toSorted((a, b) => a.at.localeCompare(b.at)) };
+  const rank = (item: CrewInboxItem) => URGENCY_RANK[item.urgency ?? 'normal'];
+  return {
+    project,
+    items: items.toSorted((a, b) => rank(a) - rank(b) || a.at.localeCompare(b.at)),
+  };
 }
+
+const URGENCY_RANK: Record<CrewUrgency, number> = { high: 0, normal: 1, low: 2 };
 
 /** The tray's card for each of a sign-in's troubles it has one for. */
 const TROUBLE_KINDS: Partial<Record<CrewProblem, CrewInboxKind>> = {

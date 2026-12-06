@@ -12,6 +12,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem } from '@/ui/Menu';
 import { useGoalChange } from '../crewMutations';
 import { GoalDashboard } from '../dashboard';
+import { DecisionsSheet } from '../decisions/DecisionsSheet';
 import { LineupPin } from '../lineupCard';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
@@ -89,6 +90,7 @@ export function GoalConversation({
   const said = useSaid(goal, chatKey);
   const opened = useRef<string | null>(null);
   const [isAskingAnew, setAskingAnew] = useState(false);
+  const [isShowingDecisions, setShowingDecisions] = useState(false);
   const showTerminal = useOwnTerminal(chatKey);
   const focusBox = () => requestLeadFocus(goal.id);
   const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(chatKey, focusBox);
@@ -159,6 +161,10 @@ export function GoalConversation({
                 setAskingAnew(true);
                 return;
               }
+              if (action === 'decisions') {
+                setShowingDecisions(true);
+                return;
+              }
               update.mutate(
                 { goal: goal.id, isArchived: true },
                 // An archived goal leaves the column: the page moves on to the next one.
@@ -178,6 +184,7 @@ export function GoalConversation({
             {goal.session !== undefined && !goal.isArchived && (
               <MenuItem id="anew">{t('crew.anew.menu')}</MenuItem>
             )}
+            <MenuItem id="decisions">{t('crewPanels.decisions.menu')}</MenuItem>
             <MenuItem id="archive">{t('crew.goals.archive')}</MenuItem>
           </Menu>
         </MenuTrigger>
@@ -187,6 +194,14 @@ export function GoalConversation({
       <FlowCard project={project} goal={goal} />
       <GoalDashboard project={project} />
       <TakeOverDialog goal={goal} isOpen={isAskingAnew} onOpenChange={setAskingAnew} />
+      {isShowingDecisions && (
+        <DecisionsSheet
+          project={project.id}
+          goal={goal.id}
+          isOpen
+          onOpenChange={setShowingDecisions}
+        />
+      )}
       <LinkAccountProvider value={goal.chat?.instance ?? null}>
         {/* Both views stay laid out, one over the other: switching only uncovers. */}
         <div className={styles.views}>

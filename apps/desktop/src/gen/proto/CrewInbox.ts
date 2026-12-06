@@ -3,6 +3,6 @@ import type { CrewInboxItem } from "./CrewInboxItem";
 
 /**
  * `crew.inbox` and the event of the same name: everything of a project that waits for the
- * person, oldest first.
+ * person, by urgency, then oldest first.
  */
 export type CrewInbox = { project: string, items: Array<CrewInboxItem>, };

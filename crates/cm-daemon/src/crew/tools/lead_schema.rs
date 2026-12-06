@@ -203,13 +203,16 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "ask_user",
-            "Asks the person without waiting: a card here and in their list; the answer comes as a message. For what only they can decide.",
+            "Asks the person without waiting: a card here and in their list; the answer comes as a message. For what only they can decide. Instead, past lists what they decided before.",
             json!({
                 "question": text(),
                 "options": {"type": "array", "items": text(), "minItems": 2, "maxItems": 4},
                 "recommended": text(),
+                "urgency": {"type": "string", "enum": ["high", "normal", "low"]},
+                "due_minutes": {"type": "integer"},
+                "past": {"type": "string", "description": "Words to find; \"\" for the latest."},
             }),
-            &["question", "options"],
+            &[],
         ),
         tool(
             "machines",
@@ -257,7 +260,7 @@ mod tests {
             .collect();
         assert_eq!(names, NAMES);
         let bytes = definitions.to_string().len();
-        assert!(bytes < 10 * 1024, "{bytes} bytes");
+        assert!(bytes < 10 * 1024 + 512, "{bytes} bytes");
         let task = super::super::member_schema::definitions().to_string().len();
         assert!(task < 4 * 1024, "{task} bytes");
     }

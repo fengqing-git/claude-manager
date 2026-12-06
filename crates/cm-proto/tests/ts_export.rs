@@ -398,10 +398,16 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewReview>(&config, write);
     export::<cm_proto::SendBackCrewReview>(&config, write);
     export::<cm_proto::CrewAskKind>(&config, write);
+    export::<cm_proto::CrewUrgency>(&config, write);
+    export::<cm_proto::CrewDueStage>(&config, write);
+    export::<cm_proto::CrewDueReminder>(&config, write);
     export::<cm_proto::CrewAsk>(&config, write);
     export::<cm_proto::AnswerCrewAsk>(&config, write);
     export::<cm_proto::CrewAskTarget>(&config, write);
     export::<cm_proto::ApproveCrewCommand>(&config, write);
+    export::<cm_proto::CrewDecisionsQuery>(&config, write);
+    export::<cm_proto::CrewDecision>(&config, write);
+    export::<cm_proto::CrewDecisionPage>(&config, write);
     export::<cm_proto::CrewVariant>(&config, write);
     export::<cm_proto::CrewToolCall>(&config, write);
     export::<cm_proto::CrewInboxKind>(&config, write);

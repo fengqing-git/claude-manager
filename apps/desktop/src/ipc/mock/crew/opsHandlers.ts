@@ -4,6 +4,7 @@
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewTask } from '../../types';
 import { withDisks } from './disks';
+import { decisionsOf, recordDecision } from './decisions';
 import { sampleDiff } from './opsSamples';
 import { digestOf, flowOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
 import { type CrewState, type Handlers, missing, refused } from './state';
@@ -22,12 +23,12 @@ function letGo(crew: CrewState, of: CrewTask): void {
   }
 }
 
-function withoutAsk(crew: CrewState, id: string, ask: string): CrewGoal {
+function withoutAsk(crew: CrewState, id: string, ask: string, answer?: string): CrewGoal {
   const goal = crew.goal(id);
+  const asked = goal.asks?.find((each) => each.id === ask);
+  if (!asked) throw refused('conflict', 'it was answered already', { reason: 'answered' });
+  recordDecision(crew, goal.id, asked, answer);
   const rest = goal.asks?.filter((each) => each.id !== ask) ?? [];
-  if (rest.length === (goal.asks?.length ?? 0)) {
-    throw refused('conflict', 'it was answered already', { reason: 'answered' });
-  }
   if (rest.length > 0) goal.asks = rest;
   else delete goal.asks;
   return crew.changedGoal(goal);
@@ -184,9 +185,10 @@ export function opsHandlers(crew: CrewState) {
     'crew.machines': ({ project }) => withDisks(machinesOf(crew, project)),
     'crew.answerAsk': ({ goal, ask, answer }) => {
       if (!answer.trim()) throw refused('invalid_request', 'say something', { reason: 'text' });
-      return withoutAsk(crew, goal, ask);
+      return withoutAsk(crew, goal, ask, answer.trim());
     },
     'crew.dismissAsk': ({ goal, ask }) => withoutAsk(crew, goal, ask),
+    'crew.decisions': (query) => decisionsOf(crew, query),
     'crew.approve': ({ task: id, question }) => {
       const task = crew.task(id);
       if (task.question?.id !== question) {

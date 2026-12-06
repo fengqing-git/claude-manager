@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { switchedToast } from '@/features/crew/chat/takeOver/switchedToast';
 import { quotaNoticeToast } from '@/features/crew/lineup/quota/quotaNotice';
+import { dueNoticeToast } from '@/features/crew/rail/inbox/dueNotice';
 import { useErrorActionResolver } from '@/features/errors/useErrorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { guardNoticeText } from '@/features/folders/guardText';
@@ -72,6 +73,13 @@ export function useNoticeToasts(): void {
     const quota = quotaNoticeToast(notice, t, Date.now(), locale);
     if (quota) {
       showToast(quota, { timeout: 10_000 });
+      return;
+    }
+    const due = dueNoticeToast(notice, t, (project, goal) => {
+      void navigate({ to: '/team', search: { project, tab: 'chat', goal } });
+    });
+    if (due) {
+      showToast(due, { timeout: 10_000 });
       return;
     }
     const instances = queryClient.getQueryData<InstanceView[]>(queryKeys.instances);

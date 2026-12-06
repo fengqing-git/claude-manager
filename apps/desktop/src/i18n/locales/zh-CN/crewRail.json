@@ -236,6 +236,14 @@
       },
       "send": "发送",
       "recommended": "推荐",
+      "urgency": {
+        "high": "紧急",
+        "low": "不急"
+      },
+      "due": {
+        "by": "期限 {time}，还有 {left}",
+        "overdue": "期限 {time}，已超过 {late}"
+      },
       "more": "展开",
       "less": "收起",
       "openTask": "打开任务",

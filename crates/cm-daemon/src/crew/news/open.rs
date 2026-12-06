@@ -265,11 +265,16 @@ fn ask_line(ask: &CrewAsk, mark: &str) -> String {
             at(ask.at),
             ask.text.replace(mark, "·")
         ),
-        _ => format!(
-            "- you asked with ask_user (since {}): “{}”",
-            at(ask.at),
-            ask.text
-        ),
+        _ => {
+            let mut since = at(ask.at);
+            if !ask.urgency.is_normal() {
+                since = format!("{since}, {}", word(&ask.urgency));
+            }
+            if let Some(due) = ask.due {
+                since = format!("{since}, due {}", at(due));
+            }
+            format!("- you asked with ask_user (since {since}): “{}”", ask.text)
+        }
     }
 }
 

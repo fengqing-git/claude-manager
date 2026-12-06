@@ -236,6 +236,14 @@
       },
       "send": "送信",
       "recommended": "おすすめ",
+      "urgency": {
+        "high": "急ぎ",
+        "low": "急がない"
+      },
+      "due": {
+        "by": "期限 {time}、あと {left}",
+        "overdue": "期限 {time}、{late}過ぎています"
+      },
       "more": "もっと見る",
       "less": "折りたたむ",
       "openTask": "タスクを開く",

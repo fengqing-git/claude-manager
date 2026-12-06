@@ -79,6 +79,8 @@ import type {
   CrewBatchOutcome,
   CrewDashboard,
   CrewDashboardQuery,
+  CrewDecisionPage,
+  CrewDecisionsQuery,
   CrewDigest,
   CrewDigestQuery,
   CrewFlow,
@@ -616,6 +618,8 @@ export interface Methods {
   'crew.dashboard': { params: CrewDashboardQuery; result: CrewDashboard };
   'crew.answerAsk': { params: AnswerCrewAsk; result: CrewGoal };
   'crew.dismissAsk': { params: CrewAskTarget; result: CrewGoal };
+  /** The project's answered and dismissed asks, newest first. */
+  'crew.decisions': { params: CrewDecisionsQuery; result: CrewDecisionPage };
   /** The person decides on a member's request to run a command. */
   'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
   /** A review's comments go to the author of the task under review, which is returned. */
@@ -907,6 +911,7 @@ export const PROTOCOL_METHODS = [
   'crew.dashboard',
   'crew.answerAsk',
   'crew.dismissAsk',
+  'crew.decisions',
   'crew.approve',
   'crew.sendBack',
   'crew.lineups',
