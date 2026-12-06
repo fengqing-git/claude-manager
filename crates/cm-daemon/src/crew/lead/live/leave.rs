@@ -123,7 +123,8 @@ impl Follow<'_> {
             .or(self.anew_after_turn.map(Anew::cause));
         match cause {
             Some(cause) => Some(self.hand_over(cause, false).await),
-            None => None,
+            // A switch planned ahead goes once nothing is under way.
+            None => self.go_ahead().await,
         }
     }
 

@@ -1,9 +1,14 @@
 //! A switch planned ahead (`docs/crew.md`〈監工對話〉): the conversation's record grew past the
 //! size the person is warned at, or its lead's account used 90 % of a usage window while another
-//! lead card can take over. The lead is asked once, between turns, for a short handover note; the
-//! goal moves once that is written or after a while (`Timing::note`), never during a turn nor
-//! while a task of it is merged or closed or the goal lands. With no other lead card the person
-//! is told instead, once for each reset of the window.
+//! lead card can take over, whose seat no other goal's plan is bound for. The lead is asked once,
+//! for a short handover note, and the goal moves once that is written or past a set time
+//! (`Timing::note`), each only while nothing is under way: no turn, none of the person's words on
+//! their way in, nothing merged or closed, the goal not landing nor handing in. What the person
+//! said while the lead wrote its note goes along. With no other lead card the person is told
+//! instead, once for each reset of the window. The plan is kept in memory only: after a restart
+//! it is made again, and the note asked for again.
+
+use std::sync::Arc;
 
 use cm_chat_proto::{ChatEventBody, ItemBody};
 use cm_proto::{
@@ -17,7 +22,8 @@ use super::super::pending::Anew;
 use super::super::pick::Lead;
 use super::super::sending::{NEWS_KEY, Sending, Sent, key};
 use super::super::{lock, notes, prompt};
-use super::{Follow, Next};
+use super::{Follow, Next, is_turn};
+use crate::crew::jobs::without_secrets;
 use crate::crew::lead_port::LeadUsage;
 
 /// The share of a usage window past which the goal moves to another lead card ahead.
@@ -28,10 +34,12 @@ const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 pub(super) struct Planned {
     why: Why,
     since: Timestamp,
-    /// Past it the goal moves without a note.
-    due: Instant,
+    /// Past it the goal moves without a note, as the person is shown.
     due_at: Timestamp,
     step: Step,
+    /// What the person said while the lead was asked for its note, which that turn puts off:
+    /// it goes along to the lead that takes over.
+    heard: Vec<String>,
 }
 
 enum Why {
@@ -43,7 +51,7 @@ enum Why {
 }
 
 enum Step {
-    /// Not asked yet: a turn is on, or something else waits to go in.
+    /// Not asked yet: something is under way.
     Unasked,
     /// The ask is on its way in.
     Asked,
@@ -85,8 +93,16 @@ impl Why {
 
 impl Planned {
     /// Whether the goal moves as soon as it may.
-    fn is_due(&self, now: Instant) -> bool {
-        matches!(self.step, Step::Written(_)) || now >= self.due
+    fn is_due(&self, now: Timestamp) -> bool {
+        matches!(self.step, Step::Written(_)) || now >= self.due_at
+    }
+
+    /// The card it is bound for.
+    fn to(&self) -> Option<&Lead> {
+        match &self.why {
+            Why::Large => None,
+            Why::NearlyFull { to, .. } => Some(to),
+        }
     }
 
     /// As the person sees it.
@@ -96,10 +112,7 @@ impl Planned {
             since: self.since,
             is_asked: !matches!(self.step, Step::Unasked),
             until: self.due_at,
-            to: match &self.why {
-                Why::Large => None,
-                Why::NearlyFull { to, .. } => Some(to.name.clone()),
-            },
+            to: self.to().map(|to| to.name.clone()),
         }
     }
 }
@@ -113,14 +126,23 @@ fn nearly_full(usage: &[LeadUsage]) -> Option<LeadUsage> {
         .copied()
 }
 
-/// What of the lead's words is kept as its note: its turn's replies, in order.
+/// What of the lead's words is kept as its note: its turn's replies, in order. It goes to
+/// another account's Claude, so a line that looks like it holds a secret is left out.
 fn note_of(said: &[(String, String)]) -> Option<String> {
     let words: Vec<&str> = said
         .iter()
         .map(|(_, text)| text.trim())
         .filter(|text| !text.is_empty())
         .collect();
-    notes::cut(&words.join("\n\n"))
+    notes::cut(&without_secrets(&words.join("\n\n")))
+}
+
+/// When a note asked for at `since` is waited for until.
+fn due(since: Timestamp, wait: std::time::Duration) -> Timestamp {
+    jiff::SignedDuration::try_from(wait)
+        .ok()
+        .and_then(|wait| since.checked_add(wait).ok())
+        .unwrap_or(since)
 }
 
 impl Follow<'_> {
@@ -129,25 +151,24 @@ impl Follow<'_> {
         if self.planned.is_some() {
             return;
         }
-        let wait = self.leads.timing().note;
         let since = Timestamp::now();
-        let due_at = jiff::SignedDuration::try_from(wait)
-            .ok()
-            .and_then(|wait| since.checked_add(wait).ok())
-            .unwrap_or(since);
         tracing::info!(goal = self.slot.goal, cause = ?why.cause(), "a goal's lead is to hand over ahead; it is asked for a note first");
         self.planned = Some(Planned {
             why,
             since,
-            due: Instant::now() + wait,
-            due_at,
+            due_at: due(since, self.leads.timing().note),
             step: Step::Unasked,
+            heard: Vec::new(),
         });
         self.show_plan();
     }
 
+    /// The plan as the person sees it, and the card it is bound for, whose seat other goals'
+    /// plans leave to it.
     fn show_plan(&self) {
-        *lock(&self.slot.planned) = self.planned.as_ref().map(Planned::shown);
+        let planned = self.planned.as_ref();
+        *lock(&self.slot.planned) = planned.map(Planned::shown);
+        *lock(&self.slot.bound_for) = planned.and_then(Planned::to).map(|to| to.card.clone());
     }
 
     /// A plan that no longer holds is dropped.
@@ -209,61 +230,112 @@ impl Follow<'_> {
             return;
         }
         self.looked_for_spare = Some(now);
-        let Some(daemon) = self.daemon() else {
-            return;
-        };
-        let is_full =
-            |other: &Lead| nearly_full(&core.usage(other.account, other.engine)).is_some();
-        let spare = leads
-            .spare(&daemon, &self.slot, lead.account, is_full)
-            .await;
-        match spare {
+        match self.spare(None).await {
             Some(to) => self.plan(Why::NearlyFull { usage, to }),
             None => leads.tell_alone(&self.slot.goal, lead.account, usage),
         }
     }
 
-    /// Asks for the note once nothing else is under way; moves the goal once that is due.
+    /// Another lead card than the lead's account's that can take the goal over now, `first`
+    /// before the others.
+    async fn spare(&self, first: Option<&str>) -> Option<Lead> {
+        let daemon = self.daemon()?;
+        let (leads, from) = (self.leads, self.started.lead.account);
+        let is_full =
+            |other: &Lead| nearly_full(&leads.core.usage(other.account, other.engine)).is_some();
+        leads.spare(&daemon, &self.slot, from, first, is_full).await
+    }
+
+    /// A switch to another lead card still has one to go to, the one chosen if it can, as
+    /// another goal may have taken its seat meanwhile; else the plan ends and the person is
+    /// told. A new conversation of the lead's own always has.
+    async fn still_has_spare(&mut self) -> bool {
+        let Some(Planned {
+            why: Why::NearlyFull { usage, to },
+            ..
+        }) = &self.planned
+        else {
+            return true;
+        };
+        let (usage, card) = (*usage, to.card.clone());
+        match self.spare(Some(&card)).await {
+            Some(spare) => {
+                if let Some(Planned {
+                    why: Why::NearlyFull { to, .. },
+                    ..
+                }) = &mut self.planned
+                {
+                    *to = spare;
+                }
+                self.show_plan();
+                true
+            }
+            None => {
+                tracing::info!(
+                    goal = self.slot.goal,
+                    "no other lead card can take a goal over any more; its lead stays"
+                );
+                self.drop_plan();
+                let account = self.started.lead.account;
+                self.leads.tell_alone(&self.slot.goal, account, usage);
+                false
+            }
+        }
+    }
+
+    /// Asks for the note, or moves the goal once that is due: only while nothing is under way,
+    /// so that the ask is alone in its turn and none of the person's words is left behind.
     pub(super) async fn go_ahead(&mut self) -> Option<Next> {
-        let planned = self.planned.as_ref()?;
-        let goal = &self.slot.goal;
+        let (is_due, is_unasked) = {
+            let planned = self.planned.as_ref()?;
+            let is_unasked = matches!(planned.step, Step::Unasked);
+            (planned.is_due(Timestamp::now()), is_unasked)
+        };
+        let slot = Arc::clone(&self.slot);
         // Paused, or stopped by the person, it waits as everything else does.
-        let is_held = self.leads.core.is_paused() || self.leads.guard.is_held(goal);
-        if self.is_turn_on || is_held {
+        let is_held = self.leads.core.is_paused() || self.leads.guard.is_held(&slot.goal);
+        if is_held || !self.is_quiet(is_unasked && !is_due).await {
             return None;
         }
-        if planned.is_due(Instant::now()) {
-            if self.leads.core.is_merging(goal) {
+        if is_due {
+            if self.leads.core.is_merging(&slot.goal) || !self.still_has_spare().await {
                 return None;
             }
             let planned = self.planned.take()?;
             return Some(self.switch_ahead(planned).await);
         }
-        if matches!(planned.step, Step::Unasked) {
+        if is_unasked && self.still_has_spare().await {
             self.ask_for_note().await;
         }
         None
     }
 
+    /// No turn is on, and none of the person's words wait to go in, which would begin one; for
+    /// the ask, nothing at all waits.
+    async fn is_quiet(&self, is_for_ask: bool) -> bool {
+        let state = self.started.live.runner.status().borrow().status.state;
+        if self.is_turn_on || is_turn(state) || is_for_ask && !self.sent.is_empty() {
+            return false;
+        }
+        let Ok(waiting) = self.started.live.runner.waiting().await else {
+            return false;
+        };
+        waiting
+            .iter()
+            .all(|message| !is_for_ask && message.key.starts_with(NEWS_KEY))
+    }
+
     /// Whether news waits for the switch: the lead is writing its note, or is about to go.
     pub(super) fn is_handing_over(&self) -> bool {
         self.planned.as_ref().is_some_and(|planned| {
-            !matches!(planned.step, Step::Unasked) || planned.is_due(Instant::now())
+            !matches!(planned.step, Step::Unasked) || planned.is_due(Timestamp::now())
         })
     }
 
-    /// Alone in its turn: nothing of the daemon's or the person's waits to go in with it.
     async fn ask_for_note(&mut self) {
         let Some(daemon) = self.daemon() else {
             return;
         };
-        if !self.sent.is_empty() {
-            return;
-        }
-        let waiting = self.started.live.runner.waiting().await;
-        if !waiting.is_ok_and(|waiting| waiting.is_empty()) {
-            return;
-        }
         let Some(planned) = &self.planned else {
             return;
         };
@@ -296,6 +368,17 @@ impl Follow<'_> {
         let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
         if matches!(planned.step, Step::Asked) && words.contains(prompt::NOTE_ASKED) {
             planned.step = Step::Writing(Vec::new());
+        }
+    }
+
+    /// The person said `words` in the conversation: while the lead is asked for its note, that
+    /// turn puts them off, so they go along to the lead that takes over.
+    pub(super) fn heard_meanwhile(&mut self, words: &str) {
+        if let Some(planned) = &mut self.planned
+            && matches!(planned.step, Step::Asked | Step::Writing(_))
+            && !words.is_empty()
+        {
+            planned.heard.push(words.to_owned());
         }
     }
 
@@ -342,7 +425,8 @@ impl Follow<'_> {
         }
     }
 
-    /// The goal moves as planned, with the lead's note when it wrote one.
+    /// The goal moves as planned, with the lead's note when it wrote one, and what the person
+    /// said meanwhile.
     async fn switch_ahead(&mut self, planned: Planned) -> Next {
         self.show_plan();
         let cause = planned.why.cause();
@@ -355,16 +439,24 @@ impl Follow<'_> {
             }),
             _ => None,
         };
+        let mut said = planned.heard;
+        for words in &self.unanswered {
+            if !said.contains(words) {
+                said.push(words.clone());
+            }
+        }
         tracing::info!(
             goal = self.slot.goal,
             ?cause,
             has_note = note.is_some(),
+            persons = said.len(),
             "a goal's lead hands over as planned"
         );
         if let Some(note) = &note {
             self.leads.keep_note(&self.slot.goal, note.clone()).await;
         }
-        let mut handover = self.handover(cause, false);
+        let mut handover = self.handover(cause, !said.is_empty());
+        handover.unanswered = said;
         handover.note = note;
         match planned.why {
             Why::Large => {
@@ -417,5 +509,39 @@ mod tests {
             Some("Doing the login form.\n\nNext: the tests.")
         );
         assert_eq!(note_of(&[]), None);
+    }
+
+    #[test]
+    fn a_note_goes_to_another_account_without_what_looks_like_a_secret() {
+        let key = format!("ghp_{}", "a1".repeat(18));
+        let said = vec![(
+            "a1".to_owned(),
+            format!("Deploy with GITHUB_TOKEN={key} set.\nThe tests are next."),
+        )];
+        let note = note_of(&said).unwrap();
+        assert!(!note.contains(&key), "{note}");
+        assert!(note.ends_with("The tests are next."), "{note}");
+    }
+
+    #[test]
+    fn the_note_is_waited_for_until_the_time_the_person_is_shown() {
+        let since: Timestamp = "2026-12-07T08:00:00Z".parse().unwrap();
+        let due_at = due(since, std::time::Duration::from_secs(10 * 60));
+        assert_eq!(due_at, "2026-12-07T08:10:00Z".parse().unwrap());
+        let planned = Planned {
+            why: Why::Large,
+            since,
+            due_at,
+            step: Step::Asked,
+            heard: Vec::new(),
+        };
+        assert_eq!(planned.shown().until, due_at);
+        assert!(!planned.is_due("2026-12-07T08:09:59Z".parse().unwrap()));
+        assert!(planned.is_due(due_at));
+        let written = Planned {
+            step: Step::Written(None),
+            ..planned
+        };
+        assert!(written.is_due(since), "written, it goes at once");
     }
 }

@@ -4,15 +4,25 @@ use std::sync::Arc;
 
 use cm_model::{InstanceId, Language};
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewLandingState, CrewMember, CrewProblem, CrewShortage,
-    Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
+    ApiError, ClaudeEngine, CrewGoal, CrewHandInState, CrewLandingState, CrewMember, CrewProblem,
+    CrewShortage, Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
 use super::Crew;
+use super::board::Task;
 use super::goals::Goal;
 use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate, LeadUsage};
+
+/// Whether `task` is merged or closed now, or handed in by the command that runs now.
+fn is_merged_now(task: &Task) -> bool {
+    task.live.is_closing
+        || task
+            .hand_in
+            .as_ref()
+            .is_some_and(|hand_in| hand_in.state == CrewHandInState::Sending)
+}
 
 fn lead_goal(goal: &Goal) -> LeadGoal {
     LeadGoal {
@@ -53,7 +63,7 @@ impl CrewForLead for Crew {
             || state
                 .tasks
                 .values()
-                .any(|task| task.goal == goal && task.live.is_closing)
+                .any(|task| task.goal == goal && is_merged_now(task))
     }
 
     fn usage(&self, account: InstanceId, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
@@ -297,5 +307,43 @@ impl Crew {
             counts.working, counts.waiting, counts.for_lead, counts.needs_you, counts.closed
         ));
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_proto::CrewHandIn;
+
+    use super::*;
+    use crate::crew::board::record::tests::task;
+
+    fn handed_in(state: CrewHandInState) -> Task {
+        let mut task = task("t1");
+        task.hand_in = Some(CrewHandIn {
+            state,
+            id: None,
+            position: None,
+            reason: None,
+            commit: None,
+            merged_commit: None,
+            by_hand: false,
+            is_released: false,
+            at: Timestamp::UNIX_EPOCH,
+            checked_at: None,
+        });
+        task
+    }
+
+    #[test]
+    fn a_hand_in_on_its_way_counts_as_merging() {
+        assert!(!is_merged_now(&task("t1")));
+        assert!(is_merged_now(&handed_in(CrewHandInState::Sending)));
+        assert!(
+            !is_merged_now(&handed_in(CrewHandInState::Queued)),
+            "the project's queue takes it on by itself"
+        );
+        let mut closing = task("t1");
+        closing.live.is_closing = true;
+        assert!(is_merged_now(&closing));
     }
 }

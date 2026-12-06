@@ -29,6 +29,7 @@ impl Follow<'_> {
         };
         self.leads.let_news(&self.slot.goal).await;
         if !said.words.is_empty() {
+            self.heard_meanwhile(&said.words);
             self.unanswered.push(said.words);
         }
         self.is_person_heard = true;

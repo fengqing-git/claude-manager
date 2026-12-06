@@ -428,6 +428,44 @@ async fn closing_a_task_stops_its_jobs_and_being_done_does_not() {
 }
 
 #[tokio::test]
+async fn a_tasks_jobs_end_before_it_is_merged() {
+    let fixture = fixture().await;
+    let (task, run) = at_work(&fixture, "Codex").await;
+    fixture
+        .member(&task, "job", json!({"command": "sleep 30"}))
+        .await
+        .unwrap();
+    let report = json!({"outcome": "succeeded", "summary": "Built."});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("Built.").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    run.end(End::Stopped);
+    fixture.crew.follow_jobs().await;
+    let jobs = fixture.crew.jobs(&fixture.project).await.unwrap();
+    let job = jobs.iter().find(|job| job.task.as_deref() == Some(&task));
+    let pid = job.and_then(|job| job.pid).unwrap();
+
+    let gate = fixture.places.close_gate();
+    let crew = Arc::clone(&fixture.crew);
+    let (goal, merged) = (fixture.goal.clone(), json!({"tasks": [task]}));
+    let merging = tokio::spawn(async move { crew.call_lead_tool(&goal, "merge", merged).await });
+    let mut is_gone = false;
+    for _ in 0..400 {
+        is_gone = ProcessIdentity::of(pid).unwrap().is_none();
+        if is_gone {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(is_gone, "its job ended first");
+    assert!(!merging.is_finished(), "the merge waits for it");
+    gate.add_permits(1);
+    let merged = merging.await.unwrap().unwrap();
+    assert_eq!(merged["results"][0]["result"], "merged", "{merged}");
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
+}
+
+#[tokio::test]
 async fn a_member_in_its_own_linux_is_sent_to_the_host_server() {
     let fixture = fixture().await;
     let (task, _run) = at_work(&fixture, "Front").await;

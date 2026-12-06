@@ -45,6 +45,8 @@ const HANDOVER_ASK = /^\[Claude Manager\] [^\n]*?\breply\s+with\s+a\s+short\s+ha
 const QUOTED = ['summary', 'handover'] as const;
 /** What a brief ends with. */
 const BRIEF_END = /then tell the user briefly where the goal stands\./;
+/** The line a brief names its goal on, right after the one it opens with. */
+const GOAL_LINE = /^[^\n]*\n\nGoal: [^\n]*\n/;
 
 const NONE: readonly LeadNoteKind[] = [];
 
@@ -107,12 +109,13 @@ function after(text: string, kind: LeadNoteKind): string {
 }
 
 /**
- * Where the blocks a brief quotes end, whose words may end a brief too; null when one is cut
- * short. A block counts only before the brief's own end, and nothing in it closes it early: its
- * closing line carries a boundary the daemon keeps out of what it quotes.
+ * Where a brief's own end is looked for: past its goal's line, whose title, like who handed
+ * over, may hold the words it ends with, and past the blocks it quotes, which may too; null when
+ * one is cut short. A block counts only before the brief's own end, and nothing in it closes it
+ * early: its closing line carries a boundary the daemon keeps out of what it quotes.
  */
 function pastQuoted(text: string): number | null {
-  let start = 0;
+  let start = GOAL_LINE.exec(text)?.[0].length ?? 0;
   let names: readonly string[] = QUOTED;
   while (names.length > 0) {
     const rest = text.slice(start);

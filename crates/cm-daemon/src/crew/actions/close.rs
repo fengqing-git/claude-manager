@@ -104,6 +104,8 @@ impl Crew {
                 }
             }
         }
+        // Nothing of its own writes into what is merged and removed.
+        self.stop_task_jobs(id).await;
         let merged = self.repos.merge(goal, TaskGit::of(&task)).await;
         self.goal_changed(&task.goal).await;
         let (how, result, commit, cleaned) = match merged {
@@ -205,6 +207,7 @@ impl Crew {
         let Some(task) = self.state().tasks.get(id).cloned() else {
             return Err(task_not_found(id));
         };
+        self.stop_task_jobs(id).await;
         let has_worktree = task.branch.is_some() && task.workspace == CrewWorkspace::Own;
         let keeps_worktree = keeps_worktree && has_worktree && task.worktree.is_some();
         let cleaned = if keeps_worktree {
@@ -328,8 +331,6 @@ impl Crew {
         if !is_closed {
             return Ok(Ended::GoesOn);
         }
-        let (crew, task) = (Arc::clone(self), id.to_owned());
-        self.spawn(async move { crew.stop_task_jobs(&task).await });
         for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }

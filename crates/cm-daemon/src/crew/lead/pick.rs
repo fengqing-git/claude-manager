@@ -216,12 +216,15 @@ impl Leads {
     }
 
     /// Another lead card than `from`'s account's that could take `slot`'s goal over now, and
-    /// whose account is not `nearly_full` either: the first after it, in the cards' order.
+    /// whose account is not `nearly_full` either: card `first` if it can, else the first after
+    /// `from`, in the cards' order. Its seat is held for the goal's switch planned ahead
+    /// (`bind_seat`).
     pub(super) async fn spare(
         &self,
         daemon: &Daemon,
         slot: &Slot,
         from: InstanceId,
+        first: Option<&str>,
         nearly_full: impl Fn(&Lead) -> bool,
     ) -> Option<Lead> {
         let goal = self.core.goal(&slot.goal)?;
@@ -232,16 +235,19 @@ impl Leads {
             folders: &folders,
         };
         let now = Timestamp::now();
-        for mut lead in in_order(&cards, &Order::After(from)) {
+        let order = match first {
+            Some(card) => Order::To(card.to_owned(), from),
+            None => Order::After(from),
+        };
+        for mut lead in in_order(&cards, &order) {
             if lead.account == from {
                 continue;
             }
             if lead.engine.is_none() {
                 lead.engine = account::last_engine(daemon, &goal, lead.account).await;
             }
-            let is_free = self.blocked(daemon, &lead, &wanted, now).await.is_none()
-                && self.has_seat(slot, &lead);
-            if is_free && !nearly_full(&lead) {
+            let is_free = self.blocked(daemon, &lead, &wanted, now).await.is_none();
+            if is_free && !nearly_full(&lead) && self.bind_seat(slot, &lead) {
                 return Some(lead);
             }
         }

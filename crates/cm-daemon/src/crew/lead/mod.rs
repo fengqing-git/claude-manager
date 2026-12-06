@@ -126,6 +126,8 @@ pub(super) struct Slot {
     second: Mutex<Option<code_mode::Second>>,
     /// The switch planned ahead, as the person sees it.
     planned: Mutex<Option<CrewHandoverPlan>>,
+    /// The lead card that switch goes to, whose seat other goals' plans leave to it.
+    bound_for: Mutex<Option<String>>,
     commands: mpsc::UnboundedSender<Command>,
     /// Cancelled once its task ended.
     done: CancellationToken,
@@ -142,6 +144,7 @@ impl Slot {
             is_persons: AtomicBool::new(false),
             second: Mutex::default(),
             planned: Mutex::default(),
+            bound_for: Mutex::default(),
             commands,
             done: CancellationToken::new(),
         })
@@ -280,9 +283,24 @@ impl Leads {
         true
     }
 
-    /// Whether `lead`'s card has a seat left for `slot`'s goal now.
-    fn has_seat(&self, slot: &Slot, lead: &Lead) -> bool {
-        runs_on(&self.slots(), slot, lead) < lead.seats
+    /// Holds a seat of `lead`'s card for the switch `slot`'s goal plans ahead, unless the card
+    /// runs as many of the project's other goals as its seats, or their plans hold the rest:
+    /// counted and held at once, so two goals never plan for one seat.
+    fn bind_seat(&self, slot: &Slot, lead: &Lead) -> bool {
+        let slots = self.slots();
+        let bound = slots
+            .values()
+            .filter(|other| {
+                other.project == slot.project
+                    && other.goal != slot.goal
+                    && lock(&other.bound_for).as_deref() == Some(lead.card.as_str())
+            })
+            .count();
+        if runs_on(&slots, slot, lead) + bound >= lead.seats {
+            return false;
+        }
+        *lock(&slot.bound_for) = Some(lead.card.clone());
+        true
     }
 
     /// Tells the person, once until the window resets, that no other lead card could take

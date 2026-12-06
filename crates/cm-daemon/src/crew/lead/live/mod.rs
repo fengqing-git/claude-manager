@@ -243,6 +243,7 @@ impl Follow<'_> {
         }
         self.slot.set_running(None);
         *super::lock(&self.slot.planned) = None;
+        *super::lock(&self.slot.bound_for) = None;
         self.update(not_running()).await;
         self.leads.tell_waiting(&self.slot.goal, &[]).await;
     }
@@ -487,19 +488,14 @@ impl Follow<'_> {
                 self.settle_sent().await;
                 self.note_turn_ended(*reason == TurnEndReason::Done);
                 // What waited for the turn's end happens now: the next turn may follow before
-                // the conversation is seen idle.
+                // the conversation is seen idle. A switch planned ahead waits until it is seen
+                // idle (`planned`), as the person's words may begin that turn.
                 if self.close_after_turn
                     || self.leave_after_turn.is_some()
                     || self.anew_after_turn.is_some()
                 {
                     self.is_turn_on = false;
                     return self.turn_over().await;
-                }
-                if self.planned.is_some() {
-                    self.is_turn_on = false;
-                    if let Some(next) = self.go_ahead().await {
-                        return Some(next);
-                    }
                 }
                 // News waits for a turn that ended well, so none goes to a lead that cannot
                 // take it.

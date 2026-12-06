@@ -161,13 +161,15 @@ fn day_start(now: Timestamp) -> Timestamp {
         .map_or(now, |start| start.timestamp())
 }
 
-/// An ask the person answered or dismissed since `today`.
+/// An ask the person answered or dismissed since `today`: not a report's line the daemon set
+/// aside, nor the notice of a goal another lead opened, which goes once the person saw the goal.
 fn settled(record: CrewAskRecord, today: Timestamp) -> Option<CrewHandoverAnswer> {
     let at = record.answered_at.filter(|at| *at >= today)?;
-    if record.state == "open" {
+    if record.state == "open" || record.answered_by.as_deref() != Some("user") {
         return None;
     }
-    let kind = from_word::<CrewAskKind>(&record.kind)?;
+    let kind =
+        from_word::<CrewAskKind>(&record.kind).filter(|kind| *kind != CrewAskKind::NewGoal)?;
     let asked = from_json::<Asked>(&record.body)?;
     Some(CrewHandoverAnswer {
         id: record.id,
@@ -434,5 +436,22 @@ mod tests {
         assert!(settled(record("open", None), today).is_none());
         let dismissed = settled(record("dismissed", Some("2026-12-07T08:00:00Z")), today);
         assert_eq!(dismissed.map(|it| it.answer), Some(None));
+        let set_aside = CrewAskRecord {
+            kind: "report".into(),
+            answered_by: None,
+            ..record("dismissed", Some("2026-12-07T08:00:00Z"))
+        };
+        assert!(
+            settled(set_aside, today).is_none(),
+            "the daemon set it aside"
+        );
+        let seen = CrewAskRecord {
+            kind: "new_goal".into(),
+            ..record("dismissed", Some("2026-12-07T08:00:00Z"))
+        };
+        assert!(
+            settled(seen, today).is_none(),
+            "a new goal's notice is no answer"
+        );
     }
 }

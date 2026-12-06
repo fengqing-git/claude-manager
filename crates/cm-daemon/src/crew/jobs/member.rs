@@ -31,6 +31,9 @@ const READ_SHOWN: usize = 5;
 const MAX_COMMAND_CHARS: usize = 200;
 /// Last lines of its output a member is told as its job ends.
 const TOLD_LINES: usize = 20;
+/// Times a job of a task that is merged or closed is stopped, each time forced again, before
+/// the task's worktree goes on without it.
+const STOP_TRIES: usize = 3;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -207,19 +210,27 @@ impl Crew {
         Ok(json!({"stopped": stopped.id, "how": how_it_ended(&stopped)}))
     }
 
-    /// A closed task's jobs that still run are stopped: nobody is left to hear of their end.
-    /// A task that is only done keeps them.
+    /// The jobs that still run of a task about to be merged or closed are stopped, and waited
+    /// for, before its worktree is merged or cleaned: none writes into it meanwhile, and nobody
+    /// is left to hear of their end. A task that is only done keeps them.
     pub(in crate::crew) async fn stop_task_jobs(&self, task: &str) {
         let Some(host) = self.host_jobs() else {
             return;
         };
         let jobs = self.owned_jobs(task).await;
         for job in jobs.iter().filter(|job| job.state == HostJobState::Running) {
-            match host.stop(&job.key).await {
-                Ok(stopped) => host.mark_reported(&stopped.key).await,
-                Err(StopJobError::NotFound | StopJobError::NotRunning) => {}
-                Err(error) => {
-                    tracing::warn!(task, job = job.id, %error, "could not stop a closed task's job");
+            for tried in 1..=STOP_TRIES {
+                match host.stop(&job.key).await {
+                    Ok(stopped) => {
+                        host.mark_reported(&stopped.key).await;
+                        break;
+                    }
+                    Err(StopJobError::NotFound | StopJobError::NotRunning) => break,
+                    Err(StopJobError::StillRunning) if tried < STOP_TRIES => {}
+                    Err(error) => {
+                        tracing::warn!(task, job = job.id, %error, "could not stop a closed task's job");
+                        break;
+                    }
                 }
             }
         }
