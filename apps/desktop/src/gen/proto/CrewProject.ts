@@ -55,4 +55,13 @@ machineCommand?: string,
 /**
  * Prints the project's numbers for its dashboard, as JSON; runs on this computer.
  */
-dashboardCommand?: string, createdAt: string, updatedAt: string, };
+dashboardCommand?: string, 
+/**
+ * 監工可以開新目標: its leads may open goals. The person's only; always sent.
+ */
+leadsOpenGoals?: boolean, 
+/**
+ * Its leads open none while this many of its goals are open (not archived),
+ * 1–[`MAX_CREW_OPEN_GOALS`]. The person's only; always sent.
+ */
+maxOpenGoals?: number, createdAt: string, updatedAt: string, };

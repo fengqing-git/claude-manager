@@ -31,6 +31,10 @@ pub const MAX_CREW_HANDBOOK_BYTES: usize = 32 * 1024;
 pub const MAX_CREW_WAITING_CHARS: usize = 500;
 /// Most capacities one project has.
 pub const MAX_CREW_CAPACITIES: usize = 16;
+/// Open goals of a project at which its leads open no more, unless the person sets another
+/// number, up to the most.
+pub const DEFAULT_CREW_OPEN_GOALS: u32 = 12;
+pub const MAX_CREW_OPEN_GOALS: u32 = 100;
 
 /// Whether `id` is a project id: `g` and five lowercase letters or digits (a team's id before
 /// the rewrite).
@@ -101,8 +105,25 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub dashboard_command: Option<String>,
+    /// 監工可以開新目標: its leads may open goals. The person's only; always sent.
+    #[serde(default = "is_on")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub leads_open_goals: bool,
+    /// Its leads open none while this many of its goals are open (not archived),
+    /// 1–[`MAX_CREW_OPEN_GOALS`]. The person's only; always sent.
+    #[serde(default = "open_goals")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub max_open_goals: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+fn is_on() -> bool {
+    true
+}
+
+fn open_goals() -> u32 {
+    DEFAULT_CREW_OPEN_GOALS
 }
 
 /// One member card: a duty and who does it.
@@ -658,6 +679,12 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub dashboard_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub leads_open_goals: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub max_open_goals: Option<u32>,
 }
 
 /// A member card as the person or a lineup writes it.

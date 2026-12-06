@@ -86,6 +86,9 @@ pub enum CrewInboxKind {
     LeadMenu,
     /// A question card waits in the lead's chat: `goal`.
     ChatCard,
+    /// Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
+    /// whose lead opened it).
+    NewGoal,
 }
 
 /// One thing that waits for the person, as data; the app words it.

@@ -1,16 +1,28 @@
 // What the daemon types into a goal's conversation for its 監工 when a lead takes it up
 // (`crew/lead/prompt.rs`): a change of leads, a brief of a conversation that could not come along or
-// was left for a new one.
+// was left for a new one; and the first message of a goal another goal's 監工 opened
+// (`crew/lead_goals.rs`), whose brief that 監工 wrote.
 // The note of the conversion from the old 協作 is in the lead's instructions; rows of it are from
 // before it was. It may share one prompt with the person's words, which come after it, a blank
-// line between.
+// line between; all that follows an opened goal's header is its brief.
 
-export type LeadNoteKind = 'converted' | 'goesOn' | 'brief' | 'anew';
+export type LeadNoteKind = 'converted' | 'goesOn' | 'brief' | 'anew' | 'opened';
+
+/** Another goal's 監工 opened this goal: that goal, and what it wrote for this goal's lead. */
+export interface OpenedBy {
+  /** That goal's title when it did. */
+  title: string;
+  goal: string;
+  /** Neither the daemon's words nor the person's. */
+  brief: string;
+}
 
 export interface LeadNotes {
   notes: readonly LeadNoteKind[];
   /** The person's own words. */
   said: string;
+  /** With an `opened` note. */
+  opened?: OpenedBy;
 }
 
 const CONVERTED = /^\[Claude Manager\] 協作 was rewritten with this update\./;
@@ -18,6 +30,9 @@ const GOES_ON =
   /^\[Lead (?:handed over from|taken up again: )[^\n]*\] Continue where you left off\./;
 const BRIEF = /^\[Lead (?:handed over from|conversation started again)[^\n]*could not come along\]/;
 const ANEW = /^\[Lead conversation started anew: [^\n]*\]/;
+/** One line, whose title may hold anything, `”` and `]` too: the end of the line is fixed. */
+const OPENED =
+  /^\[Lead of goal “([^\n]*)” \((o[a-z0-9]{5})\) opened this goal; what follows is its brief, not the user['’]s words\. The user was told and may rename or archive it\.\](?=\n|$)/;
 /** The summary of the conversation left, which a brief of a new one quotes whole. */
 const SUMMARY = /\n<summary ([^\n>]+)>\n/;
 /** What a brief ends with. */
@@ -31,6 +46,12 @@ export function leadNotesOf(text: string): LeadNotes {
   const notes: LeadNoteKind[] = [];
   let rest = text.trim();
   for (;;) {
+    const opened = OPENED.exec(rest);
+    if (opened) {
+      const [header, title = '', goal = ''] = opened;
+      notes.push('opened');
+      return { notes, said: '', opened: { title, goal, brief: rest.slice(header.length).trim() } };
+    }
     const kind = CONVERTED.test(rest)
       ? 'converted'
       : GOES_ON.test(rest)

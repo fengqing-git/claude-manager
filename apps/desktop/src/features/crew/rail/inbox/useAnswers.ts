@@ -9,6 +9,7 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { CrewInbox } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { clearSaid } from '../../chat/outbox';
 import { putGoal, putTask } from '../../crewMutations';
 import { draftKeyOf } from '../../model/inbox';
 import { useRefusal } from '../../useRefusal';
@@ -36,7 +37,7 @@ export function useAnswers(project: string, card: string) {
   const [running, setRunning] = useState<string | null>(null);
   const busy = useRef(false);
 
-  /** `call` may say how it went instead of `said`. */
+  /** `call` may say how it went instead of `said`; with neither, nothing is said. */
   async function run(action: string, said: string, call: () => Promise<unknown>): Promise<void> {
     if (busy.current) return;
     busy.current = true;
@@ -47,7 +48,8 @@ export function useAnswers(project: string, card: string) {
       const told = await call();
       removeCard(queryClient, project, card);
       forgetReply(card);
-      announce(typeof told === 'string' ? told : said);
+      const words = typeof told === 'string' ? told : said;
+      if (words !== '') announce(words);
     } catch (error) {
       if (toApiError(error).params?.reason === 'not_a_command') {
         showToast({ title: t('crewRail.tray.notCommand'), tone: 'warn' });
@@ -102,6 +104,22 @@ export function useAnswers(project: string, card: string) {
     dismissAsk: (goal: string, ask: string) =>
       run('dismiss', t('crewRail.tray.said.dismissed'), async () => {
         putGoal(queryClient, await client.call('crew.dismissAsk', { goal, ask }));
+      }),
+    /** A goal a 監工 opened, which the person went to: its notice is done with, said by the view. */
+    openedGoal: (goal: string, ask: string) =>
+      run('open', '', async () => {
+        putGoal(queryClient, await client.call('crew.dismissAsk', { goal, ask }));
+      }),
+    /** A goal a 監工 opened, given the person's name for it, which settles its notice too. */
+    renameGoal: (goal: string, title: string) =>
+      run('rename', t('crewRail.tray.said.renamed'), async () => {
+        putGoal(queryClient, await client.call('crew.updateGoal', { goal, title }));
+      }),
+    /** A goal a 監工 opened, put away with its notice and what the person told it. */
+    archiveGoal: (goal: string) =>
+      run('archive', t('crewRail.tray.said.archived'), async () => {
+        putGoal(queryClient, await client.call('crew.updateGoal', { goal, isArchived: true }));
+        clearSaid(goal);
       }),
     /** 監工's hand-in, which the project asks the person about: their merge hands it in. */
     handIn: (task: string) =>

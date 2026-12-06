@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 
 use super::lead_answers as answers;
 use super::lead_args::{
-    Answer, ApplyLineup, Close, Land, Members, Merge, Move, Notes, OneTask, Send, Start, Tasks,
-    Update, read,
+    Answer, ApplyLineup, Close, Goals, Land, Members, Merge, Move, Notes, OneTask, Send, Start,
+    Tasks, Update, read,
 };
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
@@ -83,6 +83,14 @@ pub(super) async fn call_as(
         "move" => {
             lead.move_task(read(arguments).map_err(|error| error.message)?)
                 .await
+        }
+        "goals" => {
+            let goals = if arguments.is_null() {
+                Goals::default()
+            } else {
+                read(arguments).map_err(|error| error.message)?
+            };
+            lead.goals(goals).await
         }
         "fork" => {
             lead.fork(read(arguments).map_err(|error| error.message)?)
@@ -554,13 +562,19 @@ impl Lead<'_> {
     }
 
     async fn move_task(&self, moving: Move) -> Result<Value, ApiError> {
+        if moving.goal.is_some() {
+            return self.move_to_goal(moving).await;
+        }
+        let member = moving
+            .member
+            .ok_or_else(|| invalid("member", "one_of", "give member, or goal"))?;
         let task = match target(moving.task, moving.tasks)? {
             Target::Many(tasks) => {
                 if moving.tier.is_some() {
                     return Err(invalid("tier", "one_task", "tier goes with one task"));
                 }
                 let params = CrewBatch {
-                    member: Some(moving.member),
+                    member: Some(member),
                     ..of(CrewBatchAction::Move)
                 };
                 return self.many(tasks, params, Besides::default()).await;
@@ -569,10 +583,7 @@ impl Lead<'_> {
         };
         self.own(&task).await?;
         let _begun = self.call.begin().await?;
-        let params = MoveCrewTask {
-            task,
-            member: moving.member,
-        };
+        let params = MoveCrewTask { task, member };
         let task = self
             .crew
             .move_task_by(&params, moving.tier, By::Lead)

@@ -228,6 +228,7 @@ impl State {
             let (kind, word) = match ask.kind {
                 CrewAskKind::Question => (CrewInboxKind::Ask, "ask"),
                 CrewAskKind::Report => (CrewInboxKind::Report, "report"),
+                CrewAskKind::NewGoal => (CrewInboxKind::NewGoal, "new_goal"),
             };
             let mut found = of_goal(goal, format!("{word}:{}", ask.id), kind, ask.at);
             if let Some(task) = ask.task.as_ref().and_then(|id| self.tasks.get(id)) {

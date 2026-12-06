@@ -1,5 +1,9 @@
 // The mock's answers on projects, members, workers, lineups and the pause.
-import { MAX_READ_FOLDER_CHARS, MAX_READ_FOLDERS } from '@/features/crew/lineup/model/limits';
+import {
+  MAX_OPEN_GOALS,
+  MAX_READ_FOLDER_CHARS,
+  MAX_READ_FOLDERS,
+} from '@/features/crew/lineup/model/limits';
 import { isWithin } from '@/lib/paths';
 import type { CrewProject } from '../../types';
 import { workerKey } from './samples';
@@ -90,6 +94,18 @@ export function directoryHandlers(crew: CrewState) {
       if (dashboardCommand !== undefined) {
         if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
         else delete project.dashboardCommand;
+      }
+      const { leadsOpenGoals, maxOpenGoals } = more;
+      if (leadsOpenGoals !== undefined) project.leadsOpenGoals = leadsOpenGoals;
+      if (maxOpenGoals !== undefined) {
+        if (!Number.isInteger(maxOpenGoals) || maxOpenGoals < 1 || maxOpenGoals > MAX_OPEN_GOALS) {
+          throw refused('invalid_request', `leads may keep 1 to ${MAX_OPEN_GOALS} goals open`, {
+            field: 'maxOpenGoals',
+            reason: 'range',
+            limit: String(MAX_OPEN_GOALS),
+          });
+        }
+        project.maxOpenGoals = maxOpenGoals;
       }
       return crew.changedProject(project);
     },

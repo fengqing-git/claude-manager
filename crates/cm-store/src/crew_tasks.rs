@@ -336,8 +336,8 @@ impl Store {
         Ok(seqs)
     }
 
-    /// Keeps what changes of a task; what a task never changes (its goal, order and making)
-    /// stays as it was added.
+    /// Keeps what changes of a task; what a task never changes (its order and making) stays as
+    /// it was added, and its goal changes only with [`Self::set_crew_task_goal`].
     pub fn save_crew_task(&mut self, task: &CrewTaskRecord) -> Result<(), StoreError> {
         self.conn.execute(
             "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
@@ -386,6 +386,16 @@ impl Store {
             ],
         )?;
         Ok(())
+    }
+
+    /// Moves the task to another goal of its project; whether it did.
+    pub fn set_crew_task_goal(&mut self, id: &str, goal: &str) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE crew_tasks SET goal_id = ?2 WHERE id = ?1 AND project_id = \
+             (SELECT project_id FROM crew_goals WHERE id = ?2)",
+            params![id, goal],
+        )?;
+        Ok(changed == 1)
     }
 
     /// The task's spec and its latest report.

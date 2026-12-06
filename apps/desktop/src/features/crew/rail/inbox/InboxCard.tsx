@@ -10,6 +10,7 @@ import {
 } from './GoalCards';
 import styles from './InboxCard.module.css';
 import { ApprovalAsk, HandInAsk, QuestionAsk } from './MemberCards';
+import { NewGoalCard } from './NewGoalCard';
 
 function Body(props: CardProps) {
   switch (props.item.kind) {
@@ -35,6 +36,8 @@ function Body(props: CardProps) {
       return <SignInCard {...props} />;
     case 'org_settings':
       return <OrgSettingsCard {...props} />;
+    case 'new_goal':
+      return <NewGoalCard {...props} />;
   }
 }
 

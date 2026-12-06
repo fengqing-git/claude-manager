@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
-    CrewTaskState, Event, HoldCrewMember, MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember,
-    NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember, UpdateCrewProject,
+    CrewTaskState, DEFAULT_CREW_OPEN_GOALS, Event, HoldCrewMember, MAX_CREW_PROJECTS,
+    MoveCrewMember, NewCrewMember, NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember,
+    UpdateCrewProject,
 };
 use jiff::Timestamp;
 
@@ -82,6 +83,8 @@ impl Crew {
                 member_read_folders: Vec::new(),
                 machine_command: None,
                 dashboard_command: None,
+                leads_open_goals: true,
+                max_open_goals: DEFAULT_CREW_OPEN_GOALS,
                 created_at: now,
                 updated_at: now,
             },

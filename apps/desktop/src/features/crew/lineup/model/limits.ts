@@ -16,6 +16,11 @@ export const MAX_MEMBER_COMMANDS = 32;
 export const MAX_READ_FOLDERS = 16;
 export const MAX_READ_FOLDER_CHARS = 1024;
 export const MAX_SPARE_WORKTREES = 3;
+/** Open goals at which leads open no more, unless the person sets another number up to the most. */
+export const DEFAULT_OPEN_GOALS = 12;
+export const MAX_OPEN_GOALS = 100;
+/** Longest goal title (`crates/cm-daemon/src/crew/goals.rs`). */
+export const MAX_GOAL_TITLE_CHARS = 80;
 
 const encoder = new TextEncoder();
 

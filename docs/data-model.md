@@ -342,6 +342,10 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 新表都跟著專案、目標或任務一起刪（`ON DELETE CASCADE`）。
 
+#### 監工開的目標（`0068_crew_new_goal_asks.sql`）
+
+接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的監工開了這個目標，`docs/crew.md`〈監工開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
+
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
 使用者登記的、這台電腦上的 agent（`docs/delegation.md`〈這台電腦上的 agent〉）。

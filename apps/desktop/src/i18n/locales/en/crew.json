@@ -183,6 +183,8 @@
         "goesOnBody": "After a change of leads or a pause, the lead goes on in the same conversation from where it stopped.",
         "brief": "The lead starts from a brief",
         "briefBody": "The earlier conversation could not come along; the lead goes on from how the goal and its tasks stand.",
+        "opened": "The lead of “{from}” opened this goal",
+        "openedBody": "Another goal’s lead in this project opened this goal and wrote the brief below for its lead; those aren’t your words. You were told when it opened, and can archive it if it isn’t needed.",
         "anew": "The lead takes over in a new conversation",
         "anewBody": "The earlier conversation stops where it was, its record kept. The lead goes on from the goal, what is still open and what it last summed up."
       },

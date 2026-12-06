@@ -20,7 +20,7 @@ use super::lead_port::LeadUpdate;
 use super::{Crew, ids, results, words};
 use crate::team::live::images::Image;
 
-const MAX_TITLE_CHARS: usize = 80;
+pub(super) const MAX_TITLE_CHARS: usize = 80;
 /// Longest first message of a goal, in bytes.
 const MAX_TEXT_BYTES: usize = 64 * 1024;
 const MAX_LEAD_CHANGES: usize = 20;
@@ -146,6 +146,15 @@ impl Goal {
 
 pub(super) fn goal_not_found(goal: &str) -> ApiError {
     ApiError::not_found("goal", goal)
+}
+
+/// A goal to make, checked.
+pub(super) struct NewGoal {
+    pub(super) project: String,
+    pub(super) title: String,
+    pub(super) folder: String,
+    /// The lead card asked for.
+    pub(super) wanted: Option<String>,
 }
 
 /// How a goal's tasks stand: those that wait for the person, whatever their state, apart.
@@ -348,15 +357,38 @@ impl Crew {
         {
             return Err(super::directory::member_not_found(lead));
         }
-        let open = {
-            let state = self.state();
-            state
-                .goals
-                .values()
-                .filter(|goal| goal.project == params.project && !goal.is_archived)
-                .count()
+        let pictures = self.take_pictures(&params.project, &params.images)?;
+        let made = NewGoal {
+            project: params.project.clone(),
+            title: title_of(&text),
+            folder,
+            wanted: params.lead,
         };
-        if open >= MAX_OPEN_GOALS {
+        let id = match self.make_goal(made).await {
+            Ok(id) => id,
+            Err(error) => {
+                self.images
+                    .put_back(&params.project, &params.images, pictures);
+                return Err(error);
+            }
+        };
+        self.take_goal_up(&id, text, pictures).await?;
+        self.goal_view(&id)
+    }
+
+    /// The project's goals that are not archived.
+    pub(super) fn open_goals(&self, project: &str) -> usize {
+        let state = self.state();
+        state
+            .goals
+            .values()
+            .filter(|goal| goal.project == project && !goal.is_archived)
+            .count()
+    }
+
+    /// Makes a goal that no lead has taken up yet: its id.
+    pub(super) async fn make_goal(&self, made: NewGoal) -> Result<String, ApiError> {
+        if self.open_goals(&made.project) >= MAX_OPEN_GOALS {
             return Err(invalid(
                 "project",
                 "too_many_goals",
@@ -365,15 +397,14 @@ impl Crew {
         }
         let taken = self.store.call(|store| store.crew_ids()).await?;
         let id = ids::short(b'o', |id| taken.contains(id))?;
-        let pictures = self.take_pictures(&params.project, &params.images)?;
         let now = Timestamp::now();
         let goal = Goal {
-            wanted: params.lead,
+            wanted: made.wanted,
             ..Goal::from_record(CrewGoalRecord {
                 id: id.clone(),
-                project: params.project.clone(),
-                title: title_of(&text),
-                folder,
+                project: made.project,
+                title: made.title,
+                folder: made.folder,
                 session: None,
                 lead: None,
                 state: word(&CrewGoalState::Starting),
@@ -392,20 +423,27 @@ impl Crew {
         self.state().goals.insert(id.clone(), goal);
         if let Err(error) = self.keep_goal(&id).await {
             self.state().goals.remove(&id);
-            self.images
-                .put_back(&params.project, &params.images, pictures);
             return Err(error);
         }
         self.publish_goal(&id);
         tracing::info!(goal = %id, "made a goal of the crew");
+        Ok(id)
+    }
+
+    /// Has the lead step take a new goal up with its first message; without one, it waits.
+    pub(super) async fn take_goal_up(
+        &self,
+        id: &str,
+        text: String,
+        pictures: Vec<Image>,
+    ) -> Result<(), ApiError> {
         match self.lead() {
-            Some(lead) => lead.start(&id, text, pictures).await?,
-            None => {
-                self.change_goal(&id, |goal| goal.state = CrewGoalState::Waiting)
-                    .await?;
-            }
+            Some(lead) => lead.start(id, text, pictures).await,
+            None => self
+                .change_goal(id, |goal| goal.state = CrewGoalState::Waiting)
+                .await
+                .map(drop),
         }
-        self.goal_view(&id)
     }
 
     pub(crate) async fn open_goal(self: &Arc<Self>, goal: &str) -> Result<CrewGoal, ApiError> {
@@ -456,6 +494,7 @@ impl Crew {
             return Err(error);
         }
         self.goal_spoken_to(&params.goal, sent_at);
+        self.new_goal_seen(&params.goal).await;
         self.goal_view(&params.goal)
     }
 
@@ -518,7 +557,7 @@ impl Crew {
             .map(|title| validate::line("title", title, MAX_TITLE_CHARS))
             .transpose()?;
         let is_archiving = params.is_archived == Some(true);
-        let view = self
+        let mut view = self
             .change_goal(&params.goal, |goal| {
                 if let Some(title) = title {
                     goal.title = title;
@@ -533,6 +572,9 @@ impl Crew {
                 lead.archive(&params.goal);
             }
             self.sweeps.wake.notify_one();
+        }
+        if self.new_goal_seen(&params.goal).await {
+            view = self.goal_view(&params.goal)?;
         }
         Ok(view)
     }

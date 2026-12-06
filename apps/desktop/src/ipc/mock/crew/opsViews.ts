@@ -82,10 +82,12 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     if (goal.project !== project || goal.isArchived) continue;
     const of = { goal: goal.id, title: goal.title };
     for (const ask of goal.asks ?? []) {
+      // A goal another 監工 opened: its notice names that goal's title.
+      const isNewGoal = ask.kind === 'new_goal';
       items.push({
         ...of,
-        key: `ask:${ask.id}`,
-        kind: ask.kind === 'report' ? 'report' : 'ask',
+        key: isNewGoal ? `new_goal:${ask.id}` : `ask:${ask.id}`,
+        kind: isNewGoal ? 'new_goal' : ask.kind === 'report' ? 'report' : 'ask',
         ...(ask.task ? { task: ask.task } : {}),
         text: ask.text,
         ...(ask.options ? { options: [...ask.options] } : {}),

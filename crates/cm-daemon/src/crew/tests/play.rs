@@ -177,6 +177,8 @@ pub(in crate::crew) struct Places {
     /// The files every task is said to have changed.
     pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
     pub(in crate::crew) trees: super::trees::Script,
+    /// The tasks whose branches hold work of their goal's that has not landed.
+    pub(in crate::crew) unlanded: Mutex<Vec<String>>,
 }
 
 impl Places {
@@ -347,6 +349,16 @@ impl Repos for Places {
         self.shared.lock().unwrap().push((task.id, worker));
         Box::pin(async { Ok(()) })
     }
+
+    fn holds_unlanded(
+        &self,
+        _from: GoalGit,
+        _to: GoalGit,
+        task: TaskGit,
+    ) -> BoxFuture<'_, Result<bool, String>> {
+        let holds = self.unlanded.lock().unwrap().contains(&task.id);
+        Box::pin(async move { Ok(holds) })
+    }
 }
 
 /// What the lead step was asked.
@@ -355,6 +367,8 @@ pub(in crate::crew) struct Leads {
     pub(in crate::crew) woken: Mutex<Vec<String>>,
     pub(in crate::crew) asked: Mutex<Vec<String>>,
     pub(in crate::crew) pictures: Mutex<Vec<Image>>,
+    /// The first message of each goal it started.
+    pub(in crate::crew) firsts: Mutex<Vec<(String, String)>>,
 }
 
 impl Leads {
@@ -371,10 +385,11 @@ impl LeadSteps for Leads {
     fn start<'a>(
         &'a self,
         goal: &'a str,
-        _text: String,
+        text: String,
         pictures: Vec<Image>,
     ) -> BoxFuture<'a, Result<(), ApiError>> {
         self.ask("start", goal);
+        self.firsts.lock().unwrap().push((goal.to_owned(), text));
         self.pictures.lock().unwrap().extend(pictures);
         Box::pin(async { Ok(()) })
     }

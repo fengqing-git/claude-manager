@@ -30,7 +30,7 @@ pub struct CrewAskRecord {
     pub id: String,
     pub goal: String,
     pub task: Option<String>,
-    /// `question`, `report` or `command`.
+    /// `question`, `report`, `command` or `new_goal`.
     pub kind: String,
     pub body: String,
     /// `open`, `answered` or `dismissed`.

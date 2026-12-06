@@ -286,6 +286,8 @@ async fn project(
                     member_read_folders: None,
                     machine_command: None,
                     dashboard_command: None,
+                    leads_open_goals: None,
+                    max_open_goals: None,
                 })
                 .await
                 .map_err(local_error)?;

@@ -15,8 +15,10 @@ function Live({ id, onOpenChange }: { id?: string; onOpenChange: (open: boolean)
   return project ? <ProjectSheet project={project} isOpen onOpenChange={onOpenChange} /> : null;
 }
 
-async function open(id?: string) {
+async function open(id?: string, arrange?: (project: CrewProject) => void) {
   const { connection, call } = crewMock();
+  const shown = latestMockCrew()?.project(id ?? crewIds.app);
+  if (shown) arrange?.(shown);
   const onOpenChange = vi.fn();
   const view = renderWithProviders(<Live id={id} onOpenChange={onOpenChange} />, {
     connection,
@@ -89,6 +91,65 @@ describe('專案設定', () => {
       expect(view.call).toHaveBeenCalledWith('crew.deleteProject', { project: crewIds.site }),
     );
     expect(await screen.findByText('已刪除「company-site」')).toBeInTheDocument();
+    view.unmount();
+  });
+});
+
+describe('監工開的目標', () => {
+  const allowed = () => screen.getByRole('switch', { name: '監工可以開新目標' });
+  const most = () => screen.queryByRole('textbox', { name: '最多同時開著的目標' });
+
+  it('is on, up to twelve open goals, when the project says nothing', async () => {
+    const view = await open();
+    expect(allowed()).toBeChecked();
+    expect(most()).toHaveValue('12');
+    view.unmount();
+  });
+
+  it('steps how many goals may be open', async () => {
+    const view = await open();
+    const row = most()?.closest('[data-limit]') as HTMLElement;
+    await view.user.click(within(row).getByRole('button', { name: /增加一個/ }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        maxOpenGoals: 13,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).maxOpenGoals).toBe(13));
+    view.unmount();
+  });
+
+  it('is turned off, the number going with it, and back on as it was', async () => {
+    const view = await open(undefined, (project) => {
+      project.maxOpenGoals = 30;
+    });
+    expect(most()).toHaveValue('30');
+    await view.user.click(allowed());
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        leadsOpenGoals: false,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).leadsOpenGoals).toBe(false));
+    await waitFor(() => expect(most()).toBeNull());
+    await view.user.click(allowed());
+    await waitFor(async () => expect((await view.project()).leadsOpenGoals).toBe(true));
+    expect(await screen.findByRole('textbox', { name: '最多同時開著的目標' })).toHaveValue('30');
+    view.unmount();
+  });
+
+  it('shows a project whose leads open none as it is', async () => {
+    const view = await open(undefined, (project) => {
+      project.leadsOpenGoals = false;
+    });
+    expect(allowed()).not.toBeChecked();
+    expect(most()).toBeNull();
+    await view.user.click(screen.getByRole('button', { name: '監工可以開新目標' }));
+    expect(await screen.findByRole('dialog', { name: '監工可以開新目標' })).toHaveTextContent(
+      '每開一個，都會在「等你決定」通知你',
+    );
     view.unmount();
   });
 });

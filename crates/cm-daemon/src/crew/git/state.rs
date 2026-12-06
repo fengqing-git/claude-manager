@@ -251,4 +251,13 @@ impl Repos for LinuxRepos {
             }
         })
     }
+
+    fn holds_unlanded(
+        &self,
+        from: GoalGit,
+        to: GoalGit,
+        task: TaskGit,
+    ) -> BoxFuture<'_, Result<bool, String>> {
+        Box::pin(self.unlanded_of(from, to, task))
+    }
 }

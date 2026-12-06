@@ -1,7 +1,9 @@
 //! Projects between the store and the protocol.
 
 use cm_proto::chat::ClaudeEngine;
-use cm_proto::{CrewHandbook, CrewMember, CrewProject, TeamMemberRef, TeamRoleAvatar};
+use cm_proto::{
+    CrewHandbook, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS, TeamMemberRef, TeamRoleAvatar,
+};
 use cm_store::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord, TeamWorkerRecord};
 
 use super::Project;
@@ -25,6 +27,8 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         member_read_folders: Vec::new(),
         machine_command: None,
         dashboard_command: None,
+        leads_open_goals: true,
+        max_open_goals: DEFAULT_CREW_OPEN_GOALS,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };

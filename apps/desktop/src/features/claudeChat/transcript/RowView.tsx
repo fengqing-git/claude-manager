@@ -37,7 +37,10 @@ function ItemFrame({ ids, children }: { ids: readonly string[]; children: ReactN
   );
 }
 
-/** The daemon's words to 監工 as quiet lines, then the person's own, if any, as `children` draws them. */
+/**
+ * The daemon's words to 監工 as quiet lines, another 監工's brief under its own, then the person's
+ * words, if any, as `children` draws them.
+ */
 export function LeadNotes({
   row,
   children,
@@ -45,13 +48,18 @@ export function LeadNotes({
   row: UserRow;
   children: (said: UserRow) => ReactNode;
 }) {
-  const { notes, said } = leadNotesOf(row.text);
+  const { notes, said, opened } = leadNotesOf(row.text);
   const isSaid = said !== '' || row.images.length > 0;
   return (
     <>
       {notes.map((kind, at) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a message's notes never change.
-        <LeadNoteRow key={at} id={isSaid ? undefined : row.id} kind={kind} />
+        <LeadNoteRow
+          // biome-ignore lint/suspicious/noArrayIndexKey: a message's notes never change.
+          key={at}
+          id={isSaid ? undefined : row.id}
+          kind={kind}
+          opened={kind === 'opened' ? opened : undefined}
+        />
       ))}
       {isSaid && children({ ...row, text: said })}
     </>

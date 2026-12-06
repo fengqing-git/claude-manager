@@ -305,6 +305,32 @@ describe('the daemon’s own words to 監工', () => {
   });
 });
 
+describe('a goal another goal’s 監工 opened', () => {
+  const BRIEF = '簽章憑證下個月到期，先換新憑證再改安裝程式。';
+  const OPENED = `[Lead of goal “0.1.47 發布前檢查” (o4rels) opened this goal; what follows is its brief, not the user's words. The user was told and may rename or archive it.]\n\n${BRIEF}`;
+  const line = (place: HTMLElement) =>
+    within(place).findByRole('button', { name: '「0.1.47 發布前檢查」的監工開了這個目標' });
+
+  it('starts with a quiet line naming that goal, its brief quoted, no bubble of the person’s', async () => {
+    const { lead, crew, user } = await open();
+    act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', OPENED));
+    await user.click(await line(lead));
+    expect(lead).toHaveTextContent('同一個專案裡另一個目標的監工開了這個目標');
+    expect(within(lead).getByText(BRIEF).closest('blockquote')).not.toBeNull();
+    expect(lead).not.toHaveTextContent('opened this goal');
+  });
+
+  it('is no message of the person’s while it waits to be read', async () => {
+    const { lead, crew } = await open((each, goal) => each.delays.begin(goal, 'claude'));
+    act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', OPENED));
+    const queue = await unread(lead);
+    await line(queue);
+    expect(queue).toHaveTextContent(BRIEF);
+    expect(queue).not.toHaveTextContent('排隊中');
+    expect(button(lead, '撤回')).toBeNull();
+  });
+});
+
 describe('what an answer waits for', () => {
   it.each([
     ['linux', 'Personal 的 Linux 正在開機…'],

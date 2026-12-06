@@ -36,6 +36,8 @@ pub enum CrewAskKind {
     Question,
     /// A task report's `for_boss`.
     Report,
+    /// Another goal's lead opened this goal; `text` is that goal's title. Dismissing it is all.
+    NewGoal,
 }
 
 /// How soon the lead needs an answer; what waits for the person goes in this order, then oldest

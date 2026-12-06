@@ -119,6 +119,8 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 Own::Asked
             } else if has_ask(CrewAskKind::Report) {
                 Own::Report
+            } else if has_ask(CrewAskKind::NewGoal) {
+                Own::NewGoal
             } else {
                 Own::Lineup
             };

@@ -188,6 +188,13 @@ pub(in crate::crew) enum News {
         question: String,
         answer: Option<String>,
     },
+    /// Another goal's lead moved tasks to this goal.
+    MovedIn {
+        from: String,
+        /// That goal's title.
+        title: String,
+        tasks: Vec<String>,
+    },
     /// The conversion from before the rewrite.
     Converted {
         text: String,
@@ -227,6 +234,7 @@ impl News {
             Self::OutsideScope { .. } => "outside_scope",
             Self::ChatsBusy { .. } => "chats_busy",
             Self::UserAnswered { .. } => "user_answered",
+            Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
         }

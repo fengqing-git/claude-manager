@@ -21,4 +21,4 @@ machineCommand?: string,
 /**
  * Empty: none.
  */
-dashboardCommand?: string, };
+dashboardCommand?: string, leadsOpenGoals?: boolean, maxOpenGoals?: number, };

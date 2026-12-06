@@ -126,4 +126,42 @@ describe('every newer state', () => {
     const ids = [...first.decisions, ...second.decisions].map((each) => each.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('tells of a goal a lead opened until the person names it', async () => {
+    const { client } = connect({ showcase: true });
+    const { items } = await client.call('crew.inbox', { project });
+    expect(items.find((item) => item.kind === 'new_goal')).toMatchObject({
+      key: 'new_goal:k00003',
+      goal: 'o3sign',
+      id: 'k00003',
+      title: 'Windows 安裝程式簽章',
+      text: '0.1.47 發布前檢查',
+    });
+    await expect(
+      client.call('crew.updateGoal', { goal: 'o3sign', title: ' ' }),
+    ).rejects.toMatchObject({ apiError: { params: { reason: 'empty' } } });
+    const renamed = await client.call('crew.updateGoal', { goal: 'o3sign', title: ' 簽章 ' });
+    expect([renamed.title, renamed.asks]).toEqual(['簽章', undefined]);
+    const after = await client.call('crew.inbox', { project });
+    expect(after.items.map((item) => item.kind)).not.toContain('new_goal');
+  });
+});
+
+describe('a project’s settings', () => {
+  it('keeps whether leads open goals, and how many may be open, within bounds', async () => {
+    const { client } = connect();
+    const changed = await client.call('crew.updateProject', {
+      project,
+      leadsOpenGoals: false,
+      maxOpenGoals: 100,
+    });
+    expect([changed.leadsOpenGoals, changed.maxOpenGoals]).toEqual([false, 100]);
+    const range = { field: 'maxOpenGoals', reason: 'range', limit: '100' };
+    await expect(
+      client.call('crew.updateProject', { project, maxOpenGoals: 101 }),
+    ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+    await expect(
+      client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
+    ).rejects.toMatchObject({ apiError: { params: range } });
+  });
 });

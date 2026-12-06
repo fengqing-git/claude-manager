@@ -285,3 +285,25 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
     assert!(crew.goal(GOAL).waiting.is_none());
     crew.stop().await;
 }
+
+/// A goal another goal's lead opened begins with that lead's brief: none of it is shown as the
+/// person's words while the goal waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_brief_another_lead_wrote_is_not_shown_as_the_persons_while_it_waits() {
+    let crew = Crew::start(alone()).await;
+    crew.core.edit_card(WORK_CARD, |card| card.is_held = true);
+    let brief = "[Lead of goal “Login” (oabc12) opened this goal; what follows is its brief, \
+                 not the user's words. The user was told and may rename or archive it.]\n\n\
+                 Make the sign-up form.";
+    crew.start_goal(GOAL, brief).await;
+    crew.leads.say(GOAL, "k1", "And docs").await.unwrap();
+    crew.until(GOAL, "showing the person's alone", |goal| {
+        let keys = goal
+            .waiting_messages
+            .iter()
+            .map(|message| message.key.as_str());
+        keys.collect::<Vec<_>>() == ["k1"]
+    })
+    .await;
+    crew.stop().await;
+}

@@ -264,6 +264,11 @@ export function showcase(crew: CrewState): void {
     },
   ];
   crew.goal(goalIds.scroll).cardSince = at(9);
+  // A goal the lead of the release check opened, which the person was told of.
+  const signing = crew.goal(goalIds.signing);
+  signing.asks = [
+    { id: 'k00003', goal: signing.id, kind: 'new_goal', text: '0.1.47 發布前檢查', at: at(5) },
+  ];
 
   const frontend = project.members.find((member) => member.id === crewIds.frontend);
   for (const worker of crew.workers) {
@@ -296,5 +301,5 @@ export function showcase(crew: CrewState): void {
   for (const task of crew.tasks) {
     if (task.id.startsWith('th') || /^t0000[2-6]$/.test(task.id)) crew.changed(task);
   }
-  for (const goal of [signIn, crew.goal(goalIds.scroll)]) crew.changedGoal(goal);
+  for (const goal of [signIn, crew.goal(goalIds.scroll), signing]) crew.changedGoal(goal);
 }

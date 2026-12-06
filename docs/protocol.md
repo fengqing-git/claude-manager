@@ -1000,7 +1000,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有） |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（監工可以開新目標，預設 true）、`maxOpenGoals`（監工開到幾個未封存的目標為止，1–100，預設 12） |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給監工 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），監工用這個帳號時一起重試 |
@@ -1028,7 +1028,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.approve` | `{task, question, approve, note?}`：回成員要跑指令的請求（`docs/crew.md`〈指令核准〉） |
 | `crew.sendBack` | `{task, comments?, note?}`：審查任務的意見退回給作者；`comments` 是意見的位置（沒給是全部），回作者的任務 |
 
-- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
+- 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`notice`（`new_goal` 只能略過）、`too_many_goals`、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
 - 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
 - 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）。

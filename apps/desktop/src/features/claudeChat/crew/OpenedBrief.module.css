@@ -1,0 +1,62 @@
+/* Another lead's brief under the quiet line that names it: a quote, as wide as a note's words. */
+.brief {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  max-width: 560px;
+  margin: 6px 0 2px;
+}
+
+.text {
+  width: 100%;
+  margin: 0;
+  padding: 1px 0 1px 12px;
+  border-inline-start: 2px solid var(--cc-border-strong);
+  color: var(--cc-text-secondary);
+  font: 12.5px / 1.6 var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Folded, a long brief shows its first lines and fades out under them. */
+.text[data-folded] {
+  max-height: 9.6em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+.more {
+  margin-inline-start: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  outline: none;
+  background: none;
+  color: var(--cc-text-muted);
+  font: 560 12px / 18px var(--font-ui);
+  cursor: default;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+.more:hover {
+  color: var(--cc-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.more:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more {
+    transition: none;
+  }
+}

@@ -27,6 +27,7 @@ mod inbox;
 mod jobs;
 mod landing;
 pub(crate) mod lead;
+mod lead_goals;
 pub(crate) mod lead_port;
 mod limits;
 mod lineup;

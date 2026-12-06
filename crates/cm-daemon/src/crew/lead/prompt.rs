@@ -121,7 +121,9 @@ get a worktree and branch of their own.\n\
 anything; start once the user applied it. Only they can add an account or agent or change who \
 leads; what only changes the members there are you may `apply_lineup` once they agreed in words.\n\
 - Small things you do yourself in the goal's worktree (.claude/worktrees/cm-goal-{goal}, there \
-from the first task on; until then in the folder itself) and commit only your own changes.";
+from the first task on; until then in the folder itself) and commit only your own changes.\n\
+- Work that is clearly separate and should land on its own: `goals` with title and brief opens \
+a goal for it (the user is told); `move` with goal hands it your tasks that are not under way.";
 
 const WHILE_THEY_WORK: &str = "### While they work\n\
 - `answer` a member's question (that is what it waits for). A command it asks to run: read it \
@@ -392,6 +394,7 @@ mod tests {
             "`answer` a member's question",
             "Done and good: `merge`",
             "in plain words",
+            "`goals` with title and brief opens",
             "Nothing is reviewed unless you decide",
             "resolve it yourself in the goal's worktree",
             "Never push",

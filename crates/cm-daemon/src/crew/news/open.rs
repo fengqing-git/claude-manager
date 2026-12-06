@@ -269,6 +269,10 @@ fn ask_line(ask: &CrewAsk, mark: &str) -> String {
             at(ask.at),
             ask.text.replace(mark, "·")
         ),
+        (CrewAskKind::NewGoal, _) => format!(
+            "- the person was told another goal's lead opened this one (since {}); they may rename or archive it",
+            at(ask.at)
+        ),
         _ => {
             let mut since = at(ask.at);
             if !ask.urgency.is_normal() {

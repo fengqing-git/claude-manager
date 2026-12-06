@@ -291,6 +291,11 @@ fn entry(news: &News, boundary: &str) -> String {
             "The person resumed all work; what was paused goes on by itself.".to_owned()
         }
         News::Converted { text, tasks, more } => converted(text, tasks, *more, boundary),
+        News::MovedIn { from, title, tasks } => format!(
+            "The lead of goal {} ({from}) moved these tasks to this goal: {}. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
+            quoted(title),
+            named(tasks)
+        ),
         News::JobEnded {
             job,
             command,

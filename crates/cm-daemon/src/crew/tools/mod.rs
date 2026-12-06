@@ -7,6 +7,7 @@ mod lead;
 mod lead_answers;
 mod lead_args;
 mod lead_decide;
+mod lead_goals;
 mod lead_more;
 mod lead_schema;
 pub(super) mod member;

@@ -82,6 +82,8 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 member_read_folders: Vec::new(),
                 machine_command: None,
                 dashboard_command: None,
+                leads_open_goals: true,
+                max_open_goals: 12,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

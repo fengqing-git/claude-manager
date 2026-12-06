@@ -120,9 +120,25 @@ pub(super) struct Move {
     pub(super) task: Option<String>,
     #[serde(default)]
     pub(super) tasks: Option<Vec<String>>,
-    pub(super) member: String,
+    #[serde(default)]
+    pub(super) member: Option<String>,
+    /// Another goal of the project, in place of `member`.
+    #[serde(default)]
+    pub(super) goal: Option<String>,
     #[serde(default)]
     pub(super) tier: Option<String>,
+}
+
+/// Lists the project's goals; with `title` and `brief`, opens one.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Goals {
+    #[serde(default)]
+    pub(super) title: Option<String>,
+    #[serde(default)]
+    pub(super) brief: Option<String>,
+    #[serde(default)]
+    pub(super) lead: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

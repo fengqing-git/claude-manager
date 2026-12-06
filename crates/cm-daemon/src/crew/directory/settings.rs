@@ -1,11 +1,12 @@
 //! A project's settings that only the person writes (hand-in, worktrees, member commands and
-//! read folders, the machine status and dashboard commands) and a card's spec template: as the
-//! store keeps them, and checked.
+//! read folders, the machine status and dashboard commands, the goals its leads may open) and a
+//! card's spec template: as the store keeps them, and checked.
 
 use cm_proto::{
-    ApiError, CrewHandInCommands, CrewMember, CrewProject, MAX_CREW_COMMAND_CHARS,
-    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_SPARE_WORKTREES,
-    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
+    ApiError, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS,
+    MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS,
+    MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_TEMPLATE_CHARS,
+    MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,11 @@ struct Settings {
     machine_command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     dashboard_command: Option<String>,
+    /// Kept only once the person changed it: `None` is the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    leads_open_goals: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_open_goals: Option<u32>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -49,6 +55,9 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         member_read_folders: view.member_read_folders.clone(),
         machine_command: view.machine_command.clone(),
         dashboard_command: view.dashboard_command.clone(),
+        leads_open_goals: (!view.leads_open_goals).then_some(false),
+        max_open_goals: (view.max_open_goals != DEFAULT_CREW_OPEN_GOALS)
+            .then_some(view.max_open_goals),
     }))
 }
 
@@ -61,6 +70,11 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
     view.member_read_folders = settings.member_read_folders;
     view.machine_command = settings.machine_command;
     view.dashboard_command = settings.dashboard_command;
+    view.leads_open_goals = settings.leads_open_goals.unwrap_or(true);
+    view.max_open_goals = settings
+        .max_open_goals
+        .unwrap_or(DEFAULT_CREW_OPEN_GOALS)
+        .clamp(1, MAX_CREW_OPEN_GOALS);
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
@@ -87,6 +101,8 @@ pub(super) struct Changes {
     member_commands: Option<Vec<String>>,
     machine_command: Option<Option<String>>,
     dashboard_command: Option<Option<String>>,
+    leads_open_goals: Option<bool>,
+    max_open_goals: Option<u32>,
 }
 
 impl Changes {
@@ -114,6 +130,16 @@ impl Changes {
             )
             .with_param("limit", MAX_CREW_SPARE_WORKTREES));
         }
+        if let Some(most) = update.max_open_goals
+            && !(1..=MAX_CREW_OPEN_GOALS).contains(&most)
+        {
+            return Err(invalid(
+                "maxOpenGoals",
+                "range",
+                format!("leads may keep 1 to {MAX_CREW_OPEN_GOALS} goals open"),
+            )
+            .with_param("limit", MAX_CREW_OPEN_GOALS));
+        }
         Ok(Self {
             hand_in,
             keep_merged_worktrees: update.keep_merged_worktrees,
@@ -133,6 +159,8 @@ impl Changes {
                 .as_deref()
                 .map(|text| command("dashboardCommand", text))
                 .transpose()?,
+            leads_open_goals: update.leads_open_goals,
+            max_open_goals: update.max_open_goals,
         })
     }
 
@@ -154,6 +182,12 @@ impl Changes {
         }
         if let Some(command) = self.dashboard_command {
             view.dashboard_command = command;
+        }
+        if let Some(open) = self.leads_open_goals {
+            view.leads_open_goals = open;
+        }
+        if let Some(most) = self.max_open_goals {
+            view.max_open_goals = most;
         }
     }
 

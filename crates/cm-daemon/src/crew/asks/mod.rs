@@ -1,6 +1,6 @@
 //! What waits for the person without blocking anyone (`docs/crew.md`): the lead's `ask_user`
-//! questions and reports' lines for the person (both on the goal), and members' commands that
-//! wait for approval.
+//! questions, reports' lines for the person and the notice of a goal another lead opened (all on
+//! the goal), and members' commands that wait for approval.
 
 #[cfg(test)]
 mod approvals_tests;
@@ -262,6 +262,13 @@ impl Crew {
         }
         let _changing = self.asks.changing.lock().await;
         let ask = self.open_ask(&params.goal, &params.ask)?;
+        if ask.kind == CrewAskKind::NewGoal {
+            return Err(invalid(
+                "ask",
+                "notice",
+                "it only tells of a new goal: dismiss it, or talk to the goal",
+            ));
+        }
         let settled = self
             .settle_ask(
                 &params.goal,
@@ -348,6 +355,44 @@ impl Crew {
         {
             tracing::warn!(task, code = %error.code, "could not keep a report's line for the person");
         }
+    }
+
+    /// Tells the person that another goal's lead, of `from` (its title), opened `goal`.
+    pub(super) async fn tell_new_goal(&self, goal: &str, from: &str) -> Result<(), ApiError> {
+        let _changing = self.asks.changing.lock().await;
+        let body = Body::line(from.to_owned());
+        self.add_ask(goal, None, CrewAskKind::NewGoal, body)
+            .await
+            .map(drop)
+    }
+
+    /// The person changed a goal a lead opened, archived it or spoke to it: they know of it.
+    /// Whether a notice of it was open.
+    pub(super) async fn new_goal_seen(&self, goal: &str) -> bool {
+        let notices = || -> Vec<String> {
+            self.state().goals.get(goal).map_or_else(Vec::new, |found| {
+                let notices = found
+                    .asks
+                    .iter()
+                    .filter(|ask| ask.kind == CrewAskKind::NewGoal);
+                notices.map(|ask| ask.id.clone()).collect()
+            })
+        };
+        if notices().is_empty() {
+            return false;
+        }
+        let _changing = self.asks.changing.lock().await;
+        let notices = notices();
+        let was_open = !notices.is_empty();
+        for ask in notices {
+            let settled = self
+                .settle_ask(goal, &ask, "dismissed", None, Some("user"))
+                .await;
+            if let Err(error) = settled {
+                tracing::warn!(goal, code = %error.code, "could not settle a new goal's notice");
+            }
+        }
+        was_open
     }
 
     /// Puts the open questions back on their goals, as the crew is read.

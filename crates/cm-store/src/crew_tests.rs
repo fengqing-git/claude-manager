@@ -299,6 +299,20 @@ fn a_tasks_changes_texts_and_history_are_kept() {
 }
 
 #[test]
+fn a_task_moves_to_another_goal_of_its_project_only() {
+    let (_dir, mut store, _) = with_goal();
+    store.save_crew_goal(&goal("obbbbb")).unwrap();
+    store
+        .add_crew_tasks(&[(task("taaaaa", "oaaaaa", "waiting"), "spec".into())])
+        .unwrap();
+    assert!(store.set_crew_task_goal("taaaaa", "obbbbb").unwrap());
+    assert_eq!(store.crew_task("taaaaa").unwrap().unwrap().goal, "obbbbb");
+    assert!(!store.set_crew_task_goal("taaaaa", "onone0").unwrap());
+    assert!(!store.set_crew_task_goal("tnone0", "oaaaaa").unwrap());
+    assert_eq!(store.crew_task("taaaaa").unwrap().unwrap().goal, "obbbbb");
+}
+
+#[test]
 fn unread_messages_keep_their_pictures_until_read() {
     let (_dir, mut store, _) = with_goal();
     store

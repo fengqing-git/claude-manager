@@ -1,5 +1,7 @@
 //! The crew's side of `lead_port`.
 
+use std::sync::Arc;
+
 use cm_model::InstanceId;
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, TeamMemberRef,
@@ -103,6 +105,13 @@ impl CrewForLead for Crew {
 
     fn person_spoke(&self, goal: &str, at: Timestamp) {
         self.goal_spoken_to(goal, at);
+        // Speaking to a goal another lead opened is knowing of it.
+        if let Some(crew) = self.arc() {
+            let (seen, goal) = (Arc::clone(&crew), goal.to_owned());
+            crew.spawn(async move {
+                seen.new_goal_seen(&goal).await;
+            });
+        }
     }
 
     fn answered(&self, goal: &str) {

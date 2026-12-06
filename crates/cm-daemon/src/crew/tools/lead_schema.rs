@@ -102,9 +102,15 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "move",
-            "Gives a task to another member, who goes on from its branch in a new conversation.",
-            json!({"task": task(), "tasks": tasks(), "member": text(), "tier": text()}),
-            &["member"],
+            "Gives a task to another member, who goes on from its branch in a new conversation; or, with goal, to another goal.",
+            json!({"task": task(), "tasks": tasks(), "member": text(), "goal": text(), "tier": text()}),
+            &[],
+        ),
+        tool(
+            "goals",
+            "The project's goals. With title and brief: opens one (lead: a lead card, yours by default); the person is told.",
+            json!({"title": text(), "brief": text(), "lead": text()}),
+            &[],
         ),
         tool(
             "fork",
@@ -230,7 +236,7 @@ pub(super) fn definitions() -> Value {
 mod tests {
     use super::*;
 
-    const NAMES: [&str; 19] = [
+    const NAMES: [&str; 20] = [
         "members",
         "start",
         "tasks",
@@ -239,6 +245,7 @@ mod tests {
         "answer",
         "stop",
         "move",
+        "goals",
         "fork",
         "merge",
         "close",
@@ -263,7 +270,7 @@ mod tests {
             .collect();
         assert_eq!(names, NAMES);
         let bytes = definitions.to_string().len();
-        assert!(bytes < 10 * 1024 + 512, "{bytes} bytes");
+        assert!(bytes < 10 * 1024, "{bytes} bytes");
         let task = super::super::member_schema::definitions().to_string().len();
         assert!(task < 4 * 1024, "{task} bytes");
     }
