@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import notes from '@/features/claudeChat/crew/mergeNotes.json';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { resetSeen } from './attention/seenStore';
 import { CrewPage } from './CrewPage';
@@ -232,15 +233,17 @@ describe('a task at the side', () => {
     expect(within(sheet).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('says why a closed one’s work folder is still there', async () => {
-    const { crew } = open('/team?task=t00013');
-    crew.kept.set('t00013', 'new files that look like secrets (.env)');
+  it('says why a closed one’s work folder is still there, with the daemon’s words a press away', async () => {
+    const { crew, user } = open('/team?task=t00013');
+    crew.kept.set('t00013', notes.keptAsked);
     act(() => {
       crew.changeTask('t00013', { worktree: '/Users/me/app/.claude/worktrees/cm-a-t00013' });
     });
-    expect(
-      await screen.findByText('工作資料夾還留著：new files that look like secrets (.env)'),
-    ).toBeInTheDocument();
+    const line = await screen.findByText('工作資料夾還留著：關閉時要求保留');
+    const original = within(line).getByRole('button', { name: '原文' });
+    await user.click(original);
+    expect(line).toHaveTextContent(`工作資料夾還留著：${notes.keptAsked}`);
+    expect(original).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('copies its branch and hands it to another member', async () => {

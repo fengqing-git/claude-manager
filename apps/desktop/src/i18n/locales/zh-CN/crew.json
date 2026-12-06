@@ -479,7 +479,13 @@
         "secrets": "{more, plural, =0 {看起来像机密的文件没有提交，留在原处：{files}} other {看起来像机密的文件没有提交，留在原处：{files}，还有 # 个}}",
         "committed": "没提交的修改已提交到分支 {branch}，分支留着",
         "unmerged": "分支 {branch} 还有没合并的提交，留着",
-        "goesOn": "途中来了新消息，任务接着做"
+        "goesOn": "途中来了新消息，任务接着做",
+        "keptAsked": "关闭时要求保留",
+        "locked": "工作文件夹被 git worktree lock 锁住，所以留着",
+        "paused": "所有工作都已暂停，恢复前不会合并",
+        "closing": "Claude Manager 正在退出，现在不会合并",
+        "handedAlready": "已经交给项目队列了，等队列处理，或撤回交件",
+        "asksFirst": "这个项目交件前要先问你，等你来交件"
       }
     },
     "report": {
@@ -736,6 +742,92 @@
       "body": "项目、目标和任务都原封不动，没有改动，也没有删除。读出来之前，协作不会执行任何任务。",
       "tell": "反馈问题…",
       "again": "后台服务下次启动时会自动再试一次。"
+    },
+    "original": {
+      "label": "原文",
+      "hint": "显示 Claude Manager 写的英文原文"
+    },
+    "news": {
+      "more": "之后还有 {count} 条",
+      "question": "{member}对“{title}”有个问题",
+      "approval": "{member}为“{title}”请求执行命令",
+      "done": {
+        "done": "{member}汇报“{title}”完成了",
+        "unverified": "{member}汇报“{title}”完成，但还没验证",
+        "waiting_external": "{member}汇报“{title}”在等外部条件",
+        "needs_decision": "{member}汇报“{title}”需要先做决定",
+        "failed": "{member}汇报“{title}”做不到"
+      },
+      "variant": "第 {variant} 版，共 {of} 版",
+      "verdict": "审查结论：{verdict}，{count} 条意见",
+      "stopped": "{member}在“{title}”停下了：{reason}",
+      "stop": {
+        "quiet": "回合结束了，却没有汇报也没有提问",
+        "exited": "程序自己结束了",
+        "error": "同样的错误连续出现三次",
+        "refused": "服务商拒绝这段对话，换成同一位成员也会被拒",
+        "cannot_start": "连续三次都启动不了",
+        "by_you": "你停下了它",
+        "update": "Claude Manager 更新了",
+        "other": "被停下了"
+      },
+      "stuckGone": "“{title}”在等，但原本负责的{member}已不在项目里",
+      "stuckDiscarded": "“{title}”在等的 {count} 个任务已被舍弃",
+      "resting": "{who}已达用量上限，{time} 重置",
+      "restingUnknown": "{who}已达用量上限，不知道何时重置",
+      "unavailable": "{who}目前无法工作，已通知你",
+      "who": "{worker}（{members}）",
+      "tasksWait": "它在这里的 {count} 个任务会等着，之后自动接续",
+      "lineupApplied": "你应用了阵容：{cards}",
+      "lineupDismissed": "你略过了这份阵容",
+      "paused": "你暂停了所有工作",
+      "resumed": "你恢复了所有工作",
+      "jobExited": "后台作业结束了，退出码 {code}",
+      "jobStopped": "后台作业被停下了",
+      "jobUnknown": "后台作业结束了，不知道结果如何",
+      "watchMet": "监工在等的事发生了",
+      "watchCancelled": "你取消了监工在等的事",
+      "watchMissed": "监工在等的事没有在时限内发生",
+      "handInMerged": "项目队列已合并“{title}”",
+      "handInMergedAs": "项目队列已合并“{title}”，提交 {commit}",
+      "handInRejected": "项目队列退回了“{title}”的交件",
+      "handInWithdrawn": "你撤回了“{title}”的交件",
+      "handInWaits": "队列已合并“{title}”，但这台电脑还接不上",
+      "silent": "{member}在“{title}”已经 {minutes} 分钟没有动静",
+      "quota": "{who}的{window}额度已用了 {percent}%",
+      "quotaResets": "{who}的{window}额度已用了 {percent}%，{time} 重置",
+      "window": {
+        "five_hour": "5 小时",
+        "weekly": "每周"
+      },
+      "quotaHeld": "新任务会等它重置后再开始",
+      "quotaStarts": "新任务仍会在它上面开始",
+      "review": "关于“{title}”的审查",
+      "variantsMerged": "“{title}”已合并其中一版，还有 {count} 版开着",
+      "variantsSettled": "“{title}”的 {count} 个版本都有结果了",
+      "outsideScope": "{member}在“{title}”的改动超出了范围",
+      "chatsBusy": "协作用的对话都在使用中，{count} 个任务排队等候",
+      "userAnswered": "你回答了监工的问题",
+      "userDismissed": "你略过了监工的问题",
+      "label": {
+        "question": "问题",
+        "options": "选项",
+        "command": "命令",
+        "why": "原因",
+        "conclusion": "结论",
+        "forLead": "给监工",
+        "forBoss": "给你",
+        "report": "汇报",
+        "detail": "程序说的话",
+        "lastLines": "最后几行",
+        "watched": "在等",
+        "seen": "看到",
+        "note": "监工的备注",
+        "step": "最后一步",
+        "files": "文件",
+        "reason": "原因",
+        "answer": "你的回答"
+      }
     }
   }
 }

@@ -1,5 +1,6 @@
 //! What members are told: who they are, where they work, how to ask and report.
 
+use cm_model::Language;
 use cm_proto::{CrewMember, CrewSpeaker, CrewWorkspace};
 
 use super::asks::notice::not_a_notice;
@@ -48,6 +49,8 @@ pub(super) struct About<'a> {
     pub(super) member_commands: &'a [String],
     /// Folders the person lets members read, and never change.
     pub(super) member_read_folders: &'a [String],
+    /// The person's, which what is written for them is in.
+    pub(super) language: Language,
 }
 
 /// Every start and resume gets it.
@@ -80,15 +83,17 @@ pub(super) fn instructions(about: &About<'_>) -> String {
              read, run and report.\n\n"
         )),
     }
-    text.push_str(
+    text.push_str(&format!(
         "Tools of the server `task`: report (when you are done or cannot go on: standing done, \
          unverified, waiting_external, needs_decision or failed, a conclusion of one plain \
-         sentence in the user's language, and in report what you did and what is left; a report \
-         with problems in it is fine), ask (when you lack a decision or material you must not \
-         guess; the answer is your next message), wait (for something outside your task, such as \
-         a file or a time: never sleep or poll for it), note (one plain line on where you are, in \
-         the user's language). End your turn after report, ask or wait.\n",
-    );
+         sentence in {language}, the user's language, and in report what you did and what is \
+         left; a report with problems in it is fine), ask (when you lack a decision or material \
+         you must not guess; the answer is your next message; the user is asked in {language}), \
+         wait (for something outside your task, such as a file or a time: never sleep or poll for \
+         it), note (one plain line on where you are, in {language}). End your turn after report, \
+         ask or wait.\n",
+        language = super::language::name(about.language),
+    ));
     if about.is_agent {
         text.push_str(
             "Start a command that must run past your turn, such as a long build, with job, not \
@@ -220,10 +225,16 @@ mod tests {
             is_again: false,
             member_commands: &[],
             member_read_folders: &[],
+            language: Language::Ja,
         };
         let text = instructions(&about);
         assert!(text.contains("cm/front-taaaaa") && text.contains("CM-REPORT: succeeded"));
         assert!(text.contains("with job, not with & or nohup"), "{text}");
+        assert!(
+            text.contains("sentence in Japanese, the user's language"),
+            "{text}"
+        );
+        assert!(text.contains("the user is asked in Japanese") && text.contains("in Japanese)."));
         assert!(text.contains("/repo/.claude/crew-files/taaaaa/"), "{text}");
         assert!(text.contains("[Claude Manager approval]"));
         assert!(!text.contains("as written"));
@@ -293,6 +304,7 @@ mod tests {
             is_again: false,
             member_commands: &[],
             member_read_folders: &[],
+            language: Language::En,
         });
         assert!(!text.contains(forged), "{text}");
         assert_eq!(
@@ -321,6 +333,7 @@ mod tests {
             is_again: true,
             member_commands: &[],
             member_read_folders: &[],
+            language: Language::En,
         };
         let text = first(&about, "Do this.", Some("Half done."));
         assert!(text.contains("Do this.") && text.contains("Half done."));

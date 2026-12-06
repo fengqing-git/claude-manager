@@ -479,7 +479,13 @@
         "secrets": "{more, plural, =0 {Files that look like secrets were not committed and stay in place: {files}} other {Files that look like secrets were not committed and stay in place: {files} and # more}}",
         "committed": "Uncommitted changes were committed on {branch}, which stays",
         "unmerged": "{branch} has commits that were not merged; it stays",
-        "goesOn": "A message came meanwhile; the task goes on with it"
+        "goesOn": "A message came meanwhile; the task goes on with it",
+        "keptAsked": "Kept, as asked when it was closed",
+        "locked": "Its work folder is locked (git worktree lock), so it stays",
+        "paused": "All work is paused; nothing merges until it resumes",
+        "closing": "Claude Manager is quitting; nothing merges now",
+        "handedAlready": "It’s already handed in to the project’s queue; wait for the queue, or withdraw it",
+        "asksFirst": "This project asks before handing in, so it waits for you to hand it in"
       }
     },
     "report": {
@@ -736,6 +742,92 @@
       "body": "Your projects, goals and tasks are untouched: nothing was changed or deleted. No task runs until the data can be read.",
       "tell": "Report the problem…",
       "again": "The background service tries again by itself when it starts next."
+    },
+    "original": {
+      "label": "Original",
+      "hint": "Show it in English, as Claude Manager wrote it"
+    },
+    "news": {
+      "more": "{count, plural, one {# more comes later} other {# more come later}}",
+      "question": "{member} asks about “{title}”",
+      "approval": "{member} asks to run a command for “{title}”",
+      "done": {
+        "done": "{member} reports “{title}” done",
+        "unverified": "{member} reports “{title}” done, not verified yet",
+        "waiting_external": "{member} says “{title}” waits on something outside it",
+        "needs_decision": "{member} says “{title}” needs a decision first",
+        "failed": "{member} could not do “{title}”"
+      },
+      "variant": "Version {variant} of {of}",
+      "verdict": "Review: {verdict}, {count, plural, one {# comment} other {# comments}}",
+      "stopped": "{member} stopped on “{title}”: {reason}",
+      "stop": {
+        "quiet": "its turns ended without a report or a question",
+        "exited": "its program ended by itself",
+        "error": "the same error three times in a row",
+        "refused": "the provider refuses this conversation, and would again for this member",
+        "cannot_start": "it could not start, three times",
+        "by_you": "you stopped it",
+        "update": "Claude Manager was updated",
+        "other": "it was stopped"
+      },
+      "stuckGone": "“{title}” waits, but {member}, who was to do it, has left the project",
+      "stuckDiscarded": "{count, plural, one {“{title}” waits for a task that was discarded} other {“{title}” waits for # tasks that were discarded}}",
+      "resting": "{who} is at its usage limit until {time}",
+      "restingUnknown": "{who} is at its usage limit; when it resets isn’t known",
+      "unavailable": "{who} can’t work right now; you were told",
+      "who": "{worker} ({members})",
+      "tasksWait": "{count, plural, one {Its task here waits and goes on by itself} other {Its # tasks here wait and go on by themselves}}",
+      "lineupApplied": "You applied the lineup: {cards}",
+      "lineupDismissed": "You dismissed the lineup",
+      "paused": "You paused all work",
+      "resumed": "You resumed all work",
+      "jobExited": "A background job ended with exit code {code}",
+      "jobStopped": "A background job was stopped",
+      "jobUnknown": "A background job ended; how isn’t known",
+      "watchMet": "Something the lead was watching for happened",
+      "watchCancelled": "You cancelled something the lead was watching for",
+      "watchMissed": "Something the lead was watching for didn’t happen in time",
+      "handInMerged": "The project’s queue merged “{title}”",
+      "handInMergedAs": "The project’s queue merged “{title}” as {commit}",
+      "handInRejected": "The project’s queue turned down “{title}”",
+      "handInWithdrawn": "You withdrew “{title}” from the project’s queue",
+      "handInWaits": "The project’s queue merged “{title}”, but it can’t be taken in here yet",
+      "silent": "{member} has put nothing out for {minutes} minutes on “{title}”",
+      "quota": "{who} has used {percent}% of its {window} limit",
+      "quotaResets": "{who} has used {percent}% of its {window} limit; it resets {time}",
+      "window": {
+        "five_hour": "5-hour",
+        "weekly": "weekly"
+      },
+      "quotaHeld": "New tasks on it wait for the reset",
+      "quotaStarts": "New tasks still start on it",
+      "review": "On the review of “{title}”",
+      "variantsMerged": "{count, plural, one {A version of “{title}” is merged; # other is still open} other {A version of “{title}” is merged; # others are still open}}",
+      "variantsSettled": "{count, plural, one {The version of “{title}” is settled} other {All # versions of “{title}” are settled}}",
+      "outsideScope": "{member}’s changes to “{title}” go beyond its scope",
+      "chatsBusy": "{count, plural, one {Every conversation for crews is in use, so # task waits} other {Every conversation for crews is in use, so # tasks wait}}",
+      "userAnswered": "You answered the lead’s question",
+      "userDismissed": "You dismissed the lead’s question",
+      "label": {
+        "question": "Question",
+        "options": "Options",
+        "command": "Command",
+        "why": "Why",
+        "conclusion": "Conclusion",
+        "forLead": "For the lead",
+        "forBoss": "For you",
+        "report": "Report",
+        "detail": "What it said",
+        "lastLines": "Last lines",
+        "watched": "Watching",
+        "seen": "Seen",
+        "note": "Lead’s note",
+        "step": "Last step",
+        "files": "Files",
+        "reason": "Why",
+        "answer": "Your answer"
+      }
     }
   }
 }

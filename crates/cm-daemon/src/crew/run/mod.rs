@@ -149,6 +149,7 @@ impl Crew {
         let (spec, report) = texts.unwrap_or_default();
         // What a conversation that takes the task over reads, else its latest report.
         let report = self.takeover_text(id).await.or(report);
+        let language = self.persons_language();
         let (instructions, start, carried) = {
             let mut state = self.state();
             if let Some(task) = state
@@ -181,6 +182,7 @@ impl Crew {
                 member_read_folders: state
                     .project(&task.project)
                     .map_or(&[], |project| &project.view.member_read_folders),
+                language,
             };
             let instructions = prompt::instructions(&about);
             let start = match &task.session {

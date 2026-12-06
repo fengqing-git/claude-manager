@@ -2,7 +2,7 @@
 //! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
 //! runs a goal, and says what of it a goal shows.
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Language};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting, CrewMember,
@@ -74,6 +74,10 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn handbook(&self, project: &str) -> String;
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
+    /// The language the person reads Claude Manager in (`crew::language`).
+    fn language(&self) -> Language {
+        Language::En
+    }
     /// Told once after the conversion from the old 協作: which tasks stopped.
     fn take_conversion_note(&self, goal: &str) -> Option<String>;
     /// News waiting for the goal, oldest first, as one text; the same until `told`.

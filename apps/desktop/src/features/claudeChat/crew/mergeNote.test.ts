@@ -22,6 +22,12 @@ it.each([
   [notes.committed.reason, '沒提交的修改已提交到分支 cm/a-t00001，分支留著'],
   [notes.unmerged.reason, '分支 cm/a-t00001 還有沒合併的提交，留著'],
   [notes.goesOn, '途中來了新訊息，任務接著做'],
+  [notes.keptAsked, '關閉時要求保留'],
+  [notes.locked, '工作資料夾被 git worktree lock 鎖住，所以留著'],
+  [notes.paused, '所有工作都已暫停，恢復前不會合併'],
+  [notes.closing, 'Claude Manager 正在結束，現在不會合併'],
+  [notes.handedAlready, '已經交給專案佇列了，等佇列處理，或撤回交件'],
+  [notes.asksFirst, '這個專案交件前要先問你，等你來交件'],
 ])('says in the person’s language what came with a merge', (reason, words) => {
   expect(mergeNote(reason, t)).toBe(words);
 });

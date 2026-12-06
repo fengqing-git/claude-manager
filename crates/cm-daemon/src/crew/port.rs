@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Language};
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewMember, CrewProblem, CrewShortage, TeamMemberRef,
 };
@@ -77,6 +77,10 @@ impl CrewForLead for Crew {
 
     fn brief(&self, goal: &str) -> String {
         self.brief_of(goal)
+    }
+
+    fn language(&self) -> Language {
+        self.persons_language()
     }
 
     fn take_conversion_note(&self, goal: &str) -> Option<String> {

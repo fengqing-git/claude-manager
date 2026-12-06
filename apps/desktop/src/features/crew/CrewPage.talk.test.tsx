@@ -283,10 +283,12 @@ describe('監工’s calls', () => {
     expect(within(lead).getByText('已收下並合併 2 個任務')).toBeInTheDocument();
     expect(within(lead).getByText('合併衝突')).toBeInTheDocument();
     expect(within(lead).getByText('src/auth/token.rs')).toBeInTheDocument();
-    // What a merge left behind, under what it took in.
-    expect(
-      within(lead).getByText('看起來像機密的檔案沒有提交，留在原處：.env.local、certs/dev.pem'),
-    ).toBeInTheDocument();
+    // What a merge left behind, under what it took in; as the daemon said it on request.
+    const note = within(lead).getByText(
+      '看起來像機密的檔案沒有提交，留在原處：.env.local、certs/dev.pem',
+    );
+    await user.click(within(note).getByRole('button', { name: '原文' }));
+    expect(note).toHaveTextContent('new files that look like secrets (.env.local, certs/dev.pem)');
     expect(within(lead).getByText('已調整要等什麼')).toBeInTheDocument();
     expect(
       await within(lead).findByText('等「登入頁表單樣式」、「登入狀態與權杖更新」，排到最前面'),
@@ -317,13 +319,25 @@ describe('監工’s calls', () => {
     expect(lead).not.toHaveTextContent('一個任務');
   });
 
-  it('keep the daemon’s news a quiet line', async () => {
+  it('keep the daemon’s news a quiet line, in the person’s language with the original a press away', async () => {
     const { user } = open();
     const lead = await findLead();
     const news = await within(lead).findByRole('button', { name: '任務有新消息' });
     expect(lead).not.toHaveTextContent('[Crew update]');
     await user.click(news);
-    expect(lead).toHaveTextContent('「忘記密碼流程」在等你回答；「登入失敗次數限制」做完了。');
+    expect(within(lead).getByText('前端對「忘記密碼流程」有個問題')).toBeVisible();
+    expect(within(lead).getByText('重設密碼要寄信還是簡訊？')).toBeVisible();
+    expect(within(lead).getByText('後端回報「登入失敗次數限制」完成了')).toBeVisible();
+    expect(within(lead).getByText('連續失敗 5 次鎖 15 分鐘，測試 12 項通過。')).toBeVisible();
+    expect(lead).not.toHaveTextContent('asks about');
+    const row = news.closest('[data-item-id]') as HTMLElement;
+    const original = within(row).getByRole('button', { name: '原文' });
+    expect(original).toHaveAttribute('aria-pressed', 'false');
+    await user.click(original);
+    expect(original).toHaveAttribute('aria-pressed', 'true');
+    expect(lead).toHaveTextContent('前端 asks about “忘記密碼流程”:');
+    expect(lead).not.toHaveTextContent('(t00001)');
+    expect(lead).not.toHaveTextContent('Next: ');
   });
 });
 

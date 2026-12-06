@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { Check, CircleAlert, GitMerge, ListOrdered, Send, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { WithOriginal } from '@/features/crew/ui/WithOriginal';
 import { tightenPunctuation } from '@/lib/quotes';
 import type { ToolItem } from '../chatModel';
 import { AnswerCard } from './AnswerCard';
@@ -102,8 +103,8 @@ function MergeCard({ tool }: { tool: ToolItem }) {
           {merged.map(
             (one, at) =>
               one.reason && (
-                <p key={one.id ?? at} className={styles.note} title={one.reason}>
-                  {mergeNote(one.reason, t)}
+                <p key={one.id ?? at} className={styles.note}>
+                  <WithOriginal words={mergeNote(one.reason, t)} original={one.reason} />
                 </p>
               ),
           )}
@@ -121,7 +122,11 @@ function MergeCard({ tool }: { tool: ToolItem }) {
             <TaskChip id={one.id} title={nameOf(one)} />
           </Chips>
           {one.files.length > 0 && <Files files={one.files} />}
-          {one.reason && <p className={styles.note}>{one.reason}</p>}
+          {one.reason && (
+            <p className={styles.note}>
+              <WithOriginal words={mergeNote(one.reason, t)} original={one.reason} />
+            </p>
+          )}
         </Card>
       ))}
     </>

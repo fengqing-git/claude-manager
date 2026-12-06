@@ -479,7 +479,13 @@
         "secrets": "{more, plural, =0 {機密らしいファイルはコミットせず、元の場所に残しました：{files}} other {機密らしいファイルはコミットせず、元の場所に残しました：{files} ほか # 件}}",
         "committed": "未コミットの変更は {branch} にコミットし、ブランチを残しました",
         "unmerged": "{branch} にマージしていないコミットがあるため、残しました",
-        "goesOn": "途中で新しいメッセージが届いたため、タスクを続けます"
+        "goesOn": "途中で新しいメッセージが届いたため、タスクを続けます",
+        "keptAsked": "閉じるときに残すよう指定されました",
+        "locked": "作業フォルダが git worktree lock でロックされているため、残しています",
+        "paused": "すべての作業が一時停止中のため、再開するまでマージしません",
+        "closing": "Claude Manager が終了中のため、今はマージしません",
+        "handedAlready": "すでにプロジェクトのキューに提出済みです。キューを待つか、提出を取り下げてください",
+        "asksFirst": "このプロジェクトは提出の前に確認するため、あなたの提出を待っています"
       }
     },
     "report": {
@@ -736,6 +742,92 @@
       "body": "プロジェクト、ゴール、タスクはそのまま残っています。変更も削除もされていません。読み込めるまで、タスクは実行されません。",
       "tell": "問題を報告…",
       "again": "バックグラウンドサービスは、次の起動時に自動でもう一度試します。"
+    },
+    "original": {
+      "label": "原文",
+      "hint": "Claude Manager が書いた英語の原文を表示"
+    },
+    "news": {
+      "more": "あと {count} 件は次に届きます",
+      "question": "{member}が「{title}」について質問しています",
+      "approval": "{member}が「{title}」でコマンドの実行を求めています",
+      "done": {
+        "done": "{member}が「{title}」の完了を報告しました",
+        "unverified": "{member}が「{title}」の完了を報告しました（未検証）",
+        "waiting_external": "{member}によると「{title}」は外部の何かを待っています",
+        "needs_decision": "{member}によると「{title}」は先に決めることがあります",
+        "failed": "{member}は「{title}」をやり遂げられませんでした"
+      },
+      "variant": "{of} 案中の第 {variant} 案",
+      "verdict": "レビュー：{verdict}、コメント {count} 件",
+      "stopped": "{member}が「{title}」で止まりました：{reason}",
+      "stop": {
+        "quiet": "報告も質問もないままターンが終わりました",
+        "exited": "プログラムが自分で終了しました",
+        "error": "同じエラーが 3 回続きました",
+        "refused": "プロバイダーがこの会話を拒否しており、このメンバーでは再び拒否されます",
+        "cannot_start": "3 回続けて起動できませんでした",
+        "by_you": "あなたが止めました",
+        "update": "Claude Manager が更新されました",
+        "other": "止められました"
+      },
+      "stuckGone": "「{title}」は待機中ですが、担当の{member}はもうプロジェクトにいません",
+      "stuckDiscarded": "「{title}」が待っている {count} 件のタスクは破棄されました",
+      "resting": "{who}は使用上限に達しています。{time} にリセットされます",
+      "restingUnknown": "{who}は使用上限に達しています。リセット時刻は不明です",
+      "unavailable": "{who}は今は作業できません。お知らせ済みです",
+      "who": "{worker}（{members}）",
+      "tasksWait": "ここでのタスク {count} 件は待機し、あとで自動的に再開します",
+      "lineupApplied": "編成を適用しました：{cards}",
+      "lineupDismissed": "この編成を見送りました",
+      "paused": "すべての作業を一時停止しました",
+      "resumed": "すべての作業を再開しました",
+      "jobExited": "バックグラウンド作業が終了コード {code} で終わりました",
+      "jobStopped": "バックグラウンド作業が止められました",
+      "jobUnknown": "バックグラウンド作業が終わりました。結果は不明です",
+      "watchMet": "監督が待っていたことが起きました",
+      "watchCancelled": "監督が待っていたことをあなたが取り消しました",
+      "watchMissed": "監督が待っていたことは時間内に起きませんでした",
+      "handInMerged": "プロジェクトのキューが「{title}」をマージしました",
+      "handInMergedAs": "プロジェクトのキューが「{title}」をマージしました（コミット {commit}）",
+      "handInRejected": "プロジェクトのキューが「{title}」を差し戻しました",
+      "handInWithdrawn": "「{title}」の提出を取り下げました",
+      "handInWaits": "キューでは「{title}」がマージ済みですが、このコンピュータではまだ取り込めません",
+      "silent": "{member}が「{title}」で {minutes} 分間何も出力していません",
+      "quota": "{who}の{window}上限を {percent}% 使いました",
+      "quotaResets": "{who}の{window}上限を {percent}% 使いました。{time} にリセットされます",
+      "window": {
+        "five_hour": "5 時間",
+        "weekly": "週間"
+      },
+      "quotaHeld": "新しいタスクはリセットまで待機します",
+      "quotaStarts": "新しいタスクはまだ開始されます",
+      "review": "「{title}」のレビューについて",
+      "variantsMerged": "「{title}」の案の 1 つがマージされ、{count} 案がまだ開いています",
+      "variantsSettled": "「{title}」の {count} 案すべてに結果が出ました",
+      "outsideScope": "{member}による「{title}」の変更が範囲を超えています",
+      "chatsBusy": "コラボレーション用の会話がすべて使用中のため、{count} 件のタスクが待機しています",
+      "userAnswered": "監督の質問に答えました",
+      "userDismissed": "監督の質問を見送りました",
+      "label": {
+        "question": "質問",
+        "options": "選択肢",
+        "command": "コマンド",
+        "why": "理由",
+        "conclusion": "結論",
+        "forLead": "監督へ",
+        "forBoss": "あなたへ",
+        "report": "報告",
+        "detail": "プログラムの出力",
+        "lastLines": "最後の数行",
+        "watched": "待っていること",
+        "seen": "確認できたこと",
+        "note": "監督のメモ",
+        "step": "最後のステップ",
+        "files": "ファイル",
+        "reason": "理由",
+        "answer": "あなたの回答"
+      }
     }
   }
 }

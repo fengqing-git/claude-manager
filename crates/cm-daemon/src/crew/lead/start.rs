@@ -281,6 +281,7 @@ impl Leads {
                 handbook: &self.core.handbook(&goal.project),
                 note: plan.pending.note.as_deref(),
                 open: &plan.open,
+                language: self.core.language(),
             }),
             env: code_mode.env(),
             person: PersonMessages::AtOnce,

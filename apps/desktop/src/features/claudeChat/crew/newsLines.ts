@@ -1,0 +1,469 @@
+// The news the daemon types in for 監工 (`crew/news/text.rs`), read back into what each piece says,
+// so that the person reads it in their language while Claude reads the English. `newsLines.json`
+// has each kind as the daemon says it, which the tests of both ends hold to; a piece that reads
+// otherwise is left as it came.
+
+export type NewsLabel =
+  | 'question'
+  | 'options'
+  | 'command'
+  | 'why'
+  | 'conclusion'
+  | 'forLead'
+  | 'forBoss'
+  | 'report'
+  | 'detail'
+  | 'lastLines'
+  | 'watched'
+  | 'seen'
+  | 'note'
+  | 'step'
+  | 'files'
+  | 'reason'
+  | 'answer';
+
+/** Words that came with a piece of news: a member's, a program's, the person's. */
+export interface NewsPart {
+  /** What they are; none where they are only as they came. */
+  label: NewsLabel | null;
+  text: string;
+}
+
+export type NewsDone = 'done' | 'unverified' | 'waiting_external' | 'needs_decision' | 'failed';
+export type NewsStop =
+  | 'quiet'
+  | 'exited'
+  | 'error'
+  | 'refused'
+  | 'cannot_start'
+  | 'by_you'
+  | 'update'
+  | 'other';
+
+export type NewsSaid =
+  | { kind: 'question' | 'approval'; member: string; title: string }
+  | {
+      kind: 'done';
+      how: NewsDone;
+      member: string;
+      title: string;
+      variant?: number;
+      of?: number;
+      verdict?: string;
+      comments?: number;
+    }
+  | { kind: 'stopped'; reason: NewsStop; member: string; title: string }
+  | { kind: 'stuckGone'; title: string; member: string }
+  | { kind: 'stuckDiscarded'; title: string; count: number }
+  | { kind: 'resting'; worker: string; members: string[]; until: string; count: number }
+  | { kind: 'restingUnknown' | 'unavailable'; worker: string; members: string[]; count: number }
+  | { kind: 'lineupApplied'; cards: string }
+  | {
+      kind:
+        | 'lineupDismissed'
+        | 'paused'
+        | 'resumed'
+        | 'jobStopped'
+        | 'jobUnknown'
+        | 'watchMet'
+        | 'watchCancelled'
+        | 'watchMissed'
+        | 'userAnswered'
+        | 'userDismissed';
+    }
+  | { kind: 'jobExited'; code: number }
+  | { kind: 'handInMerged'; title: string; commit?: string }
+  | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
+  | { kind: 'silent'; member: string; title: string; minutes: number }
+  | {
+      kind: 'quota';
+      worker: string;
+      members: string[];
+      percent: number;
+      window: 'five_hour' | 'weekly';
+      resets?: string;
+      isHeld: boolean;
+    }
+  | { kind: 'variantsMerged' | 'variantsSettled'; title: string; count: number }
+  | { kind: 'outsideScope'; member: string; title: string }
+  | { kind: 'chatsBusy'; count: number };
+
+export interface NewsEntry {
+  /** What it says; null where the daemon's words are not known here. */
+  said: NewsSaid | null;
+  parts: NewsPart[];
+  /** As it came, for one not known here. */
+  original: string;
+}
+
+export interface NewsLines {
+  entries: NewsEntry[];
+  /** How many more come in a later message. */
+  more: number;
+}
+
+const HEAD = /^\s*\[Crew update\]\n/;
+const ABOUT = "News of this goal's tasks.";
+const MORE = /^(\d+) more come after this\.$/;
+const DATA_OPEN = /^<data ([\da-f]+)>$/;
+const NEXT = 'Next: ';
+
+const ID = 't[a-z0-9]{4,5}';
+const TITLE = `“(.*)” \\(${ID}\\)`;
+/** A task's own id, which only tools name it by. */
+const TASK_ID = new RegExp(` \\(${ID}\\)`, 'g');
+
+const DONE: Record<string, NewsDone> = {
+  'reports done': 'done',
+  'reports done, not verified yet': 'unverified',
+  'reports that it waits for something outside it': 'waiting_external',
+  'reports that something must be decided first': 'needs_decision',
+  'reports that it could not do': 'failed',
+};
+
+const STOPS: Record<string, NewsStop> = {
+  'its turns ended without a report or a question': 'quiet',
+  'its program ended by itself': 'exited',
+  'the same error three times in a row': 'error',
+  'the provider refuses this conversation, and would again for this member': 'refused',
+  'it could not start, three times': 'cannot_start',
+  'the person stopped it': 'by_you',
+  'Claude Manager was updated': 'update',
+  'it was stopped': 'other',
+};
+
+/** What a line before a member's words says they are. */
+const LABELS: Record<string, NewsLabel> = {
+  'Options:': 'options',
+  'Why:': 'why',
+  'Its last lines:': 'lastLines',
+  'Watched:': 'watched',
+  'Seen:': 'seen',
+  'Your note:': 'note',
+  'Its last step:': 'step',
+  "Their answer, the person's own words:": 'answer',
+};
+
+/** Where a done task's report says what, inside its members' words. */
+const SAID: readonly (readonly [string, NewsLabel])[] = [
+  ['Conclusion: ', 'conclusion'],
+  ['For you: ', 'forLead'],
+  ['For the person: ', 'forBoss'],
+  ['Report: ', 'report'],
+];
+
+const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+
+type Reader = readonly [RegExp, (match: RegExpExecArray) => NewsSaid | null];
+
+const at = (match: RegExpExecArray, index: number) => match[index] ?? '';
+
+/** An account and the members on it: `Work (前端, 後端)`. */
+function whose(named: string): { worker: string; members: string[] } {
+  const found = /^(.+) \(([^()]*)\)$/.exec(named);
+  if (!found) return { worker: named, members: [] };
+  return { worker: at(found, 1), members: at(found, 2).split(', ').filter(Boolean) };
+}
+
+/** How many tasks a list of ids names: `t00001, t00002 and 3 more`. */
+export function namedCount(list: string): number {
+  const more = / and (\d+) more$/.exec(list);
+  const ids = (more ? list.slice(0, more.index) : list).split(', ').filter(Boolean);
+  return ids.length + Number(more?.[1] ?? 0);
+}
+
+const READERS: readonly Reader[] = [
+  [
+    new RegExp(`^(.+?) asks to run a command for ${TITLE}\\. Read it whole:$`),
+    (match) => ({ kind: 'approval', member: at(match, 1), title: at(match, 2) }),
+  ],
+  [
+    new RegExp(`^(.+?) asks about ${TITLE}:$`),
+    (match) => ({ kind: 'question', member: at(match, 1), title: at(match, 2) }),
+  ],
+  [
+    new RegExp(
+      `^(.+?) (${Object.keys(DONE).join('|')}): ${TITLE}(?: \\(variant (\\d+) of (\\d+)\\))?\\.$`,
+    ),
+    (match) => {
+      const how = DONE[at(match, 2)];
+      if (!how) return null;
+      const variant = match[4] ? { variant: Number(match[4]), of: Number(match[5]) } : {};
+      return { kind: 'done', how, member: at(match, 1), title: at(match, 3), ...variant };
+    },
+  ],
+  [
+    new RegExp(`^(.+?) stopped on ${TITLE}: (.+)\\.$`),
+    (match) => {
+      const reason = STOPS[at(match, 3)];
+      return reason ? { kind: 'stopped', reason, member: at(match, 1), title: at(match, 2) } : null;
+    },
+  ],
+  [
+    new RegExp(`^${TITLE} waits, and (.+), who was to do it, is not in the project any more\\.$`),
+    (match) => ({ kind: 'stuckGone', title: at(match, 1), member: at(match, 2) }),
+  ],
+  [
+    new RegExp(`^${TITLE} waits for work that was discarded: (.+)\\.$`),
+    (match) => ({ kind: 'stuckDiscarded', title: at(match, 1), count: namedCount(at(match, 2)) }),
+  ],
+  [
+    /^(.+) is at its usage limit until (\S+)\.$/,
+    (match) => ({ kind: 'resting', ...whose(at(match, 1)), until: at(match, 2), count: 0 }),
+  ],
+  [
+    /^(.+) is at its usage limit; when it resets is not known\.$/,
+    (match) => ({ kind: 'restingUnknown', ...whose(at(match, 1)), count: 0 }),
+  ],
+  [
+    /^(.+) cannot work now; the person was told\.$/,
+    (match) => ({ kind: 'unavailable', ...whose(at(match, 1)), count: 0 }),
+  ],
+  [
+    /^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$/,
+    (match) => ({ kind: 'lineupApplied', cards: at(match, 1) }),
+  ],
+  [
+    exact('The person dismissed your lineup. Go on with the members there are.'),
+    () => ({ kind: 'lineupDismissed' }),
+  ],
+  [
+    exact('The person paused all work: nothing starts, merges or lands until it is resumed.'),
+    () => ({ kind: 'paused' }),
+  ],
+  [
+    exact('The person resumed all work; what was paused goes on by itself.'),
+    () => ({ kind: 'resumed' }),
+  ],
+  [
+    new RegExp(
+      `^Job \\S+(?: of task ${ID})? (was stopped|ended with exit code (-?\\d+)|ended, and how is not known):$`,
+    ),
+    (match) => {
+      if (match[2] !== undefined) return { kind: 'jobExited', code: Number(match[2]) };
+      return { kind: at(match, 1) === 'was stopped' ? 'jobStopped' : 'jobUnknown' };
+    },
+  ],
+  [
+    /^What you watch \(.+\) (happened|ended: the person cancelled it|did not happen in time)\.$/,
+    (match) => {
+      const how = at(match, 1);
+      if (how === 'happened') return { kind: 'watchMet' };
+      return { kind: how.startsWith('ended') ? 'watchCancelled' : 'watchMissed' };
+    },
+  ],
+  [
+    new RegExp(`^The project's queue merged ${TITLE}(?: as (.+))?\\.$`),
+    (match) => ({
+      kind: 'handInMerged',
+      title: at(match, 1),
+      ...(match[2] ? { commit: match[2] } : {}),
+    }),
+  ],
+  [
+    new RegExp(`^The project's queue rejected ${TITLE}\\.$`),
+    (match) => ({ kind: 'handInRejected', title: at(match, 1) }),
+  ],
+  [
+    new RegExp(`^The person withdrew ${TITLE} from the project's queue\\.$`),
+    (match) => ({ kind: 'handInWithdrawn', title: at(match, 1) }),
+  ],
+  [
+    new RegExp(
+      `^The project's queue says it merged ${TITLE}, but it cannot be taken in here yet\\.$`,
+    ),
+    (match) => ({ kind: 'handInWaits', title: at(match, 1) }),
+  ],
+  [
+    new RegExp(`^(.+?) has put nothing out for (\\d+) minutes on ${TITLE}\\.$`),
+    (match) => ({
+      kind: 'silent',
+      member: at(match, 1),
+      title: at(match, 3),
+      minutes: Number(match[2]),
+    }),
+  ],
+  [
+    /^(.+) has used (\d+)% of its (week|5-hour) limit(?:, resets (\S+))?\.$/,
+    (match) => ({
+      kind: 'quota',
+      ...whose(at(match, 1)),
+      percent: Number(match[2]),
+      window: match[3] === 'week' ? 'weekly' : 'five_hour',
+      ...(match[4] ? { resets: match[4] } : {}),
+      isHeld: false,
+    }),
+  ],
+  [
+    /^One variant of “(.*)” is merged; still open: (.+)\.$/,
+    (match) => ({ kind: 'variantsMerged', title: at(match, 1), count: namedCount(at(match, 2)) }),
+  ],
+  [
+    /^Every variant of “(.*)” is settled: (.+)\.$/,
+    (match) => ({ kind: 'variantsSettled', title: at(match, 1), count: namedCount(at(match, 2)) }),
+  ],
+  [
+    new RegExp(`^(.+?)'s changes to ${TITLE} go beyond its scope:$`),
+    (match) => ({ kind: 'outsideScope', member: at(match, 1), title: at(match, 2) }),
+  ],
+  [
+    /^Every conversation Claude Manager keeps for crews is in use, so these wait: (.+)\.$/,
+    (match) => ({ kind: 'chatsBusy', count: namedCount(at(match, 1)) }),
+  ],
+  [exact('The person answered your question:'), () => ({ kind: 'userAnswered' })],
+  [
+    exact('The person dismissed your question, so do as you think best:'),
+    () => ({ kind: 'userDismissed' }),
+  ],
+];
+
+/** Of a review, what Claude Manager says of it stays as it came. */
+const REVIEW = new RegExp(`^Review of ${TITLE}: (.*)$`);
+
+/** The words that come first without a line saying what they are. */
+function firstLabel(said: NewsSaid): NewsLabel | null {
+  switch (said.kind) {
+    case 'question':
+    case 'userAnswered':
+    case 'userDismissed':
+      return 'question';
+    case 'approval':
+    case 'jobExited':
+    case 'jobStopped':
+    case 'jobUnknown':
+      return 'command';
+    case 'stopped':
+      return 'detail';
+    case 'resting':
+    case 'restingUnknown':
+    case 'unavailable':
+    case 'handInWaits':
+      return 'why';
+    case 'handInRejected':
+      return 'reason';
+    case 'outsideScope':
+      return 'files';
+    default:
+      return null;
+  }
+}
+
+type Piece = { isData: boolean; text: string };
+
+/** A line of the daemon's own that says something of the news it follows. */
+function readLine(said: NewsSaid, line: string): boolean {
+  if (said.kind === 'done') {
+    const verdict = /^Verdict: (\S+), comments: (\d+)\.$/.exec(line);
+    if (verdict) {
+      said.verdict = verdict[1];
+      said.comments = Number(verdict[2]);
+      return true;
+    }
+    return new RegExp(`^read ${ID} for the whole report\\.$`).test(line);
+  }
+  if (said.kind === 'resting' || said.kind === 'restingUnknown' || said.kind === 'unavailable') {
+    const tasks = /^Its tasks here wait and go on by themselves: (.+)\.$/.exec(line);
+    if (tasks) said.count = namedCount(at(tasks, 1));
+    return tasks !== null;
+  }
+  if (said.kind === 'quota') {
+    if (line === 'New tasks on it wait for the reset.') said.isHeld = true;
+    return (
+      line === 'New tasks on it wait for the reset.' || line === 'New tasks still start on it.'
+    );
+  }
+  return false;
+}
+
+/** A done task's report as its parts: its conclusion, what it says for whom. */
+function reportParts(text: string): NewsPart[] {
+  const parts: NewsPart[] = [];
+  for (const line of text.split('\n')) {
+    const found = SAID.find(([prefix]) => line.startsWith(prefix));
+    const last = parts.at(-1);
+    if (found) parts.push({ label: found[1], text: line.slice(found[0].length) });
+    else if (last) last.text = `${last.text}\n${line}`;
+    else parts.push({ label: null, text: line });
+  }
+  return parts;
+}
+
+function entryOf(pieces: readonly Piece[]): NewsEntry {
+  const original = pieces
+    .filter((piece) => piece.isData || !piece.text.startsWith(NEXT))
+    .map((piece) => (piece.isData ? piece.text : piece.text.replace(TASK_ID, '')))
+    .join('\n');
+  const [head, ...rest] = pieces;
+  const unknown: NewsEntry = { said: null, parts: [], original };
+  if (!head || head.isData) return unknown;
+  const parts: NewsPart[] = [];
+  let said: NewsSaid | null = null;
+  const review = REVIEW.exec(head.text);
+  if (review) {
+    said = { kind: 'review', title: at(review, 1) };
+    if (at(review, 2)) parts.push({ label: null, text: at(review, 2) });
+  } else {
+    for (const [pattern, read] of READERS) {
+      const match = pattern.exec(head.text);
+      said = match ? read(match) : null;
+      if (said) break;
+    }
+  }
+  if (!said) return unknown;
+  let label: NewsLabel | null = firstLabel(said);
+  const answer: string[] = [];
+  let isAnswer = false;
+  for (const piece of rest) {
+    if (piece.isData) {
+      if (!piece.text) continue;
+      if (said.kind === 'done' && label === null) parts.push(...reportParts(piece.text));
+      else parts.push({ label, text: piece.text });
+      label = null;
+    } else if (piece.text.startsWith(NEXT)) {
+      break;
+    } else if (LABELS[piece.text]) {
+      label = LABELS[piece.text] ?? null;
+      isAnswer = label === 'answer';
+    } else if (isAnswer && /^>( |$)/.test(piece.text)) {
+      answer.push(piece.text.replace(/^> ?/, ''));
+    } else if (!readLine(said, piece.text)) {
+      parts.push({ label: null, text: piece.text });
+    }
+  }
+  if (answer.length > 0) parts.push({ label: 'answer', text: answer.join('\n') });
+  return { said, parts, original };
+}
+
+/** A `[Crew update]` message as its pieces of news; null for any other text. */
+export function newsLines(text: string): NewsLines | null {
+  const normal = text.replace(/\r\n?/g, '\n');
+  if (!HEAD.test(normal)) return null;
+  const entries: NewsEntry[] = [];
+  let more = 0;
+  let pieces: Piece[] = [];
+  let data: { end: string; lines: string[] } | null = null;
+  const close = () => {
+    if (pieces.length > 0) entries.push(entryOf(pieces));
+    pieces = [];
+  };
+  for (const line of normal.replace(HEAD, '').split('\n')) {
+    if (data) {
+      if (line === data.end) {
+        pieces.push({ isData: true, text: data.lines.join('\n').trim() });
+        data = null;
+      } else data.lines.push(line);
+      continue;
+    }
+    const opened = DATA_OPEN.exec(line);
+    const count = MORE.exec(line);
+    if (opened) data = { end: `</data ${opened[1]}>`, lines: [] };
+    else if (line.trim() === '') close();
+    else if (count) more = Number(count[1]);
+    else if (!(entries.length === 0 && pieces.length === 0 && line.startsWith(ABOUT))) {
+      pieces.push({ isData: false, text: line });
+    }
+  }
+  if (data) pieces.push({ isData: true, text: data.lines.join('\n').trim() });
+  close();
+  return { entries, more };
+}

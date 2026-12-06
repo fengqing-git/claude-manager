@@ -1,0 +1,6 @@
+/* At the end of a line of text, without making the line taller. */
+.toggle {
+  display: inline-flex;
+  margin: -2px 0 -2px 4px;
+  vertical-align: middle;
+}

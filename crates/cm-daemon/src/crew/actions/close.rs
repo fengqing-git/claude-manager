@@ -21,6 +21,8 @@ const GOES_ON: &str = "a message came for it meanwhile: it goes on with that";
 const KEPT_ASKED: &str = "its worktree is kept, as asked";
 const HANDED_ALREADY: &str =
     "it is handed in to the project's queue already; wait for the queue, or withdraw it";
+const CLOSING: &str = "Claude Manager is closing; nothing merges now";
+const PAUSED: &str = "all work is paused; nothing merges until it is resumed";
 
 /// How a closing ended.
 pub(in crate::crew) enum Ended {
@@ -46,9 +48,9 @@ impl Crew {
     async fn merge_task(self: &Arc<Self>, id: &str, by: By) -> Result<CrewMerge, ApiError> {
         self.must_be_open(id).await?;
         let stopped = if self.is_closing() {
-            Some("Claude Manager is closing; nothing merges now")
+            Some(CLOSING)
         } else if self.state().paused.is_some() {
-            Some("all work is paused; nothing merges until it is resumed")
+            Some(PAUSED)
         } else {
             None
         };
@@ -341,5 +343,15 @@ mod tests {
     #[test]
     fn that_a_task_goes_on_is_said_as_the_app_reads_it() {
         assert_eq!(super::GOES_ON, crate::crew::git::merge_notes()["goesOn"]);
+    }
+
+    #[test]
+    fn why_a_merge_waits_or_a_worktree_stays_is_said_as_the_app_reads_it() {
+        let notes = crate::crew::git::merge_notes();
+        assert_eq!(super::KEPT_ASKED, notes["keptAsked"]);
+        assert_eq!(super::HANDED_ALREADY, notes["handedAlready"]);
+        assert_eq!(super::CLOSING, notes["closing"]);
+        assert_eq!(super::PAUSED, notes["paused"]);
+        assert_eq!(super::ASKS_FIRST, notes["asksFirst"]);
     }
 }

@@ -582,4 +582,6 @@ pub(in crate::crew) fn boundary() -> String {
 }
 
 #[cfg(test)]
+mod samples;
+#[cfg(test)]
 mod tests;
