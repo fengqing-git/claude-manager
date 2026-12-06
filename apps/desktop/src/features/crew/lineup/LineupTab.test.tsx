@@ -74,6 +74,16 @@ describe('陣容', () => {
     view.unmount();
   });
 
+  it('says on a card when each usage reading was taken', async () => {
+    const view = open();
+    await waitFor(async () =>
+      expect(await findCard('後端')).toHaveAccessibleName(
+        /5 小時額度已用 41%，[^，]+，3 分鐘前讀取，每週額度已用 63%，[^，]+，3 分鐘前讀取/,
+      ),
+    );
+    view.unmount();
+  });
+
   it('steps a card’s seats, together once the stepping rests', async () => {
     const view = open();
     const card = (await findCard('後端')).closest('li') as HTMLElement;
@@ -171,6 +181,22 @@ describe('a card’s editor', () => {
       expect(member).not.toHaveProperty('effort');
     });
     expect(cardLabel('後端')).toMatch(/由 Research 做/);
+    view.unmount();
+  });
+
+  it('shows whose usage reading is stale among those who could do it, and when it was read', async () => {
+    const view = open();
+    await view.user.click(await findCard('後端'));
+    const box = await editor('後端');
+    await view.user.click(within(box).getByRole('button', { name: '由誰做：Codex' }));
+    const list = await within(box).findByRole('listbox', { name: '由誰做' });
+    const stale = within(list).getByRole('option', { name: 'Client A，要重新登入' });
+    expect(within(stale).getByText('2 小時前')).toBeVisible();
+    expect(stale.querySelector('[data-stale]')).not.toBeNull();
+    expect(stale).toHaveAccessibleDescription(/^每週額度已用完，.+恢復，這是 2 小時前的讀數$/);
+    const fresh = within(list).getByRole('option', { name: /^Research，/ });
+    expect(fresh.querySelector('[data-stale]')).toBeNull();
+    expect(fresh).toHaveAccessibleDescription(/^每週額度已用 82%，.+恢復，6 分鐘前讀取$/);
     view.unmount();
   });
 

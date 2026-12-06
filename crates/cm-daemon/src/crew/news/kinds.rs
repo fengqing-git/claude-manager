@@ -73,6 +73,10 @@ pub(in crate::crew) enum News {
         resting: bool,
         until: Option<Timestamp>,
         why: String,
+        /// The model family whose limit it is, when only that family's tasks rest.
+        family: Option<String>,
+        /// The goal's cards of the worker on another model family, which keep taking work.
+        others: Vec<String>,
     },
     Lineup {
         applied: bool,

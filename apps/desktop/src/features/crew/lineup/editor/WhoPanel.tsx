@@ -1,9 +1,9 @@
 import { Check, ChevronLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Header, ListBox, ListBoxItem, ListBoxSection } from 'react-aria-components';
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Text } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import type { CrewMember, CrewWorker } from '@/ipc/types';
-import { useNow } from '@/lib/useFormat';
+import { useFormat, useNow } from '@/lib/useFormat';
 import { placeWord, workerWords } from '../../model/words';
 import { isAccount, workerKey, workerOf } from '../../model/workers';
 import { type FaceDot, WorkerFace } from '../../people/WorkerFace';
@@ -12,17 +12,21 @@ import { useWhen } from '../../useWhen';
 import { useWorkers } from '../../useWorkers';
 import type { MemberPatch } from '../edits/memberPatch';
 import type { CrewEdits } from '../edits/useCrewEdits';
+import { meterSentence } from '../quota/barWords';
 import { QuotaTrack } from '../quota/QuotaTrack';
 import { barsOf, cardBars } from '../quota/quotaBars';
 import styles from './WhoPanel.module.css';
 
 export const faceDot = (worker: CrewWorker): FaceDot => worker.state;
 
+/** One to choose: who, how it stands, and its fullest window, with a stale reading's age by it. */
 function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const { clock } = useWhen();
   const words = workerWords(t, worker, now, clock);
   const [bar] = cardBars(barsOf(worker, now));
+  const relative = (at: number) => format.relative(at, now);
   return (
     <ListBoxItem
       id={workerKey(worker.worker)}
@@ -40,9 +44,15 @@ function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
             </span>
           </span>
           {bar && (
-            <span className={styles.usage}>
-              <QuotaTrack bar={bar} />
+            <span className={styles.usage} aria-hidden="true">
+              {bar.isStale && <span className={styles.age}>{relative(bar.observedAt)}</span>}
+              <QuotaTrack bar={bar} className={styles.gauge} />
             </span>
+          )}
+          {bar && (
+            <Text slot="description" className="visually-hidden">
+              {meterSentence(t, bar, now, format.locale, relative)}
+            </Text>
           )}
           <span className={styles.check}>{isSelected && <Check aria-hidden="true" />}</span>
         </>

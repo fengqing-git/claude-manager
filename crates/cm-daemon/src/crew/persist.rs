@@ -66,7 +66,7 @@ impl State {
             is_live,
             needs_person: self
                 .workers
-                .get(&self.sign_in(task))
+                .get(&self.sign_in(task).base())
                 .is_some_and(super::workers::Worker::needs_person),
             is_stuck: waits_on(CrewWaitReason::Dependency)
                 && task

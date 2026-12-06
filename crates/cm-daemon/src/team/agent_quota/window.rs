@@ -163,6 +163,16 @@ pub(crate) fn percent(value: f64) -> u8 {
 
 /// A time as vendors write it: ISO 8601 text, or epoch seconds (milliseconds above 1e11), as
 /// a number or digits.
+/// Whether Codex's `credits` let the account go on past its windows: credits left, or no cap
+/// at all.
+pub(crate) fn runs_on_credits(credits: Option<&Value>) -> bool {
+    credits.is_some_and(|credits| {
+        ["hasCredits", "has_credits", "unlimited"]
+            .iter()
+            .any(|key| credits.get(key) == Some(&Value::Bool(true)))
+    })
+}
+
 pub(crate) fn time_of(value: &Value) -> Option<Timestamp> {
     match value {
         Value::Number(number) => epoch(number.as_f64()?),

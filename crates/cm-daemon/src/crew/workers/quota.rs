@@ -35,6 +35,20 @@ impl Holds {
     pub(super) fn of(&self, sign_in: &SignIn) -> Option<Option<Timestamp>> {
         self.held.get(sign_in).copied()
     }
+
+    /// Whether new starts on `sign_in` or on one of its model families are held.
+    pub(super) fn holds_any(&self, sign_in: &SignIn) -> bool {
+        self.held.keys().any(|held| held.base() == *sign_in)
+    }
+
+    /// The model families of `worker` held now.
+    pub(super) fn families_of(&self, worker: &TeamMemberRef) -> Vec<SignIn> {
+        self.held
+            .keys()
+            .filter(|held| held.worker == *worker && held.family.is_some())
+            .cloned()
+            .collect()
+    }
 }
 
 /// How much of one window a sign-in has used.
@@ -128,7 +142,7 @@ impl State {
         self.projects
             .iter()
             .flat_map(|project| &project.view.members)
-            .map(|card| self.sign_in_of(&card.worker, card.engine))
+            .map(|card| self.card_sign_in(card))
             .chain(self.tasks.values().map(|task| self.sign_in(task)))
             .collect()
     }
@@ -150,7 +164,7 @@ impl State {
                 let members: BTreeSet<String> = cards
                     .into_iter()
                     .flat_map(|project| &project.members)
-                    .filter(|card| self.sign_in_of(&card.worker, card.engine) == *sign_in)
+                    .filter(|card| self.card_sign_in(card) == *sign_in)
                     .map(|card| card.name.clone())
                     .chain(
                         tasks
@@ -244,7 +258,9 @@ impl Crew {
                     .filter(|reading| reading.name.is_none() && !reading.is_stale),
             ),
             TeamMemberRef::Agent(agent) => {
-                let standing = self.team.agent_standing(agent, now);
+                let standing = self
+                    .team
+                    .agent_limits(agent, sign_in.family.as_deref(), now);
                 // A named window counts only when it is what the agent is nearly full of.
                 let named = standing.nearly_full;
                 fullest(standing.windows.into_iter().filter(|reading| {
@@ -283,6 +299,9 @@ impl Crew {
         };
         if sign_in.is_second {
             name.push_str(" (Claude Desktop)");
+        }
+        if let Some(family) = &sign_in.family {
+            name = format!("{name} ({family})");
         }
         let account = match &sign_in.worker {
             TeamMemberRef::Account(account) => Some(*account),

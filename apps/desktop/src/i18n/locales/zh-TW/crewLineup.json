@@ -238,6 +238,7 @@
       "meterOpen": "{label}額度還沒用完",
       "meterReset": "{label}額度已恢復，等下一次讀數",
       "stale": "這是 {time}的讀數",
+      "fresh": "{time}讀取",
       "source": {
         "claude_code": "Claude Code 回報",
         "codex_records": "Codex 紀錄",

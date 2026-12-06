@@ -5,7 +5,7 @@ import { isWindows } from '@/lib/platform';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { InfoTip } from '../../ui/InfoTip';
 import { agentReadingOf, readsBrowserCookies } from './agentReading';
-import { meterSentence, resetShort, sourceWords, valueWords, windowLabel } from './barWords';
+import { meterSentence, noteShort, sourceWords, valueWords, windowLabel } from './barWords';
 import styles from './QuotaLines.module.css';
 import { QuotaTrack } from './QuotaTrack';
 import { barsOf, type QuotaBar } from './quotaBars';
@@ -13,13 +13,15 @@ import { barsOf, type QuotaBar } from './quotaBars';
 function Line({ bar, now }: { bar: QuotaBar; now: number }) {
   const { t } = useTranslation();
   const format = useFormat();
+  const relative = (at: number) => format.relative(at, now);
   return (
     <Meter
       className={styles.line}
       data-tone={bar.tone}
+      data-stale={bar.isStale || undefined}
       value={bar.percent ?? 0}
       aria-label={windowLabel(t, bar)}
-      valueLabel={meterSentence(t, bar, now, format.locale, (at) => format.relative(at, now))}
+      valueLabel={meterSentence(t, bar, now, format.locale, relative)}
     >
       <span className={styles.label} aria-hidden="true">
         {windowLabel(t, bar)}
@@ -29,16 +31,16 @@ function Line({ bar, now }: { bar: QuotaBar; now: number }) {
         {valueWords(t, bar)}
       </span>
       <span className={styles.reset} aria-hidden="true">
-        {resetShort(t, bar, now, format.locale)}
+        {noteShort(t, bar, now, format.locale, relative)}
       </span>
     </Meter>
   );
 }
 
 /**
- * Every usage window of a worker, a line each. Where the numbers came from is behind the ⓘ, and
- * for an agent read through its vendor, whose sign-in asked (Qoder's may make macOS ask for the
- * keychain).
+ * Every usage window of a worker, a line each; a stale one all grey, saying when it was read
+ * where its reset would be. Where the numbers came from is behind the ⓘ, and for an agent read
+ * through its vendor, whose sign-in asked (Qoder's may make macOS ask for the keychain).
  */
 export function QuotaLines({
   worker,

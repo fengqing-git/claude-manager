@@ -193,7 +193,7 @@ impl State {
                 if wait.reason != CrewWaitReason::Resting {
                     return None;
                 }
-                let sign_in = self.sign_in(task);
+                let sign_in = self.sign_in(task).base();
                 let kind = self.persons_trouble(&sign_in)?;
                 Some(self.worker_item(kind, &sign_in.worker, task.since))
             }),

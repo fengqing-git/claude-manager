@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useFormat } from '@/lib/useFormat';
-import { resetShort, spanWords, valueWords, windowLabel } from './barWords';
+import { noteShort, spanWords, valueWords, windowLabel } from './barWords';
 import styles from './CardQuota.module.css';
 import { QuotaTrack } from './QuotaTrack';
 import type { CardWindows, QuotaBar } from './quotaBars';
@@ -9,7 +9,7 @@ function Column({ bar, now, isBare }: { bar: QuotaBar; now: number; isBare: bool
   const { t } = useTranslation();
   const format = useFormat();
   return (
-    <span className={styles.window} data-tone={bar.tone}>
+    <span className={styles.window} data-tone={bar.tone} data-stale={bar.isStale || undefined}>
       <span className={styles.head}>
         <span className={styles.label} data-fits="">
           {isBare ? spanWords(t, bar.span) : windowLabel(t, bar)}
@@ -18,7 +18,7 @@ function Column({ bar, now, isBare }: { bar: QuotaBar; now: number; isBare: bool
       </span>
       <QuotaTrack bar={bar} className={styles.gauge} />
       <span className={styles.reset} data-fits="">
-        {resetShort(t, bar, now, format.locale)}
+        {noteShort(t, bar, now, format.locale, (at) => format.relative(at, now))}
       </span>
     </span>
   );
@@ -26,7 +26,8 @@ function Column({ bar, now, isBare }: { bar: QuotaBar; now: number; isBare: bool
 
 /**
  * A card's usage: its short and long windows side by side with when each resets, and any other
- * window nearly full below them. Decorative: the card's name says it.
+ * window nearly full below them. A stale reading is all grey and says when it was read where its
+ * reset would be. Decorative: the card's name says it.
  */
 export function CardQuota({ windows, now }: { windows: CardWindows; now: number }) {
   const { t } = useTranslation();
@@ -37,7 +38,11 @@ export function CardQuota({ windows, now }: { windows: CardWindows; now: number 
   return (
     <span className={styles.quota} aria-hidden="true">
       {group && (
-        <span className={styles.group} data-fits="">
+        <span
+          className={styles.group}
+          data-fits=""
+          data-stale={windows.main.every((bar) => bar.isStale) || undefined}
+        >
           {group}
         </span>
       )}
@@ -47,7 +52,12 @@ export function CardQuota({ windows, now }: { windows: CardWindows; now: number 
         ))}
       </span>
       {windows.extra.map((bar) => (
-        <span key={bar.key} className={styles.line} data-tone={bar.tone}>
+        <span
+          key={bar.key}
+          className={styles.line}
+          data-tone={bar.tone}
+          data-stale={bar.isStale || undefined}
+        >
           <span className={styles.label} data-fits="">
             {windowLabel(t, bar)}
           </span>

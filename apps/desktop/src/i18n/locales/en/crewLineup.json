@@ -238,6 +238,7 @@
       "meterOpen": "{label} usage: not used up",
       "meterReset": "{label} usage: reset; waiting for the next reading",
       "stale": "read {time}",
+      "fresh": "read {time}",
       "source": {
         "claude_code": "Claude Code’s report",
         "codex_records": "Codex records",

@@ -238,6 +238,7 @@
       "meterOpen": "{label}はまだ上限に達していない",
       "meterReset": "{label}はリセット済み、次の読み取り待ち",
       "stale": "{time}の読み取り",
+      "fresh": "{time}に読み取り",
       "source": {
         "claude_code": "Claude Code の報告",
         "codex_records": "Codex の記録",

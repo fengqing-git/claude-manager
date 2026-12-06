@@ -171,12 +171,15 @@ impl AgentBook {
                 .is_some_and(|since| *since >= kept.reading.observed_at)
     }
 
-    /// Whether `kept` limits `agent`: an unnamed window always, a named one for its model.
-    fn limits(&self, agent: &str, kept: &Kept) -> bool {
-        kept.name.as_deref().is_none_or(|name| {
-            self.scopes
+    /// Whether `kept` limits `agent`: an unnamed window always, a named one for its model, or
+    /// for model family `family` when one is given.
+    fn limits(&self, agent: &str, family: Option<&str>, kept: &Kept) -> bool {
+        kept.name.as_deref().is_none_or(|name| match family {
+            Some(family) => name.eq_ignore_ascii_case(family),
+            None => self
+                .scopes
                 .get(agent)
-                .is_some_and(|scope| scope.limits(name))
+                .is_some_and(|scope| scope.limits(name)),
         })
     }
 
@@ -184,24 +187,48 @@ impl AgentBook {
     /// current window listed on its own: unnamed ones by length, then named ones in their
     /// source's order.
     pub(in crate::team) fn standing(&self, agent: &str, now: Timestamp) -> Standing {
-        self.judged(agent, now, false)
+        self.judged(agent, None, now, false)
     }
 
-    fn judged(&self, agent: &str, now: Timestamp, is_limiting_only: bool) -> Standing {
+    /// As [`AgentBook::standing`] for work in model family `family` (the agent's own model's
+    /// without one), with only the windows that limit that work listed. An agent whose
+    /// families each have their own usage is limited as a whole only by unnamed windows.
+    pub(in crate::team) fn limiting(
+        &self,
+        agent: &str,
+        family: Option<&str>,
+        now: Timestamp,
+    ) -> Standing {
+        let whole = self
+            .scopes
+            .get(agent)
+            .is_some_and(Scope::has_families)
+            .then_some("");
+        self.judged(agent, family.or(whole), now, true)
+    }
+
+    fn judged(
+        &self,
+        agent: &str,
+        family: Option<&str>,
+        now: Timestamp,
+        is_limiting_only: bool,
+    ) -> Standing {
         let Some(kinds) = self.agents.get(agent) else {
             return Standing::default();
         };
         let limiting = || {
             kinds
                 .values()
-                .filter(|kept| self.limits(agent, kept) && !self.is_stale(agent, kept, now))
+                .filter(|kept| self.limits(agent, family, kept) && !self.is_stale(agent, kept, now))
         };
         let mut standing = book::judge(limiting().map(|kept| (kept.class, &kept.reading)), now);
         let mut current: Vec<&Kept> = kinds
             .values()
             .filter(|kept| kept.reading.is_current(now))
             .filter(|kept| {
-                !is_limiting_only || (self.limits(agent, kept) && !self.is_stale(agent, kept, now))
+                !is_limiting_only
+                    || (self.limits(agent, family, kept) && !self.is_stale(agent, kept, now))
             })
             .collect();
         current.sort_by_key(|kept| (kept.name.is_some(), kept.order, kept.minutes));

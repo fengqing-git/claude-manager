@@ -342,6 +342,13 @@ fn a_reached_limit_marks_the_fullest_window() {
     let windows = lines::windows(limits(80.0, 100.0).as_object().unwrap(), at);
     let limited: Vec<bool> = windows.iter().map(|window| window.is_limited).collect();
     assert_eq!(limited, [false, true], "the full one already says so");
+    let mut on_credits = limits(100.0, 100.0);
+    on_credits["credits"] = json!({"has_credits": true, "unlimited": false, "balance": "5"});
+    let windows = lines::windows(on_credits.as_object().unwrap(), at);
+    assert!(
+        windows.iter().all(|window| !window.is_limited),
+        "credits left carry it past them"
+    );
 }
 
 #[test]

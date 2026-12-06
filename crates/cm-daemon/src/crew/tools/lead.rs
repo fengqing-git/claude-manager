@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 
 use super::lead_answers as answers;
 use super::lead_args::{
-    Answer, ApplyLineup, Close, Land, Merge, Move, Notes, OneTask, Send, Start, Tasks, Update, read,
+    Answer, ApplyLineup, Close, Land, Members, Merge, Move, Notes, OneTask, Send, Start, Tasks,
+    Update, read,
 };
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
@@ -51,7 +52,10 @@ pub(super) async fn call_as(
         call,
     };
     let answered = match name {
-        "members" => lead.members().await,
+        "members" => {
+            lead.members(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
         "start" => {
             lead.start(read(arguments).map_err(|error| error.message)?)
                 .await
@@ -160,8 +164,23 @@ impl Lead<'_> {
         Ok(self.crew.goal_view(self.goal)?.project)
     }
 
-    async fn members(&self) -> Result<Value, ApiError> {
+    async fn members(&self, members: Members) -> Result<Value, ApiError> {
         let project = self.crew.project(&self.project()?)?;
+        if let Some(name) = members.wake.as_deref() {
+            let card = project
+                .view
+                .members
+                .iter()
+                .find(|member| member.name == name)
+                .ok_or_else(|| invalid("wake", "unknown", format!("no member here is {name}")))?;
+            if !self.crew.wake_worker(&card.worker).await {
+                return Err(invalid(
+                    "wake",
+                    "not_resting",
+                    format!("{name} is at no usage limit"),
+                ));
+            }
+        }
         let workers = self.crew.workers().await?;
         let running = {
             let state = self.crew.state();
@@ -198,12 +217,29 @@ impl Lead<'_> {
                 .map(|member| member.id.clone())
                 .collect()
         };
+        // Cards whose model family rests while their agent as a whole does not.
+        let family_rests = {
+            let state = self.crew.state();
+            let now = jiff::Timestamp::now();
+            project
+                .view
+                .members
+                .iter()
+                .filter_map(|member| {
+                    let sign_in = state.card_sign_in(member);
+                    sign_in.family.as_ref()?;
+                    let until = self.crew.rest_of(&state, &sign_in, now)?;
+                    Some((member.id.clone(), until))
+                })
+                .collect()
+        };
         Ok(answers::members(
             &project.view,
             &workers,
             &seconds,
             &running,
             &tiers,
+            &family_rests,
         ))
     }
 

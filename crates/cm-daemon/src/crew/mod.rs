@@ -491,6 +491,7 @@ impl Crew {
                 task.live.last = Some(workers::SignIn {
                     worker: TeamMemberRef::Account(account),
                     is_second: last == ClaudeEngine::Desktop,
+                    family: None,
                 });
             }
         }

@@ -99,9 +99,36 @@ fn one_telling_holds_what_a_conversation_takes() {
         resting: true,
         until: None,
         why: "y".repeat(9000),
+        family: None,
+        others: Vec::new(),
     };
     let (text, _) = worded([&news].into_iter(), 50, 1);
     assert!(text.contains("and 460 more") && text.len() < 6000);
+}
+
+#[test]
+fn a_family_at_its_limit_names_the_cards_that_go_on() {
+    let news = News::MemberUnavailable {
+        worker: "Antigravity".into(),
+        members: vec!["sonnet".into()],
+        tasks: vec!["t1".into()],
+        resting: true,
+        until: None,
+        why: String::new(),
+        family: Some("Claude/GPT".into()),
+        others: vec!["neon".into()],
+    };
+    let text = entry(&news, "b");
+    assert!(
+        text.contains("Antigravity on its Claude/GPT models (sonnet;"),
+        "{text}"
+    );
+    assert!(text.contains("keep working: neon"), "{text}");
+    assert!(
+        text.contains("move a task that cannot wait to neon"),
+        "{text}"
+    );
+    assert!(text.contains("a model outside Claude/GPT"), "{text}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! What makes news: tasks that ask, report, stop or wait in vain, workers that rest, pauses.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cm_proto::{CrewQuestionTo, CrewReportCard, CrewTaskState};
 
@@ -155,19 +155,48 @@ impl Crew {
         .await;
     }
 
-    /// A worker rests or cannot work: each goal with work for it hears once.
+    /// A worker rests or cannot work: each goal with work for it hears once. A limit of one
+    /// model family names the goal's cards of the worker that go on.
     pub(in crate::crew) async fn tell_resting(&self, sign_in: &SignIn) {
         let worker = &sign_in.worker;
         let news: Vec<(String, News)> = {
             let mut state = self.state();
             let state = &mut *state;
+            // Trouble is kept for the whole agent, whatever model the task ran.
+            let sign_in = if state.workers.contains_key(sign_in) {
+                sign_in.clone()
+            } else {
+                sign_in.base()
+            };
             let affected: HashSet<String> = state
                 .tasks
                 .values()
-                .filter(|task| state.sign_in(task) == *sign_in)
+                .filter(|task| {
+                    let of = state.sign_in(task);
+                    of == sign_in || (sign_in.family.is_none() && of.base() == sign_in)
+                })
                 .map(|task| task.id.clone())
                 .collect();
-            let Some(found) = state.workers.get_mut(sign_in) else {
+            let mut others: HashMap<String, Vec<String>> = HashMap::new();
+            if let Some(family) = &sign_in.family {
+                for goal in state.goals.values() {
+                    let cards = state
+                        .project(&goal.project)
+                        .into_iter()
+                        .flat_map(|project| &project.view.members)
+                        .filter(|card| {
+                            card.worker == *worker
+                                && state
+                                    .family_of(&card.worker, card.model.as_deref())
+                                    .is_some_and(|other| other != *family)
+                        });
+                    others.insert(
+                        goal.id.clone(),
+                        cards.map(|card| card.name.clone()).collect(),
+                    );
+                }
+            }
+            let Some(found) = state.workers.get_mut(&sign_in) else {
                 return;
             };
             let (resting, until) = match found.kind {
@@ -198,6 +227,8 @@ impl Crew {
                         resting,
                         until,
                         why: found.detail.clone(),
+                        family: sign_in.family.clone(),
+                        others: others.remove(&goal).unwrap_or_default(),
                     };
                     (goal, news)
                 })

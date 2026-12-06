@@ -22,8 +22,8 @@ pub(super) fn definitions() -> Value {
     Value::Array(vec![
         tool(
             "members",
-            "The project's members (who does what, free seats, state, usage left) and its capacities, and the names of the other accounts and agents on this computer, which a lineup could add.",
-            json!({}),
+            "Members (who does what, free seats, state, usage left), capacities, other accounts and agents a lineup could add.",
+            json!({"wake": {"type": "string", "description": "Try a resting member now."}}),
             &[],
         ),
         tool(

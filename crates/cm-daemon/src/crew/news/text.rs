@@ -214,6 +214,8 @@ fn entry(news: &News, boundary: &str) -> String {
             resting,
             until,
             why,
+            family,
+            others,
         } => {
             let what = if *resting {
                 match until {
@@ -228,9 +230,36 @@ fn entry(news: &News, boundary: &str) -> String {
             } else {
                 format!("\n{}", data(&cut(why, MAX_WORDS_CHARS)))
             };
+            let members = members.join(", ");
+            let (who, next) = match family {
+                // Only that family's tasks rest: its other cards go on.
+                Some(family) => {
+                    let switch = format!("a lineup can set {members} to a model outside {family}");
+                    let next = if others.is_empty() {
+                        format!("nothing, or move a task that cannot wait; {switch}")
+                    } else {
+                        format!(
+                            "nothing, or move a task that cannot wait to {}; {switch}",
+                            others.join(", ")
+                        )
+                    };
+                    let who = if others.is_empty() {
+                        format!("{worker} on its {family} models ({members})")
+                    } else {
+                        format!(
+                            "{worker} on its {family} models ({members}; its cards on other models keep working: {})",
+                            others.join(", ")
+                        )
+                    };
+                    (who, next)
+                }
+                None => (
+                    format!("{worker} ({members})"),
+                    "nothing, or move a task that cannot wait".to_owned(),
+                ),
+            };
             format!(
-                "{worker} ({}) {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: nothing, or move a task that cannot wait.",
-                members.join(", "),
+                "{who} {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: {next}.",
                 named(tasks)
             )
         }

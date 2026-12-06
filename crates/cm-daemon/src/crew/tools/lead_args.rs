@@ -36,6 +36,14 @@ pub(super) struct OneTask {
     pub(super) task: String,
 }
 
+/// `members`, first having the member `wake` names try now when it is at a usage limit.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Members {
+    #[serde(default)]
+    pub(super) wake: Option<String>,
+}
+
 /// `task`, or several in `tasks`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -117,7 +117,22 @@
 .usage {
   display: flex;
   flex: none;
+  align-items: center;
+  gap: 7px;
+}
+
+.usage > .gauge {
+  flex: none;
   width: 44px;
+}
+
+/* A stale reading's age, as grey as its bar. */
+.age {
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  white-space: nowrap;
 }
 
 .check {

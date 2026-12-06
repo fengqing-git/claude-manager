@@ -82,6 +82,7 @@ impl Crew {
         SignIn {
             worker: worker.clone(),
             is_second: is_alone,
+            family: None,
         }
     }
 
@@ -200,7 +201,7 @@ impl Crew {
         let desktop = (!own.is_second)
             .then(|| self.desktop_view(&state, &worker, now))
             .flatten();
-        let holds_new_starts = state.capacity.quota.of(&own).is_some();
+        let holds_new_starts = state.capacity.quota.holds_any(&own);
         CrewWorker {
             worker,
             name,

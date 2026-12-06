@@ -1,5 +1,5 @@
-// The words around a usage bar: its label (「5 小時」「Fable 每週」), how full, when it resets, where
-// the number came from, and the sentence a screen reader hears for it.
+// The words around a usage bar: its label (「5 小時」「Fable 每週」), how full, when it resets, when
+// it was read, where the number came from, and the sentence a screen reader hears for it.
 import type { TFunction } from 'i18next';
 import type { TeamQuotaSource } from '@/ipc/types';
 import { clockText } from '../../model/when';
@@ -91,9 +91,33 @@ export function sourceWords(t: TFunction, source: TeamQuotaSource): string {
   return t(`crewLineup.quota.source.${source}`);
 }
 
+/** When the reading was taken, on a line of its own: 「20 小時前讀取」. */
+export function readWords(
+  t: TFunction,
+  bar: Pick<QuotaBar, 'observedAt'>,
+  relative: (at: number) => string,
+): string {
+  return t('crewLineup.quota.read', { time: relative(bar.observedAt) });
+}
+
+/**
+ * The words in a bar's reset place: for a stale reading when it was read, since more may be used
+ * by now; else when the window resets.
+ */
+export function noteShort(
+  t: TFunction,
+  bar: Pick<QuotaBar, 'resetsAt' | 'hasReset' | 'observedAt' | 'isStale'>,
+  now: number,
+  locale: string,
+  relative: (at: number) => string,
+): string {
+  return bar.isStale ? readWords(t, bar, relative) : resetShort(t, bar, now, locale);
+}
+
 /**
  * What one bar says, for a screen reader and the card's name: 「5 小時額度已用 62%，2 小時 14 分後
- * 恢復」, with 「快滿了」 past the nearly-full line and the reading's age once it is old.
+ * 恢復，3 分鐘前讀取」, with 「快滿了」 past the nearly-full line, and its age said as old once the
+ * reading is stale.
  */
 export function meterSentence(
   t: TFunction,
@@ -104,7 +128,10 @@ export function meterSentence(
 ): string {
   const label = windowLabel(t, bar);
   const join = t('crewLineup.join');
-  if (bar.hasReset) return t('crewLineup.quota.meterReset', { label });
+  const read = t(bar.isStale ? 'crewLineup.quota.stale' : 'crewLineup.quota.fresh', {
+    time: relative(bar.observedAt),
+  });
+  if (bar.hasReset) return [t('crewLineup.quota.meterReset', { label }), read].join(join);
   const parts = [
     bar.tone === 'full'
       ? t('crewLineup.quota.meterFull', { label })
@@ -115,6 +142,6 @@ export function meterSentence(
   if (bar.tone === 'warn') parts.push(t('crewLineup.quota.nearlyFull'));
   const reset = resetLong(t, bar, now, locale);
   if (reset) parts.push(reset);
-  if (bar.isStale) parts.push(t('crewLineup.quota.stale', { time: relative(bar.observedAt) }));
+  parts.push(read);
   return parts.join(join);
 }

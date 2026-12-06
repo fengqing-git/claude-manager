@@ -384,6 +384,42 @@ fn a_named_window_rests_the_agent_only_for_the_model_it_runs() {
 }
 
 #[test]
+fn a_family_is_limited_by_its_own_windows_whatever_the_agent_runs() {
+    use cm_proto::HostAgentKind;
+
+    use super::super::scope::Scope;
+
+    let mut book = AgentBook::default();
+    let weekly = |name, used| Window::new(Some(10_080), Some(name), used, Some(at(3 * 24 * HOUR)));
+    book.observe(
+        "agy",
+        &snapshot(
+            TeamQuotaSource::AgentCommand,
+            0,
+            vec![weekly("Gemini", 40.0), weekly("Claude/GPT", 100.0)],
+        ),
+    );
+    book.set_scope(
+        "agy",
+        Scope::new(HostAgentKind::Antigravity, Some("claude-sonnet-4-5".into())),
+    );
+    assert!(book.standing("agy", at(1)).limited.is_some());
+    assert!(
+        book.limiting("agy", None, at(1)).limited.is_none(),
+        "as a whole only what every family counts against limits it"
+    );
+    let gemini = book.limiting("agy", Some("Gemini"), at(1));
+    assert!(gemini.limited.is_none(), "Gemini work goes on");
+    assert_eq!(gemini.windows.len(), 1, "only its own window is listed");
+    assert_eq!(gemini.windows[0].name.as_deref(), Some("Gemini"));
+    assert!(
+        book.limiting("agy", Some("claude/gpt"), at(1))
+            .limited
+            .is_some()
+    );
+}
+
+#[test]
 fn a_far_limit_nobody_could_confirm_for_an_hour_no_longer_rests_the_agent() {
     let mut book = AgentBook::default();
     let credits = Window::new(None, None, 100.0, Some(at(20 * 24 * HOUR)));

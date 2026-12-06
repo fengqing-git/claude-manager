@@ -16,6 +16,7 @@ mod kept;
 mod lead;
 mod memory;
 pub(in crate::crew) mod play;
+mod rests;
 mod runs;
 mod sweep;
 mod talk;
@@ -382,6 +383,7 @@ impl Fixture {
             found.kind = super::workers::Kind::Resting {
                 until: Timestamp::UNIX_EPOCH,
                 shown: is_known.then_some(Timestamp::UNIX_EPOCH),
+                since: Timestamp::UNIX_EPOCH,
             };
         }
     }

@@ -238,6 +238,7 @@
       "meterOpen": "{label}额度还没用完",
       "meterReset": "{label}额度已恢复，等下一次读数",
       "stale": "这是 {time}的读数",
+      "fresh": "{time}读取",
       "source": {
         "claude_code": "Claude Code 回报",
         "codex_records": "Codex 记录",

@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use cm_proto::{
     AgentTier, CrewDelivery, CrewGoal, CrewLandingProblem, CrewLandingState, CrewMerge,
     CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard, CrewSent, CrewShortage, CrewTask,
-    CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker, TeamQuotaReading, TeamQuotaWindow,
+    CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker, CrewWorkerState, TeamQuotaReading,
+    TeamQuotaWindow,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -201,13 +202,14 @@ fn worker(worker: &CrewWorker) -> Map<String, Value> {
 }
 
 /// `running`: tasks under way by card id and by capacity; `tiers`: the speeds each card's model
-/// may run at.
+/// may run at; `family_rests`: until when the cards whose model family is at a limit rest.
 pub(super) fn members(
     project: &CrewProject,
     workers: &[CrewWorker],
     seconds: &HashSet<String>,
     running: &HashMap<String, u32>,
     tiers: &HashMap<String, Vec<AgentTier>>,
+    family_rests: &HashMap<String, Option<Timestamp>>,
 ) -> Value {
     let members: Vec<Value> = project
         .members
@@ -232,6 +234,18 @@ pub(super) fn members(
                 })
                 .unwrap_or_default();
             fields.insert("name".into(), json!(member.name));
+            let is_free = [CrewWorkerState::Ready, CrewWorkerState::Working]
+                .iter()
+                .any(|state| fields.get("state") == Some(&json!(state)));
+            if let Some(until) = family_rests.get(&member.id)
+                && is_free
+            {
+                fields.insert("state".into(), json!(CrewWorkerState::Resting));
+                if let Some(until) = until {
+                    fields.insert("until".into(), json!(local(*until)));
+                }
+                fields.insert("model_family_rests".into(), json!(true));
+            }
             if member.is_lead {
                 fields.insert("lead".into(), json!(true));
             } else {
