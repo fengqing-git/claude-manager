@@ -235,6 +235,7 @@
         "dismissed": "已收起",
         "renamed": "已改名",
         "archived": "已封存",
+        "unarchived": "已取消封存",
         "landing": "正在合併",
         "handedIn": "已交件"
       },
@@ -285,6 +286,7 @@
       "openGoal": "打開",
       "rename": "改名",
       "archive": "封存",
+      "undo": "復原",
       "renameLabel": "目標名稱",
       "toLineup": "看陣容",
       "authorizeText": "{name}要授權一次才能做事",

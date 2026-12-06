@@ -63,6 +63,16 @@ export function useAnswers(project: string, card: string) {
     }
   }
 
+  /** A goal archived from its card, back among the others: after the card is gone too. */
+  async function unarchive(goal: string): Promise<void> {
+    try {
+      putGoal(queryClient, await client.call('crew.updateGoal', { goal, isArchived: false }));
+      announce(t('crewRail.tray.said.unarchived'));
+    } catch (error) {
+      refuse(error);
+    }
+  }
+
   return {
     running,
     /** A member's question. */
@@ -115,11 +125,19 @@ export function useAnswers(project: string, card: string) {
       run('rename', t('crewRail.tray.said.renamed'), async () => {
         putGoal(queryClient, await client.call('crew.updateGoal', { goal, title }));
       }),
-    /** A goal a 監工 opened, put away with its notice and what the person told it. */
-    archiveGoal: (goal: string) =>
-      run('archive', t('crewRail.tray.said.archived'), async () => {
+    /**
+     * A goal a 監工 opened, put away with its notice and what the person told it. The toast says
+     * so, and its 復原 brings the goal back; the notice stays settled.
+     */
+    archiveGoal: (goal: string, title: string) =>
+      run('archive', '', async () => {
         putGoal(queryClient, await client.call('crew.updateGoal', { goal, isArchived: true }));
         clearSaid(goal);
+        showToast({
+          title: t('crewRail.tray.said.archived'),
+          description: title,
+          action: { label: t('crewRail.tray.undo'), onAction: () => void unarchive(goal) },
+        });
       }),
     /** 監工's hand-in, which the project asks the person about: their merge hands it in. */
     handIn: (task: string) =>

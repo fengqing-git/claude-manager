@@ -235,6 +235,7 @@
         "dismissed": "閉じました",
         "renamed": "名前を変更しました",
         "archived": "アーカイブしました",
+        "unarchived": "アーカイブを取り消しました",
         "landing": "マージしています",
         "handedIn": "提出しました"
       },
@@ -285,6 +286,7 @@
       "openGoal": "開く",
       "rename": "名前を変更",
       "archive": "アーカイブ",
+      "undo": "元に戻す",
       "renameLabel": "ゴールの名前",
       "toLineup": "編成を開く",
       "authorizeText": "{name}は一度の承認が必要です",

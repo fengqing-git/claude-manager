@@ -235,6 +235,7 @@
         "dismissed": "Dismissed",
         "renamed": "Renamed",
         "archived": "Archived",
+        "unarchived": "Unarchived",
         "landing": "Merging",
         "handedIn": "Handed in"
       },
@@ -285,6 +286,7 @@
       "openGoal": "Open",
       "rename": "Rename",
       "archive": "Archive",
+      "undo": "Undo",
       "renameLabel": "Goal name",
       "toLineup": "Open the lineup",
       "authorizeText": "{name} needs your authorization once",

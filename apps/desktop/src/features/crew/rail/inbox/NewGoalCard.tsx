@@ -97,7 +97,7 @@ export function NewGoalCard({ item, setting }: CardProps) {
               data-end=""
               isPending={answers.running === 'archive'}
               isDisabled={isOther('archive')}
-              onPress={() => void answers.archiveGoal(goal)}
+              onPress={() => void answers.archiveGoal(goal, title || t('crew.goals.untitled'))}
             >
               {answers.running === 'archive' && <Spinner size="small" />}
               {t('crewRail.tray.archive')}

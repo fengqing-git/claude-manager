@@ -45,6 +45,13 @@ async function open(arrange: (crew: MockCrew) => void = told) {
 
 const notice = { goal: goalIds.signing, ask: 'k00009' };
 
+async function findToast(title: string) {
+  const toasts = await screen.findByRole('region', { name: /通知|Notifications/ });
+  const toast = (await within(toasts).findByText(title)).closest('[role="alertdialog"]');
+  if (!(toast instanceof HTMLElement)) throw new Error('no toast');
+  return within(toast);
+}
+
 describe('a goal a 監工 opened', () => {
   it('names the goal, and whose lead opened it', async () => {
     const { card } = await open();
@@ -73,7 +80,7 @@ describe('a goal a 監工 opened', () => {
     expect(crew.goal(goalIds.signing).asks).toBeUndefined();
   });
 
-  it('archives the goal at once', async () => {
+  it('archives the goal at once, and the toast’s 復原 brings it back', async () => {
     const { user, call, card, gone, crew } = await open();
     await user.click(within(card).getByRole('button', { name: '封存' }));
     expect(call).toHaveBeenCalledWith('crew.updateGoal', {
@@ -82,6 +89,28 @@ describe('a goal a 監工 opened', () => {
     });
     await gone();
     expect(crew.goal(goalIds.signing).isArchived).toBe(true);
+    const toast = await findToast('已封存');
+    expect(toast.getByText('Windows 安裝程式簽章')).toBeInTheDocument();
+    await user.click(toast.getByRole('button', { name: '復原' }));
+    expect(call).toHaveBeenCalledWith('crew.updateGoal', {
+      goal: goalIds.signing,
+      isArchived: false,
+    });
+    await waitFor(() => expect(crew.goal(goalIds.signing).isArchived).toBeUndefined());
+    expect(crew.goal(goalIds.signing).asks).toBeUndefined();
+  });
+
+  it('says so when 復原 cannot bring it back', async () => {
+    const { user, card, gone, crew } = await open();
+    await user.click(within(card).getByRole('button', { name: '封存' }));
+    await gone();
+    const toast = await findToast('已封存');
+    // Gone meanwhile, as when its project was deleted.
+    crew.goals = crew.goals.filter((goal) => goal.id !== goalIds.signing);
+    await user.click(toast.getByRole('button', { name: '復原' }));
+    await waitFor(() =>
+      expect(toastQueue.visibleToasts.some((shown) => shown.content.tone === 'error')).toBe(true),
+    );
   });
 });
 
