@@ -7,7 +7,7 @@ use cm_chat_proto::{
     ChatStatus as NewStatus, ItemBody, QueuedMessage as NewQueued, ToolCall as NewCall,
 };
 use cm_remote::api::{
-    ApiError as NewError, CrewRefusal, Method, Missing as NewMissing, NotificationPrefs,
+    ApiError as NewError, CrewRefusal, Method, Missing as NewMissing, NotificationPrefs, OpenPlace,
     PhoneCapabilities, SessionEvent as NewSession,
 };
 use cm_remote::{
@@ -242,6 +242,11 @@ fn a_refusal_it_does_not_know_keeps_its_category() {
         line: None,
     };
     assert_eq!(refusal(&crew), Err(ErrorCode::BadRequest));
+    let open = NewError::ChatOpen {
+        place: OpenPlace::Linux,
+        account: None,
+    };
+    assert_eq!(refusal(&open), Err(ErrorCode::Busy));
     for what in [
         NewMissing::Project,
         NewMissing::Member,
@@ -364,6 +369,92 @@ fn every_method_it_calls_is_there() {
     ] {
         assert!(Method::from_name(name).is_some(), "{name}");
     }
+}
+
+/// The phone released beside 0.1.57 (de6ced84e) calls 協作's methods too: each is still there,
+/// needing what it needed then. It never calls `list.*`, so the list's methods and stream reach
+/// it only as names in `computer.get`, which it leaves aside.
+#[test]
+fn every_method_the_released_phone_calls_is_there_as_it_was() {
+    use cm_remote::api::PhoneCapability::{Answer, FullAccess, Send, View};
+    let full: &[_] = &[View, Send, Answer, FullAccess];
+    for (name, needs) in [
+        ("crew.overview", &[View][..]),
+        ("crew.watch", &[View]),
+        ("crew.unwatch", &[]),
+        ("crew.goals", &[View]),
+        ("crew.goal", &[View]),
+        ("crew.tasks", &[View]),
+        ("crew.taskDetail", &[View]),
+        ("crew.taskText", &[View]),
+        ("crew.transcript", &[View]),
+        ("crew.followTask", &[View]),
+        ("crew.unfollowTask", &[]),
+        ("crew.handbook", &[View]),
+        ("crew.memberImage", &[View]),
+        ("crew.hostUsage", &[View]),
+        ("crew.lineups", &[View]),
+        ("crew.folders", &[View, Send]),
+        ("crew.memberChoices", &[View, Send]),
+        ("crew.stopTask", &[View, Send]),
+        ("crew.stopGoal", &[View, Send]),
+        ("crew.pauseAll", &[View, Send]),
+        ("crew.holdMember", &[View, Send]),
+        ("crew.resumeAll", full),
+        ("crew.startGoal", full),
+        ("crew.openGoal", full),
+        ("crew.sendGoal", full),
+        ("crew.updateGoal", full),
+        ("crew.landGoal", full),
+        ("crew.send", full),
+        ("crew.answer", full),
+        ("crew.moveTask", full),
+        ("crew.mergeTasks", full),
+        ("crew.closeTask", full),
+        ("crew.createProject", full),
+        ("crew.updateProject", full),
+        ("crew.deleteProject", full),
+        ("crew.addMember", full),
+        ("crew.updateMember", full),
+        ("crew.removeMember", full),
+        ("crew.moveMember", full),
+        ("crew.setMemberImage", full),
+        ("crew.setHandbook", full),
+        ("crew.giveFolder", full),
+        ("crew.endRest", full),
+        ("crew.applyLineup", full),
+        ("crew.dismissLineup", full),
+        ("crew.beginImage", full),
+        ("crew.finishImage", full),
+    ] {
+        let method = Method::from_name(name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(method.capabilities(), needs, "{name}");
+    }
+    let info: Value = serde_json::to_value(cm_remote::api::ComputerInfo {
+        name: "Studio".to_owned(),
+        platform: cm_remote::api::ComputerPlatform::Mac,
+        app_version: "0.1.58".to_owned(),
+        chat: cm_chat_proto::ChatHelloReply {
+            protocol: 1,
+            min_protocol: 1,
+            capabilities: Vec::new(),
+            viewer: None,
+        },
+        methods: Method::ALL
+            .iter()
+            .map(|method| method.name().to_owned())
+            .collect(),
+        capabilities: PhoneCapabilities::default(),
+        accounts: Vec::new(),
+    })
+    .unwrap();
+    let methods: Vec<String> = serde_json::from_value(info["methods"].clone()).unwrap();
+    assert!(methods.iter().any(|name| name == "list.get"));
+    assert!(
+        methods
+            .iter()
+            .all(|name| name.len() <= cm_remote::MAX_METHOD_LEN)
+    );
 }
 
 /// The eight fields it needs are as they were; the kinds of 協作 read as another kind, with the

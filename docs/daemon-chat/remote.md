@@ -70,7 +70,7 @@
 
 ## 遠端方法
 
-`Request.method` 用下表名稱（共 75 個，其中協作的 47 個在〈協作〉，與 `cm_remote::api::Method::ALL` 一致），`body` 是 UTF-8 JSON（型別沿用 cm-proto 的 `chat` 模組，camelCase，指令類 `deny_unknown_fields`）。出錯回 `RemoteError`：`code` 取最接近的類別，`message` 放 `{code, params}` 的 JSON（daemon 的錯誤碼，不含句子），手機自己組字。每個請求與回應最多 256 KiB，大的一律分頁；每支手機同時 16 個請求（`Serving::new(16)`）、每分鐘 120 個；同一段對話的 `chat.command` 依到達順序一個一個做。
+`Request.method` 用下表名稱（共 86 個，其中協作的 47 個在〈協作〉、列表的 11 個在〈對話列表〉，與 `cm_remote::api::Method::ALL` 一致），`body` 是 UTF-8 JSON（型別沿用 cm-proto 的 `chat` 模組，camelCase，指令類 `deny_unknown_fields`）。出錯回 `RemoteError`：`code` 取最接近的類別，`message` 放 `{code, params}` 的 JSON（daemon 的錯誤碼，不含句子），手機自己組字。每個請求與回應最多 256 KiB，大的一律分頁；每支手機同時 16 個請求（`Serving::new(16)`）、每分鐘 120 個；同一段對話的 `chat.command` 依到達順序一個一個做。
 
 | 方法 | 對應 | 限制 |
 |---|---|---|
@@ -118,6 +118,10 @@
 | `accounts.unwatch` | — |
 | `crew.overview`、`watch`、`goals`、`goal`、`tasks`、`taskDetail`、`taskText`、`transcript`、`followTask`、`handbook`、`memberImage`、`hostUsage`、`lineups`；`viewer.visible`（指定目標或任務） | 看 |
 | `crew.unwatch`、`unfollowTask` | — |
+| `list.get`、`list.rows`、`list.watch`、`list.path` | 看 |
+| `list.unwatch` | — |
+| `list.rename`、`list.pin`、`list.moveProject`、`list.resetOrder`；`list.start` 照 `chat.start` 依模式 | 看＋送訊息 |
+| `list.delete`（另要 `confirm: true`） | 看＋送訊息＋回答＋完整訪問 |
 | `crew.folders`、`memberChoices`、`stopTask`、`stopGoal`、`pauseAll`、`holdMember` | 看＋送訊息 |
 | 其餘的 `crew.*`（〈協作〉）；協作的對話裡的 `send`（不論模式） | 看＋送訊息＋回答＋完整訪問 |
 | `account.start`、`account.stop` | 看＋送訊息＋啟動與停止帳號 |
@@ -161,9 +165,11 @@
 | `AccountsEvent` | `changed{account}`、`removed{account}`、`computer{computer}` | `accounts.watch` 的串流，每則都是整份 |
 | 稽核動作（`remote.activity`） | `crewStartGoal`、`crewSend`、`crewAnswer`、`crewStop`、`crewPause`、`crewResume`、`crewHold`、`crewGoal`、`crewLand`、`crewMove`、`crewMerge`、`crewClose`、`crewProject`、`crewFolder`、`crewMember`、`crewRest`、`crewLineup`（2026-12-03） | 手機在協作做的事；`conversation` 放它說的專案、目標、任務、成員或陣容的 id，不放內容 |
 | 稽核動作（`remote.activity`） | `resumeChat`（新） | 手機接續一段對話；以 `auto`、`bypass` 接續時記 `fullAccess` |
+| 稽核動作（`remote.activity`） | `renameChat`、`pinChat`、`arrangeProjects`、`deleteChat`（2026-12-04） | 手機在帳號的列表做的事；`conversation` 放 session id。`list.start` 記成 `startChat`／`fullAccess` |
+| 錯誤 `chatOpen{place, account?}`（2026-12-04 新，類別 busy） | `place`：`thisComputer`、`account`（`account` 是哪個帳號）、`linux`、`unknown` | `list.delete` 的對話還開著；只有 `linux` 能帶 `stop: true` 再送（結束它再刪）。舊手機不刪，讀到也保留類別 |
 | 推播 kind | 1 需要你（need 1 核准、2 提問、3 計畫）、2 完成、3 失敗、4 收回、5 額度用完、6 額度恢復；7–10 協作（2026-12-03，〈協作〉） | 5、6 是新的，舊手機讀成 `Other(5)`／`Other(6)`；偏好的種類是 `quotaReached`、`quotaRestored`（`push-format.md`）。卡片等太久轉到終端機時是「需要你」、不帶卡片，fallback 一行寫「已轉到電腦的終端機，請到電腦上回答」（2026-11-23） |
 | 能力（`PhoneCapability`） | `view`、`send`、`answer`、`fullAccess`、`startStop` | `startStop` 舊手機讀成 `unknown` |
-| 串流（`StreamKind`） | session（訂閱 0）、computer、chat、accounts；crew、crewTask（2026-12-03） | accounts 是新的，`accounts.watch` 開、`accounts.unwatch` 關，有缺號時再送 `accounts.watch` 並重讀 `accounts.overview` |
+| 串流（`StreamKind`） | session（訂閱 0）、computer、chat、accounts；crew、crewTask（2026-12-03）；list（2026-12-04） | accounts 是新的，`accounts.watch` 開、`accounts.unwatch` 關，有缺號時再送 `accounts.watch` 並重讀 `accounts.overview` |
 
 ## 手機的檢視（2026-11-23）
 
@@ -208,7 +214,7 @@
 | `keychainFailed` | 無法讀取鑰匙圈（Windows：認證管理員） | ［重試］ |
 
 - 「已加入的手機」群組：每支一列，名稱與「iPhone · 可送訊息與回答 · 在線」「Android · 只能看 · 2 小時前」「iPhone · 完整訪問權限 · 已登出會員」，連著時加「使用中」。點開是四個開關「送出訊息」「回答核准與提問」「使用完整訪問權限」「啟動與停止帳號」（各有一句打開後能做什麼；一層疊一層，第四個只疊在送出訊息上，下面那層關著時停用並說明要先打開哪個；打開任何一個都先經系統驗證，關掉不用，關掉時疊在上面的一起關並通知）、「最近的操作」（最多 50 筆）與［移除…］。群組下方［加入手機］；滿 5 支時背景服務回 `phone_limit_reached`，sheet 寫「最多 5 支手機」。
-- 「加入手機」sheet：QR、「1:43 後失效」（到期換成［重新產生］）、「用手機的 Claude Manager 掃描」，QR 顯示期間視窗排除在螢幕擷取之外，有「新的手機登入」提醒時列在最上面；確認碼下寫明「手機上也是這組數字才按允許；手機顯示 QR 碼已經用過了或沒有數字就按拒絕」；之後依〈配對流程〉換成請求、逾時或衝突的畫面；成功是「已加入「Zoe 的 iPhone」」與［完成］。
+- 「加入手機」sheet：QR、「1:43 後失效」（到期換成［重新產生］）、「用手機的 Claude Manager 掃描」，QR 下方提醒錄影或直播時別開（視窗不排除在螢幕分享之外，遠端桌面也看得到），有「新的手機登入」提醒時列在最上面；確認碼下寫明「手機上也是這組數字才按允許；手機顯示 QR 碼已經用過了或沒有數字就按拒絕」；之後依〈配對流程〉換成請求、逾時或衝突的畫面；成功是「已加入「Zoe 的 iPhone」」與［完成］。
 - **系統驗證**：按［加入手機］後，QR 碼的位置先是「等待系統驗證…」與「請在系統視窗用 Touch ID 或這台 Mac 的登入密碼確認是你本人，確認後就會顯示 QR 碼。」（Windows：「請在「Windows 安全性」視窗用 Windows Hello 確認是你本人，確認後就會顯示 QR 碼。」）；取消、沒通過、逾時、嘗試太多次各有一句（例如「已取消驗證，沒有做任何更改」＋「要加入手機，再按一次「重試」。」）與［重試］。按［允許］不再驗證，只有按鈕轉圈。打開手機遙控、打開「送出訊息」「回答核准與提問」時開關轉圈，沒通過就維持關並在下方說明。伺服器暫停手機遙控時開關列寫「手機遙控暫停中，60 分鐘後重試」與［立即重試］。完整訪問權限的確認框在驗證期間留著、按鈕轉圈，沒通過時同樣在框內說明，可以再按一次；開關只在 daemon 說好之後才打開。沒有可用的系統驗證時，加入的畫面多一句「這次沒有經過系統驗證」，打開完整訪問權限時跳出警告色的通知。
 - 移除對話框：「從這台電腦移除「Zoe 的 iPhone」？」、勾選框「手機遺失：同時讓它登出」（預設勾選）、［取消］［移除］。登出對話框加一句「這台電腦配對的 2 支手機會一併移除。」
 - **選單列圖示**（開著時）：帳號清單下多一列「手機遙控：已連線」（短字同上表，`off` 時不顯示），點了開「設定 › 手機」（選單動作 `openPhoneSettings`）；有配對請求時那列改成「「Zoe 的 iPhone」要求配對」，圖示加一個點，點了開在那個要求上；有新手機登入會員時多一列「有新的手機登入了你的會員帳戶」，圖示也加點；不讓電腦睡著時再加一列「Claude 工作中，暫不睡眠」。殼的 `tray/model.rs` 訂閱 `remote.changed`。
@@ -362,7 +368,7 @@
 - **共用資料夾的對話只列一次**（2026-11-22，`chat/owners.rs`）：對話庫裡一個資料夾共用給幾個帳號，每個帳號都看得到同一份紀錄；手機核心以 session id 當一台電腦裡的對話 id，所以 `chat.list` 每個 session 只給一筆。歸屬：正在跑它的帳號（執行者，或 App 引擎的分頁）→ 這台電腦最近跑過它的 host 的帳號 → 來源紀錄說開始它的帳號 → Linux 執行中的 → 最早建立的。live 的不再出現在 `recent`。整合測試：`remote_chats/accounts.rs`。
 - **手機以別的帳號問同一個 session**：`chat.open`、`chat.items`、`chat.itemText`、`chat.image`、`chat.command`、`chat.seen` 與第二層把關讀的 `current` 都先找這台電腦上持有這個 session 的那段（`ChatService::resolve`）：執行者跑著就開它（快照的 `chat` 是正確的帳號）、指令照常做；App 引擎跑著就是 `inUse`。舊手機帶著清單舊的帳號也拿不到「可以送」的歷史快照。之後的事件照送：串流以手機 `chat.open` 給的 `ChatRef` 為準，聊天服務的每一批（帶持有它的帳號）送出前改成那個名稱（`remote/api/events.rs` 的 `batch_of`）。2026-11-22 前這裡找不到串流就停止跟隨，舊手機以帳號 B 打開帳號 A 跑著的對話後，畫面停在快照（〈不合的地方〉12）。
 - **不是 live 的對話**：快照帶 `cannotSend`（`inUse` 或新的 `notRunning`），結束了的 live 對話給手機的狀態也補上 `notRunning`，手機在打字前就能說明；`notRunning` 另帶 `cannotResume`（接不下去的原因，可以接時省略），手機就知道能不能用 `chat.resume` 接下去（〈手機接續已結束的對話〉）。指令在第二層把關讀不到 `current` 時直接回聊天服務說的原因（`busy{inUse}`、`notFound{conversation}`），不再因為「模式不明」回 `notAllowed`。
-- **手機的清單不列沒人開過的對話**（`isHeadless`：腳本、委派任務、Claude Manager 自己的審查），和 App 的列表預設隱藏一樣；live 的對話沒有標題時用資料夾名稱（執行者在 `hello` 之後也是這樣命名）。daemon 在帳號 Linux 裡的短命工作階段（列出對話、問開著哪些、讀用量等）不是對話分頁，從不進清單。
+- **手機的清單不列沒人開過的對話**（`isHeadless`：腳本、委派任務、Claude Manager 自己的審查），和 App 的列表預設隱藏一樣；給手機的標題照帳號列表那一列（見〈對話列表〉的「其他地方的標題」），列表還沒有的 live 對話沒有標題時用資料夾名稱（執行者在 `hello` 之後也是這樣命名）。daemon 在帳號 Linux 裡的短命工作階段（列出對話、問開著哪些、讀用量等）不是對話分頁，從不進清單。
 
 **手機接續已結束的對話（2026-11-22，`chat.resume`）。** 手機打開一段哪裡都沒在跑的對話（`cannotSend: notRunning`）時，直接打字送出就把它接下去，像它從沒結束過。協定選了新方法而不是讓 `chat.start` 帶 `resume`：`chat.start` 要的是 `folder.list` 的資料夾 id 與帳號，接續要的是對話本身（session id），電腦自己決定帳號、資料夾與模式；新方法也讓手機只看方法表（`computer.get` 的 `methods`）就知道這台電腦能不能接續，舊電腦沒有這個方法，手機維持唯讀。電腦端在 `chat/take_up.rs`（`ChatService::take_up_for_phone`、`resume_block`），遠端層在 `remote/api/deferred.rs` 的 `resume`。
 
@@ -420,7 +426,7 @@
 
 ## 協作（2026-12-03）
 
-手機能做電腦版協作原有的操作（`docs/crew.md`）。清理舊版 worktree（`crew.oldWorktrees`、`cleanOldWorktrees`）與 2026-12-05 新增的（收件匣、每日摘要、批次、分叉、看改動、交件、worktree、外部條件、本機工作、機器、回答監工的 `ask_user`、指令核准、審查退回）只在 App，手機不增加方法；新的狀態值併到最接近的舊值。型別在 `cm-remote` 的 `api/crew/`，是這份協定自己的，由電腦逐欄做出來（`remote/crew/view/`），不是 IPC 的型別原樣轉送。
+手機能做電腦版協作原有的操作（`docs/crew.md`）。清理舊版 worktree（`crew.oldWorktrees`、`cleanOldWorktrees`）與 2026-12-05 新增的（收件匣、每日摘要、批次、分叉、看改動、交件的設定與撤回或標記、worktree、外部條件、本機工作、機器、回答監工的 `ask_user`、指令核准、審查退回）只在 App，手機不增加方法；新的狀態值併到最接近的舊值。手機的 `crew.mergeTasks`（四個開關全開）是使用者自己的合併：專案有交件指令時就是交件，立刻在這台電腦執行交件指令，和 App 一樣（`docs/crew.md`〈交件〉）；監工等使用者同意的交件（收件匣的 `hand_in`）手機看不到卡片、也沒有推播。型別在 `cm-remote` 的 `api/crew/`，是這份協定自己的，由電腦逐欄做出來（`remote/crew/view/`），不是 IPC 的型別原樣轉送。
 
 **讀**（看）
 
@@ -442,7 +448,7 @@
 - **圖片**：`beginImage {for: project｜goal｜task｜member}`、`image.part`、`finishImage`（成員的圖以 `setMemberImage` 的 `upload` 取用），上限同聊天的圖。
 - **監工與成員的對話**：以 `chat.open` 看。不論它說自己在什麼模式，`chat.command` 的 `send` 都照完整訪問把關（停止照舊）；`chat.resume` 回 `unsupported{crew}`：沒在跑的由 `crew.openGoal`、`crew.sendGoal`、`crew.send` 接。daemon 啟動中還不知道哪些是協作的，`chat.resume` 與停止以外的 `chat.command` 回 `busy`。目標或任務沒在跑時帶最後一段對話的 `ChatRef`（`isChatLive: false`），沒有紀錄就不帶。沒在跑的時候開的是紀錄，之後開始跑也不會變成即時：`chat`、`isChatLive` 每次開始與結束都會變並送 `goal`／`task`（同一個帳號接續同一段時 `chat` 不變，只有 `isChatLive` 變），手機看到變了就重新 `chat.open`。監工的 `mcp__crew__*` 呼叫在項目上另帶 `crew`：電腦從輸入與輸出讀出來的任務、結果、衝突的檔案，讀不出來就不帶；輸入與輸出本身照舊不給，別的對話裡同名的伺服器也不帶。這些對話的快照 `cwd` 只有儲存庫的名稱，不是 worktree 的路徑。
 - **任務用什麼**（2026-12-03，0.1.57 起電腦版也這樣顯示）：`CrewTask` 帶 `model`（id）、`modelName`（畫面上的名字）、`effort`、`takesEffort`（只有已知那個模型不吃強度才送 `false`，其餘省略）、`tier`、`tierName`（只有高於標準的速度才有）。電腦照 App 的 `runsWith.ts` 算好（`remote/crew/view/runs.rs`）：程式自己說的 → 監工或成員卡選的 → agent 自己的設定 → 它清單裡的預設；只有成員自己知道的就省略，手機寫「預設模型」「預設強度」。帳號用 App 的模型名字，agent 用它列過的名字，都沒有就是 id。只讀已經問過的清單，不會為了這個去問 agent；agent 的設定或清單變了，用到的任務各送一則 `task`。每個值照程式說的話清理、最多 256 bytes，手機讀的時候再裁一次，型別不對的當沒有；`Debug` 只寫長度。
-- **放得下**：每個回答 256 KiB 以內，清單頁 128 KiB。總覽分頁；任務頁少給幾個、`next` 指到沒給的；詳情先少給檔案、再少給舊的時間線；合併結果少給衝突檔案（`reason` 是什麼結果都可能有：`refused` 是為什麼，`merged`、`nothing` 是 worktree 為什麼留著或任務為什麼繼續；程式說的話照下面清理）；逐字稿留靠近問的那一端。
+- **放得下**：每個回答 256 KiB 以內，清單頁 128 KiB。總覽分頁；任務頁少給幾個、`next` 指到沒給的；詳情先少給檔案、再少給舊的時間線；合併結果少給衝突檔案（`reason` 是什麼結果都可能有：`refused` 是為什麼，`merged`、`nothing` 是 worktree 為什麼留著或任務為什麼繼續；程式說的話照下面清理）。專案設了交件指令時，合併是把任務交給專案的合併佇列（交件），電腦回 `merged` 加 `isHandedIn: true`，`reason` 寫「已交給專案的合併佇列，佇列合併後任務才結束」（英文原句），任務等佇列確認合併後才關閉；2026-12-05 前電腦回協定不認得的 `handed_in`，手機讀成 `unknown`、當成沒有原因的「被拒」，其實已經交件。舊手機不認得 `isHandedIn`，讀到的是 `merged` 與那句說明，不會誤以為被拒；逐字稿留靠近問的那一端。
 
 **串流**
 
@@ -468,6 +474,49 @@
 **相容**：新手機看方法表有沒有 `crew.overview`；舊手機不叫這些方法，新的通知種類讀成 `Other`、顯示電腦寫好的一行，新的串流與錯誤照各自的後備（`cm-remote` 的 `tests/older_phone.rs`）。
 
 **測試**：`remote/tests/crew.rs`（逐方法的開關）、`remote/crew/view/tests.rs`（什麼都不洩漏）、`remote/api/crew/feed_tests.rs`、`push/crew_tests.rs`，以及整條路的 `tests/remote_crew.rs`（專案、目標、派工、提問、回答、合併、合進工作分支、陣容、暫停、通知，並檢查送出去的每一個位元組）。
+
+## 對話列表（2026-12-04）
+
+手機的「對話」照電腦帳號頁左側的列表 1:1（手機儲存庫的 `docs/list-tree.md`）：每個帳號一份，置頂 → 專案 → 對話 → 子對話 → 執行中的子代理與背景任務。型別在 `cm-remote` 的 `api/list/`，規則在 `api/list/rules/`（標題、專案分組與同名提示、子對話與防繞圈、置頂、任務的列），電腦用它算，手機連舊電腦時也可以拿它分組 `chat.list`。電腦端在 `remote/list/`（組列表、分頁、修訂號與變動）與 `remote/api/list/`（方法）。
+
+**和電腦側邊欄同一份資料、同一套規則**：資料就是 App 側邊欄讀的那些——`conversations.index`（含子對話連結、專案順序、由誰開始、是否只在背景跑過）、`conversations.labels`（自訂標題、置頂先後）、聊天服務在跑的對話（狀態、等你的原因、未看）、哪些是手機開的（host 的紀錄）、`chat.runningTasks`、哪些資料夾是帳號自己的（「這臺電腦」）。規則是 `sidebarTree.ts`、`rowTitles.ts`、`projectPaths.ts`、`chatTaskRows.ts` 的 Rust 版；`crates/cm-daemon/src/remote/list/sidebar_cases.json` 的 11 組案例由 App 的 TS 規則算出答案（`sidebarParity.test.ts`，`CM_WRITE_SIDEBAR_CASES=1` 重寫），daemon 的 `parity_tests.rs` 讀同一份比對，任何一邊改了規則另一邊就會失敗。電腦還沒讀到紀錄、但聊天服務已在跑的新對話也列出來，排在它的專案最前面（像電腦的新分頁）。
+
+**讀**（看）
+
+| 方法 | 內容 |
+|---|---|
+| `list.get {account, background?, rows?, after?}` | 一頁約 192 KiB：第一頁有 `summary`（`source`：`live`／`saved`／`nothing`、`isPartial`、`isArranged`、藏起來的背景對話數、`readAt`）；之後依序是全部專案（`ListProject`），再來是置頂的對話與它底下的子對話，然後每個專案的前 `rows` 段（預設 8，最多 5000）各帶子樹。一段對話的子樹可以跨頁。各頁是問第一頁那一刻的樣子（session 保存），`after` 只到下一次問第一頁為止，對不上回 `invalid{after}` |
+| `list.rows {account, project, background?, offset, limit?}` | 一個專案的頂層對話從 `offset` 起最多 `limit` 段（預設 20、最多 500，放不下就少給），各帶子樹，不含置頂；`next` 是下一段的 offset。現在的樣子 |
+| `list.watch {account, background?}`、`list.unwatch` | 一條連線一個 `list` 串流；再叫一次是同一個訂閱、改看這份。先 watch 再 get |
+| `list.path {account, project｜session}` | 專案的資料夾，或對話工作的資料夾（有 worktree 就是 worktree 的），家目錄寫成 `~`；給「複製資料夾路徑」，其他地方都不放路徑 |
+
+- **專案** `ListProject{id, name, hint?, isThisComputer, isLinuxOnly, conversations, updatedAt, rev}`：`id` 是 `j`＋路徑鍵雜湊的 24 個十六進位字，看不出路徑；`hint` 是同名時分辨用的上層資料夾（`Work`、`Work/client`），「這臺電腦」不帶；`conversations` 是電腦顯示的頂層段數。順序就是電腦的順序（手動排過照手動，否則依最近活動，新出現的在前）。每一列的 `project` 都在 `projects` 裡：只有置頂的對話（或掛在別的專案的對話底下的子對話）所在的專案，電腦側邊欄不列在「專案」區、只在置頂列旁寫它的名字（`pinnedWhere`），所以排在電腦列出的專案之後、`conversations` 是 0、不在 `order` 裡、不能上移下移（`list.moveProject` 對它什麼都不做），名字照資料夾名、和所有專案同名時一樣補 `hint`（電腦在這裡寫完整路徑，手機不給路徑）。它最後一段被取消置頂而回到頂層時送 `project`（`conversations` 變成 1）與新的 `order`；沒有任何列在它裡面時才送 `projectRemoved`。
+- **對話** `ListChat`：`chat`、`project`（id）、`parent?`（掛在哪段底下，電腦已拿掉會繞圈與指向自己的）、`title`（自訂 → `/rename` → 子對話開始時給的 → Claude Code 取的 → 第一則訊息 → 「貼上的內容」→ worktree 名／「這臺電腦」／資料夾名，後兩種字依手機 `push.setPrefs` 的語言）、`titleFrom`、`isCustom`、`automatic?`（自訂時改回自動會是什麼）、`pin?`（置頂順位，只在頂層；置頂的子對話留在上層底下）、`createdAt?`、`updatedAt`、`state`／`need?`／`isUnseen`（聊天服務在跑時照它；沒在跑但 Claude Code 在 Linux 或這台電腦開著是 `idle`（和 `list.delete` 擋下 `chatOpen` 的判斷同一個來源）；否則 `finished`）、`isBackground`、`isLinuxOnly`、`worktree?`、`origin?`（`computer`、`phone`（電腦正為手機跑它時）、`account{account}`）（`phone` 和電腦側邊欄同一套判斷：手機開的 host（`madeFor: phone`，或 App 接手後的 `origin: phone`）正在跑這段，也就是 daemon 的、還活著、`claude` 開始中／在跑／還沒開或正在重建；`cm-proto` 的 `ChatHost::runs_conversation` 對應 App 的 `runsConversation`，兩邊以 `crates/cm-proto/src/host_runs.json` 對齊。host 結束後（保留期內、daemon 重開後）就照 `conversations.index` 的來源，和側邊欄一樣：手機開始的是這個帳號的、不標，手機接手這台電腦開始的標 `computer`。2026-12-04 前結束的 host 也算，最長 14 天）、`said?`（第一則訊息前 120 字，給搜尋；標題就是它時省略）、`tasks`（最多 6 列，已排成顯示順序：父在前、同層依開始時間；`under` 是掛在哪個任務下）、`moreTasks`、`rev`。任務只給類型、名稱、子代理類型、目前的工具名、模型、開始時間，不給工具的輸入輸出。
+- **排序**（手機照做）：頂層依 `updatedAt` 新到舊；子對話依 `createdAt`，沒有的排最後；任務接在子對話之後。
+- **修訂號**：每列、每個專案的 `rev` 是它最後一次變的修訂號，`list.get` 的 `revision` 是頁的、事件的 `revision` 是那批之後的。手機留 `rev` 較大的；`rowRemoved` 用那批的 `revision` 擋掉之後送來的較舊副本。修訂號以時間（微秒）起算、只增不減，daemon 重啟後也比之前大（時鐘沒倒退時）。
+
+**串流**：`ListChanges{account, background, revision, changes}`，`changes` 是 `row{row}`、`rowRemoved{session}`、`project{project}`、`projectRemoved{project}`、`order{projects}`（電腦列在「專案」區的全部 id，`conversations` 為 0 的不在內）、`summary{summary}`、`reload`。列表的資料變了（`conversations.indexChanged`、`conversations.labels`、`chat.listChanged`、`chat.tasks`、`chatHost.*`、帳號狀態、資料夾）時，電腦把那個帳號標成要重讀，每秒最多重讀一次、只重讀有手機在看的、合併成一批；沒變就不送。每 60 秒也重讀一次（同時讓 `conversations.index` 繼續追檔案；這些讀不算 App 的視窗讀過，App 照樣收到 `conversations.indexChanged`——2026-12-04 審查：之前手機先讀到的新對話、改名、刪除，App 左側要等 60 秒的輪詢或永遠收不到）。反方向也一樣：對話紀錄的變動由 daemon 的監看另外通知手機的列表，不靠 `conversations.indexChanged`，App 視窗先讀到變動（每 60 秒、取回焦點時都會讀）不會吃掉手機的通知（2026-12-04，之前手機要等自己 60 秒一次的重讀）。一批超過 64 KiB、手機落後（通道排隊超過 512 KiB）或電腦漏聽事件時送 `reload`，手機重讀 `list.get`、只留它給的。沒人看也沒人問的列表 10 分鐘後丟掉。`list.rows`、`list.path`、`list.start` 用最近一次讀到的列表，但電腦說過它變了、或裡面沒有手機說的專案或對話時當場再讀一次（2026-12-04 審查：之前沒人看的那份最久會舊 10 分鐘，新對話複製不到路徑、新專案開不了對話）。電腦每送出一次列表變動記一行 INFO「told a phone what changed in a list」（帳號、批數、變動數、新列數、是否 reload，不記標題與路徑），手機落後而暫緩時記「held a list's changes back while a phone catches up」，給真機走查對照（2026-12-05）。
+
+**其他地方的標題**（2026-12-04，`remote/list/names.rs`）：`chat.list`、`computer.watch` 的 `chat.listChanged` 與通知裡的對話標題，和它在帳號列表的那一列同一套規則（上面〈對話〉的 `title`，自訂名稱優先，字依手機的語言）；列表還沒有的（剛開始、紀錄還沒讀到）照聊天服務的標題，和列表給它那一列的一樣，有自訂名稱時用自訂名稱。之前聊天服務的標題是 Claude Code 的標題 → 這次接手後說的第一句 → 資料夾名，不看自訂名稱：手機「需要你」與通知寫資料夾名，看過那個帳號的列表後才變成第一句話。電腦為此另外讀索引、自訂名稱與「這臺電腦」的資料夾：只在對話出現、消失、讀起來不一樣（標題、第一則訊息、資料夾）、有人改名或資料夾變了時重讀，對話在做什麼、紀錄長大都不算（daemon 的監看另給標題一份通知，不受 App 視窗與手機列表的讀取影響），每個帳號每秒最多一次；有手機要時另外每 60 秒重讀一次（也讓索引繼續追檔案），10 分鐘沒人要就丟掉。某段的標題因此變了，它若在執行中，`computer.watch` 再送一次它的 `chat.listChanged`。通知送出前也先這樣讀一次（最多等 2 秒），手機沒連時通知上的標題一樣是列表那一列的。實測（2026-12-04，`remote_chats/list_cost.rs` 的 `list_cost`，opt-level 3、未開 LTO；帳號 5000＋300＋300 段，各帳號一段在跑、紀錄每 0.5 秒長大、每 2 秒一個回合，各量 1 分鐘，daemon 在測試行程裡）：手機連著看大帳號的列表時平均 3.3%、最忙一秒 7.4% 單核，記憶體 51～69 MiB，列表重建 90 次（App 視窗的監看 45、手機列表 36、標題 9）；同樣在跑但手機沒連 1.5%；手機連著但沒對話在跑 0.6%（和沒手機一樣）。標題原本跟著列表的每個變動重讀時是 6.4%／11.0%、重建 219 次（標題 139 次）。`chat.list` 最多等 2 秒讀標題，來不及的帳號那一頁先用聊天服務的標題。舊手機只讀這個欄位，只會更一致。
+
+**做**
+
+| 方法 | 需要 | 做什麼 |
+|---|---|---|
+| `list.rename {chat, title}` | 看＋送訊息 | `conversations.rename`：前後空白拿掉，空的改回自動；最多 200 字、不能有控制字元 |
+| `list.pin {chat, pinned}` | 看＋送訊息 | `conversations.pin`；子對話回 `unsupported{subSession}`（電腦的選單也沒有） |
+| `list.moveProject {account, project, direction, background?}` | 看＋送訊息 | 和手機看到的（同一個 `background`）上一個或下一個專案交換，存成全部專案的手動順序（`conversations.arrangeProjects`）；只有背景對話的專案留在原位。已在最前或最後時什麼都不做 |
+| `list.resetOrder {account}` | 看＋送訊息 | 改回依最近活動 |
+| `list.delete {chat, confirm: true, stop?}` | 看＋送訊息＋回答＋完整訪問 | `conversations.delete`，不可復原：紀錄與只屬於它的檔案（這台電腦與 Linux）、標題、置頂、子對話連結；子對話本身與 worktree 留著。沒有 `confirm` 回 `invalid{confirm}`；帳號沒在跑回 `accountStopped`（電腦的選單此時也停用並寫「要先啟動帳號」）、啟動中回 `accountStarting`；還開著回 `chatOpen{place}`：這台電腦或別的帳號開著一律不關，只有這個帳號的 Linux 開著時可以帶 `stop: true` 再送。電腦自己在跑的（手機開的）也算 Linux 開著；帶 `stop` 時電腦先正常收掉它、移除 host，不會重建，之後列表、`chat.list` 都沒有它 |
+| `list.start {account, project, key, text, …}` | 照 `chat.start` 依模式 | 在專案的資料夾開新對話（電腦的「在這裡開始新對話」）；手機只給專案 id，電腦查到路徑後照 `chat.start` 的規則（資料夾要還是這個帳號能用的，模式與模型的檢查同 `chat.start`）。只在 Linux 的專案回 `unsupported{linuxOnly}` |
+
+改名、置頂、刪除只動帳號列表（含背景對話）裡此刻有的對話：協作的對話、子代理、別的帳號的、任何其他 id 都回 `notFound{conversation}`（2026-12-04 審查：之前只擋已知是協作的，daemon 剛啟動還分不出時、或列表沒有的 id 都會照做）。每個動作在 dispatcher 查一次開關、執行時讀完列表後、動手前再查一次，結果寫進操作紀錄（`renameChat`、`pinChat`、`arrangeProjects`、`deleteChat`；`list.start` 記 `startChat`／`fullAccess`），並在獨立的 task 裡做完，session 斷了也不會做一半。電腦的 App 從同一份資料讀，手機改了名稱、置頂、順序或刪了對話，`conversations.labels`／`conversations.indexChanged` 事件讓電腦左側立刻跟著變。
+
+**不給手機的**：任何路徑（除了 `list.path` 的那一個）、帳號的信箱、token、工具的輸入與輸出、任務的輸出。標題、第一則訊息、名稱經 `fit_text` 清掉控制與偽裝字元並截短；`Debug` 只寫長度。
+
+**相容**：新手機看方法表有沒有 `list.get`；連 0.1.57 以前的電腦時自己用 `chat.list` 分組（可用 `cm_remote::api::list_rules`）。舊手機（500334af、de6ced84e）不叫 `list.*`，新的錯誤與串流照各自的後備（`cm-remote` 的 `tests/older_phone.rs`）。
+
+**測試**：`cm-remote` 的 `tests/api_list.rs`、`tests/api_capabilities.rs`（逐方法的開關）；daemon 的 `remote/list/parity_tests.rs`（和 App 的規則一致）、`remote/tests/list.rs`（每項資料、每個動作與權限、5000 段的分頁都在 256 KiB 內、變動事件的合併與 `reload`、刪除的確認流程、協作的對話、稽核），以及整條路的 `tests/remote_chats/list.rs`（電腦的紀錄、App 的連結與改名、手機改的回到 App 的標籤）。
 
 ## 已決定（2026-11-21）
 

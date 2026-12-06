@@ -233,7 +233,7 @@ git 一律在隔離的環境執行：`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG
 - 外洩檢查照舊：`export` 檢查匯出的檔案樹，`push` 檢查 `main` 的檔案樹與 GitHub 還沒有的清單 commit。
 - 清單只從私有倉庫的工作目錄讀（和 `public-deny.txt` 一樣），公開倉庫裡的那份不算數；清單本身照常匯出。
 - 合併之後：本機公開倉庫抓 GitHub 的 `main`（公開倉庫，不必登入），`git merge --ff-only origin/main` 快轉；把 commit 加進清單並提交，再照常 `export`，新的 commit 疊在合併的 commit 上，`push` 不必強制。
-- 目前列出：`0565af0b1bd3…`（2026-12-03，pull request #4）。
+- 目前列出：`0565af0b1bd3…`（2026-12-03，pull request #4）；`12679ca1d551…`、`86d1f5869b69…`、`68cbcae4b25d…` 與合併的 `7852e82a097e…`（2026-12-05，pull request #6）；`b954961ca3f9…` 與合併的 `41410dec3b51…`（2026-12-05，pull request #7）。
 
 ## QEMU 原始碼與授權全文
 

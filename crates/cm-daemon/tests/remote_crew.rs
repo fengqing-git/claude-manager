@@ -22,6 +22,8 @@ mod codex;
 mod front;
 #[path = "remote_crew/goal.rs"]
 mod goal;
+#[path = "remote_crew/hand_in.rs"]
+mod hand_in;
 #[allow(dead_code)]
 #[path = "remote/link.rs"]
 mod link;

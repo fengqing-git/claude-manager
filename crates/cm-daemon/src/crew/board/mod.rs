@@ -119,6 +119,8 @@ pub(super) struct Live {
     pub(super) overlaps: Vec<String>,
     /// Files it changed outside its scope.
     pub(super) outside_scope: Vec<String>,
+    /// 監工 merged it where the project asks before handing in: it waits for the person.
+    pub(in crate::crew) hand_in_ask: Option<super::handin::HandInAsk>,
 }
 
 /// An external condition a task waits for (`waits`).

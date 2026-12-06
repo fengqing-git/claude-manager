@@ -102,7 +102,7 @@
 
 ### 使用中
 
-Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions/<pid>.json`（`sessionId`、`cwd`、`status`、`updatedAt`）。要續聊時，背景服務查這台電腦和每個執行中帳號的登記，行程還在的就算使用中，並回報在哪裡、是否正在回覆。桌面版 Code 分頁的 Claude Code 一樣登記；帳號 Linux 的小幫手把它標成 `cmDesktop`（登記的 `entrypoint` 含 `desktop`、程式在 `~/.config/Claude/claude-code/` 底下，或往上 32 層內有 Claude Desktop 自己的程序），`conversations.inUse` 的那一處帶 `desktop: true`，App 寫成「X 的桌面版」。
+Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions/<pid>.json`（`sessionId`、`cwd`、`status`、`updatedAt`）。要續聊時，背景服務查這台電腦和每個執行中帳號的登記，行程還在的就算使用中，並回報在哪裡、是否正在回覆。這台電腦的登記在背景服務讀對話紀錄的同一個家目錄底下找（`Options::home`，正式環境就是使用者的家目錄；假環境與測試是 `CM_USER_HOME` 或測試給的暫存家目錄，不碰使用者真正的 `~/.claude/sessions`，2026-12-04）。桌面版 Code 分頁的 Claude Code 一樣登記；帳號 Linux 的小幫手把它標成 `cmDesktop`（登記的 `entrypoint` 含 `desktop`、程式在 `~/.config/Claude/claude-code/` 底下，或往上 32 層內有 Claude Desktop 自己的程序），`conversations.inUse` 的那一處帶 `desktop: true`，App 寫成「X 的桌面版」。
 
 ### 搬移（升級）
 
@@ -131,7 +131,7 @@ Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions
   - 這台電腦：檢視掛著時，對話庫裡這個帳號看得到的專案資料夾（名稱對得上共用資料夾，而且紀錄的 `cwd` 在共用資料夾裡）與帳號私人區的 `<id>.jsonl` 和 `<id>/`（子代理、工具輸出、標題），以及舊做法留下的 `host-project-sessions/archive/conflict-{host,vm}-<id>.jsonl`。專案資料夾本身、其他對話、`memory/` 都不動；連結只刪連結本身。
   - 帳號的 Linux（以使用者身分執行的 helper）：`~/.claude/projects/*/<id>.jsonl` 與 `<id>/`（同步關閉時紀錄在這裡）、`file-history/<id>`、`session-env/<id>`、`tasks/<id>`、`todos/<id>-*.json`、`debug/<id>.txt`。`history.jsonl` 等共用檔案不改。
   - App：標題、置頂、子對話連結（兩個方向，`conversation_links`），以及歷史清單裡的那一列。
-- 對話還開著時不刪：這台電腦的 Claude Code 或其他帳號開著時回 `conversation_in_use`，請使用者到那裡結束；只有這個帳號的 Linux 開著（例如就是這個分頁）時，使用者同意後先結束那裡的 Claude Code（SIGTERM，5 秒後 SIGKILL）再刪。帳號的 Linux 沒在執行時不能刪。
+- 對話還開著時不刪：這台電腦的 Claude Code 或其他帳號開著時回 `conversation_in_use`，請使用者到那裡結束；只有這個帳號的 Linux 開著（例如就是這個分頁）時，使用者同意後先結束那裡的 Claude Code（SIGTERM，5 秒後 SIGKILL）再刪。帳號的 Linux 沒在執行時不能刪。背景服務自己在跑的對話（手機開的、交還給背景服務的）也算這個帳號的 Linux 開著，即使 Claude Code 還沒在 Linux 登記；使用者同意結束後，先由聊天服務收掉它（像關掉一樣，不當成程式意外中斷而重建）並移除它的 host，再刪紀錄；還沒寫過紀錄的，收掉就算刪除。2026-12-05 前是直接結束 Linux 裡的 `claude`，執行者當成意外，帶 `--resume` 在已刪的紀錄上重建三次，期間與之後對話一直留在手機的列表與 `chat.list` 裡。
 - 問不出是否開著（這台電腦的登記讀不了、執行中的帳號 5 秒內沒回答或出錯）就當作開著，回 `guest_unreachable`（`place`、帳號時加 `name`），不刪。
 - Linux 裡「開著」的判斷，列出與結束用同一個：登記的行程還在、命令列是 Claude Code，而且不是在登記寫下之後才啟動的（依 utmp 的開機紀錄換算，時鐘事後被往前調也不會誤判；判斷不了就當作還開著）。帳號重新開機後被別的行程拿去的編號因此不算開著，也不會被結束。
 - 子對話是各自的對話，不會一起刪除；Worktree 與裡面的檔案也保留。這台電腦自己的 Claude Code 為這段對話留的檢查點（`~/.claude/file-history/<id>` 等，只有在這台電腦續聊過才有）不刪。
@@ -144,10 +144,10 @@ Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions
 - **哪些是對話。** 只看專案資料夾裡的 `<uuid>.jsonl`（不跟隨連結，`subagents/` 等不算），同一個 id 出現兩次時取較新的。這台電腦上，專案資料夾以不跟隨連結的方式打開，紀錄相對於打開的資料夾列出與開啟，讀之前再打開一次時也要是列出時那一個，所以列出後換成連結或別的資料夾都讀不到別處（Windows 沒有這種開法，照舊依路徑拒絕連結）。解析不了的行（不是 JSON、巢狀過深）略過；Linux 裡整份讀不了的紀錄這次不列、下次再讀，其他照常列出。開頭最多讀 1 MiB 找 `cwd`、`timestamp` 與第一則使用者打的訊息（規則同 `history.py`，標題規則同 `promptTitle.ts`），結尾最多讀 4 MiB 找 `custom-title`／`ai-title`／`summary`。沒有人打過字也沒有自訂標題的不算；沒寫 `cwd` 的取同一個專案資料夾裡最新一段有寫的，仍沒有就略過（資料夾名稱無法還原成路徑）。對話庫裡的對話還要 `cwd` 在共用資料夾內才算這個帳號的。
 - **專案。** `cwd` 在共用資料夾裡時換成這台電腦的路徑（Windows 從 `/mnt/cm-host/…` 換回 `C:\…`），否則是只在 Linux 的（`isLinuxOnly`）。`<repo>/.claude/worktrees/<名稱>` 底下開始的對話歸到 `<repo>`（`worktree` 帶名稱），但只在 `<repo>` 也在同一個共用資料夾裡時。
 - **排序。** 對話依紀錄的修改時間新的在前，最多 5000 筆。專案先列使用者還沒排過的（依最近活動），再依使用者拖曳的順序（`conversation_project_order`，`conversations.arrangeProjects`）；排過但已沒有對話的不列。
-- **其他欄位。** 來源依〈來源〉的紀錄；子對話的上層與開出來時的標題來自 `conversation_links`（`conversations.link`）；「開著」只在帳號執行中時問 Linux 的登記，最多等 1.5 秒，否則用上一次的答案。
+- **其他欄位。** 來源依〈來源〉的紀錄；子對話的上層與開出來時的標題來自 `conversation_links`（`conversations.link`）；「開著」只在帳號執行中時問 Linux 的登記，最多等 1.5 秒，否則用上一次的答案。這台電腦自己的 Claude Code 開著的（daemon 讀紀錄的家目錄裡 `.claude/sessions` 的登記，行程還在）也算開著，和刪除時擋下「正開在這台電腦」的判斷同一個來源（2026-12-04；之前列表與 App 左側寫「未執行」，刪除卻說正開著）。
 - **背景執行。** Claude Code 每筆紀錄的 `entrypoint`：`claude -p` 與 Agent SDK 寫 `sdk-…`，有人開著的寫其他值（`cli`、`claude-desktop`…）。讀到的紀錄（開頭到第一則訊息、結尾 4 MiB、長大時新增的部分）至少一筆有、而且全是 `sdk-…` 時標 `isHeadless`（委派任務、腳本、驗收測試），之後有人接著聊就不再是；只認紀錄本身的欄位，訊息內容裡的不算，沒有 `entrypoint` 的舊紀錄不算。列表照樣列出，App 預設隱藏。
 - **速度與上限。** 每份紀錄依長度、修改時間與 inode 記住讀過的結果，只長大的紀錄只讀新增的部分，沒變的只列目錄與 stat。在這台電腦讀時連這些也省下：讀取的兩個資料夾（對話庫的 `projects` 與帳號的私人區）在有列表從它們讀時受監看（macOS 的 FSEvents、Windows 的 `ReadDirectoryChangesW`，和 git 防護同一套 `cm_platform::folder_events`），每次建列表前先要系統交出還沒送出的事件；上次讀取開始之後，專案資料夾、其中的紀錄與資料夾本身都沒有事件，共用資料夾也沒變時，直接用上次讀到的結果。更深處的檔案（`<id>/subagents/`、工具輸出）不算。資料夾監看不了、事件遺失、資料夾被搬走或換掉、上次讀取超過 60 秒、讀不完或有東西讀不了時，照舊整個重讀；10 分鐘沒有列表用到的資料夾就停止監看。每次最多花 10 秒讀紀錄，讀不完或有資料夾讀不了時 `isPartial`，下一次接著讀。問 Linux（開著哪些、從 Linux 讀時的列表）每個帳號最多 10 秒一次，由帳號 Linux 裡每次開機一個的常駐查詢 helper 回答，不必每次啟動 Python；它出錯時那一次改用原本的一次性指令（`docs/instance.md`〈對話查詢 helper〉）。列表時只讀上次之後變了的紀錄。
-- **通知。** 用戶端 10 分鐘內要過列表的帳號，背景服務每 4 秒重建一次（在這台電腦讀時，資料夾沒有變動就沿用上次讀到的結果，見〈速度與上限〉。2026-11-19 實測 125 個專案資料夾、7,500 份紀錄，release build：第一次 133 ms，整個重讀每次 18～22 ms，沿用每次約 0.3 ms（偶爾 1.6 ms），另外組成列表與比對約 1.5 ms；所以列表在這台電腦上讀而且有人看時，從約占一顆核心 0.5%～0.6% 降到約 0.08%，其中約四成是每 60 秒一次的整個重讀。量法見 `host_tests.rs` 的 `warm_rescan_cost`）：有對話出現、消失、改標題、換資料夾或不再是背景執行時立刻送 `conversations.indexChanged`，只有時間或「開著」變了時 20 秒最多一則。排序、連結與刪除對話也會送；帳號啟動或停止不送（用戶端依帳號狀態自己重讀）。
+- **通知。** 用戶端 10 分鐘內要過列表的帳號，背景服務每 4 秒重建一次（在這台電腦讀時，資料夾沒有變動就沿用上次讀到的結果，見〈速度與上限〉。2026-11-19 實測 125 個專案資料夾、7,500 份紀錄，release build：第一次 133 ms，整個重讀每次 18～22 ms，沿用每次約 0.3 ms（偶爾 1.6 ms），另外組成列表與比對約 1.5 ms；所以列表在這台電腦上讀而且有人看時，從約占一顆核心 0.5%～0.6% 降到約 0.08%，其中約四成是每 60 秒一次的整個重讀。量法見 `host_tests.rs` 的 `warm_rescan_cost`）：有對話出現、消失、改標題、換資料夾或不再是背景執行時立刻送 `conversations.indexChanged`，只有時間或「開著」變了時 20 秒最多一則。排序、連結與刪除對話也會送；帳號啟動或停止不送（用戶端依帳號狀態自己重讀）。誰要聽到這次變動各記各的（2026-12-04）：App 的視窗收 `conversations.indexChanged`，手機的列表另有自己的通知，手機在列表以外看到的標題（`remote/list/names.rs`）又有一份、只在對話出現、消失或讀起來不一樣（標題、第一則訊息、資料夾等，上面 structure 的部分）時通知，時間與「開著」變了不算；各自的讀取只算自己聽過，聊天服務為 `chat.list` 讀（`chat/archive.rs`）誰都不算，所以哪一方先讀到變動，其他的都照樣會被通知。
 
 ## 舊做法的去留
 

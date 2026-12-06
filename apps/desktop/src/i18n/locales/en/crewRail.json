@@ -207,6 +207,7 @@
         "ask": "The lead asks",
         "report": "A note for you",
         "merge": "Merge",
+        "hand_in": "Hand in",
         "lineup": "Lineup",
         "folder": "Folder",
         "sign_in": "Sign-in",
@@ -221,7 +222,8 @@
         "approved": "Approved",
         "denied": "Not approved",
         "dismissed": "Dismissed",
-        "landing": "Merging"
+        "landing": "Merging",
+        "handedIn": "Handed in"
       },
       "send": "Send",
       "recommended": "Suggested",
@@ -248,6 +250,9 @@
       "mergeTextBare": "Ready. Merge it?",
       "merge": "Merge into {into}",
       "mergeBare": "Merge",
+      "handInText": "The lead wants to hand this in, and this project asks you first. Handing it in runs this command on this computer as you:",
+      "handIn": "Hand in",
+      "handInFor": "Hand in “{title}”",
       "look": "Take a look",
       "lineupText": "The lead suggests a lineup",
       "viewLineup": "View suggestion",

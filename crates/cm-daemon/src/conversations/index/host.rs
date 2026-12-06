@@ -198,6 +198,8 @@ pub(super) fn scan_if_changed(
     {
         memo.reads += 1;
     }
+    #[cfg(all(feature = "fake", unix))]
+    crate::testing::note_read(crate::testing::ListRead::Folders);
     if let Some(mark) = mark
         && !scan.has_misses
     {
@@ -500,7 +502,12 @@ fn transcript(
         }
         *opened = Some((Rc::clone(&candidate.project), project));
     }
-    opened.as_ref()?.1.file(&candidate.name)
+    let file = opened.as_ref()?.1.file(&candidate.name);
+    #[cfg(all(feature = "fake", unix))]
+    if file.is_some() {
+        crate::testing::note_read(crate::testing::ListRead::Record);
+    }
+    file
 }
 
 /// One candidate per session, the newest copy, newest first.

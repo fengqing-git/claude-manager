@@ -30,6 +30,7 @@ pub(super) struct Api {
     pub(super) chats: Arc<FakeChats>,
     pub(super) machine: Arc<FakeMachine>,
     pub(super) notes: Arc<Notes>,
+    pub(super) lists: Arc<crate::remote::testing::lists::FakeLists>,
 }
 
 /// A phone paired and connected to a computer whose remote methods run on fakes.
@@ -51,12 +52,16 @@ pub(super) async fn connected_to(
     let chats = Arc::new(FakeChats::default());
     let machine = Arc::new(FakeMachine::default());
     let notes = Arc::new(Notes::default());
+    let lists = Arc::new(crate::remote::testing::lists::FakeLists::default());
+    let feeds = lists.feeds();
+    feeds.start(tokio_util::sync::CancellationToken::new());
     let shared = Arc::new(Shared {
         chats: Arc::clone(&chats) as Arc<dyn crate::remote::api::Chats>,
         machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
         notes: Arc::clone(&notes),
         accounts,
         crews,
+        lists: feeds,
         answers: crate::remote::api::Answers::default(),
     });
     let mut harness = Harness::with(Options {
@@ -77,6 +82,7 @@ pub(super) async fn connected_to(
         chats,
         machine,
         notes,
+        lists,
     }
 }
 
@@ -90,6 +96,37 @@ impl Api {
         )
         .await
         .unwrap_or_else(|_| panic!("{method} was never answered"));
+        match response.result {
+            Ok(body) => Ok(serde_json::from_slice(&body).expect("JSON")),
+            Err(error) => Err(ApiError::from_remote(&error)),
+        }
+    }
+
+    /// Sends a request without waiting for its answer, which [`Self::answer`] reads.
+    pub(super) async fn send(&mut self, method: &str, body: Value) {
+        self.answer_pings().await;
+        let frame = self.phone.request(method, &body.to_string());
+        self.conn.deliver(self.phone.device, &frame).await;
+    }
+
+    /// The next answer the phone gets; events before it are left.
+    pub(super) async fn answer(&mut self) -> Result<Value, ApiError> {
+        let response = async {
+            loop {
+                let (to, payload) = self.conn.next_data().await;
+                if to != self.phone.device {
+                    continue;
+                }
+                if let Some(Received::Message(Message::Response(response))) =
+                    self.phone.receive(&payload)
+                {
+                    return response;
+                }
+            }
+        };
+        let response = tokio::time::timeout(std::time::Duration::from_secs(600), response)
+            .await
+            .expect("an answer came");
         match response.result {
             Ok(body) => Ok(serde_json::from_slice(&body).expect("JSON")),
             Err(error) => Err(ApiError::from_remote(&error)),

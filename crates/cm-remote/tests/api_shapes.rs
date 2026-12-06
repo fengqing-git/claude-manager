@@ -466,7 +466,7 @@ fn every_answer_goes_through_the_codec_and_back() {
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 75);
+    assert_eq!(Method::ALL.len(), 86);
 }
 
 #[test]

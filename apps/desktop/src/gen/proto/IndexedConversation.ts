@@ -53,7 +53,8 @@ givenTitle?: string,
  */
 origin?: ConversationStart, 
 /**
- * Claude Code has it open in the account's Linux right now.
+ * Claude Code has it open right now: in the account's Linux, or this computer's own (which
+ * a delete waits for too).
  */
 isOpen: boolean, 
 /**

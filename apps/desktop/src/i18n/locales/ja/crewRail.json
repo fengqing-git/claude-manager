@@ -207,6 +207,7 @@
         "ask": "監督の質問",
         "report": "あなたへの連絡",
         "merge": "マージ",
+        "hand_in": "提出",
         "lineup": "編成の提案",
         "folder": "フォルダ",
         "sign_in": "サインイン",
@@ -221,7 +222,8 @@
         "approved": "承認しました",
         "denied": "承認しませんでした",
         "dismissed": "閉じました",
-        "landing": "マージしています"
+        "landing": "マージしています",
+        "handedIn": "提出しました"
       },
       "send": "送信",
       "recommended": "おすすめ",
@@ -248,6 +250,9 @@
       "mergeTextBare": "できました。マージしますか？",
       "merge": "{into} にマージ",
       "mergeBare": "マージ",
+      "handInText": "監督が提出しようとしています。このプロジェクトは先にあなたに確認します。提出すると、このコンピュータであなたとしてこのコマンドを実行します：",
+      "handIn": "提出",
+      "handInFor": "「{title}」を提出",
       "look": "確認する",
       "lineupText": "監督が編成を提案しました",
       "viewLineup": "提案を見る",

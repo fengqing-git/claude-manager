@@ -429,6 +429,11 @@ pub struct CrewMerge {
     /// `nothing`, what keeps its worktree where it is, or why the task goes on all the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// With `merged`: the project hands its work in (交件), and the task went to its queue
+    /// rather than into the goal's branch; it closes once the queue merged it. `reason` says
+    /// so, for a phone that does not know this.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_handed_in: bool,
 }
 
 /// `crew.closeTask`: `accepted`, `kept` or `discarded`. The phone asks before `discarded`.

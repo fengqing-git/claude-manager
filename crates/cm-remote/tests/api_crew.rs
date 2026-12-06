@@ -835,3 +835,54 @@ fn debug_output_leaves_out_what_is_said() {
     }
     let _ = CrewGoalState::ALL;
 }
+
+/// A merge's result as a phone built before `isHandedIn` reads it.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OlderMergeResult {
+    Merged,
+    Nothing,
+    Conflict,
+    Refused,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct OlderMerge {
+    result: OlderMergeResult,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// A task the project's queue took: a phone that knows reads it was handed in; one built
+/// before reads it went (`merged`), with the computer's words, never that it was refused.
+#[test]
+fn a_merge_handed_in_reads_as_gone_by_a_phone_that_does_not_know_it() {
+    let handed = cm_remote::api::CrewMerge {
+        task: task(),
+        result: cm_remote::api::CrewMergeResult::Merged,
+        files: Vec::new(),
+        reason: Some("Handed in to the project's merge queue.".into()),
+        is_handed_in: true,
+    };
+    let written = serde_json::to_value(&handed).unwrap();
+    assert_eq!(written["isHandedIn"], true, "{written}");
+    let read: cm_remote::api::CrewMerge = from_json(written.clone());
+    assert!(read.is_handed_in);
+    let older: OlderMerge = serde_json::from_value(written).unwrap();
+    assert_eq!(older.result, OlderMergeResult::Merged);
+    assert!(
+        older
+            .reason
+            .is_some_and(|reason| reason.contains("merge queue"))
+    );
+    // Not handed in, the field is left out and reads false.
+    let merged = cm_remote::api::CrewMerge {
+        is_handed_in: false,
+        ..handed
+    };
+    let written = serde_json::to_value(&merged).unwrap();
+    assert!(written.get("isHandedIn").is_none(), "{written}");
+    assert!(!from_json::<cm_remote::api::CrewMerge>(written).is_handed_in);
+}

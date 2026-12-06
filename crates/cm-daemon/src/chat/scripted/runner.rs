@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use cm_chat::conversation::{CommandOutcome, Config, Conversation, Effects, Input, Request};
 use cm_chat::wire::{BridgeMessage, parse_line};
+use cm_proto::ApiError;
 use cm_proto::chat::{
     ChatAppRequest, ChatEndReason, ChatEventBody, ChatRef, InstanceId, PermissionModeId, Timestamp,
 };
@@ -58,7 +59,8 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Scripted {
-    pub(super) fn start(host: Arc<Host>, config: RunnerConfig) -> Arc<Self> {
+    /// Takes `host` as D's runner does (`runner/spawn.rs`), so the host says what it runs.
+    pub(super) fn start(host: Arc<Host>, config: RunnerConfig) -> Result<Arc<Self>, ApiError> {
         let is_fork = matches!(config.start, LaunchStart::Fork { .. });
         let chat = ChatRef {
             instance: InstanceId::from(host.instance.as_uuid()),
@@ -68,6 +70,10 @@ impl Scripted {
                 config.start.session().to_owned()
             },
         };
+        match &config.rebuild {
+            Some(_) => host.adopt_again(chat.clone())?,
+            None => host.adopt(chat.clone())?,
+        }
         let (conversation, effects) = Conversation::new(
             Timestamp::now(),
             Config {
@@ -135,10 +141,10 @@ impl Scripted {
         });
         scripted.take(&mut lock(&scripted.engine), effects, true);
         scripted.watch_host();
-        scripted
+        Ok(scripted)
     }
 
-    /// Ends with its host, as D's runner does.
+    /// Ends with its host, removed or ended (its account stopped), as D's runner does.
     fn watch_host(&self) {
         let me = self.me.clone();
         tokio::spawn(async move {
@@ -148,7 +154,7 @@ impl Scripted {
                 if scripted.closed.is_cancelled() {
                     return;
                 }
-                if scripted.host.lock().is_removed {
+                if !scripted.host.lock().is_live() {
                     scripted.closed.cancel();
                     return;
                 }
@@ -218,6 +224,7 @@ impl Scripted {
             .is_some_and(|stand_in| *stand_in != chat)
             && let Some(stand_in) = engine.stand_in.take()
         {
+            self.host.rename_chat(chat.clone());
             let _ = self.events.send(RunnerEvent::Named {
                 stand_in,
                 chat: chat.clone(),
@@ -259,6 +266,7 @@ impl Scripted {
             let previous = std::mem::replace(&mut engine.conversation, *successor);
             engine.chain.push(previous.chat().clone());
             let next = engine.conversation.chat().clone();
+            self.host.rename_chat(next.clone());
             let _ = self.events.send(RunnerEvent::Succeeded {
                 previous: Arc::new(EndedChat::new(previous)),
                 next,

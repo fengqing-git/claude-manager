@@ -95,6 +95,14 @@ impl ChatService {
         })
     }
 
+    /// The account's live conversations, one entry each, none of 協作's.
+    pub(crate) fn live_list(&self, instance: cm_proto::chat::InstanceId) -> Vec<ChatListEntry> {
+        let hidden = self.hidden.all();
+        let mut live = self.live_entries(Some(instance));
+        live.retain(|entry| !hidden.contains(&entry.chat.session));
+        live
+    }
+
     /// The live conversations, one entry each.
     fn live_entries(&self, wanted: Option<cm_proto::chat::InstanceId>) -> Vec<ChatListEntry> {
         let mut entries: Vec<ChatListEntry> = self

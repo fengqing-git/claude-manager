@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::{ChatEventBatch, ChatListChanged, ChatOpened, ChatRef};
+use cm_chat_proto::{ChatEventBatch, ChatListChanged, ChatListEntry, ChatOpened, ChatRef};
 use cm_remote::api::{ComputerEvent, Streams};
 use cm_remote::{Message, RequestId};
 use tokio::sync::{broadcast, mpsc};
@@ -14,6 +14,7 @@ use super::Shared;
 use super::chats::{ChatChange, ChatFeed, ChatPush};
 use super::session::Session;
 use super::work::Work;
+use crate::remote::secrets::PhoneId;
 use crate::remote::service::{Finished, PhoneSession, Wake};
 
 /// What the feeds of the opened conversations heard; `None` once one ended.
@@ -29,35 +30,61 @@ impl Pushes {
     }
 }
 
-/// The computer's stream: accounts, open conversations' entries, recent conversations.
+/// The computer's stream: accounts, open conversations' entries, recent conversations. An
+/// entry goes by the title its row in the account's list has, and goes out again when that
+/// title changes.
 pub(crate) struct ComputerFeed {
     receiver: mpsc::UnboundedReceiver<ComputerEvent>,
 }
 
 impl ComputerFeed {
-    pub(crate) fn start(shared: &Arc<Shared>, work: &mut Work, wake: Wake) -> Self {
+    pub(crate) fn start(shared: &Arc<Shared>, phone: PhoneId, work: &mut Work, wake: Wake) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut chats = shared.chats.subscribe();
         let mut machine = shared.machine.changes();
+        let titles = Arc::clone(shared.lists.titles());
+        let mut renamed = titles.renamed();
+        let shared = Arc::clone(shared);
         work.spawn(async move {
+            let listed = |mut entry: ChatListEntry| {
+                titles.name(&mut entry, shared.language(phone));
+                ComputerEvent::ChatListChanged(ChatListChanged { entry })
+            };
             loop {
-                let event = tokio::select! {
+                let events = tokio::select! {
                     change = chats.recv() => match change {
-                        Ok(ChatChange::Listed(entry)) => {
-                            ComputerEvent::ChatListChanged(ChatListChanged { entry: *entry })
-                        }
+                        Ok(ChatChange::Listed(entry)) => vec![listed(*entry)],
                         Ok(ChatChange::Gone(_)) => continue,
-                        Err(broadcast::error::RecvError::Lagged(_)) => ComputerEvent::RecentChanged,
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            vec![ComputerEvent::RecentChanged]
+                        }
                         Err(broadcast::error::RecvError::Closed) => return,
                     },
                     change = machine.recv() => match change {
-                        Ok(event) => event,
-                        Err(broadcast::error::RecvError::Lagged(_)) => ComputerEvent::RecentChanged,
+                        Ok(event) => vec![event],
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            vec![ComputerEvent::RecentChanged]
+                        }
+                        Err(broadcast::error::RecvError::Closed) => return,
+                    },
+                    change = renamed.recv() => match change {
+                        Ok(renamed) => shared
+                            .chats
+                            .live(renamed.account)
+                            .into_iter()
+                            .filter(|entry| renamed.sessions.contains(&entry.chat.session))
+                            .map(listed)
+                            .collect(),
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            vec![ComputerEvent::RecentChanged]
+                        }
                         Err(broadcast::error::RecvError::Closed) => return,
                     },
                 };
-                if sender.send(event).is_err() {
-                    return;
+                for event in events {
+                    if sender.send(event).is_err() {
+                        return;
+                    }
                 }
                 wake.wake();
             }
@@ -186,6 +213,8 @@ impl PhoneSession for Session {
             }
         }
         messages.extend(self.take_crew_events(streams, queued_bytes));
+        let queued = queued_bytes + messages.iter().map(message_len).sum::<usize>();
+        messages.extend(self.take_list_events(streams, queued));
         while let Ok((chat, push)) = self.pushes.receiver.try_recv() {
             let Some(batch) = self.batch_of(&chat, push) else {
                 continue;

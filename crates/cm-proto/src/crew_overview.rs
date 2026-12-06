@@ -68,6 +68,9 @@ pub enum CrewInboxKind {
     Report,
     /// A goal's branch waits for the person's yes before it lands: `goal`.
     Merge,
+    /// 監工 merged a task where the project asks before handing in: `task`, `detail` (the
+    /// hand-in command that runs on this computer once the person hands it in, verbatim).
+    HandIn,
     /// A proposed lineup: `goal`, `id` (the lineup), `text` (its intro).
     Lineup,
     /// An account needs a folder only the person can give: `folder`, `goal`, `task`.

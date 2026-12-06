@@ -136,7 +136,7 @@ fn flag(args: &[String], name: &str) -> Option<String> {
 }
 
 /// The live host that runs `session` now.
-async fn host_of(computer: &Computer, session: &str) -> cm_proto::ChatHost {
+pub async fn host_of(computer: &Computer, session: &str) -> cm_proto::ChatHost {
     let deadline = tokio::time::Instant::now() + crate::common::WAIT;
     loop {
         let found = computer.served.run.hosts().await.into_iter().find(|host| {

@@ -61,6 +61,12 @@ pub(crate) enum Action {
     CrewRest,
     /// Applied or dismissed a lineup.
     CrewLineup,
+    /// In an account's list: gave a conversation a title, or took it away.
+    RenameChat,
+    PinChat,
+    /// Moved a project, or put the projects back in order of activity.
+    ArrangeProjects,
+    DeleteChat,
 }
 
 impl Action {
@@ -94,6 +100,10 @@ impl Action {
             Self::CrewMember => "crewMember",
             Self::CrewRest => "crewRest",
             Self::CrewLineup => "crewLineup",
+            Self::RenameChat => "renameChat",
+            Self::PinChat => "pinChat",
+            Self::ArrangeProjects => "arrangeProjects",
+            Self::DeleteChat => "deleteChat",
         }
     }
 

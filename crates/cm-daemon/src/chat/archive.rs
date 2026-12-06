@@ -123,7 +123,8 @@ async fn source(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(ListSource
         let target = InstanceTarget {
             instance: id.to_string(),
         };
-        let index = crate::conversations::index(daemon, target).await?;
+        // Not one of the app's windows: what they and the phones' lists were told stays theirs.
+        let index = crate::conversations::index_besides_windows(daemon, target).await?;
         list.linux_only = index
             .conversations
             .into_iter()

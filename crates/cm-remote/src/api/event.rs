@@ -8,6 +8,7 @@ use super::capability::PhoneCapabilities;
 use super::codec::{self, EncodeError};
 use super::computer::Account;
 use super::crew::{CrewChange, CrewTaskEvents};
+use super::list::ListChanges;
 use crate::channel::{Body, SubscriptionId};
 
 /// The stream every session has from its start, without asking.
@@ -100,6 +101,8 @@ pub enum StreamKind {
     Crew,
     /// `crew.followTask`'s.
     CrewTask,
+    /// `list.watch`'s.
+    List,
 }
 
 /// Its `Debug` output names only the stream, but for the session's own events.
@@ -111,6 +114,7 @@ pub enum ApiEvent {
     Accounts(AccountsEvent),
     Crew(CrewChange),
     CrewTask(CrewTaskEvents),
+    List(ListChanges),
 }
 
 impl fmt::Debug for ApiEvent {
@@ -122,6 +126,7 @@ impl fmt::Debug for ApiEvent {
             Self::Accounts(_) => formatter.write_str("Accounts(..)"),
             Self::Crew(_) => formatter.write_str("Crew(..)"),
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
+            Self::List(_) => formatter.write_str("List(..)"),
         }
     }
 }
@@ -135,6 +140,7 @@ impl ApiEvent {
             Self::Accounts(_) => StreamKind::Accounts,
             Self::Crew(_) => StreamKind::Crew,
             Self::CrewTask(_) => StreamKind::CrewTask,
+            Self::List(_) => StreamKind::List,
         }
     }
 
@@ -146,6 +152,7 @@ impl ApiEvent {
             Self::Accounts(event) => codec::encode(event),
             Self::Crew(change) => codec::encode(change),
             Self::CrewTask(batch) => codec::encode(batch),
+            Self::List(changes) => codec::encode(changes),
         }
     }
 
@@ -158,6 +165,7 @@ impl ApiEvent {
             StreamKind::Accounts => Self::Accounts(serde_json::from_slice(body)?),
             StreamKind::Crew => Self::Crew(serde_json::from_slice(body)?),
             StreamKind::CrewTask => Self::CrewTask(serde_json::from_slice(body)?),
+            StreamKind::List => Self::List(serde_json::from_slice(body)?),
         })
     }
 }

@@ -60,6 +60,13 @@ pub(super) fn defuse_command(mut command: ChatCommand) -> ChatCommand {
     command
 }
 
+/// Where a new conversation starts: a folder `folder.list` offered, named by the request's
+/// `folder`, or one the computer found itself, such as a project's of the list.
+pub(super) enum StartIn {
+    Offered,
+    Path(String),
+}
+
 pub(super) async fn start(
     chats: Arc<dyn super::Chats>,
     machine: Arc<dyn super::Machine>,
@@ -67,6 +74,7 @@ pub(super) async fn start(
     phone: PhoneId,
     name: &str,
     mut request: StartConversation,
+    place: StartIn,
 ) -> Result<ChatStarted, ApiError> {
     let capabilities = allowed_now(allowed);
     let options = machine.options(request.account);
@@ -85,21 +93,27 @@ pub(super) async fn start(
         request.model.as_deref(),
         models.as_deref(),
     )?;
-    let folders = machine
-        .folders(request.account)
-        .await
-        .map_err(|error| to_phone(&error))?;
-    let folder = folders
-        .into_iter()
-        .find(|folder| folder.id == request.folder)
-        .ok_or(ApiError::NotFound {
-            what: Missing::Folder,
-        })?;
+    let path = match place {
+        StartIn::Path(path) => path,
+        StartIn::Offered => {
+            let folders = machine
+                .folders(request.account)
+                .await
+                .map_err(|error| to_phone(&error))?;
+            folders
+                .into_iter()
+                .find(|folder| folder.id == request.folder)
+                .ok_or(ApiError::NotFound {
+                    what: Missing::Folder,
+                })?
+                .path
+        }
+    };
     request.text = defuse_mentions(&request.text);
     let viewer = viewer_of(phone, name, &capabilities);
     let account = request.account;
     chats
-        .start(&viewer, request.into_start_chat(folder.path))
+        .start(&viewer, request.into_start_chat(path))
         .await
         .map_err(|error| to_phone_of(&error, account))
 }

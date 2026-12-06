@@ -31,6 +31,10 @@ mod kept;
 mod link;
 #[path = "remote_chats/links.rs"]
 mod links;
+#[path = "remote_chats/list.rs"]
+mod list;
+#[path = "remote_chats/list_cost.rs"]
+mod list_cost;
 #[path = "remote_chats/load.rs"]
 mod load;
 #[path = "remote_chats/overview.rs"]

@@ -220,8 +220,11 @@ impl Actor {
             return;
         }
         let chats = Arc::clone(&self.shared.chats);
+        let titles = Arc::clone(self.shared.lists.titles());
         let internal = self.internal.clone();
         tokio::spawn(async move {
+            // Its title as its row in the account's list has it now.
+            titles.ready([pending.chat.instance]).await;
             let state = chats.current(&pending.chat).await.map(Box::new);
             let _ = internal.send(Internal::Stood {
                 phone,
@@ -290,7 +293,12 @@ impl Actor {
             return;
         };
         let entry = self.pushes.entries.get(&pending.chat);
-        let title = entry.map(|entry| entry.title.clone()).unwrap_or_default();
+        // The title its row in the account's list has, in the phone's language.
+        let language = crate::remote::list::words::Language::of(Some(&prefs.language));
+        let titles = self.shared.lists.titles();
+        let title = entry
+            .map(|entry| titles.title(entry, language))
+            .unwrap_or_default();
         // A card nobody answered in time moved to the terminal: the line says where it went.
         let is_moved = entry.is_some_and(|entry| {
             matches!(

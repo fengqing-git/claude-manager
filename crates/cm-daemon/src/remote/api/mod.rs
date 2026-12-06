@@ -15,6 +15,7 @@ mod errors;
 mod events;
 pub(crate) mod gate;
 mod kept;
+mod list;
 pub(crate) mod machine;
 mod model_names;
 mod not_running;
@@ -55,8 +56,18 @@ pub(crate) struct Shared {
     pub(crate) accounts: Arc<dyn crate::remote::accounts::Accounts>,
     /// 協作.
     pub(crate) crews: Arc<dyn crate::remote::crew::Crews>,
+    /// The accounts' lists as phones read them.
+    pub(crate) lists: Arc<crate::remote::list::feed::ListFeeds>,
     /// The first answers to keyed requests, across a phone's sessions.
     pub(crate) answers: Answers,
+}
+
+impl Shared {
+    /// The language `phone` said it uses, for the words the computer puts in a title.
+    pub(crate) fn language(&self, phone: PhoneId) -> crate::remote::list::words::Language {
+        let language = self.notes.prefs(phone).map(|prefs| prefs.language);
+        crate::remote::list::words::Language::of(language.as_deref())
+    }
 }
 
 /// A phone's keys of the requests whose first answer a resend gets back.

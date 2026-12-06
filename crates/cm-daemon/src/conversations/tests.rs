@@ -102,6 +102,33 @@ fn registrations_are_read_from_their_folder() {
     );
 }
 
+#[test]
+fn this_computers_claude_code_is_looked_for_in_the_daemons_home_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let sessions = home.path().join(".claude").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("1.json"),
+        format!(
+            r#"{{"pid":{},"sessionId":"{SESSION}","status":"idle"}}"#,
+            std::process::id()
+        ),
+    )
+    .unwrap();
+    assert_eq!(open_here(home.path(), SESSION).unwrap(), [false]);
+    assert!(
+        open_here(elsewhere.path(), SESSION).unwrap().is_empty(),
+        "no other home is read, the person's own among them"
+    );
+    assert_eq!(
+        sessions_open_here(home.path()).unwrap(),
+        HashSet::from([SESSION.to_ascii_lowercase()]),
+        "the list finds what a delete finds"
+    );
+    assert!(sessions_open_here(elsewhere.path()).unwrap().is_empty());
+}
+
 #[cfg(unix)]
 #[test]
 fn registrations_that_cannot_be_read_are_an_error_not_none() {

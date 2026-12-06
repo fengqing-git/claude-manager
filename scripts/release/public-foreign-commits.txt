@@ -5,3 +5,9 @@
 # <full commit SHA> TAB <date approved, YYYY-MM-DD> TAB <reason>
 
 0565af0b1bd36b978dd720aae6965d8d92386d89	2026-12-03	pull request #4 (Google Chrome in each account's Linux), merged on GitHub with the owner's approval
+12679ca1d551152d5d8ebfe3a9177803a35a3186	2026-12-05	pull request #6 (chat attachments and reliability, locked hardware identity, IME punctuation), merged on GitHub with the owner's approval
+86d1f5869b69ab66bb6b3dbec6ec13d923f49b4d	2026-12-05	pull request #6, merged on GitHub with the owner's approval
+68cbcae4b25d2bff6fd08fdf6b7be0e2719f564f	2026-12-05	pull request #6, merged on GitHub with the owner's approval
+7852e82a097e1afde29a3ff3bb7c715642a32445	2026-12-05	the merge of pull request #6 on GitHub, with the owner's approval
+b954961ca3f9798a46e045ebbf769130090064a1	2026-12-05	pull request #7 (crew operations: 26 improvements and 12 fixes), merged on GitHub with the owner's approval
+41410dec3b51499636afad5d6a1ee8e82221ea5b	2026-12-05	the merge of pull request #7 on GitHub, with the owner's approval

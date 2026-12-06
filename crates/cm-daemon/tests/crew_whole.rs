@@ -20,6 +20,8 @@ mod converted;
 mod files;
 #[path = "crew_whole/goal.rs"]
 mod goal;
+#[path = "crew_whole/hand_in.rs"]
+mod hand_in;
 #[path = "crew_whole/hidden.rs"]
 mod hidden;
 #[path = "crew_whole/interruptions.rs"]

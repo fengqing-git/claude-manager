@@ -6,6 +6,7 @@ use super::accounts::AccountsEvent;
 use super::conversation::ChatWatch;
 use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents, FollowCrewTask};
 use super::event::{ApiEvent, ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
+use super::list::{ListChanges, WatchList};
 use crate::channel::{Event, SubscriptionId};
 use crate::rpc::{EventOrder, Subscriptions};
 
@@ -27,6 +28,8 @@ enum Stream {
     Crew,
     /// A task's transcript.
     CrewTask(String),
+    /// An account's list, as last asked.
+    List(WatchList),
 }
 
 struct ChatPosition {
@@ -54,6 +57,8 @@ pub(crate) enum Resync {
     Crew,
     /// `crew.followTask` again, then `crew.transcript` with `after`.
     CrewTask(FollowCrewTask),
+    /// `list.watch` again, then `list.get`.
+    List(WatchList),
 }
 
 impl ChatPosition {
@@ -140,6 +145,17 @@ impl Followed {
         self.drop_streams(|stream| matches!(stream, Stream::Crew));
     }
 
+    pub(crate) fn follow_list(&mut self, watch: WatchList, watching: &Watching) {
+        self.unfollow_list();
+        let id = watching.subscription_id();
+        self.streams.insert(id, Stream::List(watch));
+        self.order.track(id, watching.sequence);
+    }
+
+    pub(crate) fn unfollow_list(&mut self) {
+        self.drop_streams(|stream| matches!(stream, Stream::List(_)));
+    }
+
     pub(crate) fn follow_task(&mut self, task: String, following: &CrewFollowing) {
         self.unfollow_task(&task);
         let id = following.subscription_id();
@@ -214,6 +230,15 @@ impl Followed {
             }
             (EventOrder::Gap { .. }, Stream::CrewTask(task)) => {
                 Observed::Resync(Resync::CrewTask(FollowCrewTask { task: task.clone() }))
+            }
+            (EventOrder::Deliver, Stream::List(_)) => {
+                match serde_json::from_slice::<ListChanges>(&event.body) {
+                    Ok(changes) => Observed::Deliver(ApiEvent::List(changes)),
+                    Err(_) => Observed::Drop,
+                }
+            }
+            (EventOrder::Gap { .. }, Stream::List(watch)) => {
+                Observed::Resync(Resync::List(watch.clone()))
             }
             (EventOrder::Duplicate | EventOrder::AwaitingResend | EventOrder::Unknown, _) => {
                 Observed::Drop

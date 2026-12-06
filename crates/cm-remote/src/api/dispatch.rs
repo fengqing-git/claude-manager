@@ -23,6 +23,7 @@ use super::crew::{
 use super::error::ApiError;
 use super::event::{PartingReason, SessionEvent};
 use super::limits::fit_command_result;
+use super::list::WatchList;
 use super::method::{ApiRequest, ApiResponse, Method};
 use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
@@ -166,6 +167,23 @@ pub trait Computer {
         let _ = (request, picture);
         Err(ApiError::unsupported("crew"))
     }
+    /// Every request about an account's list but its stream's; the answer is the request's own.
+    /// Must read and change the list with the computer's own rules and store, must name
+    /// projects by the ids it gave alone, must check `list.start`'s mode as `start_chat` does,
+    /// and must record every change. A computer that does not serve the list leaves its methods
+    /// out.
+    fn list(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported("list"))
+    }
+    /// From now on the changes of the list `request` names go out on the stream the dispatcher
+    /// opened, in place of any other list's; nothing is gathered for a phone that does not
+    /// watch.
+    fn watch_list(&mut self, request: &WatchList) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported("list"))
+    }
+    fn unwatch_list(&mut self) {}
 }
 
 /// The computer's side of one session: it reads each request, checks it against the phone's
@@ -414,6 +432,31 @@ impl Dispatcher {
                     })?),
                 };
                 ApiResponse::SetCrewMemberImage(computer.set_member_image(request, picture)?)
+            }
+            ApiRequest::WatchList(request) => {
+                computer.watch_list(&request)?;
+                ApiResponse::WatchList(self.streams.watch_list())
+            }
+            ApiRequest::UnwatchList(_) => {
+                self.streams.unwatch_list();
+                computer.unwatch_list();
+                ApiResponse::UnwatchList(Done {})
+            }
+            request @ (ApiRequest::GetList(_)
+            | ApiRequest::ListRows(_)
+            | ApiRequest::ListPath(_)
+            | ApiRequest::RenameChat(_)
+            | ApiRequest::PinChat(_)
+            | ApiRequest::MoveProject(_)
+            | ApiRequest::ResetProjectOrder(_)
+            | ApiRequest::DeleteChat(_)
+            | ApiRequest::StartInProject(_)) => {
+                let method = request.method();
+                let response = computer.list(request)?;
+                if response.method() != method {
+                    return Err(ApiError::Internal);
+                }
+                response
             }
             request @ (ApiRequest::CrewOverview(_)
             | ApiRequest::CrewGoals(_)

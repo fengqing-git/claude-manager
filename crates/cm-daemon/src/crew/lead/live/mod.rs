@@ -232,7 +232,7 @@ impl Follow<'_> {
     /// Ends the run: its program, its host and its hold on the tools go.
     async fn end(&self) {
         if let Some(daemon) = self.daemon() {
-            daemon.chat.end_for_team(&self.started.live).await;
+            daemon.chat.end_and_remove(&self.started.live).await;
         }
         self.slot.set_running(None);
         self.update(not_running()).await;

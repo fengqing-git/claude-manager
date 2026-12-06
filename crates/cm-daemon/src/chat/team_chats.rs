@@ -192,9 +192,9 @@ impl ChatService {
         Ok(())
     }
 
-    /// Ends a conversation the daemon runs and removes its host; its record stays for the next
-    /// one.
-    pub(crate) async fn end_for_team(&self, live: &Live) {
+    /// Ends a conversation the daemon runs, as the service lets go (nothing is rebuilt), and
+    /// removes its host. Its record stays, for the next one or for a delete to remove.
+    pub(crate) async fn end_and_remove(&self, live: &Live) {
         live.runner.close().await;
         if tokio::time::timeout(END_WAIT, live.runner.finished())
             .await

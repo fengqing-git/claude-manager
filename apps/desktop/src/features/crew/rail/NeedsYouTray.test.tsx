@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { goalIds, type MockCrew } from '@/ipc/mock/crew';
+import { crewIds, goalIds, type MockCrew } from '@/ipc/mock/crew';
 import { ids } from '@/ipc/mock/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -98,6 +98,42 @@ describe('what waits for the person', () => {
       approve: true,
       note: '只部署預覽',
     });
+  });
+
+  it('names what a command to approve hides, as the task’s card does', async () => {
+    open(undefined, {
+      showcase: true,
+      arrange: (crew) => {
+        const asked = crew.task('th0009').question;
+        if (asked) asked.command = 'pnpm run deploy:preview‮ -- --site sign-in';
+      },
+    });
+    const approval = await card(await findRail(), /^要你核准：部署登入頁預覽/);
+    expect(approval).toHaveTextContent('pnpm run deploy:preview⟨U+202E⟩ -- --site⟨U+00A0⟩sign-in');
+    expect(approval).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
+  });
+
+  it('hands in what 監工 merged only once the person says so, naming the command', async () => {
+    const { user, call } = open(undefined, {
+      showcase: true,
+      arrange: (crew) => {
+        const project = crew.project(crewIds.app);
+        project.askBeforeLanding = true;
+        project.handIn = { command: 'scripts/submit.sh\u200B --queue main' };
+        crew.handInAsks.set('th0010', new Date(crew.runtime.now() - 60_000).toISOString());
+      },
+    });
+    const handIn = await card(await findRail(), /^交件：改版登入頁版面/);
+    expect(handIn).toHaveTextContent('監工想交件，這個專案要先問你。');
+    expect(handIn).toHaveTextContent('scripts/submit.sh⟨U+200B⟩ --queue main');
+    expect(handIn).toHaveTextContent('指令裡有看不見的字元，已經標出來，請看清楚。');
+    expect(call).not.toHaveBeenCalledWith('crew.mergeTasks', expect.anything());
+    await user.click(within(handIn).getByRole('button', { name: '交件「改版登入頁版面」' }));
+    expect(call).toHaveBeenCalledWith('crew.mergeTasks', { tasks: ['th0010'] });
+    const rail = await findRail();
+    await waitFor(() =>
+      expect(within(rail).queryByRole('article', { name: /^交件：/ })).toBeNull(),
+    );
   });
 
   it('has an account whose organization’s settings do not load tried at once', async () => {

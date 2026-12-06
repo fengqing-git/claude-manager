@@ -14,7 +14,7 @@ mod flows;
 mod holds;
 mod lead;
 mod memory;
-mod play;
+pub(in crate::crew) mod play;
 mod runs;
 mod sweep;
 mod talk;

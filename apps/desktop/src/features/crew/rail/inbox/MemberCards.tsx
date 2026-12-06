@@ -1,6 +1,7 @@
 // What a member waits for the person on: its question, answered in one press or in their own
 // words, and a command that waits for their say.
-import { useRef, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
@@ -8,6 +9,7 @@ import { TextArea } from '@/ui/TextArea';
 import { draftKeyOf } from '../../model/inbox';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
+import { commandParts } from '../../task/commandText';
 import { TalkButton } from '../../ui/TalkButton';
 import { CardHead, CardText } from './CardParts';
 import type { CardProps } from './cardSetting';
@@ -106,6 +108,36 @@ export function QuestionAsk(props: CardProps) {
   );
 }
 
+/** A command as the task's approval card shows it: whatever a reader would not see is named. */
+function ShownCommand({ command }: { command: string }) {
+  const { t } = useTranslation();
+  const parts = useMemo(() => commandParts(command), [command]);
+  return (
+    <>
+      <pre className={styles.command}>
+        <code>
+          {parts.map((part, index) =>
+            part.isHidden ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
+              <mark key={index} className={styles.hidden}>
+                {part.text}
+              </mark>
+            ) : (
+              part.text
+            ),
+          )}
+        </code>
+      </pre>
+      {parts.some((part) => part.isHidden) && (
+        <p className={styles.hiddenWarning}>
+          <TriangleAlert aria-hidden="true" />
+          {t('crewTask.approval.hidden')}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function ApprovalAsk(props: CardProps) {
   const { item, task, setting } = props;
   const { t } = useTranslation();
@@ -126,11 +158,7 @@ export function ApprovalAsk(props: CardProps) {
     <>
       <MemberHead {...props} />
       <CardText text={words ?? t('crewRail.tray.approvalAsk')} />
-      {command && (
-        <pre className={styles.command}>
-          <code>{command}</code>
-        </pre>
-      )}
+      {command && <ShownCommand command={command} />}
       <div className={styles.actions}>
         <TalkButton
           size="small"
@@ -175,6 +203,37 @@ export function ApprovalAsk(props: CardProps) {
           }}
         />
       )}
+    </>
+  );
+}
+
+/** 監工's hand-in where the project asks first: the command it runs here, then the person's say. */
+export function HandInAsk(props: CardProps) {
+  const { item, task, setting } = props;
+  const { t } = useTranslation();
+  const answers = useAnswers(setting.project.id, draftKeyOf(item));
+  const command = item.detail;
+  const title = task?.title ?? item.title ?? '';
+  const id = item.task;
+  return (
+    <>
+      <MemberHead {...props} />
+      <CardText text={t('crewRail.tray.handInText')} />
+      {command && <ShownCommand command={command} />}
+      <div className={styles.actions}>
+        <TalkButton
+          size="small"
+          variant="primary"
+          aria-label={t('crewRail.tray.handInFor', { title })}
+          isPending={answers.running === 'handIn'}
+          onPress={() => id && void answers.handIn(id)}
+        >
+          {t('crewRail.tray.handIn')}
+        </TalkButton>
+        <TalkButton size="small" onPress={() => id && setting.onOpen(id, 'side')}>
+          {t('crewRail.tray.look')}
+        </TalkButton>
+      </div>
     </>
   );
 }

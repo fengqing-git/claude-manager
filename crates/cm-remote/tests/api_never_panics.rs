@@ -124,6 +124,7 @@ fn read_everything(body: &[u8]) {
         StreamKind::Accounts,
         StreamKind::Crew,
         StreamKind::CrewTask,
+        StreamKind::List,
     ] {
         let _ = ApiEvent::decode(kind, body);
     }

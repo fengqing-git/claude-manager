@@ -108,6 +108,13 @@ export function QrPanel({ stage, secondsLeft }: { stage: PairingStage; secondsLe
               <ScanLine aria-hidden="true" />
               {t('settings.phone.pairing.scan')}
             </p>
+            <p
+              className={styles.caution}
+              data-hidden={stage.kind !== 'waiting' || undefined}
+              aria-hidden={stage.kind !== 'waiting' || undefined}
+            >
+              {t('settings.phone.pairing.caution')}
+            </p>
           </>
         )}
       </div>

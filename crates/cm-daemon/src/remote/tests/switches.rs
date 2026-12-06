@@ -74,12 +74,14 @@ impl Kept {
         let chats = Arc::new(FakeChats::default());
         let machine = Arc::new(FakeMachine::default());
         let notes = Arc::new(Notes::default());
+        let lists = Arc::new(crate::remote::testing::lists::FakeLists::default());
         let shared = Arc::new(Shared {
             chats: Arc::clone(&chats) as Arc<dyn crate::remote::api::Chats>,
             machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
             notes: Arc::clone(&notes),
             accounts: Arc::new(crate::remote::accounts::NoAccounts::default()),
             crews: Arc::new(crate::remote::crew::NoCrews::default()),
+            lists: lists.feeds(),
             answers: crate::remote::api::Answers::default(),
         });
         let mut harness = Harness::with(Options {
@@ -102,6 +104,7 @@ impl Kept {
             chats,
             machine,
             notes,
+            lists,
         }
     }
 

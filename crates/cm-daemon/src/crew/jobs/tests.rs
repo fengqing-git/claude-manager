@@ -35,6 +35,11 @@ async fn connection(fixture: &Fixture, owner: Value) -> (PathBuf, String) {
 
 /// The record of the job `name` run by `pid`, over with `code` or still running.
 fn record(folder: &Path, name: &str, pid: u32, code: Option<i32>) {
+    record_of(folder, name, pid, code, "make build", "all good\n");
+}
+
+/// As [`record`], with what the job ran and printed.
+fn record_of(folder: &Path, name: &str, pid: u32, code: Option<i32>, command: &str, output: &str) {
     let started = ProcessIdentity::of(pid)
         .unwrap()
         .map(|identity| identity.start_time_us);
@@ -47,12 +52,12 @@ fn record(folder: &Path, name: &str, pid: u32, code: Option<i32>) {
         "id": name,
         "pid": pid,
         "startUs": started,
-        "command": "make build",
+        "command": command,
         "cwd": "/tmp",
         "startedMs": now,
         "log": null,
         "descendants": [],
-        "output": "all good\n",
+        "output": output,
         "end": end,
         "groupGone": code.is_some(),
     });
@@ -103,6 +108,29 @@ async fn an_ended_job_of_the_lead_is_told_once_and_listed() {
     assert!(!fixture.crew.has_running_jobs(&fixture.goal));
     let missing = fixture.crew.jobs("pmissing").await.unwrap_err();
     assert_eq!(missing.code, cm_proto::ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn the_lead_is_told_a_job_without_what_looks_like_a_secret() {
+    let fixture = fixture().await;
+    let owner = json!({"kind": "lead", "goal": fixture.goal});
+    let (folder, _) = connection(&fixture, owner).await;
+    let key = format!("ghp_{}", "a1".repeat(18));
+    let command = format!("GITHUB_TOKEN={key} ./deploy.sh");
+    let output = format!("starting\nAuthorization: Bearer {key}\ndeployed\n");
+    record_of(&folder, "j1", 999_999_999, Some(0), &command, &output);
+    fixture.crew.follow_jobs().await;
+    let news = fixture.read_news().await;
+    assert!(news.contains("Job j1 ended with exit code 0"), "{news}");
+    assert!(!news.contains(&key), "{news}");
+    assert!(
+        news.contains("starting") && news.contains("deployed"),
+        "{news}"
+    );
+    assert!(
+        news.contains("looks like it holds a secret is left out"),
+        "{news}"
+    );
 }
 
 #[tokio::test]

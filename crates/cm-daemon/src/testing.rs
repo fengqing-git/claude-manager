@@ -12,6 +12,11 @@ use serde_json::Value;
 use crate::daemon::Daemon;
 use crate::mcp::builtin_rpc::Tools;
 
+mod list_reads;
+
+pub(crate) use list_reads::{ListRead, note as note_read};
+pub use list_reads::{ListReads, list_reads};
+
 pub use crate::chat::current::{ChatNow, QueuedWhole, WaitingCard};
 pub use crate::chat::probe::{
     BRIDGE_LOADER, BridgeProgram, ChatFault, ChatProbe, ProbeEvent, ProbeLaunch, ProbeStart,
@@ -30,6 +35,7 @@ pub(crate) fn register(daemon: &Arc<Daemon>) {
     let mut next = NEXT_CHATS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(at) = next.iter().position(|(folder, ..)| folder == data) {
         let (_, runners, [kept, tick]) = next.swap_remove(at);
+        follow_accounts(daemon, runners.clone());
         daemon.chat.use_starter(Arc::new(runners));
         daemon.chat.set_timing(kept, tick);
     }
@@ -333,9 +339,51 @@ pub fn script_chats(
 ) -> Option<ScriptedRunners> {
     let daemon = daemon(data)?;
     let runners = ScriptedRunners::default();
+    follow_accounts(&daemon, runners.clone());
     daemon.chat.use_starter(Arc::new(runners.clone()));
     daemon.chat.set_timing(kept, tick);
     Some(runners)
+}
+
+/// Scripted runners run nothing in an account's Linux, so its stopping does not end them as it
+/// ends the daemon's runners: this ends them as it does, when an account that was up goes down,
+/// until the daemon stops.
+fn follow_accounts(daemon: &Arc<Daemon>, runners: ScriptedRunners) {
+    use cm_proto::InstanceState;
+    let is_up = |state: &InstanceState| {
+        matches!(
+            state,
+            InstanceState::Running | InstanceState::Starting { .. }
+        )
+    };
+    let mut events = daemon.events.subscribe();
+    let mut up: std::collections::HashSet<InstanceId> = daemon
+        .instances
+        .all_with_ids()
+        .into_iter()
+        .filter(|(_, handle)| handle.with_status(|status| is_up(&status.state)))
+        .map(|(id, _)| id)
+        .collect();
+    let shutdown = daemon.shutdown.clone();
+    tokio::spawn(async move {
+        loop {
+            let event = tokio::select! {
+                () = shutdown.cancelled() => return,
+                event = events.recv() => event,
+            };
+            match event {
+                Ok(cm_proto::Event::InstanceStatus(change)) => {
+                    if is_up(&change.status.state) {
+                        up.insert(change.instance);
+                    } else if up.remove(&change.instance) {
+                        runners.account_stopped(change.instance);
+                    }
+                }
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
 }
 
 /// Like [`script_chats`] for the daemon that starts next on `data`, from its start.

@@ -40,6 +40,7 @@ mod paging;
 pub(crate) mod persist;
 pub(crate) mod phone_fit;
 mod phone_hosts;
+pub(crate) use phone_hosts::is_from_phone;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod probe;
 mod queue;

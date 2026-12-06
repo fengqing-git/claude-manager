@@ -105,5 +105,18 @@ mod crew {
             Some("the command ended with code 3: nothing here")
         );
         assert!(failed.machines.is_empty());
+
+        // What the agents' tool tells of a failure holds nothing that looks like a secret.
+        with_command(
+            &fixture,
+            "echo \"token=$(printf 'ghp_%s' 0123456789abcdefghij)\" >&2; exit 1",
+        )
+        .await;
+        let told = fixture.lead("machines", json!({})).await.unwrap();
+        let problem = told["problem"].as_str().unwrap();
+        assert!(
+            problem.contains("left out") && !problem.contains("ghp_"),
+            "{told}"
+        );
     }
 }

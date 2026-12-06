@@ -9,8 +9,9 @@ pub(crate) use cm_chat::conversation::Checked;
 use cm_chat_proto::{
     AddChatImage, Capability, Card, CardState, ChatCommand, ChatCommandResult, ChatControls,
     ChatEventBatch, ChatImage, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItem,
-    ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery, ChatOpened, ChatRef, ChatStarted,
-    ChatStatus, ItemTextPage, ItemTextQuery, OpenChat, StartChat, ViewerRef,
+    ChatItemsPage, ChatItemsQuery, ChatListEntry, ChatListPage, ChatListQuery, ChatOpened, ChatRef,
+    ChatStarted, ChatStatus, InstanceId, ItemTextPage, ItemTextQuery, OpenChat, StartChat,
+    ViewerRef,
 };
 use cm_proto::ApiError;
 use tokio::sync::broadcast;
@@ -223,6 +224,10 @@ pub(crate) trait Chats: Send + Sync {
     }
     /// Every change from now on.
     fn subscribe(&self) -> broadcast::Receiver<ChatChange>;
+    /// The account's live conversations, as `chat.list` gives them.
+    fn live(&self, _account: InstanceId) -> Vec<ChatListEntry> {
+        Vec::new()
+    }
     /// Every conversation of 協作's the person sees from now on, which no list shows.
     fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {
         None

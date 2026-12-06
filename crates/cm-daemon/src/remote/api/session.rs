@@ -23,14 +23,14 @@ use cm_remote::api::{
     FolderList, FollowCrewTask, GetAccountDetail, ListFolders, Method, Missing, NotificationPrefs,
     PhoneCapabilities, PhoneCapability, PhoneCommand, ResumeConversation, SetCrewMemberImage,
     StartAccount, StartConversation, StopAccount, UploadedCrewImage, UploadedImage, Visible,
-    limits, mode_needs_full_access,
+    WatchList, limits, mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
 
 use super::Shared;
 use super::chats::{PhoneViewer, viewer_capabilities};
 use super::command::Commander;
-use super::deferred::{audited, start};
+use super::deferred::{StartIn, audited, start};
 use super::errors::to_phone;
 use super::gate::{self, Action};
 use super::reads;
@@ -64,6 +64,7 @@ pub(crate) struct Session {
     pub(super) computer: Option<super::events::ComputerFeed>,
     pub(super) accounts_feed: Option<super::accounts::AccountsFeed>,
     pub(super) crew: super::crew::CrewSession,
+    pub(super) list: super::list::ListSession,
     is_forgotten: bool,
 }
 
@@ -88,6 +89,7 @@ impl Session {
             computer: None,
             accounts_feed: None,
             crew: super::crew::CrewSession::default(),
+            list: super::list::ListSession::default(),
             is_forgotten: false,
         }
     }
@@ -155,6 +157,35 @@ impl Session {
                 (Action::StartAccount, Some(start.account), None)
             }
             Ok(ApiRequest::StopAccount(stop)) => (Action::StopAccount, Some(stop.account), None),
+            Ok(ApiRequest::RenameChat(rename)) => (
+                Action::RenameChat,
+                Some(rename.chat.instance),
+                Some(rename.chat.session),
+            ),
+            Ok(ApiRequest::PinChat(pin)) => (
+                Action::PinChat,
+                Some(pin.chat.instance),
+                Some(pin.chat.session),
+            ),
+            Ok(ApiRequest::DeleteChat(delete)) => (
+                Action::DeleteChat,
+                Some(delete.chat.instance),
+                Some(delete.chat.session),
+            ),
+            Ok(ApiRequest::MoveProject(moved)) => {
+                (Action::ArrangeProjects, Some(moved.account), None)
+            }
+            Ok(ApiRequest::ResetProjectOrder(reset)) => {
+                (Action::ArrangeProjects, Some(reset.account), None)
+            }
+            Ok(ApiRequest::StartInProject(start)) => {
+                let action = if start.mode.is_some_and(mode_needs_full_access) {
+                    Action::FullAccess
+                } else {
+                    Action::StartChat
+                };
+                (action, Some(start.account), None)
+            }
             Ok(request) => match super::crew::logged(&request) {
                 Some((action, subject)) => (action, None, subject),
                 None => return,
@@ -181,7 +212,7 @@ pub(super) fn viewer_of(phone: PhoneId, name: &str, allowed: &PhoneCapabilities)
     }
 }
 
-fn start_action(start: &StartConversation) -> Action {
+pub(super) fn start_action(start: &StartConversation) -> Action {
     if start.mode.is_some_and(mode_needs_full_access) {
         Action::FullAccess
     } else {
@@ -231,6 +262,7 @@ impl Computer for Session {
         if self.computer.is_none() {
             self.computer = Some(super::events::ComputerFeed::start(
                 &self.shared,
+                self.phone,
                 &mut self.work,
                 self.wake.clone(),
             ));
@@ -299,8 +331,12 @@ impl Computer for Session {
 
     fn list_chats(&mut self, query: ChatListQuery) -> Result<ChatListPage, ApiError> {
         let chats = Arc::clone(&self.shared.chats);
+        let titles = Arc::clone(self.shared.lists.titles());
+        let language = self.shared.language(self.phone);
         self.later(Job::Free(Box::pin(async move {
-            let page = chats.list(query).await.map_err(|error| to_phone(&error))?;
+            let mut page = chats.list(query).await.map_err(|error| to_phone(&error))?;
+            // Each goes by the title its row in the account's list has.
+            titles.name_page(&mut page, language).await;
             Ok(Answer::ready(ApiResponse::ListChats(page)))
         })))
     }
@@ -364,7 +400,16 @@ impl Computer for Session {
         self.later(Job::Free(Box::pin(async move {
             let action = start_action(&request);
             let account = request.account;
-            let started = start(chats, machine, &allowed, phone, &name, request).await;
+            let started = start(
+                chats,
+                machine,
+                &allowed,
+                phone,
+                &name,
+                request,
+                StartIn::Offered,
+            )
+            .await;
             let started = audited(&keep, phone, action, Some(account), None, started).await?;
             Ok(Answer::ready(ApiResponse::StartChat(started)))
         })))
@@ -515,6 +560,18 @@ impl Computer for Session {
         picture: Option<UploadedCrewImage>,
     ) -> Result<CrewProject, ApiError> {
         self.serve_set_member_image(request, picture)
+    }
+
+    fn list(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.serve_list(request)
+    }
+
+    fn watch_list(&mut self, request: &WatchList) -> Result<(), ApiError> {
+        self.serve_watch_list(request)
+    }
+
+    fn unwatch_list(&mut self) {
+        self.serve_unwatch_list();
     }
 }
 

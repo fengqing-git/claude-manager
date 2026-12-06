@@ -11,6 +11,7 @@ use super::crew::{CrewChange, CrewTaskEvents, WatchCrew};
 use super::error::ApiError;
 use super::event::{ApiEvent, ComputerEvent, SessionEvent};
 use super::followed::{Followed, Observed, Resync};
+use super::list::{ListChanges, WatchList};
 use super::method::{ApiRequest, ApiResponse, Call, Method};
 use crate::channel::{Event, Message, RequestId, Response};
 use crate::rpc::Requests;
@@ -35,6 +36,8 @@ struct Pending<T> {
     chat: Option<(ChatRef, Option<String>)>,
     /// The task a `crew.followTask` or `crew.unfollowTask` is about.
     task: Option<String>,
+    /// What a `list.watch` asked to follow.
+    list: Option<WatchList>,
     origin: Origin<T>,
 }
 
@@ -52,7 +55,7 @@ pub enum Reply<T> {
     /// The answer to a resync the client sent itself, to apply as that request's answer. After
     /// the computer's stream, read `computer.get` and `chat.list` again; after the accounts',
     /// `accounts.overview`; after the crew's, `crew.overview`; after a task's, `crew.transcript`
-    /// with `after`.
+    /// with `after`; after the list's, `list.get`.
     Resynced(Result<ApiResponse, CallError>),
 }
 
@@ -65,6 +68,7 @@ pub enum Delivery {
     Crew(CrewChange),
     /// Where it starts may be past where the phone stands: `crew.transcript` fills the gap.
     CrewTask(CrewTaskEvents),
+    List(ListChanges),
     /// Events went missing: send this; its answer comes back as [`Reply::Resynced`].
     Resync(Message),
     Dropped,
@@ -88,6 +92,7 @@ impl fmt::Debug for Delivery {
             Self::Accounts(_) => formatter.write_str("Accounts(..)"),
             Self::Crew(_) => formatter.write_str("Crew(..)"),
             Self::CrewTask(_) => formatter.write_str("CrewTask(..)"),
+            Self::List(_) => formatter.write_str("List(..)"),
             Self::Resync(message) => formatter.debug_tuple("Resync").field(message).finish(),
             Self::Dropped => formatter.write_str("Dropped"),
         }
@@ -180,6 +185,7 @@ impl<T> PhoneClient<T> {
             Observed::Deliver(ApiEvent::Accounts(event)) => Delivery::Accounts(event),
             Observed::Deliver(ApiEvent::Crew(change)) => Delivery::Crew(change),
             Observed::Deliver(ApiEvent::CrewTask(batch)) => Delivery::CrewTask(batch),
+            Observed::Deliver(ApiEvent::List(changes)) => Delivery::List(changes),
             Observed::Resync(resync) => {
                 let request = match resync {
                     Resync::Computer => ApiRequest::WatchComputer(WatchComputer {}),
@@ -187,6 +193,7 @@ impl<T> PhoneClient<T> {
                     Resync::Accounts => ApiRequest::WatchAccounts(WatchAccounts {}),
                     Resync::Crew => ApiRequest::WatchCrew(WatchCrew {}),
                     Resync::CrewTask(follow) => ApiRequest::FollowCrewTask(follow),
+                    Resync::List(watch) => ApiRequest::WatchList(watch),
                 };
                 match self.start(request, Origin::Resync, deadline) {
                     Ok((_, message)) => Delivery::Resync(message),
@@ -250,17 +257,19 @@ impl<T> PhoneClient<T> {
     ) -> Result<(RequestId, Message), ClientError> {
         let body = request.encode()?;
         let method = request.method();
-        let (chat, task) = match request {
-            ApiRequest::OpenChat(open) => (Some((open.chat, open.epoch)), None),
-            ApiRequest::CloseChat(close) => (Some((close.chat, None)), None),
-            ApiRequest::FollowCrewTask(follow) => (None, Some(follow.task)),
-            ApiRequest::UnfollowCrewTask(unfollow) => (None, Some(unfollow.task)),
-            _ => (None, None),
+        let (chat, task, list) = match request {
+            ApiRequest::OpenChat(open) => (Some((open.chat, open.epoch)), None, None),
+            ApiRequest::CloseChat(close) => (Some((close.chat, None)), None, None),
+            ApiRequest::FollowCrewTask(follow) => (None, Some(follow.task), None),
+            ApiRequest::UnfollowCrewTask(unfollow) => (None, Some(unfollow.task), None),
+            ApiRequest::WatchList(watch) => (None, None, Some(watch)),
+            _ => (None, None, None),
         };
         let pending = Pending {
             method,
             chat,
             task,
+            list,
             origin,
         };
         Ok(self.requests.start(method.name(), body, deadline, pending))
@@ -296,6 +305,12 @@ impl<T> PhoneClient<T> {
             (Ok(ApiResponse::UnwatchAccounts(_)), _) => self.followed.unfollow_accounts(),
             (Ok(ApiResponse::WatchCrew(watching)), _) => self.followed.follow_crew(watching),
             (Ok(ApiResponse::UnwatchCrew(_)), _) => self.followed.unfollow_crew(),
+            (Ok(ApiResponse::WatchList(watching)), _) => {
+                if let Some(watch) = &pending.list {
+                    self.followed.follow_list(watch.clone(), watching);
+                }
+            }
+            (Ok(ApiResponse::UnwatchList(_)), _) => self.followed.unfollow_list(),
             (Ok(ApiResponse::OpenChat(watch)), Some((chat, epoch))) => {
                 self.followed
                     .follow_chat(chat.clone(), epoch.clone(), watch);

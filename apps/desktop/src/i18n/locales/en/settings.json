@@ -226,7 +226,7 @@
       "nameTooLong": "The name is too long",
       "nameControl": "Can’t contain line breaks or control characters",
       "canSend": "Send messages",
-      "canSendNote": "Can send messages, stop replies, change the model and start new conversations.",
+      "canSendNote": "Can send messages, stop replies, change the model and start new conversations. Can also arrange the conversation list: rename and pin conversations, and reorder projects.",
       "canAnswer": "Answer approvals and questions",
       "canUseFullAccess": "Use full access",
       "viewOnly": "View only",
@@ -235,12 +235,12 @@
         "canAnswer": "“{name}” can now answer approvals and questions",
         "canStartStop": "“{name}” can now start and stop accounts"
       },
-      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members.",
+      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members. Can also delete conversations, which can’t be undone.",
       "canStartStop": "Start and stop accounts",
       "canStartStopNote": "Can start an account that is stopped, or stop one that runs. Stopping ends the conversations going on in that account; the phone says how many first and asks you to confirm.",
       "fullAccess": {
         "title": "Let “{name}” use full access?",
-        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members, and they do as it says.",
+        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also direct collaboration: speak to leads and members, hand out and merge tasks, change projects and members, and they do as it says. It can also delete conversations, which can’t be undone.",
         "confirm": "Give full access",
         "granted": "“{name}” can now use full access"
       },
@@ -283,7 +283,11 @@
           "crewFolder": "Let an account use a folder",
           "crewMember": "Changed a member",
           "crewRest": "Tried a resting member again",
-          "crewLineup": "Decided a lineup proposal"
+          "crewLineup": "Decided a lineup proposal",
+          "renameChat": "Renamed a conversation",
+          "pinChat": "Pinned or unpinned a conversation",
+          "arrangeProjects": "Reordered projects",
+          "deleteChat": "Deleted a conversation"
         }
       },
       "remove": {
@@ -301,6 +305,7 @@
         "generating": "Creating a QR code…",
         "qrLabel": "QR code for adding a phone",
         "scan": "Scan with Agent Manager on the phone",
+        "caution": "Don’t open this while recording or streaming your screen.",
         "expiresIn": "Expires in {time}",
         "expired": "The QR code expired",
         "regenerate": "New QR code",

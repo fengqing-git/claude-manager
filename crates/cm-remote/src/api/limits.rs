@@ -40,9 +40,9 @@ pub const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 
 /// Conversations one session follows at once.
 pub const MAX_OPEN_CHATS: usize = 8;
-/// Streams one session asks for: the computer's, the accounts', the crew's, the conversations'
-/// and the crew's tasks'. The session's own stream comes on top.
-pub const MAX_SUBSCRIPTIONS: usize = 3 + MAX_OPEN_CHATS + MAX_FOLLOWED_TASKS;
+/// Streams one session asks for: the computer's, the accounts', the crew's, the list's, the
+/// conversations' and the crew's tasks'. The session's own stream comes on top.
+pub const MAX_SUBSCRIPTIONS: usize = 4 + MAX_OPEN_CHATS + MAX_FOLLOWED_TASKS;
 /// Tasks of agents one session follows at once (`crew.followTask`).
 pub const MAX_FOLLOWED_TASKS: usize = 4;
 /// Accounts `accounts.overview` lists at most; a computer with more lists the first.
@@ -100,6 +100,33 @@ pub const CREW_EVENT_TEXT_BYTES: usize = 16 * 1024;
 pub const CREW_RUNS_BYTES: usize = 256;
 /// A message that waits for a lead, a summary, a reason, a line of a task's history.
 pub const CREW_LINE_BYTES: usize = 2 * 1024;
+
+/// Top-level conversations each project gives with `list.get`'s pages, unless asked otherwise.
+pub const LIST_FIRST_ROWS: u32 = 8;
+/// As many as `list.get` gives of each project when asked: all of them.
+pub const MAX_LIST_ROWS: u32 = MAX_LIST_CONVERSATIONS;
+/// Conversations the computer lists of one account at most, the newest.
+pub const MAX_LIST_CONVERSATIONS: u32 = 5000;
+/// Top-level conversations per page of `list.rows`; the default too.
+pub const LIST_ROWS_PAGE: u32 = 20;
+pub const MAX_LIST_ROWS_PAGE: u32 = 500;
+/// A page of `list.get` or `list.rows` holds about this much, as JSON; one row that is larger
+/// goes alone.
+pub const LIST_PAGE_BYTES: usize = 192 * 1024;
+/// Running tasks a conversation shows; the rest are counted.
+pub const MAX_LIST_TASKS: usize = 6;
+/// Characters of a conversation's first message the list gives for searching.
+pub const LIST_SAID_CHARS: usize = 120;
+/// Characters of a title, as the computer keeps the person's own at most.
+pub const MAX_CONVERSATION_TITLE_CHARS: usize = 200;
+/// A title a phone sends, before it is trimmed and counted.
+pub const MAX_RENAME_BYTES: usize = 1024;
+/// A project's name or hint, a worktree's, a task's agent, tool or model, and a path to copy.
+pub const LIST_NAME_BYTES: usize = 256;
+/// `list.watch`'s changes go out at most this often, merged.
+pub const LIST_EVENT_INTERVAL: Duration = Duration::from_secs(1);
+/// One batch of `list.watch`; more than this goes out as `reload`.
+pub const LIST_BATCH_BYTES: usize = 64 * 1024;
 
 /// A notification language tag, as BCP 47 bounds it.
 pub const MAX_LANGUAGE_LEN: usize = 35;

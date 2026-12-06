@@ -102,7 +102,8 @@ pub struct IndexedConversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub origin: Option<ConversationStart>,
-    /// Claude Code has it open in the account's Linux right now.
+    /// Claude Code has it open right now: in the account's Linux, or this computer's own (which
+    /// a delete waits for too).
     pub is_open: bool,
     /// It only ever ran headless (`claude -p` or the Agent SDK: every record's `entrypoint` is
     /// `sdk-…`), such as a delegated task or a script; lists leave it out unless asked. Taken up

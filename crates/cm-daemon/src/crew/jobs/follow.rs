@@ -15,6 +15,8 @@ use crate::mcp::{EndCause, HostJob, HostJobKind, HostJobState, HostJobs, JobOwne
 pub(super) const EVERY: Duration = Duration::from_secs(5);
 /// Most of a command that its news repeats.
 const MAX_COMMAND_CHARS: usize = 300;
+/// In place of a line of a job's that looks like it holds a secret.
+const LEFT_OUT: &str = "(a line that looks like it holds a secret is left out)";
 
 impl Crew {
     /// One look at the jobs of this computer.
@@ -89,13 +91,16 @@ impl Crew {
                 None => true,
                 Some(task) => job.cause != Some(EndCause::ConnectionEnded) && self.is_settled(task),
             };
-            let mut tail = job.tail.clone();
+            let mut tail = without_secrets(&job.tail);
             if job.cause.is_some() {
                 tail.push_str(&format!("\n[Claude Manager: {}]", how_it_ended(&job)));
             }
             let news = News::JobEnded {
                 job: job.id.clone(),
-                command: crate::team::stream::clean(&job.command, MAX_COMMAND_CHARS),
+                command: without_secrets(&crate::team::stream::clean(
+                    &job.command,
+                    MAX_COMMAND_CHARS,
+                )),
                 task,
                 exit_code: exit_code(&job),
                 is_stopped: job.cause.is_some(),
@@ -141,4 +146,16 @@ impl Crew {
             self.publish_activity(&task);
         }
     }
+}
+
+/// What a job ran or printed, as the lead is told it: the lead may be another account's Claude,
+/// so a line that looks like it holds a secret is left out, as a hand-in's reason leaves it out.
+fn without_secrets(text: &str) -> String {
+    text.lines()
+        .map(|line| match crate::teams::secrets::secret_line(line) {
+            Some(_) => LEFT_OUT,
+            None => line,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

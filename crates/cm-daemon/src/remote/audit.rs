@@ -155,6 +155,10 @@ pub(crate) const SHOWN: &[&str] = &[
     "crewMember",
     "crewRest",
     "crewLineup",
+    "renameChat",
+    "pinChat",
+    "arrangeProjects",
+    "deleteChat",
 ];
 
 pub(crate) fn record(
@@ -224,6 +228,10 @@ pub(crate) fn activity(record: RemoteAuditRecord) -> Option<RemoteActivity> {
         "crewMember" => RemoteAction::CrewMember,
         "crewRest" => RemoteAction::CrewRest,
         "crewLineup" => RemoteAction::CrewLineup,
+        "renameChat" => RemoteAction::RenameChat,
+        "pinChat" => RemoteAction::PinChat,
+        "arrangeProjects" => RemoteAction::ArrangeProjects,
+        "deleteChat" => RemoteAction::DeleteChat,
         _ => return None,
     };
     let outcome = match record.outcome.as_str() {

@@ -10,6 +10,9 @@ use super::{MAX_FILE_BYTES, View, account, name_of, words, worker};
 
 /// Tasks another waits for, and capacities it takes, a phone is shown.
 const MAX_LISTED: usize = 50;
+/// What a phone is told of a merge the project's queue took, in the computer's words.
+const HANDED_IN: &str =
+    "Handed in to the project's merge queue; the task closes once the queue merges it.";
 const MAX_OPTIONS: usize = 8;
 
 impl View {
@@ -247,14 +250,17 @@ impl View {
 
     pub(crate) fn merge(&self, merge: &cm_proto::CrewMerge) -> phone::CrewMerge {
         let places = self.places_of(&merge.task);
+        let is_handed_in = merge.result == cm_proto::CrewMergeResult::HandedIn;
+        let reason = merge
+            .reason
+            .as_deref()
+            .or(is_handed_in.then_some(HANDED_IN));
         phone::CrewMerge {
             task: self.task_in(&merge.task, &places),
             result: words::merge_result(merge.result),
             files: self.files(&merge.files),
-            reason: merge
-                .reason
-                .as_deref()
-                .map(|reason| places.plain(reason, CREW_LINE_BYTES)),
+            reason: reason.map(|reason| places.plain(reason, CREW_LINE_BYTES)),
+            is_handed_in,
         }
     }
 }

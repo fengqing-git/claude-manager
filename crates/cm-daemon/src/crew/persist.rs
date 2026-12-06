@@ -226,6 +226,7 @@ impl Crew {
                 tracing::warn!(task = id, code = %error.code, "could not keep a task");
             }
             self.keep_held_report(id).await;
+            self.forget_old_hand_in_ask(id).await;
         }
         self.let_go(id);
     }

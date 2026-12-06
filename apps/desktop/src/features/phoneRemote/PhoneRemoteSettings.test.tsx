@@ -243,7 +243,7 @@ describe('設定 › 手機', () => {
     const fullAccess = within(sheet).getByRole('switch', { name: '使用完整訪問權限' });
     expect(fullAccess).not.toBeChecked();
     expect(fullAccess).toHaveAccessibleDescription(
-      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能指揮協作：對監工與成員說話、派工、合併、修改專案與成員。',
+      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能指揮協作：對監工與成員說話、派工、合併、修改專案與成員。也能刪除對話（刪了不能復原）。',
     );
     await user.click(fullAccess);
     let confirm = await screen.findByRole('alertdialog', {
@@ -251,7 +251,7 @@ describe('設定 › 手機', () => {
     });
     expect(
       within(confirm).getByText(
-        /Claude 會不經確認就修改檔案、執行指令。它也能指揮協作：.*，監工與成員會照做。$/,
+        /Claude 會不經確認就修改檔案、執行指令。它也能指揮協作：.*，監工與成員會照做。它也能刪除對話（刪了不能復原）。$/,
       ),
     ).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: '取消' })).toHaveFocus();
@@ -453,7 +453,9 @@ describe('設定 › 手機', () => {
     );
     const send = within(sheet).getByRole('switch', { name: '送出訊息' });
     expect(send).toBeChecked();
-    expect(send).toHaveAccessibleDescription('可以送訊息、停止回覆、換模型，也可以開始新的對話。');
+    expect(send).toHaveAccessibleDescription(
+      '可以送訊息、停止回覆、換模型，也可以開始新的對話。也能整理對話列表：重新命名、置頂、排序專案。',
+    );
     // Off is at once and asks nothing.
     await user.click(send);
     expect(send).not.toBeChecked();

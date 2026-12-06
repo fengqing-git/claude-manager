@@ -29,17 +29,18 @@ export function useAnswers(project: string, card: string) {
   const [running, setRunning] = useState<string | null>(null);
   const busy = useRef(false);
 
-  async function run(action: string, said: string, call: () => Promise<void>): Promise<void> {
+  /** `call` may say how it went instead of `said`. */
+  async function run(action: string, said: string, call: () => Promise<unknown>): Promise<void> {
     if (busy.current) return;
     busy.current = true;
     setRunning(action);
     // The card may go as the daemon's events come, before the answer does.
     setSending(card, true);
     try {
-      await call();
+      const told = await call();
       removeCard(queryClient, project, card);
       forgetReply(card);
-      announce(said);
+      announce(typeof told === 'string' ? told : said);
     } catch (error) {
       if (toApiError(error).params?.reason === 'not_a_command') {
         showToast({ title: t('crewRail.tray.notCommand'), tone: 'warn' });
@@ -78,6 +79,21 @@ export function useAnswers(project: string, card: string) {
     dismissAsk: (goal: string, ask: string) =>
       run('dismiss', t('crewRail.tray.said.dismissed'), async () => {
         putGoal(queryClient, await client.call('crew.dismissAsk', { goal, ask }));
+      }),
+    /** 監工's hand-in, which the project asks the person about: their merge hands it in. */
+    handIn: (task: string) =>
+      run('handIn', t('crewRail.tray.said.handedIn'), async () => {
+        const [merge] = await client.call('crew.mergeTasks', { tasks: [task] });
+        if (!merge) return;
+        putTask(queryClient, merge.task);
+        if (merge.result === 'handed_in') return;
+        const words = t(merge.result === 'conflict' ? 'crew.merge.conflict' : 'crew.merge.refused');
+        if (merge.result === 'refused' || merge.result === 'conflict') {
+          showToast({ title: words, description: merge.task.title, tone: 'warn' });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.crewInbox(project) });
+          return words;
+        }
+        return t('crew.merge.accepted', { title: merge.task.title });
       }),
     /** The goal's work into the person's branch, which they agreed to be asked about. */
     land: (goal: string) =>

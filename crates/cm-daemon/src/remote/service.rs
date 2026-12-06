@@ -415,4 +415,16 @@ impl Computer for Served<'_> {
     ) -> Result<cm_remote::api::CrewProject, ApiError> {
         self.0.set_member_image(request, picture)
     }
+
+    fn list(&mut self, request: cm_remote::api::ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.0.list(request)
+    }
+
+    fn watch_list(&mut self, request: &cm_remote::api::WatchList) -> Result<(), ApiError> {
+        self.0.watch_list(request)
+    }
+
+    fn unwatch_list(&mut self) {
+        self.0.unwatch_list();
+    }
 }

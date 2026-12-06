@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { baseName } from '@/lib/paths';
 import type {
   AppLocation,
@@ -141,7 +140,6 @@ export function createTauriHost(): HostBridge {
     showWindow: () => command('window_show'),
     setBadgeCount: (count) => command('attention_badge', { count }),
     requestAttention: (failed) => command('attention_request', { failed: failed ?? null }),
-    setCaptureProtected: (isProtected) => getCurrentWindow().setContentProtected(isProtected),
     quit: ({ stopAll }) => command('app_quit', { stopAll }),
     installUpdate: () => command('update_install'),
     onUpdateInstallStage: (listener) =>

@@ -5,6 +5,7 @@ pub(crate) mod accounts;
 pub(crate) mod chats;
 pub(crate) mod crew;
 pub(crate) mod leaky;
+pub(crate) mod lists;
 pub(crate) mod phone;
 pub(crate) mod presence;
 pub(crate) mod relay;
@@ -107,6 +108,7 @@ impl Default for Options {
                 notes: Arc::new(Notes::default()),
                 accounts: Arc::new(crate::remote::accounts::NoAccounts::default()),
                 crews: Arc::new(crate::remote::crew::NoCrews::default()),
+                lists: Arc::new(lists::FakeLists::default()).feeds(),
                 answers: crate::remote::api::Answers::default(),
             }),
         }
