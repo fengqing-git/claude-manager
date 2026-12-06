@@ -228,6 +228,7 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             CrewJobs,
             CrewStopJob,
             CrewMachinesGet,
+            CrewDashboardGet,
             CrewAnswerAsk,
             CrewDismissAsk,
             CrewApproveCommand,

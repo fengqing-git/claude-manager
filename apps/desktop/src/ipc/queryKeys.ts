@@ -129,6 +129,8 @@ export const queryKeys = {
   crewJobs: (project: string) => ['crewJobs', project] as const,
   /** Read again every few seconds while shown: no event says it changed. */
   crewMachines: (project: string) => ['crewMachines', project] as const,
+  /** Read again now and then, and often while its command runs. */
+  crewDashboard: (project: string) => ['crewDashboard', project] as const,
   /** Read again while its sizes are being measured. */
   crewWorktrees: (project: string) => ['crewWorktrees', project] as const,
   /** A task's changes; `path` is '' for the list of files. */

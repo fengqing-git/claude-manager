@@ -564,6 +564,9 @@ async fn run(
         Call::CrewMachinesGet(params) => {
             reply::<method::CrewMachinesGet>(crew::machines(daemon, params).await)
         }
+        Call::CrewDashboardGet(params) => {
+            reply::<method::CrewDashboardGet>(crew::dashboard(daemon, params).await)
+        }
         Call::CrewAnswerAsk(params) => {
             reply::<method::CrewAnswerAsk>(crew::answer_ask(daemon, params).await)
         }

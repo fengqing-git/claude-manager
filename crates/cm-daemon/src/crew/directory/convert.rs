@@ -23,6 +23,7 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         spare_worktrees: 0,
         member_commands: Vec::new(),
         machine_command: None,
+        dashboard_command: None,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };

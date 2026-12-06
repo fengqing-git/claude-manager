@@ -62,6 +62,25 @@
       "unread": "读取不到这一天的摘要",
       "yesterday": "昨天"
     },
+    "dashboardCommand": {
+      "about": "打印项目数字的命令。数字会显示在每个目标上方，各自附上最近 30 天的走势。",
+      "command": "命令",
+      "field": {
+        "better": "选填：up 或 down，哪个方向更好；用来给与昨天相比的变化上色。",
+        "key": "英文字母、数字和 _ - . :，最多 40 个字符。key 不变，走势就接得上。",
+        "label": "显示的名称；不写就用 key。",
+        "status": "选填：green 或 red，整个项目的状态。",
+        "unit": "选填，显示在数字后面。",
+        "value": "一个数字。"
+      },
+      "format": "命令需打印这样的 JSON，可以是整段输出，也可以是最后一行：",
+      "limits": "最多 12 项，输出最多 16 KiB。",
+      "remove": "移除命令",
+      "removed": "已移除仪表板命令",
+      "saved": "仪表板命令已保存",
+      "title": "仪表板命令",
+      "warning": "项目有未归档的目标、协作也没有暂停时，这个命令每 10 分钟会以你的身份在这台电脑上运行一次，点“立即读取”时也会运行，限时 60 秒。共享文件夹里的 git hooks、git 配置和脚本，账号的沙箱改得到，改过的内容也会在这台电脑上跟着运行。"
+    },
     "disks": {
       "about": "关于磁盘空间",
       "free": "可用 {size}",
@@ -278,6 +297,7 @@
       "cleanedAfterMerge": "合并后清理",
       "commands": "成员可自行运行的命令",
       "commandsCount": "{count, plural, =0 {没有} other {# 条}}",
+      "dashboard": "仪表板命令",
       "handIn": "交件",
       "handInOff": "在这台电脑直接合并",
       "handInOn": "合并时交给你的命令",
@@ -286,7 +306,7 @@
       "notSet": "未设置",
       "set": "已设置",
       "spares": "{count, plural, other {备用 # 个}}",
-      "title": "交件、权限与机器",
+      "title": "交件、权限、机器与仪表板",
       "worktrees": "工作树"
     },
     "worktrees": {

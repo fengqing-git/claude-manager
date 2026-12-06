@@ -21,6 +21,8 @@ use super::directory::project_not_found;
 use crate::chat_host::team_owned::MAX_MEMBER_HOSTS;
 use crate::mcp::{BUILD_SLOTS, BuildEntry, JobOwner};
 
+pub(super) use self::report::{last_said, shell};
+
 /// How long the status command may take.
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// An answer this recent is told again instead of running the command once more.

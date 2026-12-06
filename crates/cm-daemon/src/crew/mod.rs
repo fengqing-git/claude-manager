@@ -11,6 +11,7 @@ mod answers;
 mod asks;
 mod board;
 pub(crate) mod convert;
+mod dashboard;
 mod diff;
 mod digest;
 mod directory;
@@ -251,6 +252,7 @@ pub(crate) struct Crew {
     waits: waits::Waits,
     jobs: jobs::Jobs,
     machines: machines::Machines,
+    dashboards: dashboard::Dashboards,
     hand_ins: handin::HandIns,
     diffs: diff::Diffs,
     worktrees: worktrees::Worktrees,
@@ -317,6 +319,7 @@ impl Crew {
             waits: waits::Waits::default(),
             jobs: jobs::Jobs::default(),
             machines: machines::Machines::default(),
+            dashboards: dashboard::Dashboards::new(&setup.data),
             hand_ins: handin::HandIns::new(&setup.data),
             diffs: diff::Diffs::default(),
             worktrees: worktrees::Worktrees::default(),
@@ -514,6 +517,7 @@ impl Crew {
         self.start_hand_ins(shutdown.child_token());
         self.start_spares(shutdown.child_token());
         self.start_disk_watch(shutdown.child_token());
+        self.start_dashboards(shutdown.child_token());
         self.kick();
     }
 
@@ -576,6 +580,7 @@ impl Crew {
         }
         self.transcripts.forget_all();
         self.jobs_erased().await;
+        self.forget_dashboards().await;
         for id in projects {
             self.remove_transcripts(&id).await;
             self.events

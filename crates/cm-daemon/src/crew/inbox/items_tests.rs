@@ -79,6 +79,7 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
                 machine_command: None,
+                dashboard_command: None,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

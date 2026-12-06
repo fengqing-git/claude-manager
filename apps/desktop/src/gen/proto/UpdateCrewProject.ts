@@ -13,4 +13,8 @@ handIn?: CrewHandInCommands, keepMergedWorktrees?: boolean, spareWorktrees?: num
 /**
  * Empty: none.
  */
-machineCommand?: string, };
+machineCommand?: string, 
+/**
+ * Empty: none.
+ */
+dashboardCommand?: string, };

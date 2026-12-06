@@ -93,6 +93,10 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub machine_command: Option<String>,
+    /// Prints the project's numbers for its dashboard, as JSON; runs on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dashboard_command: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -619,6 +623,10 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub machine_command: Option<String>,
+    /// Empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dashboard_command: Option<String>,
 }
 
 /// A member card as the person or a lineup writes it.

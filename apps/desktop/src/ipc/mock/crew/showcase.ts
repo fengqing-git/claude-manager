@@ -20,6 +20,7 @@ export function showcase(crew: CrewState): void {
   project.spareWorktrees = 1;
   project.memberCommands = ['git push origin HEAD', 'pnpm install'];
   project.machineCommand = 'scripts/machines.sh --json';
+  project.dashboardCommand = 'scripts/dashboard.sh';
   const backend = project.members.find((member) => member.id === crewIds.backend);
   if (backend) {
     backend.specTemplate = ['背景', '要做什麼', '不要動', '完成標準'];

@@ -271,6 +271,56 @@
       "addFolder": "Add a folder",
       "addMembers": "Add members"
     },
+    "dashboard": {
+      "better": {
+        "down": "Lower is better",
+        "up": "Higher is better"
+      },
+      "change": "{change} since yesterday",
+      "chart": "Chart",
+      "checking": "Checking…",
+      "day": "Day",
+      "days": "Last 30 days",
+      "editCommand": "Edit command",
+      "fault": {
+        "better": "better can only be up or down",
+        "key": "its key is missing, has a character other than letters, digits and _ - . :, or is over 40 characters",
+        "not_object": "it isn’t a JSON object",
+        "other": "it couldn’t be read",
+        "repeated": "its key repeats an earlier one",
+        "value": "its value is missing or isn’t a number"
+      },
+      "label": "Dashboard",
+      "noReading": "No numbers yet",
+      "none": "No reading",
+      "point": "{day}: {value}",
+      "problem": {
+        "exited": "The command ended with exit code {code}.",
+        "metric": "Metric {place} isn’t shown: {why}.",
+        "not_json": "The output wasn’t a JSON object with a metrics list, or it was over 16 KiB.",
+        "not_run": "The command couldn’t start.",
+        "other": "The command ran into a problem.",
+        "signaled": "The command was stopped before it finished.",
+        "status": "status can only be green or red, so no status is shown this time.",
+        "timed_out": "The command didn’t finish within 60 seconds.",
+        "too_many": "{count, plural, other {It printed # metrics; only the first 12 are shown.}}"
+      },
+      "problems": "{count, plural, one {# problem} other {# problems}}",
+      "problemsTitle": "Problems in the last check",
+      "readAt": "Updated {time}",
+      "refresh": "Check now",
+      "stale": "The check at {checked} didn’t work; the numbers shown are from {read}.",
+      "status": {
+        "green": "Green",
+        "red": "Red"
+      },
+      "table": "Table",
+      "tile": "{label}: {value}",
+      "tileChange": "{label}: {value}, {change} since yesterday",
+      "today": "Today",
+      "value": "Value",
+      "view": "Show as"
+    },
     "landing": {
       "open": "{count, plural, one {# commit not on {into} yet} other {# commits not on {into} yet}}",
       "land": "Land on {into}",

@@ -23,6 +23,7 @@ mod conversation_index;
 mod conversations;
 mod crew;
 mod crew_asks;
+mod crew_dashboard;
 mod crew_diff;
 mod crew_disks;
 mod crew_flow;
@@ -150,6 +151,12 @@ pub use crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAsk, CrewAskKind, CrewAskTarget, MAX_CREW_ASK_CHARS,
     MAX_CREW_ASK_OPTIONS, MAX_CREW_ASKS, MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS,
     MIN_CREW_ASK_OPTIONS,
+};
+pub use crew_dashboard::{
+    CREW_METRIC_DAYS, CrewDashboard, CrewDashboardProblem, CrewDashboardProblemKind,
+    CrewDashboardQuery, CrewDashboardStatus, CrewMetric, CrewMetricBetter, CrewMetricDay,
+    CrewMetricFault, MAX_CREW_DASHBOARD_PROBLEMS, MAX_CREW_METRIC_KEY_CHARS,
+    MAX_CREW_METRIC_LABEL_CHARS, MAX_CREW_METRIC_UNIT_CHARS, MAX_CREW_METRICS,
 };
 pub use crew_diff::{
     CrewDiffFile, CrewDiffHunk, CrewDiffStatus, CrewTaskDiff, CrewTaskDiffQuery,

@@ -62,6 +62,25 @@
       "unread": "Couldn’t read this day’s summary",
       "yesterday": "Yesterday"
     },
+    "dashboardCommand": {
+      "about": "A command that prints the project’s numbers. They show at the top of each goal, each with its trend over the last 30 days.",
+      "command": "Command",
+      "field": {
+        "better": "Optional: up or down, the way that is better. It colors the change since yesterday.",
+        "key": "Letters, digits and _ - . :, up to 40 characters. The trend stays with the key.",
+        "label": "The name shown; the key when left out.",
+        "status": "Optional: green or red, for the project as a whole.",
+        "unit": "Optional, shown after the number.",
+        "value": "A number."
+      },
+      "format": "The command prints JSON like this, as its whole output or its last line:",
+      "limits": "At most 12 metrics, and at most 16 KiB of output.",
+      "remove": "Remove command",
+      "removed": "Dashboard command removed",
+      "saved": "Dashboard command saved",
+      "title": "Dashboard command",
+      "warning": "This command runs on this computer as you every 10 minutes while the project has open goals and work isn’t paused, and when you check now, with 60 seconds each time. Accounts’ sandboxes can change git hooks, git config and scripts in shared folders, and what they change would run here too."
+    },
     "disks": {
       "about": "About disk space",
       "free": "{size} free",
@@ -278,6 +297,7 @@
       "cleanedAfterMerge": "Cleared after merge",
       "commands": "Member commands",
       "commandsCount": "{count, plural, =0 {None} one {# command} other {# commands}}",
+      "dashboard": "Dashboard command",
       "handIn": "Hand-in",
       "handInOff": "Merged on this computer",
       "handInOn": "Merges run your command",
@@ -286,7 +306,7 @@
       "notSet": "Not set",
       "set": "Set",
       "spares": "{count, plural, one {# spare} other {# spares}}",
-      "title": "Hand-in, permissions and machines",
+      "title": "Hand-in, permissions, machines and dashboard",
       "worktrees": "Work folders"
     },
     "worktrees": {

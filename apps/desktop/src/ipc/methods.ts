@@ -77,6 +77,8 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewDashboard,
+  CrewDashboardQuery,
   CrewDigest,
   CrewDigestQuery,
   CrewFlow,
@@ -610,6 +612,8 @@ export interface Methods {
   'crew.stopJob': { params: CrewJobTarget; result: CrewJob };
   /** This computer's build slots and what the project's status command says of others. */
   'crew.machines': { params: CrewProjectTarget; result: CrewMachines };
+  /** The numbers the project's dashboard command printed last, with their daily trend. */
+  'crew.dashboard': { params: CrewDashboardQuery; result: CrewDashboard };
   'crew.answerAsk': { params: AnswerCrewAsk; result: CrewGoal };
   'crew.dismissAsk': { params: CrewAskTarget; result: CrewGoal };
   /** The person decides on a member's request to run a command. */
@@ -900,6 +904,7 @@ export const PROTOCOL_METHODS = [
   'crew.jobs',
   'crew.stopJob',
   'crew.machines',
+  'crew.dashboard',
   'crew.answerAsk',
   'crew.dismissAsk',
   'crew.approve',

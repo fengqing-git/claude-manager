@@ -40,7 +40,14 @@ export function directoryHandlers(crew: CrewState) {
       if (folders) project.folders = folders;
       if (capacities) project.capacities = capacities;
       if (askBeforeLanding !== undefined) project.askBeforeLanding = askBeforeLanding;
-      const { handIn, keepMergedWorktrees, spareWorktrees, memberCommands, machineCommand } = more;
+      const {
+        handIn,
+        keepMergedWorktrees,
+        spareWorktrees,
+        memberCommands,
+        machineCommand,
+        dashboardCommand,
+      } = more;
       if (handIn) {
         if (handIn.command.trim()) project.handIn = handIn;
         else delete project.handIn;
@@ -51,6 +58,10 @@ export function directoryHandlers(crew: CrewState) {
       if (machineCommand !== undefined) {
         if (machineCommand.trim()) project.machineCommand = machineCommand.trim();
         else delete project.machineCommand;
+      }
+      if (dashboardCommand !== undefined) {
+        if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
+        else delete project.dashboardCommand;
       }
       return crew.changedProject(project);
     },

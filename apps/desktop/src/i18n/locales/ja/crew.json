@@ -271,6 +271,56 @@
       "addFolder": "フォルダを加える",
       "addMembers": "メンバーを加える"
     },
+    "dashboard": {
+      "better": {
+        "down": "低いほど良い",
+        "up": "高いほど良い"
+      },
+      "change": "前日比 {change}",
+      "chart": "グラフ",
+      "checking": "読み取り中…",
+      "day": "日付",
+      "days": "過去 30 日間",
+      "editCommand": "コマンドを編集",
+      "fault": {
+        "better": "better は up か down のみです",
+        "key": "key がない、40 文字を超えている、または英数字と _ - . : 以外の文字を含んでいます",
+        "not_object": "JSON オブジェクトではありません",
+        "other": "読み取れません",
+        "repeated": "key が前の項目と重複しています",
+        "value": "value がないか、数値ではありません"
+      },
+      "label": "ダッシュボード",
+      "noReading": "まだ数値がありません",
+      "none": "読み取りなし",
+      "point": "{day}：{value}",
+      "problem": {
+        "exited": "コマンドが終了コード {code} で終わりました。",
+        "metric": "{place} 番目の項目は表示されません：{why}。",
+        "not_json": "出力が metrics の一覧を含む JSON オブジェクトではないか、16 KiB を超えています。",
+        "not_run": "コマンドを起動できませんでした。",
+        "other": "コマンドで問題が起きました。",
+        "signaled": "コマンドは終わる前に停止されました。",
+        "status": "status は green か red のみのため、今回は状態を表示しません。",
+        "timed_out": "コマンドが 60 秒以内に終わりませんでした。",
+        "too_many": "{count, plural, other {# 項目が出力されました。表示するのは最初の 12 項目だけです。}}"
+      },
+      "problems": "{count, plural, other {問題 # 件}}",
+      "problemsTitle": "前回の読み取りで起きた問題",
+      "readAt": "{time} 更新",
+      "refresh": "今すぐ読み取る",
+      "stale": "{checked} の読み取りは失敗しました。表示しているのは {read} に読み取った数値です。",
+      "status": {
+        "green": "グリーン",
+        "red": "レッド"
+      },
+      "table": "表",
+      "tile": "{label}：{value}",
+      "tileChange": "{label}：{value}、前日比 {change}",
+      "today": "今日",
+      "value": "値",
+      "view": "表示方法"
+    },
     "landing": {
       "open": "{count, plural, other {{into} に入っていないコミット # 件}}",
       "land": "{into} に取り込む",

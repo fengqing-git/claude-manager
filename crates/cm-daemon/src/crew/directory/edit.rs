@@ -80,6 +80,7 @@ impl Crew {
                 spare_worktrees: 0,
                 member_commands: Vec::new(),
                 machine_command: None,
+                dashboard_command: None,
                 created_at: now,
                 updated_at: now,
             },
@@ -101,6 +102,7 @@ impl Crew {
         params: UpdateCrewProject,
     ) -> Result<CrewProject, ApiError> {
         let changes = settings::Changes::of(&params)?;
+        let sets_dashboard = changes.sets_dashboard();
         let folders = match params.folders {
             Some(folders) => Some(self.checked_folders(folders).await?),
             None => None,
@@ -129,6 +131,11 @@ impl Crew {
             Ok(())
         })
         .await
+        .inspect(|changed| {
+            if sets_dashboard {
+                self.dashboard_changed(&changed.id);
+            }
+        })
     }
 
     /// Refused while a task of it works; branches, conversations and the worktrees of tasks that
@@ -199,6 +206,7 @@ impl Crew {
         };
         // From here no command starts for them; those running end.
         self.end_hand_ins(&gone);
+        self.forget_dashboard(project).await;
         for goal in &goals {
             self.stops.forget(goal);
         }

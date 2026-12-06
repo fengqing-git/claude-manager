@@ -1,5 +1,6 @@
 // 協作's methods as the daemon answers them (docs/crew.md), on sample data.
 import type { MockRuntime } from '../runtime';
+import { dashboardHandlers } from './dashboard';
 import { directoryHandlers } from './directory';
 import { opsHandlers } from './opsHandlers';
 import { crewIds, goalIds } from './samples';
@@ -33,6 +34,7 @@ export class MockCrew extends CrewState {
       ...directoryHandlers(this),
       ...workHandlers(this),
       ...opsHandlers(this),
+      ...dashboardHandlers(this),
     };
     const guarded = Object.entries(handlers).map(([method, handler]) => [
       method,

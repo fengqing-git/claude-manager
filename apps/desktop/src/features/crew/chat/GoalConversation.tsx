@@ -11,6 +11,7 @@ import { baseName } from '@/lib/paths';
 import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem } from '@/ui/Menu';
 import { useGoalChange } from '../crewMutations';
+import { GoalDashboard } from '../dashboard';
 import { LineupPin } from '../lineupCard';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
@@ -184,6 +185,7 @@ export function GoalConversation({
       <LandingLine goal={goal} isHandedIn={isHandedIn} />
       <RecordLine goal={goal} />
       <FlowCard project={project} goal={goal} />
+      <GoalDashboard project={project} />
       <TakeOverDialog goal={goal} isOpen={isAskingAnew} onOpenChange={setAskingAnew} />
       <LinkAccountProvider value={goal.chat?.instance ?? null}>
         {/* Both views stay laid out, one over the other: switching only uncovers. */}

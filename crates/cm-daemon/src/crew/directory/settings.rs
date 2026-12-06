@@ -1,5 +1,6 @@
 //! A project's settings that only the person writes (hand-in, worktrees, member commands, the
-//! machine status command) and a card's spec template: as the store keeps them, and checked.
+//! machine status and dashboard commands) and a card's spec template: as the store keeps them,
+//! and checked.
 
 use cm_proto::{
     ApiError, CrewHandInCommands, CrewMember, CrewProject, MAX_CREW_COMMAND_CHARS,
@@ -24,6 +25,8 @@ struct Settings {
     member_commands: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     machine_command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dashboard_command: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -42,6 +45,7 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         spare_worktrees: view.spare_worktrees,
         member_commands: view.member_commands.clone(),
         machine_command: view.machine_command.clone(),
+        dashboard_command: view.dashboard_command.clone(),
     }))
 }
 
@@ -52,6 +56,7 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
     view.spare_worktrees = settings.spare_worktrees.min(MAX_CREW_SPARE_WORKTREES);
     view.member_commands = settings.member_commands;
     view.machine_command = settings.machine_command;
+    view.dashboard_command = settings.dashboard_command;
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
@@ -77,6 +82,7 @@ pub(super) struct Changes {
     spare_worktrees: Option<u32>,
     member_commands: Option<Vec<String>>,
     machine_command: Option<Option<String>>,
+    dashboard_command: Option<Option<String>>,
 }
 
 impl Changes {
@@ -118,6 +124,11 @@ impl Changes {
                 .as_deref()
                 .map(|text| command("machineCommand", text))
                 .transpose()?,
+            dashboard_command: update
+                .dashboard_command
+                .as_deref()
+                .map(|text| command("dashboardCommand", text))
+                .transpose()?,
         })
     }
 
@@ -137,6 +148,14 @@ impl Changes {
         if let Some(command) = self.machine_command {
             view.machine_command = command;
         }
+        if let Some(command) = self.dashboard_command {
+            view.dashboard_command = command;
+        }
+    }
+
+    /// The dashboard command is set anew, or taken away.
+    pub(super) fn sets_dashboard(&self) -> bool {
+        self.dashboard_command.is_some()
     }
 }
 

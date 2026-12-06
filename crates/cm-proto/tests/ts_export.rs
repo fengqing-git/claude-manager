@@ -368,6 +368,15 @@ fn exports_typescript_bindings() {
     export::<cm_proto::CrewMachines>(&config, write);
     export::<cm_proto::CrewChatSeats>(&config, write);
     export::<cm_proto::CrewDisk>(&config, write);
+    export::<cm_proto::CrewDashboardStatus>(&config, write);
+    export::<cm_proto::CrewMetricBetter>(&config, write);
+    export::<cm_proto::CrewMetricDay>(&config, write);
+    export::<cm_proto::CrewMetric>(&config, write);
+    export::<cm_proto::CrewDashboardProblemKind>(&config, write);
+    export::<cm_proto::CrewMetricFault>(&config, write);
+    export::<cm_proto::CrewDashboardProblem>(&config, write);
+    export::<cm_proto::CrewDashboard>(&config, write);
+    export::<cm_proto::CrewDashboardQuery>(&config, write);
     export::<cm_proto::CrewHandInCommands>(&config, write);
     export::<cm_proto::CrewHandInState>(&config, write);
     export::<cm_proto::CrewHandIn>(&config, write);

@@ -271,6 +271,56 @@
       "addFolder": "加入資料夾",
       "addMembers": "加入成員"
     },
+    "dashboard": {
+      "better": {
+        "down": "越低越好",
+        "up": "越高越好"
+      },
+      "change": "比昨天 {change}",
+      "chart": "圖表",
+      "checking": "正在讀取…",
+      "day": "日期",
+      "days": "最近 30 天",
+      "editCommand": "編輯指令",
+      "fault": {
+        "better": "better 只能是 up 或 down",
+        "key": "key 缺少、超過 40 字，或含有字母、數字和 _ - . : 以外的字元",
+        "not_object": "不是 JSON 物件",
+        "other": "無法讀取",
+        "repeated": "key 和前面某一項重複",
+        "value": "value 缺少或不是數字"
+      },
+      "label": "儀表板",
+      "noReading": "還沒有數字",
+      "none": "沒有讀數",
+      "point": "{day}：{value}",
+      "problem": {
+        "exited": "指令以結束碼 {code} 結束。",
+        "metric": "第 {place} 項沒有顯示：{why}。",
+        "not_json": "輸出不是含 metrics 清單的 JSON 物件，或超過 16 KiB。",
+        "not_run": "指令無法啟動。",
+        "other": "指令出了問題。",
+        "signaled": "指令還沒跑完就被中止了。",
+        "status": "status 只能是 green 或 red，這次不顯示狀態。",
+        "timed_out": "指令 60 秒內沒有結束。",
+        "too_many": "{count, plural, other {印出了 # 項，只顯示前 12 項。}}"
+      },
+      "problems": "{count, plural, other {# 個問題}}",
+      "problemsTitle": "上次讀取的問題",
+      "readAt": "{time} 更新",
+      "refresh": "立即讀取",
+      "stale": "{checked} 那次讀取沒有成功，顯示的是 {read} 讀到的數字。",
+      "status": {
+        "green": "綠燈",
+        "red": "紅燈"
+      },
+      "table": "表格",
+      "tile": "{label}：{value}",
+      "tileChange": "{label}：{value}，比昨天 {change}",
+      "today": "今天",
+      "value": "數值",
+      "view": "顯示方式"
+    },
     "landing": {
       "open": "{count, plural, other {# 個提交還沒合進 {into}}}",
       "land": "合進 {into}",

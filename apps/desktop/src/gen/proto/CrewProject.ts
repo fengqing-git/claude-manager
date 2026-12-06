@@ -47,4 +47,8 @@ memberCommands?: Array<string>,
 /**
  * Says how other build machines stand, as JSON; runs on this computer.
  */
-machineCommand?: string, createdAt: string, updatedAt: string, };
+machineCommand?: string, 
+/**
+ * Prints the project's numbers for its dashboard, as JSON; runs on this computer.
+ */
+dashboardCommand?: string, createdAt: string, updatedAt: string, };

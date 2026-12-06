@@ -284,6 +284,7 @@ async fn project(
                     spare_worktrees: None,
                     member_commands: None,
                     machine_command: None,
+                    dashboard_command: None,
                 })
                 .await
                 .map_err(local_error)?;

@@ -22,6 +22,7 @@ impl View {
             spare_worktrees: _,
             member_commands: _,
             machine_command: _,
+            dashboard_command: _,
         } = project;
         let places = self.places();
         phone::CrewProject {

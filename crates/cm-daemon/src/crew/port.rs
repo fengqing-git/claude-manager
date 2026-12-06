@@ -220,6 +220,9 @@ impl Crew {
                 "The project asks before landing: the user agrees first, then `land` with agreed: true.\n",
             );
         }
+        if project.view.dashboard_command.is_some() {
+            text.push_str("The project has a dashboard: `machines` gives its latest numbers.\n");
+        }
         let counts = state.counts(found);
         text.push_str(&format!(
             "Tasks: {} working, {} waiting, {} for you, {} waiting for the person, {} closed\n",

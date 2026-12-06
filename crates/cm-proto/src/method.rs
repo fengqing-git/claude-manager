@@ -44,6 +44,7 @@ use crate::crew::{
     UpdateCrewMember, UpdateCrewProject,
 };
 use crate::crew_asks::{AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget};
+use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
 use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
@@ -570,6 +571,8 @@ methods! {
     "crew.stopJob" => CrewStopJob(CrewJobTarget) -> CrewJob;
     /// This computer's build slots and what the project's status command says of other machines.
     "crew.machines" => CrewMachinesGet(CrewProjectTarget) -> CrewMachines;
+    /// The numbers the project's dashboard command printed last, with their daily trend.
+    "crew.dashboard" => CrewDashboardGet(CrewDashboardQuery) -> CrewDashboard;
     "crew.answerAsk" => CrewAnswerAsk(AnswerCrewAsk) -> CrewGoal;
     "crew.dismissAsk" => CrewDismissAsk(CrewAskTarget) -> CrewGoal;
     /// The person decides on a member's request to run a command.

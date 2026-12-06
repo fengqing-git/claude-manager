@@ -417,6 +417,13 @@ pub(crate) async fn machines(
     crew(daemon)?.machines(&params.project).await
 }
 
+pub(crate) async fn dashboard(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewDashboardQuery,
+) -> Result<cm_proto::CrewDashboard, ApiError> {
+    crew(daemon)?.dashboard(params).await
+}
+
 pub(crate) async fn answer_ask(
     daemon: &Arc<Daemon>,
     params: AnswerCrewAsk,

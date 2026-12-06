@@ -19,7 +19,7 @@ async function open({ showOps = false } = {}) {
   if (showOps) latestMockCrew()?.showOps();
   const view = renderWithProviders(<Live />, { connection, path: '/team', route: '/team' });
   await screen.findByRole('dialog', { name: '專案設定' });
-  const rows = () => screen.getByRole('region', { name: '交件、權限與機器' });
+  const rows = () => screen.getByRole('region', { name: '交件、權限、機器與儀表板' });
   const row = (name: RegExp) => within(rows()).getByRole('button', { name });
   const project = async () =>
     (await connection.client.call('crew.projects', null)).find(
@@ -33,7 +33,7 @@ afterEach(() => {
   resetCrew();
 });
 
-describe('交件、權限與機器', () => {
+describe('交件、權限、機器與儀表板', () => {
   it('says what is set on each row', async () => {
     const view = await open({ showOps: true });
     expect(view.row(/^交件/)).toHaveTextContent('合併時交給你的指令');

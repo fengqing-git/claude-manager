@@ -51,6 +51,7 @@ const CREW_ROOTS: readonly QueryKey[] = [
   ['crewWatches'],
   ['crewJobs'],
   ['crewMachines'],
+  ['crewDashboard'],
   ['crewWorktrees'],
   ['crewTaskDiff'],
 ];
@@ -176,6 +177,7 @@ function forgetProject(client: QueryClient, project: string): void {
     queryKeys.crewWatches(project),
     queryKeys.crewJobs(project),
     queryKeys.crewMachines(project),
+    queryKeys.crewDashboard(project),
     queryKeys.crewWorktrees(project),
   ]) {
     client.removeQueries({ queryKey: key });

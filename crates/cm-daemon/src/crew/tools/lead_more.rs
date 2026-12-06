@@ -192,7 +192,13 @@ impl Lead<'_> {
     }
 
     pub(super) async fn machines(&self) -> Result<Value, ApiError> {
-        self.crew.machines_tool(&self.project()?).await
+        let project = self.project()?;
+        let mut answer = self.crew.machines_tool(&project).await?;
+        // The dashboard is the lead's, not the members'.
+        if let Some(dashboard) = self.crew.dashboard_tool(&project).await {
+            answer["dashboard"] = dashboard;
+        }
+        Ok(answer)
     }
 }
 

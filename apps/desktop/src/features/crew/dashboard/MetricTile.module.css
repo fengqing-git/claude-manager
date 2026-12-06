@@ -1,0 +1,129 @@
+/* One number: its name over its value, unit and change; the trend at the side. */
+.tile {
+  display: grid;
+  grid-template-areas:
+    "label spark"
+    "reading spark";
+  grid-template-columns: minmax(0, auto) auto;
+  align-items: center;
+  column-gap: 14px;
+  min-width: 0;
+  max-width: 272px;
+  padding: 4px 12px 4px 8px;
+  border: none;
+  border-radius: 10px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.tile[data-hovered],
+.tile[aria-expanded="true"] {
+  background: var(--crew-line);
+}
+
+.tile[data-pressed] {
+  background: var(--crew-line-2);
+}
+
+.tile[data-focus-visible] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.label {
+  grid-area: label;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font: 11.5px / 16px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading {
+  display: flex;
+  grid-area: reading;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.value {
+  color: var(--crew-text);
+  font: 600 15px / 20px var(--font-ui);
+  letter-spacing: -0.01em;
+}
+
+.unit {
+  min-width: 0;
+  max-width: 9em;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font: 11.5px / 1 var(--font-ui);
+  text-overflow: ellipsis;
+}
+
+.change {
+  margin-inline-start: 4px;
+  font: 600 11.5px / 1 var(--font-ui);
+}
+
+.change[data-tone="ok"] {
+  color: var(--crew-ok-ink);
+}
+
+.change[data-tone="danger"] {
+  color: var(--crew-danger-ink);
+}
+
+.change[data-tone="neutral"] {
+  color: var(--crew-text-4);
+}
+
+.spark {
+  display: block;
+  grid-area: spark;
+  overflow: visible;
+}
+
+.sparkLine {
+  fill: none;
+  stroke: color-mix(in srgb, var(--crew-text-4) 70%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sparkLone {
+  fill: color-mix(in srgb, var(--crew-text-4) 70%, transparent);
+}
+
+.sparkNow {
+  fill: var(--color-accent);
+}
+
+@container dashboard (max-width: 440px) {
+  .spark {
+    display: none;
+  }
+
+  .tile {
+    column-gap: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .sparkLine {
+    stroke: CanvasText;
+  }
+
+  .sparkLone,
+  .sparkNow {
+    fill: CanvasText;
+  }
+}
