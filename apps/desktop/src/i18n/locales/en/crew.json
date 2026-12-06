@@ -784,11 +784,14 @@
       "restingUnknown": "{who} is at its usage limit; when it resets isn’t known",
       "unavailable": "{who} can’t work right now; you were told",
       "who": "{worker} ({members})",
+      "family": "{worker} on its {family} models",
+      "othersWork": "Its cards on other models keep working: {cards}",
       "tasksWait": "{count, plural, one {Its task here waits and goes on by itself} other {Its # tasks here wait and go on by themselves}}",
       "lineupApplied": "You applied the lineup: {cards}",
       "lineupDismissed": "You dismissed the lineup",
       "paused": "You paused all work",
       "resumed": "You resumed all work",
+      "movedIn": "{count, plural, one {The lead of goal “{title}” moved # task here; it is this goal’s now} other {The lead of goal “{title}” moved # tasks here; they are this goal’s now}}",
       "jobExited": "A background job ended with exit code {code}",
       "jobStopped": "A background job was stopped",
       "jobUnknown": "A background job ended; how isn’t known",
@@ -809,6 +812,11 @@
       },
       "quotaHeld": "New tasks on it wait for the reset",
       "quotaStarts": "New tasks still start on it",
+      "quotaRunsOut": "At this rate, {who} runs out of its {window} usage at about {time}",
+      "quotaRunsOutResets": "At this rate, {who} runs out of its {window} usage at about {time}, before it resets {resets}",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "Cards with room now: {cards}",
+      "quotaNoRoom": "No card has room now",
       "review": "On the review of “{title}”",
       "variantsMerged": "{count, plural, one {A version of “{title}” is merged; # other is still open} other {A version of “{title}” is merged; # others are still open}}",
       "variantsSettled": "{count, plural, one {The version of “{title}” is settled} other {All # versions of “{title}” are settled}}",
@@ -816,6 +824,7 @@
       "chatsBusy": "{count, plural, one {Every conversation for crews is in use, so # task waits} other {Every conversation for crews is in use, so # tasks wait}}",
       "userAnswered": "You answered the lead’s question",
       "userDismissed": "You dismissed the lead’s question",
+      "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
       "label": {
         "question": "Question",
         "options": "Options",
@@ -833,7 +842,9 @@
         "step": "Last step",
         "files": "Files",
         "reason": "Why",
-        "answer": "Your answer"
+        "answer": "Your answer",
+        "summary": "What it says it does",
+        "disks": "Disks"
       }
     }
   }

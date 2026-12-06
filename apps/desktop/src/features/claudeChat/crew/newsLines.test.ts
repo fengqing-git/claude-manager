@@ -49,6 +49,25 @@ describe('news the daemon typed in', () => {
     ]);
   });
 
+  it('keep a kind whose words changed as it came, with its new lines', () => {
+    const approval = named('approval_summary')?.text ?? '';
+    const changed = approval.replace('Its summary, as the person reads it first:', 'Its gist:');
+    expect(newsLines(told(changed))?.entries[0]?.parts.at(-2)).toEqual({
+      label: null,
+      text: 'Its gist:',
+    });
+    const room = (named('quota_runs_out')?.text ?? '').replace('Cards with room', 'Seats free');
+    const read = newsLines(told(room))?.entries[0];
+    expect(read?.said).toMatchObject({ kind: 'quotaRunsOut' });
+    expect(read?.said).not.toHaveProperty('room');
+    expect(read?.parts).toEqual([{ label: null, text: 'Seats free now: 審查, 後端.' }]);
+    const window = (named('quota_runs_out')?.text ?? '').replace(
+      'its weekly usage',
+      'its monthly usage',
+    );
+    expect(newsLines(told(window))?.entries[0]?.said).toBeNull();
+  });
+
   it('are only what the daemon typed in', () => {
     expect(newsLines('[Collaboration update]\n\nTask t7k2a "x" — Demo1 finished.')).toBeNull();
     expect(newsLines('please read the [Crew update]\n')).toBeNull();
@@ -68,6 +87,7 @@ describe('news in the person’s language', () => {
   it.each([
     ['question', ['前端對「登入頁」有個問題']],
     ['approval', ['前端為「登入頁」請求執行指令']],
+    ['approval_summary', ['前端為「登入頁」請求執行指令']],
     ['done', ['後端回報「註冊頁」完成了', '第 1 版，共 2 版']],
     ['done_review', ['前端回報「部署」完成，但還沒驗證', '審查結論：修了再放行，2 則意見']],
     ['done_failed', ['前端回報「部署」做不到']],
@@ -85,7 +105,23 @@ describe('news in the person’s language', () => {
       'unavailable',
       ['Work（前端、後端）目前無法工作，已通知你', '它在這裡的 2 個任務會等著，之後自動接續'],
     ],
+    [
+      'resting_family',
+      [
+        'Work 的 Claude/GPT 模型（前端、後端）已達用量上限，[2026-12-06T13:26:00Z] 重置',
+        '它在這裡的 2 個任務會等著，之後自動接續',
+      ],
+    ],
+    [
+      'resting_family_others',
+      [
+        'Work 的 Claude/GPT 模型（前端、後端）已達用量上限，[2026-12-06T13:26:00Z] 重置',
+        '它在其他模型上的卡片照常工作：審查',
+        '它在這裡的 2 個任務會等著，之後自動接續',
+      ],
+    ],
     ['lineup_applied', ['你套用了陣容：前端、後端']],
+    ['moved_in', ['目標「舊目標」的監工把 2 個任務移到這個目標，現在歸這裡負責']],
     ['job_exited', ['背景工作結束了，結束碼 1']],
     ['hand_in_merged', ['專案佇列已合併「登入頁」，提交 abc1234']],
     ['silent', ['前端在「登入頁」已經 20 分鐘沒有動靜']],
@@ -97,8 +133,23 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['quota_weekly', ['Work（前端）的每週額度已用了 80%', '新任務仍會在它上面開始']],
+    [
+      'quota_runs_out',
+      [
+        '照目前的速度，Work（前端）的每週額度約在 [2026-12-06T16:00:00Z] 用完，比 [2026-12-07T08:43:00Z] 的重置還早',
+        '現在還有餘力的卡片：審查、後端',
+      ],
+    ],
+    [
+      'quota_runs_out_named',
+      [
+        '照目前的速度，Antigravity (Claude/GPT)（前端）的 Claude/GPT 5 小時額度約在 [2026-12-06T16:00:00Z] 用完',
+        '現在沒有卡片還有餘力',
+      ],
+    ],
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
     ['paused', ['你暫停了所有工作']],
+    ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });

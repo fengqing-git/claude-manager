@@ -784,11 +784,14 @@
       "restingUnknown": "{who}已达用量上限，不知道何时重置",
       "unavailable": "{who}目前无法工作，已通知你",
       "who": "{worker}（{members}）",
+      "family": "{worker}的{family}模型",
+      "othersWork": "它在其他模型上的卡片照常工作：{cards}",
       "tasksWait": "它在这里的 {count} 个任务会等着，之后自动接续",
       "lineupApplied": "你应用了阵容：{cards}",
       "lineupDismissed": "你略过了这份阵容",
       "paused": "你暂停了所有工作",
       "resumed": "你恢复了所有工作",
+      "movedIn": "目标“{title}”的监工把 {count} 个任务移到这个目标，现在归这里负责",
       "jobExited": "后台作业结束了，退出码 {code}",
       "jobStopped": "后台作业被停下了",
       "jobUnknown": "后台作业结束了，不知道结果如何",
@@ -809,6 +812,11 @@
       },
       "quotaHeld": "新任务会等它重置后再开始",
       "quotaStarts": "新任务仍会在它上面开始",
+      "quotaRunsOut": "照目前的速度，{who}的{window}额度约在 {time} 用完",
+      "quotaRunsOutResets": "照目前的速度，{who}的{window}额度约在 {time} 用完，比 {resets} 的重置还早",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "现在还有余力的卡片：{cards}",
+      "quotaNoRoom": "现在没有卡片还有余力",
       "review": "关于“{title}”的审查",
       "variantsMerged": "“{title}”已合并其中一版，还有 {count} 版开着",
       "variantsSettled": "“{title}”的 {count} 个版本都有结果了",
@@ -816,6 +824,7 @@
       "chatsBusy": "协作用的对话都在使用中，{count} 个任务排队等候",
       "userAnswered": "你回答了监工的问题",
       "userDismissed": "你略过了监工的问题",
+      "disksLow": "工作会用到的磁盘快满了（剩不到 20 GB，也不到一成），还没有工作因此停下",
       "label": {
         "question": "问题",
         "options": "选项",
@@ -833,7 +842,9 @@
         "step": "最后一步",
         "files": "文件",
         "reason": "原因",
-        "answer": "你的回答"
+        "answer": "你的回答",
+        "summary": "成员的说明",
+        "disks": "磁盘"
       }
     }
   }

@@ -19,7 +19,7 @@ fn at(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
-fn asked(command: Option<&str>) -> News {
+fn asked(command: Option<&str>, summary: Option<&str>) -> News {
     News::Question {
         task: "t00001".into(),
         title: "登入頁".into(),
@@ -36,7 +36,7 @@ fn asked(command: Option<&str>) -> News {
         },
         command: command.map(str::to_owned),
         asked: Some("q2".into()),
-        summary: None,
+        summary: summary.map(str::to_owned),
     }
 }
 
@@ -97,6 +97,20 @@ fn unavailable(resting: bool, until: Option<Timestamp>, why: &str) -> News {
     }
 }
 
+/// Work's Claude/GPT models at their limit, and its cards on other models that go on.
+fn family_rest(going: &[&str]) -> News {
+    let mut news = unavailable(
+        true,
+        Some(at("2026-12-06T13:26:00Z")),
+        "Third-party quota reached.",
+    );
+    if let News::MemberUnavailable { family, others, .. } = &mut news {
+        *family = Some("Claude/GPT".into());
+        *others = texts(going);
+    }
+    news
+}
+
 fn job(task: Option<&str>, exit_code: Option<i32>, is_stopped: bool) -> News {
     News::JobEnded {
         job: "j1".into(),
@@ -130,11 +144,29 @@ fn quota(window: &str, percent: u32, resets_at: Option<Timestamp>, is_held: bool
     }
 }
 
+fn runs_out(worker: &str, window: &str, resets_at: Option<Timestamp>, room: &[&str]) -> News {
+    News::QuotaRunsOut {
+        worker: worker.into(),
+        window: window.into(),
+        runs_out_at: at("2026-12-06T16:00:00Z"),
+        resets_at,
+        members: texts(&["前端"]),
+        room: texts(room),
+    }
+}
+
 /// One of each kind and of each way it is said, in the order of `newsLines.json`.
 fn samples() -> Vec<(&'static str, News)> {
     vec![
-        ("question", asked(None)),
-        ("approval", asked(Some("git push origin main"))),
+        ("question", asked(None, None)),
+        ("approval", asked(Some("git push origin main"), None)),
+        (
+            "approval_summary",
+            asked(
+                Some("git push origin main"),
+                Some("Pushes the release build to main."),
+            ),
+        ),
         (
             "done",
             News::Done {
@@ -208,6 +240,8 @@ fn samples() -> Vec<(&'static str, News)> {
         ),
         ("resting_unknown", unavailable(true, None, "")),
         ("unavailable", unavailable(false, None, "Signed out.")),
+        ("resting_family", family_rest(&[])),
+        ("resting_family_others", family_rest(&["審查"])),
         (
             "lineup_applied",
             News::Lineup {
@@ -224,6 +258,14 @@ fn samples() -> Vec<(&'static str, News)> {
         ),
         ("paused", News::Paused { paused: true }),
         ("resumed", News::Paused { paused: false }),
+        (
+            "moved_in",
+            News::MovedIn {
+                from: "o00002".into(),
+                title: "舊目標".into(),
+                tasks: texts(&["t00001", "t00002"]),
+            },
+        ),
         ("job_exited", job(Some("t00001"), Some(1), false)),
         ("job_stopped", job(None, None, true)),
         ("job_unknown", job(None, None, false)),
@@ -282,6 +324,19 @@ fn samples() -> Vec<(&'static str, News)> {
         ),
         ("quota_weekly", quota("weekly", 80, None, false)),
         (
+            "quota_runs_out",
+            runs_out(
+                "Work",
+                "weekly",
+                Some(at("2026-12-07T08:43:00Z")),
+                &["審查", "後端"],
+            ),
+        ),
+        (
+            "quota_runs_out_named",
+            runs_out("Antigravity (Claude/GPT)", "Claude/GPT 5-hour", None, &[]),
+        ),
+        (
             "review",
             News::Review {
                 task: "t00001".into(),
@@ -332,6 +387,15 @@ fn samples() -> Vec<(&'static str, News)> {
             News::UserAnswered {
                 question: "Ship today?".into(),
                 answer: None,
+            },
+        ),
+        (
+            "disks_low",
+            News::DisksLow {
+                disks: texts(&[
+                    "On this computer, T7: 12.4 GB free of 1.0 TB",
+                    "On build-mac, Macintosh HD: 9.5 GB free of 494 GB",
+                ]),
             },
         ),
     ]

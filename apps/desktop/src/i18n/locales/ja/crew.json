@@ -784,11 +784,14 @@
       "restingUnknown": "{who}は使用上限に達しています。リセット時刻は不明です",
       "unavailable": "{who}は今は作業できません。お知らせ済みです",
       "who": "{worker}（{members}）",
+      "family": "{worker}の{family}モデル",
+      "othersWork": "ほかのモデルのカードはそのまま動きます：{cards}",
       "tasksWait": "ここでのタスク {count} 件は待機し、あとで自動的に再開します",
       "lineupApplied": "編成を適用しました：{cards}",
       "lineupDismissed": "この編成を見送りました",
       "paused": "すべての作業を一時停止しました",
       "resumed": "すべての作業を再開しました",
+      "movedIn": "目標「{title}」の監督がタスク {count} 件をこの目標に移しました。いまはこの目標のタスクです",
       "jobExited": "バックグラウンド作業が終了コード {code} で終わりました",
       "jobStopped": "バックグラウンド作業が止められました",
       "jobUnknown": "バックグラウンド作業が終わりました。結果は不明です",
@@ -809,6 +812,11 @@
       },
       "quotaHeld": "新しいタスクはリセットまで待機します",
       "quotaStarts": "新しいタスクはまだ開始されます",
+      "quotaRunsOut": "このペースだと、{who}は {time} ごろ{window}上限に達します",
+      "quotaRunsOutResets": "このペースだと、{who}は {time} ごろ{window}上限に達します。リセットは {resets} です",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "いま余裕のあるカード：{cards}",
+      "quotaNoRoom": "いま余裕のあるカードはありません",
       "review": "「{title}」のレビューについて",
       "variantsMerged": "「{title}」の案の 1 つがマージされ、{count} 案がまだ開いています",
       "variantsSettled": "「{title}」の {count} 案すべてに結果が出ました",
@@ -816,6 +824,7 @@
       "chatsBusy": "コラボレーション用の会話がすべて使用中のため、{count} 件のタスクが待機しています",
       "userAnswered": "監督の質問に答えました",
       "userDismissed": "監督の質問を見送りました",
+      "disksLow": "作業で使うディスクの空きが少なくなっています（20 GB 未満かつ容量の 1 割未満）。これで止まっている作業はありません",
       "label": {
         "question": "質問",
         "options": "選択肢",
@@ -833,7 +842,9 @@
         "step": "最後のステップ",
         "files": "ファイル",
         "reason": "理由",
-        "answer": "あなたの回答"
+        "answer": "あなたの回答",
+        "summary": "メンバーによる説明",
+        "disks": "ディスク"
       }
     }
   }

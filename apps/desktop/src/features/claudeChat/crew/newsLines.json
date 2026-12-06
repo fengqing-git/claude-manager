@@ -24,7 +24,7 @@
     },
     {
       "name": "approval",
-      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\ngit push origin main\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo publish the build.\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2). Approve only what you would run yourself; else deny it, or tell the person it waits for them on the task.",
+      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\ngit push origin main\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo publish the build.\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.",
       "said": {
         "kind": "approval",
         "member": "前端",
@@ -38,6 +38,29 @@
         {
           "label": "why",
           "text": "To publish the build."
+        }
+      ]
+    },
+    {
+      "name": "approval_summary",
+      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\ngit push origin main\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo publish the build.\n</data 0123456789ab>\nIts summary, as the person reads it first:\n<data 0123456789ab>\nPushes the release build to main.\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too.",
+      "said": {
+        "kind": "approval",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "command",
+          "text": "git push origin main"
+        },
+        {
+          "label": "why",
+          "text": "To publish the build."
+        },
+        {
+          "label": "summary",
+          "text": "Pushes the release build to main."
         }
       ]
     },
@@ -303,6 +326,43 @@
       ]
     },
     {
+      "name": "resting_family",
+      "text": "Work on its Claude/GPT models (前端, 後端) is at its usage limit until 2026-12-06T13:26:00Z.\n<data 0123456789ab>\nThird-party quota reached.\n</data 0123456789ab>\nIts tasks here wait and go on by themselves: t00001, t00002.\nNext: nothing, or move a task that cannot wait; a lineup can set 前端, 後端 to a model outside Claude/GPT.",
+      "said": {
+        "kind": "resting",
+        "worker": "Work",
+        "members": ["前端", "後端"],
+        "family": "Claude/GPT",
+        "until": "2026-12-06T13:26:00Z",
+        "count": 2
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "Third-party quota reached."
+        }
+      ]
+    },
+    {
+      "name": "resting_family_others",
+      "text": "Work on its Claude/GPT models (前端, 後端; its cards on other models keep working: 審查) is at its usage limit until 2026-12-06T13:26:00Z.\n<data 0123456789ab>\nThird-party quota reached.\n</data 0123456789ab>\nIts tasks here wait and go on by themselves: t00001, t00002.\nNext: nothing, or move a task that cannot wait to 審查; a lineup can set 前端, 後端 to a model outside Claude/GPT.",
+      "said": {
+        "kind": "resting",
+        "worker": "Work",
+        "members": ["前端", "後端"],
+        "family": "Claude/GPT",
+        "others": ["審查"],
+        "until": "2026-12-06T13:26:00Z",
+        "count": 2
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "Third-party quota reached."
+        }
+      ]
+    },
+    {
       "name": "lineup_applied",
       "text": "The person applied your lineup. The cards it set: 前端, 後端. Call members for the project's members now.",
       "said": {
@@ -332,6 +392,16 @@
       "text": "The person resumed all work; what was paused goes on by itself.",
       "said": {
         "kind": "resumed"
+      },
+      "parts": []
+    },
+    {
+      "name": "moved_in",
+      "text": "The lead of goal “舊目標” (o00002) moved these tasks to this goal: t00001, t00002. They are this goal's now.\nNext: read them; merge or close those that are done, and start what is to follow them.",
+      "said": {
+        "kind": "movedIn",
+        "title": "舊目標",
+        "count": 2
       },
       "parts": []
     },
@@ -529,6 +599,34 @@
       "parts": []
     },
     {
+      "name": "quota_runs_out",
+      "text": "Work (前端) runs out of its weekly usage at about 2026-12-06T16:00:00Z at this rate, before it resets 2026-12-07T08:43:00Z.\nCards with room now: 審查, 後端.\nNext: move waiting work there, or plan a handover.",
+      "said": {
+        "kind": "quotaRunsOut",
+        "worker": "Work",
+        "members": ["前端"],
+        "window": "weekly",
+        "runsOutAt": "2026-12-06T16:00:00Z",
+        "resets": "2026-12-07T08:43:00Z",
+        "room": ["審查", "後端"]
+      },
+      "parts": []
+    },
+    {
+      "name": "quota_runs_out_named",
+      "text": "Antigravity (Claude/GPT) (前端) runs out of its Claude/GPT 5-hour usage at about 2026-12-06T16:00:00Z at this rate.\nNo card has room now.\nNext: plan a handover, or let its work wait for the reset.",
+      "said": {
+        "kind": "quotaRunsOut",
+        "worker": "Antigravity (Claude/GPT)",
+        "members": ["前端"],
+        "window": "five_hour",
+        "windowName": "Claude/GPT",
+        "runsOutAt": "2026-12-06T16:00:00Z",
+        "room": []
+      },
+      "parts": []
+    },
+    {
       "name": "review",
       "text": "Review of “登入頁” (t00001): It reported its fix, but review t0000b has had its 3 rounds.",
       "said": {
@@ -613,6 +711,19 @@
         {
           "label": "question",
           "text": "Ship today?"
+        }
+      ]
+    },
+    {
+      "name": "disks_low",
+      "text": "Nearly full, under 20 GB and a tenth free; nothing waits for it:\n<data 0123456789ab>\nOn this computer, T7: 12.4 GB free of 1.0 TB\nOn build-mac, Macintosh HD: 9.5 GB free of 494 GB\n</data 0123456789ab>\nNext: have space freed there or build elsewhere; machines tells how each stands.",
+      "said": {
+        "kind": "disksLow"
+      },
+      "parts": [
+        {
+          "label": "disks",
+          "text": "On this computer, T7: 12.4 GB free of 1.0 TB\nOn build-mac, Macintosh HD: 9.5 GB free of 494 GB"
         }
       ]
     }

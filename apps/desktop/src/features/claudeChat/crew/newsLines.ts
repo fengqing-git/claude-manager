@@ -20,7 +20,9 @@ export type NewsLabel =
   | 'step'
   | 'files'
   | 'reason'
-  | 'answer';
+  | 'answer'
+  | 'summary'
+  | 'disks';
 
 /** Words that came with a piece of news: a member's, a program's, the person's. */
 export interface NewsPart {
@@ -40,6 +42,17 @@ export type NewsStop =
   | 'update'
   | 'other';
 
+/** Who is at a limit: an account and its members, or one model family of it. */
+export interface NewsRest {
+  worker: string;
+  members: string[];
+  /** The model family whose limit it is, when only its tasks rest. */
+  family?: string;
+  /** The account's cards on other model families, which keep working. */
+  others?: string[];
+  count: number;
+}
+
 export type NewsSaid =
   | { kind: 'question' | 'approval'; member: string; title: string }
   | {
@@ -55,8 +68,8 @@ export type NewsSaid =
   | { kind: 'stopped'; reason: NewsStop; member: string; title: string }
   | { kind: 'stuckGone'; title: string; member: string }
   | { kind: 'stuckDiscarded'; title: string; count: number }
-  | { kind: 'resting'; worker: string; members: string[]; until: string; count: number }
-  | { kind: 'restingUnknown' | 'unavailable'; worker: string; members: string[]; count: number }
+  | ({ kind: 'resting'; until: string } & NewsRest)
+  | ({ kind: 'restingUnknown' | 'unavailable' } & NewsRest)
   | { kind: 'lineupApplied'; cards: string }
   | {
       kind:
@@ -69,8 +82,10 @@ export type NewsSaid =
         | 'watchCancelled'
         | 'watchMissed'
         | 'userAnswered'
-        | 'userDismissed';
+        | 'userDismissed'
+        | 'disksLow';
     }
+  | { kind: 'movedIn'; title: string; count: number }
   | { kind: 'jobExited'; code: number }
   | { kind: 'handInMerged'; title: string; commit?: string }
   | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
@@ -83,6 +98,18 @@ export type NewsSaid =
       window: 'five_hour' | 'weekly';
       resets?: string;
       isHeld: boolean;
+    }
+  | {
+      kind: 'quotaRunsOut';
+      worker: string;
+      members: string[];
+      window: 'five_hour' | 'weekly';
+      /** The model family a window of its own is of. */
+      windowName?: string;
+      runsOutAt: string;
+      resets?: string;
+      /** The goal's cards that could take more now, once its line is read. */
+      room?: string[];
     }
   | { kind: 'variantsMerged' | 'variantsSettled'; title: string; count: number }
   | { kind: 'outsideScope'; member: string; title: string }
@@ -142,6 +169,7 @@ const LABELS: Record<string, NewsLabel> = {
   'Your note:': 'note',
   'Its last step:': 'step',
   "Their answer, the person's own words:": 'answer',
+  'Its summary, as the person reads it first:': 'summary',
 };
 
 /** Where a done task's report says what, inside its members' words. */
@@ -163,6 +191,22 @@ function whose(named: string): { worker: string; members: string[] } {
   const found = /^(.+) \(([^()]*)\)$/.exec(named);
   if (!found) return { worker: named, members: [] };
   return { worker: at(found, 1), members: at(found, 2).split(', ').filter(Boolean) };
+}
+
+/**
+ * Who is at a limit: `Work (前端, 後端)`, or a model family of it, with its cards that go on:
+ * `Work on its Claude/GPT models (前端; its cards on other models keep working: 審查)`.
+ */
+function resting(named: string): Omit<NewsRest, 'count'> {
+  const found = /^(.+) on its (.+) models \(([^()]*)\)$/.exec(named);
+  if (!found) return whose(named);
+  const [own = '', others] = at(found, 3).split('; its cards on other models keep working: ');
+  return {
+    worker: at(found, 1),
+    members: own.split(', ').filter(Boolean),
+    family: at(found, 2),
+    ...(others === undefined ? {} : { others: others.split(', ').filter(Boolean) }),
+  };
 }
 
 /** How many tasks a list of ids names: `t00001, t00002 and 3 more`. */
@@ -209,15 +253,15 @@ const READERS: readonly Reader[] = [
   ],
   [
     /^(.+) is at its usage limit until (\S+)\.$/,
-    (match) => ({ kind: 'resting', ...whose(at(match, 1)), until: at(match, 2), count: 0 }),
+    (match) => ({ kind: 'resting', ...resting(at(match, 1)), until: at(match, 2), count: 0 }),
   ],
   [
     /^(.+) is at its usage limit; when it resets is not known\.$/,
-    (match) => ({ kind: 'restingUnknown', ...whose(at(match, 1)), count: 0 }),
+    (match) => ({ kind: 'restingUnknown', ...resting(at(match, 1)), count: 0 }),
   ],
   [
     /^(.+) cannot work now; the person was told\.$/,
-    (match) => ({ kind: 'unavailable', ...whose(at(match, 1)), count: 0 }),
+    (match) => ({ kind: 'unavailable', ...resting(at(match, 1)), count: 0 }),
   ],
   [
     /^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$/,
@@ -234,6 +278,10 @@ const READERS: readonly Reader[] = [
   [
     exact('The person resumed all work; what was paused goes on by itself.'),
     () => ({ kind: 'resumed' }),
+  ],
+  [
+    /^The lead of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$/,
+    (match) => ({ kind: 'movedIn', title: at(match, 1), count: namedCount(at(match, 2)) }),
   ],
   [
     new RegExp(
@@ -295,6 +343,21 @@ const READERS: readonly Reader[] = [
     }),
   ],
   [
+    /^(.+) runs out of its (.+) usage at about (\S+) at this rate(?:, before it resets (\S+))?\.$/,
+    (match) => {
+      const window = /^(?:(.+) )?(5-hour|weekly)$/.exec(at(match, 2));
+      if (!window) return null;
+      return {
+        kind: 'quotaRunsOut',
+        ...whose(at(match, 1)),
+        window: window[2] === 'weekly' ? 'weekly' : 'five_hour',
+        ...(window[1] ? { windowName: window[1] } : {}),
+        runsOutAt: at(match, 3),
+        ...(match[4] ? { resets: match[4] } : {}),
+      };
+    },
+  ],
+  [
     /^One variant of “(.*)” is merged; still open: (.+)\.$/,
     (match) => ({ kind: 'variantsMerged', title: at(match, 1), count: namedCount(at(match, 2)) }),
   ],
@@ -314,6 +377,10 @@ const READERS: readonly Reader[] = [
   [
     exact('The person dismissed your question, so do as you think best:'),
     () => ({ kind: 'userDismissed' }),
+  ],
+  [
+    exact('Nearly full, under 20 GB and a tenth free; nothing waits for it:'),
+    () => ({ kind: 'disksLow' }),
   ],
 ];
 
@@ -343,6 +410,8 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
       return 'reason';
     case 'outsideScope':
       return 'files';
+    case 'disksLow':
+      return 'disks';
     default:
       return null;
   }
@@ -371,6 +440,13 @@ function readLine(said: NewsSaid, line: string): boolean {
     return (
       line === 'New tasks on it wait for the reset.' || line === 'New tasks still start on it.'
     );
+  }
+  if (said.kind === 'quotaRunsOut') {
+    const room = /^Cards with room now: (.+)\.$/.exec(line);
+    if (room) said.room = at(room, 1).split(', ');
+    else if (line === 'No card has room now.') said.room = [];
+    else return false;
+    return true;
   }
   return false;
 }

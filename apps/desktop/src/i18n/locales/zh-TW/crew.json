@@ -784,11 +784,14 @@
       "restingUnknown": "{who}已達用量上限，不知道何時重置",
       "unavailable": "{who}目前無法工作，已通知你",
       "who": "{worker}（{members}）",
+      "family": "{worker}的{family}模型",
+      "othersWork": "它在其他模型上的卡片照常工作：{cards}",
       "tasksWait": "它在這裡的 {count} 個任務會等著，之後自動接續",
       "lineupApplied": "你套用了陣容：{cards}",
       "lineupDismissed": "你略過了這份陣容",
       "paused": "你暫停了所有工作",
       "resumed": "你恢復了所有工作",
+      "movedIn": "目標「{title}」的監工把 {count} 個任務移到這個目標，現在歸這裡負責",
       "jobExited": "背景工作結束了，結束碼 {code}",
       "jobStopped": "背景工作被停下了",
       "jobUnknown": "背景工作結束了，不知道結果如何",
@@ -809,6 +812,11 @@
       },
       "quotaHeld": "新任務會等它重置後再開始",
       "quotaStarts": "新任務仍會在它上面開始",
+      "quotaRunsOut": "照目前的速度，{who}的{window}額度約在 {time} 用完",
+      "quotaRunsOutResets": "照目前的速度，{who}的{window}額度約在 {time} 用完，比 {resets} 的重置還早",
+      "windowOf": "{name} {window}",
+      "quotaRoom": "現在還有餘力的卡片：{cards}",
+      "quotaNoRoom": "現在沒有卡片還有餘力",
       "review": "關於「{title}」的審查",
       "variantsMerged": "「{title}」已合併其中一版，還有 {count} 版開著",
       "variantsSettled": "「{title}」的 {count} 個版本都有結果了",
@@ -816,6 +824,7 @@
       "chatsBusy": "協作用的對話都在使用中，{count} 個任務排隊等候",
       "userAnswered": "你回答了監工的問題",
       "userDismissed": "你略過了監工的問題",
+      "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
       "label": {
         "question": "問題",
         "options": "選項",
@@ -833,7 +842,9 @@
         "step": "最後一步",
         "files": "檔案",
         "reason": "原因",
-        "answer": "你的回答"
+        "answer": "你的回答",
+        "summary": "成員的說明",
+        "disks": "磁碟"
       }
     }
   }
