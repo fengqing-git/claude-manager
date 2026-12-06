@@ -181,6 +181,11 @@ pub(in crate::crew) enum News {
         #[serde(default)]
         more: usize,
     },
+    /// Disks the project's work lands on are nearly full (`machines/disks`).
+    DisksLow {
+        /// One a line: where, and how much is free; names are data.
+        disks: Vec<String>,
+    },
 }
 
 impl News {
@@ -205,6 +210,7 @@ impl News {
             Self::ChatsBusy { .. } => "chats_busy",
             Self::UserAnswered { .. } => "user_answered",
             Self::Converted { .. } => "converted",
+            Self::DisksLow { .. } => "disks_low",
         }
     }
 

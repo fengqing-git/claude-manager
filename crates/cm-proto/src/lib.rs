@@ -24,6 +24,7 @@ mod conversations;
 mod crew;
 mod crew_asks;
 mod crew_diff;
+mod crew_disks;
 mod crew_flow;
 mod crew_handin;
 mod crew_jobs;
@@ -154,6 +155,7 @@ pub use crew_diff::{
     CrewDiffFile, CrewDiffHunk, CrewDiffStatus, CrewTaskDiff, CrewTaskDiffQuery,
     MAX_CREW_DIFF_FILES, MAX_CREW_DIFF_LINE_CHARS, MAX_CREW_DIFF_LINES,
 };
+pub use crew_disks::{CrewDisk, MAX_CREW_DISKS};
 pub use crew_flow::{CrewBranchHealth, CrewBranchState, CrewFlow, CrewFlowStage, CrewFlowStep};
 pub use crew_handin::{
     ChangeCrewHandIn, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewHandInStep,

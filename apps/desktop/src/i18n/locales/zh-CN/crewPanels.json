@@ -62,6 +62,22 @@
       "unread": "读取不到这一天的摘要",
       "yesterday": "昨天"
     },
+    "disks": {
+      "about": "关于磁盘空间",
+      "free": "可用 {size}",
+      "here": "这台电脑",
+      "join": "，",
+      "lowCount": "{count, plural, other {# 个快满了}}",
+      "lowSaid": "快满了",
+      "network": "网络",
+      "of": "共 {total}",
+      "others": "其他机器的磁盘来自机器状态命令：每台机器可以多报告 disks（格式见命令的设置）。",
+      "project": "项目",
+      "rule": "可用空间不到 20 GB、也不到容量的一成时标成橙色。项目文件夹所在的磁盘、启动磁盘和其他机器的磁盘还会告诉监工一次。只是提醒，不会挡住任何工作。",
+      "said": "{name}：可用 {free}",
+      "saidOf": "{name}：可用 {free}，共 {total}",
+      "title": "磁盘空间"
+    },
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
@@ -177,6 +193,7 @@
     "machineCommand": {
       "about": "查询构建机、测试机的命令。监工和成员也能看到结果，但只能看。",
       "command": "命令",
+      "disksFormat": "要显示磁盘空间，每台机器可以多一个 disks（字节）：",
       "format": "命令需打印这样的 JSON：",
       "remove": "移除命令",
       "removed": "已移除机器状态命令",

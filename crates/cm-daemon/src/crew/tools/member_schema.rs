@@ -94,7 +94,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "machines",
-            "This computer's build slots and the project's machines: who holds them, who queues.",
+            "This computer's build slots and the project's machines: who holds them, who queues, disks.",
             json!({}),
             &[],
         ),

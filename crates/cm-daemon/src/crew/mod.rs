@@ -513,6 +513,7 @@ impl Crew {
         self.start_jobs(shutdown.child_token());
         self.start_hand_ins(shutdown.child_token());
         self.start_spares(shutdown.child_token());
+        self.start_disk_watch(shutdown.child_token());
         self.kick();
     }
 

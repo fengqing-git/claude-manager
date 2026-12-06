@@ -142,6 +142,7 @@ export type {
   CrewDigestEntry,
   CrewDigestQuery,
   CrewDigestQuota,
+  CrewDisk,
   CrewEvent,
   CrewEventKind,
   CrewFlow,

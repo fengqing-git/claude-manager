@@ -29,6 +29,8 @@ struct Machine {
     running: Vec<Entry>,
     #[serde(default)]
     queued: Vec<Entry>,
+    #[serde(default)]
+    disks: super::disks::Said,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +112,7 @@ pub(super) fn parse(stdout: &str) -> Result<Vec<CrewMachine>, String> {
             slots: machine.slots,
             running: entries(machine.running),
             queued: entries(machine.queued),
+            disks: machine.disks.disks(),
         })
         .collect())
 }

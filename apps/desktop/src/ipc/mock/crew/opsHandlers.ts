@@ -3,6 +3,7 @@
 // daemon uses.
 import { toApiError } from '../../errors';
 import type { CrewGoal, CrewTask } from '../../types';
+import { withDisks } from './disks';
 import { sampleDiff } from './opsSamples';
 import { digestOf, flowOf, inboxOf, machinesOf, worktreesOf } from './opsViews';
 import { type CrewState, type Handlers, missing, refused } from './state';
@@ -180,7 +181,7 @@ export function opsHandlers(crew: CrewState) {
       }
       return copy(job);
     },
-    'crew.machines': ({ project }) => machinesOf(crew, project),
+    'crew.machines': ({ project }) => withDisks(machinesOf(crew, project)),
     'crew.answerAsk': ({ goal, ask, answer }) => {
       if (!answer.trim()) throw refused('invalid_request', 'say something', { reason: 'text' });
       return withoutAsk(crew, goal, ask);

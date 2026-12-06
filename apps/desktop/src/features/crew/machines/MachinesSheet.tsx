@@ -12,6 +12,7 @@ import { LoadProblem } from '../ui/LoadProblem';
 import { useCrewNav } from '../useCrewNav';
 import { BuildSlots } from './BuildSlots';
 import { ChatSeats } from './ChatSeats';
+import { Disks } from './Disks';
 import styles from './Machines.module.css';
 import { OtherMachines } from './OtherMachines';
 import { useTaskNames } from './useTaskNames';
@@ -63,6 +64,7 @@ export function MachinesSheet({ project: given, ...props }: ModalProps & { proje
               onOpen={open}
               onEdit={() => setEditing(true)}
             />
+            <Disks data={query.data} />
           </>
         )}
         <JobList project={project.id} onOpen={open} />

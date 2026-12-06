@@ -5,6 +5,8 @@ use cm_model::InstanceId;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::CrewDisk;
+
 /// Most of a job's command that is shown, in characters.
 pub const MAX_CREW_JOB_COMMAND_CHARS: usize = 1000;
 /// As much of a job's last output as is shown, in bytes.
@@ -130,6 +132,9 @@ pub struct CrewMachine {
     pub slots: Option<u32>,
     pub running: Vec<CrewMachineEntry>,
     pub queued: Vec<CrewMachineEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewDisk>>"))]
+    pub disks: Vec<CrewDisk>,
 }
 
 /// `crew.machines`.
@@ -153,6 +158,10 @@ pub struct CrewMachines {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub chats: Option<CrewChatSeats>,
+    /// This computer's volumes: those of the project's folders first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewDisk>>"))]
+    pub disks: Vec<CrewDisk>,
 }
 
 /// How many members' conversations are open, of how many there may be, and how many tasks wait

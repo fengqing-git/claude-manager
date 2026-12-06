@@ -62,6 +62,22 @@
       "unread": "讀不到這一天的摘要",
       "yesterday": "昨天"
     },
+    "disks": {
+      "about": "關於磁碟空間",
+      "free": "可用 {size}",
+      "here": "這台電腦",
+      "join": "，",
+      "lowCount": "{count, plural, other {# 個快滿了}}",
+      "lowSaid": "快滿了",
+      "network": "網路",
+      "of": "共 {total}",
+      "others": "其他機器的磁碟來自機器狀態指令：每台機器可以多回報 disks（格式見指令的設定）。",
+      "project": "專案",
+      "rule": "可用空間不到 20 GB、也不到容量的一成時標成橘色。專案資料夾所在的磁碟、開機磁碟和其他機器的磁碟還會告訴監工一次。只是提醒，不會擋住任何工作。",
+      "said": "{name}：可用 {free}",
+      "saidOf": "{name}：可用 {free}，共 {total}",
+      "title": "磁碟空間"
+    },
     "entry": {
       "daily": "今日",
       "dailyLabel": "今日摘要",
@@ -177,6 +193,7 @@
     "machineCommand": {
       "about": "查詢建置機、測試機的指令。監工和成員也看得到結果，但只能看。",
       "command": "指令",
+      "disksFormat": "要顯示磁碟空間，每台機器可以多一個 disks（位元組）：",
       "format": "指令要印出這樣的 JSON：",
       "remove": "移除指令",
       "removed": "已移除機器狀態指令",

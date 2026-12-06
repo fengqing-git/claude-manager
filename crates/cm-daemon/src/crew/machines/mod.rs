@@ -2,6 +2,7 @@
 //! who queues, for the person and, read only, for the lead and members. The machines are what
 //! the person's status command says, run on this computer.
 
+mod disks;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,7 @@ const ABOUT: &str = "Accounts' builds queue for the build slots; local agents an
 pub(super) struct Machines {
     /// By project, what its command last said; held while it runs, so it runs once at a time.
     checked: Mutex<HashMap<String, Arc<tokio::sync::Mutex<Option<Checked>>>>>,
+    disks: disks::Disks,
 }
 
 #[derive(Clone)]
@@ -69,7 +71,7 @@ impl Crew {
             },
             None => (Vec::new(), None, None),
         };
-        Ok(CrewMachines {
+        let answer = CrewMachines {
             project: project.to_owned(),
             build_slots,
             machines,
@@ -77,7 +79,10 @@ impl Crew {
             checked_at,
             has_command: command.is_some(),
             chats: self.chat_seats(),
-        })
+            disks: self.local_disks(project).await,
+        };
+        self.heard_disks(&answer);
+        Ok(answer)
     }
 
     /// Members' conversations in use of their limit, and the tasks waiting for one.
@@ -107,8 +112,10 @@ impl Crew {
         for entry in slots.running.iter_mut().chain(&mut slots.queued) {
             entry.label = None;
         }
+        let disks = disks::Lines::take(&mut machines);
         let mut answer = serde_json::to_value(machines)
             .map_err(|_| ApiError::internal("the machines could not be told"))?;
+        disks.put(&mut answer);
         answer["about"] = Value::from(ABOUT);
         Ok(answer)
     }

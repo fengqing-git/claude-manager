@@ -213,7 +213,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "machines",
-            "Build slots and machines: holders and queue.",
+            "Build slots, machines, disks: use and queue.",
             json!({}),
             &[],
         ),

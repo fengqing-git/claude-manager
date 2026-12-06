@@ -62,6 +62,22 @@
       "unread": "Couldn’t read this day’s summary",
       "yesterday": "Yesterday"
     },
+    "disks": {
+      "about": "About disk space",
+      "free": "{size} free",
+      "here": "This computer",
+      "join": ", ",
+      "lowCount": "{count, plural, other {# nearly full}}",
+      "lowSaid": "nearly full",
+      "network": "Network",
+      "of": "of {total}",
+      "others": "Other machines’ disks come from the machine status command: each machine can also report disks (the format is in the command’s settings).",
+      "project": "Project",
+      "rule": "A disk turns amber with under 20 GB and under a tenth of its size free. For the disks of the project’s folders, the startup disk and other machines’ disks, the lead is also told once. It is only a reminder: no work waits for it.",
+      "said": "{name}: {free} free",
+      "saidOf": "{name}: {free} free of {total}",
+      "title": "Disk space"
+    },
     "entry": {
       "daily": "Today",
       "dailyLabel": "Today’s summary",
@@ -177,6 +193,7 @@
     "machineCommand": {
       "about": "A command that reports on your build and test machines. The lead and members can see the result, read-only.",
       "command": "Command",
+      "disksFormat": "To show their disk space, each machine can also have disks, in bytes:",
       "format": "The command prints JSON like this:",
       "remove": "Remove command",
       "removed": "Machine status command removed",
