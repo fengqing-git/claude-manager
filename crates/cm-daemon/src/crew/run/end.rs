@@ -79,7 +79,9 @@ impl Crew {
             };
             // What it was given and did not read waits for the next run.
             for message in &mut task.live.unread {
-                message.stage = Stage::Held;
+                if message.stage != Stage::Later {
+                    message.stage = Stage::Held;
+                }
             }
             // A question it held open went with it: the answer says what it answers.
             task.live.is_held_open = false;

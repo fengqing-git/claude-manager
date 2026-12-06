@@ -17,6 +17,7 @@ mod plain;
 mod remove;
 mod scan;
 mod spare;
+mod start;
 mod state;
 mod sweep;
 #[cfg(test)]
@@ -28,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef};
 use futures::future::BoxFuture;
 
 pub(super) use self::plain::is_plain;
@@ -77,6 +78,8 @@ pub(super) struct TaskGit {
     pub(super) worktree: Option<String>,
     /// A fork whose branch is not made yet: the original's commit to make it at.
     pub(super) from: Option<String>,
+    /// Closed or handed in: its work may be on the goal's or the work branch already.
+    pub(super) is_finished: bool,
 }
 
 impl TaskGit {
@@ -91,6 +94,7 @@ impl TaskGit {
             base: task.base.clone().filter(|_| from.is_none()),
             worktree: task.worktree.clone(),
             from,
+            is_finished: task.state == CrewTaskState::Closed || super::handin::is_pending(task),
         }
     }
 }

@@ -470,7 +470,22 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
     })
 }
 
-pub(super) fn sent(sent: &CrewSent) -> Value {
+/// `is_left`: it was sent without waking the task.
+pub(super) fn sent(sent: &CrewSent, is_left: bool) -> Value {
+    // 監工's words to a task that asks wait for the answer; one that does not work keeps them.
+    let kept = match sent.task.state {
+        CrewTaskState::Asking => Some((
+            "it still asks: it reads this after the answer",
+            "Answer its question with answer; this goes to it after that.",
+        )),
+        CrewTaskState::Stopped | CrewTaskState::Done | CrewTaskState::Closed if is_left => {
+            Some(("kept for when it goes on; it does not go on now", WAIT))
+        }
+        _ => None,
+    };
+    if let Some((when, next)) = kept {
+        return json!({"sent": "kept", "when": when, "task": row(&sent.task), "next": next});
+    }
     let when = match sent.when {
         CrewDelivery::NextStep => "it reads it at its next step",
         CrewDelivery::Interrupts => "its turn was interrupted for it",

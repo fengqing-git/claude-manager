@@ -4,8 +4,10 @@ import type { TFunction } from 'i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';
 import {
+  answerWent,
   type CrewTool,
   crewToolOf,
+  leavesMessage,
   lineupSize,
   memberOfCall,
   mergedTasks,
@@ -50,8 +52,16 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
     case 'propose_lineup':
     case 'apply_lineup':
       return t(`crew.call.${mood}.${tool}`, { count: lineupSize(item) });
+    case 'answer': {
+      // With no question open, its words went as a message, or nothing was decided.
+      const went = isLive ? 'answered' : answerWent(item);
+      if (went === 'message') return t('crew.call.done.send', { task });
+      if (went === 'nothing') return t('crew.call.noQuestion', { task });
+      return t(`crew.call.${mood}.answer`, { task });
+    }
     case 'send':
-    case 'answer':
+      if (leavesMessage(item)) return t(isLive ? 'crew.call.leaving' : 'crew.call.left', { task });
+      return t(`crew.call.${mood}.send`, { task });
     case 'stop':
     case 'close':
     case 'update':

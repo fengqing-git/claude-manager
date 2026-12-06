@@ -19,6 +19,7 @@ use crate::crew::board::record::json as to_json;
 use crate::crew::board::state::Event;
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::persist::task_not_found;
+use crate::crew::run::report::Written;
 use crate::crew::waits::WaitArgs;
 
 const MAX_SUMMARY_CHARS: usize = 400;
@@ -144,6 +145,31 @@ impl Crew {
             "asked": true,
             "next": "End your turn now. The answer is your next message.",
         }))
+    }
+
+    /// A report written in a turn's last words: with its report card when the fields it wrote
+    /// pass the `report` tool's checks, else as words.
+    pub(in crate::crew) async fn take_written_report(
+        self: &Arc<Self>,
+        id: &str,
+        written: Written,
+    ) -> Result<Value, ApiError> {
+        let Written {
+            outcome,
+            text,
+            fields,
+        } = written;
+        let Some(fields) = fields else {
+            return self.take_report(id, outcome, None, &text, None).await;
+        };
+        let conclusion = fields.conclusion.clone();
+        match card::read(card::Report::written(outcome, fields)) {
+            Ok(read) => {
+                self.take_report(id, read.outcome, Some(read.summary), &read.text, read.card)
+                    .await
+            }
+            Err(_) => self.take_report(id, outcome, conclusion, &text, None).await,
+        }
     }
 
     /// The `report` tool: its files checked, then taken.

@@ -19,21 +19,42 @@ use crate::crew::run::CONTINUE;
 /// What each task of a batch gets.
 enum Action {
     Send(String),
-    Close(CrewClosedHow),
+    /// Left without waking a task that does not work now.
+    Leave(String),
+    Close(CrewClosedHow, bool),
     Move(String),
     Stop,
     First,
     Continue,
 }
 
+/// What 監工's tools ask of a batch besides what `crew.batch` takes.
+#[derive(Debug, Clone, Copy, Default)]
+pub(in crate::crew) struct Besides {
+    /// `close` keeps the tasks' worktrees.
+    pub(in crate::crew) keeps_worktree: bool,
+    /// `send` leaves the message for when each task goes on.
+    pub(in crate::crew) is_left: bool,
+}
+
 impl Crew {
-    /// `crew.batch`, and the lead's tools given `tasks`.
+    /// `crew.batch`.
     pub(in crate::crew) async fn batch(
         self: &Arc<Self>,
         params: CrewBatch,
         by: By,
     ) -> Result<Vec<CrewBatchOutcome>, ApiError> {
-        let action = checked(&params)?;
+        self.batch_with(params, Besides::default(), by).await
+    }
+
+    /// `crew.batch`, and the lead's tools given `tasks`.
+    pub(in crate::crew) async fn batch_with(
+        self: &Arc<Self>,
+        params: CrewBatch,
+        besides: Besides,
+        by: By,
+    ) -> Result<Vec<CrewBatchOutcome>, ApiError> {
+        let action = checked(&params, besides)?;
         let tasks = distinct(params.tasks)?;
         let crew = Arc::clone(self);
         self.finish(async move { crew.act_on(tasks, &action, by).await })
@@ -93,8 +114,11 @@ impl Crew {
             Action::Send(text) => {
                 self.send(id, by.speaker(), text, &[], false).await?;
             }
-            Action::Close(how) => {
-                self.close_task_by(id, *how, false, by).await?;
+            Action::Leave(text) => {
+                self.leave_message(id, by.speaker(), text).await?;
+            }
+            Action::Close(how, keeps_worktree) => {
+                self.close_task_by(id, *how, *keeps_worktree, by).await?;
             }
             Action::Move(member) => {
                 let params = MoveCrewTask {
@@ -170,7 +194,7 @@ fn reason_of(error: &ApiError) -> String {
     reason.to_owned()
 }
 
-fn checked(params: &CrewBatch) -> Result<Action, ApiError> {
+fn checked(params: &CrewBatch, besides: Besides) -> Result<Action, ApiError> {
     let given = |field: &'static str, value: &Option<String>, words: &str| {
         value
             .clone()
@@ -179,13 +203,22 @@ fn checked(params: &CrewBatch) -> Result<Action, ApiError> {
     };
     Ok(match params.action {
         // A text no task would take is refused once, for the whole call.
-        CrewBatchAction::Send => Action::Send(validate::text(
-            "text",
-            &given("text", &params.text, "send needs text")?,
-            MAX_CREW_MESSAGE_BYTES,
-        )?),
+        CrewBatchAction::Send => {
+            let text = validate::text(
+                "text",
+                &given("text", &params.text, "send needs text")?,
+                MAX_CREW_MESSAGE_BYTES,
+            )?;
+            if besides.is_left {
+                Action::Leave(text)
+            } else {
+                Action::Send(text)
+            }
+        }
         CrewBatchAction::Close => match params.how {
-            Some(how @ (CrewClosedHow::Accepted | CrewClosedHow::Kept)) => Action::Close(how),
+            Some(how @ (CrewClosedHow::Accepted | CrewClosedHow::Kept)) => {
+                Action::Close(how, besides.keeps_worktree)
+            }
             _ => {
                 return Err(invalid(
                     "how",

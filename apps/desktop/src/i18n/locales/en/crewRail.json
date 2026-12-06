@@ -108,8 +108,8 @@
       "chats": "Too many conversations are open; it starts when there is room"
     },
     "problem": {
-      "orgSettings": "Blocked by its organization’s settings",
-      "orgSettingsNamed": "{name} is blocked by its organization’s settings"
+      "orgSettings": "Can’t load the settings its organization requires",
+      "orgSettingsNamed": "{name} can’t load the settings its organization requires"
     },
     "wait": {
       "quota": "{name} is nearly out of quota",
@@ -134,7 +134,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "Its conversation is open elsewhere",
-        "org_settings": "Its organization’s settings block it",
+        "org_settings": "Couldn’t load the settings its organization requires",
         "chats_full": "Too many conversations are open",
         "context_full": "Its conversation grew too long",
         "disk_full": "The disk is full",
@@ -262,7 +262,7 @@
       "toLineup": "Open the lineup",
       "authorizeText": "{name} needs your authorization once",
       "signedOutText": "{name} needs to sign in again",
-      "orgSettingsText": "{name} can’t load its organization’s required settings; it tries again by itself",
+      "orgSettingsText": "{name} can’t load the settings its organization requires. Usually its network or proxy can’t reach Anthropic, or it needs to sign in again; otherwise ask the organization’s admin. It tries again by itself, or press Try now.",
       "gone": "“{title}” was dealt with elsewhere, so what you typed wasn’t sent",
       "goneBare": "That was dealt with elsewhere, so what you typed wasn’t sent"
     },

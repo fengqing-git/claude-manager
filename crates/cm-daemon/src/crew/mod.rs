@@ -434,7 +434,7 @@ impl Crew {
                 .collect();
             for message in messages {
                 if let Some(task) = state.tasks.get_mut(&message.task) {
-                    task.live.unread.push(messages::unread(message));
+                    task.live.unread.push(messages::unread(message, task.state));
                 }
             }
             state.workers = workers::recall(workers);

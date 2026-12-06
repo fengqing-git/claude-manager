@@ -361,6 +361,15 @@ fn managed_settings_that_cannot_be_loaded_stop_the_whole_sign_in() {
             assert_eq!(kind(&end), "organization settings", "{said}");
         }
     }
+    // What the lead and the person read says what to check, and is known again as this.
+    for fix in ["network or proxy", "sign in again", "admin"] {
+        assert!(ORG_SETTINGS_DETAIL.contains(fix), "{fix}");
+    }
+    assert!(is_org_settings(ORG_SETTINGS_DETAIL));
+    assert_eq!(
+        cause_of(CrewStopReason::Exited, ORG_SETTINGS_DETAIL),
+        Some(CrewStopCause::OrgSettings)
+    );
 }
 
 #[test]

@@ -292,7 +292,32 @@ impl Crew {
             task.worktree = Some(worktree);
         });
         self.keep(&task.id).await;
+        // Its first start may have brought the work branch into the goal's.
+        if task.branch.is_none() && placed.branch.is_some() {
+            self.count_ahead(&task.goal).await;
+        }
         Ok(placed)
+    }
+
+    /// Counts again how far the goal is ahead, when that changed: the work branch brought into a
+    /// goal's branch with work of its own adds a merge.
+    async fn count_ahead(&self, goal: &str) {
+        let landing = self
+            .state()
+            .goals
+            .get(goal)
+            .and_then(|found| found.landing.clone());
+        let Some(landing) = landing.filter(|landing| landing.ahead > 0) else {
+            return;
+        };
+        let Ok(git) = self.goal_git(goal) else {
+            return;
+        };
+        if let Ok(Some(standing)) = self.repos.standing(git).await
+            && (standing.into != landing.into || standing.ahead != landing.ahead)
+        {
+            self.goal_changed(goal).await;
+        }
     }
 
     /// Follows the run until it ends, ending it once its task needs it no more.

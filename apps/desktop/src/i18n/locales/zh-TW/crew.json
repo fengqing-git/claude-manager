@@ -496,6 +496,11 @@
       "notLanded": "還沒合進工作分支",
       "answering": "正在回答問題",
       "answered": "問題已回答",
+      "answeredAsMessage": "沒有待回答的問題，改成傳話",
+      "notAnswered": "沒有待回答的問題，什麼也沒決定",
+      "noQuestion": "{task}沒有待回答的問題",
+      "leaving": "正在留言給{task}",
+      "left": "留言給{task}",
       "live": {
         "members": "正在看成員",
         "tasks": "正在看任務",

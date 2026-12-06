@@ -108,8 +108,8 @@
       "chats": "同时开的对话太多，有空位就开始"
     },
     "problem": {
-      "orgSettings": "组织的管理设置不让它用",
-      "orgSettingsNamed": "组织的管理设置不让{name}用"
+      "orgSettings": "加载不了组织要求的设置",
+      "orgSettingsNamed": "{name}加载不了组织要求的设置"
     },
     "wait": {
       "quota": "{name}的额度快用完了",
@@ -134,7 +134,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "对话在别处开着，接不下去",
-        "org_settings": "组织的管理设置不让它用",
+        "org_settings": "加载不了组织要求的设置",
         "chats_full": "同时开的对话太多，开不了",
         "context_full": "对话太长，接不下去",
         "disk_full": "磁盘空间满了",
@@ -262,7 +262,7 @@
       "toLineup": "看阵容",
       "authorizeText": "{name}要授权一次才能做事",
       "signedOutText": "{name}要重新登录",
-      "orgSettingsText": "{name}读不到组织要求的管理设置，会自己再试",
+      "orgSettingsText": "{name}加载不了组织要求的设置。通常是网络或代理服务器连不上 Anthropic，或者要重新登录；都不是的话，请找组织的管理员。它会自己再试，也可以点“现在试试”。",
       "gone": "“{title}”的事已经在别处处理了，你写的内容没有发出",
       "goneBare": "这件事已经在别处处理了，你写的内容没有发出"
     },

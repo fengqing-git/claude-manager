@@ -147,12 +147,20 @@ impl Crew {
         if self.state().tasks.contains_key(id) {
             return Ok(());
         }
-        let task = self.closed_task(id).await?;
+        let mut task = self.closed_task(id).await?;
         if task.is_read_only {
             return Err(refused(&Refused(
                 "the task is a record from before 協作 was rewritten and can only be read",
             )));
         }
+        // Messages left for when it goes on.
+        let kept = self.store.call(|store| store.crew_messages()).await?;
+        let state = task.state;
+        task.live.unread.extend(
+            kept.into_iter()
+                .filter(|message| message.task == id)
+                .map(|message| super::messages::unread(message, state)),
+        );
         self.state().tasks.entry(task.id.clone()).or_insert(task);
         Ok(())
     }

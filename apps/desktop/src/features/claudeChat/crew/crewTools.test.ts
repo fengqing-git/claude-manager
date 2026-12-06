@@ -3,6 +3,7 @@ import { i18n } from '@/i18n';
 import type { ChatItem, ToolItem } from '../chatModel';
 import { groupRows } from '../transcript/rows';
 import {
+  answerWent,
   crewToolOf,
   landedAs,
   lineupOfCall,
@@ -136,6 +137,28 @@ describe('a crew call in words', () => {
     expect(words('members', {})).toBe('看了成員');
     expect(words('notes', {})).toBe('看了專案手冊');
     expect(words('brand_new', { task: 't00001' })).toBe('安排了協作');
+  });
+
+  it('says an answer with no question open went as a message, or decided nothing', () => {
+    const answered = (output: unknown) =>
+      tool('answer', { input: { task: 't00001', answer: '8080' }, output: JSON.stringify(output) });
+    const asMessage = answered({ answered: false, as: 'message', sent: 'next_step' });
+    const nothing = answered({ answered: false, why: '…' });
+    const plain = answered({ task: { id: 't00001' } });
+    expect([asMessage, nothing, plain].map(answerWent)).toEqual(['message', 'nothing', 'answered']);
+    expect(answerWent(tool('answer', { state: 'running' }))).toBe('answered');
+    expect(crewStepTitle(asMessage, false, t, titleOf)).toBe('傳話給「登入頁」');
+    expect(crewStepTitle(nothing, false, t, titleOf)).toBe('「登入頁」沒有待回答的問題');
+    expect(crewStepTitle(plain, false, t, titleOf)).toBe('回答了「登入頁」');
+    expect(refusalIn(asMessage)).toBeNull();
+  });
+
+  it('tells words left without waking a task from a message that wakes it', () => {
+    const left = tool('send', { input: { task: 't00001', text: 'later', wake: false } });
+    expect(crewStepTitle(left, false, t, titleOf)).toBe('留言給「登入頁」');
+    expect(crewStepTitle(left, true, t, titleOf)).toBe('正在留言給「登入頁」');
+    const sent = tool('send', { input: { task: 't00001', text: 'now', wake: true } });
+    expect(crewStepTitle(sent, false, t, titleOf)).toBe('傳話給「登入頁」');
   });
 });
 

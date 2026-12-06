@@ -81,8 +81,8 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "send",
-            "A message to a task in any state: one that works reads it at its next step or turn, one that stopped, is done or closed goes on with it. The answer says exactly when it is read. interrupt ends the turn under way for it.",
-            json!({"task": task(), "tasks": tasks(), "text": text(), "interrupt": {"type": "boolean"}, "from_review": {"type": "string", "description": "A review task whose comments go to its author, with text."}}),
+            "A message to a task in any state: one that works reads it at its next step or turn, one that stopped, is done or closed goes on with it unless wake is false. The answer says when it is read. interrupt ends its turn under way.",
+            json!({"task": task(), "tasks": tasks(), "text": text(), "interrupt": {"type": "boolean"}, "wake": {"type": "boolean"}, "from_review": {"type": "string", "description": "A review whose comments go to its author, with text."}}),
             &["text"],
         ),
         tool(
@@ -117,8 +117,8 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "close",
-            "Ends a task without merging: accepted (nothing to merge, such as research), kept (its branch stays) or discarded (its branch goes).",
-            json!({"task": task(), "tasks": tasks(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}, "keep_worktree": {"type": "boolean", "description": "Its worktree stays."}}),
+            "Ends a task unmerged: accepted (nothing to merge, such as research), kept (its branch stays) or discarded (its branch goes).",
+            json!({"task": task(), "tasks": tasks(), "how": {"type": "string", "enum": ["accepted", "kept", "discarded"]}, "keep_worktree": {"type": "boolean"}}),
             &["how"],
         ),
         tool(

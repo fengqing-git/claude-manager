@@ -17,7 +17,7 @@ use super::lead_args::{
 use super::lead_more::{Target, of, target};
 use super::unknown_tool;
 use crate::crew::Crew;
-use crate::crew::actions::{By, Change, NewTask, Query};
+use crate::crew::actions::{Besides, By, Change, NewTask, Query};
 use crate::crew::directory::validate::invalid;
 use crate::crew::lineup::Proposal;
 use crate::crew::stops::Call;
@@ -366,34 +366,50 @@ impl Lead<'_> {
         if send.text.trim().is_empty() {
             return Err(invalid("text", "empty", "the message is empty"));
         }
+        let wakes = send.wake != Some(false);
+        if !wakes && send.interrupt {
+            return Err(invalid(
+                "interrupt",
+                "invalid",
+                "a message that wakes nothing interrupts nothing: leave out interrupt or wake",
+            ));
+        }
         let task = match target(send.task, send.tasks)? {
             Target::Many(tasks) => {
                 let params = CrewBatch {
                     text: Some(send.text),
                     ..of(CrewBatchAction::Send)
                 };
-                return self.many(tasks, params).await;
+                let besides = Besides {
+                    is_left: !wakes,
+                    ..Besides::default()
+                };
+                return self.many(tasks, params, besides).await;
             }
             Target::One(task) => task,
         };
         self.own(&task).await?;
         let _begun = self.call.begin().await?;
-        let sent = self
-            .crew
-            .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
-            .await?;
-        Ok(answers::sent(&sent))
+        let sent = if wakes {
+            self.crew
+                .send(&task, CrewSpeaker::Lead, &send.text, &[], send.interrupt)
+                .await?
+        } else {
+            self.crew
+                .leave_message(&task, CrewSpeaker::Lead, &send.text)
+                .await?
+        };
+        Ok(answers::sent(&sent, !wakes))
     }
 
     async fn answer(&self, answer: Answer) -> Result<Value, ApiError> {
         let view = self.own(&answer.task).await?;
-        let question = view.question.ok_or_else(|| {
-            ApiError::invalid_request(
-                "the task has no open question; use send to say something to it",
-            )
-        })?;
-        let _begun = self.call.begin().await?;
-        let task = if question.kind == Some(CrewQuestionKind::Command) {
+        let Some(question) = view.question.clone() else {
+            return self.answer_without_question(answer, &view).await;
+        };
+        let begun = self.call.begin().await?;
+        let words = answer.answer.clone();
+        let answered = if question.kind == Some(CrewQuestionKind::Command) {
             let approve = answer.approve.ok_or_else(|| {
                 invalid(
                     "approve",
@@ -401,9 +417,10 @@ impl Lead<'_> {
                     "it asks to run a command: say approve true or false",
                 )
             })?;
-            // The task may ask for another command than the one the lead read.
+            // The task may ask for another command than the one the lead read; one asked
+            // again for the same command is the one read.
             let is_other = match &answer.question {
-                Some(read) => *read != question.id,
+                Some(read) => !self.crew.counts_for(&answer.task, read, &question.id),
                 None => approve,
             };
             if is_other {
@@ -414,24 +431,67 @@ impl Lead<'_> {
                 ));
             }
             let params = ApproveCrewCommand {
-                task: answer.task,
+                task: answer.task.clone(),
                 question: question.id,
                 approve,
-                note: answer.answer,
+                note: words,
             };
-            self.crew.approve(params, CrewSpeaker::Lead).await?
+            self.crew.approve(params, CrewSpeaker::Lead).await
         } else {
-            let words = answer
-                .answer
-                .ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
+            let words = words.ok_or_else(|| invalid("answer", "empty", "say your answer"))?;
             let params = AnswerCrewTask {
-                task: answer.task,
+                task: answer.task.clone(),
                 question: question.id,
                 answer: words,
             };
-            self.crew.answer(params, CrewSpeaker::Lead).await?
+            self.crew.answer(params, CrewSpeaker::Lead).await
         };
-        Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
+        match answered {
+            Ok(task) => Ok(json!({"task": answers::row(&task), "next": answers::WAIT})),
+            // Answered meanwhile, or it went on: as if it had asked nothing.
+            Err(error) if error.param("reason") == Some("answered") => {
+                drop(begun);
+                let view = self.own(&answer.task).await?;
+                self.answer_without_question(answer, &view).await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// An answer for a task that asks nothing now: its words go to it as a message; a decision
+    /// has nothing to decide. Neither fails, so that the person sees no failure for it.
+    async fn answer_without_question(
+        &self,
+        answer: Answer,
+        view: &CrewTask,
+    ) -> Result<Value, ApiError> {
+        let is_decision = answer.approve.is_some();
+        let words = answer
+            .answer
+            .filter(|words| !words.trim().is_empty() && !is_decision);
+        let Some(words) = words else {
+            let why = if is_decision {
+                "it asks nothing now (answered, or it went on): nothing was approved or denied"
+            } else {
+                "it asks nothing now (answered, or it went on): nothing was answered"
+            };
+            return Ok(json!({
+                "task": answers::row(view),
+                "answered": false,
+                "why": why,
+                "next": "Read the task's state. To say something to it, use send.",
+            }));
+        };
+        let _begun = self.call.begin().await?;
+        let sent = self
+            .crew
+            .send(&answer.task, CrewSpeaker::Lead, &words, &[], false)
+            .await?;
+        let mut said = answers::sent(&sent, false);
+        said["answered"] = json!(false);
+        said["as"] = json!("message");
+        said["why"] = json!("it asked nothing now: your words went to it as a message");
+        Ok(said)
     }
 
     async fn move_task(&self, moving: Move) -> Result<Value, ApiError> {
@@ -444,7 +504,7 @@ impl Lead<'_> {
                     member: Some(moving.member),
                     ..of(CrewBatchAction::Move)
                 };
-                return self.many(tasks, params).await;
+                return self.many(tasks, params, Besides::default()).await;
             }
             Target::One(task) => task,
         };
@@ -521,18 +581,16 @@ impl Lead<'_> {
     async fn close(&self, close: Close) -> Result<Value, ApiError> {
         let id = match target(close.task, close.tasks)? {
             Target::Many(tasks) => {
-                if close.keep_worktree {
-                    return Err(invalid(
-                        "keep_worktree",
-                        "one_task",
-                        "keep_worktree goes with one task",
-                    ));
-                }
                 let params = CrewBatch {
                     how: Some(close.how),
                     ..of(CrewBatchAction::Close)
                 };
-                return self.many(tasks, params).await;
+                // Several are closed as accepted or kept only: none leaves a task stuck.
+                let besides = Besides {
+                    keeps_worktree: close.keep_worktree,
+                    ..Besides::default()
+                };
+                return self.many(tasks, params, besides).await;
             }
             Target::One(task) => task,
         };

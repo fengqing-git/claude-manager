@@ -57,6 +57,9 @@ pub(super) struct Send {
     pub(super) text: String,
     #[serde(default)]
     pub(super) interrupt: bool,
+    /// False: a task that does not work keeps it for when it goes on.
+    #[serde(default)]
+    pub(super) wake: Option<bool>,
     /// A review task whose comments go to its author.
     #[serde(default)]
     pub(super) from_review: Option<String>,

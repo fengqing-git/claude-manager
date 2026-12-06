@@ -106,7 +106,7 @@
       "lead_menu": "监工停在一个要你选择的界面",
       "lineup": "监工建议调整成员",
       "merge": "可以合并了，等你同意",
-      "org_settings": "{name}读不到组织的管理设置",
+      "org_settings": "{name}加载不了组织要求的设置",
       "question": "{name}问你",
       "report": "给你的话",
       "sign_in": "{name}需要重新登录"

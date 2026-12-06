@@ -18,6 +18,16 @@ use crate::crew::messages::answered_already;
 use crate::crew::persist::task_not_found;
 
 impl Crew {
+    /// Whether a decision on question `read` counts for the task's open question `open`: that
+    /// one, or one that asks again for the same command, which nobody answered meanwhile.
+    pub(in crate::crew) fn counts_for(&self, task: &str, read: &str, open: &str) -> bool {
+        read == open
+            || self.edit(task, |task| {
+                task.asked_again(read)
+                    .is_some_and(|question| question.id == open)
+            }) == Some(true)
+    }
+
     pub(in crate::crew) async fn approve(
         self: &Arc<Self>,
         params: ApproveCrewCommand,

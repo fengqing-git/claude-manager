@@ -5,12 +5,33 @@ use cm_proto::{CrewMember, CrewSpeaker, CrewWorkspace};
 use super::asks::notice::not_a_notice;
 use super::board::{Stage, Task};
 use super::git::Placed;
-use super::run::report::{ASK, REPORT};
+use super::run::report::{ASK, MARKER, REPORT, STATUSES};
 
-/// Asked once when a turn ends with neither a report nor a question.
-pub(super) const NUDGE: &str = "Claude Manager: your turn ended without a report or a question, \
-    so nobody knows whether you are done. If the task is done, or you cannot do it, report it \
-    (the task tool report, or the CM-REPORT lines). If you need something, ask. Otherwise go on.";
+/// Asked once when a turn ends with neither a report nor a question. `is_agent`: it may have no
+/// `task` tools, and is told the lines too. `is_unread`: its last words had a report's marker
+/// without a status that reads.
+pub(super) fn nudge(is_agent: bool, is_unread: bool) -> String {
+    let unread = if is_unread {
+        format!(": your {MARKER} line has no status Claude Manager can read ({STATUSES})")
+    } else {
+        String::new()
+    };
+    let lines = if is_agent {
+        format!(
+            "; if you have no such tool, end your last message with a line `{REPORT} succeeded` \
+             or `{REPORT} failed` followed by your report"
+        )
+    } else if is_unread {
+        String::new()
+    } else {
+        format!(" (a {MARKER} line without a status Claude Manager can read is not a report)")
+    };
+    format!(
+        "Claude Manager: your turn ended without a report or a question, so nobody knows whether \
+         you are done{unread}. If the task is done, or you cannot do it, call report, a tool of \
+         the server `task`{lines}. If you need something, ask. Otherwise go on."
+    )
+}
 
 /// Longest earlier report a new conversation starts with, in characters.
 const MAX_EARLIER_CHARS: usize = 8000;
@@ -290,5 +311,24 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("[Claude Manager approval]"), "{text}");
+    }
+
+    #[test]
+    fn a_nudge_asks_for_the_tool_and_only_an_agent_for_the_lines() {
+        let member = nudge(false, false);
+        assert!(
+            member.contains("call report, a tool of the server `task` ("),
+            "{member}"
+        );
+        assert!(!member.contains("CM-REPORT: succeeded"), "{member}");
+        let agent = nudge(true, false);
+        assert!(agent.contains("a line `CM-REPORT: succeeded`"), "{agent}");
+        let unread = nudge(false, true);
+        assert!(
+            unread
+                .contains("done: your CM-REPORT line has no status Claude Manager can read (done,"),
+            "{unread}"
+        );
+        assert!(unread.contains("the server `task`. If"), "{unread}");
     }
 }

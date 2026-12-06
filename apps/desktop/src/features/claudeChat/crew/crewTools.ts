@@ -203,6 +203,21 @@ export function answerText(item: ToolChild): string {
   return text(record(item.input)?.answer) || text(record(item.input)?.text);
 }
 
+/** A `send` that leaves its words for a task that does not work, without waking it. */
+export function leavesMessage(item: ToolChild): boolean {
+  return record(item.input)?.wake === false;
+}
+
+/**
+ * What became of an `answer` call: with no question open, its words went as a message, or a
+ * decision had nothing to decide (docs/crew.md〈監工的工具〉).
+ */
+export function answerWent(item: ToolChild): 'answered' | 'message' | 'nothing' {
+  const answer = item.output ? answerOf(item.output) : null;
+  if (answer?.answered !== false) return 'answered';
+  return answer.as === 'message' ? 'message' : 'nothing';
+}
+
 export function memberOfCall(item: ToolChild): string {
   return text(record(item.input)?.member);
 }

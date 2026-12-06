@@ -120,6 +120,67 @@ async fn the_lead_approves_only_a_command_it_read() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_same_command_asked_again_is_decided_by_the_id_the_lead_read() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    fixture.member(&task, "ask", push_ask()).await.unwrap();
+    let read = question(&fixture, &task).await;
+    fixture.member(&task, "ask", push_ask()).await.unwrap();
+    run.turn_ended("Asked.").await;
+    fixture.until(&task, CrewTaskState::Asking).await;
+    assert_ne!(question(&fixture, &task).await, read, "asked anew");
+    fixture
+        .lead(
+            "answer",
+            json!({"task": task, "approve": true, "question": read}),
+        )
+        .await
+        .unwrap();
+    let (_, text, _) = run.message().await;
+    assert!(
+        text.contains("[Claude Manager approval] The lead"),
+        "{text}"
+    );
+
+    // Decided once: asked a third time, it waits for a decision on that one.
+    fixture.until(&task, CrewTaskState::Working).await;
+    fixture.member(&task, "ask", push_ask()).await.unwrap();
+    let arguments = json!({"task": task, "approve": true, "question": read});
+    let refused = fixture.lead("answer", arguments).await.unwrap_err();
+    assert!(refused.contains("nothing was decided"), "{refused}");
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Asking);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_leads_words_to_a_task_that_asks_for_a_command_follow_the_decision() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    fixture.member(&task, "ask", push_ask()).await.unwrap();
+    run.turn_ended("Asked.").await;
+    fixture.until(&task, CrewTaskState::Asking).await;
+    let question = question(&fixture, &task).await;
+    fixture
+        .lead(
+            "send",
+            json!({"task": task, "text": "Push to the fork instead."}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Asking);
+    fixture
+        .lead(
+            "answer",
+            json!({"task": task, "approve": false, "question": question}),
+        )
+        .await
+        .unwrap();
+    let (_, decision, _) = run.message().await;
+    assert!(decision.contains("git push origin HEAD"), "{decision}");
+    let (_, then, _) = run.message().await;
+    assert_eq!(then, "Push to the fork instead.", "nothing added to it");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_command_put_to_the_person_is_theirs_alone_to_approve() {
     let fixture = fixture().await;
     let (task, mut run) = fixture.playing("Front").await;

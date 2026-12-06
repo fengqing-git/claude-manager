@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     CrewActivityKind, CrewEventKind, CrewOutcome, CrewQuestionTo, CrewSpeaker, CrewStop,
-    CrewStopReason, CrewTaskState,
+    CrewStopReason, CrewTaskState, TeamMemberRef,
 };
 
 use super::report::{self, Said};
@@ -69,7 +69,9 @@ impl Crew {
             self.edit(id, |task| task.live.last_words = Some(words));
         }
         self.save_turn(id);
-        if let Some(said) = text.as_deref().and_then(report::read) {
+        let said = text.as_deref().and_then(report::read);
+        let is_unread = said == Some(Said::Unread);
+        if let Some(said) = said {
             self.said_in_words(id, said).await;
         }
         let Some(then) = self.edit(id, |task| then(task)) else {
@@ -82,7 +84,7 @@ impl Crew {
             Then::Nothing => {}
             Then::Rest => self.settle_run(id),
             Then::Settle { outcome, is_news } => self.settle(id, outcome, is_news).await,
-            Then::Nudge => self.nudge(id, run).await,
+            Then::Nudge => self.nudge(id, run, is_unread).await,
             Then::Quiet => {
                 let detail = text.map(|text| crate::team::stream::clean(&text, 300));
                 self.stopped(id, CrewStopReason::Quiet, detail).await;
@@ -102,14 +104,15 @@ impl Crew {
             return;
         }
         match said {
-            Said::Report { outcome, text } => {
-                let _ = self.take_report(id, outcome, None, &text, None).await;
+            Said::Report(written) => {
+                let _ = self.take_written_report(id, written).await;
             }
             Said::Ask(question) => {
                 let _ = self
                     .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead, None)
                     .await;
             }
+            Said::Unread => {}
         }
     }
 
@@ -144,16 +147,20 @@ impl Crew {
         self.kick();
     }
 
-    async fn nudge(&self, id: &str, run: u64) {
+    /// `is_unread`: its last words had a report's marker without a status that reads.
+    async fn nudge(&self, id: &str, run: u64, is_unread: bool) {
         let input = self.edit(id, |task| {
             task.live.is_nudged = true;
-            task.usable_run().map(|run| run.input.clone())
+            let is_agent = matches!(task.worker, TeamMemberRef::Agent(_));
+            task.usable_run().map(|run| (run.input.clone(), is_agent))
         });
-        let Some(Some(input)) = input else { return };
+        let Some(Some((input, is_agent))) = input else {
+            return;
+        };
         let message = Message {
             id: crate::crew::messages::message_id(),
             from: CrewSpeaker::Lead,
-            text: prompt::NUDGE.to_owned(),
+            text: prompt::nudge(is_agent, is_unread),
             images: Vec::new(),
         };
         self.edit_run(id, run, |run| run.is_in_turn = true);

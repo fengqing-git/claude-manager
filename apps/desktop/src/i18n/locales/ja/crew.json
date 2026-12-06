@@ -496,6 +496,11 @@
       "notLanded": "まだ取り込めていません",
       "answering": "質問に回答中",
       "answered": "質問に回答しました",
+      "answeredAsMessage": "質問がなかったので、連絡として送りました",
+      "notAnswered": "質問がなかったので、何も決めていません",
+      "noQuestion": "{task}に未回答の質問はありません",
+      "leaving": "{task}に伝言中",
+      "left": "{task}に伝言",
       "live": {
         "members": "メンバーを確認中",
         "tasks": "タスクを確認中",

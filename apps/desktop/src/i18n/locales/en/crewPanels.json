@@ -106,7 +106,7 @@
       "lead_menu": "The lead is stopped at a screen where you choose",
       "lineup": "The lead suggests lineup changes",
       "merge": "Ready to merge, waiting for your OK",
-      "org_settings": "{name} can’t load its organization’s settings",
+      "org_settings": "{name} can’t load the settings its organization requires",
       "question": "{name} asks you",
       "report": "A note for you",
       "sign_in": "{name} needs to sign in again"

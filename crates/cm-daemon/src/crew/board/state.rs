@@ -64,6 +64,9 @@ impl Task {
             self.live.wait = None;
             self.live.hold = None;
         }
+        if matches!(next, State::Waiting | State::Working) {
+            self.take_up_later();
+        }
         if next != self.state {
             self.state = next;
             self.since = now;
@@ -71,9 +74,12 @@ impl Task {
         Ok(())
     }
 
-    /// What only belongs to the state it leaves.
+    /// What only belongs to the state it leaves; a command it asked about is remembered until
+    /// an answer to it is taken.
     fn leave(&mut self) {
-        self.question = None;
+        if let Some(question) = self.question.take() {
+            self.remember_asked(&question);
+        }
         self.stop = None;
         self.closed = None;
     }
@@ -250,6 +256,59 @@ mod tests {
         assert_eq!(task.outcome, Some(CrewOutcome::Failed), "kept once closed");
         task.apply(Event::Wait, now).unwrap();
         assert!(task.closed.is_none() && task.outcome.is_none());
+    }
+
+    #[test]
+    fn what_is_kept_for_later_waits_until_it_goes_on_and_a_command_asked_again_is_known() {
+        use cm_proto::{CrewQuestionKind, CrewSpeaker};
+
+        use super::super::{Stage, Unread};
+
+        let now = Timestamp::now();
+        let ask = |id: &str| {
+            Event::Ask(CrewQuestion {
+                id: id.into(),
+                text: "?".into(),
+                options: Vec::new(),
+                to: CrewQuestionTo::Lead,
+                at: now,
+                command: Some("make".into()),
+                kind: Some(CrewQuestionKind::Command),
+            })
+        };
+        let mut task = task("taaaaa");
+        task.apply(Event::Start, now).unwrap();
+        task.apply(ask("q1"), now).unwrap();
+        task.apply(ask("q2"), now).unwrap();
+        let again = task.asked_again("q1").map(|question| question.id.clone());
+        assert_eq!(again.as_deref(), Some("q2"));
+        assert!(task.asked_again("q2").is_none());
+        task.live.unread.push(Unread {
+            id: "s1".into(),
+            from: CrewSpeaker::Lead,
+            text: "later".into(),
+            has_images: false,
+            stage: Stage::Later,
+        });
+        assert!(!task.has_unread(), "it may be merged");
+        assert!(task.blocks_settling(), "a report waits for the answer");
+        let stop = CrewStop {
+            reason: CrewStopReason::ByLead,
+            detail: None,
+            cause: None,
+        };
+        task.apply(Event::Stop(stop), now).unwrap();
+        assert_eq!(task.live.unread[0].stage, Stage::Later);
+        assert!(!task.blocks_settling());
+        task.forget_asked("make");
+        assert!(task.live.asked.is_empty());
+        task.apply(Event::Wait, now).unwrap();
+        assert_eq!(
+            task.live.unread[0].stage,
+            Stage::Held,
+            "read once it goes on"
+        );
+        assert!(task.has_unread());
     }
 
     #[test]

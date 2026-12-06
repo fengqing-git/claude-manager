@@ -288,11 +288,13 @@ async fn a_question_waits_for_its_answer_in_the_same_conversation() {
         .await
         .unwrap_err();
     assert!(late.message.contains("not open any more"));
-    let refused = fixture
+    // 監工's late answer is not lost: it goes as a message.
+    let late = fixture
         .lead("answer", json!({"task": task, "answer": "80"}))
         .await
-        .unwrap_err();
-    assert!(refused.contains("use send"));
+        .unwrap();
+    assert_eq!(late["as"], "message", "{late}");
+    assert_eq!(run.message().await.1, "80");
 }
 
 fn answering(task: &str, question: &str, answer: &str) -> AnswerCrewTask {

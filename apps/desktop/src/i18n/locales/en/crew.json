@@ -496,6 +496,11 @@
       "notLanded": "Not landed yet",
       "answering": "Answering a question",
       "answered": "Answered a question",
+      "answeredAsMessage": "No question was open, so it went as a message",
+      "notAnswered": "No question was open: nothing was decided",
+      "noQuestion": "No open question for {task}",
+      "leaving": "Leaving a message for {task}",
+      "left": "Left a message for {task}",
       "live": {
         "members": "Looking at the members",
         "tasks": "Looking at the tasks",

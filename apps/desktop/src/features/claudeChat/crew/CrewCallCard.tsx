@@ -24,6 +24,7 @@ import styles from './CrewCallCard.module.css';
 import { useCrewCalls, useTaskTitles } from './crewCalls';
 import {
   answerText,
+  answerWent,
   crewToolOf,
   landedAs,
   lineupSize,
@@ -40,6 +41,14 @@ import { mergeNote } from './mergeNote';
 
 /** Files a conflict names before it says how many more. */
 const MAX_FILES = 4;
+
+/** With no question open, an `answer` is no failure: it went as a message, or decided nothing. */
+const ANSWER_TITLES = {
+  running: 'crew.call.answering',
+  answered: 'crew.call.answered',
+  message: 'crew.call.answeredAsMessage',
+  nothing: 'crew.call.notAnswered',
+} as const;
 
 type Tone = 'plain' | 'ok' | 'warn';
 
@@ -387,12 +396,9 @@ export function CrewCallCard({ tool }: { tool: ToolItem }) {
     case 'answer': {
       const [id] = tasksOfCall(tool);
       const words = answerText(tool);
+      const title = ANSWER_TITLES[isRunning ? 'running' : answerWent(tool)];
       return (
-        <Card
-          icon={MessageCircleReply}
-          title={t(isRunning ? 'crew.call.answering' : 'crew.call.answered')}
-          isRunning={isRunning}
-        >
+        <Card icon={MessageCircleReply} title={t(title)} isRunning={isRunning}>
           {id && (
             <Chips>
               <TaskChip id={id} title={titleOf(id) ?? ''} />

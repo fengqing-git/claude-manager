@@ -129,7 +129,7 @@
     },
     "stop": {
       "open_elsewhere": "This conversation is open somewhere else (the Codex app, say). Reassigning starts a new one; to keep this member, close it there first, then press Continue.",
-      "org_settings": "Its organization’s settings block this sign-in. Give the task to someone else.",
+      "org_settings": "Claude Code couldn’t load the settings its organization requires, usually because its network or proxy can’t reach Anthropic, or it needs to sign in again. Give the task to someone else, or fix that and continue.",
       "chats_full": "Collaboration has no room for another conversation. Press Continue once there is.",
       "context_full": "The conversation grew too long to go on. Reassigning it starts a new one with a summary.",
       "disk_full": "The disk is full. Free some space, then press Continue.",

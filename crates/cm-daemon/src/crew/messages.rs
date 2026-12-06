@@ -29,21 +29,31 @@ pub(super) fn message_id() -> String {
     crate::team::live::token("s")
 }
 
-/// A message the store kept; its pictures are read when it is handed over.
-pub(super) fn unread(record: CrewMessageRecord) -> Unread {
+/// A message the store kept for a task in `state`; its pictures are read when it is handed over.
+pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread {
+    let from = from_word(&record.speaker).unwrap_or(CrewSpeaker::Lead);
+    // What 監工 left for one that does not work waits for it to go on; a closed one keeps
+    // nothing else.
+    let is_later = match state {
+        CrewTaskState::Waiting | CrewTaskState::Working => false,
+        CrewTaskState::Closed => true,
+        _ => from == CrewSpeaker::Lead,
+    };
     Unread {
-        from: from_word(&record.speaker).unwrap_or(CrewSpeaker::Lead),
+        from,
         id: record.id,
         text: record.text,
         // Whether it has any is known once it is read; until then it is handed over apart.
         has_images: true,
-        stage: Stage::Held,
+        stage: if is_later { Stage::Later } else { Stage::Held },
     }
 }
 
 /// What a message is, as the task's history says it.
 enum What {
     Message(String),
+    /// Left without waking a task that does not work now.
+    Left(String),
     /// To that question, while it is open.
     Answer {
         question: String,
@@ -65,14 +75,18 @@ enum What {
 impl What {
     fn question(&self) -> Option<&str> {
         match self {
-            Self::Message(_) | Self::Noted { .. } => None,
+            Self::Message(_) | Self::Left(_) | Self::Noted { .. } => None,
             Self::Answer { question, .. } | Self::Approval { question, .. } => Some(question),
         }
     }
 
+    fn wakes(&self) -> bool {
+        !matches!(self, Self::Left(_))
+    }
+
     fn note(self) -> (CrewEventKind, String) {
         match self {
-            Self::Message(words) => (CrewEventKind::Messaged, words),
+            Self::Message(words) | Self::Left(words) => (CrewEventKind::Messaged, words),
             Self::Answer { words, .. } => (CrewEventKind::Answered, words),
             Self::Approval {
                 is_approved: true,
@@ -109,6 +123,8 @@ enum Reach {
     Held(CrewDelivery),
     /// The task goes on with it.
     GoesOn,
+    /// Kept for when the task goes on, which it does not now.
+    Kept,
 }
 
 impl Crew {
@@ -120,6 +136,29 @@ impl Crew {
         text: &str,
         images: &[String],
         interrupt: bool,
+    ) -> Result<CrewSent, ApiError> {
+        self.send_as(id, from, text, images, interrupt, true).await
+    }
+
+    /// A message left for a task without waking it: one that is stopped, done or closed stays
+    /// so, and reads it when it goes on; the others get it as [`Self::send`] gives it.
+    pub(super) async fn leave_message(
+        self: &Arc<Self>,
+        id: &str,
+        from: CrewSpeaker,
+        text: &str,
+    ) -> Result<CrewSent, ApiError> {
+        self.send_as(id, from, text, &[], false, false).await
+    }
+
+    async fn send_as(
+        self: &Arc<Self>,
+        id: &str,
+        from: CrewSpeaker,
+        text: &str,
+        images: &[String],
+        interrupt: bool,
+        wakes: bool,
     ) -> Result<CrewSent, ApiError> {
         if images.len() > MAX_STEER_IMAGES {
             return Err(invalid(
@@ -141,9 +180,14 @@ impl Crew {
                 .take(id, images)
                 .map_err(|reason| invalid("images", "gone", reason))?
         };
-        let what = What::Message(text.clone());
+        let what = if wakes {
+            What::Message(text.clone())
+        } else {
+            What::Left(text.clone())
+        };
         let mut said = not_a_notice(&text);
-        if self.asks_command(id) {
+        // 監工's words wait for its decision, which they come after.
+        if from != CrewSpeaker::Lead && self.asks_command(id) {
             said.push_str(NOT_APPROVED);
         }
         match self.put(id, from, &said, pictures, interrupt, what).await {
@@ -250,7 +294,7 @@ impl Crew {
             },
             is_live,
             interrupt,
-            what.question(),
+            &what,
         );
         let reach = match reach {
             Ok(reach) => reach,
@@ -267,12 +311,15 @@ impl Crew {
             // Answered from here on, whatever becomes of the daemon.
             self.keep(id).await;
         }
-        if was_closed {
+        let is_kept = matches!(reach, Reach::Kept);
+        if was_closed && !is_kept {
             self.reopened(id);
         }
         let (kind, words) = what.note();
         self.note(id, kind, Some(from), Some(words)).await;
-        self.waits_heard(id);
+        if !is_kept {
+            self.waits_heard(id);
+        }
         self.record_message(id, &message, from, text, views);
         let (when, state) = match reach {
             Reach::Now(when) => {
@@ -280,6 +327,7 @@ impl Crew {
                 (when, TeamDeliveryState::Sent)
             }
             Reach::Held(when) => (when, TeamDeliveryState::Queued),
+            Reach::Kept => (CrewDelivery::WithStart, TeamDeliveryState::Queued),
             Reach::GoesOn => {
                 // Decided in this step, so that the receipt says what happened.
                 self.keep(id).await;
@@ -294,7 +342,12 @@ impl Crew {
                 (when, TeamDeliveryState::Queued)
             }
         };
-        self.keep(id).await;
+        if was_closed && is_kept {
+            // Closed as the store keeps it: it only waits there with its messages.
+            self.drop_if_closed(id);
+        } else {
+            self.keep(id).await;
+        }
         Ok(CrewSent {
             id: message,
             when,
@@ -304,15 +357,19 @@ impl Crew {
     }
 
     /// Adds the message to the task's unread ones, and moves the task on when it must. The
-    /// question it `answers` is open until this step, which no other answer gets into.
+    /// question it answers is open until this step, which no other answer gets into.
     fn reach(
         &self,
         id: &str,
-        message: Unread,
+        mut message: Unread,
         is_live: bool,
         interrupt: bool,
-        answers: Option<&str>,
+        what: &What,
     ) -> Result<Reach, ApiError> {
+        let answers = what.question();
+        // 監工's words leave a question open: they come after its answer.
+        let waits_for_answer =
+            message.from == CrewSpeaker::Lead && matches!(what, What::Message(_) | What::Left(_));
         self.edit(id, |task| {
             let not_now = |why| refused(&Refused(why));
             if task.is_read_only {
@@ -332,9 +389,18 @@ impl Crew {
                     "the task has too many messages it has not read; wait until it reads them",
                 ));
             }
+            let answered = answers
+                .and(task.question.as_ref())
+                .and_then(|question| question.command.clone());
+            let kept_before = task
+                .live
+                .unread
+                .iter()
+                .position(|unread| unread.stage == Stage::Later);
             let run = task.usable_run().cloned();
             let reach = match task.state {
-                // How that ends decides when it is read.
+                // How that ends decides when it is read; a message left does not change it.
+                _ if task.live.is_closing && !what.wakes() => Reach::Kept,
                 _ if task.live.is_closing => {
                     if answers.is_some() {
                         task.apply(Event::Wait, Timestamp::now())
@@ -351,6 +417,12 @@ impl Crew {
                     None => Reach::Held(CrewDelivery::WithStart),
                 },
                 CrewTaskState::Waiting => Reach::Held(CrewDelivery::WithStart),
+                CrewTaskState::Asking if waits_for_answer => Reach::Kept,
+                CrewTaskState::Stopped | CrewTaskState::Done | CrewTaskState::Closed
+                    if !what.wakes() =>
+                {
+                    Reach::Kept
+                }
                 CrewTaskState::Asking
                 | CrewTaskState::Stopped
                 | CrewTaskState::Done
@@ -360,7 +432,17 @@ impl Crew {
                     Reach::GoesOn
                 }
             };
-            task.live.unread.push(message);
+            if let Some(command) = &answered {
+                task.forget_asked(command);
+            }
+            if matches!(reach, Reach::Kept) {
+                message.stage = Stage::Later;
+            }
+            // An answer is read before what was kept for after it.
+            match kept_before.filter(|_| answers.is_some()) {
+                Some(at) => task.live.unread.insert(at, message),
+                None => task.live.unread.push(message),
+            }
             Ok(reach)
         })
         .ok_or_else(|| task_not_found(id))?

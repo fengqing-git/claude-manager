@@ -10,6 +10,7 @@ use jiff::Timestamp;
 
 use super::{By, Claim};
 use crate::crew::Crew;
+use crate::crew::board::Stage;
 use crate::crew::board::state::Event;
 use crate::crew::git::{Cleaned, Keeping, Merged, Ready, TaskGit};
 use crate::crew::handin::ASKS_FIRST;
@@ -260,7 +261,7 @@ impl Crew {
             at: Timestamp::now(),
             keeps_worktree,
         };
-        let is_closed = self
+        let (is_closed, later) = self
             .edit(id, |task| {
                 if is_gone {
                     task.worktree = None;
@@ -271,7 +272,16 @@ impl Crew {
                 } else {
                     Event::Close(closed)
                 };
-                task.apply(next, Timestamp::now()).map(|()| !goes_on)
+                // What was left for when it goes on stays for that, closed or not.
+                let later: Vec<String> = task
+                    .live
+                    .unread
+                    .iter()
+                    .filter(|message| message.stage == Stage::Later)
+                    .map(|message| message.id.clone())
+                    .collect();
+                task.apply(next, Timestamp::now())
+                    .map(|()| (!goes_on, later))
             })
             .ok_or_else(|| task_not_found(id))?
             .map_err(|error| refused(&error))?;
@@ -307,7 +317,7 @@ impl Crew {
         if !is_closed {
             return Ok(Ended::GoesOn);
         }
-        for message in &claim.known {
+        for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }
         self.kick();

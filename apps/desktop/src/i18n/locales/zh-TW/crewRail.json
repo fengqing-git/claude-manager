@@ -108,8 +108,8 @@
       "chats": "同時開的對話太多，有空位就開始"
     },
     "problem": {
-      "orgSettings": "組織的管理設定不讓它用",
-      "orgSettingsNamed": "組織的管理設定不讓{name}用"
+      "orgSettings": "載入不了組織要求的設定",
+      "orgSettingsNamed": "{name}載入不了組織要求的設定"
     },
     "wait": {
       "quota": "{name}的額度快用完了",
@@ -134,7 +134,7 @@
     "stop": {
       "cause": {
         "open_elsewhere": "對話在別處開著，接不下去",
-        "org_settings": "組織的管理設定不讓它用",
+        "org_settings": "載入不了組織要求的設定",
         "chats_full": "同時開的對話太多，開不了",
         "context_full": "對話太長，接不下去",
         "disk_full": "磁碟空間滿了",
@@ -262,7 +262,7 @@
       "toLineup": "看陣容",
       "authorizeText": "{name}要授權一次才能做事",
       "signedOutText": "{name}要重新登入",
-      "orgSettingsText": "{name}讀不到組織要求的管理設定，會自己再試",
+      "orgSettingsText": "{name}載入不了組織要求的設定。通常是網路或代理伺服器連不到 Anthropic，或是要重新登入；都不是的話，請找組織的管理員。它會自己再試，也可以按「現在試試」。",
       "gone": "「{title}」的事已經在別處處理了，你寫的內容沒有送出",
       "goneBare": "這件事已經在別處處理了，你寫的內容沒有送出"
     },

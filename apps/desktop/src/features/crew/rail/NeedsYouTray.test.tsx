@@ -145,7 +145,10 @@ describe('what waits for the person', () => {
     });
     const rail = await findRail();
     const settings = await card(rail, /^組織設定/);
-    expect(settings).toHaveTextContent('讀不到組織要求的管理設定，會自己再試');
+    expect(settings).toHaveTextContent(
+      '載入不了組織要求的設定。通常是網路或代理伺服器連不到 Anthropic，或是要重新登入',
+    );
+    expect(settings).toHaveTextContent('它會自己再試，也可以按「現在試試」。');
     await user.click(within(settings).getByRole('button', { name: '現在試試' }));
     expect(call).toHaveBeenCalledWith('crew.endRest', { helper: ids.work });
     await waitFor(() =>

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::lead::Lead;
 use super::lead_answers as answers;
 use super::lead_args::{Fork, HandInStep, Targets, Update};
-use crate::crew::actions::By;
+use crate::crew::actions::{Besides, By};
 use crate::crew::asks::AskUserArgs;
 use crate::crew::directory::validate::invalid;
 use crate::crew::waits::WatchArgs;
@@ -41,6 +41,7 @@ impl Lead<'_> {
         &self,
         tasks: Vec<String>,
         params: CrewBatch,
+        besides: Besides,
     ) -> Result<Value, ApiError> {
         let mut rows = Vec::with_capacity(tasks.len());
         let mut own = Vec::with_capacity(tasks.len());
@@ -57,11 +58,12 @@ impl Lead<'_> {
             let _begun = self.call.begin().await?;
             let outcomes = self
                 .crew
-                .batch(
+                .batch_with(
                     CrewBatch {
                         tasks: own,
                         ..params
                     },
+                    besides,
                     By::Lead,
                 )
                 .await?;
@@ -72,7 +74,10 @@ impl Lead<'_> {
 
     pub(super) async fn stop(&self, targets: Targets) -> Result<Value, ApiError> {
         match target(targets.task, targets.tasks)? {
-            Target::Many(tasks) => self.many(tasks, of(CrewBatchAction::Stop)).await,
+            Target::Many(tasks) => {
+                let besides = Besides::default();
+                self.many(tasks, of(CrewBatchAction::Stop), besides).await
+            }
             Target::One(task) => {
                 self.own(&task).await?;
                 let task = self.crew.stop_task_by(&task, By::Lead).await?;

@@ -8,6 +8,7 @@ use cm_proto::{CrewDiffFile, CrewDiffStatus, CrewWorkspace, MAX_CREW_DIFF_FILES}
 
 use super::hunks;
 use super::place::task_place;
+use super::start::{self, Start};
 use super::trees::{Compare, Diffed};
 use super::{GoalGit, LinuxRepos, Site, TaskGit, is_object_id};
 use crate::team::git::{NO_HOOKS, Unran, failed, plain};
@@ -117,6 +118,8 @@ impl LinuxRepos {
     ) -> Result<Range, String> {
         let (worktree, branch) = task_place(&site.repository, task);
         let repo = site.here();
+        // Compared as it stands, none of its work went in yet.
+        let is_finished = compare != Compare::Open;
         let head = match compare {
             Compare::Merge { commit } => {
                 let head = resolve(site, &commit).await?;
@@ -137,7 +140,7 @@ impl LinuxRepos {
                     .commit_of("HEAD")
                     .await?
                     .ok_or("its worktree has no commit")?;
-                let base = start_of(site, goal, task, &head).await?;
+                let base = start_of(site, goal, task, &head, is_finished).await?;
                 return Ok(Range {
                     cwd: worktree,
                     base,
@@ -149,7 +152,7 @@ impl LinuxRepos {
                 .await?
                 .ok_or_else(|| format!("its branch {branch} is gone"))?,
         };
-        let base = start_of(site, goal, task, &head).await?;
+        let base = start_of(site, goal, task, &head, is_finished).await?;
         Ok(Range {
             cwd: site.repository.clone(),
             base,
@@ -166,14 +169,19 @@ async fn resolve(site: &Site<'_>, commit: &str) -> Result<String, String> {
     site.here().commit_of(commit).await?.ok_or_else(gone)
 }
 
-/// Where the changes of `head` start: where it left the goal's branch, which it may have merged
-/// since it started; else where the task started.
+/// Where the changes of `head` start: as for what a task changed; when the starts part, where it
+/// left the goal's branch, which it may have merged since it started; else where it started.
 async fn start_of(
     site: &Site<'_>,
     goal: &GoalGit,
     task: &TaskGit,
     head: &str,
+    is_finished: bool,
 ) -> Result<String, String> {
+    let base = task.base.as_deref();
+    if let Start::At(start) = start::find(site, goal, base, head, is_finished).await? {
+        return Ok(start);
+    }
     if let Some(branch) = &goal.placed.branch {
         let into = format!("refs/heads/{branch}");
         let ran = site

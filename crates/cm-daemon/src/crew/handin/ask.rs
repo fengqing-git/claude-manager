@@ -74,7 +74,7 @@ impl Crew {
         };
         // Any other is refused as a merge of it would be.
         let may_merge = match task.state {
-            CrewTaskState::Done => task.live.unread.is_empty(),
+            CrewTaskState::Done => !task.has_unread(),
             CrewTaskState::Stopped => true,
             _ => false,
         };

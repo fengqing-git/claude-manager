@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use cm_proto::{
-    CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStopReason, CrewTaskState,
-    CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
+    CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStanding, CrewStopReason,
+    CrewTaskState, CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -482,6 +482,31 @@ async fn a_quiet_member_is_asked_once_and_then_stopped() {
         .await;
     let view = fixture.until(&task, CrewTaskState::Done).await;
     assert_eq!(view.summary.as_deref(), Some("Done, tests pass."));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_written_out_in_words_is_taken_as_one() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    run.turn_ended(
+        "All set.\nCM-REPORT status: done conclusion: Fixed the login. evidence: cargo test passes",
+    )
+    .await;
+    let view = fixture.until(&task, CrewTaskState::Done).await;
+    assert_eq!(view.summary.as_deref(), Some("Fixed the login."));
+    assert_eq!(view.standing, Some(CrewStanding::Done));
+    let detail = fixture.crew.task_detail(&task).await.unwrap();
+    assert_eq!(detail.report.as_deref(), Some("All set."));
+    assert_eq!(detail.report_card.unwrap().evidence, ["cargo test passes"]);
+
+    // A marker whose status does not read is no report, and the nudge says why.
+    run.end(End::Stopped);
+    let (task, mut run) = fixture.playing("Codex").await;
+    run.turn_ended("CM-REPORT\nstatus: almost\nconclusion: Most of it.")
+        .await;
+    let (_, text, _) = run.message().await;
+    assert!(text.contains("no status Claude Manager can read"), "{text}");
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Working);
 }
 
 #[tokio::test(start_paused = true)]
