@@ -40,6 +40,11 @@ use super::crew::{
     UpdateCrewMember, UpdateCrewProject, WatchCrew,
 };
 use super::event::Watching;
+use super::list::{
+    AccountList, ChatDeleted, DeleteChat, GetList, ListPath, ListPathQuery, ListRows,
+    ListRowsQuery, MoveProject, PinChat, RenameChat, ResetProjectOrder, StartInProject,
+    UnwatchList, WatchList,
+};
 use super::needs::{action_capabilities, mode_capabilities};
 use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
@@ -52,6 +57,9 @@ const VIEW: &[PhoneCapability] = &[PhoneCapability::View];
 /// What makes 監工 or a member move, or changes a project: 監工 works with full access, so it is
 /// what sending a message into a conversation in `bypass` needs.
 const COMMAND_CREW: &[PhoneCapability] = SEND_AND_ANSWER_WITH_FULL_ACCESS;
+/// Deleting a conversation cannot be undone, and ends it in the account's Linux when the person
+/// agrees: as much as the phone may ever do.
+const DELETE_CHAT: &[PhoneCapability] = SEND_AND_ANSWER_WITH_FULL_ACCESS;
 
 const REQUEST: &[RateClass] = &[RateClass::Request];
 const UNCOUNTED: &[RateClass] = &[];
@@ -357,6 +365,24 @@ methods! {
         counts ADD_IMAGE;
     FinishCrewImage = "crew.finishImage": FinishCrewImage => CrewImageAdded,
         needs COMMAND_CREW, counts REQUEST;
+    /// An account's list as the computer's sidebar shows it, in pages.
+    GetList = "list.get": GetList => AccountList, needs VIEW, counts REQUEST;
+    /// More top-level conversations of one project.
+    ListRows = "list.rows": ListRowsQuery => ListRows, needs VIEW, counts REQUEST;
+    /// Follow one account's list.
+    WatchList = "list.watch": WatchList => Watching, needs VIEW, counts REQUEST;
+    UnwatchList = "list.unwatch": UnwatchList => Done, needs ANYONE, counts REQUEST;
+    /// A project's or a conversation's folder, to copy.
+    ListPath = "list.path": ListPathQuery => ListPath, needs VIEW, counts REQUEST;
+    RenameChat = "list.rename": RenameChat => Done, needs SEND, counts REQUEST;
+    PinChat = "list.pin": PinChat => Done, needs SEND, counts REQUEST;
+    MoveProject = "list.moveProject": MoveProject => Done, needs SEND, counts REQUEST;
+    ResetProjectOrder = "list.resetOrder": ResetProjectOrder => Done, needs SEND,
+        counts REQUEST;
+    DeleteChat = "list.delete": DeleteChat => ChatDeleted, needs DELETE_CHAT, counts REQUEST;
+    /// A new conversation in a project, as `chat.start` in a folder; counts with it.
+    StartInProject = "list.start": StartInProject => ChatStarted, needs SEND,
+        counts START_CHAT;
 }
 
 impl ApiRequest {
@@ -366,6 +392,7 @@ impl ApiRequest {
         let added = match self {
             Self::Command(command) => action_capabilities(&command.command.action),
             Self::StartChat(start) => mode_capabilities(start.mode),
+            Self::StartInProject(start) => mode_capabilities(start.mode),
             // Showing a conversation keeps its notifications from every phone.
             Self::SetVisible(visible) if !visible.is_nothing() => VIEW,
             // Letting a member go on starts what waits for it.
@@ -442,6 +469,16 @@ impl ApiRequest {
             | Self::DismissCrewLineup(_)
             | Self::BeginCrewImage(_)
             | Self::FinishCrewImage(_)
+            | Self::GetList(_)
+            | Self::ListRows(_)
+            | Self::WatchList(_)
+            | Self::UnwatchList(_)
+            | Self::ListPath(_)
+            | Self::RenameChat(_)
+            | Self::PinChat(_)
+            | Self::MoveProject(_)
+            | Self::ResetProjectOrder(_)
+            | Self::DeleteChat(_)
             // The mode is the conversation's, which only the computer knows: it checks it
             // with `resume_mode` and starts in `default` where this phone may not.
             | Self::ResumeChat(_) => ANYONE,

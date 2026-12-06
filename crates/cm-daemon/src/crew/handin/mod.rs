@@ -1,6 +1,7 @@
 //! Handing finished work to the project's own merge queue (`docs/crew.md`), with the commands
 //! the person set, which run on this computer with the task only in environment variables.
 
+mod ask;
 mod change;
 mod command;
 mod output;
@@ -24,6 +25,7 @@ use jiff::Timestamp;
 use tokio::sync::{Notify, OwnedMutexGuard};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::ask::{ASKS_FIRST, HandInAsk};
 pub(super) use self::words::{next_step, waits_on};
 use super::Crew;
 use super::actions::By;

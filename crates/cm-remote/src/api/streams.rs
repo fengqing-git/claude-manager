@@ -9,6 +9,7 @@ use super::crew::{CrewChange, CrewFollowing, CrewTaskEvents};
 use super::error::{ApiError, BusyReason};
 use super::event::{ComputerEvent, SESSION_STREAM, SessionEvent, Watching};
 use super::limits::{MAX_BATCH_BYTES, MAX_FOLLOWED_TASKS, MAX_LAG_BYTES, MAX_OPEN_CHATS};
+use super::list::ListChanges;
 use crate::channel::{Body, Event, Message, SubscriptionId};
 
 const FIRST_SEQUENCE: u64 = 1;
@@ -23,6 +24,7 @@ pub struct Streams {
     chats: HashMap<ChatRef, Stream>,
     accounts: Option<Stream>,
     crew: Option<Stream>,
+    list: Option<Stream>,
     tasks: HashMap<String, Stream>,
 }
 
@@ -41,6 +43,7 @@ impl Default for Streams {
             chats: HashMap::new(),
             accounts: None,
             crew: None,
+            list: None,
             tasks: HashMap::new(),
         }
     }
@@ -139,6 +142,42 @@ impl Streams {
             return Ok(None);
         };
         let body = codec::encode(change)?;
+        Ok(Some(next_event(stream, body)))
+    }
+
+    /// Asking again, as after a gap or for another account, keeps the subscription and its
+    /// numbering.
+    pub fn watch_list(&mut self) -> Watching {
+        let stream = match self.list {
+            Some(stream) => stream,
+            None => {
+                let stream = self.allocate();
+                self.list = Some(stream);
+                stream
+            }
+        };
+        Watching {
+            subscription: stream.id.0,
+            sequence: stream.next,
+        }
+    }
+
+    pub fn unwatch_list(&mut self) -> Option<SubscriptionId> {
+        self.list.take().map(|stream| stream.id)
+    }
+
+    pub fn is_watching_list(&self) -> bool {
+        self.list.is_some()
+    }
+
+    /// The message to send, unless the phone does not follow a list. Whoever sends keeps
+    /// batches to [`LIST_BATCH_BYTES`](super::limits::LIST_BATCH_BYTES) and says `reload`
+    /// instead of piling up more while the phone lags.
+    pub fn list_event(&mut self, changes: &ListChanges) -> Result<Option<Message>, EncodeError> {
+        let Some(stream) = self.list.as_mut() else {
+            return Ok(None);
+        };
+        let body = codec::encode(changes)?;
         Ok(Some(next_event(stream, body)))
     }
 
@@ -241,6 +280,7 @@ impl Streams {
         self.computer = None;
         self.accounts = None;
         self.crew = None;
+        self.list = None;
         self.tasks.clear();
         self.chats.drain().map(|(chat, _)| chat).collect()
     }

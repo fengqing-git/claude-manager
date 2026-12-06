@@ -1,0 +1,438 @@
+{
+  "cases": [
+    {
+      "name": "running",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "running"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": true
+    },
+    {
+      "name": "asked in capitals",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "running"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": true
+    },
+    {
+      "name": "claude starting",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "starting"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": true
+    },
+    {
+      "name": "no claude yet",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": null,
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": true
+    },
+    {
+      "name": "claude exited",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "exited",
+            "status": {
+              "code": 0
+            }
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "claude failed",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "failed",
+            "error": {
+              "code": "internal",
+              "message": "it broke"
+            }
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "claude exited, rebuilt",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "exited",
+            "status": {
+              "code": 0
+            }
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        },
+        "recovery": {
+          "state": "rebuilding",
+          "cause": "claudeEnded",
+          "attempt": 1,
+          "at": "2026-11-22T00:00:00Z"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": true
+    },
+    {
+      "name": "claude exited, rebuilding given up",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "exited",
+            "status": {
+              "code": 0
+            }
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        },
+        "recovery": {
+          "state": "stopped",
+          "cause": "claudeEnded",
+          "attempt": 1,
+          "at": "2026-11-22T00:00:00Z"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "ended",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "ended",
+          "endedBy": "exited"
+        },
+        "terminal": {
+          "state": {
+            "kind": "running"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "ended with the daemon",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "ended",
+          "endedBy": "daemon_restarted"
+        },
+        "terminal": null,
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "the app’s engine",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "running"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "app",
+        "chat": null
+      },
+      "session": "33333333-2222-4333-8444-555555555555",
+      "runs": false
+    },
+    {
+      "name": "another conversation",
+      "host": {
+        "id": "phone-host",
+        "instance": "11111111-2222-4333-8444-555555555555",
+        "cwd": "/work",
+        "record": {
+          "madeFor": "phone"
+        },
+        "revision": 1,
+        "appVersion": "0.1.0",
+        "state": {
+          "kind": "live"
+        },
+        "terminal": {
+          "state": {
+            "kind": "running"
+          },
+          "first": 0,
+          "next": 12,
+          "size": {
+            "cols": 100,
+            "rows": 30
+          },
+          "hasViewer": false
+        },
+        "bridge": null,
+        "engine": "daemon",
+        "chat": {
+          "instance": "11111111-2222-4333-8444-555555555555",
+          "session": "33333333-2222-4333-8444-555555555555"
+        }
+      },
+      "session": "99999999-2222-4333-8444-555555555555",
+      "runs": false
+    }
+  ]
+}

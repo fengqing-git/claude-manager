@@ -6,6 +6,7 @@ import type { Color, ConversationStart, InstanceView } from '@/ipc/types';
 import { ChatTaskItem, ChatTasksMoreItem } from './ChatTaskItem';
 import { ConversationItem } from './ConversationItem';
 import type { MenuPoint, Origin } from './RowParts';
+import type { RowTitle } from './rowTitles';
 import { isUnseen, type SeenState } from './sidebarStore';
 import {
   type ConversationNode,
@@ -15,7 +16,6 @@ import {
   type SidebarNode,
 } from './sidebarTree';
 import type { BackgroundRun } from './useBackgroundRuns';
-import type { RowTitle } from './useSidebarData';
 
 /** Rows deeper than this many after a row come in no later than it. */
 const MAX_STAGGER = 16;

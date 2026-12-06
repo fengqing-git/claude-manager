@@ -447,6 +447,14 @@ pub enum RemoteAction {
     CrewRest,
     /// Applied or dismissed a lineup.
     CrewLineup,
+    /// Gave a conversation a title of the person's own, or took it away.
+    RenameChat,
+    /// Pinned a conversation to the top of an account's list, or unpinned it.
+    PinChat,
+    /// Moved a project up or down an account's list, or put them back in order of activity.
+    ArrangeProjects,
+    /// Deleted a conversation for good.
+    DeleteChat,
 }
 
 /// Something about a phone and the member's account the person should know: a phone signed in

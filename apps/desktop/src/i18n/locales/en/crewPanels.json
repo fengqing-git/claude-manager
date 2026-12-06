@@ -102,6 +102,7 @@
       "authorize": "{name} needs your authorization once",
       "chat_card": "A question waits in the lead’s conversation",
       "folder": "Let {name} use the folder “{folder}”?",
+      "hand_in": "The lead wants to hand one in, waiting for your OK",
       "lead_menu": "The lead is stopped at a screen where you choose",
       "lineup": "The lead suggests lineup changes",
       "merge": "Ready to merge, waiting for your OK",

@@ -14,8 +14,9 @@ use async_trait::async_trait;
 use cm_chat_proto::limits::encoded_len;
 use cm_chat_proto::{
     AddChatImage, Card, CardState, ChatCommand, ChatCommandResult, ChatImageAdded, ChatImageChunk,
-    ChatImageQuery, ChatItem, ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery,
-    ChatOpened, ChatRef, ChatStarted, ItemTextPage, ItemTextQuery, OpenChat, StartChat,
+    ChatImageQuery, ChatItem, ChatItemsPage, ChatItemsQuery, ChatListEntry, ChatListPage,
+    ChatListQuery, ChatOpened, ChatRef, ChatStarted, InstanceId, ItemTextPage, ItemTextQuery,
+    OpenChat, StartChat,
 };
 use cm_proto::ApiError;
 use cm_remote::api::limits::{ITEMS_PAGE, LIST_PAGE, MAX_BODY_BYTES, page_limit};
@@ -255,6 +256,10 @@ impl Chats for ServiceChats {
                 "the conversation started meanwhile",
             )
         })
+    }
+
+    fn live(&self, account: InstanceId) -> Vec<ChatListEntry> {
+        self.service.live_list(account)
     }
 
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {

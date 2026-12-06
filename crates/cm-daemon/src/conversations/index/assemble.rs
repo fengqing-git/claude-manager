@@ -24,7 +24,7 @@ pub(super) struct Parts<'a> {
     pub(super) links: &'a [ConversationLinkRecord],
     /// The person's order of project folders.
     pub(super) order: &'a [String],
-    /// Sessions Claude Code has open in the account's Linux.
+    /// Sessions Claude Code has open in the account's Linux, or this computer's own.
     pub(super) open: &'a HashSet<String>,
     /// Which account started each library conversation that one did.
     pub(super) started: &'a HashMap<String, InstanceId>,

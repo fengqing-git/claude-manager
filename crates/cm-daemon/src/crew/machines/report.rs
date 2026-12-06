@@ -42,7 +42,7 @@ struct Entry {
 }
 
 /// Runs `command` with the user's login shell, in `folder` when there is one, and reads what it
-/// says; the words of a failure are for the person.
+/// says; the words of a failure are for the person, and for the agents' `machines` tool.
 pub(super) async fn run(
     computer: &Computer,
     command: &str,
@@ -59,11 +59,16 @@ pub(super) async fn run(
         Some(0) => parse(&ran.stdout),
         code => {
             let code = code.map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
+            // Leads and members read it too: a line that looks like a secret is not said.
             let said = ran
                 .stderr
                 .lines()
                 .rev()
-                .find(|line| !line.trim().is_empty());
+                .find(|line| !line.trim().is_empty())
+                .map(|line| match crate::teams::secrets::secret_line(line) {
+                    Some(_) => "(its last line looks like it holds a secret and is left out)",
+                    None => line,
+                });
             Err(shown(&format!(
                 "the command ended with {code}: {}",
                 said.unwrap_or("it printed no error")

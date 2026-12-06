@@ -82,6 +82,21 @@
   opacity: 0;
 }
 
+/* The window stays visible to screen sharing, so whoever watches a recording sees the code too. */
+.caution {
+  max-width: 30ch;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  text-align: center;
+  text-wrap: balance;
+  color: var(--color-text-tertiary);
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.caution[data-hidden] {
+  opacity: 0;
+}
+
 .expiry svg:global(.lucide),
 .scan svg:global(.lucide) {
   flex: none;

@@ -1,0 +1,2815 @@
+{
+  "words": {
+    "pasted": "PASTED",
+    "thisComputer": "THIS_COMPUTER"
+  },
+  "cases": [
+    {
+      "name": "Titles: the person's own, then a /rename, a sub-session's given title, Claude's own, the first message (even empty), a paste, then the worktree, this computer or the folder; empty titles count for nothing",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 17
+        },
+        {
+          "path": "/Users/me/Claude Manager/Work",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "conversations": 3
+        },
+        {
+          "path": "/Users/me/Claude Manager/Work/notes",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-19T18:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000001-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Renamed with /rename",
+          "isTitleCustom": true,
+          "prompt": "Fix the parser",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "givenTitle": "Given title",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Renamed with /rename",
+          "isTitleCustom": true,
+          "prompt": "Fix the parser",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "givenTitle": "Given title",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Made up by Claude",
+          "isTitleCustom": false,
+          "prompt": "Fix the parser",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "parent": "00000001-0000-4000-8000-000000000002",
+          "givenTitle": "Given title",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Made up by Claude",
+          "isTitleCustom": false,
+          "prompt": "Fix the parser",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Fix the login bug",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "isPasteOnly": true,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000007",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app/.claude/worktrees/fix-login",
+          "worktree": "fix-login",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T04:00:00.000Z",
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000008",
+          "project": "/Users/me/Claude Manager/Work",
+          "cwd": "/Users/me/Claude Manager/Work",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T03:00:00.000Z",
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000009",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T02:00:00.000Z",
+          "updatedAt": "2026-11-20T03:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000a",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "An empty title of my own counts for nothing",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T01:00:00.000Z",
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000b",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T00:00:00.000Z",
+          "updatedAt": "2026-11-20T01:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000c",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "",
+          "isTitleCustom": true,
+          "prompt": "An empty rename counts for nothing",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T23:00:00.000Z",
+          "updatedAt": "2026-11-20T00:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000d",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Made up again",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T22:00:00.000Z",
+          "updatedAt": "2026-11-19T23:00:00.000Z",
+          "givenTitle": "",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000e",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "",
+          "isPasteOnly": true,
+          "createdAt": "2026-11-19T21:00:00.000Z",
+          "updatedAt": "2026-11-19T22:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000f",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app/.claude/worktrees/fix-login-2",
+          "worktree": "fix-login-2",
+          "isTitleCustom": false,
+          "prompt": "Work in a worktree",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T20:00:00.000Z",
+          "updatedAt": "2026-11-19T21:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000010",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app/.claude/worktrees/spike",
+          "worktree": "spike",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T19:00:00.000Z",
+          "updatedAt": "2026-11-19T20:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000011",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Words after a paste",
+          "isPasteOnly": true,
+          "createdAt": "2026-11-19T18:00:00.000Z",
+          "updatedAt": "2026-11-19T19:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000012",
+          "project": "/Users/me/Claude Manager/Work/notes",
+          "cwd": "/Users/me/Claude Manager/Work/notes",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T17:00:00.000Z",
+          "updatedAt": "2026-11-19T18:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000013",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Fix the parser",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T16:00:00.000Z",
+          "updatedAt": "2026-11-19T17:00:00.000Z",
+          "givenTitle": "Only given",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000014",
+          "project": "/Users/me/Claude Manager/Work",
+          "cwd": "/Users/me/Claude Manager/Work",
+          "isTitleCustom": false,
+          "prompt": "Started from another account",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T15:00:00.000Z",
+          "updatedAt": "2026-11-19T16:00:00.000Z",
+          "origin": {
+            "kind": "computer"
+          },
+          "isOpen": true,
+          "isHeadless": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000015",
+          "project": "/Users/me/Claude Manager/Work",
+          "cwd": "/Users/me/Claude Manager/Work",
+          "title": "Made up in this computer",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T14:00:00.000Z",
+          "updatedAt": "2026-11-19T15:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [
+        {
+          "session": "00000001-0000-4000-8000-000000000001",
+          "title": "My own title",
+          "pinned": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000a",
+          "title": "",
+          "pinned": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-00000000000b",
+          "title": "Only mine",
+          "pinned": false
+        },
+        {
+          "session": "00000001-0000-4000-8000-000000000010",
+          "title": "Spike notes",
+          "pinned": false
+        }
+      ],
+      "workspaces": [
+        "/Users/me/Claude Manager/Work"
+      ],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000001-0000-4000-8000-000000000001",
+              "00000001-0000-4000-8000-000000000002",
+              "00000001-0000-4000-8000-000000000004",
+              "00000001-0000-4000-8000-000000000005",
+              "00000001-0000-4000-8000-000000000006",
+              "00000001-0000-4000-8000-000000000007",
+              "00000001-0000-4000-8000-000000000009",
+              "00000001-0000-4000-8000-00000000000a",
+              "00000001-0000-4000-8000-00000000000b",
+              "00000001-0000-4000-8000-00000000000c",
+              "00000001-0000-4000-8000-00000000000d",
+              "00000001-0000-4000-8000-00000000000e",
+              "00000001-0000-4000-8000-00000000000f",
+              "00000001-0000-4000-8000-000000000010",
+              "00000001-0000-4000-8000-000000000011",
+              "00000001-0000-4000-8000-000000000013"
+            ]
+          },
+          {
+            "path": "/Users/me/Claude Manager/Work",
+            "name": "Work",
+            "hint": null,
+            "isThisComputer": true,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000001-0000-4000-8000-000000000008",
+              "00000001-0000-4000-8000-000000000014",
+              "00000001-0000-4000-8000-000000000015"
+            ]
+          },
+          {
+            "path": "/Users/me/Claude Manager/Work/notes",
+            "name": "notes",
+            "hint": null,
+            "isThisComputer": true,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000001-0000-4000-8000-000000000012"
+            ]
+          }
+        ],
+        "children": {
+          "00000001-0000-4000-8000-000000000002": [
+            "00000001-0000-4000-8000-000000000003"
+          ]
+        },
+        "titles": {
+          "00000001-0000-4000-8000-000000000001": {
+            "title": "My own title",
+            "isCustom": true,
+            "automatic": "Renamed with /rename"
+          },
+          "00000001-0000-4000-8000-000000000002": {
+            "title": "Renamed with /rename",
+            "isCustom": false,
+            "automatic": "Renamed with /rename"
+          },
+          "00000001-0000-4000-8000-000000000003": {
+            "title": "Given title",
+            "isCustom": false,
+            "automatic": "Given title"
+          },
+          "00000001-0000-4000-8000-000000000004": {
+            "title": "Made up by Claude",
+            "isCustom": false,
+            "automatic": "Made up by Claude"
+          },
+          "00000001-0000-4000-8000-000000000005": {
+            "title": "Fix the login bug",
+            "isCustom": false,
+            "automatic": "Fix the login bug"
+          },
+          "00000001-0000-4000-8000-000000000006": {
+            "title": "PASTED",
+            "isCustom": false,
+            "automatic": "PASTED"
+          },
+          "00000001-0000-4000-8000-000000000007": {
+            "title": "fix-login",
+            "isCustom": false,
+            "automatic": "fix-login"
+          },
+          "00000001-0000-4000-8000-000000000008": {
+            "title": "THIS_COMPUTER",
+            "isCustom": false,
+            "automatic": "THIS_COMPUTER"
+          },
+          "00000001-0000-4000-8000-000000000009": {
+            "title": "app",
+            "isCustom": false,
+            "automatic": "app"
+          },
+          "00000001-0000-4000-8000-00000000000a": {
+            "title": "An empty title of my own counts for nothing",
+            "isCustom": false,
+            "automatic": "An empty title of my own counts for nothing"
+          },
+          "00000001-0000-4000-8000-00000000000b": {
+            "title": "Only mine",
+            "isCustom": true,
+            "automatic": "app"
+          },
+          "00000001-0000-4000-8000-00000000000c": {
+            "title": "An empty rename counts for nothing",
+            "isCustom": false,
+            "automatic": "An empty rename counts for nothing"
+          },
+          "00000001-0000-4000-8000-00000000000d": {
+            "title": "Made up again",
+            "isCustom": false,
+            "automatic": "Made up again"
+          },
+          "00000001-0000-4000-8000-00000000000e": {
+            "title": "",
+            "isCustom": false,
+            "automatic": ""
+          },
+          "00000001-0000-4000-8000-00000000000f": {
+            "title": "Work in a worktree",
+            "isCustom": false,
+            "automatic": "Work in a worktree"
+          },
+          "00000001-0000-4000-8000-000000000010": {
+            "title": "Spike notes",
+            "isCustom": true,
+            "automatic": "spike"
+          },
+          "00000001-0000-4000-8000-000000000011": {
+            "title": "Words after a paste",
+            "isCustom": false,
+            "automatic": "Words after a paste"
+          },
+          "00000001-0000-4000-8000-000000000012": {
+            "title": "THIS_COMPUTER",
+            "isCustom": false,
+            "automatic": "THIS_COMPUTER"
+          },
+          "00000001-0000-4000-8000-000000000013": {
+            "title": "Only given",
+            "isCustom": false,
+            "automatic": "Only given"
+          },
+          "00000001-0000-4000-8000-000000000014": {
+            "title": "Started from another account",
+            "isCustom": false,
+            "automatic": "Started from another account"
+          },
+          "00000001-0000-4000-8000-000000000015": {
+            "title": "Made up in this computer",
+            "isCustom": false,
+            "automatic": "Made up in this computer"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Projects of one name, whatever its case, are told apart by as many folders before them as it takes",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Work/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Personal/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Dev/App",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Clients/acme/web/site",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Archive/acme/web/site",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Home/Work/api",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Work/api",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/srv/api",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/文件/筆記",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T03:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Work/筆記",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Clients/CAFÉ",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T01:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Archive/café",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T00:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Developer/solo/",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-19T23:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000002-0000-4000-8000-000000000001",
+          "project": "/Users/me/Work/app",
+          "cwd": "/Users/me/Work/app",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Work/app",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000002",
+          "project": "/Users/me/Personal/app",
+          "cwd": "/Users/me/Personal/app",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Personal/app",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000003",
+          "project": "/Users/me/Dev/App",
+          "cwd": "/Users/me/Dev/App",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Dev/App",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000004",
+          "project": "/Users/me/Clients/acme/web/site",
+          "cwd": "/Users/me/Clients/acme/web/site",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Clients/acme/web/site",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000005",
+          "project": "/Users/me/Archive/acme/web/site",
+          "cwd": "/Users/me/Archive/acme/web/site",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Archive/acme/web/site",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000006",
+          "project": "/Users/me/Home/Work/api",
+          "cwd": "/Users/me/Home/Work/api",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Home/Work/api",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000007",
+          "project": "/Users/me/Work/api",
+          "cwd": "/Users/me/Work/api",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Work/api",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T04:00:00.000Z",
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000008",
+          "project": "/srv/api",
+          "cwd": "/srv/api",
+          "isTitleCustom": false,
+          "prompt": "Work in /srv/api",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T03:00:00.000Z",
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-000000000009",
+          "project": "/Users/me/文件/筆記",
+          "cwd": "/Users/me/文件/筆記",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/文件/筆記",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T02:00:00.000Z",
+          "updatedAt": "2026-11-20T03:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-00000000000a",
+          "project": "/Users/me/Work/筆記",
+          "cwd": "/Users/me/Work/筆記",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Work/筆記",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T01:00:00.000Z",
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-00000000000b",
+          "project": "/Users/me/Clients/CAFÉ",
+          "cwd": "/Users/me/Clients/CAFÉ",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Clients/CAFÉ",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T00:00:00.000Z",
+          "updatedAt": "2026-11-20T01:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-00000000000c",
+          "project": "/Users/me/Archive/café",
+          "cwd": "/Users/me/Archive/café",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Archive/café",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T23:00:00.000Z",
+          "updatedAt": "2026-11-20T00:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000002-0000-4000-8000-00000000000d",
+          "project": "/Users/me/Developer/solo/",
+          "cwd": "/Users/me/Developer/solo/",
+          "isTitleCustom": false,
+          "prompt": "Work in /Users/me/Developer/solo/",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T22:00:00.000Z",
+          "updatedAt": "2026-11-19T23:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Work/app",
+            "name": "app",
+            "hint": "Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000001"
+            ]
+          },
+          {
+            "path": "/Users/me/Personal/app",
+            "name": "app",
+            "hint": "Personal",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000002"
+            ]
+          },
+          {
+            "path": "/Users/me/Dev/App",
+            "name": "App",
+            "hint": "Dev",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000003"
+            ]
+          },
+          {
+            "path": "/Users/me/Clients/acme/web/site",
+            "name": "site",
+            "hint": "Clients/acme/web",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000004"
+            ]
+          },
+          {
+            "path": "/Users/me/Archive/acme/web/site",
+            "name": "site",
+            "hint": "Archive/acme/web",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000005"
+            ]
+          },
+          {
+            "path": "/Users/me/Home/Work/api",
+            "name": "api",
+            "hint": "Home/Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000006"
+            ]
+          },
+          {
+            "path": "/Users/me/Work/api",
+            "name": "api",
+            "hint": "me/Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000007"
+            ]
+          },
+          {
+            "path": "/srv/api",
+            "name": "api",
+            "hint": "srv",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000008"
+            ]
+          },
+          {
+            "path": "/Users/me/文件/筆記",
+            "name": "筆記",
+            "hint": "文件",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-000000000009"
+            ]
+          },
+          {
+            "path": "/Users/me/Work/筆記",
+            "name": "筆記",
+            "hint": "Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-00000000000a"
+            ]
+          },
+          {
+            "path": "/Users/me/Clients/CAFÉ",
+            "name": "CAFÉ",
+            "hint": "Clients",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-00000000000b"
+            ]
+          },
+          {
+            "path": "/Users/me/Archive/café",
+            "name": "café",
+            "hint": "Archive",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-00000000000c"
+            ]
+          },
+          {
+            "path": "/Users/me/Developer/solo/",
+            "name": "solo",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000002-0000-4000-8000-00000000000d"
+            ]
+          }
+        ],
+        "children": {},
+        "titles": {
+          "00000002-0000-4000-8000-000000000001": {
+            "title": "Work in /Users/me/Work/app",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Work/app"
+          },
+          "00000002-0000-4000-8000-000000000002": {
+            "title": "Work in /Users/me/Personal/app",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Personal/app"
+          },
+          "00000002-0000-4000-8000-000000000003": {
+            "title": "Work in /Users/me/Dev/App",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Dev/App"
+          },
+          "00000002-0000-4000-8000-000000000004": {
+            "title": "Work in /Users/me/Clients/acme/web/site",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Clients/acme/web/site"
+          },
+          "00000002-0000-4000-8000-000000000005": {
+            "title": "Work in /Users/me/Archive/acme/web/site",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Archive/acme/web/site"
+          },
+          "00000002-0000-4000-8000-000000000006": {
+            "title": "Work in /Users/me/Home/Work/api",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Home/Work/api"
+          },
+          "00000002-0000-4000-8000-000000000007": {
+            "title": "Work in /Users/me/Work/api",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Work/api"
+          },
+          "00000002-0000-4000-8000-000000000008": {
+            "title": "Work in /srv/api",
+            "isCustom": false,
+            "automatic": "Work in /srv/api"
+          },
+          "00000002-0000-4000-8000-000000000009": {
+            "title": "Work in /Users/me/文件/筆記",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/文件/筆記"
+          },
+          "00000002-0000-4000-8000-00000000000a": {
+            "title": "Work in /Users/me/Work/筆記",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Work/筆記"
+          },
+          "00000002-0000-4000-8000-00000000000b": {
+            "title": "Work in /Users/me/Clients/CAFÉ",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Clients/CAFÉ"
+          },
+          "00000002-0000-4000-8000-00000000000c": {
+            "title": "Work in /Users/me/Archive/café",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Archive/café"
+          },
+          "00000002-0000-4000-8000-00000000000d": {
+            "title": "Work in /Users/me/Developer/solo/",
+            "isCustom": false,
+            "automatic": "Work in /Users/me/Developer/solo/"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Sub-conversations nest at any depth, oldest first, those without a start last; parents that loop, point at themselves or are not listed leave them at the top; a folder of only sub-conversations is left out",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 15
+        },
+        {
+          "path": "/Users/me/Developer/other",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-19T20:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000003-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Parent",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-18T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child started second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-18T20:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child started first",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-18T15:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child without a start",
+          "isPasteOnly": false,
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Grandchild",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000002",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Great-grandchild",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T16:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000005",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000007",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child started with the second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-18T20:00:00.000Z",
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000008",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Another child without a start",
+          "isPasteOnly": false,
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000009",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Two that point at each other: first",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T02:00:00.000Z",
+          "updatedAt": "2026-11-20T03:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-00000000000a",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000a",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Two that point at each other: second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T01:00:00.000Z",
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000009",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000b",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Three in a ring: first",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T00:00:00.000Z",
+          "updatedAt": "2026-11-20T01:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-00000000000d",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000c",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Three in a ring: second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T23:00:00.000Z",
+          "updatedAt": "2026-11-20T00:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-00000000000b",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000d",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Three in a ring: third",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T22:00:00.000Z",
+          "updatedAt": "2026-11-19T23:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-00000000000c",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000e",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Its own parent",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T21:00:00.000Z",
+          "updatedAt": "2026-11-19T22:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-00000000000e",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-00000000000f",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Its parent is not listed",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T20:00:00.000Z",
+          "updatedAt": "2026-11-19T21:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000063",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000003-0000-4000-8000-000000000010",
+          "project": "/Users/me/Developer/other",
+          "cwd": "/Users/me/Developer/other",
+          "isTitleCustom": false,
+          "prompt": "Child in another folder",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T01:00:00.000Z",
+          "updatedAt": "2026-11-19T20:00:00.000Z",
+          "parent": "00000003-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000003-0000-4000-8000-000000000001",
+              "00000003-0000-4000-8000-00000000000a",
+              "00000003-0000-4000-8000-00000000000d",
+              "00000003-0000-4000-8000-00000000000e",
+              "00000003-0000-4000-8000-00000000000f"
+            ]
+          }
+        ],
+        "children": {
+          "00000003-0000-4000-8000-000000000001": [
+            "00000003-0000-4000-8000-000000000003",
+            "00000003-0000-4000-8000-000000000002",
+            "00000003-0000-4000-8000-000000000007",
+            "00000003-0000-4000-8000-000000000010",
+            "00000003-0000-4000-8000-000000000004",
+            "00000003-0000-4000-8000-000000000008"
+          ],
+          "00000003-0000-4000-8000-000000000002": [
+            "00000003-0000-4000-8000-000000000005"
+          ],
+          "00000003-0000-4000-8000-000000000005": [
+            "00000003-0000-4000-8000-000000000006"
+          ],
+          "00000003-0000-4000-8000-00000000000a": [
+            "00000003-0000-4000-8000-000000000009"
+          ],
+          "00000003-0000-4000-8000-00000000000b": [
+            "00000003-0000-4000-8000-00000000000c"
+          ],
+          "00000003-0000-4000-8000-00000000000d": [
+            "00000003-0000-4000-8000-00000000000b"
+          ]
+        },
+        "titles": {
+          "00000003-0000-4000-8000-000000000001": {
+            "title": "Parent",
+            "isCustom": false,
+            "automatic": "Parent"
+          },
+          "00000003-0000-4000-8000-000000000002": {
+            "title": "Child started second",
+            "isCustom": false,
+            "automatic": "Child started second"
+          },
+          "00000003-0000-4000-8000-000000000003": {
+            "title": "Child started first",
+            "isCustom": false,
+            "automatic": "Child started first"
+          },
+          "00000003-0000-4000-8000-000000000004": {
+            "title": "Child without a start",
+            "isCustom": false,
+            "automatic": "Child without a start"
+          },
+          "00000003-0000-4000-8000-000000000005": {
+            "title": "Grandchild",
+            "isCustom": false,
+            "automatic": "Grandchild"
+          },
+          "00000003-0000-4000-8000-000000000006": {
+            "title": "Great-grandchild",
+            "isCustom": false,
+            "automatic": "Great-grandchild"
+          },
+          "00000003-0000-4000-8000-000000000007": {
+            "title": "Child started with the second",
+            "isCustom": false,
+            "automatic": "Child started with the second"
+          },
+          "00000003-0000-4000-8000-000000000008": {
+            "title": "Another child without a start",
+            "isCustom": false,
+            "automatic": "Another child without a start"
+          },
+          "00000003-0000-4000-8000-000000000009": {
+            "title": "Two that point at each other: first",
+            "isCustom": false,
+            "automatic": "Two that point at each other: first"
+          },
+          "00000003-0000-4000-8000-00000000000a": {
+            "title": "Two that point at each other: second",
+            "isCustom": false,
+            "automatic": "Two that point at each other: second"
+          },
+          "00000003-0000-4000-8000-00000000000b": {
+            "title": "Three in a ring: first",
+            "isCustom": false,
+            "automatic": "Three in a ring: first"
+          },
+          "00000003-0000-4000-8000-00000000000c": {
+            "title": "Three in a ring: second",
+            "isCustom": false,
+            "automatic": "Three in a ring: second"
+          },
+          "00000003-0000-4000-8000-00000000000d": {
+            "title": "Three in a ring: third",
+            "isCustom": false,
+            "automatic": "Three in a ring: third"
+          },
+          "00000003-0000-4000-8000-00000000000e": {
+            "title": "Its own parent",
+            "isCustom": false,
+            "automatic": "Its own parent"
+          },
+          "00000003-0000-4000-8000-00000000000f": {
+            "title": "Its parent is not listed",
+            "isCustom": false,
+            "automatic": "Its parent is not listed"
+          },
+          "00000003-0000-4000-8000-000000000010": {
+            "title": "Child in another folder",
+            "isCustom": false,
+            "automatic": "Child in another folder"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Pinned conversations lead in the order they were pinned; a pinned sub-conversation stays under its parent; pins of conversations not listed count for nothing; a folder of only pinned conversations is left out",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 5
+        },
+        {
+          "path": "/Users/me/Developer/pinned-only",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000004-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Pinned second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/pinned-only",
+          "cwd": "/Users/me/Developer/pinned-only",
+          "isTitleCustom": false,
+          "prompt": "Pinned first",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Not pinned",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "A pinned sub-conversation",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "parent": "00000004-0000-4000-8000-000000000003",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Under a pinned one",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "parent": "00000004-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Plain",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [
+        {
+          "session": "00000004-0000-4000-8000-000000000002",
+          "pinned": true
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000001",
+          "title": "Pinned and named",
+          "pinned": true
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000004",
+          "pinned": true
+        },
+        {
+          "session": "00000004-0000-4000-8000-00000000004d",
+          "title": "Gone",
+          "pinned": true
+        },
+        {
+          "session": "00000004-0000-4000-8000-000000000003",
+          "title": "Named",
+          "pinned": false
+        }
+      ],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [
+          "00000004-0000-4000-8000-000000000002",
+          "00000004-0000-4000-8000-000000000001"
+        ],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000004-0000-4000-8000-000000000003",
+              "00000004-0000-4000-8000-000000000006"
+            ]
+          }
+        ],
+        "children": {
+          "00000004-0000-4000-8000-000000000001": [
+            "00000004-0000-4000-8000-000000000005"
+          ],
+          "00000004-0000-4000-8000-000000000003": [
+            "00000004-0000-4000-8000-000000000004"
+          ]
+        },
+        "titles": {
+          "00000004-0000-4000-8000-000000000001": {
+            "title": "Pinned and named",
+            "isCustom": true,
+            "automatic": "Pinned second"
+          },
+          "00000004-0000-4000-8000-000000000002": {
+            "title": "Pinned first",
+            "isCustom": false,
+            "automatic": "Pinned first"
+          },
+          "00000004-0000-4000-8000-000000000003": {
+            "title": "Named",
+            "isCustom": true,
+            "automatic": "Not pinned"
+          },
+          "00000004-0000-4000-8000-000000000004": {
+            "title": "A pinned sub-conversation",
+            "isCustom": false,
+            "automatic": "A pinned sub-conversation"
+          },
+          "00000004-0000-4000-8000-000000000005": {
+            "title": "Under a pinned one",
+            "isCustom": false,
+            "automatic": "Under a pinned one"
+          },
+          "00000004-0000-4000-8000-000000000006": {
+            "title": "Plain",
+            "isCustom": false,
+            "automatic": "Plain"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Background conversations hidden: their sub-conversations come to the top, and pin there; their folders, pins and tasks go",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 5
+        },
+        {
+          "path": "/Users/me/Developer/scripts",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000005-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Background parent",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child of a background one",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "parent": "00000005-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Plain",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Background child",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "parent": "00000005-0000-4000-8000-000000000003",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/scripts",
+          "cwd": "/Users/me/Developer/scripts",
+          "isTitleCustom": false,
+          "prompt": "Only background here",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Pinned in the background",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        }
+      ],
+      "labels": [
+        {
+          "session": "00000005-0000-4000-8000-000000000006",
+          "pinned": true
+        },
+        {
+          "session": "00000005-0000-4000-8000-000000000002",
+          "pinned": true
+        }
+      ],
+      "workspaces": [],
+      "tasks": {
+        "00000005-0000-4000-8000-000000000001": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Background work",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T11:30:00.000Z",
+            "cliId": "agent-1"
+          }
+        ],
+        "00000005-0000-4000-8000-000000000003": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Plain work",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T11:30:00.000Z",
+            "cliId": "agent-1"
+          }
+        ]
+      },
+      "expected": {
+        "pinned": [
+          "00000005-0000-4000-8000-000000000002"
+        ],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000005-0000-4000-8000-000000000003"
+            ]
+          }
+        ],
+        "children": {
+          "00000005-0000-4000-8000-000000000003": [
+            "chatTask:00000005-0000-4000-8000-000000000003:task-1"
+          ]
+        },
+        "titles": {
+          "00000005-0000-4000-8000-000000000002": {
+            "title": "Child of a background one",
+            "isCustom": false,
+            "automatic": "Child of a background one"
+          },
+          "00000005-0000-4000-8000-000000000003": {
+            "title": "Plain",
+            "isCustom": false,
+            "automatic": "Plain"
+          }
+        },
+        "hiddenBackground": 4
+      }
+    },
+    {
+      "name": "Background conversations shown nest and pin as any other",
+      "showBackground": true,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 5
+        },
+        {
+          "path": "/Users/me/Developer/scripts",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000006-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Background parent",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Child of a background one",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "parent": "00000006-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Plain",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Background child",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "parent": "00000006-0000-4000-8000-000000000003",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/scripts",
+          "cwd": "/Users/me/Developer/scripts",
+          "isTitleCustom": false,
+          "prompt": "Only background here",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "title": "Pinned in the background",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": true
+        }
+      ],
+      "labels": [
+        {
+          "session": "00000006-0000-4000-8000-000000000006",
+          "pinned": true
+        },
+        {
+          "session": "00000006-0000-4000-8000-000000000002",
+          "pinned": true
+        }
+      ],
+      "workspaces": [],
+      "tasks": {
+        "00000006-0000-4000-8000-000000000001": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Background work",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T11:30:00.000Z",
+            "cliId": "agent-1"
+          }
+        ],
+        "00000006-0000-4000-8000-000000000003": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Plain work",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T11:30:00.000Z",
+            "cliId": "agent-1"
+          }
+        ]
+      },
+      "expected": {
+        "pinned": [
+          "00000006-0000-4000-8000-000000000006"
+        ],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000006-0000-4000-8000-000000000001",
+              "00000006-0000-4000-8000-000000000003"
+            ]
+          },
+          {
+            "path": "/Users/me/Developer/scripts",
+            "name": "scripts",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000006-0000-4000-8000-000000000005"
+            ]
+          }
+        ],
+        "children": {
+          "00000006-0000-4000-8000-000000000001": [
+            "00000006-0000-4000-8000-000000000002",
+            "chatTask:00000006-0000-4000-8000-000000000001:task-1"
+          ],
+          "00000006-0000-4000-8000-000000000003": [
+            "00000006-0000-4000-8000-000000000004",
+            "chatTask:00000006-0000-4000-8000-000000000003:task-1"
+          ]
+        },
+        "titles": {
+          "00000006-0000-4000-8000-000000000001": {
+            "title": "Background parent",
+            "isCustom": false,
+            "automatic": "Background parent"
+          },
+          "00000006-0000-4000-8000-000000000002": {
+            "title": "Child of a background one",
+            "isCustom": false,
+            "automatic": "Child of a background one"
+          },
+          "00000006-0000-4000-8000-000000000003": {
+            "title": "Plain",
+            "isCustom": false,
+            "automatic": "Plain"
+          },
+          "00000006-0000-4000-8000-000000000004": {
+            "title": "Background child",
+            "isCustom": false,
+            "automatic": "Background child"
+          },
+          "00000006-0000-4000-8000-000000000005": {
+            "title": "Only background here",
+            "isCustom": false,
+            "automatic": "Only background here"
+          },
+          "00000006-0000-4000-8000-000000000006": {
+            "title": "Pinned in the background",
+            "isCustom": false,
+            "automatic": "Pinned in the background"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Folders only in the account's Linux are marked, named and told apart like any other",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/home/me/app",
+          "isLinuxOnly": true,
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/home/me/scratch",
+          "isLinuxOnly": true,
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "conversations": 2
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000007-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "On the Mac",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000007-0000-4000-8000-000000000002",
+          "project": "/home/me/app",
+          "cwd": "/home/me/app",
+          "isTitleCustom": false,
+          "prompt": "Only in Linux",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000007-0000-4000-8000-000000000003",
+          "project": "/home/me/scratch",
+          "cwd": "/home/me/scratch",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000007-0000-4000-8000-000000000004",
+          "project": "/home/me/scratch",
+          "cwd": "/home/me/scratch/.claude/worktrees/try",
+          "worktree": "try",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": "Developer",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000007-0000-4000-8000-000000000001"
+            ]
+          },
+          {
+            "path": "/home/me/app",
+            "name": "app",
+            "hint": "me",
+            "isThisComputer": false,
+            "isLinuxOnly": true,
+            "roots": [
+              "00000007-0000-4000-8000-000000000002"
+            ]
+          },
+          {
+            "path": "/home/me/scratch",
+            "name": "scratch",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": true,
+            "roots": [
+              "00000007-0000-4000-8000-000000000003",
+              "00000007-0000-4000-8000-000000000004"
+            ]
+          }
+        ],
+        "children": {},
+        "titles": {
+          "00000007-0000-4000-8000-000000000001": {
+            "title": "On the Mac",
+            "isCustom": false,
+            "automatic": "On the Mac"
+          },
+          "00000007-0000-4000-8000-000000000002": {
+            "title": "Only in Linux",
+            "isCustom": false,
+            "automatic": "Only in Linux"
+          },
+          "00000007-0000-4000-8000-000000000003": {
+            "title": "scratch",
+            "isCustom": false,
+            "automatic": "scratch"
+          },
+          "00000007-0000-4000-8000-000000000004": {
+            "title": "try",
+            "isCustom": false,
+            "automatic": "try"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Running tasks: six rows at most and one that counts the rest, a subagent's own under it at any depth, oldest first, those without a start last; tasks that start one another, start themselves or whose starter is gone",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 5
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000008-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Runs many tasks",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-16T08:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": true,
+          "isHeadless": false
+        },
+        {
+          "session": "00000008-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "A sub-conversation of it",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-16T18:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "parent": "00000008-0000-4000-8000-000000000001",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000008-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Runs a few",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": true,
+          "isHeadless": false
+        },
+        {
+          "session": "00000008-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Runs none",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "isOpen": true,
+          "isHeadless": false
+        },
+        {
+          "session": "00000008-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Runs tasks that loop",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": true,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {
+        "00000008-0000-4000-8000-000000000001": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Explore the parser",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:00:00.000Z",
+            "cliId": "agent-a",
+            "model": "claude-opus-5-5"
+          },
+          {
+            "id": "task-2",
+            "kind": "agent",
+            "title": "Review the change",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T09:59:00.000Z",
+            "cliId": "agent-b"
+          },
+          {
+            "id": "task-3",
+            "kind": "agent",
+            "title": "Read the tests",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:02:00.000Z",
+            "cliId": "agent-c",
+            "parent": "agent-a"
+          },
+          {
+            "id": "task-4",
+            "kind": "agent",
+            "title": "Grep for callers",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:03:00.000Z",
+            "cliId": "agent-d",
+            "parent": "agent-c"
+          },
+          {
+            "id": "task-5",
+            "kind": "agent",
+            "title": "Check the docs",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:01:00.000Z",
+            "cliId": "agent-e",
+            "parent": "agent-a"
+          },
+          {
+            "id": "task-6",
+            "kind": "shell",
+            "title": "",
+            "detail": "npm test",
+            "isBackground": true
+          },
+          {
+            "id": "task-7",
+            "kind": "agent",
+            "title": "Loop one",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:05:00.000Z",
+            "cliId": "agent-f",
+            "parent": "agent-g"
+          },
+          {
+            "id": "task-8",
+            "kind": "agent",
+            "title": "Loop two",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:06:00.000Z",
+            "cliId": "agent-g",
+            "parent": "agent-f"
+          },
+          {
+            "id": "task-9",
+            "kind": "agent",
+            "title": "Its own starter",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:07:00.000Z",
+            "cliId": "agent-h",
+            "parent": "agent-h"
+          },
+          {
+            "id": "task-10",
+            "kind": "agent",
+            "title": "Starter gone",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:08:00.000Z",
+            "cliId": "agent-i",
+            "parent": "agent-gone"
+          }
+        ],
+        "00000008-0000-4000-8000-000000000003": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "No start",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "cliId": "agent-x"
+          },
+          {
+            "id": "task-2",
+            "kind": "agent",
+            "title": "Started later",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:04:00.000Z",
+            "cliId": "agent-y"
+          },
+          {
+            "id": "task-3",
+            "kind": "monitor",
+            "title": "Watch the log",
+            "detail": "tail",
+            "isBackground": true,
+            "startedAt": "2026-11-20T10:03:00.000Z"
+          }
+        ],
+        "00000008-0000-4000-8000-000000000004": [],
+        "00000008-0000-4000-8000-000000000005": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Loop one",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:05:00.000Z",
+            "cliId": "agent-f",
+            "parent": "agent-g"
+          },
+          {
+            "id": "task-2",
+            "kind": "agent",
+            "title": "Loop two",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:04:00.000Z",
+            "cliId": "agent-g",
+            "parent": "agent-f"
+          },
+          {
+            "id": "task-3",
+            "kind": "agent",
+            "title": "Its own starter",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:07:00.000Z",
+            "cliId": "agent-h",
+            "parent": "agent-h"
+          },
+          {
+            "id": "task-4",
+            "kind": "agent",
+            "title": "Starter gone",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:03:00.000Z",
+            "cliId": "agent-i",
+            "parent": "agent-gone"
+          },
+          {
+            "id": "task-5",
+            "kind": "workflow",
+            "title": "Release",
+            "detail": "general-purpose",
+            "isBackground": false
+          },
+          {
+            "id": "task-6",
+            "kind": "agent",
+            "title": "Under the one whose starter is gone",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:06:00.000Z",
+            "cliId": "agent-j",
+            "parent": "agent-i"
+          }
+        ],
+        "00000008-0000-4000-8000-000000000063": [
+          {
+            "id": "task-1",
+            "kind": "agent",
+            "title": "Of a conversation not listed",
+            "detail": "general-purpose",
+            "isBackground": false,
+            "startedAt": "2026-11-20T10:00:00.000Z"
+          }
+        ]
+      },
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000008-0000-4000-8000-000000000001",
+              "00000008-0000-4000-8000-000000000003",
+              "00000008-0000-4000-8000-000000000004",
+              "00000008-0000-4000-8000-000000000005"
+            ]
+          }
+        ],
+        "children": {
+          "00000008-0000-4000-8000-000000000001": [
+            "00000008-0000-4000-8000-000000000002",
+            "chatTask:00000008-0000-4000-8000-000000000001:task-2",
+            "chatTask:00000008-0000-4000-8000-000000000001:task-1",
+            "chatTask:00000008-0000-4000-8000-000000000001:task-6",
+            "chatTasksMore:00000008-0000-4000-8000-000000000001"
+          ],
+          "00000008-0000-4000-8000-000000000003": [
+            "chatTask:00000008-0000-4000-8000-000000000003:task-3",
+            "chatTask:00000008-0000-4000-8000-000000000003:task-2",
+            "chatTask:00000008-0000-4000-8000-000000000003:task-1"
+          ],
+          "00000008-0000-4000-8000-000000000005": [
+            "chatTask:00000008-0000-4000-8000-000000000005:task-4",
+            "chatTask:00000008-0000-4000-8000-000000000005:task-1",
+            "chatTask:00000008-0000-4000-8000-000000000005:task-3",
+            "chatTask:00000008-0000-4000-8000-000000000005:task-5"
+          ],
+          "chatTask:00000008-0000-4000-8000-000000000001:task-1": [
+            "chatTask:00000008-0000-4000-8000-000000000001:task-5",
+            "chatTask:00000008-0000-4000-8000-000000000001:task-3"
+          ],
+          "chatTask:00000008-0000-4000-8000-000000000001:task-3": [
+            "chatTask:00000008-0000-4000-8000-000000000001:task-4"
+          ],
+          "chatTask:00000008-0000-4000-8000-000000000005:task-4": [
+            "chatTask:00000008-0000-4000-8000-000000000005:task-6"
+          ],
+          "chatTask:00000008-0000-4000-8000-000000000005:task-1": [
+            "chatTask:00000008-0000-4000-8000-000000000005:task-2"
+          ]
+        },
+        "titles": {
+          "00000008-0000-4000-8000-000000000001": {
+            "title": "Runs many tasks",
+            "isCustom": false,
+            "automatic": "Runs many tasks"
+          },
+          "00000008-0000-4000-8000-000000000002": {
+            "title": "A sub-conversation of it",
+            "isCustom": false,
+            "automatic": "A sub-conversation of it"
+          },
+          "00000008-0000-4000-8000-000000000003": {
+            "title": "Runs a few",
+            "isCustom": false,
+            "automatic": "Runs a few"
+          },
+          "00000008-0000-4000-8000-000000000004": {
+            "title": "Runs none",
+            "isCustom": false,
+            "automatic": "Runs none"
+          },
+          "00000008-0000-4000-8000-000000000005": {
+            "title": "Runs tasks that loop",
+            "isCustom": false,
+            "automatic": "Runs tasks that loop"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Windows paths: one folder however it is spelled (\\\\?\\, letter case, / or \\, a trailing \\, \\\\?\\UNC\\); a title names it as the conversation spells it",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "C:\\Users\\me\\Dev\\app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 5
+        },
+        {
+          "path": "\\\\?\\C:\\Users\\me\\Claude Manager\\Work",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "C:\\Users\\me\\Work\\api",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "D:\\Work\\api",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "\\\\server\\share\\tools",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "D:\\",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "conversations": 1
+        }
+      ],
+      "conversations": [
+        {
+          "session": "00000009-0000-4000-8000-000000000001",
+          "project": "C:\\Users\\me\\Dev\\app",
+          "cwd": "C:\\Users\\me\\Dev\\app",
+          "isTitleCustom": false,
+          "prompt": "Spelled as the daemon lists it",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000002",
+          "project": "\\\\?\\C:\\Users\\me\\Dev\\app",
+          "cwd": "\\\\?\\C:\\Users\\me\\Dev\\app",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000003",
+          "project": "c:\\users\\me\\dev\\APP\\",
+          "cwd": "c:\\users\\me\\dev\\APP\\",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T08:00:00.000Z",
+          "updatedAt": "2026-11-20T09:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000004",
+          "project": "C:/Users/me/Dev/app",
+          "cwd": "C:/Users/me/Dev/app",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T07:00:00.000Z",
+          "updatedAt": "2026-11-20T08:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000005",
+          "project": "\\\\?\\C:\\Users\\me\\Claude Manager\\Work",
+          "cwd": "\\\\?\\C:\\Users\\me\\Claude Manager\\Work",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T06:00:00.000Z",
+          "updatedAt": "2026-11-20T07:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000006",
+          "project": "C:\\Users\\me\\Work\\api",
+          "cwd": "C:\\Users\\me\\Work\\api",
+          "isTitleCustom": false,
+          "prompt": "api at C",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T05:00:00.000Z",
+          "updatedAt": "2026-11-20T06:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000007",
+          "project": "D:\\Work\\api",
+          "cwd": "D:\\Work\\api",
+          "isTitleCustom": false,
+          "prompt": "api at D",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T04:00:00.000Z",
+          "updatedAt": "2026-11-20T05:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000008",
+          "project": "\\\\?\\UNC\\server\\share\\tools",
+          "cwd": "\\\\?\\UNC\\server\\share\\tools",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T03:00:00.000Z",
+          "updatedAt": "2026-11-20T04:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-000000000009",
+          "project": "C:\\Users\\me\\Dev\\app",
+          "cwd": "C:\\Users\\me\\Dev\\app\\.claude\\worktrees\\fix-login",
+          "worktree": "fix-login",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T02:00:00.000Z",
+          "updatedAt": "2026-11-20T03:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "00000009-0000-4000-8000-00000000000a",
+          "project": "D:\\",
+          "cwd": "D:\\",
+          "isTitleCustom": false,
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T01:00:00.000Z",
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [
+        "C:\\Users\\me\\Claude Manager\\Work"
+      ],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "C:\\Users\\me\\Dev\\app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-000000000001",
+              "00000009-0000-4000-8000-000000000002",
+              "00000009-0000-4000-8000-000000000003",
+              "00000009-0000-4000-8000-000000000004",
+              "00000009-0000-4000-8000-000000000009"
+            ]
+          },
+          {
+            "path": "\\\\?\\C:\\Users\\me\\Claude Manager\\Work",
+            "name": "Work",
+            "hint": null,
+            "isThisComputer": true,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-000000000005"
+            ]
+          },
+          {
+            "path": "C:\\Users\\me\\Work\\api",
+            "name": "api",
+            "hint": "me/Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-000000000006"
+            ]
+          },
+          {
+            "path": "D:\\Work\\api",
+            "name": "api",
+            "hint": "D:/Work",
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-000000000007"
+            ]
+          },
+          {
+            "path": "\\\\server\\share\\tools",
+            "name": "tools",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-000000000008"
+            ]
+          },
+          {
+            "path": "D:\\",
+            "name": "D:\\",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "00000009-0000-4000-8000-00000000000a"
+            ]
+          }
+        ],
+        "children": {},
+        "titles": {
+          "00000009-0000-4000-8000-000000000001": {
+            "title": "Spelled as the daemon lists it",
+            "isCustom": false,
+            "automatic": "Spelled as the daemon lists it"
+          },
+          "00000009-0000-4000-8000-000000000002": {
+            "title": "app",
+            "isCustom": false,
+            "automatic": "app"
+          },
+          "00000009-0000-4000-8000-000000000003": {
+            "title": "APP",
+            "isCustom": false,
+            "automatic": "APP"
+          },
+          "00000009-0000-4000-8000-000000000004": {
+            "title": "app",
+            "isCustom": false,
+            "automatic": "app"
+          },
+          "00000009-0000-4000-8000-000000000005": {
+            "title": "THIS_COMPUTER",
+            "isCustom": false,
+            "automatic": "THIS_COMPUTER"
+          },
+          "00000009-0000-4000-8000-000000000006": {
+            "title": "api at C",
+            "isCustom": false,
+            "automatic": "api at C"
+          },
+          "00000009-0000-4000-8000-000000000007": {
+            "title": "api at D",
+            "isCustom": false,
+            "automatic": "api at D"
+          },
+          "00000009-0000-4000-8000-000000000008": {
+            "title": "tools",
+            "isCustom": false,
+            "automatic": "tools"
+          },
+          "00000009-0000-4000-8000-000000000009": {
+            "title": "fix-login",
+            "isCustom": false,
+            "automatic": "fix-login"
+          },
+          "00000009-0000-4000-8000-00000000000a": {
+            "title": "D:\\",
+            "isCustom": false,
+            "automatic": "D:\\"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "Folders keep the daemon's order, which the person may have arranged; one it did not list comes first; one with nothing to show is left out; conversations of one time keep their order",
+      "showBackground": false,
+      "projects": [
+        {
+          "path": "/Users/me/Developer/b-arranged-first",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-19T16:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Developer/app",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "conversations": 3
+        },
+        {
+          "path": "/Users/me/Developer/c-arranged-last",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "conversations": 1
+        },
+        {
+          "path": "/Users/me/Developer/d-listed-empty",
+          "isLinuxOnly": false,
+          "updatedAt": "2026-11-16T08:00:00.000Z",
+          "conversations": 0
+        }
+      ],
+      "conversations": [
+        {
+          "session": "0000000a-0000-4000-8000-000000000002",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Same time, listed first",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "0000000a-0000-4000-8000-000000000001",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Same time, listed second",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T10:00:00.000Z",
+          "updatedAt": "2026-11-20T11:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "0000000a-0000-4000-8000-000000000003",
+          "project": "/Users/me/Developer/app",
+          "cwd": "/Users/me/Developer/app",
+          "isTitleCustom": false,
+          "prompt": "Older",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T09:00:00.000Z",
+          "updatedAt": "2026-11-20T10:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "0000000a-0000-4000-8000-000000000004",
+          "project": "/Users/me/Developer/c-arranged-last",
+          "cwd": "/Users/me/Developer/c-arranged-last",
+          "isTitleCustom": false,
+          "prompt": "In the last folder",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-20T01:00:00.000Z",
+          "updatedAt": "2026-11-20T02:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "0000000a-0000-4000-8000-000000000005",
+          "project": "/Users/me/Developer/e-not-listed",
+          "cwd": "/Users/me/Developer/e-not-listed",
+          "isTitleCustom": false,
+          "prompt": "In a folder the daemon did not list",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T20:00:00.000Z",
+          "updatedAt": "2026-11-19T21:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        },
+        {
+          "session": "0000000a-0000-4000-8000-000000000006",
+          "project": "/Users/me/Developer/b-arranged-first",
+          "cwd": "/Users/me/Developer/b-arranged-first",
+          "isTitleCustom": false,
+          "prompt": "In the first folder",
+          "isPasteOnly": false,
+          "createdAt": "2026-11-19T15:00:00.000Z",
+          "updatedAt": "2026-11-19T16:00:00.000Z",
+          "isOpen": false,
+          "isHeadless": false
+        }
+      ],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [
+          {
+            "path": "/Users/me/Developer/e-not-listed",
+            "name": "e-not-listed",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "0000000a-0000-4000-8000-000000000005"
+            ]
+          },
+          {
+            "path": "/Users/me/Developer/b-arranged-first",
+            "name": "b-arranged-first",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "0000000a-0000-4000-8000-000000000006"
+            ]
+          },
+          {
+            "path": "/Users/me/Developer/app",
+            "name": "app",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "0000000a-0000-4000-8000-000000000002",
+              "0000000a-0000-4000-8000-000000000001",
+              "0000000a-0000-4000-8000-000000000003"
+            ]
+          },
+          {
+            "path": "/Users/me/Developer/c-arranged-last",
+            "name": "c-arranged-last",
+            "hint": null,
+            "isThisComputer": false,
+            "isLinuxOnly": false,
+            "roots": [
+              "0000000a-0000-4000-8000-000000000004"
+            ]
+          }
+        ],
+        "children": {},
+        "titles": {
+          "0000000a-0000-4000-8000-000000000002": {
+            "title": "Same time, listed first",
+            "isCustom": false,
+            "automatic": "Same time, listed first"
+          },
+          "0000000a-0000-4000-8000-000000000001": {
+            "title": "Same time, listed second",
+            "isCustom": false,
+            "automatic": "Same time, listed second"
+          },
+          "0000000a-0000-4000-8000-000000000003": {
+            "title": "Older",
+            "isCustom": false,
+            "automatic": "Older"
+          },
+          "0000000a-0000-4000-8000-000000000004": {
+            "title": "In the last folder",
+            "isCustom": false,
+            "automatic": "In the last folder"
+          },
+          "0000000a-0000-4000-8000-000000000005": {
+            "title": "In a folder the daemon did not list",
+            "isCustom": false,
+            "automatic": "In a folder the daemon did not list"
+          },
+          "0000000a-0000-4000-8000-000000000006": {
+            "title": "In the first folder",
+            "isCustom": false,
+            "automatic": "In the first folder"
+          }
+        },
+        "hiddenBackground": 0
+      }
+    },
+    {
+      "name": "An account with nothing to list",
+      "showBackground": false,
+      "projects": [],
+      "conversations": [],
+      "labels": [],
+      "workspaces": [],
+      "tasks": {},
+      "expected": {
+        "pinned": [],
+        "projects": [],
+        "children": {},
+        "titles": {},
+        "hiddenBackground": 0
+      }
+    }
+  ]
+}

@@ -45,6 +45,18 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
         at: question.at,
       });
     }
+    const asked = crew.handInAsks.get(task.id);
+    const isSettled = task.state === 'done' || task.state === 'stopped';
+    if (asked && isSettled && view?.askBeforeLanding && view.handIn && !task.handIn) {
+      items.push({
+        ...of,
+        key: `hand_in:${task.id}`,
+        kind: 'hand_in',
+        worker: { worker: task.worker, name: task.workerName },
+        detail: view.handIn.command,
+        at: asked,
+      });
+    }
     if (task.wait?.wider) {
       items.push({
         ...of,

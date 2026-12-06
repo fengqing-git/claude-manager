@@ -57,7 +57,7 @@ impl Hosted {
         let live = self.live.take()?;
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         let chat = Arc::clone(&self.chat);
-        Some(runtime.spawn(async move { chat.end_for_team(&live).await }))
+        Some(runtime.spawn(async move { chat.end_and_remove(&live).await }))
     }
 }
 

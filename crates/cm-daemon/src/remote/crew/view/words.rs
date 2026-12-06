@@ -92,7 +92,8 @@ same! {
     delivery_state: TeamDeliveryState => CrewDeliveryState { Queued Sent Delivered Failed }
     merge_result: CrewMergeResult => CrewMergeResult {
         Merged Nothing Conflict Refused;
-        HandedIn as Unknown
+        // With `isHandedIn`: a phone that does not know it reads that it went.
+        HandedIn as Merged
     }
     lineup_state: TeamLineupState => CrewLineupState { Pending Applied Dismissed Superseded }
     transcript_speaker: TeamSpeaker => CrewTranscriptSpeaker {

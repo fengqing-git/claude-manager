@@ -62,6 +62,21 @@ async fn nothing_a_phone_reads_names_a_place_of_this_computer() {
         let merged = is_kept(&view.merge(&merge));
         assert!(merged.contains("…/tree has changes"), "{merged}");
     }
+    // One the project's queue took went, and says so to a phone that cannot read why.
+    let handed: cm_proto::CrewMerge = serde_json::from_value(json!({
+        "task": sample::task_json("t1a2b3", "done", "lead"), "result": "handed_in", "files": [],
+    }))
+    .expect("a merge");
+    let shown = view.merge(&handed);
+    assert_eq!(shown.result, cm_remote::api::CrewMergeResult::Merged);
+    assert!(shown.is_handed_in);
+    assert!(
+        shown
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("merge queue")),
+        "{shown:?}"
+    );
 }
 
 #[tokio::test]

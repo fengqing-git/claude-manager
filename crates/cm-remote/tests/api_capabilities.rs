@@ -352,7 +352,92 @@ fn rows(method: Method) -> Vec<Row> {
             ];
             rows
         }
+        Method::GetList | Method::ListRows | Method::ListPath => one(&[View], Some("list")),
+        Method::WatchList => one(&[View], Some("watchList")),
+        Method::UnwatchList => one(&[], Some("unwatchList")),
+        Method::RenameChat | Method::PinChat | Method::MoveProject | Method::ResetProjectOrder => {
+            one(VIEW_SEND, Some("list"))
+        }
+        Method::DeleteChat => {
+            let mut unconfirmed = sound(method);
+            unconfirmed["confirm"] = json!(false);
+            let mut stopping = sound(method);
+            stopping["stop"] = json!(true);
+            vec![
+                row(
+                    "list.delete",
+                    method,
+                    sound(method),
+                    Expect::Needs(SEND_ANSWER_FULL, Some("list")),
+                ),
+                row(
+                    "list.delete ending it in Linux",
+                    method,
+                    stopping,
+                    Expect::Needs(SEND_ANSWER_FULL, Some("list")),
+                ),
+                row(
+                    "list.delete unconfirmed",
+                    method,
+                    unconfirmed,
+                    invalid("confirm"),
+                ),
+            ]
+        }
+        Method::StartInProject => start_here_rows(),
     }
+}
+
+/// `list.start` needs what `chat.start` needs, mode by mode.
+fn start_here_rows() -> Vec<Row> {
+    let start = |extra: Value| {
+        let mut body = sound(Method::StartInProject);
+        if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+            body.extend(extra.clone());
+        }
+        body
+    };
+    let mut rows = vec![
+        row(
+            "list.start",
+            Method::StartInProject,
+            start(json!({})),
+            Expect::Needs(VIEW_SEND, Some("list")),
+        ),
+        row(
+            "list.start with a slash command",
+            Method::StartInProject,
+            start(json!({ "text": "/init" })),
+            refused_because("slashCommand"),
+        ),
+        row(
+            "list.start naming a folder",
+            Method::StartInProject,
+            start(json!({ "folder": "f1" })),
+            invalid("body"),
+        ),
+    ];
+    for mode in MODES {
+        let name = mode_json(mode);
+        let [_, _, _, plain, confirmed] = mode_row(mode);
+        let as_list = |expect: Expect| match expect {
+            Expect::Needs(needs, Some("start")) => Expect::Needs(needs, Some("list")),
+            other => other,
+        };
+        rows.push(row(
+            format!("list.start in {name}"),
+            Method::StartInProject,
+            start(json!({ "mode": name })),
+            as_list(plain),
+        ));
+        rows.push(row(
+            format!("list.start in {name} confirmed"),
+            Method::StartInProject,
+            start(json!({ "mode": name, "confirmDangerous": true })),
+            as_list(confirmed),
+        ));
+    }
+    rows
 }
 
 fn command(name: impl Into<String>, action: Value, expect: Expect) -> Row {
@@ -760,7 +845,8 @@ fn the_table_has_a_row_for_every_kind_of_action_answer_and_mode() {
 
 /// Full access is needed exactly where a mode or an answer lets Claude run commands without
 /// asking: the rows and the shared rule agree. 監工 always may, so what makes 協作 move needs it
-/// too, with the switches to send and to answer.
+/// too, with the switches to send and to answer; and deleting a conversation, which cannot be
+/// undone, needs all four.
 #[test]
 fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking() {
     for row in every_row() {
@@ -768,6 +854,10 @@ fn full_access_is_needed_exactly_where_claude_would_run_commands_without_asking(
             continue;
         };
         if row.method.name().starts_with("crew.") && needs.contains(&FullAccess) {
+            assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
+            continue;
+        }
+        if row.method == Method::DeleteChat {
             assert_eq!(needs, SEND_ANSWER_FULL, "{}", row.name);
             continue;
         }

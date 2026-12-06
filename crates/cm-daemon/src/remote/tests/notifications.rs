@@ -256,6 +256,7 @@ async fn a_month_old_push_key_is_replaced_saved_before_it_is_offered() {
         notes: Arc::new(Notes::default()),
         accounts: Arc::new(crate::remote::accounts::NoAccounts::default()),
         crews: Arc::new(crate::remote::crew::NoCrews::default()),
+        lists: Arc::new(crate::remote::testing::lists::FakeLists::default()).feeds(),
         answers: crate::remote::api::Answers::default(),
     });
     let mut harness = Harness::with(Options {
@@ -356,4 +357,64 @@ async fn allow_needs_full_access_in_bypass_and_not_in_accept_edits() {
         assert_eq!(message.actions.allow, offers_allow, "{mode:?}");
         assert!(message.actions.deny, "{mode:?}");
     }
+}
+
+/// A conversation that finished, its title what the account's list says of it.
+async fn finished_titled(list: Option<crate::remote::list::ListParts>) -> String {
+    let mut api = ready().await;
+    if let Some(list) = list {
+        api.lists
+            .set(crate::remote::testing::chats::account(), list);
+    }
+    api.state(ConversationState::Replying, false);
+    api.state(ConversationState::Idle, true);
+    api.idle(Duration::from_millis(10)).await;
+    let pushes = api.pushes();
+    assert_eq!(pushes.len(), 1);
+    open(&api.key(), &pushes[0]).title.text
+}
+
+/// The account's list holding the conversation (`about <session>` its first message), with the
+/// person's own name `custom` for it.
+fn listed(custom: Option<&str>) -> crate::remote::list::ListParts {
+    use crate::remote::testing::lists::{conversation, parts, projects_of};
+    let mut list = parts(crate::remote::testing::chats::account());
+    list.index.conversations = vec![conversation(&chat().session, "/work/app", 10)];
+    list.index.projects = projects_of(&list.index.conversations);
+    list.labels = vec![cm_proto::ConversationLabel {
+        session: chat().session,
+        title: custom.map(str::to_owned),
+        pinned: false,
+    }];
+    list
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_notification_names_a_conversation_by_the_persons_own_name_for_it() {
+    assert_eq!(
+        finished_titled(Some(listed(Some("登入修好")))).await,
+        "登入修好"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_name_of_the_persons_a_notification_names_it_by_its_first_message() {
+    assert_eq!(
+        finished_titled(Some(listed(None))).await,
+        format!("about {}", chat().session),
+        "its row's title, not the runner's"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_the_accounts_list_does_not_hold_yet_goes_by_the_runners_title() {
+    let mut list = listed(Some("登入修好"));
+    list.index.conversations[0].session = "44444444-2222-4333-8444-555555555555".to_owned();
+    list.labels.clear();
+    assert_eq!(finished_titled(Some(list)).await, "Fix login");
+    assert_eq!(
+        finished_titled(None).await,
+        "Fix login",
+        "nor while the list cannot be read"
+    );
 }

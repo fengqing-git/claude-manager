@@ -686,6 +686,10 @@ export const REMOTE_ACTIONS = allOf<Proto.RemoteAction>()([
   'crewMember',
   'crewRest',
   'crewLineup',
+  'renameChat',
+  'pinChat',
+  'arrangeProjects',
+  'deleteChat',
 ]);
 
 export const ERROR_CODES = allOf<Proto.ErrorCode>()([

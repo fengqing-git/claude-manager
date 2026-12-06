@@ -9,7 +9,7 @@ import {
   SignInCard,
 } from './GoalCards';
 import styles from './InboxCard.module.css';
-import { ApprovalAsk, QuestionAsk } from './MemberCards';
+import { ApprovalAsk, HandInAsk, QuestionAsk } from './MemberCards';
 
 function Body(props: CardProps) {
   switch (props.item.kind) {
@@ -22,6 +22,8 @@ function Body(props: CardProps) {
       return <LeadAskCard {...props} />;
     case 'merge':
       return <MergeCard {...props} />;
+    case 'hand_in':
+      return <HandInAsk {...props} />;
     case 'lineup':
     case 'lead_menu':
     case 'chat_card':

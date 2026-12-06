@@ -167,6 +167,7 @@ fn start_remote(
     Arc<crate::remote::api::machine::daemon::DaemonMachine>,
     Arc<crate::remote::push::desk::DeskInput>,
     Arc<crate::remote::accounts::DaemonAccounts>,
+    Arc<crate::remote::list::daemon::DaemonLists>,
 ) {
     use crate::remote::api::machine::daemon::DaemonMachine;
     use crate::remote::api::{Chats, Notes, PhoneApi, ServiceChats, Shared};
@@ -198,12 +199,20 @@ fn start_remote(
         parts.shutdown.child_token(),
     );
     let chats: Arc<dyn Chats> = Arc::new(ServiceChats::new(Arc::clone(chat), conditions));
+    let lists = Arc::new(crate::remote::list::daemon::DaemonLists::new(
+        parts.mcp.home().to_owned(),
+    ));
+    let feeds = crate::remote::list::feed::ListFeeds::new(
+        Arc::clone(&lists) as Arc<dyn crate::remote::list::Lists>
+    );
+    feeds.start(parts.shutdown.child_token());
     let shared = Arc::new(Shared {
         chats: Arc::clone(&chats),
         machine: Arc::clone(&machine) as Arc<dyn crate::remote::api::Machine>,
         notes: Arc::new(Notes::default()),
         accounts: Arc::clone(&accounts) as Arc<dyn crate::remote::accounts::Accounts>,
         crews: Arc::clone(crews) as Arc<dyn crate::remote::crew::Crews>,
+        lists: feeds,
         answers: crate::remote::api::Answers::default(),
     });
     let remote = Remote::start(Setup {
@@ -226,7 +235,7 @@ fn start_remote(
         presence,
         shutdown: parts.shutdown.child_token(),
     });
-    (remote, machine, desk_input, accounts)
+    (remote, machine, desk_input, accounts, lists)
 }
 
 impl Daemon {
@@ -301,7 +310,7 @@ impl Daemon {
             parts.events.clone(),
             crew.answered(),
         ));
-        let (remote, machine, desk_input, remote_accounts) =
+        let (remote, machine, desk_input, remote_accounts, remote_lists) =
             start_remote(&parts, &chat, &remote_crews);
         let closing = CancellationToken::new();
         {
@@ -418,6 +427,7 @@ impl Daemon {
         chat_engines.bind(Arc::downgrade(&daemon));
         machine.bind(&daemon);
         remote_crews.bind(&daemon);
+        remote_lists.bind(&daemon);
         let chat = Arc::downgrade(&daemon.chat);
         tokio::spawn(async move {
             if let Some(chat) = chat.upgrade() {

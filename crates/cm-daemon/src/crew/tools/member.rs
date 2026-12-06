@@ -270,22 +270,41 @@ fn checked_command(command: &str) -> Result<String, ApiError> {
     Ok(command)
 }
 
-/// A carriage return, an invisible character or one that changes the direction of the text.
+/// A carriage return, an invisible character or one that changes the direction of the text: what
+/// the approval card marks, so nothing it would mark is ever asked. An emoji's presentation
+/// selector (U+FE0F) is let through, as the card lets it through after an emoji.
 fn is_unseen(character: char) -> bool {
     matches!(
         character,
         '\r' | '\u{ad}'
+            | '\u{34f}'
+            | '\u{600}'..='\u{605}'
             | '\u{61c}'
-            | '\u{180e}'
-            // Fillers that look like a space.
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            // Fillers and spaces that look like a plain space.
+            | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}'
+            | '\u{3000}' | '\u{2800}'
             | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}'
             | '\u{200b}'..='\u{200f}'
             | '\u{2028}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}'
+            | '\u{fe00}'..='\u{fe0e}'
             | '\u{feff}'
-            | '\u{fff9}'..='\u{fffb}'
+            | '\u{fff0}'..='\u{fffb}'
+            | '\u{110bd}' | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
             | '\u{1d173}'..='\u{1d17a}'
             | '\u{e0000}'..='\u{e0fff}'
+            // Private use: it may show as anything, or as nothing.
+            | '\u{e000}'..='\u{f8ff}'
+            | '\u{f0000}'..='\u{ffffd}'
+            | '\u{100000}'..='\u{10fffd}'
     )
 }
 
@@ -325,9 +344,21 @@ mod tests {
             "x\u{e0100}",
             "git push origin main\u{3164}",
             "a\u{206b}b",
+            "rm -rf build\u{a0}/",
+            "ls\u{2007}-la",
+            "echo\u{3000}x",
+            "a\u{34f}b",
+            "a\u{fe00}b",
+            "a\u{180b}b",
+            "a\u{17b4}b",
+            "a\u{2800}b",
+            "a\u{1bca0}b",
+            "a\u{e000}b",
+            "a\u{202f}b",
         ] {
             assert!(checked_command(hidden).is_err(), "{hidden:?}");
         }
+        assert!(checked_command("echo ❤\u{fe0f}").is_ok());
     }
 
     #[test]

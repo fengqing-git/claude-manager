@@ -287,6 +287,20 @@ impl Host {
             .collect()
     }
 
+    /// The account stopped, for a host none of whose programs run in it, as the scripted runners'
+    /// of the `fake` build: it ends as one whose programs ended with the account does.
+    #[cfg(all(feature = "fake", unix))]
+    pub(crate) fn account_ended(&self, code: NoticeCode) {
+        let mut state = self.lock();
+        if !state.is_live() {
+            return;
+        }
+        state.ending.get_or_insert(ended_by(code));
+        self.settle(&mut state);
+        state.refresh_idle();
+        self.publish(&state);
+    }
+
     /// The idle rule: nobody watched and nothing worked for `limit`, the account's idle time.
     pub(crate) fn end_idle(&self, limit: Duration) {
         let mut state = self.lock();

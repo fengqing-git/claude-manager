@@ -76,6 +76,37 @@ fn app_engine() -> ChatEngine {
     ChatEngine::App
 }
 
+impl ChatHost {
+    /// Whether the daemon runs the conversation of `session` in this host now: a live host of
+    /// the daemon's whose runner has it, its `claude` starting, running, not started yet, or
+    /// being rebuilt. The app's sidebar decides it the same way (`daemonJoin.ts`'s
+    /// `runsConversation`); `host_runs.json` holds the two to the same answers.
+    pub fn runs_conversation(&self, session: &str) -> bool {
+        if self.engine != ChatEngine::Daemon || self.state != ChatHostState::Live {
+            return false;
+        }
+        let session = session.to_ascii_lowercase();
+        if self
+            .chat
+            .as_ref()
+            .is_none_or(|chat| chat.session != session)
+        {
+            return false;
+        }
+        let is_running = self.terminal.as_ref().is_none_or(|terminal| {
+            matches!(
+                terminal.state,
+                ChatHostRoleState::Starting | ChatHostRoleState::Running
+            )
+        });
+        is_running
+            || self
+                .recovery
+                .as_ref()
+                .is_some_and(|recovery| recovery.state == ChatRecoveryState::Rebuilding)
+    }
+}
+
 /// How the daemon rebuilds a conversation it runs (`docs/daemon-chat/stage2.md`, 執行者當掉後的
 /// 重建): its programs start again with `--resume` and its queue, as [繼續] would.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,6 +346,36 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[derive(Deserialize)]
+    struct RunCase {
+        name: String,
+        host: ChatHost,
+        session: String,
+        runs: bool,
+    }
+
+    #[derive(Deserialize)]
+    struct RunCases {
+        cases: Vec<RunCase>,
+    }
+
+    /// The daemon tells which host runs a conversation as the app's sidebar does: every case of
+    /// `host_runs.json`, whose answers the app's own rule wrote (`runsParity.test.ts`).
+    #[test]
+    fn a_host_runs_a_conversation_as_the_apps_sidebar_says() {
+        let cases: RunCases =
+            serde_json::from_str(include_str!("host_runs.json")).expect("the cases read");
+        assert!(cases.cases.len() >= 10, "the cases are there");
+        for case in &cases.cases {
+            assert_eq!(
+                case.host.runs_conversation(&case.session),
+                case.runs,
+                "{}",
+                case.name
+            );
+        }
+    }
 
     fn host() -> ChatHost {
         ChatHost {

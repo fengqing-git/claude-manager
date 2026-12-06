@@ -235,6 +235,7 @@ export function workHandlers(crew: CrewState) {
           return { task: copy(task), result: 'conflict', files: ['src/auth/session.rs'] };
         }
         const { handIn } = crew.project(task.project);
+        crew.handInAsks.delete(id);
         if (handIn && task.changes) {
           task.next = 'itself';
           task.handIn = {

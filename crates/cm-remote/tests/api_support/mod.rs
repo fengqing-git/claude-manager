@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod crew;
+pub mod list;
 
 use std::fmt::Debug;
 
@@ -20,7 +21,7 @@ use cm_remote::api::{
     GetComputer, GetOverview, ImagePart, ListFolders, Missing, ModeChoice, NotificationPrefs,
     PhoneCommand, ResumeConversation, SeenDigest, SetCrewMemberImage, StartAccount,
     StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedCrewImage, UploadedImage,
-    Visible, WatchAccounts, WatchComputer, limits, running_hash,
+    Visible, WatchAccounts, WatchComputer, WatchList, limits, running_hash,
 };
 use pretty_assertions::assert_eq;
 use serde::Serialize;
@@ -215,6 +216,7 @@ pub fn sound_requests() -> Vec<ApiRequest> {
         ApiRequest::ResumeChat(resume(false)),
     ];
     requests.extend(crew::sound_requests());
+    requests.extend(list::sound_requests());
     requests
 }
 
@@ -311,6 +313,9 @@ pub struct FakeComputer {
     /// What was asked of 協作, and the pictures for it.
     pub crew: Vec<ApiRequest>,
     pub crew_images: Vec<UploadedCrewImage>,
+    /// What was asked of the list, and which list is watched.
+    pub list: Vec<ApiRequest>,
+    pub watched_list: Option<WatchList>,
     pub visible: Option<Visible>,
     pub prefs: Option<NotificationPrefs>,
     pub is_forgotten: bool,
@@ -635,5 +640,22 @@ impl Computer for FakeComputer {
         self.calls.push("setMemberImage");
         self.crew_images.extend(picture);
         Ok(crew::project())
+    }
+
+    fn list(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {
+        self.calls.push("list");
+        self.list.push(request.clone());
+        Ok(list::answer(request.method()))
+    }
+
+    fn watch_list(&mut self, request: &WatchList) -> Result<(), ApiError> {
+        self.calls.push("watchList");
+        self.watched_list = Some(request.clone());
+        Ok(())
+    }
+
+    fn unwatch_list(&mut self) {
+        self.calls.push("unwatchList");
+        self.watched_list = None;
     }
 }

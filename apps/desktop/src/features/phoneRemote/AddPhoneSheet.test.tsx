@@ -288,23 +288,15 @@ describe('加入手機', () => {
     unmount();
   });
 
-  it('keeps the window out of screen captures only while the QR code shows', async () => {
+  it('leaves the window visible to screen sharing, and says not to record while the code shows', async () => {
     const { user, connection, unmount } = setup('connected');
-    const protect = vi.spyOn(connection.host, 'setCaptureProtected');
     const sheet = await openSheet(user);
     await within(sheet).findByRole('img', { name: '加入手機用的 QR 碼' });
-    await waitFor(() => expect(protect.mock.calls).toEqual([[true]]));
+    expect(within(sheet).getByText('螢幕錄影或直播時，先別開這個畫面。')).toBeVisible();
+    expect('setCaptureProtected' in connection.host).toBe(false);
     connection.scenarios.phoneScans();
     await within(sheet).findByText('「Zoe 的 Pixel」要求配對');
-    await waitFor(() => expect(protect.mock.calls).toEqual([[true], [false]]));
-
-    await user.click(within(sheet).getByRole('button', { name: '拒絕' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const again = await openSheet(user);
-    await within(again).findByRole('img', { name: '加入手機用的 QR 碼' });
-    await user.click(within(again).getByRole('button', { name: '取消' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(protect.mock.calls).toEqual([[true], [false], [true], [false]]);
+    expect(within(sheet).queryByText('螢幕錄影或直播時，先別開這個畫面。')).toBeNull();
     unmount();
   });
 

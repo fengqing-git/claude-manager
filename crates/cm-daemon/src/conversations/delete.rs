@@ -74,9 +74,18 @@ pub(crate) async fn delete(
     };
 
     let mut open = open_elsewhere(daemon, id, &session).await;
-    open.linux = holds(&account, &session).await?;
+    // The daemon's own runner may have it before Claude Code says so in Linux.
+    let ours = daemon.chat.live_session(id, &session);
+    open.linux = holds(&account, &session).await? || ours.as_ref().is_some_and(|live| runs(live));
     if let Some(refused) = refusal(&open, params.stop) {
         return Err(refused);
+    }
+    let has_ended_ours = ours.is_some();
+    if let Some(live) = ours {
+        // Its runner lets go first: ended under it, it would be taken for a break and rebuilt
+        // with `--resume` on a record about to go, and listed again meanwhile.
+        daemon.chat.end_and_remove(&live).await;
+        tracing::info!(instance = %id, "ended the daemon's own conversation before deleting it");
     }
     if open.linux {
         let stopped = account.stop_conversation(&session).await?;
@@ -147,14 +156,24 @@ pub(crate) async fn delete(
     }
     let unlisted = super::index::forget(daemon, id, &session).await?;
     let removed = on_host + in_linux.removed;
-    if removed > 0 || unlisted {
+    if removed > 0 || unlisted || has_ended_ours {
         super::index::changed(daemon, id);
     }
-    if removed == 0 && !forgotten && !unlisted {
+    // One the daemon ran that never wrote a record is gone with its runner.
+    if removed == 0 && !forgotten && !unlisted && !has_ended_ours {
         return Err(ApiError::not_found("conversation", &session));
     }
     tracing::info!(instance = %id, on_host, in_linux = in_linux.removed, "deleted a conversation");
     Ok(ConversationDeleted { removed })
+}
+
+/// Whether the daemon's runner still runs `live`'s conversation, rather than keeping it ended
+/// for whoever looks at it.
+fn runs(live: &crate::chat::Live) -> bool {
+    !matches!(
+        live.runner.status().borrow().status.state,
+        cm_proto::chat::ConversationState::Finished | cm_proto::chat::ConversationState::Failed
+    )
 }
 
 /// Whether Claude Code in the account's Linux has the conversation open; an error when Linux
@@ -172,7 +191,8 @@ async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &str) -> OpenP
     let mut places = OpenPlaces::default();
     let here = {
         let session = session.to_owned();
-        tokio::task::spawn_blocking(move || open_here(&session)).await
+        let home = daemon.mcp.home().to_owned();
+        tokio::task::spawn_blocking(move || open_here(&home, &session)).await
     };
     match here {
         Ok(Ok(open)) => places.here = !open.is_empty(),

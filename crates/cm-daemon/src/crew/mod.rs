@@ -453,6 +453,7 @@ impl Crew {
         self.load_asks().await?;
         self.recall_waits().await?;
         self.recall_held_reports().await?;
+        self.recall_hand_in_asks().await?;
         self.resume_after_restart().await;
         // Their leads were told when it happened.
         self.knows_stuck(None);

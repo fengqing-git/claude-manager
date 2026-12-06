@@ -207,6 +207,7 @@
         "ask": "監工的問題",
         "report": "給你的話",
         "merge": "合併",
+        "hand_in": "交件",
         "lineup": "陣容建議",
         "folder": "資料夾",
         "sign_in": "登入",
@@ -221,7 +222,8 @@
         "approved": "已核准",
         "denied": "沒有核准",
         "dismissed": "已收起",
-        "landing": "正在合併"
+        "landing": "正在合併",
+        "handedIn": "已交件"
       },
       "send": "送出",
       "recommended": "建議",
@@ -248,6 +250,9 @@
       "mergeTextBare": "做好了，要合併嗎？",
       "merge": "合併進 {into}",
       "mergeBare": "合併",
+      "handInText": "監工想交件，這個專案要先問你。交件時會用你的身分在這台電腦上執行這個指令：",
+      "handIn": "交件",
+      "handInFor": "交件「{title}」",
       "look": "看看",
       "lineupText": "監工建議了新的陣容",
       "viewLineup": "看建議",

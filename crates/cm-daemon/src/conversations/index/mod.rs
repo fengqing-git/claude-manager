@@ -30,6 +30,7 @@ use cm_proto::{
     ConversationIndexSource, Event, InstanceState, InstanceTarget, LinkConversation,
 };
 use jiff::Timestamp;
+use tokio::sync::broadcast;
 
 use self::assemble::{Parts, assemble};
 use self::changes::FolderChanges;
@@ -62,6 +63,20 @@ pub(crate) struct Indexes {
     origins: Arc<Mutex<OriginMemo>>,
     /// The folders lists are read from on this computer, watched while they are.
     folders: Arc<FolderChanges>,
+    /// Accounts whose list changed since the phones' lists last read it.
+    lists: Telling,
+    /// Accounts whose conversations came, went or read otherwise since the phones' titles last
+    /// read them.
+    titles: Telling,
+}
+
+/// Accounts one kind of reader is to hear of.
+struct Telling(broadcast::Sender<InstanceId>);
+
+impl Default for Telling {
+    fn default() -> Self {
+        Self(broadcast::channel(64).0)
+    }
 }
 
 #[derive(Default)]
@@ -105,6 +120,25 @@ impl Indexes {
             .collect()
     }
 
+    /// Accounts whose list changed since the phones' lists last read it, from now on.
+    pub(crate) fn lists_told(&self) -> broadcast::Receiver<InstanceId> {
+        self.lists.0.subscribe()
+    }
+
+    fn tell_lists(&self, id: InstanceId) {
+        let _ = self.lists.0.send(id);
+    }
+
+    /// Accounts whose conversations came, went or read otherwise since the phones' titles last
+    /// read them, from now on.
+    pub(crate) fn titles_told(&self) -> broadcast::Receiver<InstanceId> {
+        self.titles.0.subscribe()
+    }
+
+    fn tell_titles(&self, id: InstanceId) {
+        let _ = self.titles.0.send(id);
+    }
+
     /// Which account started each library conversation, as the origin logs of `logs` (every
     /// account, in the order they are kept) say; a log is read again only once it changed.
     /// Blocking.
@@ -116,15 +150,60 @@ impl Indexes {
     }
 }
 
-/// `conversations.index`.
+/// `conversations.index`: what the app's windows were told is now this.
 pub(crate) async fn index(
     daemon: &Daemon,
     params: InstanceTarget,
 ) -> Result<ConversationIndex, ApiError> {
+    read(daemon, params, |watch, index, now| {
+        watch.requested(index, now)
+    })
+    .await
+}
+
+/// [`index`] for a reader that is not one of the app's windows nor a phone's, such as the chat
+/// service's recent conversations: the list is kept current as for any reader, but what the
+/// others were told stays as it was, so a change this read saw first still reaches them.
+pub(crate) async fn index_besides_windows(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<ConversationIndex, ApiError> {
+    read(daemon, params, |watch, _, now| watch.keep_current(now)).await
+}
+
+/// [`index`] for the phones' lists: what they were told is now this, and the windows' stays as it
+/// was ([`Indexes::lists_told`] says when it changes again).
+pub(crate) async fn index_for_lists(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<ConversationIndex, ApiError> {
+    read(daemon, params, |watch, index, now| {
+        watch.read_by_lists(index, now)
+    })
+    .await
+}
+
+/// [`index`] for the titles a phone sees outside its list: what they were told is now this, the
+/// others' stays as it was ([`Indexes::titles_told`] says when they read otherwise).
+pub(crate) async fn index_for_titles(
+    daemon: &Daemon,
+    params: InstanceTarget,
+) -> Result<ConversationIndex, ApiError> {
+    read(daemon, params, |watch, index, now| {
+        watch.read_by_titles(index, now)
+    })
+    .await
+}
+
+async fn read(
+    daemon: &Daemon,
+    params: InstanceTarget,
+    mark: impl FnOnce(&mut watch::Watched, &ConversationIndex, Instant),
+) -> Result<ConversationIndex, ApiError> {
     let instance = resolve::instance(daemon, &params.instance).await?;
     let state = daemon.conversation_index.account(instance.id);
     let index = build(daemon, &instance, &state).await?;
-    state.watch().requested(&index, Instant::now());
+    mark(&mut state.watch(), &index, Instant::now());
     Ok(index)
 }
 
@@ -228,6 +307,8 @@ async fn build(
     instance: &Instance,
     state: &Arc<AccountIndex>,
 ) -> Result<ConversationIndex, ApiError> {
+    #[cfg(all(feature = "fake", unix))]
+    crate::testing::note_read(crate::testing::ListRead::Build);
     let id = instance.id;
     let is_sync_wanted =
         daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
@@ -273,7 +354,21 @@ async fn build(
             read_guest(state, account.clone(), folder.clone()).await
         }
     };
-    let (open, read) = tokio::join!(state.open.sessions(account.clone(), GUEST_EVERY), read);
+    // Open in this computer's own Claude Code is open too, as a delete finds it.
+    let home = daemon.mcp.home().to_owned();
+    let here = async move {
+        tokio::task::spawn_blocking(move || super::sessions_open_here(&home))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    };
+    let (mut open, here, read) = tokio::join!(
+        state.open.sessions(account.clone(), GUEST_EVERY),
+        here,
+        read
+    );
+    open.extend(here);
     let mut read = read?;
     // The crew's conversations never show in an account's list (`docs/crew.md`).
     let hidden = daemon.chat.hidden.all();

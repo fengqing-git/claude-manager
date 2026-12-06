@@ -197,6 +197,13 @@ impl State {
                 let kind = self.persons_trouble(&sign_in)?;
                 Some(self.worker_item(kind, &sign_in.worker, task.since))
             }),
+            // 監工's hand-in, with the command that runs once the person says yes.
+            CrewTaskState::Done | CrewTaskState::Stopped => {
+                self.hand_in_asked(task).map(|(command, at)| CrewInboxItem {
+                    detail: Some(command),
+                    ..about(format!("hand_in:{}", task.id), CrewInboxKind::HandIn, at)
+                })
+            }
             _ => None,
         };
         if let Some(found) = found {

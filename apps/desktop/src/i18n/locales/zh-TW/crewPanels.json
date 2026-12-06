@@ -102,6 +102,7 @@
       "authorize": "{name}需要你授權一次",
       "chat_card": "監工的對話裡有問題等你回答",
       "folder": "要讓{name}使用「{folder}」嗎？",
+      "hand_in": "監工想交件，等你同意",
       "lead_menu": "監工停在一個要你選的畫面",
       "lineup": "監工建議調整成員",
       "merge": "可以合併了，等你同意",

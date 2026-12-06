@@ -63,6 +63,16 @@ pub enum ApiError {
     /// it as any other refusal of its category.
     #[error("a sign-in waits for the person at the computer")]
     EngineBlocked { block: EngineBlock },
+    /// `list.delete` would cut the conversation off where it is open: `place` says where, and
+    /// `account` which other account. Only where this account's Linux runs it may the phone ask
+    /// again with `stop`. Older phones never delete.
+    #[error("the conversation is open ({place:?})")]
+    ChatOpen {
+        #[serde(default)]
+        place: OpenPlace,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<InstanceId>,
+    },
     #[error("the computer failed")]
     Internal,
     /// One this version cannot read, from a newer computer: only its category is known.
@@ -94,6 +104,22 @@ pub enum BusyReason {
     Unknown,
 }
 
+/// Where a conversation is open, for [`ApiError::ChatOpen`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenPlace {
+    /// This computer's own Claude Code: it is never ended from a phone.
+    ThisComputer,
+    /// Another account: never ended from here either.
+    Account,
+    /// This account's Linux: `stop` ends it there first.
+    Linux,
+    /// A place could not say whether it has it open, so it counts as open.
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Missing {
@@ -106,7 +132,7 @@ pub enum Missing {
     Upload,
     /// An item's whole text, which the computer cannot read now: the item stays as it is.
     Text,
-    /// Of 協作. Older phones never ask for one.
+    /// Of 協作, or of an account's list. Older phones never ask for one.
     Project,
     Member,
     Worker,
@@ -141,7 +167,7 @@ impl ApiError {
     pub fn category(&self) -> ErrorCode {
         match self {
             Self::NotAllowed { .. } => ErrorCode::Forbidden,
-            Self::Busy { .. } | Self::RateLimited { .. } => ErrorCode::Busy,
+            Self::Busy { .. } | Self::RateLimited { .. } | Self::ChatOpen { .. } => ErrorCode::Busy,
             Self::AccountStopped { .. }
             | Self::AccountStarting { .. }
             | Self::EngineBlocked { .. } => ErrorCode::Unavailable,

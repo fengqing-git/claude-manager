@@ -45,6 +45,25 @@ impl ScriptedRunners {
             .cloned()
     }
 
+    /// Account `instance` stopped: its conversations end with their hosts, as the daemon's runners
+    /// do when their programs end with its Linux.
+    pub(crate) fn account_stopped(&self, instance: cm_model::InstanceId) {
+        let started: Vec<ScriptedConversation> = self
+            .started
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .filter(|conversation| conversation.0.host.instance == instance)
+            .cloned()
+            .collect();
+        for conversation in started {
+            conversation
+                .0
+                .host
+                .account_ended(cm_proto::NoticeCode::InstanceStopping);
+        }
+    }
+
     /// How many runners were started.
     pub fn count(&self) -> usize {
         self.started
@@ -56,7 +75,7 @@ impl ScriptedRunners {
 
 impl Starter for ScriptedRunners {
     fn start(&self, host: Arc<Host>, config: RunnerConfig) -> Result<Arc<dyn Runner>, ApiError> {
-        let conversation = ScriptedConversation(runner::Scripted::start(host, config));
+        let conversation = ScriptedConversation(runner::Scripted::start(host, config)?);
         let host = conversation.host();
         self.started
             .lock()

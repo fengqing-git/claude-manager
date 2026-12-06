@@ -102,6 +102,8 @@ export class CrewState {
   readonly cards = new Map<string, CrewReportCard>();
   /** Paths of the worktrees the person removed. */
   readonly removedWorktrees = new Set<string>();
+  /** 監工's hand-ins that wait for the person's yes, by task: since when. */
+  readonly handInAsks = new Map<string, string>();
   readonly transcripts: MockTranscripts;
   readonly delays: GoalDelays;
 

@@ -22,8 +22,8 @@
 //! # Events
 //!
 //! Subscription 0 ([`SESSION_STREAM`]) carries [`SessionEvent`]s from the session's start;
-//! `computer.watch`, `accounts.watch`, `crew.watch`, `crew.followTask` and `chat.open` each answer with a subscription and the sequence number of
-//! its next event. Sequence numbers count up by one from 1. When
+//! `computer.watch`, `accounts.watch`, `crew.watch`, `list.watch`, `crew.followTask` and
+//! `chat.open` each answer with a subscription and the sequence number of its next event. Sequence numbers count up by one from 1. When
 //! [`Subscriptions`](crate::Subscriptions) reports a gap, the phone sends the request that
 //! opened the stream again, which answers with the same subscription, a fresh starting point and
 //! the sequence to follow from: `computer.watch` (then `computer.get` and `chat.list` again), or
@@ -45,6 +45,7 @@ mod event;
 mod followed;
 mod lenient;
 pub mod limits;
+mod list;
 mod method;
 mod needs;
 mod notification;
@@ -106,9 +107,16 @@ pub use crew::{
     UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, WatchCrew,
 };
 pub use dispatch::{CapabilitiesApplied, Computer, Dispatcher};
-pub use error::{ApiError, BusyReason, Missing};
+pub use error::{ApiError, BusyReason, Missing, OpenPlace};
 pub use event::{
     ApiEvent, ComputerEvent, PartingReason, SESSION_STREAM, SessionEvent, StreamKind, Watching,
+};
+pub use list::rules as list_rules;
+pub use list::{
+    AccountList, ChatDeleted, DeleteChat, GetList, ListChange, ListChanges, ListChat, ListOrigin,
+    ListPath, ListPathQuery, ListProject, ListRows, ListRowsQuery, ListSource, ListSummary,
+    ListTask, ListTaskKind, ListTitleFrom, MoveProject, PinChat, ProjectMove, RenameChat,
+    ResetProjectOrder, StartInProject, UnwatchList, WatchList,
 };
 pub use method::{ApiRequest, ApiResponse, Call, Method};
 pub use needs::{

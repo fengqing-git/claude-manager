@@ -10,7 +10,6 @@ import styles from './AddPhoneSheet.module.css';
 import { OutcomePanel, QrPanel, RequestPanel } from './PairingPanels';
 import { PhoneNotices } from './PhoneNotices';
 import { formatCountdown } from './phoneText';
-import { useCaptureProtection } from './useCaptureProtection';
 import { type PairingStage, usePairing } from './usePairing';
 
 /** What a screen reader hears when the sheet changes by itself. */
@@ -46,8 +45,9 @@ export interface AddPhoneSheetProps extends ModalProps {
 /**
  * 「加入手機」: the system verifies the person, then a QR code that runs out, then the phone
  * that asked with the code both screens show — 拒絕 has the focus — and how it ended. Closing
- * at any point ends the pairing, and the QR text never outlives the sheet; while it shows, the
- * window stays out of screen captures. A phone that signed in to the member and isn't paired
+ * at any point ends the pairing, and the QR text never outlives the sheet. The window stays visible
+ * to screen sharing and remote desktops, which some people see this computer through: what keeps
+ * a stranger out is the code both screens show and 允許 here. A phone that signed in to the member and isn't paired
  * here is pointed out on top.
  */
 export function AddPhoneSheet({ initial, notices = [], ...props }: AddPhoneSheetProps) {
@@ -55,7 +55,6 @@ export function AddPhoneSheet({ initial, notices = [], ...props }: AddPhoneSheet
   const now = useNow(30_000);
   const { stage, allow, regenerate, expire } = usePairing(initial);
   const newPhones = notices.filter((notice) => notice.kind === 'newPhone');
-  useCaptureProtection(stage.kind === 'waiting');
   const deadline =
     stage.kind === 'waiting'
       ? stage.expiresAt

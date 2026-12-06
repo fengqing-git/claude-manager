@@ -236,7 +236,6 @@ export function createMockHost({
     async showWindow() {},
     async setBadgeCount() {},
     async requestAttention() {},
-    async setCaptureProtected() {},
     async installUpdate() {
       // The Windows shell asks for administrator rights before anything stops.
       if (isWindows()) {

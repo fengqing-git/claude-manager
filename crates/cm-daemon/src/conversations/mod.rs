@@ -11,14 +11,17 @@ mod removal;
 mod status;
 
 pub(crate) use delete::delete;
-pub(crate) use index::{Indexes, arrange_projects, follow, index, link};
+pub(crate) use index::{
+    Indexes, arrange_projects, follow, index, index_besides_windows, index_for_lists,
+    index_for_titles, link,
+};
 pub(crate) use labels::{labels, pin, rename};
 pub(crate) use projects::ProjectCounts;
 pub(crate) use status::status;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use cm_conversations::Registered;
@@ -74,7 +77,8 @@ pub(crate) async fn in_use(
     let session = target.session.to_ascii_lowercase();
     let here = {
         let session = session.clone();
-        tokio::task::spawn_blocking(move || open_here(&session))
+        let home = daemon.mcp.home().to_owned();
+        tokio::task::spawn_blocking(move || open_here(&home, &session))
             .await
             .ok()
             .and_then(Result::ok)
@@ -116,9 +120,9 @@ pub(crate) async fn in_use(
 }
 
 /// Whether this computer's own Claude Code has the conversation open, once per live process;
-/// an error when that cannot be told.
-pub(crate) fn open_here(session: &str) -> io::Result<Vec<bool>> {
-    let home = home().ok_or_else(|| io::Error::other("this computer's home folder is unknown"))?;
+/// an error when that cannot be told. `home` is the one the daemon reads the conversations'
+/// records in (`Options::home`), so its registrations are the same Claude Code's.
+pub(crate) fn open_here(home: &Path, session: &str) -> io::Result<Vec<bool>> {
     let mut open = Vec::new();
     for found in registrations(&home.join(".claude").join("sessions"))? {
         if found.session != session {
@@ -131,10 +135,16 @@ pub(crate) fn open_here(session: &str) -> io::Result<Vec<bool>> {
     Ok(open)
 }
 
-fn home() -> Option<PathBuf> {
-    cm_instance::HostAccount::current()
-        .ok()
-        .map(|account| account.home)
+/// Every conversation this computer's own Claude Code has open, by session in lower case; an
+/// error when that cannot be told. `home` as for [`open_here`].
+pub(crate) fn sessions_open_here(home: &Path) -> io::Result<HashSet<String>> {
+    let mut open = HashSet::new();
+    for found in registrations(&home.join(".claude").join("sessions"))? {
+        if cm_platform::ProcessIdentity::of(found.pid)?.is_some() {
+            open.insert(found.session.to_ascii_lowercase());
+        }
+    }
+    Ok(open)
 }
 
 /// Claude Code's registrations in `folder`. Files that are not registrations are skipped; a

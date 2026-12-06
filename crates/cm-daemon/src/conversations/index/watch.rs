@@ -1,8 +1,11 @@
 //! Keeps the lists clients look at current: every few seconds the list of each account a client
 //! asked for in the last ten minutes is built again (cheap: what did not change is remembered),
-//! and `conversations.indexChanged` is sent at once when conversations came, went, were retitled,
-//! moved or were taken up interactively, and at most every 20 seconds when only times or what is
-//! open changed.
+//! and the readers hear at once when conversations came, went, were retitled, moved or were taken
+//! up interactively, and at most every 20 seconds when only times or what is open changed: the
+//! app's windows by `conversations.indexChanged`, the phones' lists on a channel of their own.
+//! The titles a phone sees outside its list hear on a third, and only when conversations came,
+//! went or read otherwise. Each kind keeps what it was told, so one reading the list first takes
+//! the news from none of the others.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -20,12 +23,33 @@ const EVERY: Duration = Duration::from_secs(4);
 /// Least time between two events that only say times or what is open changed.
 const DETAILS_EVERY: Duration = Duration::from_secs(20);
 
-/// What clients of one account's list were told.
+/// What the readers of one account's list were told. The app's windows, the phones' lists and
+/// the phones' titles each hear of a change on their own: one reading the list first never takes
+/// the news from another.
 #[derive(Debug, Default)]
 pub(super) struct Watched {
     until: Option<Instant>,
+    windows: Told,
+    lists: Told,
+    titles: Told,
+}
+
+/// What one kind of reader has of a list.
+#[derive(Debug, Default)]
+struct Told {
     told: Option<Fingerprint>,
     details_told_at: Option<Instant>,
+}
+
+/// Who is to hear that a list changed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Due {
+    /// The app's windows: `conversations.indexChanged`.
+    pub(super) windows: bool,
+    /// The phones' lists.
+    pub(super) lists: bool,
+    /// The titles a phone sees outside its list: which conversations there are and how they read.
+    pub(super) titles: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,25 +60,8 @@ struct Fingerprint {
     details: u64,
 }
 
-impl Watched {
-    /// A client got `index`: keep it current for a while.
-    pub(super) fn requested(&mut self, index: &ConversationIndex, now: Instant) {
-        self.until = Some(now + WATCH_FOR);
-        self.told = Some(fingerprint(index));
-    }
-
-    /// Clients were told to read the list again, so the next list is what they have.
-    pub(super) fn forget_told(&mut self) {
-        self.told = None;
-    }
-
-    pub(super) fn is_watched(&self, now: Instant) -> bool {
-        self.until.is_some_and(|until| now < until)
-    }
-
-    /// Whether clients should hear that the list is now `index`.
-    fn should_tell(&mut self, index: &ConversationIndex, now: Instant) -> bool {
-        let found = fingerprint(index);
+impl Told {
+    fn should_tell(&mut self, found: Fingerprint, now: Instant) -> bool {
         let Some(told) = self.told else {
             self.told = Some(found);
             return false;
@@ -69,6 +76,65 @@ impl Watched {
             self.details_told_at = Some(now);
         }
         is_due
+    }
+
+    /// Only which conversations and folders there are, and how they read.
+    fn should_tell_structure(&mut self, found: Fingerprint) -> bool {
+        let Some(told) = self.told else {
+            self.told = Some(found);
+            return false;
+        };
+        let is_due = found.structure != told.structure;
+        if is_due {
+            self.told = Some(found);
+        }
+        is_due
+    }
+}
+
+impl Watched {
+    /// One of the app's windows got `index`: keep it current for a while.
+    pub(super) fn requested(&mut self, index: &ConversationIndex, now: Instant) {
+        self.until = Some(now + WATCH_FOR);
+        self.windows.told = Some(fingerprint(index));
+    }
+
+    /// The phones' lists read `index`: keep it current, the windows' told list as it was.
+    pub(super) fn read_by_lists(&mut self, index: &ConversationIndex, now: Instant) {
+        self.until = Some(now + WATCH_FOR);
+        self.lists.told = Some(fingerprint(index));
+    }
+
+    /// The phones' titles read `index`: keep it current, what the others were told as it was.
+    pub(super) fn read_by_titles(&mut self, index: &ConversationIndex, now: Instant) {
+        self.until = Some(now + WATCH_FOR);
+        self.titles.told = Some(fingerprint(index));
+    }
+
+    /// Another reader got the list: keep it current for a while, what each was told as it was.
+    pub(super) fn keep_current(&mut self, now: Instant) {
+        self.until = Some(now + WATCH_FOR);
+    }
+
+    /// Every reader was told to read the list again, so the next list is what they have.
+    pub(super) fn forget_told(&mut self) {
+        self.windows.told = None;
+        self.lists.told = None;
+        self.titles.told = None;
+    }
+
+    pub(super) fn is_watched(&self, now: Instant) -> bool {
+        self.until.is_some_and(|until| now < until)
+    }
+
+    /// Who should hear that the list is now `index`.
+    fn should_tell(&mut self, index: &ConversationIndex, now: Instant) -> Due {
+        let found = fingerprint(index);
+        Due {
+            windows: self.windows.should_tell(found, now),
+            lists: self.lists.should_tell(found, now),
+            titles: self.titles.should_tell_structure(found),
+        }
     }
 }
 
@@ -159,13 +225,20 @@ async fn refresh(daemon: &Daemon) {
         let state = indexes.account(id);
         match super::build(daemon, &instance, &state).await {
             Ok(index) => {
-                if state.watch().should_tell(&index, Instant::now()) {
+                let due = state.watch().should_tell(&index, Instant::now());
+                if due.windows {
                     tracing::debug!(instance = %id, "an account's conversation list changed");
                     daemon
                         .events
                         .publish(cm_proto::Event::ConversationIndexChanged(
                             cm_proto::ConversationIndexChanged { instance: id },
                         ));
+                }
+                if due.lists {
+                    indexes.tell_lists(id);
+                }
+                if due.titles {
+                    indexes.tell_titles(id);
                 }
             }
             Err(error) => {
@@ -233,21 +306,83 @@ mod tests {
         watched.requested(&index("A", 1, false), start);
         assert!(watched.is_watched(start));
         assert!(!watched.is_watched(start + WATCH_FOR));
-        assert!(!watched.should_tell(&index("A", 1, false), start));
-        assert!(watched.should_tell(&index("B", 1, false), start));
+        let windows = |watched: &mut Watched, index: &ConversationIndex, at: Instant| {
+            watched.should_tell(index, at).windows
+        };
+        assert!(!windows(&mut watched, &index("A", 1, false), start));
+        assert!(windows(&mut watched, &index("B", 1, false), start));
         assert!(
-            !watched.should_tell(&index("B", 2, true), start + Duration::from_secs(4)),
+            !windows(
+                &mut watched,
+                &index("B", 2, true),
+                start + Duration::from_secs(4)
+            ),
             "times changed just after an event"
         );
         assert!(
-            watched.should_tell(&index("B", 3, true), start + DETAILS_EVERY),
+            windows(&mut watched, &index("B", 3, true), start + DETAILS_EVERY),
             "and are told a while later"
         );
-        assert!(watched.should_tell(&index("C", 3, true), start + DETAILS_EVERY));
+        assert!(windows(
+            &mut watched,
+            &index("C", 3, true),
+            start + DETAILS_EVERY
+        ));
         // After clients were told to read it again, the next list is what they have.
         watched.forget_told();
-        assert!(!watched.should_tell(&index("D", 9, false), start + DETAILS_EVERY * 2));
-        assert!(!watched.should_tell(&index("D", 9, false), start + DETAILS_EVERY * 3));
+        assert!(!windows(
+            &mut watched,
+            &index("D", 9, false),
+            start + DETAILS_EVERY * 2
+        ));
+        assert!(!windows(
+            &mut watched,
+            &index("D", 9, false),
+            start + DETAILS_EVERY * 3
+        ));
+    }
+
+    #[test]
+    fn the_windows_the_phones_lists_and_titles_each_hear_of_a_change_whoever_read_it_first() {
+        let start = Instant::now();
+        let mut watched = Watched::default();
+        watched.requested(&index("A", 1, false), start);
+        watched.read_by_lists(&index("A", 1, false), start);
+        watched.read_by_titles(&index("A", 1, false), start);
+        let due = |windows, lists, titles| Due {
+            windows,
+            lists,
+            titles,
+        };
+        // A window reads the new list before the watcher looks: the phones still hear.
+        watched.requested(&index("B", 1, false), start);
+        assert_eq!(
+            watched.should_tell(&index("B", 1, false), start),
+            due(false, true, true)
+        );
+        // A phone's list reads first: the windows and the titles still hear.
+        watched.read_by_lists(&index("C", 1, false), start);
+        assert_eq!(
+            watched.should_tell(&index("C", 1, false), start),
+            due(true, false, true)
+        );
+        // The titles read first: the windows and the lists still hear.
+        watched.read_by_titles(&index("D", 1, false), start);
+        assert_eq!(
+            watched.should_tell(&index("D", 1, false), start),
+            due(true, true, false)
+        );
+        // Another reader takes the news from none.
+        watched.keep_current(start);
+        assert_eq!(
+            watched.should_tell(&index("E", 1, false), start),
+            due(true, true, true)
+        );
+        // The titles never hear of times or what is open.
+        assert_eq!(
+            watched.should_tell(&index("E", 2, true), start + DETAILS_EVERY),
+            due(true, true, false)
+        );
     }
 
     #[test]
@@ -255,7 +390,11 @@ mod tests {
         let start = Instant::now();
         let mut watched = Watched::default();
         watched.requested(&headless_index("A", 1, false, true), start);
-        assert!(!watched.should_tell(&headless_index("A", 1, false, true), start));
-        assert!(watched.should_tell(&index("A", 1, false), start));
+        assert!(
+            !watched
+                .should_tell(&headless_index("A", 1, false, true), start)
+                .windows
+        );
+        assert!(watched.should_tell(&index("A", 1, false), start).windows);
     }
 }

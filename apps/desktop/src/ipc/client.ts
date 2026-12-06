@@ -360,11 +360,6 @@ export interface HostBridge {
    */
   requestAttention(failed?: FailedTaskNotice): Promise<void>;
   /**
-   * Keeps the window out of screenshots, recordings and screen sharing while on (macOS: not
-   * shared; Windows: excluded from capture), for as long as it shows a secret QR code.
-   */
-  setCaptureProtected(isProtected: boolean): Promise<void>;
-  /**
    * Quits the app. With `stopAll`, every account and the background service stop first;
    * resolves only if that fails.
    */

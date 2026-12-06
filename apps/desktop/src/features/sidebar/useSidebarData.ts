@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
-import { chooseTitle } from '@/features/terminal/conversationLabel';
 import { pinRanks, sessionOf } from '@/features/terminal/conversationLabels';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { isThisComputer } from '@/features/workspace/thisComputer';
@@ -17,8 +16,8 @@ import type {
   IndexedConversation,
   InstanceView,
 } from '@/ipc/types';
-import { baseName } from '@/lib/paths';
 import { type ProjectName, projectNames } from './projectPaths';
+import { type ChatFacts, type RowTitle, rowTitles } from './rowTitles';
 import { filterTree, searchable } from './sidebarFilter';
 import { useShowHeadless, useSidebarStore } from './sidebarStore';
 import {
@@ -29,18 +28,6 @@ import {
   type SidebarTree,
 } from './sidebarTree';
 import { useChatTaskRefs } from './useChatTaskRefs';
-
-export interface RowTitle {
-  title: string;
-  /** The title says what it is about, rather than where it works. */
-  isNamed: boolean;
-  /** The person gave it in this app. */
-  isCustom: boolean;
-  /** What it would go by without the person's title, for renaming. */
-  automatic: string;
-  /** Where it works: its worktree or folder. */
-  place: string;
-}
 
 /**
  * The conversations the list shows: those that only ran headless (`claude -p` — scripts, the
@@ -84,13 +71,6 @@ export interface SidebarData {
 const REFRESH_DELAY_MS = 400;
 const NO_TABS: readonly string[] = [];
 const NO_LABELS: readonly ConversationLabel[] = [];
-
-interface ChatFacts {
-  session: string | null;
-  said: string | null;
-  wasPasted: boolean;
-  cli: { title: string; isCustom: boolean } | null;
-}
 
 export function useSidebarData(view: InstanceView): SidebarData {
   const { t } = useTranslation();
@@ -174,56 +154,26 @@ export function useSidebarData(view: InstanceView): SidebarData {
 
   const isHere = useMemo(() => (path: string) => isThisComputer(path, folders), [folders]);
 
-  const titles = useMemo(() => {
-    const factsByTab = new Map(tabs.map((tab, index) => [tab.id, facts[index]]));
-    // A second tab of a conversation is still that conversation.
-    const indexedBySession = new Map(
-      (index?.conversations ?? []).map((conversation) => [conversation.session, conversation]),
-    );
-    const result = new Map<string, RowTitle>();
-    const pasted = t('tabs.pastedContent');
-    for (const node of tree.byKey.values()) {
-      if (isTaskRow(node)) continue;
-      const place =
-        node.kind === 'conversation' && node.indexed?.worktree
-          ? node.indexed.worktree
-          : isHere(node.projectPath)
-            ? t('tabs.thisComputer')
-            : baseName(node.projectPath);
-      if (node.kind === 'shell') {
-        const title = t('sidebar.shell');
-        result.set(node.key, { title, isNamed: false, isCustom: false, automatic: title, place });
-        continue;
-      }
-      const chat = node.tab ? factsByTab.get(node.tab.id) : undefined;
-      const indexed =
-        node.indexed ?? (node.session ? (indexedBySession.get(node.session) ?? null) : null);
-      const sources = {
-        custom: (node.session && labels.get(node.session)?.title) || null,
-        cli:
-          chat?.cli ??
-          (indexed?.title ? { title: indexed.title, isCustom: indexed.isTitleCustom } : null),
-        given:
-          (node.tab && givenTitles[node.tab.id]) ||
-          indexed?.givenTitle ||
-          (node.session && links[node.session]?.title) ||
-          null,
-        said: chat?.said ?? indexed?.prompt ?? null,
-        wasPasted: chat?.wasPasted === true || indexed?.isPasteOnly === true,
-      };
-      const named = chooseTitle(sources, pasted);
-      const automatic = chooseTitle({ ...sources, custom: null }, pasted);
-      const fallback = indexed ? place : t('sidebar.newConversation');
-      result.set(node.key, {
-        title: named ?? fallback,
-        isNamed: named !== null,
-        isCustom: sources.custom !== null,
-        automatic: automatic ?? fallback,
-        place,
-      });
-    }
-    return result;
-  }, [tree, tabs, facts, index, labels, givenTitles, links, isHere, t]);
+  const titles = useMemo(
+    () =>
+      rowTitles(tree, {
+        factsByTab: new Map(tabs.map((tab, index) => [tab.id, facts[index]])),
+        indexedBySession: new Map(
+          (index?.conversations ?? []).map((conversation) => [conversation.session, conversation]),
+        ),
+        labels,
+        givenTitles,
+        links,
+        isHere,
+        words: {
+          pasted: t('tabs.pastedContent'),
+          thisComputer: t('tabs.thisComputer'),
+          newConversation: t('sidebar.newConversation'),
+          shell: t('sidebar.shell'),
+        },
+      }),
+    [tree, tabs, facts, index, labels, givenTitles, links, isHere, t],
+  );
 
   const names = useMemo(
     () => projectNames(tree.projects.map((project) => project.path)),

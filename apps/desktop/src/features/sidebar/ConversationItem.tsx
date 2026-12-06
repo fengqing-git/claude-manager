@@ -28,10 +28,10 @@ import {
   StatusMark,
   useOriginWords,
 } from './RowParts';
+import type { RowTitle } from './rowTitles';
 import styles from './SidebarRow.module.css';
 import type { ConversationNode, ShellNode } from './sidebarTree';
 import type { BackgroundRun } from './useBackgroundRuns';
-import type { RowTitle } from './useSidebarData';
 
 const ACTIVITY_WORDS = {
   waiting: 'tabs.activity.waiting',

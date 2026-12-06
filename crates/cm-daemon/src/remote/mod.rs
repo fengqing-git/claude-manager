@@ -13,6 +13,7 @@ pub(crate) mod crew;
 pub(crate) mod handlers;
 mod limits;
 mod link;
+pub(crate) mod list;
 mod pace;
 mod pairing;
 mod peer;

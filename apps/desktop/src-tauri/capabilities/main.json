@@ -13,7 +13,6 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-is-maximized",
-    "core:window:allow-set-content-protected",
     "log:allow-log",
     "allow-rpc",
     "allow-events-subscribe",

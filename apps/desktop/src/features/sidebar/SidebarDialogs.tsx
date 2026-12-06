@@ -7,8 +7,8 @@ import { RenameField } from '@/features/terminal/RenameField';
 import type { InstanceView } from '@/ipc/types';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
+import type { RowTitle } from './rowTitles';
 import { sidebarRow } from './sidebarDom';
-import type { RowTitle } from './useSidebarData';
 
 /**
  * The account's Linux is not running: say so before continuing a conversation starts it. A copy
