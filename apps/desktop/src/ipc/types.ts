@@ -150,6 +150,7 @@ export type {
   CrewDisk,
   CrewEvent,
   CrewEventKind,
+  CrewFamilyRest,
   CrewFlow,
   CrewFlowStage,
   CrewFlowStep,

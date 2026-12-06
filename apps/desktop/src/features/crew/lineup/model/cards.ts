@@ -25,7 +25,11 @@ export type CardLine =
   | { kind: 'approval' }
   /** Nothing at work, and tasks of it wait for conditions: the longest waiting's, how many more. */
   | { kind: 'condition'; condition?: CrewCondition; more: number }
-  | { kind: 'resting'; until?: string }
+  /**
+   * At a usage limit: its worker's, or with `family` only that model family's (Antigravity's
+   * Claude/GPT), which its new tasks run in while the worker's `others` go on.
+   */
+  | { kind: 'resting'; until?: string; family?: { name: string; others: string[] } }
   | { kind: 'held'; running: number }
   | { kind: 'problem'; problem: CrewProblem | 'gone' };
 
@@ -116,6 +120,20 @@ export function lookOf({
   if (worker.state === 'resting') {
     const until = stillAhead(worker.until, now);
     return { ...base, state: 'resting', line: { kind: 'resting', ...(until ? { until } : {}) } };
+  }
+  // The worker works, but not in the model family this card's new tasks run in.
+  const familyRest = worker.familyRests?.find((rest) => rest.cards.includes(member.id));
+  if (familyRest) {
+    const until = stillAhead(familyRest.until, now);
+    return {
+      ...base,
+      state: 'resting',
+      line: {
+        kind: 'resting',
+        ...(until ? { until } : {}),
+        family: { name: familyRest.family, others: familyRest.others ?? [] },
+      },
+    };
   }
   const state: CardState = doing.length > 0 ? 'working' : 'ready';
   if (mine.some((task) => task.state === 'asking' && task.next === 'you')) {

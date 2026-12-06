@@ -32,12 +32,12 @@ impl Scope {
         }
     }
 
-    /// Whether the window named `name` limits the agent's runs.
     /// Whether the agent's model families each have their own usage ([`model_family`]).
     pub(in crate::team) fn has_families(&self) -> bool {
         self.kind == HostAgentKind::Antigravity
     }
 
+    /// Whether the window named `name` limits the agent's runs.
     pub(in crate::team) fn limits(&self, name: &str) -> bool {
         let Some(model) = self.model.as_deref() else {
             return false;

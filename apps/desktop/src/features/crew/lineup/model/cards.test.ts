@@ -77,6 +77,42 @@ describe('how a card stands', () => {
     });
   });
 
+  it('rests for its model family alone while its agent works on, and only the cards in it', () => {
+    const until = new Date(NOW + 65 * 60_000).toISOString();
+    const familyRests = [
+      { family: 'Claude/GPT', until, cards: [crewIds.test], others: ['Gemini'] },
+    ];
+    const working: Partial<CrewWorker> = { state: 'ready', until: undefined, familyRests };
+    expect(look(member(crewIds.test), working)).toMatchObject({
+      state: 'resting',
+      waiting: 3,
+      line: { kind: 'resting', until, family: { name: 'Claude/GPT', others: ['Gemini'] } },
+    });
+    // Another card of the same agent, whose tasks run in Gemini, goes on as it was.
+    expect(look(member(crewIds.test, { id: 'm9gemi' }), working)).toMatchObject({
+      state: 'ready',
+      line: { kind: 'ready' },
+    });
+  });
+
+  it('says of a family’s rest only what it knows, and lets its worker’s rest or a hold come first', () => {
+    const familyRests = [
+      {
+        family: 'Claude/GPT',
+        until: new Date(NOW - 60_000).toISOString(),
+        cards: [crewIds.test],
+      },
+    ];
+    expect(look(member(crewIds.test), { state: 'ready', familyRests }).line).toEqual({
+      kind: 'resting',
+      family: { name: 'Claude/GPT', others: [] },
+    });
+    expect(look(member(crewIds.test), { familyRests }).line).not.toHaveProperty('family');
+    expect(
+      look(member(crewIds.test, { isHeld: true }), { state: 'ready', familyRests }).state,
+    ).toBe('held');
+  });
+
   it('names what keeps it from working, or that it is gone', () => {
     expect(
       look(member(crewIds.research), { state: 'unavailable', problem: 'signed_out' }),

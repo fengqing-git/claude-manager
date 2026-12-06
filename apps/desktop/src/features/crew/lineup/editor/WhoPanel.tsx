@@ -12,14 +12,17 @@ import { useWhen } from '../../useWhen';
 import { useWorkers } from '../../useWorkers';
 import type { MemberPatch } from '../edits/memberPatch';
 import type { CrewEdits } from '../edits/useCrewEdits';
-import { meterSentence } from '../quota/barWords';
+import { meterSentence, runOutShort } from '../quota/barWords';
 import { QuotaTrack } from '../quota/QuotaTrack';
-import { barsOf, cardBars } from '../quota/quotaBars';
+import { barsOf, cardBars, runsOutSoon } from '../quota/quotaBars';
 import styles from './WhoPanel.module.css';
 
 export const faceDot = (worker: CrewWorker): FaceDot => worker.state;
 
-/** One to choose: who, how it stands, and its fullest window, with a stale reading's age by it. */
+/**
+ * One to choose: who, how it stands, and its fullest window, with a stale reading's age by it or
+ * about when it runs out at this rate.
+ */
 function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -27,6 +30,7 @@ function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
   const words = workerWords(t, worker, now, clock);
   const [bar] = cardBars(barsOf(worker, now));
   const relative = (at: number) => format.relative(at, now);
+  const runOut = bar ? runOutShort(t, bar, now) : '';
   return (
     <ListBoxItem
       id={workerKey(worker.worker)}
@@ -46,6 +50,11 @@ function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
           {bar && (
             <span className={styles.usage} aria-hidden="true">
               {bar.isStale && <span className={styles.age}>{relative(bar.observedAt)}</span>}
+              {runOut && (
+                <span className={styles.runOut} data-soon={runsOutSoon(bar, now) || undefined}>
+                  {runOut}
+                </span>
+              )}
               <QuotaTrack bar={bar} className={styles.gauge} />
             </span>
           )}

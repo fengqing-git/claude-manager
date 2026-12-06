@@ -70,6 +70,7 @@ async fn a_nearly_full_window_holds_new_starts_and_warns_once_until_told_to_star
         is_limited: false,
         is_stale: false,
         observed_at: Timestamp::now(),
+        runs_out_at: None,
     };
     let five_hour = |percent| vec![reading(TeamQuotaWindow::FiveHour, percent)];
     // 監工 hears of it where the goal has work.

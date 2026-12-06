@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# waiting}}",
+      "familyResting": "{family} models resting",
+      "familyRestingUntil": "{family} models resting until {time}",
+      "familyOthers": "{others} as usual",
+      "familyOthersPlain": "other models as usual",
       "stillRunning": "{count, plural, other {finishing #}}"
     },
     "card": {
@@ -239,6 +243,16 @@
       "meterReset": "{label} usage: reset; waiting for the next reading",
       "stale": "read {time}",
       "fresh": "read {time}",
+      "runsOut": {
+        "minutes": "Runs out in ~{count}m",
+        "hours": "Runs out in ~{count}h",
+        "days": "Runs out in ~{count}d"
+      },
+      "runsOutLong": {
+        "minutes": "At this rate, runs out in about {count, plural, one {# minute} other {# minutes}} (before it resets)",
+        "hours": "At this rate, runs out in about {count, plural, one {# hour} other {# hours}} (before it resets)",
+        "days": "At this rate, runs out in about {count, plural, one {# day} other {# days}} (before it resets)"
+      },
       "source": {
         "claude_code": "Claude Code’s report",
         "codex_records": "Codex records",

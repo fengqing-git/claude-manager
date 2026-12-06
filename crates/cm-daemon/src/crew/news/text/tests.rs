@@ -132,6 +132,35 @@ fn a_family_at_its_limit_names_the_cards_that_go_on() {
 }
 
 #[test]
+fn a_window_running_out_says_when_and_where_there_is_room() {
+    let at = |text: &str| text.parse::<jiff::Timestamp>().unwrap();
+    let news = |room: Vec<String>| News::QuotaRunsOut {
+        worker: "Codex".into(),
+        window: "5-hour".into(),
+        runs_out_at: at("2026-12-07T10:40:00Z"),
+        resets_at: Some(at("2026-12-07T12:00:00Z")),
+        members: vec!["back".into()],
+        room,
+    };
+    let text = entry(&news(vec!["front".into()]), "b");
+    assert!(
+        text.contains("Codex (back) runs out of its 5-hour usage at about 2026-12-07T10:40:00Z"),
+        "{text}"
+    );
+    assert!(
+        text.contains("before it resets 2026-12-07T12:00:00Z"),
+        "{text}"
+    );
+    assert!(text.contains("Cards with room now: front."), "{text}");
+    assert!(
+        text.contains("move waiting work there, or plan a handover"),
+        "{text}"
+    );
+    let none = entry(&news(Vec::new()), "b");
+    assert!(none.contains("No card has room now."), "{none}");
+}
+
+#[test]
 fn a_long_report_is_cut_and_read_has_it() {
     let news = News::Done {
         task: "taaaaa".into(),

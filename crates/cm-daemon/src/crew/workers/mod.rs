@@ -3,6 +3,8 @@
 
 mod agents;
 mod chats;
+mod families;
+mod forecast;
 mod hold;
 mod quota;
 mod sign_in;

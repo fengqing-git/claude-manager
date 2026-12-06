@@ -135,6 +135,7 @@ pub use conversations::{
     ConversationSyncStatus, ConversationTarget, DeleteConversation, MAX_CONVERSATION_TITLE,
     MAX_ORIGIN_QUERY, OpenConversation, PinConversation, RenameConversation,
 };
+pub use crew::CrewFamilyRest;
 pub use crew::{
     AddCrewMember, CrewCapacity, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalDelayReason,
     CrewGoalState, CrewGoalTarget, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting,

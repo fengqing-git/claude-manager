@@ -418,6 +418,31 @@ fn entry(news: &News, boundary: &str) -> String {
                 members.join(", ")
             )
         }
+        News::QuotaRunsOut {
+            worker,
+            window,
+            runs_out_at,
+            resets_at,
+            members,
+            room,
+        } => {
+            let resets = resets_at
+                .map(|at| format!(", before it resets {at}"))
+                .unwrap_or_default();
+            let next = if room.is_empty() {
+                "No card has room now.\nNext: plan a handover, or let its work wait for the reset."
+                    .to_owned()
+            } else {
+                format!(
+                    "Cards with room now: {}.\nNext: move waiting work there, or plan a handover.",
+                    room.join(", ")
+                )
+            };
+            format!(
+                "{worker} ({}) runs out of its {window} usage at about {runs_out_at} at this rate{resets}.\n{next}",
+                members.join(", ")
+            )
+        }
         // Claude Manager's own words.
         News::Review { task, title, text } => format!(
             "Review of {} ({task}): {}",

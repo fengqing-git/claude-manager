@@ -52,6 +52,7 @@ describe('a card’s usage', () => {
     expect(screen.getByText('2:14 後恢復')).toBeInTheDocument();
     expect(view.container.querySelector('[data-stale]')).toBeNull();
     expect(screen.queryByText(/讀取$/)).toBeNull();
+    expect(screen.queryByText(/用完$/)).toBeNull();
     view.unmount();
   });
 
@@ -67,6 +68,28 @@ describe('a card’s usage', () => {
     expect(five).toHaveAttribute('data-stale');
     expect(five).toHaveTextContent('—');
     expect(five).toHaveTextContent('20 小時前讀取');
+    view.unmount();
+  });
+
+  it('says under a window about when it runs out at this rate, in amber within the hour', async () => {
+    const runsOut = [25 * MINUTE, 2 * DAY];
+    const view = await show(
+      readings(4 * MINUTE).map((each, index) => ({ ...each, runsOutAt: at(runsOut[index] ?? 0) })),
+    );
+    const soon = screen.getByText('約 25 分鐘後用完');
+    expect(soon.closest('[data-tone]')).toBe(windowOf('93%'));
+    expect(soon).toHaveAttribute('data-soon');
+    const later = screen.getByText('約 2 天後用完');
+    expect(later.closest('[data-tone]')).toBe(windowOf('71%'));
+    expect(later).not.toHaveAttribute('data-soon');
+    view.unmount();
+  });
+
+  it('says nothing of running out from a stale reading', async () => {
+    const view = await show(
+      readings(3 * HOUR).map((each) => ({ ...each, runsOutAt: at(25 * MINUTE) })),
+    );
+    expect(screen.queryByText(/用完$/)).toBeNull();
     view.unmount();
   });
 

@@ -73,6 +73,11 @@ pub struct TeamQuotaReading {
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_stale: bool,
     pub observed_at: Timestamp,
+    /// When it runs out at the rate its recent readings rise, if before it resets: only from
+    /// enough fresh readings of this window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub runs_out_at: Option<Timestamp>,
 }
 
 /// What an account's or agent's readings mean together.
@@ -132,6 +137,7 @@ mod tests {
             is_limited: true,
             is_stale: false,
             observed_at: Timestamp::from_second(1_799_000_000).unwrap(),
+            runs_out_at: None,
         };
         let value = serde_json::to_value(&reading).unwrap();
         assert_eq!(value["window"], "weekly");

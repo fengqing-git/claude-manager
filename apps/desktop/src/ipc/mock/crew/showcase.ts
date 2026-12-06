@@ -272,6 +272,24 @@ export function showcase(crew: CrewState): void {
     }
   }
 
+  // Antigravity works on while its Claude/GPT models rest: only the card running them waits.
+  for (const worker of crew.workers) {
+    if (!('agent' in worker.worker) || worker.worker.agent !== 'a6ag') continue;
+    const limit = worker.windows?.find(
+      (reading) => reading.name === 'Claude/GPT' && reading.isLimited,
+    );
+    worker.state = 'ready';
+    delete worker.until;
+    worker.familyRests = [
+      {
+        family: 'Claude/GPT',
+        ...(limit?.resetsAt ? { until: limit.resetsAt } : {}),
+        cards: [crewIds.test],
+        others: ['Gemini'],
+      },
+    ];
+  }
+
   crew.changedProject(project);
   for (const task of crew.tasks) {
     if (task.id.startsWith('th') || /^t0000[2-6]$/.test(task.id)) crew.changed(task);

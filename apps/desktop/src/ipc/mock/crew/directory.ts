@@ -161,6 +161,7 @@ export function directoryHandlers(crew: CrewState) {
         each.state = 'ready';
         delete each.until;
         delete each.holdsNewStarts;
+        delete each.familyRests;
         // Trying again forgets settings that did not load; a sign-in's own trouble stays.
         if (each.problem === 'org_settings') {
           delete each.problem;

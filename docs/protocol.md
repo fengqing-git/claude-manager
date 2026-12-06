@@ -990,9 +990,9 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 額度的讀數（`docs/delegation.md`〈額度〉）
 
-- `TeamQuotaReading`：`window`（`five_hour`／`weekly`）、`minutes`（視窗長度，300、1440、10080、43200…；額度池沒有長度時省略）、`name`（視窗只算某個模型或家族時的名稱，如 `Fable`、`Opus`、`Pro`、`Flash`）、`source`（`TeamQuotaSource`）、`isStale`（只有 agent：一週或更長、已達上限、讀到超過 1 小時、之後那個來源再讀都失敗的視窗為 `true`，照樣顯示、保留 `observedAt`，但不再擋）等。一天以內的視窗是 `five_hour`，更長的（週、月、額度池）是 `weekly`。
+- `TeamQuotaReading`：`window`（`five_hour`／`weekly`）、`minutes`（視窗長度，300、1440、10080、43200…；額度池沒有長度時省略）、`name`（視窗只算某個模型或家族時的名稱，如 `Fable`、`Opus`、`Pro`、`Flash`）、`source`（`TeamQuotaSource`）、`isStale`（只有 agent：一週或更長、已達上限、讀到超過 1 小時、之後那個來源再讀都失敗的視窗為 `true`，照樣顯示、保留 `observedAt`，但不再擋）、`runsOutAt`（照最近讀數上升的速度、會在重置前用完時的時間；讀數不夠或過時就省略，見 `docs/crew.md`〈額度快用完〉）等。一天以內的視窗是 `five_hour`，更長的（週、月、額度池）是 `weekly`。
 - `TeamQuotaSource`：`claude_code`（Claude Code 自己的回報：執行中的 `rate_limit_event` 或 `/usage`）、`codex_records`（Codex 在這台電腦的工作階段紀錄）、`agent_command`（agent 自己的指令或協定：`codex app-server`、`agy -p /usage`）、`vendor`（用 agent 存在這台電腦的登入問它的廠商）。
-- `CrewWorker.windows`：沒名稱的依長度在前，有名稱的在後。
+- `CrewWorker.windows`：沒名稱的依長度在前，有名稱的在後。`CrewWorker.familyRests`（`CrewFamilyRest`：`family`、`until?`、`cards`、`others?`）：agent 整體可用、只有某個模型家族到上限時才有。
 
 #### 協作（crew，`docs/crew.md`）
 

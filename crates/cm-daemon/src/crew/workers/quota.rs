@@ -128,10 +128,10 @@ fn fullest(readings: impl Iterator<Item = TeamQuotaReading>) -> Vec<Used> {
 }
 
 /// One goal that hears of a sign-in's quota.
-struct Hears {
-    goal: String,
+pub(super) struct Hears {
+    pub(super) goal: String,
     /// The cards and tasks of its that work with the sign-in.
-    members: Vec<String>,
+    pub(super) members: Vec<String>,
     /// New work of its waits for it: its lead is woken.
     is_held_up: bool,
 }
@@ -147,7 +147,7 @@ impl State {
             .collect()
     }
 
-    fn goals_using(&self, sign_in: &SignIn) -> Vec<Hears> {
+    pub(super) fn goals_using(&self, sign_in: &SignIn) -> Vec<Hears> {
         self.goals
             .values()
             .filter(|goal| !goal.is_archived)
@@ -214,6 +214,7 @@ impl Crew {
             for used in used {
                 self.warn_once(&sign_in, used, is_held, now).await;
             }
+            self.warn_of_running_out(&sign_in, now).await;
             if is_held {
                 // Unknown while one of them is.
                 let until = resets
@@ -356,7 +357,7 @@ impl Crew {
         self.kick();
     }
 
-    async fn quota_mark(&self, key: String) -> Option<String> {
+    pub(super) async fn quota_mark(&self, key: String) -> Option<String> {
         self.store
             .call(move |store| store.crew_mark(&key))
             .await
@@ -364,7 +365,7 @@ impl Crew {
             .flatten()
     }
 
-    async fn keep_quota_mark(&self, key: String, until: Timestamp) {
+    pub(super) async fn keep_quota_mark(&self, key: String, until: Timestamp) {
         let value = until.to_string();
         let kept = self
             .store
@@ -393,6 +394,7 @@ mod tests {
             is_limited: false,
             is_stale: false,
             observed_at: "2026-12-05T00:00:00Z".parse().unwrap(),
+            runs_out_at: None,
         }
     }
 

@@ -23,7 +23,14 @@ import { EngineMark } from './EngineMark';
 import styles from './MemberCard.module.css';
 import { type CardLook, canLead } from './model/cards';
 import { cardSentence, lineWords } from './model/words';
-import { meterSentence, readWords, resetShort, valueWords, windowLabel } from './quota/barWords';
+import {
+  meterSentence,
+  readWords,
+  resetShort,
+  runOutShort,
+  valueWords,
+  windowLabel,
+} from './quota/barWords';
 import { CardQuota } from './quota/CardQuota';
 import type { CardWindows } from './quota/quotaBars';
 import { SeatsStepper } from './SeatsStepper';
@@ -106,7 +113,7 @@ export function MemberCard({
   const button = useRef<HTMLButtonElement>(null);
   useImperativeHandle(ref, () => button.current as HTMLButtonElement);
   const [isMenuOpen, setMenuOpen] = useState(false);
-  const line = lineWords(t, look, clock);
+  const line = lineWords(t, look, clock, format.list);
   const speedName = useTierLabel(member.worker, speed);
   const bars = [...windows.main, ...windows.extra];
   const relative = (at: number) => format.relative(at, now);
@@ -120,6 +127,7 @@ export function MemberCard({
       windowLabel(t, bar),
       valueWords(t, bar),
       resetShort(t, bar, now, format.locale),
+      runOutShort(t, bar, now),
       bar.isStale ? readWords(t, bar, relative) : '',
     ]
       .filter(Boolean)

@@ -7,10 +7,12 @@ mod probe;
 pub(crate) mod readings;
 pub(super) mod scoped;
 mod session;
+mod trend;
 
 use std::sync::PoisonError;
 
 use cm_model::InstanceId;
+use cm_proto::{TeamMemberRef, TeamQuotaReading};
 use cm_store::TeamQuotaRecord;
 use jiff::Timestamp;
 use tokio::sync::watch;
@@ -18,6 +20,7 @@ use tokio::sync::watch;
 pub(crate) use self::book::{QuotaBook, Reading, Standing};
 pub(super) use self::probe::{Probes, usage_command};
 pub(crate) use self::session::{SessionLimit, UsageWindow};
+pub(crate) use self::trend::Trends;
 use super::Team;
 
 /// Tells whoever follows them that usage readings changed.
@@ -59,12 +62,62 @@ impl Team {
         }
     }
 
-    /// What `account`'s usage means now.
+    /// What `account`'s usage means now, each window with when it runs out at the rate it is
+    /// used.
     pub(crate) fn standing(&self, account: InstanceId) -> Standing {
-        self.quota
+        let now = Timestamp::now();
+        let mut standing = self
+            .quota
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .standing(account, Timestamp::now())
+            .standing(account, now);
+        self.forecast(&TeamMemberRef::Account(account), &mut standing.windows, now);
+        standing
+    }
+
+    /// Notes `worker`'s windows as they read now, for when each runs out.
+    pub(super) fn note_trends(&self, worker: &TeamMemberRef, windows: &[TeamQuotaReading]) {
+        self.trends
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .note(&worker.key(), windows);
+    }
+
+    /// Says of each of `worker`'s `windows` when it runs out, as far as its readings tell.
+    pub(super) fn forecast(
+        &self,
+        worker: &TeamMemberRef,
+        windows: &mut [TeamQuotaReading],
+        now: Timestamp,
+    ) {
+        let trends = self.trends.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = worker.key();
+        for reading in windows {
+            reading.runs_out_at = trends.runs_out(&key, reading, now);
+        }
+    }
+
+    /// The windows that limit `worker` (in model family `family`, for an agent whose families
+    /// each have their own usage) and run out before they reset at the rate they are used,
+    /// soonest first.
+    pub(crate) fn forecasts(
+        &self,
+        worker: &TeamMemberRef,
+        family: Option<&str>,
+        now: Timestamp,
+    ) -> Vec<TeamQuotaReading> {
+        let mut windows = match worker {
+            TeamMemberRef::Account(account) => self
+                .standing(*account)
+                .windows
+                .into_iter()
+                .filter(|reading| reading.name.is_none())
+                .collect(),
+            TeamMemberRef::Agent(agent) => self.agent_limits(agent, family, now).windows,
+        };
+        windows.retain(|reading| reading.runs_out_at.is_some());
+        windows.sort_by_key(|reading| reading.runs_out_at);
+        windows
     }
 
     /// Takes what `account`'s Claude Code said about its usage: kept and told.
@@ -89,6 +142,7 @@ impl Team {
         if kept.is_empty() {
             return;
         }
+        self.note_trends(&TeamMemberRef::Account(account), &after.windows);
         self.save_readings(account, kept).await;
         self.usage.accounts.send_replace(());
         if before.state() != after.state() || before.limited != after.limited {

@@ -215,6 +215,7 @@ export type * from './CrewDigestQuota';
 export type * from './CrewDisk';
 export type * from './CrewEvent';
 export type * from './CrewEventKind';
+export type * from './CrewFamilyRest';
 export type * from './CrewFlow';
 export type * from './CrewFlowStage';
 export type * from './CrewFlowStep';

@@ -201,6 +201,8 @@ fn window(reading: &TeamQuotaReading, now: Timestamp) -> Value {
         "limited": reading.is_limited,
         "read_at": local(reading.observed_at),
         "stale": reading.is_stale || now.duration_since(reading.observed_at) > STALE_AFTER,
+        // At the rate it is used, before it resets.
+        "runs_out_at": reading.runs_out_at.map(local),
     }))
 }
 
@@ -664,6 +666,7 @@ mod tests {
             is_limited: false,
             is_stale,
             observed_at: now - SignedDuration::from_mins(minutes),
+            runs_out_at: None,
         };
         let fresh = window(&reading(60, false), now);
         assert_eq!(
@@ -676,6 +679,12 @@ mod tests {
         );
         assert_eq!(window(&reading(61, false), now)["stale"], true);
         assert_eq!(window(&reading(1, true), now)["stale"], true);
+        let runs_out_at = now + SignedDuration::from_hours(2);
+        let running = TeamQuotaReading {
+            runs_out_at: Some(runs_out_at),
+            ..reading(1, false)
+        };
+        assert_eq!(window(&running, now)["runs_out_at"], local(runs_out_at));
         let named = |minutes, name: Option<&str>| {
             window_name(&TeamQuotaReading {
                 minutes,

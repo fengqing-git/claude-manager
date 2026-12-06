@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# 个等着}}",
+      "familyResting": "{family}模型休息中",
+      "familyRestingUntil": "{family}模型休息到 {time}",
+      "familyOthers": "{others}照常",
+      "familyOthersPlain": "其他模型照常",
       "stillRunning": "{count, plural, other {做完手上 # 个}}"
     },
     "card": {
@@ -239,6 +243,16 @@
       "meterReset": "{label}额度已恢复，等下一次读数",
       "stale": "这是 {time}的读数",
       "fresh": "{time}读取",
+      "runsOut": {
+        "minutes": "约 {count} 分钟后用完",
+        "hours": "约 {count} 小时后用完",
+        "days": "约 {count} 天后用完"
+      },
+      "runsOutLong": {
+        "minutes": "按目前速度约 {count} 分钟后用完（恢复前）",
+        "hours": "按目前速度约 {count} 小时后用完（恢复前）",
+        "days": "按目前速度约 {count} 天后用完（恢复前）"
+      },
       "source": {
         "claude_code": "Claude Code 回报",
         "codex_records": "Codex 记录",

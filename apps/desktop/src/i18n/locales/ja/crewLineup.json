@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# 件待機}}",
+      "familyResting": "{family}モデルは休憩中",
+      "familyRestingUntil": "{family}モデルは {time} まで休憩",
+      "familyOthers": "{others}は通常どおり",
+      "familyOthersPlain": "ほかのモデルは通常どおり",
       "stillRunning": "{count, plural, other {残り # 件}}"
     },
     "card": {
@@ -239,6 +243,16 @@
       "meterReset": "{label}はリセット済み、次の読み取り待ち",
       "stale": "{time}の読み取り",
       "fresh": "{time}に読み取り",
+      "runsOut": {
+        "minutes": "約 {count} 分で上限",
+        "hours": "約 {count} 時間で上限",
+        "days": "約 {count} 日で上限"
+      },
+      "runsOutLong": {
+        "minutes": "このペースだと約 {count} 分で上限に到達（リセット前）",
+        "hours": "このペースだと約 {count} 時間で上限に到達（リセット前）",
+        "days": "このペースだと約 {count} 日で上限に到達（リセット前）"
+      },
       "source": {
         "claude_code": "Claude Code の報告",
         "codex_records": "Codex の記録",

@@ -206,6 +206,29 @@ pub struct CrewWorker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub desktop: Option<CrewWorkerSignIn>,
+    /// An agent whose model families each have their own usage (Antigravity's Gemini and
+    /// Claude/GPT): the families at their limit while the agent as a whole works.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewFamilyRest>>"))]
+    pub family_rests: Vec<CrewFamilyRest>,
+}
+
+/// One model family of an agent at its limit (`CrewWorker::family_rests`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewFamilyRest {
+    /// As its usage names it (`Claude/GPT`).
+    pub family: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub until: Option<Timestamp>,
+    /// Ids of the cards, in every project, whose new tasks run in it.
+    pub cards: Vec<String>,
+    /// The agent's other families, which go on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub others: Vec<String>,
 }
 
 /// An account's second sign-in as a worker (`CrewWorker::desktop`).

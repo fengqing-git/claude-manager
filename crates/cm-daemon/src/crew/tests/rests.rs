@@ -89,6 +89,12 @@ async fn a_model_familys_limit_rests_only_the_tasks_on_its_models() {
         CrewWorkerState::Resting,
         "the agent as a whole works"
     );
+    let [rest] = shown.family_rests.as_slice() else {
+        panic!("{:?}", shown.family_rests);
+    };
+    assert_eq!(rest.family, "Claude/GPT");
+    assert_eq!(rest.cards.len(), 1, "the Codex card's");
+    assert_eq!(rest.others, ["Gemini"]);
     let members = fixture.lead("members", json!({})).await.unwrap();
     let card = |name: &str| {
         members["members"]
@@ -137,6 +143,7 @@ async fn a_rest_the_readings_since_say_is_over_has_a_task_try() {
         is_limited,
         is_stale: false,
         observed_at,
+        runs_out_at: None,
     };
     // A reading from before the rest began says nothing of it.
     fixture

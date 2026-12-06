@@ -25,6 +25,7 @@ pub(super) fn of_claude(kind: &str, reading: &Reading) -> TeamQuotaReading {
         is_limited: reading.is_limited,
         is_stale: false,
         observed_at: reading.observed_at,
+        runs_out_at: None,
     }
 }
 
@@ -77,6 +78,7 @@ pub(super) fn of_codex(rate_limits: &Value, now: Timestamp) -> Vec<TeamQuotaRead
             is_limited: window.is_limited,
             is_stale: false,
             observed_at: snapshot.observed_at,
+            runs_out_at: None,
         })
         .collect()
 }

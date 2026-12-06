@@ -1,9 +1,10 @@
 // The words around a usage bar: its label (「5 小時」「Fable 每週」), how full, when it resets, when
-// it was read, where the number came from, and the sentence a screen reader hears for it.
+// it runs out at this rate, when it was read, where the number came from, and the sentence a
+// screen reader hears for it.
 import type { TFunction } from 'i18next';
 import type { TeamQuotaSource } from '@/ipc/types';
 import { clockText } from '../../model/when';
-import { type QuotaBar, resetTiming, type WindowSpan } from './quotaBars';
+import { type QuotaBar, resetTiming, runOutTiming, type WindowSpan } from './quotaBars';
 
 /** 「5 小時」「每週」「3 天」. */
 export function spanWords(t: TFunction, span: WindowSpan): string {
@@ -87,6 +88,20 @@ export function resetLong(
   }
 }
 
+/** As short as a card has room for: 「約 3 小時後用完」; empty when it is not said to run out. */
+export function runOutShort(t: TFunction, bar: Pick<QuotaBar, 'runsOutAt'>, now: number): string {
+  if (bar.runsOutAt === null) return '';
+  const { kind, count } = runOutTiming(bar.runsOutAt, now);
+  return t(`crewLineup.quota.runsOut.${kind}`, { count });
+}
+
+/** Said in full: 「照目前速度約 3 小時後用完（恢復前）」. */
+export function runOutLong(t: TFunction, bar: Pick<QuotaBar, 'runsOutAt'>, now: number): string {
+  if (bar.runsOutAt === null) return '';
+  const { kind, count } = runOutTiming(bar.runsOutAt, now);
+  return t(`crewLineup.quota.runsOutLong.${kind}`, { count });
+}
+
 export function sourceWords(t: TFunction, source: TeamQuotaSource): string {
   return t(`crewLineup.quota.source.${source}`);
 }
@@ -116,8 +131,8 @@ export function noteShort(
 
 /**
  * What one bar says, for a screen reader and the card's name: 「5 小時額度已用 62%，2 小時 14 分後
- * 恢復，3 分鐘前讀取」, with 「快滿了」 past the nearly-full line, and its age said as old once the
- * reading is stale.
+ * 恢復，3 分鐘前讀取」, with 「快滿了」 past the nearly-full line, when it runs out at this rate if
+ * that is before it resets, and its age said as old once the reading is stale.
  */
 export function meterSentence(
   t: TFunction,
@@ -140,6 +155,8 @@ export function meterSentence(
         : t('crewLineup.quota.meter', { label, percent: bar.percent }),
   ];
   if (bar.tone === 'warn') parts.push(t('crewLineup.quota.nearlyFull'));
+  const runOut = runOutLong(t, bar, now);
+  if (runOut) parts.push(runOut);
   const reset = resetLong(t, bar, now, locale);
   if (reset) parts.push(reset);
   parts.push(read);

@@ -45,6 +45,22 @@
   white-space: nowrap;
 }
 
+/* About when it runs out at this rate, under its bar: amber once within the hour. */
+.runOut {
+  grid-column: 2 / -1;
+  margin-top: -4px;
+  color: var(--crew-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  animation: var(--motion-fade-in);
+  transition: color var(--duration-panel) var(--ease);
+}
+
+.runOut[data-soon] {
+  color: var(--crew-rest-ink);
+}
+
 /* A stale line is all the quietest grey that still reads, its tone and its weight let go. */
 .line[data-stale] .label,
 .line[data-stale] .value {

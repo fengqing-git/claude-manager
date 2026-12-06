@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
@@ -71,6 +71,28 @@ describe('陣容', () => {
     await named('文件', /已暫停，0／1/);
     await named('調研', /有空，0／2/);
     expect((await findCard('介面設計')).closest('li')).toHaveAttribute('data-state', 'resting');
+    view.unmount();
+  });
+
+  it('rests a card for its model family alone while its agent works on', async () => {
+    const view = open();
+    await findCard('測試');
+    const until = new Date(Date.now() + 65 * 60_000).toISOString();
+    act(() =>
+      latestMockCrew()?.changeWorker('agent:a6ag', {
+        state: 'ready',
+        until: undefined,
+        familyRests: [{ family: 'Claude/GPT', until, cards: [crewIds.test], others: ['Gemini'] }],
+      }),
+    );
+    await waitFor(async () =>
+      expect(await findCard('測試')).toHaveAccessibleName(
+        /^測試，由 Antigravity 做，Claude\/GPT 模型休息到 .+，Gemini 照常，3 個等著，0／3，/,
+      ),
+    );
+    const card = (await findCard('測試')).closest('li') as HTMLElement;
+    expect(card).toHaveAttribute('data-state', 'resting');
+    expect(within(card).getByText(/^Claude\/GPT 模型休息到 .+，Gemini 照常$/)).toBeInTheDocument();
     view.unmount();
   });
 
@@ -197,6 +219,20 @@ describe('a card’s editor', () => {
     const fresh = within(list).getByRole('option', { name: /^Research，/ });
     expect(fresh.querySelector('[data-stale]')).toBeNull();
     expect(fresh).toHaveAccessibleDescription(/^每週額度已用 82%，.+恢復，6 分鐘前讀取$/);
+    view.unmount();
+  });
+
+  it('says among those who could do it about when one runs out at this rate', async () => {
+    const view = open();
+    await view.user.click(await findCard('後端'));
+    const box = await editor('後端');
+    await view.user.click(within(box).getByRole('button', { name: '由誰做：Codex' }));
+    const list = await within(box).findByRole('listbox', { name: '由誰做' });
+    const personal = within(list).getByRole('option', { name: /^Personal，/ });
+    expect(within(personal).getByText('約 25 分鐘後用完')).toHaveAttribute('data-soon');
+    expect(personal).toHaveAccessibleDescription(
+      /^5 小時額度已用 93%，快用完了，照目前速度約 25 分鐘後用完（恢復前），.+恢復，\d+ 分鐘前讀取$/,
+    );
     view.unmount();
   });
 

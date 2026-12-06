@@ -88,6 +88,27 @@
   white-space: nowrap;
 }
 
+/* About when it runs out at this rate, close under its reset: amber once within the hour. */
+.runOut {
+  margin-top: -2px;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: var(--motion-fade-in);
+  transition: color var(--duration-panel) var(--ease);
+}
+
+.runOut[data-soon] {
+  color: var(--crew-rest-ink);
+}
+
+.line + .runOut {
+  margin-top: -3px;
+}
+
 [data-tone="warn"] .value {
   color: var(--crew-rest-ink);
 }

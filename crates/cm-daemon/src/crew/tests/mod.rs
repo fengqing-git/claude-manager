@@ -11,6 +11,7 @@ mod directory;
 mod dispatch;
 mod engines;
 mod flows;
+mod forecast;
 mod holds;
 mod kept;
 mod lead;

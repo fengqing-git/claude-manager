@@ -135,6 +135,19 @@
   white-space: nowrap;
 }
 
+/* About when it runs out at this rate: amber once within the hour. */
+.runOut {
+  color: var(--crew-text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.runOut[data-soon] {
+  color: var(--crew-rest-ink);
+}
+
 .check {
   display: inline-flex;
   flex: none;

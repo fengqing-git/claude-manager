@@ -244,6 +244,7 @@ impl AgentBook {
                 is_limited: kept.reading.is_limited,
                 is_stale: self.is_stale(agent, kept, now),
                 observed_at: kept.reading.observed_at,
+                runs_out_at: None,
             })
             .collect();
         standing

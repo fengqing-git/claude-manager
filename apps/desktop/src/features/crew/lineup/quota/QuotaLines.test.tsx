@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CrewWorker, TeamQuotaReading } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -50,6 +50,32 @@ describe('a member’s usage lines', () => {
     expect(stale).toHaveAttribute('data-stale');
     expect(stale).toHaveAttribute('data-tone', 'warn');
     expect(stale).toHaveTextContent(/97%20 小時前讀取$/);
+    view.unmount();
+  });
+
+  it('says under a line about when it runs out at this rate, and so does its meter', async () => {
+    const five: TeamQuotaReading = {
+      window: 'five_hour',
+      minutes: 300,
+      name: 'Gemini',
+      source: 'agent_command',
+      usedPercent: 70,
+      resetsAt: at(2 * HOUR),
+      observedAt: at(-3 * MINUTE),
+      runsOutAt: at(40 * MINUTE),
+    };
+    const view = renderWithProviders(
+      <QuotaLines worker={{ ...worker, windows: [five, weekly('Gemini', 45, 3 * MINUTE)] }} />,
+    );
+    const meter = await screen.findByRole('meter', { name: 'Gemini 5 小時' });
+    expect(meter).toHaveAttribute(
+      'aria-valuetext',
+      'Gemini 5 小時額度已用 70%，照目前速度約 40 分鐘後用完（恢復前），2 小時後恢復，3 分鐘前讀取',
+    );
+    expect(within(meter).getByText('照目前速度約 40 分鐘後用完（恢復前）')).toHaveAttribute(
+      'data-soon',
+    );
+    expect(screen.getByRole('meter', { name: 'Gemini 每週' })).not.toHaveTextContent('用完');
     view.unmount();
   });
 

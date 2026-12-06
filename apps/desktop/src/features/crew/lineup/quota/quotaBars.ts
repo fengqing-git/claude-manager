@@ -1,10 +1,11 @@
 // Usage bars as data: every window a worker's readings name (an account's 5 hours and week, an
 // agent's days, weeks, months, model groups and credit pools), how full each is, when it resets,
-// how old the reading is and where it came from.
+// when it runs out at the rate it is used, how old the reading is and where it came from.
 import type { CrewWorker, TeamQuotaReading, TeamQuotaSource, TeamQuotaWindow } from '@/ipc/types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** From this share used a window reads as nearly full (cm-proto's `NEARLY_FULL_*_PERCENT`). */
 const NEARLY_FULL_PERCENT: Readonly<Record<TeamQuotaWindow, number>> = {
@@ -15,6 +16,8 @@ const NEARLY_FULL_PERCENT: Readonly<Record<TeamQuotaWindow, number>> = {
 export const STALE_AFTER_MS = HOUR;
 /** A reset closer than this counts down (「2:14 後恢復」); a later one gives its clock. */
 export const COUNTDOWN_UNDER_MS = 12 * HOUR;
+/** Running out within this is said in amber. */
+export const RUNS_OUT_SOON_MS = HOUR;
 
 /** How long a window is, as its label says it. */
 export type WindowSpan =
@@ -63,6 +66,11 @@ export interface QuotaBar {
   resetsAt: number | null;
   /** It reset since this reading: how much is used now is not known. */
   hasReset: boolean;
+  /**
+   * When it runs out at the rate its recent readings rise, while that is ahead and before its
+   * known reset; null when the daemon said none, or the reading is stale or at its limit already.
+   */
+  runsOutAt: number | null;
   observedAt: number;
   isStale: boolean;
   source: TeamQuotaSource | null;
@@ -91,6 +99,11 @@ export function barOf(reading: TeamQuotaReading, now: number): QuotaBar {
       ? 'warn'
       : 'ok';
   const spanKey = 'count' in span ? `${span.kind}${span.count}` : span.kind;
+  // The daemon also says so when a long limit's source has failed to read since.
+  const isStale =
+    reading.isStale === true || (Number.isFinite(observedAt) && now - observedAt > STALE_AFTER_MS);
+  const runsOutAt = reading.runsOutAt ? Date.parse(reading.runsOutAt) : Number.NaN;
+  const isForecast = !isStale && !isLimited && runsOutAt > now && runsOutAt < resetsAt;
   return {
     key: reading.name ? `${spanKey}:${reading.name}` : spanKey,
     window: reading.window,
@@ -100,11 +113,9 @@ export function barOf(reading: TeamQuotaReading, now: number): QuotaBar {
     tone,
     resetsAt: Number.isFinite(resetsAt) ? resetsAt : null,
     hasReset,
+    runsOutAt: isForecast ? runsOutAt : null,
     observedAt: Number.isFinite(observedAt) ? observedAt : now,
-    // The daemon also says so when a long limit's source has failed to read since.
-    isStale:
-      reading.isStale === true ||
-      (Number.isFinite(observedAt) && now - observedAt > STALE_AFTER_MS),
+    isStale,
     source: reading.source ?? null,
   };
 }
@@ -182,4 +193,26 @@ export function resetTiming(resetsAt: number, now: number): ResetTiming {
     };
   }
   return { kind: 'at', at: resetsAt };
+}
+
+/** How far off running out is, as an estimate says it: about 15 minutes, 3 hours, 2 days. */
+export interface RunOutTiming {
+  kind: 'minutes' | 'hours' | 'days';
+  count: number;
+}
+
+export function runOutTiming(runsOutAt: number, now: number): RunOutTiming {
+  const left = Math.max(0, runsOutAt - now);
+  const minutes = Math.round(left / MINUTE);
+  // Past ten minutes, to the nearest five.
+  const shown = minutes < 10 ? Math.max(1, minutes) : Math.round(minutes / 5) * 5;
+  if (shown < 60) return { kind: 'minutes', count: shown };
+  const hours = Math.max(1, Math.round(left / HOUR));
+  if (hours < 36) return { kind: 'hours', count: hours };
+  return { kind: 'days', count: Math.round(left / DAY) };
+}
+
+/** Whether a bar runs out within the hour at this rate. */
+export function runsOutSoon(bar: Pick<QuotaBar, 'runsOutAt'>, now: number): boolean {
+  return bar.runsOutAt !== null && bar.runsOutAt - now <= RUNS_OUT_SOON_MS;
 }

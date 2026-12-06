@@ -7,6 +7,8 @@ import {
   readWords,
   resetLong,
   resetShort,
+  runOutLong,
+  runOutShort,
   valueWords,
   windowLabel,
 } from './barWords';
@@ -130,6 +132,57 @@ describe('a usage bar’s words', () => {
     expect(readWords(i18n.getFixedT('ja'), stale, () => '20 時間前')).toBe('20 時間前に読み取り');
   });
 
+  it('says about when a window runs out at this rate: short on a card, in full elsewhere', () => {
+    const soon = bar({ usedPercent: 93, runsOutAt: at(25 * MINUTE) });
+    expect(runOutShort(t, soon, NOW)).toBe('約 25 分鐘後用完');
+    expect(runOutLong(t, soon, NOW)).toBe('照目前速度約 25 分鐘後用完（恢復前）');
+    expect(runOutShort(t, bar({ runsOutAt: at(HOUR + 50 * MINUTE) }), NOW)).toBe('約 2 小時後用完');
+    expect(runOutShort(t, bar(), NOW)).toBe('');
+    expect(runOutLong(t, bar(), NOW)).toBe('');
+    const week = bar({
+      window: 'weekly',
+      minutes: 10_080,
+      resetsAt: at(5 * DAY),
+      runsOutAt: at(3 * DAY),
+    });
+    expect(runOutShort(t, week, NOW)).toBe('約 3 天後用完');
+    const en = i18n.getFixedT('en');
+    expect(runOutShort(en, soon, NOW)).toBe('Runs out in ~25m');
+    expect(runOutLong(en, bar({ runsOutAt: at(HOUR) }), NOW)).toBe(
+      'At this rate, runs out in about 1 hour (before it resets)',
+    );
+    expect(runOutLong(en, week, NOW)).toBe(
+      'At this rate, runs out in about 3 days (before it resets)',
+    );
+    expect(runOutShort(i18n.getFixedT('ja'), soon, NOW)).toBe('約 25 分で上限');
+    expect(runOutLong(i18n.getFixedT('zh-CN'), soon, NOW)).toBe(
+      '按目前速度约 25 分钟后用完（恢复前）',
+    );
+  });
+
+  it('tells a screen reader when a bar runs out at this rate, and nothing of it once stale', () => {
+    expect(
+      meterSentence(
+        t,
+        bar({ usedPercent: 93, runsOutAt: at(25 * MINUTE) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe(
+      '5 小時額度已用 93%，快用完了，照目前速度約 25 分鐘後用完（恢復前），2 小時 14 分後恢復，2 分鐘前讀取',
+    );
+    expect(
+      meterSentence(
+        t,
+        bar({ runsOutAt: at(25 * MINUTE), observedAt: at(-2 * HOUR) }),
+        NOW,
+        'zh-TW',
+        relative,
+      ),
+    ).toBe('5 小時額度已用 62%，2 小時 14 分後恢復，這是 2 小時前的讀數');
+  });
+
   it('has every word in each of the four languages', () => {
     const keys = [
       'crewLineup.quota.span.five_hour',
@@ -141,6 +194,8 @@ describe('a usage bar’s words', () => {
       'crewLineup.quota.read',
       'crewLineup.quota.stale',
       'crewLineup.quota.fresh',
+      'crewLineup.quota.runsOut.minutes',
+      'crewLineup.quota.runsOutLong.days',
       'crewLineup.quota.source.vendor',
       'crewLineup.quota.vendor',
       'crewLineup.quota.qoder',

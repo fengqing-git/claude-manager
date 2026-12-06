@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { TeamQuotaReading } from '@/ipc/types';
-import { barOf, barsOf, cardBars, resetTiming, STALE_AFTER_MS, spanOf } from './quotaBars';
+import {
+  barOf,
+  barsOf,
+  cardBars,
+  resetTiming,
+  runOutTiming,
+  runsOutSoon,
+  STALE_AFTER_MS,
+  spanOf,
+} from './quotaBars';
 
 const NOW = Date.parse('2026-11-30T10:00:00Z');
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const at = (ms: number) => new Date(NOW + ms).toISOString();
 
 function reading(patch: Partial<TeamQuotaReading> = {}): TeamQuotaReading {
@@ -124,6 +134,41 @@ describe('when a window resets', () => {
       minutes: 14,
     });
     expect(resetTiming(NOW + 13 * HOUR, NOW)).toEqual({ kind: 'at', at: NOW + 13 * HOUR });
+  });
+});
+
+describe('when a window runs out at this rate', () => {
+  const runsOut = (patch: Partial<TeamQuotaReading>) => barOf(reading(patch), NOW).runsOutAt;
+
+  it('is kept while it is ahead and before the reset, from a fresh reading short of its limit', () => {
+    expect(runsOut({ runsOutAt: at(40 * MINUTE) })).toBe(NOW + 40 * MINUTE);
+    expect(runsOut({})).toBeNull();
+    expect(runsOut({ runsOutAt: at(-MINUTE) })).toBeNull();
+    expect(runsOut({ runsOutAt: at(2 * HOUR) })).toBeNull();
+    expect(runsOut({ runsOutAt: at(40 * MINUTE), observedAt: at(-2 * HOUR) })).toBeNull();
+    expect(runsOut({ runsOutAt: at(40 * MINUTE), isStale: true })).toBeNull();
+    expect(runsOut({ runsOutAt: at(40 * MINUTE), usedPercent: 100 })).toBeNull();
+    expect(runsOut({ runsOutAt: at(40 * MINUTE), resetsAt: at(-MINUTE) })).toBeNull();
+    expect(runsOut({ runsOutAt: 'soon' })).toBeNull();
+    // 「Before it resets」 needs a reset to be before.
+    expect(runsOut({ runsOutAt: at(40 * MINUTE), resetsAt: undefined })).toBeNull();
+  });
+
+  it('is said as an estimate: minutes, to the nearest five past ten, then hours, then days', () => {
+    const timing = (left: number) => runOutTiming(NOW + left, NOW);
+    expect(timing(20_000)).toEqual({ kind: 'minutes', count: 1 });
+    expect(timing(7 * MINUTE + 10_000)).toEqual({ kind: 'minutes', count: 7 });
+    expect(timing(37 * MINUTE)).toEqual({ kind: 'minutes', count: 35 });
+    expect(timing(58 * MINUTE)).toEqual({ kind: 'hours', count: 1 });
+    expect(timing(2 * HOUR + 40 * MINUTE)).toEqual({ kind: 'hours', count: 3 });
+    expect(timing(35 * HOUR)).toEqual({ kind: 'hours', count: 35 });
+    expect(timing(2 * DAY + 5 * HOUR)).toEqual({ kind: 'days', count: 2 });
+  });
+
+  it('is soon within the hour', () => {
+    expect(runsOutSoon({ runsOutAt: NOW + HOUR }, NOW)).toBe(true);
+    expect(runsOutSoon({ runsOutAt: NOW + HOUR + MINUTE }, NOW)).toBe(false);
+    expect(runsOutSoon({ runsOutAt: null }, NOW)).toBe(false);
   });
 });
 

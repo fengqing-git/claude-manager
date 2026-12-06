@@ -1,6 +1,7 @@
 // The words a member card says: its one line, and the sentence a screen reader hears.
 import type { TFunction } from 'i18next';
 import type { CrewMember } from '@/ipc/types';
+import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { conditionWords } from '../../model/waitDetails';
 import {
   type Clock,
@@ -24,7 +25,30 @@ const moreWords = (t: TFunction, more: number) =>
 const extraOf = (parts: readonly string[]) =>
   parts.length > 0 ? { extra: parts.join(' · ') } : {};
 
-export function lineWords(t: TFunction, look: CardLook, clock: Clock): LineWords {
+/** Names joined as the language lists them: 「Gemini、Flash」, "Gemini and Flash". */
+export type ListWords = (items: readonly string[]) => string;
+
+/** Only the model family its new tasks run in rests: 「Claude/GPT 模型休息到 15:30，Gemini 照常」. */
+export function familyRestWords(
+  t: TFunction,
+  family: { name: string; others: readonly string[] },
+  until: string | undefined,
+  clock: Clock,
+  list: ListWords,
+): string {
+  const name = spacedName(family.name);
+  const rest =
+    until === undefined
+      ? t('crewLineup.line.familyResting', { family: name })
+      : t('crewLineup.line.familyRestingUntil', { family: name, time: clock(until) });
+  const others =
+    family.others.length > 0
+      ? t('crewLineup.line.familyOthers', { others: spacedName(list(family.others)) })
+      : t('crewLineup.line.familyOthersPlain');
+  return tightenPunctuation([rest, others].join(t('crewLineup.join')));
+}
+
+export function lineWords(t: TFunction, look: CardLook, clock: Clock, list: ListWords): LineWords {
   const { line, waiting } = look;
   const held = waiting > 0 ? { extra: t('crewLineup.line.waiting', { count: waiting }) } : {};
   switch (line.kind) {
@@ -50,7 +74,13 @@ export function lineWords(t: TFunction, look: CardLook, clock: Clock): LineWords
         tone: 'quiet',
       };
     case 'resting':
-      return { text: restWords(t, line.until, clock), ...held, tone: 'rest' };
+      return {
+        text: line.family
+          ? familyRestWords(t, line.family, line.until, clock, list)
+          : restWords(t, line.until, clock),
+        ...held,
+        tone: 'rest',
+      };
     case 'held':
       return {
         text: heldWords(t),

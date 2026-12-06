@@ -28,6 +28,10 @@
     "line": {
       "more": "+{count}",
       "waiting": "{count, plural, other {# 個等著}}",
+      "familyResting": "{family}模型休息中",
+      "familyRestingUntil": "{family}模型休息到 {time}",
+      "familyOthers": "{others}照常",
+      "familyOthersPlain": "其他模型照常",
       "stillRunning": "{count, plural, other {做完手上 # 個}}"
     },
     "card": {
@@ -239,6 +243,16 @@
       "meterReset": "{label}額度已恢復，等下一次讀數",
       "stale": "這是 {time}的讀數",
       "fresh": "{time}讀取",
+      "runsOut": {
+        "minutes": "約 {count} 分鐘後用完",
+        "hours": "約 {count} 小時後用完",
+        "days": "約 {count} 天後用完"
+      },
+      "runsOutLong": {
+        "minutes": "照目前速度約 {count} 分鐘後用完（恢復前）",
+        "hours": "照目前速度約 {count} 小時後用完（恢復前）",
+        "days": "照目前速度約 {count} 天後用完（恢復前）"
+      },
       "source": {
         "claude_code": "Claude Code 回報",
         "codex_records": "Codex 紀錄",
