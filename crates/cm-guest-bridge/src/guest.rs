@@ -55,7 +55,7 @@ pub async fn run() -> io::Result<()> {
                         ssh.set_nodelay(true)?;
                         // The other way round: sshd's own Nagle waits for this side's ACKs.
                         let mut ssh=quick_ack::QuickAck(ssh);
-                        tokio::io::copy_bidirectional(&mut request.stream,&mut ssh).await?;Ok::<_,io::Error>(())
+                        tokio::io::copy_bidirectional_with_sizes(&mut request.stream,&mut ssh,64*1024,64*1024).await?;Ok::<_,io::Error>(())
                     });},
                     Service::Filesystem=>{
                         if filesystem.swap(true,Ordering::SeqCst){continue;}

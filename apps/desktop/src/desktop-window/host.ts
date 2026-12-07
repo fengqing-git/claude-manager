@@ -12,6 +12,7 @@ import {
   parsePlaces,
 } from './picker/pickerWire';
 import { type Attached, type InputMessage, parseAttached, type WindowCommand } from './protocol';
+import { detectSharedFrames, SharedFrames } from './sharedFrames';
 
 /** What the page needs from the shell; the harness stands in for it in a browser. */
 export interface DesktopHost extends InputHost {
@@ -28,10 +29,24 @@ export interface DesktopHost extends InputHost {
 export function createTauriHost(): DesktopHost {
   return {
     async attach(onMessage) {
-      const channel = new Channel<unknown>(onMessage);
-      const answer = parseAttached(await invoke<unknown>('desktop_window_attach', { channel }));
-      if (!answer) throw new Error('desktop_window_attach answered with something unknown');
-      return answer;
+      const environment = detectSharedFrames();
+      const shared = environment ? new SharedFrames(environment) : null;
+      const channel = new Channel<unknown>(shared ? shared.wrap(onMessage) : onMessage);
+      // Listening before the shell hears of the channel, so no buffer can come first.
+      shared?.listen(channel.id);
+      try {
+        const answer = parseAttached(
+          await invoke<unknown>('desktop_window_attach', {
+            channel,
+            sharedBuffers: shared !== null,
+          }),
+        );
+        if (!answer) throw new Error('desktop_window_attach answered with something unknown');
+        return answer;
+      } catch (error) {
+        shared?.close();
+        throw error;
+      }
     },
     frameDone: (id, serial, timing) =>
       invoke('desktop_frame_done', {

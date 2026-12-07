@@ -57,6 +57,7 @@ const COMMANDS: &[&str] = &[
     "desktop_statuses",
     "desktop_window_attach",
     "desktop_frame_done",
+    "desktop_frame_fallback",
     "desktop_input",
     "desktop_paste",
     "desktop_window_command",

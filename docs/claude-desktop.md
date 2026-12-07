@@ -147,13 +147,21 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
 ### 殼 ↔ 視窗頁面（`desktop.html`）
 
 - 每個 Linux toplevel 一個 Tauri 視窗，label `desktop-<n>`，載入 `desktop.html`。popup（選單、提示、下拉）畫在它的 toplevel 頁面裡，不另開視窗。
-- 頁面啟動：`invoke('desktop_window_attach', { channel })` → `{ platform: 'macos' | 'windows', window: number, topInset: number }`。之後殼經 Channel 送：
+- 頁面啟動：`invoke('desktop_window_attach', { channel, sharedBuffers })` → `{ platform: 'macos' | 'windows', window: number, topInset: number }`。之後殼經 Channel 送：
   - JSON：
     - `{ type: 'surface', id, role: 'toplevel' | 'popup', parent, x, y, width, height }`：toplevel 自己（x、y 為 0）或它的 popup（相對 toplevel 左上角），邏輯像素。
     - `{ type: 'closed', id }`、`{ type: 'cursor', shape }`（CSS 游標名稱）。
     - `{ type: 'text_input', id, active, x, y, width, height }`：輸入法游標位置，相對該 surface。
     - `{ type: 'focus', focused }`、`{ type: 'inset', topInset }`（條高改變時，見下方「上方的條」）。
   - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`（`scale` 在 Mac 是整數，在 Windows 是精確倍率，例如 1.25，見〈縮放倍率〉）；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
+- **Windows 的大畫面走 WebView2 共享記憶體**（`desktop/shared_frames/`、頁面的 `sharedFrames.ts`；Mac 不變）。原因：Windows 上 Tauri Channel 的大訊息（≥ 1 KiB）要走「`eval` → 頁面 `fetch http://ipc.localhost` → UI 執行緒的 `WebResourceRequested` → `SHCreateMemStream`」，真機量到 2.4 MB 的畫面要 50–80 ms（約 45 MB/s），而且佔著主執行緒。新路徑：
+  - 頁面 attach 時若有 `window.chrome.webview` 與 Tauri 的 `__TAURI_INTERNALS__.runCallback`，就帶 `sharedBuffers: true`（`desktop_window_attach` 的選用參數）；殼在主執行緒確認這個 WebView2 Runtime 有 `ICoreWebView2Environment12` 與 `ICoreWebView2_17`（太舊就不接管，照舊走原路），之後才接管這個 channel。
+  - 殼在 `Builder::channel_interceptor` 只接管同時符合的訊息：label 以 `desktop-` 開頭、`InvokeResponseBody::Raw`、不小於 `MIN_SHARED_BYTES`（1024，正是 Tauri 自己改走 `fetch` 的分界；真機測試後再調）、頁面已選用且介面可用、開關開著、沒有被熔斷。其他訊息（JSON 控制訊息、小畫面）照舊。
+  - 接管的訊息在主執行緒：`CreateSharedBuffer` → 拷入 → 核對 `Source()` 是本 App 的頁面（`navigation::is_app_page`）→ `PostSharedBufferToScript(READ_ONLY, {"channel":<id>,"index":<n>})` → 立刻 `Close()`（頁面端的映射仍可讀）。`n` 是 Tauri Channel 給的序號。
+  - 頁面收 `sharedbufferreceived`，核對 `additionalData.channel`，以 `runCallback(channel.id, { message, index })` 交給同一個 Channel，所以排序仍是 Tauri 的：共享記憶體與一般訊息混著、亂序到達都照序號處理。處理完（`FrameReceiver.receive` 是同步的，只讀不寫）就 `chrome.webview.releaseBuffer`；每個緩衝只釋放一次；`pagehide` 或 attach 失敗時，沒輪到的緩衝一併釋放；對不上 channel 的緩衝直接還給 WebView2。啟動前頁面來不及處理的畫面（attach 回覆前）先複製一份再暫存，因為釋放後緩衝即失效。處理器丟出錯誤時，頁面用 `queueMicrotask` 在呼叫外重新丟出（和 Tauri 內建 script 一致），序號照樣前進、緩衝仍只釋放一次。
+  - **失敗補發**：主執行緒任一步失敗時，殼不把整張畫面塞進 `eval`（幾 MB 的 script 會卡 UI 執行緒），而是把這一張依 (channel, index) 暫存（`shared_frames/stash.rs`，最多 16 張、128 MiB，頁面重新載入與視窗關閉時清掉），再 `eval` 一小段 script：頁面呼叫 App 自己的命令 `desktop_frame_fallback`（`capabilities/desktop.json`，只有 `desktop-*` 視窗的頁面能呼叫）取走這一張（取走即刪），再以 `runCallback` 交給同一個 index，所以 Channel 的排序不會卡住。頁面最多試 3 次；`eval` 啟動不了（試 2 次）、暫存已滿或頁面仍取不到時，殼把這個視窗記為「只走原路」（重新載入後也一樣）並重新載入頁面：最壞情況使用者看到該視窗畫面停一下、重畫一次，之後照 Tauri 原路走。**不補發**的兩種情況，只記 log：`Source()` 核對失敗（`WrongPage`），或登記已對不上（頁面已重新載入、channel 已過期）。補發次數與第一次成功都寫進 `gui.log`；連續 3 次失敗就熔斷：這個頁面（到重新載入為止）改回 Tauri 原路。
+  - **開關**：`CM_DESKTOP_SHARED_FRAMES=0`（也認 `off`、`false`、`no`）關掉共享記憶體，不必重編，同一版本就能開／關對比；`gui.log` 在 attach 時記 `path=shared` 或 `path=channel`（含原因），頁面關閉時記這個頁面共享了幾張、補發了幾次。**只有測試版或除錯版**有 `CM_DESKTOP_SHARED_FRAMES_FAULT=1`（除錯版內建；發行版需 `--features cm-desktop/shared-frames-fault` 才有，`release.sh` 不給）：每次 post 都失敗並且不熔斷，用來驗證補發時畫面不停。
+  - **對 Tauri 內部的依賴（升級 Tauri 時要回歸）**：`Builder::channel_interceptor` 的語意（回傳 true 即消費、序號由 Channel 給、小於 1024 B 的 Raw 另走內嵌 script）；頁面 `__TAURI_INTERNALS__.runCallback(id, { message, index })`（補發用它和 `invoke`）與 `Channel` 的排序（`sharedFrames.test.ts` 以真的 `Channel` 與 `@tauri-apps/api/mocks` 的內部實作驗證，內部一變就會失敗；頁面啟動時也檢查它存在，沒有就不選用）。升級後再看真機：大畫面 `page−work`、fps、10 分鐘內 `claude-manager.exe` 與 WebView2 渲染程序的私有記憶體不漲、`CM_DESKTOP_SHARED_FRAMES_FAULT=1` 時畫面不停。
 - 頁面送輸入：`invoke('desktop_input', { events })`，`events` 是下列物件的陣列（座標都是該 surface 的邏輯像素）：
   `{ type: 'pointer_motion', id, x, y }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
 - `invoke('desktop_paste')`：殼讀這台電腦剪貼簿的文字，先送 `clipboard_set` 再送 Ctrl+V 的按下與放開。頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵。

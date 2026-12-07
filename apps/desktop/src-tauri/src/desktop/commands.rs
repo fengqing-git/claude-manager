@@ -115,13 +115,17 @@ pub(crate) fn desktop_statuses(
     Ok(statuses)
 }
 
-/// The page of a desktop window starts listening on `channel`.
+/// The page of a desktop window starts listening on `channel`. `shared_buffers`: the page can
+/// take frames as WebView2 shared buffers (`shared_frames`), as Windows pages of a new enough
+/// runtime can.
 #[tauri::command]
 pub(crate) async fn desktop_window_attach(
     webview: Webview,
     sessions: State<'_, DesktopSessions>,
     channel: Channel<InvokeResponseBody>,
+    shared_buffers: Option<bool>,
 ) -> Result<Attached, ApiError> {
+    super::shared_frames::offer(&webview, channel.id(), shared_buffers.unwrap_or(false));
     let route = sessions.route(webview.label())?;
     let (reply, attached) = oneshot::channel();
     route

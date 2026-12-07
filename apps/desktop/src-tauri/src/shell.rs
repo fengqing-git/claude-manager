@@ -98,6 +98,11 @@ pub(crate) fn run() -> ExitCode {
     let autostart = autostart
         .macos_launcher(MacosLauncher::LaunchAgent)
         .arg(lifecycle::LOGIN_ITEM_FLAG);
+    // Large frames reach a Windows page in WebView2 shared memory (`desktop::shared_frames`).
+    #[cfg(windows)]
+    let builder = builder
+        .manage(desktop::shared_frames::SharedFrames::from_env())
+        .channel_interceptor(desktop::shared_frames::intercept);
     let built = builder
         .plugin(logging::plugin(paths.log_dir.clone(), logging::MAIN_FILE))
         .plugin(navigation::guard())
@@ -177,6 +182,7 @@ pub(crate) fn run() -> ExitCode {
             desktop::commands::desktop_statuses,
             desktop::commands::desktop_window_attach,
             desktop::commands::desktop_frame_done,
+            desktop::shared_frames::command::desktop_frame_fallback,
             desktop::commands::desktop_input,
             desktop::commands::desktop_paste,
             desktop::commands::desktop_window_command,
@@ -192,6 +198,9 @@ pub(crate) fn run() -> ExitCode {
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed | WindowEvent::Focused(true)) {
                 dock::refresh(window.app_handle());
+            }
+            if matches!(event, WindowEvent::Destroyed) {
+                desktop::window_closed(window.app_handle(), window.label());
             }
         })
         .on_window_event(dropped::on_window_event)

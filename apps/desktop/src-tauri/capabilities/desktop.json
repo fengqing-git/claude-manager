@@ -10,6 +10,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-desktop-window-attach",
     "allow-desktop-frame-done",
+    "allow-desktop-frame-fallback",
     "allow-desktop-input",
     "allow-desktop-paste",
     "allow-desktop-window-command",
