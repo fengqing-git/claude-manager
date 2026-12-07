@@ -3,7 +3,7 @@
 use tauri::ipc::{CallbackFn, InvokeResponseBody};
 use tauri::{Manager, Runtime, Url, Webview};
 
-use super::decision::{Verdict, judge};
+use super::decision::{Verdict, is_worth_fetching, judge};
 use super::inline;
 use super::registry::SharedFrames;
 use super::webview2;
@@ -44,14 +44,14 @@ pub(crate) fn intercept<R: Runtime>(
     // The buffer has to be made on the webview's own thread. When that cannot be reached,
     // nothing was taken and Tauri's transfer sends the message.
     webview
-        .with_webview(move |platform| deliver(&target, &platform, &job, dev_url.as_ref()))
+        .with_webview(move |platform| deliver(&target, &platform, job, dev_url.as_ref()))
         .is_ok()
 }
 
 fn deliver<R: Runtime>(
     webview: &Webview<R>,
     platform: &tauri::webview::PlatformWebview,
-    job: &Job,
+    job: Job,
     dev_url: Option<&Url>,
 ) {
     let Some(frames) = webview.try_state::<SharedFrames>() else {
@@ -66,7 +66,7 @@ fn deliver<R: Runtime>(
         |url| navigation::is_app_page(url, dev_url),
         frames.fault(),
     );
-    match posted {
+    let error = match posted {
         Ok(()) => {
             if frames.shared(label, job.channel) {
                 tracing::info!(
@@ -75,29 +75,77 @@ fn deliver<R: Runtime>(
                     "desktop frames go through shared memory"
                 );
             }
+            return;
         }
-        Err(error) => {
-            let failure = frames.failed(label, job.channel);
-            if failure.fallbacks == 1 || failure.fallbacks.is_multiple_of(64) {
-                tracing::warn!(
-                    window = label,
-                    %error,
-                    fallbacks = failure.fallbacks,
-                    "a frame could not be shared; sent it inline"
-                );
-            }
-            if failure.tripped {
-                tracing::warn!(
-                    window = label,
-                    path = "channel",
-                    "shared memory failed repeatedly; frames go the usual way from now on"
-                );
-            }
-            let script = inline::script(job.channel, job.index, &job.bytes);
-            if let Err(error) = webview.eval(script) {
-                tracing::warn!(window = label, %error, "could not send a frame inline");
-            }
+        Err(error) => error,
+    };
+    // A frame is only worth sending to a page that is still ours and still waiting for it.
+    let wrong_page = matches!(error, webview2::PostError::WrongPage);
+    if !is_worth_fetching(wrong_page, frames.gate(label, job.channel).ready) {
+        tracing::warn!(
+            window = label,
+            %error,
+            index = job.index,
+            "dropped a frame: its page is gone or not the app's"
+        );
+        return;
+    }
+    let failure = frames.failed(label, job.channel);
+    if failure.fallbacks == 1 || failure.fallbacks.is_multiple_of(64) {
+        tracing::warn!(
+            window = label,
+            %error,
+            fallbacks = failure.fallbacks,
+            "a frame could not be shared; the page fetches it instead"
+        );
+    }
+    if failure.tripped {
+        tracing::warn!(
+            window = label,
+            path = "channel",
+            "shared memory failed repeatedly; frames go the usual way from now on"
+        );
+    }
+    hand_over_later(webview, &frames, job);
+}
+
+/// How often the shell tries to start the page's fetch of a kept frame.
+const EVAL_ATTEMPTS: usize = 2;
+
+/// Keeps the frame for the page to fetch under its own index and starts that fetch. When the
+/// frame cannot be kept or the fetch cannot be started, the page is left on Tauri's own
+/// transfer and loads again: the picture stops for a moment, and then goes on.
+fn hand_over_later<R: Runtime>(webview: &Webview<R>, frames: &SharedFrames, job: Job) {
+    let label = webview.label();
+    let script = inline::script(job.channel, job.index);
+    let (channel, index) = (job.channel, job.index);
+    if !frames.stash(label, channel, index, job.bytes) {
+        give_up(webview, frames, "too many frames waiting to be fetched");
+        return;
+    }
+    for _ in 0..EVAL_ATTEMPTS {
+        if webview.eval(script.as_str()).is_ok() {
+            return;
         }
+    }
+    frames.take_stashed(label, channel, index);
+    give_up(
+        webview,
+        frames,
+        "could not start the page's fetch of a frame",
+    );
+}
+
+fn give_up<R: Runtime>(webview: &Webview<R>, frames: &SharedFrames, reason: &str) {
+    frames.degrade(webview.label());
+    tracing::warn!(
+        window = webview.label(),
+        path = "channel",
+        reason,
+        "frames go the usual way from now on; loading the page again"
+    );
+    if let Err(error) = webview.reload() {
+        tracing::warn!(window = webview.label(), %error, "could not load the page again");
     }
 }
 
@@ -111,6 +159,10 @@ pub(crate) fn offer(webview: &Webview, channel: u32, requested: bool) {
     let label = webview.label().to_owned();
     // A page that attaches again has a new channel; the old one's entry is stale.
     frames.forget(&label);
+    if frames.is_plain(&label) {
+        tracing::info!(window = %label, path = "channel", reason = "frames could not be fetched before", "desktop frames");
+        return;
+    }
     if !frames.enabled() {
         tracing::info!(window = %label, path = "channel", reason = "switched off", "desktop frames");
         return;

@@ -1,41 +1,41 @@
-//! The slow way to hand over a frame that could not go through shared memory: the bytes ride
-//! in the script itself, to the same channel under the same index, so the page's ordering
-//! never waits for a message that will not come.
+//! The slow way to hand over a frame that could not go through shared memory: a small script
+//! makes the page fetch the frame the shell kept (`desktop_frame_fallback`) and give it to the
+//! channel under the same index, so the page's ordering never waits for a message that will not
+//! come. If the page cannot get it, it tells the shell to leave this window on Tauri's own
+//! transfer and loads itself again, which starts every channel afresh.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+/// How often the page asks for the frame before it gives up.
+const ATTEMPTS: u32 = 3;
 
-/// A script that delivers `bytes` as an `ArrayBuffer` to the page's channel `channel`.
-/// `runCallback` is the entry Tauri's own transfer uses for the same message.
-pub(super) fn script(channel: u32, index: usize, bytes: &[u8]) -> String {
-    let encoded = STANDARD.encode(bytes);
+/// The script for message `index` of the page's channel `channel`. `invoke` and `runCallback`
+/// are the entries Tauri's own transfer uses for the same message.
+pub(super) fn script(channel: u32, index: usize) -> String {
     format!(
-        "(()=>{{const s=atob('{encoded}'),a=new Uint8Array(s.length);\
-         for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);\
-         window.__TAURI_INTERNALS__.runCallback({channel},{{message:a.buffer,index:{index}}})}})()"
+        "(async()=>{{const t=window.__TAURI_INTERNALS__;\
+         for(let n=0;n<{ATTEMPTS};n++){{try{{\
+         const b=await t.invoke('desktop_frame_fallback',{{channel:{channel},index:{index}}});\
+         t.runCallback({channel},{{message:b,index:{index}}});return}}\
+         catch(e){{await new Promise(r=>setTimeout(r,50*(n+1)))}}}}\
+         try{{await t.invoke('desktop_frame_fallback',{{channel:{channel},index:{index},giveUp:true}})}}catch(e){{}}\
+         location.reload()}})()"
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use pretty_assertions::assert_eq;
-
     use super::*;
 
     #[test]
     fn names_the_channel_and_keeps_the_index() {
-        let js = script(42, 7, b"abc");
-        assert!(js.contains("runCallback(42,{message:a.buffer,index:7})"));
-        assert!(js.contains("atob('YWJj')"));
+        let js = script(42, 7);
+        assert!(js.contains("{channel:42,index:7}"));
+        assert!(js.contains("runCallback(42,{message:b,index:7})"));
+        assert!(js.contains("giveUp:true"));
     }
 
     #[test]
-    fn carries_every_byte() {
-        let bytes: Vec<u8> = (0..=255).collect();
-        let js = script(1, 0, &bytes);
-        let start = js.find("atob('").unwrap() + 6;
-        let end = js[start..].find('\'').unwrap() + start;
-        assert_eq!(STANDARD.decode(&js[start..end]).unwrap(), bytes);
+    fn carries_no_frame_bytes() {
+        assert!(script(1, 0).len() < 1024);
     }
 }

@@ -1,11 +1,12 @@
 //! What the shell knows about each window's shared-buffer channel.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::sync::Mutex;
 
 use super::decision::Gate;
+use super::stash::Stash;
 
 // The switch, `CM_DESKTOP_SHARED_FRAMES=0` (also `off`, `false`, `no`), leaves every frame on
 // Tauri's own transfer, so one build can be measured both ways. It is read through
@@ -34,6 +35,9 @@ pub(crate) struct SharedFrames {
     enabled: bool,
     fault: bool,
     windows: Mutex<HashMap<String, Window>>,
+    stash: Mutex<Stash>,
+    /// Windows whose page could not be given a frame at all: they stay on Tauri's transfer.
+    plain: Mutex<HashSet<String>>,
 }
 
 struct Window {
@@ -75,6 +79,8 @@ impl SharedFrames {
             enabled,
             fault,
             windows: Mutex::new(HashMap::new()),
+            stash: Mutex::new(Stash::default()),
+            plain: Mutex::new(HashSet::new()),
         }
     }
 
@@ -100,12 +106,13 @@ impl SharedFrames {
 
     pub(super) fn gate(&self, label: &str, channel: u32) -> Gate {
         let windows = self.lock();
+        let degraded = self.is_plain(label);
         let window = windows
             .get(label)
             .filter(|window| window.channel == channel);
         Gate {
             enabled: self.enabled,
-            ready: window.is_some(),
+            ready: window.is_some() && !degraded,
             tripped: window.is_some_and(|window| window.tripped),
         }
     }
@@ -146,8 +153,49 @@ impl SharedFrames {
         }
     }
 
+    /// Keeps a frame for the page to fetch; false when the stash is full.
+    pub(super) fn stash(&self, label: &str, channel: u32, index: usize, bytes: Vec<u8>) -> bool {
+        self.stash
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .put(label, channel, index, bytes)
+    }
+
+    pub(super) fn take_stashed(&self, label: &str, channel: u32, index: usize) -> Option<Vec<u8>> {
+        self.stash
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take(label, channel, index)
+    }
+
+    /// The window's page could not get a frame; it goes the usual way from now on, also after
+    /// it loads again.
+    pub(super) fn degrade(&self, label: &str) {
+        self.plain
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(label.to_owned());
+        self.lock().remove(label);
+        self.clear_stash(label);
+    }
+
+    pub(super) fn is_plain(&self, label: &str) -> bool {
+        self.plain
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(label)
+    }
+
+    fn clear_stash(&self, label: &str) {
+        self.stash
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear(label);
+    }
+
     /// The window's page went away or loads again.
     pub(crate) fn forget(&self, label: &str) -> Option<Tally> {
+        self.clear_stash(label);
         let window = self.lock().remove(label)?;
         Some(Tally {
             shared: window.shared,
@@ -243,6 +291,32 @@ mod tests {
             assert!(!frames.failed("desktop-1", 5).tripped);
         }
         assert!(!frames.gate("desktop-1", 5).tripped);
+    }
+
+    #[test]
+    fn forgetting_a_window_drops_what_it_never_fetched() {
+        let frames = SharedFrames::new(true, false);
+        assert!(frames.stash("desktop-1", 5, 0, vec![1]));
+        assert!(frames.stash("desktop-2", 5, 0, vec![2]));
+        frames.forget("desktop-1");
+        assert_eq!(frames.take_stashed("desktop-1", 5, 0), None);
+        assert_eq!(frames.take_stashed("desktop-2", 5, 0), Some(vec![2]));
+        assert_eq!(frames.take_stashed("desktop-2", 5, 0), None);
+    }
+
+    #[test]
+    fn a_degraded_window_stays_plain_after_it_loads_again() {
+        let frames = SharedFrames::new(true, false);
+        frames.ready("desktop-1", 5);
+        assert!(frames.stash("desktop-1", 5, 0, vec![1]));
+        frames.degrade("desktop-1");
+        assert!(!frames.gate("desktop-1", 5).ready);
+        assert_eq!(frames.take_stashed("desktop-1", 5, 0), None);
+        assert!(frames.forget("desktop-1").is_none());
+        assert!(frames.is_plain("desktop-1"));
+        frames.ready("desktop-1", 9);
+        assert!(!frames.gate("desktop-1", 9).ready);
+        assert!(!frames.is_plain("desktop-2"));
     }
 
     #[test]

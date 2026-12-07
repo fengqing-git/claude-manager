@@ -50,6 +50,15 @@ pub(crate) fn page_started<R: Runtime>(app: &AppHandle<R>, label: &str) {
     {
         sessions.page_started(label);
     }
+    forget_shared_frames(app, label);
+}
+
+/// A desktop window is gone: what it never fetched is dropped.
+pub(crate) fn window_closed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    forget_shared_frames(app, label);
+}
+
+fn forget_shared_frames<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if is_desktop_window(label)
         && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
         && let Some(tally) = frames.forget(label)

@@ -83,12 +83,7 @@ export class SharedFrames {
       return;
     }
     this.held.add(buffer);
-    try {
-      this.environment.internals.runCallback(this.channel ?? -1, { message: buffer, index });
-    } catch (error) {
-      this.release(buffer);
-      throw error;
-    }
+    this.environment.internals.runCallback(this.channel ?? -1, { message: buffer, index });
   };
 
   private readonly onPageHide = (): void => this.releaseAll();
@@ -112,12 +107,18 @@ export class SharedFrames {
 
   /**
    * A channel handler that gives each shared buffer back once `onMessage` is done with it.
-   * `onMessage` must not keep the buffer: its memory is gone afterwards.
+   * `onMessage` must not keep the buffer: its memory is gone afterwards. An error it throws
+   * is rethrown outside the call, as Tauri's own scripts do, so the channel's numbering goes
+   * on whatever one message does.
    */
   wrap(onMessage: (message: unknown) => void): (message: unknown) => void {
     return (message) => {
       try {
         onMessage(message);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
       } finally {
         if (isArrayBuffer(message)) this.release(message);
       }

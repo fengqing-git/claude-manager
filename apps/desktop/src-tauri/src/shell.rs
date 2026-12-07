@@ -182,6 +182,7 @@ pub(crate) fn run() -> ExitCode {
             desktop::commands::desktop_statuses,
             desktop::commands::desktop_window_attach,
             desktop::commands::desktop_frame_done,
+            desktop::shared_frames::command::desktop_frame_fallback,
             desktop::commands::desktop_input,
             desktop::commands::desktop_paste,
             desktop::commands::desktop_window_command,
@@ -197,6 +198,9 @@ pub(crate) fn run() -> ExitCode {
         .on_window_event(|window, event| {
             if matches!(event, WindowEvent::Destroyed | WindowEvent::Focused(true)) {
                 dock::refresh(window.app_handle());
+            }
+            if matches!(event, WindowEvent::Destroyed) {
+                desktop::window_closed(window.app_handle(), window.label());
             }
         })
         .on_window_event(dropped::on_window_event)

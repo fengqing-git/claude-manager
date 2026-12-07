@@ -105,7 +105,7 @@ describe('shared frames', () => {
     expect(bridge.released).toEqual([]);
   });
 
-  it('gives a buffer back even when its handler throws', () => {
+  it('goes on in order after a handler throws, and still gives each buffer back once', () => {
     mockIPC(() => undefined);
     const bridge = new FakeBridge();
     const frames = new SharedFrames({
@@ -114,13 +114,34 @@ describe('shared frames', () => {
       target: new EventTarget(),
       warn: vi.fn(),
     });
+    const seen: unknown[] = [];
+    const rethrown: (() => void)[] = [];
+    vi.stubGlobal('queueMicrotask', (callback: () => void) => rethrown.push(callback));
     const channel = new Channel<unknown>(
-      frames.wrap(() => {
-        throw new Error('refused');
+      frames.wrap((message) => {
+        seen.push(readable(message));
+        if (seen.length === 1) throw new Error('refused');
       }),
     );
     frames.listen(channel.id);
-    expect(() => bridge.post({ channel: channel.id, index: 0 }, [1])).toThrow('refused');
+    const first = bridge.post({ channel: channel.id, index: 0 }, [1]);
+    const second = bridge.post({ channel: channel.id, index: 1 }, [2]);
+    const third = bridge.post({ channel: channel.id, index: 2 }, [3]);
+    expect(seen).toEqual([[1], [2], [3]]);
+    expect(bridge.released).toEqual([first, second, third]);
+    vi.unstubAllGlobals();
+    expect(rethrown).toHaveLength(1);
+    expect(rethrown[0]).toThrow('refused');
+  });
+
+  it('puts a frame fetched through the shell into the same order', () => {
+    const { bridge, seen, plain, shared } = setup();
+    shared(2, [3]);
+    // The shell kept index 1 and the page fetched its bytes by command; it arrives as a plain buffer.
+    plain(1, new Uint8Array([2]).buffer);
+    expect(seen).toEqual([]);
+    plain(0, new Uint8Array([1]).buffer);
+    expect(seen).toEqual([[1], [2], [3]]);
     expect(bridge.released).toHaveLength(1);
   });
 

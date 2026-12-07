@@ -4,15 +4,17 @@
 //!
 //! It plugs into Tauri's channel interceptor, which sees every message of a webview's channel
 //! with its number in the channel's order. A message it takes is posted to the page with the
-//! same number, so the page's ordering stays Tauri's; one it fails to post goes to the page
-//! inline under that number (`inline`). A page opts in when it attaches (`offer`), and only
+//! same number, so the page's ordering stays Tauri's; one it fails to post is kept (`stash`)
+//! and fetched by the page under that number (`command`, `inline`). A page opts in when it attaches (`offer`), and only
 //! once this WebView2 runtime is known to have the interfaces.
 
+pub(crate) mod command;
 mod decision;
 mod inline;
 #[cfg(windows)]
 mod intercept;
 mod registry;
+mod stash;
 #[cfg(windows)]
 mod webview2;
 

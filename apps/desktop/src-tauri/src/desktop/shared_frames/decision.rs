@@ -60,6 +60,13 @@ pub(super) fn judge(label: &str, body: &InvokeResponseBody, gate: Gate) -> Verdi
     Verdict::Share
 }
 
+/// Whether a frame that could not be posted is still worth giving the page another way: not
+/// when the webview left the app's own pages, nor when the page that wanted it is gone (it
+/// loaded again or its channel is another now).
+pub(super) fn is_worth_fetching(wrong_page: bool, channel_is_current: bool) -> bool {
+    !wrong_page && channel_is_current
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -135,5 +142,13 @@ mod tests {
             judge("desktop-1", &raw(4096), tripped),
             Verdict::Leave(Reason::Tripped)
         );
+    }
+
+    #[test]
+    fn a_failed_frame_is_kept_only_for_the_app_page_still_waiting_for_it() {
+        assert!(is_worth_fetching(false, true));
+        assert!(!is_worth_fetching(true, true));
+        assert!(!is_worth_fetching(false, false));
+        assert!(!is_worth_fetching(true, false));
     }
 }
