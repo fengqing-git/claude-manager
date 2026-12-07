@@ -133,8 +133,17 @@ const stream = (ms = 6000) => {
   requestAnimationFrame(step);
 };
 
-// F6 scrolls, F7 streams, F8 goes back to the top, F9 focuses the reply box.
+// F6 scrolls, F7 streams, F8 goes back to the top, F9 focuses the reply box; F2 tells the
+// scale and size the page sees, and a click where it landed (desktop-scale).
+window.addEventListener('mousedown', (event) => {
+  title(`perf click ${Math.round(event.clientX)},${Math.round(event.clientY)}`);
+});
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'F2') {
+    event.preventDefault();
+    title(`perf dpr=${window.devicePixelRatio} ${window.innerWidth}x${window.innerHeight}`);
+    return;
+  }
   if (!['F6', 'F7', 'F8', 'F9'].includes(event.key)) return;
   event.preventDefault();
   if (isBusy) return;

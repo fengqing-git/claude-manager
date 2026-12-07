@@ -217,7 +217,7 @@ fn ms(us: u64) -> f64 {
 }
 
 /// One line per phase for the report.
-pub fn report(scale: u32, host: &Host, phases: &[Phase], log: &str) -> Vec<String> {
+pub fn report(scale: &str, host: &Host, phases: &[Phase], log: &str) -> Vec<String> {
     let log = parse(log);
     let joined = join(host, &log);
     let mut lines = Vec::new();

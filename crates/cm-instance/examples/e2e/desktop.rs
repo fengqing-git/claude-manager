@@ -12,6 +12,7 @@
 //! $CARGO_TARGET_DIR/debug/examples/e2e desktop-reveal # "Show in file manager" alone
 //! $CARGO_TARGET_DIR/debug/examples/e2e desktop-appearance # follows light and dark, corners too
 //! $CARGO_TARGET_DIR/debug/examples/e2e desktop-stop   # Linux stops with the app open
+//! $CARGO_TARGET_DIR/debug/examples/e2e desktop-scale  # fractional scales, and changing them
 //! ```
 //!
 //! `E2E_DESKTOP_RESET_KEYRING=1` removes the account's login keyring first (one made with
@@ -32,6 +33,7 @@ mod perf_transport;
 mod portal_calls;
 mod prepare;
 mod reveal;
+mod scale;
 mod serve;
 mod stop;
 mod transfer;
@@ -42,6 +44,7 @@ pub use checks::desktop;
 pub use chooser::chooser;
 pub use perf::perf;
 pub use reveal::desktop_reveal;
+pub use scale::scale;
 pub use serve::serve;
 pub use stop::desktop_stop;
 
