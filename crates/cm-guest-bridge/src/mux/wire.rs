@@ -56,6 +56,7 @@ pub(super) async fn read(io: &mut (impl AsyncRead + Unpin)) -> io::Result<Frame>
     io.read_exact(&mut data).await?;
     Ok(Frame { kind, id, data })
 }
+#[cfg(test)]
 pub(super) async fn write(io: &mut (impl AsyncWrite + Unpin), frame: Frame) -> io::Result<()> {
     if frame.data.len() > LIMIT {
         return Err(protocol("management frame exceeds limits"));
