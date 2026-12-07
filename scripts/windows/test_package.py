@@ -636,6 +636,36 @@ class InstallerTextContract(unittest.TestCase):
         self.assertNotIn("$(FolderUnsafe)", offer)
 
 
+class InstallerPowerShellContract(unittest.TestCase):
+    SCRIPT = Path(__file__).with_name("installer.nsi")
+
+    def test_setup_and_uninstall_drop_an_inherited_module_path_before_anything_runs(self):
+        # Started from PowerShell 7, Windows PowerShell would load PowerShell 7's modules.
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        macro = script[script.index("!macro WithoutInheritedModulePath\n"):]
+        macro = macro[:macro.index("!macroend")]
+        self.assertIn("""System::Call 'kernel32::SetEnvironmentVariable(t "PSModulePath", p 0)'""", macro)
+        for function in ["Function .onInit\n", "Function un.onInit\n"]:
+            body = script[script.index(function) + len(function):]
+            self.assertTrue(body.startswith("  !insertmacro WithoutInheritedModulePath\n"), function)
+
+    def test_a_runtime_failure_names_the_log_only_when_this_run_wrote_it(self):
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        install = script[script.index('!else\nSection "Claude Manager" Main'):script.index('Section "Uninstall"')]
+        log_time = 'GetFileTime "$INSTDIR\\installer\\runtime-install.log"'
+        run = install.index("install-runtime.ps1")
+        self.assertLess(install.index(log_time), run)
+        failure = install[run:install.index("StrCpy $ServiceRemoved 0", run)]
+        self.assertIn(log_time, failure)
+        written, missing = failure.split("${Else}")
+        self.assertIn('StrCpy $FailDetail "$INSTDIR\\installer\\runtime-install.log"', written)
+        self.assertIn("$(RuntimeFailed)", written)
+        self.assertIn("$(RuntimeFailedNoLog)", missing)
+        self.assertNotIn("runtime-install.log", missing)
+        for language, text in InstallerTextContract().strings()["RuntimeFailedNoLog"].items():
+            self.assertNotIn("runtime-install.log", text, language)
+
+
 @unittest.skipUnless(shutil.which("makensis"), "makensis is not installed")
 class InstallerCompiles(unittest.TestCase):
     """The real installer script, with a tiny stand-in payload."""
