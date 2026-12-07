@@ -12,7 +12,9 @@ use calloop::EventLoop;
 use cm_desktop_wire::{ToGuest, ToHost, VERSION};
 use rustix::process::{Pid, Signal};
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1;
+use wayland_protocols::wp::fractional_scale::v1::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
+use wayland_protocols::wp::viewporter::server::wp_viewporter::WpViewporter;
 use wayland_protocols::xdg::activation::v1::server::xdg_activation_v1::XdgActivationV1;
 use wayland_protocols::xdg::decoration::zv1::server::zxdg_decoration_manager_v1::ZxdgDecorationManagerV1;
 use wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase;
@@ -31,6 +33,7 @@ use crate::linux::output::Output;
 use crate::linux::seat::Seat;
 use crate::linux::state::{Ending, State};
 use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper};
+use crate::scale::Scale;
 use crate::stopping::{self, Ask, Stopping};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
@@ -102,7 +105,7 @@ fn run_session(
         display,
         event_loop.handle(),
         host.clone(),
-        Output::new(1, 1440, 900),
+        Output::new(Scale::ONE, false, 1440, 900),
         Seat::new()?,
         // The Code tab's settings go to the app alone, not to D-Bus-started helpers.
         App::new(kind, env.iter().cloned().chain(code_tab).collect()),
@@ -153,10 +156,14 @@ fn run_session(
             output_height,
             dark,
             frames_in_flight,
+            scale_120,
             ..
         }) = hello.lock().map(|hello| hello.clone()).ok().flatten()
         {
-            state.output = Output::new(scale, output_width, output_height);
+            let is_fractional = scale_120.is_some();
+            let scale = scale_120.map_or(Scale::whole(scale), Scale::from_120);
+            state.output = Output::new(scale, is_fractional, output_width, output_height);
+            state.told.tell(scale, is_fractional);
             state.frames_in_flight = crate::in_flight::limit_from_hello(frames_in_flight);
             break dark;
         }
@@ -169,7 +176,7 @@ fn run_session(
             .map_err(std::io::Error::other)?;
     };
 
-    create_globals(&state.handle);
+    create_globals(&state.handle, state.output.is_fractional);
     clients::listen(&event_loop, &mut state, &socket_path)?;
     let limit = open_url::limit();
     open_url::serve(&dir.join("open.sock"), host.clone(), limit.clone())?;
@@ -198,7 +205,9 @@ fn run_session(
     Ok(finish(&mut event_loop, &mut state))
 }
 
-fn create_globals(handle: &DisplayHandle) {
+/// Fractional scales need both `wp_fractional_scale_v1` and `wp_viewporter`: an app told a
+/// fractional scale shows its buffers through a viewport.
+fn create_globals(handle: &DisplayHandle, is_fractional: bool) {
     handle.create_global::<State, WlCompositor, ()>(6, ());
     handle.create_global::<State, WlSubcompositor, ()>(1, ());
     handle.create_global::<State, WlShm, ()>(1, ());
@@ -211,6 +220,10 @@ fn create_globals(handle: &DisplayHandle) {
     handle.create_global::<State, WpCursorShapeManagerV1, ()>(1, ());
     handle.create_global::<State, WlDataDeviceManager, ()>(3, ());
     handle.create_global::<State, XdgActivationV1, ()>(1, ());
+    if is_fractional {
+        handle.create_global::<State, WpViewporter, ()>(1, ());
+        handle.create_global::<State, WpFractionalScaleManagerV1, ()>(1, ());
+    }
 }
 
 /// Stops the app and everything else the session started, keeping clients served while

@@ -25,6 +25,7 @@ use crate::linux::surface::Surface;
 use crate::linux::text_input::TextInputs;
 use crate::linux::window::Windows;
 use crate::presence::Presence;
+use crate::scale::Told;
 use crate::transfers::Transfers;
 
 /// Frame callbacks of surfaces nobody is looking at fire at about this rate.
@@ -38,6 +39,8 @@ pub(crate) struct State {
     pub surfaces: HashMap<ObjectId, Surface>,
     pub windows: Windows,
     pub output: Output,
+    /// The scales clients were told lately.
+    pub told: Told,
     pub seat: Seat,
     pub clipboard: Clipboard,
     pub text_inputs: TextInputs,
@@ -88,6 +91,7 @@ impl State {
             surfaces: HashMap::new(),
             windows: Windows::default(),
             output,
+            told: Told::new(),
             seat,
             clipboard: Clipboard::default(),
             text_inputs: TextInputs::default(),

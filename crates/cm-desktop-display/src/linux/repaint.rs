@@ -16,6 +16,15 @@ use crate::repaint::{Due, MAX_ATTEMPTS, Refresh, Seen, Watch, temporary_size};
 /// A toplevel kept from its hidden resize (a popup open) is looked at again this often.
 const BUSY_RETRY: Duration = Duration::from_millis(250);
 
+/// `DESKTOP_DISPLAY_RESCALE_RESIZE=0` leaves toplevels redrawn at a new scale as they are, for
+/// measuring.
+fn is_rescale_resize_on() -> bool {
+    static IS_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IS_ON.get_or_init(|| {
+        std::env::var_os("DESKTOP_DISPLAY_RESCALE_RESIZE").is_none_or(|value| value != "0")
+    })
+}
+
 #[derive(Default)]
 pub(crate) struct Repaints {
     watches: HashMap<WindowKey, Watch>,
@@ -71,6 +80,24 @@ impl State {
         if let Some(next) = self.repaints.next_due(now) {
             self.arm_repaints(next);
         }
+    }
+
+    /// A shown toplevel redrew at a new scale in a buffer of the same size (a maximized window
+    /// when the scale changes): Chromium's software renderer before 160 can keep drawing at the
+    /// old scale then, until its buffer changes size. The hidden resize of a light/dark switch
+    /// changes it, out of sight.
+    pub fn rescaled_in_place(&mut self, key: WindowKey) {
+        if !is_rescale_resize_on() {
+            trace("scale: a toplevel redrew at a new scale in place; left as it is");
+            return;
+        }
+        trace("scale: a toplevel redrew at a new scale in place; a hidden resize follows");
+        let now = Instant::now();
+        self.repaints
+            .watches
+            .entry(key)
+            .or_insert_with(|| Watch::again(now, 0));
+        self.arm_repaints(now);
     }
 
     /// A shown toplevel's commit, its geometry applied, before it goes to this computer.
@@ -172,7 +199,7 @@ impl State {
         else {
             return Start::Skipped;
         };
-        let scale = self.output.scale.max(1) as i32;
+        let scale = self.output.whole_scale().max(1);
         let max_height = match toplevel.limits.max.1 {
             0 => MAX_BUFFER_SIDE as i32 / scale,
             max => max.min(MAX_BUFFER_SIDE as i32 / scale),

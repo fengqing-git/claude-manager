@@ -3,11 +3,13 @@
 use cm_desktop_wire::{MAX_BUFFER_SIDE, MAX_TITLE_CHARS, MAX_WINDOWS, Role as WireRole, ToHost};
 use wayland_protocols::xdg::shell::server::xdg_toplevel;
 use wayland_server::Resource;
+use wayland_server::backend::ObjectId;
 
 use crate::geometry::Rect;
 use crate::linux::state::{State, trace};
 use crate::linux::surface::Committed;
 use crate::linux::window::{Announced, Kind, Window, WindowKey};
+use crate::scale::place;
 use crate::toplevel_states::ToplevelStates;
 
 impl State {
@@ -45,12 +47,23 @@ impl State {
             .get(key)
             .is_some_and(|window| window.wire.is_some())
         {
+            if committed.is_rescaled_in_place
+                && self
+                    .windows
+                    .get(key)
+                    .is_some_and(|window| window.toplevel().is_some())
+            {
+                self.rescaled_in_place(key);
+            }
             self.repaint_commit(key, &committed.damage, committed.is_resized);
             self.announce_geometry(key);
             if committed.is_resized {
                 self.damage_whole_window(key);
             } else {
-                self.damage_window(key, &committed.damage);
+                let surface = self.windows.get(key).map(|window| window.surface.clone());
+                if let Some(surface) = surface {
+                    self.damage_window(key, &committed.damage, &surface, (0, 0));
+                }
             }
             self.send_limits(key);
             self.try_send_frame(key);
@@ -70,26 +83,38 @@ impl State {
         Some(Rect::from_size(width, height))
     }
 
-    /// Adds damage in the root surface's buffer pixels.
-    pub fn damage_window(&mut self, key: WindowKey, rects: &[Rect]) {
+    /// Adds damage in the buffer pixels of `surface`, which is part of the window, `offset`
+    /// logical pixels from its root surface's corner: where it lands in the window's frame.
+    pub fn damage_window(
+        &mut self,
+        key: WindowKey,
+        rects: &[Rect],
+        surface: &ObjectId,
+        offset: (i32, i32),
+    ) {
         let Some(geometry) = self.geometry(key) else {
             return;
         };
         let Some(window) = self.windows.get_mut(key) else {
             return;
         };
-        let scale = self
-            .surfaces
-            .get(&window.surface)
-            .map_or(1, |surface| surface.scale);
+        let (Some(root), Some(surface)) = (
+            self.surfaces.get(&window.surface),
+            self.surfaces.get(surface),
+        ) else {
+            return;
+        };
+        let offset = (
+            offset.0.saturating_sub(geometry.x),
+            offset.1.saturating_sub(geometry.y),
+        );
+        let (x, y) = place(offset, surface.mapping.origin(), root.drawn_scale);
         if !rects.is_empty() {
             window.times.damaged();
             window.in_flight.damaged(std::time::Instant::now());
         }
         for rect in rects {
-            window
-                .damage
-                .add(rect.translate(-geometry.x * scale, -geometry.y * scale));
+            window.damage.add(rect.translate(x, y));
         }
     }
 
@@ -300,8 +325,7 @@ impl State {
 
     /// This computer's size and state for a toplevel.
     pub fn configure_toplevel(&mut self, key: WindowKey, size: (i32, i32), states: ToplevelStates) {
-        let scale = self.output.scale.max(1) as i32;
-        let max = MAX_BUFFER_SIDE as i32 / scale;
+        let max = MAX_BUFFER_SIDE as i32 / self.output.whole_scale().max(1);
         let serial = self.next_serial();
         let Some(window) = self.windows.get_mut(key) else {
             return;

@@ -22,7 +22,8 @@ impl State {
                 scale,
                 width,
                 height,
-            } => self.update_output(scale, width, height),
+                scale_120,
+            } => self.update_output(scale, scale_120, width, height),
             ToGuest::Configure {
                 id,
                 width,

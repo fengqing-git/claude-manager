@@ -94,12 +94,38 @@ impl Canvas {
     }
 }
 
-/// A canvas placed in a window, its top-left corner at `x`, `y` buffer pixels.
+/// A canvas placed in a window, its top-left corner at `x`, `y` buffer pixels; only its
+/// `shown` part (canvas pixels) is drawn.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Layer<'a> {
     pub canvas: &'a Canvas,
     pub x: i32,
     pub y: i32,
+    pub shown: Rect,
+}
+
+impl<'a> Layer<'a> {
+    /// The whole canvas.
+    #[cfg(test)]
+    pub fn new(canvas: &'a Canvas, x: i32, y: i32) -> Self {
+        Self::cropped(canvas, x, y, canvas.bounds())
+    }
+
+    pub fn cropped(canvas: &'a Canvas, x: i32, y: i32, shown: Rect) -> Self {
+        Self {
+            canvas,
+            x,
+            y,
+            shown,
+        }
+    }
+
+    /// The window pixels it draws.
+    fn placed(&self) -> Option<Rect> {
+        self.shown
+            .intersect(&self.canvas.bounds())
+            .map(|shown| shown.translate(self.x, self.y))
+    }
 }
 
 /// A layer that holds (shares) its canvas's pixels, for drawing on another thread.
@@ -108,15 +134,12 @@ pub(crate) struct Shared {
     canvas: Canvas,
     x: i32,
     y: i32,
+    shown: Rect,
 }
 
 impl Shared {
     pub fn layer(&self) -> Layer<'_> {
-        Layer {
-            canvas: &self.canvas,
-            x: self.x,
-            y: self.y,
-        }
+        Layer::cropped(&self.canvas, self.x, self.y, self.shown)
     }
 }
 
@@ -126,6 +149,7 @@ impl From<&Layer<'_>> for Shared {
             canvas: layer.canvas.clone(),
             x: layer.x,
             y: layer.y,
+            shown: layer.shown,
         }
     }
 }
@@ -140,13 +164,7 @@ pub(crate) fn view<'s>(rect: Rect, layers: &[Layer<'s>], scratch: &'s mut Vec<u8
     }
     let row_len = rect.width as usize * PIXEL;
     let len = row_len * rect.height as usize;
-    let visible = |layer: &Layer<'_>| {
-        layer
-            .canvas
-            .bounds()
-            .translate(layer.x, layer.y)
-            .intersect(&rect)
-    };
+    let visible = |layer: &Layer<'_>| layer.placed()?.intersect(&rect);
     let mut drawn = layers
         .iter()
         .filter_map(|layer| Some((layer, visible(layer)?)));
@@ -210,8 +228,7 @@ pub(crate) fn compose(rect: Rect, layers: &[Layer<'_>], out: &mut Vec<u8>) {
     let row_len = rect.width as usize * PIXEL;
     out.resize(row_len * rect.height as usize, 0);
     for (index, layer) in layers.iter().enumerate() {
-        let placed = layer.canvas.bounds().translate(layer.x, layer.y);
-        let Some(visible) = placed.intersect(&rect) else {
+        let Some(visible) = layer.placed().and_then(|placed| placed.intersect(&rect)) else {
             continue;
         };
         let blend = index > 0;
@@ -307,11 +324,7 @@ mod tests {
         let mut out = Vec::new();
         compose(
             Rect::from_size(4, 4),
-            &[Layer {
-                canvas: &canvas,
-                x: 0,
-                y: 0,
-            }],
+            &[Layer::new(&canvas, 0, 0)],
             &mut out,
         );
         assert_eq!(&out[0..4], &[0, 0, 0, 0]);
@@ -325,11 +338,7 @@ mod tests {
         let mut out = Vec::new();
         compose(
             Rect::new(8, 8, 4, 4),
-            &[Layer {
-                canvas: &canvas,
-                x: 0,
-                y: 0,
-            }],
+            &[Layer::new(&canvas, 0, 0)],
             &mut out,
         );
         assert_eq!(out.len(), 4 * 4 * 4);
@@ -344,22 +353,32 @@ mod tests {
         let mut out = Vec::new();
         compose(
             Rect::from_size(2, 2),
-            &[
-                Layer {
-                    canvas: &bottom,
-                    x: 0,
-                    y: 0,
-                },
-                Layer {
-                    canvas: &top,
-                    x: 1,
-                    y: 1,
-                },
-            ],
+            &[Layer::new(&bottom, 0, 0), Layer::new(&top, 1, 1)],
             &mut out,
         );
         assert_eq!(&out[12..16], &[100, 0, 100, 255]);
         assert_eq!(&out[0..4], &[0, 0, 200, 255]);
+    }
+
+    #[test]
+    fn draws_only_the_shown_part_of_a_cropped_layer() {
+        let bottom = filled(6, 6, [0, 0, 200, 255]);
+        let top = filled(4, 4, [100, 0, 0, 255]);
+        // The top's pixels 1..3 land on the window's 2..4.
+        let layers = [
+            Layer::new(&bottom, 0, 0),
+            Layer::cropped(&top, 1, 1, Rect::new(1, 1, 2, 2)),
+        ];
+        let mut out = Vec::new();
+        compose(Rect::from_size(6, 6), &layers, &mut out);
+        let pixel = |x: usize, y: usize| &out[(y * 6 + x) * 4..(y * 6 + x) * 4 + 4];
+        assert_eq!(pixel(1, 1), &[0, 0, 200, 255], "cropped away");
+        assert_eq!(pixel(2, 2), &[100, 0, 0, 255]);
+        assert_eq!(pixel(3, 3), &[100, 0, 0, 255]);
+        assert_eq!(pixel(4, 4), &[0, 0, 200, 255], "cropped away");
+        same_as_compose(Rect::from_size(6, 6), &layers);
+        same_as_compose(Rect::new(2, 2, 2, 2), &layers[1..]);
+        same_as_compose(Rect::new(1, 2, 3, 1), &layers[1..]);
     }
 
     /// A canvas of pseudo-random premultiplied pixels with alphas from 0 to 255, opaque,
@@ -413,11 +432,7 @@ mod tests {
     #[test]
     fn a_single_layer_is_shown_as_its_own_rows() {
         let window = speckled(40, 30, 1);
-        let layers = [Layer {
-            canvas: &window,
-            x: 0,
-            y: 0,
-        }];
+        let layers = [Layer::new(&window, 0, 0)];
         // Whole rows come straight from the canvas.
         let mut scratch = Vec::new();
         let band = view(Rect::new(0, 10, 40, 5), &layers, &mut scratch);
@@ -437,11 +452,7 @@ mod tests {
     fn a_window_inside_its_shadow_matches_the_composed_pixels() {
         // The window's geometry starts 10 pixels into the buffer, as Claude's does.
         let window = speckled(44, 34, 2);
-        let layers = [Layer {
-            canvas: &window,
-            x: -10,
-            y: -10,
-        }];
+        let layers = [Layer::new(&window, -10, -10)];
         for rect in [
             Rect::new(0, 0, 24, 14),
             Rect::new(0, 5, 24, 3),
@@ -460,48 +471,14 @@ mod tests {
         let top = speckled(5, 40, 5);
         let stacks: [Vec<Layer<'_>>; 4] = [
             vec![
-                Layer {
-                    canvas: &bottom,
-                    x: 0,
-                    y: 0,
-                },
-                Layer {
-                    canvas: &middle,
-                    x: 4,
-                    y: 6,
-                },
-                Layer {
-                    canvas: &top,
-                    x: 20,
-                    y: -5,
-                },
+                Layer::new(&bottom, 0, 0),
+                Layer::new(&middle, 4, 6),
+                Layer::new(&top, 20, -5),
             ],
             // The lowest layer covers only part of the window.
-            vec![
-                Layer {
-                    canvas: &middle,
-                    x: 2,
-                    y: 2,
-                },
-                Layer {
-                    canvas: &top,
-                    x: 6,
-                    y: 0,
-                },
-            ],
+            vec![Layer::new(&middle, 2, 2), Layer::new(&top, 6, 0)],
             // A subsurface below the main surface.
-            vec![
-                Layer {
-                    canvas: &top,
-                    x: 1,
-                    y: 1,
-                },
-                Layer {
-                    canvas: &bottom,
-                    x: 0,
-                    y: 0,
-                },
-            ],
+            vec![Layer::new(&top, 1, 1), Layer::new(&bottom, 0, 0)],
             Vec::new(),
         ];
         for layers in &stacks {
@@ -517,18 +494,7 @@ mod tests {
     fn an_upper_layer_alone_in_a_band_is_still_its_own_pixels() {
         let bottom = speckled(20, 10, 6);
         let popup = speckled(20, 10, 7);
-        let layers = [
-            Layer {
-                canvas: &bottom,
-                x: 0,
-                y: 0,
-            },
-            Layer {
-                canvas: &popup,
-                x: 0,
-                y: 10,
-            },
-        ];
+        let layers = [Layer::new(&bottom, 0, 0), Layer::new(&popup, 0, 10)];
         same_as_compose(Rect::new(0, 10, 20, 10), &layers);
         same_as_compose(Rect::new(0, 5, 20, 10), &layers);
     }

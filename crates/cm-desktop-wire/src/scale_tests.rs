@@ -85,9 +85,18 @@ fn whole_scale_is_the_next_one_up() {
 #[test]
 fn takes_fractional_scales_from_one_to_the_highest_with_their_whole_scale() {
     for (scale, scale_120) in [(1, 120), (2, 150), (2, 180), (2, 240), (3, 270), (4, 480)] {
-        assert!(hello(scale, Some(scale_120)).validate().is_ok(), "{scale_120}");
-        assert!(output(scale, Some(scale_120)).validate().is_ok(), "{scale_120}");
-        assert!(frame(scale, Some(scale_120)).validate(4).is_ok(), "{scale_120}");
+        assert!(
+            hello(scale, Some(scale_120)).validate().is_ok(),
+            "{scale_120}"
+        );
+        assert!(
+            output(scale, Some(scale_120)).validate().is_ok(),
+            "{scale_120}"
+        );
+        assert!(
+            frame(scale, Some(scale_120)).validate(4).is_ok(),
+            "{scale_120}"
+        );
     }
 }
 
@@ -103,9 +112,18 @@ fn refuses_a_fractional_scale_out_of_range_or_apart_from_its_whole_scale() {
         (2, 120),
         (0, 0),
     ] {
-        assert!(hello(scale, Some(scale_120)).validate().is_err(), "{scale}/{scale_120}");
-        assert!(output(scale, Some(scale_120)).validate().is_err(), "{scale}/{scale_120}");
-        assert!(frame(scale, Some(scale_120)).validate(4).is_err(), "{scale}/{scale_120}");
+        assert!(
+            hello(scale, Some(scale_120)).validate().is_err(),
+            "{scale}/{scale_120}"
+        );
+        assert!(
+            output(scale, Some(scale_120)).validate().is_err(),
+            "{scale}/{scale_120}"
+        );
+        assert!(
+            frame(scale, Some(scale_120)).validate(4).is_err(),
+            "{scale}/{scale_120}"
+        );
     }
 }
 

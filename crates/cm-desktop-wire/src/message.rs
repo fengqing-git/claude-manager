@@ -5,8 +5,8 @@ use crate::scale::is_valid_scale;
 use crate::transfer::{self, ClipboardItem, FileRef};
 use crate::{
     MAX_APP_ICON_BYTES, MAX_BUFFER_SIDE, MAX_CLIPBOARD_BYTES, MAX_CLIPBOARD_IMAGE_BYTES,
-    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_TEXT_BYTES, MAX_TITLE_CHARS, MAX_URL_BYTES,
-    WireError,
+    MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FRAME_RECTS, MAX_TEXT_BYTES, MAX_TITLE_CHARS,
+    MAX_URL_BYTES, WireError,
 };
 
 /// A window inside Linux: a toplevel or one of its popups (menus, tooltips, dropdowns).
