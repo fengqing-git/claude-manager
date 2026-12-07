@@ -98,8 +98,6 @@ pub(crate) struct Committed {
     pub damage: Vec<Rect>,
     pub is_unmapped: bool,
     pub is_resized: bool,
-    /// Drawn at another scale in a buffer of the same size.
-    pub is_rescaled_in_place: bool,
     pub callbacks: Vec<WlCallback>,
 }
 
@@ -166,7 +164,6 @@ impl Surface {
     pub fn commit(&mut self, told: &[Scale]) -> Committed {
         let pending = std::mem::take(&mut self.pending);
         let old_size = self.size();
-        let had_content = self.has_content;
         if let Some(scale) = pending.scale {
             self.scale = scale.clamp(1, MAX_SCALE as i32);
         }
@@ -183,7 +180,6 @@ impl Surface {
             damage: Vec::new(),
             is_unmapped: false,
             is_resized: false,
-            is_rescaled_in_place: false,
             callbacks: pending.callbacks,
         };
         match pending.buffer {
@@ -268,10 +264,6 @@ impl Surface {
         self.drawn_scale = self.mapping.scale(told);
         let size = self.size();
         committed.is_resized = old_size != size;
-        committed.is_rescaled_in_place = had_content
-            && self.has_content
-            && (old_size.0, old_size.1) == (size.0, size.1)
-            && old_size.3 != size.3;
         committed
     }
 

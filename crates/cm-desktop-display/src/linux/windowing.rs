@@ -47,14 +47,6 @@ impl State {
             .get(key)
             .is_some_and(|window| window.wire.is_some())
         {
-            if committed.is_rescaled_in_place
-                && self
-                    .windows
-                    .get(key)
-                    .is_some_and(|window| window.toplevel().is_some())
-            {
-                self.rescaled_in_place(key);
-            }
             self.repaint_commit(key, &committed.damage, committed.is_resized);
             self.announce_geometry(key);
             if committed.is_resized {

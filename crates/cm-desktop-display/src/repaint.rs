@@ -4,6 +4,8 @@
 //! toplevel has repainted after a switch, it is configured a pixel shorter and back, and this
 //! computer never sees the shorter size: no `window` message and no frame until the app draws
 //! its own size again, and that frame is whole.
+//!
+//! A new scale can need the same resize: see `Watch::rescale`.
 
 use std::time::{Duration, Instant};
 
@@ -18,6 +20,27 @@ const SHORTER_LIMIT: Duration = Duration::from_secs(1);
 const RESTORE_LIMIT: Duration = Duration::from_secs(2);
 /// Hidden resizes per switch, when this computer's configures keep overtaking the shorter one.
 pub(crate) const MAX_ATTEMPTS: u8 = 3;
+/// How long a toplevel told a new scale has to draw at it before its hidden resize.
+const RESCALE_SETTLE: Duration = Duration::from_secs(1);
+
+/// Why a toplevel gets a hidden resize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Cause {
+    /// A light/dark switch.
+    Appearance,
+    /// A new scale (see `Watch::rescale`).
+    Scale,
+}
+
+impl Cause {
+    /// The prefix of its trace lines.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Scale => "scale",
+        }
+    }
+}
 
 /// A toplevel between a switch and its hidden resize.
 #[derive(Debug, Clone, Copy)]
@@ -26,6 +49,7 @@ pub(crate) struct Watch {
     due: Instant,
     has_repainted: bool,
     pub attempt: u8,
+    pub cause: Cause,
 }
 
 impl Watch {
@@ -35,16 +59,32 @@ impl Watch {
             due: now + REPAINT_LIMIT,
             has_repainted: false,
             attempt: 0,
+            cause: Cause::Appearance,
         }
     }
 
     /// Another hidden resize, at once.
-    pub fn again(now: Instant, attempt: u8) -> Self {
+    pub fn again(now: Instant, attempt: u8, cause: Cause) -> Self {
         Self {
             since: now,
             due: now,
             has_repainted: true,
             attempt,
+            cause,
+        }
+    }
+
+    /// The scale changed. Chromium's software renderer before 160 keeps the old scale when the
+    /// window's pixels stay the same size (a maximized window): it draws the new logical size
+    /// at the old scale until its pixel size changes. So a toplevel still drawing at another
+    /// scale a moment later gets the hidden resize.
+    pub fn rescale(now: Instant) -> Self {
+        Self {
+            since: now,
+            due: now + RESCALE_SETTLE,
+            has_repainted: true,
+            attempt: 0,
+            cause: Cause::Scale,
         }
     }
 
@@ -134,6 +174,7 @@ pub(crate) struct Refresh {
     pub since: Instant,
     deadline: Instant,
     pub attempt: u8,
+    pub cause: Cause,
 }
 
 impl Refresh {
@@ -143,6 +184,7 @@ impl Refresh {
         shorter: (i32, i32),
         serial: u32,
         attempt: u8,
+        cause: Cause,
         now: Instant,
     ) -> Self {
         Self {
@@ -157,6 +199,7 @@ impl Refresh {
             since: now,
             deadline: now + SHORTER_LIMIT,
             attempt,
+            cause,
         }
     }
 
@@ -265,6 +308,19 @@ mod tests {
     }
 
     #[test]
+    fn gives_a_new_scale_a_moment_and_ignores_repaints() {
+        let now = Instant::now();
+        let mut watch = Watch::rescale(now);
+        assert_eq!(watch.cause, Cause::Scale);
+        assert_eq!(watch.due(), now + RESCALE_SETTLE);
+        let area = 2000 * 1250;
+        assert!(!watch.commit(area, area, now + Duration::from_millis(100)));
+        assert_eq!(watch.due(), now + RESCALE_SETTLE);
+        assert_eq!(Watch::new(now).cause, Cause::Appearance);
+        assert_eq!(Watch::again(now, 1, Cause::Scale).cause, Cause::Scale);
+    }
+
+    #[test]
     fn shortens_by_a_pixel_or_grows_at_the_minimum() {
         assert_eq!(temporary_size(SIZE, 0, 4096, true), Some(SHORTER));
         assert_eq!(temporary_size(SIZE, 799, 4096, true), Some(SHORTER));
@@ -279,7 +335,7 @@ mod tests {
     #[test]
     fn hides_the_shorter_size_and_restores_once_drawn() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         // Acknowledged with the old buffer first, then drawn.
         assert_eq!(refresh.commit(10, SIZE), Seen::Hidden { restore: false });
         assert!(refresh.is_hidden());
@@ -295,7 +351,7 @@ mod tests {
     #[test]
     fn shows_commits_of_before_the_shorter_configure() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         assert_eq!(refresh.commit(9, SIZE), Seen::Unchanged);
         assert!(!refresh.is_hidden());
     }
@@ -303,7 +359,7 @@ mod tests {
     #[test]
     fn keeps_hiding_an_early_acknowledgement_of_the_restore() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         assert_eq!(refresh.commit(10, SHORTER), Seen::Hidden { restore: true });
         refresh.restored(11, now);
         assert_eq!(refresh.commit(11, SHORTER), Seen::Hidden { restore: false });
@@ -313,13 +369,13 @@ mod tests {
     #[test]
     fn this_computers_configure_takes_over_and_asks_again() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         refresh.host_configured(11, now);
         assert_eq!(refresh.due(now), Due::Wait(now + RESTORE_LIMIT));
         // The app went straight to this computer's size: it never drew the shorter one.
         assert_eq!(refresh.commit(11, SIZE), Seen::Done { again: true });
 
-        let mut refresh = Refresh::new(SIZE, SHORTER, 20, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 20, 0, Cause::Appearance, now);
         assert_eq!(refresh.commit(20, SHORTER), Seen::Hidden { restore: true });
         refresh.host_configured(21, now);
         assert_eq!(refresh.commit(21, (1300, 800)), Seen::Done { again: false });
@@ -328,7 +384,7 @@ mod tests {
     #[test]
     fn shows_this_computers_size_even_when_it_is_the_shorter_one() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         refresh.host_configured(11, now);
         assert_eq!(refresh.commit(11, SHORTER), Seen::Done { again: false });
     }
@@ -336,7 +392,7 @@ mod tests {
     #[test]
     fn restores_then_gives_up_when_the_app_is_slow() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, 10, 0, Cause::Appearance, now);
         assert_eq!(refresh.due(now), Due::Wait(now + SHORTER_LIMIT));
         assert_eq!(refresh.due(now + SHORTER_LIMIT), Due::Restore);
         let later = now + SHORTER_LIMIT;
@@ -351,7 +407,7 @@ mod tests {
     #[test]
     fn compares_serials_across_the_wrap() {
         let now = Instant::now();
-        let mut refresh = Refresh::new(SIZE, SHORTER, u32::MAX, 0, now);
+        let mut refresh = Refresh::new(SIZE, SHORTER, u32::MAX, 0, Cause::Appearance, now);
         refresh.restored(0, now);
         assert_eq!(refresh.commit(u32::MAX - 1, SIZE), Seen::Unchanged);
         assert_eq!(refresh.commit(0, SIZE), Seen::Done { again: false });

@@ -1,5 +1,5 @@
-//! The hidden resize after a live light/dark switch (see `crate::repaint`): when it starts,
-//! what the app's commits mean meanwhile, and the timer that keeps it bounded.
+//! The hidden resize after a live light/dark switch or a new scale (see `crate::repaint`): when
+//! it starts, what the app's commits mean meanwhile, and the timer that keeps it bounded.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -11,13 +11,14 @@ use wayland_server::Resource;
 use crate::geometry::Rect;
 use crate::linux::state::{State, trace};
 use crate::linux::window::WindowKey;
-use crate::repaint::{Due, MAX_ATTEMPTS, Refresh, Seen, Watch, temporary_size};
+use crate::repaint::{Cause, Due, MAX_ATTEMPTS, Refresh, Seen, Watch, temporary_size};
+use crate::scale::Scale;
 
 /// A toplevel kept from its hidden resize (a popup open) is looked at again this often.
 const BUSY_RETRY: Duration = Duration::from_millis(250);
 
-/// `DESKTOP_DISPLAY_RESCALE_RESIZE=0` leaves toplevels redrawn at a new scale as they are, for
-/// measuring.
+/// `DESKTOP_DISPLAY_RESCALE_RESIZE=0` leaves toplevels still drawing at an old scale as they
+/// are, for measuring.
 fn is_rescale_resize_on() -> bool {
     static IS_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *IS_ON.get_or_init(|| {
@@ -82,22 +83,65 @@ impl State {
         }
     }
 
-    /// A shown toplevel redrew at a new scale in a buffer of the same size (a maximized window
-    /// when the scale changes): Chromium's software renderer before 160 can keep drawing at the
-    /// old scale then, until its buffer changes size. The hidden resize of a light/dark switch
-    /// changes it, out of sight.
-    pub fn rescaled_in_place(&mut self, key: WindowKey) {
-        if !is_rescale_resize_on() {
-            trace("scale: a toplevel redrew at a new scale in place; left as it is");
-            return;
-        }
-        trace("scale: a toplevel redrew at a new scale in place; a hidden resize follows");
+    /// The scale changed: each shown toplevel that hears its scale gets its hidden resize if it
+    /// still draws at another one a moment later (see `Watch::rescale`).
+    pub fn scale_changed(&mut self) {
         let now = Instant::now();
-        self.repaints
-            .watches
-            .entry(key)
-            .or_insert_with(|| Watch::again(now, 0));
-        self.arm_repaints(now);
+        let toplevels: Vec<WindowKey> = self
+            .windows
+            .all
+            .iter()
+            .filter(|(_, window)| window.wire.is_some() && window.toplevel().is_some())
+            .filter(|(_, window)| {
+                self.surfaces
+                    .get(&window.surface)
+                    .is_some_and(|surface| surface.fractional.is_some())
+            })
+            .map(|(key, _)| *key)
+            .collect();
+        for key in toplevels {
+            // A light/dark switch's resize comes anyway, and brings the new scale with it.
+            let is_switching = self
+                .repaints
+                .watches
+                .get(&key)
+                .is_some_and(|watch| watch.cause == Cause::Appearance);
+            if !is_switching {
+                self.repaints.watches.insert(key, Watch::rescale(now));
+            }
+        }
+        if let Some(next) = self.repaints.next_due(now) {
+            self.arm_repaints(next);
+        }
+    }
+
+    /// The scale a toplevel that hears its scale still draws at, when it is not the screen's.
+    fn stale_scale(&self, key: WindowKey) -> Option<Scale> {
+        let window = self.windows.get(key)?;
+        let surface = self.surfaces.get(&window.surface)?;
+        (surface.fractional.is_some()
+            && surface.has_content
+            && surface.drawn_scale != self.output.scale)
+            .then_some(surface.drawn_scale)
+    }
+
+    /// Whether a toplevel told a new scale a moment ago needs its hidden resize.
+    fn is_rescale_due(&self, key: WindowKey) -> bool {
+        let scale = self.output.scale;
+        let Some(stale) = self.stale_scale(key) else {
+            trace(&format!("scale: a toplevel draws at {scale}"));
+            return false;
+        };
+        let is_on = is_rescale_resize_on();
+        let then = if is_on {
+            "a hidden resize follows"
+        } else {
+            "left as it is"
+        };
+        trace(&format!(
+            "scale: a toplevel still draws at {stale}, not {scale}; {then}"
+        ));
+        is_on
     }
 
     /// A shown toplevel's commit, its geometry applied, before it goes to this computer.
@@ -112,37 +156,41 @@ impl State {
             .map_or((0, 0), |geometry| (geometry.width, geometry.height));
         let is_hidden = match self.repaints.refreshes.get_mut(&key) {
             None => false,
-            Some(refresh) => match refresh.commit(acked, drawn) {
-                Seen::Hidden { restore } => {
-                    if restore {
+            Some(refresh) => {
+                let cause = refresh.cause;
+                let label = cause.label();
+                match refresh.commit(acked, drawn) {
+                    Seen::Hidden { restore } => {
+                        if restore {
+                            trace(&format!(
+                                "{label}: drew {}×{} out of sight",
+                                drawn.0, drawn.1
+                            ));
+                            self.restore_size(key, now);
+                        }
+                        true
+                    }
+                    Seen::Unchanged => false,
+                    Seen::Done { again } => {
+                        let (hidden, attempt) = (refresh.hidden_commits, refresh.attempt);
+                        let took = now.saturating_duration_since(refresh.since).as_millis();
+                        self.repaints.refreshes.remove(&key);
                         trace(&format!(
-                            "appearance: drew {}×{} out of sight",
+                            "{label}: hidden resize done in {took} ms, {hidden} commits hidden, {}×{} again",
                             drawn.0, drawn.1
                         ));
-                        self.restore_size(key, now);
+                        // A newer switch's wait, if any, brings its own resize.
+                        if again && attempt + 1 < MAX_ATTEMPTS {
+                            self.repaints
+                                .watches
+                                .entry(key)
+                                .or_insert_with(|| Watch::again(now, attempt + 1, cause));
+                            self.arm_repaints(now);
+                        }
+                        false
                     }
-                    true
                 }
-                Seen::Unchanged => false,
-                Seen::Done { again } => {
-                    let (hidden, attempt) = (refresh.hidden_commits, refresh.attempt);
-                    let took = now.saturating_duration_since(refresh.since).as_millis();
-                    self.repaints.refreshes.remove(&key);
-                    trace(&format!(
-                        "appearance: hidden resize done in {took} ms, {hidden} commits hidden, {}×{} again",
-                        drawn.0, drawn.1
-                    ));
-                    // A newer switch's wait, if any, brings its own resize.
-                    if again && attempt + 1 < MAX_ATTEMPTS {
-                        self.repaints
-                            .watches
-                            .entry(key)
-                            .or_insert_with(|| Watch::again(now, attempt + 1));
-                        self.arm_repaints(now);
-                    }
-                    false
-                }
-            },
+            }
         };
         if !is_hidden && !is_resized {
             self.note_repaint(key, damage, now);
@@ -176,7 +224,7 @@ impl State {
         }
     }
 
-    fn start_refresh(&mut self, key: WindowKey, attempt: u8, now: Instant) -> Start {
+    fn start_refresh(&mut self, key: WindowKey, attempt: u8, cause: Cause, now: Instant) -> Start {
         let Some(window) = self.windows.get(key) else {
             return Start::Skipped;
         };
@@ -221,13 +269,14 @@ impl State {
         toplevel.resource.configure(shorter.0, shorter.1, bytes);
         window.xdg_surface.configure(serial);
         window.last_configure = serial;
-        let refresh = Refresh::new(drawn, shorter, serial, attempt, now);
+        let refresh = Refresh::new(drawn, shorter, serial, attempt, cause, now);
         if let Due::Wait(at) = refresh.due(now) {
             self.arm_repaints(at);
         }
         self.repaints.refreshes.insert(key, refresh);
         trace(&format!(
-            "appearance: a hidden resize to {}×{} (attempt {})",
+            "{}: a hidden resize to {}×{} (attempt {})",
+            cause.label(),
             shorter.0,
             shorter.1,
             attempt + 1
@@ -265,7 +314,8 @@ impl State {
             return;
         };
         trace(&format!(
-            "appearance: gave up hiding a resize after {} commits",
+            "{}: gave up hiding a resize after {} commits",
+            refresh.cause.label(),
             refresh.hidden_commits
         ));
         if refresh.is_hidden() {
@@ -277,31 +327,38 @@ impl State {
 
     fn repaint_tick(&mut self) {
         let now = Instant::now();
-        let refreshes: Vec<(WindowKey, Due)> = self
+        let refreshes: Vec<(WindowKey, Due, Cause)> = self
             .repaints
             .refreshes
             .iter()
-            .map(|(key, refresh)| (*key, refresh.due(now)))
+            .map(|(key, refresh)| (*key, refresh.due(now), refresh.cause))
             .collect();
-        for (key, due) in refreshes {
+        for (key, due, cause) in refreshes {
             match due {
                 Due::Wait(_) => {}
                 Due::Restore => {
-                    trace("appearance: no shorter frame in time; the real size again");
+                    trace(&format!(
+                        "{}: no shorter frame in time; the real size again",
+                        cause.label()
+                    ));
                     self.restore_size(key, now);
                 }
                 Due::GiveUp => self.give_up_refresh(key),
             }
         }
-        let due: Vec<(WindowKey, u8)> = self
+        let due: Vec<(WindowKey, u8, Cause)> = self
             .repaints
             .watches
             .iter()
             .filter(|(_, watch)| watch.due() <= now)
-            .map(|(key, watch)| (*key, watch.attempt))
+            .map(|(key, watch)| (*key, watch.attempt, watch.cause))
             .collect();
-        for (key, attempt) in due {
-            match self.start_refresh(key, attempt, now) {
+        for (key, attempt, cause) in due {
+            if cause == Cause::Scale && !self.is_rescale_due(key) {
+                self.repaints.watches.remove(&key);
+                continue;
+            }
+            match self.start_refresh(key, attempt, cause, now) {
                 Start::Started | Start::Skipped => {
                     self.repaints.watches.remove(&key);
                 }

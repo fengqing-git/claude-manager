@@ -272,8 +272,9 @@ impl State {
             }
         }
         if is_rescaled && self.output.is_fractional {
-            crate::linux::state::trace(&format!("the scale is now {scale}"));
+            crate::linux::state::trace(&format!("scale: now {scale}"));
             self.tell_fractional_scale();
+            self.scale_changed();
         }
     }
 }
