@@ -9,6 +9,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::Security::SECURITY_CAPABILITIES;
 use windows_sys::Win32::System::JobObjects::*;
+use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 use windows_sys::Win32::System::Threading::*;
 
 use super::arguments::quote;
@@ -46,11 +47,69 @@ struct Prepared {
     paths: LinuxPaths,
 }
 
+static IRQCHIP_FALLBACK: crate::linux_irqchip_fallback::Fallback =
+    crate::linux_irqchip_fallback::Fallback::new();
+
 impl Guest {
-    pub(super) fn spawn_linux(
+    /// Starts QEMU, and once more without `kernel-irqchip=on` if that start fails.
+    pub(super) fn start_linux(
         release: &InstalledRelease,
         peer: &Peer,
         request: &crate::linux::Linux,
+    ) -> io::Result<Self> {
+        crate::linux_irqchip_fallback::start(
+            super::linux::kernel_irqchip(),
+            &IRQCHIP_FALLBACK,
+            |kernel_irqchip| Self::spawn_linux(release, peer, request, kernel_irqchip),
+            Self::probe_start,
+            super::diagnostics::kernel_irqchip_fallback,
+        )
+    }
+
+    /// Waits for the first stdout byte (QEMU's QMP greeting, sent once it is set up), an exit
+    /// or ten seconds. Nothing is consumed from stdout; an exit's stderr is read.
+    fn probe_start(&mut self) -> crate::linux_irqchip_fallback::Start {
+        use crate::linux_irqchip_fallback::Start;
+        use std::io::Read;
+        let ready = |guest: &Self| {
+            guest
+                .stdout
+                .as_ref()
+                .is_none_or(|stdout| available(stdout.as_raw_handle()).unwrap_or(0) > 0)
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if ready(self) {
+                return Start::Running;
+            }
+            match self.exit_code() {
+                Ok(Some(_)) => {
+                    if ready(self) {
+                        return Start::Running;
+                    }
+                    let mut text = Vec::new();
+                    if let Some(stderr) = self.stderr.as_mut() {
+                        let count = available(stderr.as_raw_handle()).unwrap_or(0).min(8192);
+                        text.resize(count as usize, 0);
+                        let read = stderr.read(&mut text).unwrap_or(0);
+                        text.truncate(read);
+                    }
+                    return Start::Exited {
+                        stderr: String::from_utf8_lossy(&text).into_owned(),
+                    };
+                }
+                Ok(None) if std::time::Instant::now() < deadline => {}
+                _ => return Start::Running,
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    fn spawn_linux(
+        release: &InstalledRelease,
+        peer: &Peer,
+        request: &crate::linux::Linux,
+        kernel_irqchip: bool,
     ) -> io::Result<Self> {
         request.validate().at("validate Linux configuration")?;
         if request.release_id != release.manifest.build_id {
@@ -88,7 +147,7 @@ impl Guest {
         let firmware = release
             .launch_path(&assets.firmware_code)
             .at("resolve pinned Linux firmware")?;
-        let argv = super::linux::arguments(request, &paths, &firmware)
+        let argv = super::linux::arguments(request, &paths, &firmware, kernel_irqchip)
             .at("build Linux process arguments")?;
         Self::start(
             peer,
@@ -393,6 +452,17 @@ impl Drop for Attributes {
         // SAFETY: this owner is constructed only after successful initialization.
         unsafe { DeleteProcThreadAttributeList(self.pointer()) };
     }
+}
+
+/// Bytes waiting in an anonymous pipe, without taking them.
+fn available(pipe: HANDLE) -> io::Result<u32> {
+    let mut bytes = 0;
+    // SAFETY: only the byte count is asked for; no buffer is given.
+    let peeked = unsafe { PeekNamedPipe(pipe, null_mut(), 0, null_mut(), &mut bytes, null_mut()) };
+    if peeked == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(bytes)
 }
 
 fn invalid(message: &'static str) -> io::Error {

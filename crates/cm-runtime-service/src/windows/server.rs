@@ -119,7 +119,7 @@ async fn session(
         let (mut guest, peer) = tokio::task::spawn_blocking(move || {
             let guest = match envelope.request {
                 Request::StartLinux(request) => {
-                    Guest::spawn_linux(&release_copy, &peer, &request).at("spawn Linux guest")?
+                    Guest::start_linux(&release_copy, &peer, &request).at("spawn Linux guest")?
                 }
                 _ => return Err(invalid()),
             };

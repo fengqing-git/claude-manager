@@ -76,6 +76,17 @@ pub(super) fn kernel_irqchip(on: bool, reason: &str) {
     );
 }
 
+/// A start with `kernel-irqchip=on` failed and Linux started without it; `reason` holds only
+/// QEMU's last stderr line, which names no account.
+pub(super) fn kernel_irqchip_fallback(reason: &str) {
+    report_as(
+        EVENTLOG_WARNING_TYPE,
+        1008,
+        "Runtime stopped using kernel-irqchip=on",
+        &io::Error::other(reason),
+    );
+}
+
 /// A test build was started with its helper switch; release builds never have this.
 #[cfg(feature = "helper-test")]
 pub(super) fn helper_test_forced(marker: &str) {
