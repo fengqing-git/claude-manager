@@ -87,6 +87,24 @@ pub(super) fn kernel_irqchip_fallback(reason: &str) {
     );
 }
 
+/// The first start's stderr could not be sent to the client; the start went on. Limited like
+/// start failures.
+pub(super) fn earlier_stderr_failure(error: &io::Error) {
+    static LIMIT: Mutex<RateLimit> = Mutex::new(RateLimit::new());
+    if !LIMIT
+        .lock()
+        .is_ok_and(|mut limit| limit.allow(Instant::now()))
+    {
+        return;
+    }
+    report_as(
+        EVENTLOG_WARNING_TYPE,
+        1009,
+        "Runtime could not send the stderr of a failed kernel-irqchip start",
+        error,
+    );
+}
+
 /// A test build was started with its helper switch; release builds never have this.
 #[cfg(feature = "helper-test")]
 pub(super) fn helper_test_forced(marker: &str) {

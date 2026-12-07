@@ -128,22 +128,31 @@ impl LinuxPaths {
         })
     }
 }
-/// Decided and logged once per process once the hypervisor's features were read; a failed read
-/// is not remembered, so the next start reads them again.
+/// Decided and logged once per process once the hypervisor's features were read. A failed read
+/// is not remembered, so the next start reads again, and the same failure is logged only once.
 pub(super) fn kernel_irqchip() -> bool {
-    static CHOSEN: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
-    let mut chosen = CHOSEN
+    struct State {
+        chosen: Option<bool>,
+        last_error: Option<String>,
+    }
+    static STATE: std::sync::Mutex<State> = std::sync::Mutex::new(State {
+        chosen: None,
+        last_error: None,
+    });
+    let mut state = STATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(on) = *chosen {
+    if let Some(on) = state.chosen {
         return on;
     }
     let features = cm_platform::whpx_irqchip_features();
     let readable = features.is_ok();
     let (on, reason) = crate::linux_cpu_policy::kernel_irqchip(features);
-    super::diagnostics::kernel_irqchip(on, &reason);
     if readable {
-        *chosen = Some(on);
+        super::diagnostics::kernel_irqchip(on, &reason);
+        state.chosen = Some(on);
+    } else if crate::linux_irqchip_fallback::is_new(&mut state.last_error, &reason) {
+        super::diagnostics::kernel_irqchip(on, &reason);
     }
     on
 }

@@ -152,10 +152,12 @@ async fn session(
         .await
         .at(SEND_STARTED)?;
         if let Some(earlier) = guest.earlier_stderr.take() {
-            let text = format!("cm: the start with kernel-irqchip=on exited first:\n{earlier}\n");
-            send_output(&mut pipe, true, text.as_bytes(), None)
-                .await
-                .at("send earlier stderr")?;
+            crate::linux_irqchip_fallback::relay_earlier(
+                &mut pipe,
+                &earlier,
+                super::diagnostics::earlier_stderr_failure,
+            )
+            .await;
         }
         Ok(Some((guest, peer, account, lease, stdin, stdout, stderr)))
     }

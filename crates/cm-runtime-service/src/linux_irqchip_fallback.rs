@@ -26,6 +26,53 @@ pub(crate) fn tail(bytes: &[u8], max: usize) -> String {
     String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(max)..]).into_owned()
 }
 
+/// What the app keeps of a start's stderr anyway.
+const EARLIER_LIMIT: usize = 4096;
+const EARLIER_HEADER: &str = "cm: the start with kernel-irqchip=on exited first:\n";
+
+/// The first start's stderr as the first stderr output of the new start, at most
+/// `EARLIER_LIMIT` bytes with the header, keeping the end.
+pub(crate) fn earlier_text(earlier: &str) -> String {
+    let room = EARLIER_LIMIT - EARLIER_HEADER.len() - 1;
+    // A cut inside a character is repaired and may grow the text by up to 2 bytes per cut.
+    let kept = tail(earlier.as_bytes(), room - 4);
+    format!("{EARLIER_HEADER}{kept}\n")
+}
+
+/// Sends the first start's stderr. It is a courtesy: a failure goes to `on_error` and never
+/// fails the start.
+pub(crate) async fn relay_earlier(
+    stream: &mut (impl tokio::io::AsyncWrite + Unpin),
+    earlier: &str,
+    on_error: impl FnOnce(&io::Error),
+) {
+    use base64::Engine;
+    let event = crate::protocol::Event::Output {
+        stderr: true,
+        base64: base64::engine::general_purpose::STANDARD.encode(earlier_text(earlier)),
+    };
+    let sent = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        crate::protocol::write(stream, &event),
+    )
+    .await
+    .map_err(io::Error::other)
+    .and_then(|result| result);
+    if let Err(error) = sent {
+        on_error(&error);
+    }
+}
+
+/// True when `reason` differs from the one logged last, which it then becomes: the same
+/// failure repeated at every start is logged once.
+pub(crate) fn is_new(last: &mut Option<String>, reason: &str) -> bool {
+    if last.as_deref() == Some(reason) {
+        return false;
+    }
+    *last = Some(reason.to_owned());
+    true
+}
+
 /// How many starts in a row the option must be the only difference in before it is dropped
 /// without QEMU saying it refused.
 const UNEXPLAINED_STRIKES: u8 = 2;
@@ -256,5 +303,76 @@ mod tests {
         assert_eq!(tail(b"abc", 10), "abc");
         let text = "错误";
         assert!(tail(text.as_bytes(), 4).ends_with('误'));
+    }
+
+    struct Broken;
+
+    impl tokio::io::AsyncWrite for Broken {
+        fn poll_write(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            _: &[u8],
+        ) -> std::task::Poll<io::Result<usize>> {
+            std::task::Poll::Ready(Err(io::Error::other("pipe closed")))
+        }
+        fn poll_flush(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(
+            self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[test]
+    fn a_long_stderr_is_cut_to_what_the_app_keeps_and_the_end_survives() {
+        let long = format!("{}END", "x".repeat(100_000));
+        let text = earlier_text(&long);
+        assert!(text.len() <= 4096 && text.starts_with(EARLIER_HEADER));
+        assert!(text.ends_with("END\n"));
+        let wide = "错".repeat(10_000);
+        assert!(earlier_text(&wide).len() <= 4096);
+        assert_eq!(earlier_text("short"), format!("{EARLIER_HEADER}short\n"));
+    }
+
+    #[tokio::test]
+    async fn the_relayed_event_stays_within_the_limit_on_the_wire() {
+        use base64::Engine;
+        let mut wire = Vec::new();
+        relay_earlier(&mut wire, &"y".repeat(100_000), |_| panic!("no error")).await;
+        let event: crate::protocol::Event =
+            crate::protocol::read(&mut wire.as_slice()).await.unwrap();
+        let crate::protocol::Event::Output { stderr, base64 } = event else {
+            panic!("not an output event");
+        };
+        assert!(stderr);
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(base64)
+            .unwrap();
+        assert!(bytes.len() <= 4096);
+    }
+
+    #[tokio::test]
+    async fn a_failed_send_is_only_reported_and_the_start_goes_on() {
+        let mut reported = Vec::new();
+        relay_earlier(&mut Broken, "boom", |error| {
+            reported.push(error.to_string());
+        })
+        .await;
+        assert_eq!(reported, ["pipe closed"]);
+    }
+
+    #[test]
+    fn a_repeated_failure_is_logged_once_and_a_different_one_again() {
+        let mut last = None;
+        assert!(is_new(&mut last, "unreadable: a"));
+        assert!(!is_new(&mut last, "unreadable: a"));
+        assert!(is_new(&mut last, "unreadable: b"));
+        assert!(is_new(&mut last, "unreadable: a"));
     }
 }
