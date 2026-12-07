@@ -82,9 +82,10 @@ impl WhpxMemoryFeatures {
     }
 }
 
-/// What decides whether the bundled QEMU runs the guest's APIC in the hypervisor
-/// (`kernel-irqchip`). QEMU's `whpx_accel_init` enables it by itself only when
-/// `ProcessorPerfmonFeatures` is readable (`is_modern_os`; Windows 11 and Server 2022 and later).
+/// What decides whether the bundled QEMU runs the guest's APIC in the hypervisor. Its
+/// `whpx_accel_init` does so by itself when `ProcessorPerfmonFeatures` is readable
+/// (`is_modern_os`; Windows 11 and Server 2022 and later), and on a legacy Windows only if the
+/// machine has no PIC (`-machine q35,pic=off`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WhpxIrqchipFeatures {
     /// `WHV_CAPABILITY_FEATURES.LocalApicEmulation`.
