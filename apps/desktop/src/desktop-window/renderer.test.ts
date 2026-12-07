@@ -18,6 +18,11 @@ function scaled(layer: Layer, size: { width: number; height: number }, ratio: nu
 /** A toplevel of 1001 × 701 logical pixels at 125 %, its buffer rounded up as Linux sizes it. */
 const at125 = { width: 1252, height: 877 };
 
+/** A layer at logical (`x`, `y`) drawn at 125 %, on a canvas at 1.25. */
+function placeAt125(x: number, y: number, size = at125, canvasWidth = 2000) {
+  return placeLayer({ id: 2, x, y, scale: 1.25 }, size, 1.25, canvasWidth);
+}
+
 describe('placeLayer', () => {
   // 1001 × 701 logical pixels from logical (n, n): the device pixels nearest each edge.
   it.each([
@@ -28,8 +33,8 @@ describe('placeLayer', () => {
     [38, 48, 1251, 876],
     [39, 49, 1251, 876],
     [-4, -5, 1251, 876],
-  ])('puts logical %s at device pixel %s, pixel for pixel at 1.25', (logical, device, width, height) => {
-    expect(placeLayer({ id: 2, x: logical, y: logical, scale: 1.25 }, at125, 1.25, 1252)).toEqual({
+  ])('puts logical %s at device pixel %s at 1.25', (logical, device, width, height) => {
+    expect(placeAt125(logical, logical, at125, 1252)).toEqual({
       x: device,
       y: device,
       width,
@@ -41,9 +46,9 @@ describe('placeLayer', () => {
 
   it('meets the surface beside and below without overlap or gap (201 logical at 1.25)', () => {
     // 201 × 33 logical pixels are 251.25 × 41.25, which Linux rounds up to a 252 × 42 buffer.
-    const popup = placeLayer({ id: 2, x: 0, y: 0, scale: 1.25 }, { width: 252, height: 42 }, 1.25, 2000);
-    const beside = placeLayer({ id: 3, x: 201, y: 0, scale: 1.25 }, at125, 1.25, 2000);
-    const below = placeLayer({ id: 4, x: 0, y: 33, scale: 1.25 }, at125, 1.25, 2000);
+    const popup = placeAt125(0, 0, { width: 252, height: 42 });
+    const beside = placeAt125(201, 0);
+    const below = placeAt125(0, 33);
     expect(popup).toEqual({
       x: 0,
       y: 0,
@@ -61,8 +66,8 @@ describe('placeLayer', () => {
       for (let width = 1; width < 240; width++) {
         const buffer = Math.ceil(width * 1.25);
         const size = { width: buffer, height: buffer };
-        const place = placeLayer({ id: 2, x, y: x, scale: 1.25 }, size, 1.25, 2000);
-        const next = placeLayer({ id: 3, x: x + width, y: x + width, scale: 1.25 }, size, 1.25, 2000);
+        const place = placeAt125(x, x, size);
+        const next = placeAt125(x + width, x + width, size);
         expect([place.x + place.width, place.y + place.height]).toEqual([next.x, next.y]);
         expect(place.source.width).toBeLessThanOrEqual(buffer);
         expect(place.source.width).toBeGreaterThanOrEqual(buffer - 1);
