@@ -179,6 +179,19 @@ impl SharedFrames {
         self.clear_stash(label);
     }
 
+    /// Like `degrade`, but only for the page that attached with `channel`: a call from a page
+    /// that has since loaded again (a stale script) changes nothing. True when it degraded.
+    pub(super) fn degrade_current(&self, label: &str, channel: u32) -> bool {
+        let is_current = self
+            .lock()
+            .get(label)
+            .is_some_and(|window| window.channel == channel);
+        if is_current {
+            self.degrade(label);
+        }
+        is_current
+    }
+
     pub(super) fn is_plain(&self, label: &str) -> bool {
         self.plain
             .lock()
@@ -191,6 +204,16 @@ impl SharedFrames {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear(label);
+    }
+
+    /// The window itself is gone: forgets its page, and that it was left on the usual path, so
+    /// a later window with the same label starts afresh.
+    pub(crate) fn closed(&self, label: &str) -> Option<Tally> {
+        self.plain
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(label);
+        self.forget(label)
     }
 
     /// The window's page went away or loads again.
@@ -317,6 +340,29 @@ mod tests {
         frames.ready("desktop-1", 9);
         assert!(!frames.gate("desktop-1", 9).ready);
         assert!(!frames.is_plain("desktop-2"));
+    }
+
+    #[test]
+    fn a_stale_page_cannot_degrade_the_window() {
+        let frames = SharedFrames::new(true, false);
+        frames.ready("desktop-1", 9);
+        assert!(!frames.degrade_current("desktop-1", 5));
+        assert!(!frames.degrade_current("desktop-2", 9));
+        assert!(frames.gate("desktop-1", 9).ready);
+        assert!(!frames.is_plain("desktop-1"));
+        assert!(frames.degrade_current("desktop-1", 9));
+        assert!(frames.is_plain("desktop-1"));
+    }
+
+    #[test]
+    fn a_closed_window_leaves_no_mark_for_the_next_one_with_its_label() {
+        let frames = SharedFrames::new(true, false);
+        frames.ready("desktop-1", 5);
+        frames.degrade("desktop-1");
+        frames.closed("desktop-1");
+        assert!(!frames.is_plain("desktop-1"));
+        frames.ready("desktop-1", 7);
+        assert!(frames.gate("desktop-1", 7).ready);
     }
 
     #[test]
