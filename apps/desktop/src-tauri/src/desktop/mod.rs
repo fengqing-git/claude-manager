@@ -55,14 +55,23 @@ pub(crate) fn page_started<R: Runtime>(app: &AppHandle<R>, label: &str) {
 
 /// A desktop window is gone: what it never fetched is dropped.
 pub(crate) fn window_closed<R: Runtime>(app: &AppHandle<R>, label: &str) {
-    forget_shared_frames(app, label);
+    if is_desktop_window(label)
+        && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
+    {
+        log_tally(label, frames.closed(label));
+    }
 }
 
 fn forget_shared_frames<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if is_desktop_window(label)
         && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
-        && let Some(tally) = frames.forget(label)
     {
+        log_tally(label, frames.forget(label));
+    }
+}
+
+fn log_tally(label: &str, tally: Option<shared_frames::Tally>) {
+    if let Some(tally) = tally {
         tracing::info!(
             window = label,
             shared = tally.shared,

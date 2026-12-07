@@ -23,7 +23,7 @@ use tauri::Webview;
 
 #[cfg(windows)]
 pub(crate) use self::intercept::{intercept, offer};
-pub(crate) use self::registry::SharedFrames;
+pub(crate) use self::registry::{SharedFrames, Tally};
 
 /// Not Windows: pages never ask for shared buffers, and nothing is intercepted.
 #[cfg(not(windows))]
