@@ -1,8 +1,9 @@
 //! `e2e desktop-scale`: Claude Desktop and its Electron at 125 % as Windows sends it, then the
 //! scale changing under them: each frame's size, where a click lands, the scale and size the
-//! page sees, and a maximized window redrawn at a new scale in a buffer of the same size, with
-//! the display program's hidden resize after it and without (`DESKTOP_DISPLAY_RESCALE_RESIZE`),
-//! against the same window freshly resized. PNGs in `$CM_HOME/desktop/scale/`.
+//! page sees, and a maximized window whose pixels keep their size while the scale changes
+//! (Chromium before 160 goes on drawing at the old scale then), with the display program's
+//! hidden resize after it and without (`DESKTOP_DISPLAY_RESCALE_RESIZE`), against the same
+//! window freshly resized. PNGs in `$CM_HOME/desktop/scale/`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -86,12 +87,6 @@ async fn run(
     let (fits, size) = frame_fits(&host, page, &at_125);
     env.report
         .check(&name("the page's frame at 1.25"), fits, size);
-    let landed = click(&mut host, page).await?;
-    env.report.check(
-        &name("a click lands where it was sent at 1.25"),
-        landed == format!("perf click {},{}", CLICK.0, CLICK.1),
-        format!("sent {},{}; the page saw {landed:?}", CLICK.0, CLICK.1),
-    );
     let (_, _, width, height) = host.windows[&page].rect;
     let seen = page_sees(&mut host, page).await?;
     env.report.check(
@@ -99,6 +94,15 @@ async fn run(
         seen.starts_with("perf dpr=1.25 "),
         format!("{seen}; the window {width}×{height} logical"),
     );
+    check_click(
+        env,
+        &mut host,
+        page,
+        height,
+        &seen,
+        &name("a click lands where it was sent at 1.25"),
+    )
+    .await?;
 
     configure(&mut host, page, screen_125, true).await?;
     let (fits, size) = frame_fits(&host, page, &at_125);
@@ -123,8 +127,17 @@ async fn run(
     host.settle(Duration::from_secs(3), Duration::from_secs(30))
         .await;
     let (fits, size) = frame_fits(&host, page, &at_200);
-    env.report
-        .check(&name("the page's frame after the change to 2"), fits, size);
+    let after_change = name("the page's frame after the change to 2");
+    if is_resize_on {
+        env.report.check(&after_change, fits, size);
+    } else {
+        let drawn = if fits {
+            "drawn at 2"
+        } else {
+            "still drawn at the old scale"
+        };
+        env.report.note(&after_change, format!("{drawn}: {size}"));
+    }
     let seen = page_sees(&mut host, page).await?;
     env.report.check(
         &name("the page draws at 2 after the change"),
@@ -139,11 +152,14 @@ async fn run(
         .check(&name("Claude's frame after the change to 2"), fits, size);
     host.save_png(claude, &out.join(format!("claude-2-{slug}.png")))?;
     host.save_png(page, &out.join(format!("page-2-in-place-{slug}.png")))?;
-    let in_place = host.windows[&page].pixels.clone();
+    let in_place = {
+        let window = &host.windows[&page];
+        (window.width, window.height, window.pixels.clone())
+    };
     let rescale_traces: Vec<String> = host
         .traces_since(traces)
         .into_iter()
-        .filter(|line| line.starts_with("scale") || line.contains("hidden resize"))
+        .filter(|line| line.starts_with("scale: "))
         .collect();
     env.report.note(
         &name("the display program on the change"),
@@ -154,25 +170,44 @@ async fn run(
     configure(&mut host, page, (screen_200.0, screen_200.1 - 1), true).await?;
     configure(&mut host, page, screen_200, true).await?;
     host.save_png(page, &out.join(format!("page-2-resized-{slug}.png")))?;
-    let resized = &host.windows[&page].pixels;
-    let differ = if in_place.len() == resized.len() {
-        Host::changed_pixels(&in_place, resized)
+    let resized = &host.windows[&page];
+    let (is_same, note) = if (in_place.0, in_place.1) == (resized.width, resized.height) {
+        let differ = Host::changed_pixels(&in_place.2, &resized.pixels);
+        let total = in_place.2.len() / 4;
+        (
+            differ.saturating_mul(1000) <= total,
+            format!(
+                "{differ} of {total} pixels differ between the page after the change and freshly resized"
+            ),
+        )
     } else {
-        usize::MAX
+        (
+            false,
+            format!(
+                "the page after the change is {}×{} pixels, freshly resized {}×{}",
+                in_place.0, in_place.1, resized.width, resized.height
+            ),
+        )
     };
-    let total = in_place.len() / 4;
-    let note = format!(
-        "{differ} of {total} pixels differ between the page redrawn in place and freshly resized"
-    );
     if is_resize_on {
         env.report.check(
-            &name("redrawn in place, the page matches a fresh resize"),
-            differ.saturating_mul(1000) <= total,
+            &name("after the change, the page matches a fresh resize"),
+            is_same,
             note,
         );
     } else {
-        env.report.note(&name("Chromium redrawing in place"), note);
+        env.report.note(&name("Chromium after the change"), note);
     }
+    let (_, _, _, height) = host.windows[&page].rect;
+    check_click(
+        env,
+        &mut host,
+        page,
+        height,
+        &seen,
+        &name("a click lands where it was sent at 2"),
+    )
+    .await?;
 
     let _ = guest::sh(runtime, "pkill -f cm-perf-app/cm-perf || true").await;
     host.eof().await?;
@@ -205,6 +240,39 @@ async fn configure(
     host.settle(Duration::from_secs(2), Duration::from_secs(20))
         .await;
     Ok(())
+}
+
+/// Clicks at `CLICK` in the window, `height` logical pixels tall, and checks where the page
+/// saw it: as many pixels higher as the page is shorter than the window (its menu bar), as the
+/// page reported in `seen`.
+async fn check_click(
+    env: &mut Env,
+    host: &mut Host,
+    id: WindowId,
+    height: u32,
+    seen: &str,
+    name: &str,
+) -> anyhow::Result<()> {
+    let landed = click(host, id).await?;
+    let menu = inner_size(seen).and_then(|(_, inner)| height.checked_sub(inner));
+    let expected = menu.and_then(|menu| Some((CLICK.0, CLICK.1.checked_sub(menu)?)));
+    env.report.check(
+        name,
+        expected.is_some_and(|(x, y)| landed == format!("perf click {x},{y}")),
+        format!(
+            "sent {},{} in the window; the page starts {} lower (its menu bar) and saw {landed:?}",
+            CLICK.0,
+            CLICK.1,
+            menu.map_or_else(|| "?".to_owned(), |menu| menu.to_string()),
+        ),
+    );
+    Ok(())
+}
+
+/// The page's size in CSS pixels from what it reports: `perf dpr=<ratio> <width>x<height>`.
+fn inner_size(seen: &str) -> Option<(u32, u32)> {
+    let (width, height) = seen.split(' ').nth(2)?.split_once('x')?;
+    Some((width.parse().ok()?, height.parse().ok()?))
 }
 
 /// Clicks at `CLICK` and returns the page's title after it.
