@@ -116,7 +116,7 @@ function rank(surface: Surface): number {
  * buffer up to whole pixels (1001 logical at 1.25 is 1252, not 1251.25); the part of a pixel
  * past the surface's edge is not the surface's.
  */
-function logicalSide(pixels: number, scale: number): number {
+export function logicalSide(pixels: number, scale: number): number {
   // Absorbs a quotient that lands a hair under a whole number.
   return Math.floor(pixels / scale + 1e-6);
 }

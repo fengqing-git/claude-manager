@@ -186,9 +186,13 @@ export function createWebGlRenderer(
           gl.uniform1f(program.opaque, 1);
         } else {
           gl.uniform4f(program.rect, place.x, place.y, place.width, place.height);
+          const across = place.source.width / texture.width;
           // A band samples the middle of the first row all the way down.
-          if (layer.band === undefined) gl.uniform4f(program.source, 0, 0, 1, 1);
-          else gl.uniform4f(program.source, 0, firstRow, 1, 0);
+          if (layer.band === undefined) {
+            gl.uniform4f(program.source, 0, 0, across, place.source.height / texture.height);
+          } else {
+            gl.uniform4f(program.source, 0, firstRow, across, 0);
+          }
           gl.uniform1f(program.opaque, 0);
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

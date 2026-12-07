@@ -37,6 +37,7 @@ function drawn(layer: Layer, ratio: number) {
   renderer.draw([layer], ratio);
   return {
     rect: calls.find(([name, uniform]) => name === 'uniform4f' && uniform === 'rect')?.slice(2),
+    source: calls.find(([name, uniform]) => name === 'uniform4f' && uniform === 'source')?.slice(2),
     filters: calls.filter(([name]) => name === 'texParameteri').map((call) => call[3]),
   };
 }
@@ -45,6 +46,15 @@ describe('createWebGlRenderer', () => {
   it('draws a buffer at the canvas’s own 1.25 pixel for pixel, unfiltered', () => {
     expect(drawn({ id: 2, x: 37, y: 9, scale: 1.25 }, 1.25)).toEqual({
       rect: [46, 11, 1252, 877],
+      source: [0, 0, 1, 1],
+      filters: ['NEAREST', 'NEAREST'],
+    });
+  });
+
+  it('leaves out the part of a pixel past the surface’s edge', () => {
+    expect(drawn({ id: 2, x: 0, y: 0, scale: 1.25 }, 1.25)).toEqual({
+      rect: [0, 0, 1251, 876],
+      source: [0, 0, 1251 / 1252, 876 / 877],
       filters: ['NEAREST', 'NEAREST'],
     });
   });
@@ -52,6 +62,7 @@ describe('createWebGlRenderer', () => {
   it('scales a buffer of another scale with linear filtering', () => {
     expect(drawn({ id: 2, x: 37, y: 9, scale: 2 }, 1.25)).toEqual({
       rect: [46.25, 11.25, 782.5, 548.125],
+      source: [0, 0, 1, 1],
       filters: [],
     });
   });

@@ -86,4 +86,16 @@ describe('Painter', () => {
     expect([canvas.width, canvas.height]).toEqual([3005, 2102]);
     expect(ratios).toHaveLength(drawn + 2);
   });
+
+  it('keeps what the observer measured at a new scale when the query reports it later', () => {
+    const { canvas, ratios, queries, observe } = setup(2003.2, 1401.6, 1.25);
+    observe(2504, 1752);
+    vi.stubGlobal('devicePixelRatio', 1.5);
+    // 2003.2 × 1.5 = 3004.8 would round to 3005; the canvas covers 3004 device pixels.
+    observe(3004, 2102);
+    queries.at(-1)?.change();
+    expect([canvas.width, canvas.height]).toEqual([3004, 2102]);
+    expect(ratios.at(-1)).toBe(3004 / 2003.2);
+    expect(queries.at(-1)?.media).toBe('(resolution: 1.5dppx)');
+  });
 });

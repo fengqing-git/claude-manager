@@ -42,6 +42,11 @@ describe('createCanvasRenderer', () => {
     expect(target?.slice(1)).toEqual([0, 0, 1252, 877, 46, 11, 1252, 877]);
   });
 
+  it('leaves out the part of a pixel past the surface’s edge', () => {
+    const { target } = drawn({ id: 2, x: 0, y: 0, scale: 1.25 }, 1.25);
+    expect(target?.slice(1)).toEqual([0, 0, 1251, 876, 0, 0, 1251, 876]);
+  });
+
   it('scales a buffer of another scale smoothly', () => {
     const { smooth, target } = drawn({ id: 2, x: 37, y: 9, scale: 2 }, 1.25);
     expect(smooth).toBe(true);
