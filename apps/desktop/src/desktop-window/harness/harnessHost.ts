@@ -2,7 +2,7 @@ import type { DesktopHost } from '../host';
 import type { Attached, InputMessage, PickerLanguage, Platform, WindowCommand } from '../protocol';
 import { FakePickerHost } from './fakePicker';
 import { cropPixels, encodeFrame, type RectPixels } from './frameEncoder';
-import { fill, paintPopup, paintWindow } from './syntheticScreen';
+import { bufferSide, fill, paintPopup, paintWindow, screenScale } from './syntheticScreen';
 
 export const TOPLEVEL = 1;
 export const POPUP = 2;
@@ -156,7 +156,7 @@ export class HarnessHost implements DesktopHost {
 
   private boot(): void {
     if (!this.options.stream) return;
-    this.scale = Math.min(4, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+    this.scale = screenScale();
     this.send({ type: 'cursor', shape: 'default' });
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -183,8 +183,8 @@ export class HarnessHost implements DesktopHost {
     });
     this.post(TOPLEVEL, () => {
       this.screen = paintWindow(width, height, this.scale, 1, this.options.cornerRadius);
-      const bufferWidth = width * this.scale;
-      const bufferHeight = height * this.scale;
+      const bufferWidth = bufferSide(width, this.scale);
+      const bufferHeight = bufferSide(height, this.scale);
       return this.frame(TOPLEVEL, bufferWidth, bufferHeight, [
         { x: 0, y: 0, width: bufferWidth, height: bufferHeight, pixels: this.screen },
       ]);
@@ -195,13 +195,13 @@ export class HarnessHost implements DesktopHost {
     this.caretOn = !this.caretOn;
     const { scale } = this;
     const rect = {
-      x: CARET.x * scale,
-      y: CARET.y * scale,
-      width: CARET.width * scale,
-      height: CARET.height * scale,
+      x: Math.round(CARET.x * scale),
+      y: Math.round(CARET.y * scale),
+      width: bufferSide(CARET.width, scale),
+      height: bufferSide(CARET.height, scale),
     };
-    const bufferWidth = this.size.width * scale;
-    const bufferHeight = this.size.height * scale;
+    const bufferWidth = bufferSide(this.size.width, scale);
+    const bufferHeight = bufferSide(this.size.height, scale);
     if (rect.x + rect.width > bufferWidth || rect.y + rect.height > bufferHeight) return;
     this.post(TOPLEVEL, () => {
       const color = this.caretOn
@@ -220,8 +220,8 @@ export class HarnessHost implements DesktopHost {
     this.send({ type: 'surface', id: POPUP, role: 'popup', parent: TOPLEVEL, ...POPUP_RECT });
     this.post(POPUP, () => {
       const { scale } = this;
-      const width = POPUP_RECT.width * scale;
-      const height = POPUP_RECT.height * scale;
+      const width = bufferSide(POPUP_RECT.width, scale);
+      const height = bufferSide(POPUP_RECT.height, scale);
       const pixels = paintPopup(POPUP_RECT.width, POPUP_RECT.height, scale);
       return this.frame(POPUP, width, height, [{ x: 0, y: 0, width, height, pixels }]);
     });

@@ -12,6 +12,7 @@ mod chooser;
 mod codec;
 mod message;
 mod pixels;
+mod scale;
 mod transfer;
 
 pub use chooser::{ListingError, MAX_CHOSEN_FOLDERS, MAX_LABEL_CHARS, MAX_LISTING_ENTRIES};
@@ -21,6 +22,7 @@ pub use message::{
     is_web_link,
 };
 pub use pixels::{PixelError, pack_rect, unpack_rect};
+pub use scale::{SCALE_DENOMINATOR, whole_scale};
 pub use transfer::{
     CLIPBOARD_MIMES, ClipboardItem, FileRef, MAX_CLIPBOARD_IMAGE_BYTES, MAX_CLIPBOARD_OFFER_BYTES,
     MAX_FILE_BYTES, MAX_FILE_CHUNK, MAX_FILE_NAME_BYTES, MAX_PATH_BYTES, MAX_TRANSFER_FILES,
@@ -41,7 +43,7 @@ pub const MAX_FRAME_RECTS: usize = 256;
 /// The most frames of one window that may wait for this computer at once: one being drawn
 /// there while the next is made and sent.
 pub const MAX_FRAMES_IN_FLIGHT: u32 = 2;
-/// The highest scale Linux renders at.
+/// The highest scale Linux renders at; fractional ones (`scale_120`) go up to it too.
 pub const MAX_SCALE: u32 = 4;
 /// Window titles, in characters.
 pub const MAX_TITLE_CHARS: usize = 1024;

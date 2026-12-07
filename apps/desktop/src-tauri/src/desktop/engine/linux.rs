@@ -76,10 +76,18 @@ impl Engine {
                 id,
                 serial,
                 scale,
+                scale_120,
                 width,
                 height,
                 rects,
-            } => self.frame(id, serial, (scale, width, height), &rects, payload, now)?,
+            } => self.frame(
+                id,
+                serial,
+                (scale, scale_120, width, height),
+                &rects,
+                payload,
+                now,
+            )?,
             ToHost::Cursor { shape } => {
                 self.cursor = shape;
                 let target = self.pointer_window.or(self.focused);

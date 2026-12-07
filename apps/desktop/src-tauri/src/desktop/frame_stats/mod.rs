@@ -25,6 +25,7 @@ use cm_desktop_wire::WindowId;
 use tokio::time::Instant;
 
 use self::window::{BURST_GAP, WindowStats};
+use super::scale::Scale;
 
 /// What the page measured of a frame it answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +96,7 @@ impl FrameStats {
         toplevel: WindowId,
         (id, serial): (WindowId, u64),
         (bytes, pixels): (usize, u64),
-        size: Option<(u32, u32, u32)>,
+        size: Option<(Scale, u32, u32)>,
         now: Instant,
     ) {
         let top = self.toplevels.entry(toplevel).or_insert_with(|| Toplevel {

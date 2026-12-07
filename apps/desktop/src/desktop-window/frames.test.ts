@@ -84,6 +84,17 @@ describe('FrameReceiver', () => {
     expect(surfaces.get(1)?.buffer).toEqual({ width: 24, height: 10, scale: 2 });
   });
 
+  it('keeps the exact scale of a frame Linux rendered at 125 %', () => {
+    const { frames, surfaces, acknowledged } = receiver();
+    frames.receive(
+      encodeFrame({ id: 1, serial: 1, scale: 1.25, width: 1252, height: 877 }, [
+        { x: 1251, y: 876, width: 1, height: 1, pixels: pixels(1, 1) },
+      ]),
+    );
+    expect(surfaces.get(1)?.buffer).toEqual({ width: 1252, height: 877, scale: 1.25 });
+    expect(acknowledged).toEqual([[1, 1]]);
+  });
+
   it('keeps a popup’s pixels that arrive before its geometry', () => {
     const { frames, surfaces } = receiver();
     frames.receive(

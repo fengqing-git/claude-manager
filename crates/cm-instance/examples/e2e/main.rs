@@ -168,6 +168,12 @@ async fn run(env: &mut Env, step: &str) -> anyhow::Result<()> {
             })
             .await
         }
+        "desktop-scale" => {
+            with_vm(env, async |env, runtime, _| {
+                desktop::scale(env, runtime).await
+            })
+            .await
+        }
         "desktop-serve" => {
             with_vm(env, async |env, runtime, _| {
                 desktop::serve(env, runtime).await
@@ -184,7 +190,7 @@ async fn run(env: &mut Env, step: &str) -> anyhow::Result<()> {
         }
         "all" => all(env).await,
         _ => bail!(
-            "usage: e2e <create|boot|provision|checks|shares|sessions|environment|exit-ip|idle|wake|throughput|flow|lan|builds|memory|charge|footprint|periodic|usage|export|claude-version|stop|all|run SCRIPT|desktop|desktop-chooser|desktop-reveal|desktop-appearance|desktop-stop|desktop-perf|desktop-serve|desktop-sh SCRIPT>"
+            "usage: e2e <create|boot|provision|checks|shares|sessions|environment|exit-ip|idle|wake|throughput|flow|lan|builds|memory|charge|footprint|periodic|usage|export|claude-version|stop|all|run SCRIPT|desktop|desktop-chooser|desktop-reveal|desktop-appearance|desktop-stop|desktop-perf|desktop-scale|desktop-serve|desktop-sh SCRIPT>"
         ),
     }
 }

@@ -23,7 +23,9 @@ use cm_desktop_wire::{
 use cm_model::DesktopApp;
 use tokio::time::Instant;
 
-pub(super) use self::effects::{Chooser, Effect, Listing, Native, NativeState, PageMessage, Size};
+pub(super) use self::effects::{
+    Chooser, Effect, Listing, Native, NativeState, PageMessage, Screen, Size,
+};
 use self::throttle::{Released, Throttle};
 pub(super) use self::transfer::DropTarget;
 use super::bucket::Bucket;
@@ -130,11 +132,13 @@ pub(super) struct Engine {
     stats: FrameStats,
     keys_down: BTreeSet<u32>,
     intent: Intent,
-    output: Option<(u32, u32, u32)>,
+    output: Option<Screen>,
     /// What Linux was last told: this computer shows apps dark.
     dark: bool,
-    /// The highest scale Linux was told; a frame at a higher one is not for this computer.
+    /// The highest whole scale Linux was told; a frame at a higher one is not for this computer.
     max_scale: u32,
+    /// Linux was told an exact scale (`scale_120`): only then may its frames carry one.
+    told_scale_120: bool,
     focused: Option<WindowId>,
     /// The toplevel that had the focus last, for a picker shown while none has it.
     last_focused: Option<WindowId>,
@@ -191,6 +195,7 @@ impl Engine {
             output: None,
             dark: false,
             max_scale: 1,
+            told_scale_120: false,
             focused: None,
             last_focused: None,
             pointer_window: None,
@@ -224,17 +229,17 @@ impl Engine {
     }
 
     /// The first message to Linux: the screen, in logical pixels, and light or dark.
-    pub(super) fn hello(&mut self, scale: u32, width: u32, height: u32, dark: bool) {
-        self.output = Some((scale, width, height));
-        self.max_scale = self.max_scale.max(scale);
+    pub(super) fn hello(&mut self, screen: Screen, dark: bool) {
+        self.tell_screen(screen);
         self.dark = dark;
         self.guest(ToGuest::Hello {
             version: VERSION,
-            scale,
-            output_width: width,
-            output_height: height,
+            scale: screen.scale,
+            output_width: screen.width,
+            output_height: screen.height,
             dark,
             frames_in_flight: MAX_FRAMES_IN_FLIGHT,
+            scale_120: screen.scale_120,
         });
         self.send_waiting_pages();
     }
@@ -248,17 +253,24 @@ impl Engine {
         }
     }
 
-    /// The screen the session's windows are on, when it changes.
-    pub(super) fn output(&mut self, scale: u32, width: u32, height: u32) {
-        if self.output.is_some() && self.output != Some((scale, width, height)) {
-            self.output = Some((scale, width, height));
-            self.max_scale = self.max_scale.max(scale);
+    /// The screen the session's windows are on, when it changes: its exact scale alone too
+    /// (125 % and 150 % both have the whole scale 2).
+    pub(super) fn output(&mut self, screen: Screen) {
+        if self.output.is_some() && self.output != Some(screen) {
+            self.tell_screen(screen);
             self.guest(ToGuest::Output {
-                scale,
-                width,
-                height,
+                scale: screen.scale,
+                width: screen.width,
+                height: screen.height,
+                scale_120: screen.scale_120,
             });
         }
+    }
+
+    fn tell_screen(&mut self, screen: Screen) {
+        self.output = Some(screen);
+        self.max_scale = self.max_scale.max(screen.scale);
+        self.told_scale_120 |= screen.scale_120.is_some();
     }
 
     /// Bytes from Linux. What they change in the windows comes out once, at the end.

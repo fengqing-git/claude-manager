@@ -4,7 +4,6 @@ use wayland_protocols::xdg::shell::server::xdg_surface;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
-use crate::geometry::Rect;
 use crate::linux::state::State;
 use crate::linux::surface::Role;
 use crate::linux::window::WindowKey;
@@ -46,7 +45,7 @@ impl State {
             Role::Subsurface(_) => Target::Subsurface,
             _ => Target::Nothing,
         };
-        let committed = surface.commit();
+        let committed = surface.commit(self.told.recent());
         match target {
             Target::Nothing => self.defer_callbacks(committed.callbacks),
             Target::Window(key) => self.commit_window(key, committed),
@@ -63,13 +62,7 @@ impl State {
                 if committed.is_resized || committed.is_unmapped {
                     self.damage_whole_window(key);
                 } else {
-                    let scale = self.surfaces.get(id).map_or(1, |surface| surface.scale);
-                    let rects: Vec<Rect> = committed
-                        .damage
-                        .iter()
-                        .map(|rect| rect.translate(x * scale, y * scale))
-                        .collect();
-                    self.damage_window(key, &rects);
+                    self.damage_window(key, &committed.damage, id, (x, y));
                 }
                 if let Some(window) = self.windows.get_mut(key) {
                     window.callbacks.extend(committed.callbacks);

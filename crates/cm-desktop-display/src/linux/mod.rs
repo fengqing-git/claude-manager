@@ -13,6 +13,7 @@ mod decoration;
 mod dnd;
 mod file_manager;
 mod folders;
+mod fractional_scale;
 mod frame_out;
 mod from_host;
 mod host;
@@ -39,6 +40,7 @@ mod subsurface;
 mod surface;
 mod text_input;
 mod toplevel;
+mod viewporter;
 mod window;
 mod windowing;
 

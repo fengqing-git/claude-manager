@@ -4,7 +4,8 @@
 //! logs its side (`DESKTOP_DISPLAY_TIMING`); this side logs arrivals and answers frames at
 //! once, so the round trip leaves out drawing on this Mac (the app's page adds that).
 //!
-//! `E2E_PERF_SCALES` (default `2,1`), `E2E_PERF_REFRESH_MHZ` (the refresh rate told to Linux
+//! `E2E_PERF_SCALES` (default `2,1`; a whole scale as a Mac sends it, one with a decimal
+//! point, such as `1.25`, exact as Windows sends it), `E2E_PERF_REFRESH_MHZ` (the refresh rate told to Linux
 //! apps; 60000 by default), `E2E_PERF_IN_FLIGHT` (frames a window may have unanswered, 1 or
 //! 2; the most by default), `E2E_PERF_PAGE_MS` (answer each frame as if a page took this
 //! long to draw it, one after another; 0, answering on arrival, by default),
@@ -16,7 +17,9 @@
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
-use cm_desktop_wire::{ToGuest, ToHost, VERSION, WindowId};
+use cm_desktop_wire::{
+    MAX_SCALE, SCALE_DENOMINATOR, ToGuest, ToHost, VERSION, WindowId, whole_scale,
+};
 use cm_instance::{InstanceRuntime, SessionCommand, SessionHandle, SessionRequest};
 
 use crate::desktop::checks::SCREEN;
@@ -44,21 +47,18 @@ const TYPED: &[u32] = &[
 ];
 
 pub async fn perf(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()> {
+    let scales = perf_scales(&std::env::var("E2E_PERF_SCALES").unwrap_or_else(|_| "2,1".into()))?;
     let version = prepare::install(env, runtime).await?;
     let secret = prepare::keyring_secret(env)?;
     stage_app(env, runtime).await?;
     let out = env.path("desktop/perf");
     std::fs::create_dir_all(&out)?;
-    let scales: Vec<u32> = std::env::var("E2E_PERF_SCALES")
-        .unwrap_or_else(|_| "2,1".into())
-        .split(',')
-        .filter_map(|scale| scale.trim().parse().ok())
-        .collect();
     let refresh = std::env::var("E2E_PERF_REFRESH_MHZ").ok();
     env.report.note(
         "desktop-perf",
         format!(
-            "Claude Desktop {version}; scales {scales:?}; refresh told to Linux {} mHz; {} frames in flight; a stand-in page drawing each frame for {:?}, answering {:?} later",
+            "Claude Desktop {version}; scales {:?}; refresh told to Linux {} mHz; {} frames in flight; a stand-in page drawing each frame for {:?}, answering {:?} later",
+            scales.iter().map(|scale| scale.label.as_str()).collect::<Vec<_>>(),
             refresh.as_deref().unwrap_or("60000 (default)"),
             perf_in_flight(),
             page_time(),
@@ -69,15 +69,108 @@ pub async fn perf(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()
     if std::env::var("E2E_PERF_ONLY").is_ok_and(|only| only == "transport") {
         return Ok(());
     }
-    for scale in scales {
+    for scale in &scales {
         run_scale(env, runtime, &secret, scale, refresh.as_deref()).await?;
     }
     Ok(())
 }
 
+/// A scale as this computer's hello gives it.
+/// `E2E_PERF_SCALES`, every entry a scale: one that is not stops the run before it starts.
+fn perf_scales(list: &str) -> anyhow::Result<Vec<PerfScale>> {
+    list.split(',')
+        .map(|entry| {
+            PerfScale::parse(entry).with_context(|| {
+                format!(
+                    "E2E_PERF_SCALES: {entry:?} is not a scale from 1 to {MAX_SCALE}, whole (2) or with a decimal point (1.25), in a list split by commas"
+                )
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone)]
+pub struct PerfScale {
+    /// `2`, `1.25`.
+    pub label: String,
+    pub scale: u32,
+    pub scale_120: Option<u32>,
+}
+
+impl PerfScale {
+    /// `2` is whole, as a Mac sends it; `1.25` (any decimal point) exact, as Windows does.
+    pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if let Ok(scale) = text.parse::<u32>() {
+            return (1..=MAX_SCALE).contains(&scale).then(|| Self {
+                label: text.to_owned(),
+                scale,
+                scale_120: None,
+            });
+        }
+        let exact: f64 = text.parse().ok()?;
+        let scale_120 = (exact * f64::from(SCALE_DENOMINATOR)).round();
+        if !(f64::from(SCALE_DENOMINATOR)..=f64::from(MAX_SCALE * SCALE_DENOMINATOR))
+            .contains(&scale_120)
+        {
+            return None;
+        }
+        let scale_120 = scale_120 as u32;
+        Some(Self {
+            label: text.to_owned(),
+            scale: whole_scale(scale_120),
+            scale_120: Some(scale_120),
+        })
+    }
+
+    pub fn exact_120(&self) -> u32 {
+        self.scale_120.unwrap_or(self.scale * SCALE_DENOMINATOR)
+    }
+
+    /// Buffer pixels for `logical` pixels: the frame's side.
+    pub fn pixels(&self, logical: u32) -> u32 {
+        (logical * self.exact_120()).div_ceil(SCALE_DENOMINATOR)
+    }
+
+    pub fn hello(&self, output: (u32, u32)) -> ToGuest {
+        ToGuest::Hello {
+            version: VERSION,
+            scale: self.scale,
+            output_width: output.0,
+            output_height: output.1,
+            dark: false,
+            frames_in_flight: perf_in_flight(),
+            scale_120: self.scale_120,
+        }
+    }
+}
+
+/// Whether a window's last frame is its logical size at `scale`; a line saying what it was.
+pub fn frame_fits(host: &Host, id: WindowId, scale: &PerfScale) -> (bool, String) {
+    let Some(window) = host.windows.get(&id) else {
+        return (false, format!("window {id} is gone"));
+    };
+    let (_, _, width, height) = window.rect;
+    let expected = (scale.pixels(width), scale.pixels(height));
+    let sent = (
+        window.scale,
+        window.scale_120,
+        (window.width, window.height),
+    );
+    (
+        (window.width, window.height) == expected
+            && window.scale == scale.scale
+            && window.scale_120 == scale.scale_120,
+        format!(
+            "{width}×{height} logical at {}: frame {}×{} (expected {}×{}), scale {} scale_120 {:?}",
+            scale.label, sent.2.0, sent.2.1, expected.0, expected.1, sent.0, sent.1
+        ),
+    )
+}
+
 /// Copies Claude Desktop's Electron next to an `app.asar` of the stand-in conversation (the
 /// package only loads apps from an asar).
-async fn stage_app(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()> {
+pub(super) async fn stage_app(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()> {
     let source = env.path("desktop/files/perf-app");
     std::fs::create_dir_all(&source)?;
     for (name, text) in APP_FILES {
@@ -304,9 +397,10 @@ async fn run_scale(
     env: &mut Env,
     runtime: &InstanceRuntime,
     secret: &str,
-    scale: u32,
+    perf_scale: &PerfScale,
     refresh: Option<&str>,
 ) -> anyhow::Result<()> {
+    let scale = perf_scale.label.as_str();
     let log = format!("/tmp/cm-perf-timing-{scale}.log");
     let mut display_env = vec![("DESKTOP_DISPLAY_TIMING".to_owned(), log.clone())];
     if let Some(refresh) = refresh {
@@ -316,15 +410,7 @@ async fn run_scale(
     host.ack_first = true;
     host.page_time = page_time();
     host.ack_delay = env_ms("E2E_PERF_ACK_DELAY_MS");
-    host.send(&ToGuest::Hello {
-        version: VERSION,
-        scale,
-        output_width: SCREEN.0,
-        output_height: SCREEN.1,
-        dark: false,
-        frames_in_flight: perf_in_flight(),
-    })
-    .await?;
+    host.send(&perf_scale.hello(SCREEN)).await?;
     let has_main = host
         .pump_until(Duration::from_secs(120), |host| host.toplevel().is_some())
         .await;
@@ -333,6 +419,14 @@ async fn run_scale(
     };
     host.settle(Duration::from_secs(3), Duration::from_secs(60))
         .await;
+    let out = env.path("desktop/perf");
+    host.save_png(claude, &out.join(format!("claude-{scale}.png")))?;
+    let (fits, size) = frame_fits(&host, claude, perf_scale);
+    env.report.check(
+        &format!("desktop-perf scale {scale}: frame size"),
+        fits,
+        size,
+    );
     host.skip_pixels = true;
     let mut phases = Vec::new();
     let mut meter = Meter::new(env);
@@ -458,7 +552,6 @@ async fn run_scale(
     host.pump_for(Duration::from_secs(8)).await;
     let ran = guest::sh(runtime, &format!("cat {log}")).await?;
     let report = perf_stats::report(scale, &host, &phases, &ran.stdout);
-    let out = env.path("desktop/perf");
     std::fs::write(out.join(format!("timing-{scale}.log")), &ran.stdout)?;
     std::fs::write(
         out.join(format!("frames-{scale}.csv")),
@@ -531,7 +624,7 @@ async fn timed(
     })
 }
 
-async fn tap(host: &mut Host, code: u32) -> anyhow::Result<Instant> {
+pub(super) async fn tap(host: &mut Host, code: u32) -> anyhow::Result<Instant> {
     let at = Instant::now();
     host.send(&ToGuest::Key {
         code,
@@ -548,7 +641,10 @@ async fn tap(host: &mut Host, code: u32) -> anyhow::Result<Instant> {
 }
 
 /// Starts the stand-in conversation as a second client and waits for its window.
-async fn spawn_app(host: &mut Host, runtime: &InstanceRuntime) -> anyhow::Result<WindowId> {
+pub(super) async fn spawn_app(
+    host: &mut Host,
+    runtime: &InstanceRuntime,
+) -> anyhow::Result<WindowId> {
     let script = format!(
         r#"d=$(ls -d /run/user/$(id -u)/cm-desktop.* /tmp/cm-desktop-$(id -u)/cm-desktop.* 2>/dev/null | head -1)
 cd {APP_DIR} && WAYLAND_DISPLAY=$d/wayland-0 XDG_SESSION_TYPE=wayland NO_AT_BRIDGE=1 setsid -f ./cm-perf --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 --disable-gpu --no-sandbox --user-data-dir=$HOME/.cache/cm-perf-profile >/tmp/cm-perf-app.log 2>&1 < /dev/null
@@ -575,7 +671,7 @@ fn ready_window(host: &Host) -> Option<WindowId> {
         .map(|(id, _)| *id)
 }
 
-fn title_of(host: &Host, id: WindowId) -> String {
+pub(super) fn title_of(host: &Host, id: WindowId) -> String {
     host.windows
         .get(&id)
         .and_then(|window| window.title.clone())
@@ -814,4 +910,21 @@ fn env_ms(name: &str) -> Duration {
         .and_then(|ms| ms.parse::<f64>().ok())
         .filter(|ms| ms.is_finite() && *ms >= 0.0)
         .map_or(Duration::ZERO, |ms| Duration::from_secs_f64(ms / 1000.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_a_list_of_scales_only_when_every_entry_is_one() {
+        let scales = perf_scales("2, 1.25,1").unwrap();
+        let labels: Vec<&str> = scales.iter().map(|scale| scale.label.as_str()).collect();
+        assert_eq!(labels, ["2", "1.25", "1"]);
+        assert_eq!(scales[1].scale_120, Some(150));
+        for list in ["1,25", "2,", "1.25;2", "0.5", "x"] {
+            let error = perf_scales(list).unwrap_err().to_string();
+            assert!(error.starts_with("E2E_PERF_SCALES: "), "{list}: {error}");
+        }
+    }
 }

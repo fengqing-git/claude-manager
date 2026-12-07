@@ -48,6 +48,7 @@ impl Screen {
             output_height: 900,
             dark: false,
             frames_in_flight: cm_desktop_wire::MAX_FRAMES_IN_FLIGHT,
+            scale_120: None,
         })
     }
 

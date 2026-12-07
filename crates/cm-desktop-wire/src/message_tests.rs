@@ -39,6 +39,7 @@ fn rejects_a_frame_rectangle_outside_its_buffer() {
         id: 1,
         serial: 1,
         scale: 2,
+        scale_120: None,
         width: 100,
         height: 100,
         rects: vec![FrameRect {
@@ -58,6 +59,7 @@ fn rejects_a_frame_whose_blocks_do_not_fill_the_payload() {
         id: 1,
         serial: 1,
         scale: 1,
+        scale_120: None,
         width: 100,
         height: 100,
         rects: vec![FrameRect {
@@ -85,6 +87,7 @@ fn rejects_rectangles_that_cover_more_than_the_buffer() {
         id: 1,
         serial: 1,
         scale: 1,
+        scale_120: None,
         width: 100,
         height: 100,
         rects: vec![rect, rect],
@@ -246,6 +249,7 @@ fn rejects_a_scale_of_zero() {
         output_height: 900,
         dark: false,
         frames_in_flight: 1,
+        scale_120: None,
     };
     assert!(hello.validate().is_err());
 }
@@ -298,6 +302,7 @@ fn a_hello_without_frames_in_flight_means_one_and_any_offer_is_taken() {
         output_height: 900,
         dark: false,
         frames_in_flight,
+        scale_120: None,
     };
     // Any offer is fine: Linux clamps it to what it can do.
     for offer in [

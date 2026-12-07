@@ -35,7 +35,7 @@ async fn frame(stats: &mut FrameStats, answer_ms: u64, previous_paint: Option<Op
         1,
         (1, serial),
         (4096, 1000),
-        Some((2, 200, 100)),
+        Some((Scale::of_frame(2, None), 200, 100)),
         Instant::now(),
     );
     advance(MS).await;
@@ -242,4 +242,27 @@ async fn writes_the_line_the_documentation_shows() {
             .bytes()
             .all(|byte| byte.is_ascii_digit() || b"./x@s-".contains(&byte))
     }));
+}
+
+/// A window at 125 % on Windows, as the shell writes it. The daemon's `feedback/desktop_frames.rs`
+/// takes this very line: the two keep it alike.
+const FRACTIONAL_LINE: &str = "window=3 secs=30 frames=61 busy=1.0s fps=60.0 kib=2 mpx=2.00 \
+    size=2560x1550@1.25 late=0 superseded=1 inputs=0 unanswered=0 gap=16.9/16.9 turn=8.1/8.1 \
+    shell=- page=- work=- paint=- drawn=- input=-";
+
+#[tokio::test(start_paused = true)]
+async fn writes_an_exact_scale_as_the_daemon_takes_it() {
+    let start = Instant::now();
+    let mut stats = WindowStats::new(start);
+    let buffer = (Scale::of_frame(2, Some(150)), 2560, 1550);
+    stats.arrived(2048, 2_000_000, Some(buffer), None);
+    for _ in 0..60 {
+        stats.arrived(2048, 2_000_000, None, Some(Duration::from_micros(16_667)));
+        stats.turn.record(MS * 8);
+    }
+    stats.superseded();
+    assert_eq!(
+        stats.summary(3, start + Duration::from_secs(30)),
+        FRACTIONAL_LINE
+    );
 }

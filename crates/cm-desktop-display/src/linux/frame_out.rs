@@ -35,7 +35,7 @@ pub(crate) struct FrameLog {
 pub(crate) struct Unsent {
     pub id: WindowId,
     pub serial: u64,
-    /// Scale, width and height of the frame.
+    /// Scale (120ths), width and height of the frame.
     pub size: (u32, u32, u32),
     pub rects: Vec<Rect>,
 }
@@ -90,7 +90,7 @@ impl FrameWriter {
                 let _ = events.send(FromHost::Unsent(Unsent {
                     id: plan.id,
                     serial: plan.serial,
-                    size: (plan.scale, plan.width, plan.height),
+                    size: (plan.scale_120(), plan.width, plan.height),
                     rects: plan.rects,
                 }));
                 // Over the message limit: not a size to keep.
@@ -115,7 +115,7 @@ impl FrameWriter {
                 u64::from(plan.width) * u64::from(plan.height),
                 log.app_us.map_or(-1, |us| us as i64),
                 log.commits,
-                plan.scale,
+                plan.scale_shown(),
                 times.total_us,
                 times.bands,
                 times.threads,

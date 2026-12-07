@@ -1,6 +1,7 @@
 import type { DesktopWindow } from '../desktopWindow';
+import { isDrawnForCanvas } from '../renderer';
 import { encodeFrame } from './frameEncoder';
-import { fill, roundTopCorners } from './syntheticScreen';
+import { bufferSide, fill, roundTopCorners, screenScale } from './syntheticScreen';
 
 // Draws known pixels through the page's own path and reads the canvas back: BGRA order,
 // premultiplied blending of a popup, pixel-exact placement at the window's scale, and the
@@ -19,9 +20,10 @@ export interface CheckResult {
 }
 
 export function runPixelCheck(desktop: DesktopWindow, canvas: HTMLCanvasElement): CheckResult[] {
-  const scale = Math.min(4, Math.max(1, Math.round(window.devicePixelRatio || 1)));
-  const width = 200 * scale;
-  const height = 120 * scale;
+  const scale = screenScale();
+  const toBuffer = (logical: number) => Math.round(logical * scale);
+  const width = bufferSide(200, scale);
+  const height = bufferSide(120, scale);
   const toplevel = new Uint8Array(width * height * 4);
   fill(
     toplevel,
@@ -32,7 +34,7 @@ export function runPixelCheck(desktop: DesktopWindow, canvas: HTMLCanvasElement)
   fill(
     toplevel,
     width,
-    { x: 20 * scale, y: 0, width: 10 * scale, height: 10 * scale },
+    { x: toBuffer(20), y: 0, width: toBuffer(10), height: toBuffer(10) },
     {
       blue: 255,
       green: 0,
@@ -40,11 +42,11 @@ export function runPixelCheck(desktop: DesktopWindow, canvas: HTMLCanvasElement)
       alpha: 255,
     },
   );
-  roundTopCorners(toplevel, width, CORNER_RADIUS * scale);
+  roundTopCorners(toplevel, width, toBuffer(CORNER_RADIUS));
   // A one-pixel checkerboard survives only if buffer pixels land on device pixels.
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
-      const index = ((100 * scale + y) * width + 100 * scale + x) * 4;
+      const index = ((toBuffer(100) + y) * width + toBuffer(100) + x) * 4;
       const value = (x + y) % 2 ? 255 : 0;
       toplevel.set([value, value, value, 255], index);
     }
@@ -65,8 +67,8 @@ export function runPixelCheck(desktop: DesktopWindow, canvas: HTMLCanvasElement)
     ]),
   );
 
-  const popupWidth = 40 * scale;
-  const popupHeight = 20 * scale;
+  const popupWidth = bufferSide(40, scale);
+  const popupHeight = bufferSide(20, scale);
   const popup = new Uint8Array(popupWidth * popupHeight * 4);
   // White at half opacity, premultiplied.
   fill(
@@ -142,9 +144,10 @@ export function runPixelCheck(desktop: DesktopWindow, canvas: HTMLCanvasElement)
       : []),
   ].map((check) => ({ ...check, ok: close(check.expected, check.actual) }));
 
-  if (Math.abs(ratio - scale) < 1e-3) {
-    const base = 100 * scale;
-    const actual = [0, 1, 2, 3].map((step) => read(base + step, base + inset * scale)[0] ?? -1);
+  if (isDrawnForCanvas(scale, ratio, canvas.width)) {
+    const base = toBuffer(100);
+    const top = base + toBuffer(inset);
+    const actual = [0, 1, 2, 3].map((step) => read(base + step, top)[0] ?? -1);
     const expected = [0, 255, 0, 255];
     results.push({
       name: 'one buffer pixel per device pixel',

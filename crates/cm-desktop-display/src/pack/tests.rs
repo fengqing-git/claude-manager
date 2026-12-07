@@ -84,11 +84,7 @@ fn check(packer: &mut Packer, rects: &[Rect], layers: &[Layer<'_>]) -> Vec<u8> {
 #[test]
 fn bands_of_a_large_frame_join_back_into_one_block_per_rectangle() {
     let window = page(300, 200, 1);
-    let layers = [Layer {
-        canvas: &window,
-        x: 0,
-        y: 0,
-    }];
+    let layers = [Layer::new(&window, 0, 0)];
     let rects = [Rect::new(0, 0, 300, 160), Rect::new(10, 170, 50, 30)];
     let mut packer = Packer::new(Limits {
         min_band_bytes: 20_000,
@@ -111,28 +107,9 @@ fn threads_and_one_thread_unpack_to_the_same_pixels_for_any_stack() {
     let shadowed = page(140, 110, 3);
     let popup = page(30, 20, 4);
     let stacks: [Vec<Layer<'_>>; 3] = [
-        vec![Layer {
-            canvas: &window,
-            x: 0,
-            y: 0,
-        }],
-        vec![Layer {
-            canvas: &shadowed,
-            x: -10,
-            y: -10,
-        }],
-        vec![
-            Layer {
-                canvas: &window,
-                x: 0,
-                y: 0,
-            },
-            Layer {
-                canvas: &popup,
-                x: 40,
-                y: 50,
-            },
-        ],
+        vec![Layer::new(&window, 0, 0)],
+        vec![Layer::new(&shadowed, -10, -10)],
+        vec![Layer::new(&window, 0, 0), Layer::new(&popup, 40, 50)],
     ];
     let frames = [
         vec![Rect::new(0, 0, 120, 90)],
@@ -152,11 +129,7 @@ fn threads_and_one_thread_unpack_to_the_same_pixels_for_any_stack() {
 #[test]
 fn small_frames_stay_on_the_calling_thread_in_one_piece() {
     let window = page(64, 64, 5);
-    let layers = [Layer {
-        canvas: &window,
-        x: 0,
-        y: 0,
-    }];
+    let layers = [Layer::new(&window, 0, 0)];
     let mut packer = Packer::new(Limits::for_this_machine());
     let mut payload = Vec::new();
     let packed = packer.pack(&[Rect::new(0, 0, 64, 64)], &layers, &mut payload, false);
@@ -172,7 +145,7 @@ fn window_bytes(canvas: &Canvas, width: i32, height: i32) -> Vec<u8> {
     let mut out = Vec::new();
     compose(
         Rect::from_size(width, height),
-        &[Layer { canvas, x: 0, y: 0 }],
+        &[Layer::new(canvas, 0, 0)],
         &mut out,
     );
     out
@@ -210,11 +183,7 @@ fn buffers_carry_no_pixels_from_one_frame_into_the_next() {
     let small = page(40, 30, 7);
     let mut packer = Packer::new(threaded());
     for (canvas, width, height) in [(&big, 200, 150), (&small, 40, 30), (&big, 200, 150)] {
-        let layers = [Layer {
-            canvas,
-            x: -3,
-            y: 0,
-        }];
+        let layers = [Layer::new(canvas, -3, 0)];
         check(&mut packer, &[Rect::new(0, 0, width - 3, height)], &layers);
         check(
             &mut packer,
@@ -228,18 +197,7 @@ fn buffers_carry_no_pixels_from_one_frame_into_the_next() {
 fn helpers_wait_for_the_next_frame_and_leave_the_canvases_unshared() {
     let window = page(400, 300, 8);
     let popup = page(60, 40, 9);
-    let layers = [
-        Layer {
-            canvas: &window,
-            x: 0,
-            y: 0,
-        },
-        Layer {
-            canvas: &popup,
-            x: 100,
-            y: 100,
-        },
-    ];
+    let layers = [Layer::new(&window, 0, 0), Layer::new(&popup, 100, 100)];
     let mut packer = Packer::new(threaded());
     for round in 0..20 {
         let rects = [Rect::new(0, round, 400, 300 - round)];
@@ -253,11 +211,7 @@ fn helpers_wait_for_the_next_frame_and_leave_the_canvases_unshared() {
 fn a_whole_window_on_one_thread_keeps_its_buffer() {
     // 2400 × 1600 needs more room than `KEEP_BYTES` in the output buffer.
     let window = page(2400, 1600, 10);
-    let layers = [Layer {
-        canvas: &window,
-        x: 0,
-        y: 0,
-    }];
+    let layers = [Layer::new(&window, 0, 0)];
     let mut packer = Packer::new(one_thread());
     let mut payload = Vec::new();
     let whole = [Rect::new(0, 0, 2400, 1600)];
@@ -344,11 +298,7 @@ fn random_frames_unpack_to_the_composed_pixels() {
             .collect();
         let layers: Vec<Layer<'_>> = canvases
             .iter()
-            .map(|canvas| Layer {
-                canvas,
-                x: below(80) as i32 - 40,
-                y: below(80) as i32 - 40,
-            })
+            .map(|canvas| Layer::new(canvas, below(80) as i32 - 40, below(80) as i32 - 40))
             .collect();
         let rects: Vec<Rect> = (0..1 + below(4))
             .map(|_| {

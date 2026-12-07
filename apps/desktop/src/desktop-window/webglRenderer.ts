@@ -1,4 +1,4 @@
-import { clampSide, isPixelExact, type Renderer } from './renderer';
+import { clampSide, placeLayer, type Renderer } from './renderer';
 
 // Pixels are uploaded as they come, BGRA bytes into an RGBA texture; the shader swaps red and
 // blue back. They are premultiplied, so popups blend with ONE, ONE_MINUS_SRC_ALPHA. `opaque`
@@ -170,7 +170,8 @@ export function createWebGlRenderer(
         const texture = textures.get(layer.id);
         if (!texture) continue;
         gl.bindTexture(gl.TEXTURE_2D, texture.texture);
-        const filter = isPixelExact(layer, ratio) ? gl.NEAREST : gl.LINEAR;
+        const place = placeLayer(layer, texture, ratio, canvas.width);
+        const filter = place.isPixelExact ? gl.NEAREST : gl.LINEAR;
         if (texture.filter !== filter) {
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
@@ -184,17 +185,14 @@ export function createWebGlRenderer(
           gl.uniform4f(program.source, middle, firstRow, 0, 0);
           gl.uniform1f(program.opaque, 1);
         } else {
-          const height = layer.band ?? texture.height / layer.scale;
-          gl.uniform4f(
-            program.rect,
-            layer.x * ratio,
-            layer.y * ratio,
-            (texture.width / layer.scale) * ratio,
-            height * ratio,
-          );
+          gl.uniform4f(program.rect, place.x, place.y, place.width, place.height);
+          const across = place.source.width / texture.width;
           // A band samples the middle of the first row all the way down.
-          if (layer.band === undefined) gl.uniform4f(program.source, 0, 0, 1, 1);
-          else gl.uniform4f(program.source, 0, firstRow, 1, 0);
+          if (layer.band === undefined) {
+            gl.uniform4f(program.source, 0, 0, across, place.source.height / texture.height);
+          } else {
+            gl.uniform4f(program.source, 0, firstRow, across, 0);
+          }
           gl.uniform1f(program.opaque, 0);
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -9,6 +9,7 @@ mod chooser;
 mod host;
 mod pages;
 mod safety;
+mod scale;
 mod transfer;
 
 /// An engine fed bytes as Linux would send them, with time under the test's control.
@@ -17,12 +18,17 @@ struct Linux {
 }
 
 impl Linux {
-    /// Past Linux's hello, with nothing open yet.
+    /// Past Linux's hello, with nothing open yet, on a Mac's screen.
     fn new() -> Self {
+        Self::on(screen(2, None))
+    }
+
+    /// Past Linux's hello on `screen`, with nothing open yet.
+    fn on(screen: Screen) -> Self {
         let mut linux = Self {
             engine: Engine::new(),
         };
-        linux.engine.hello(2, 1440, 900, false);
+        linux.engine.hello(screen, false);
         linux
             .send(&ToHost::Hello {
                 version: VERSION,
@@ -72,6 +78,16 @@ impl Linux {
     }
 }
 
+/// A 1440 × 900 screen at `scale`, and with `scale_120` (from Windows) at that exactly.
+fn screen(scale: u32, scale_120: Option<u32>) -> Screen {
+    Screen {
+        scale,
+        scale_120,
+        width: 1440,
+        height: 900,
+    }
+}
+
 fn window(id: WindowId, role: Role, parent: Option<WindowId>, x: i32, y: i32) -> ToHost {
     ToHost::Window {
         id,
@@ -91,6 +107,7 @@ fn frame(id: WindowId, serial: u64) -> (ToHost, Vec<u8>) {
         id,
         serial,
         scale: 2,
+        scale_120: None,
         width: 4,
         height: 4,
         rects: vec![FrameRect {
@@ -367,6 +384,7 @@ fn whole_frame(id: WindowId, serial: u64) -> (ToHost, Vec<u8>) {
         id,
         serial,
         scale: 2,
+        scale_120: None,
         width: 4,
         height: 4,
         rects: vec![FrameRect {
@@ -434,7 +452,7 @@ async fn an_abandoned_window_answers_every_frame_it_held() {
 #[tokio::test(start_paused = true)]
 async fn the_hello_offers_two_frames_in_flight() {
     let mut engine = Engine::new();
-    engine.hello(2, 1440, 900, false);
+    engine.hello(screen(2, None), false);
     assert!(engine.take_effects().iter().any(|effect| matches!(
         effect,
         Effect::Guest(ToGuest::Hello {
@@ -542,15 +560,21 @@ async fn cleans_titles_and_limits_before_the_native_window_takes_them() {
 #[tokio::test(start_paused = true)]
 async fn tells_linux_of_a_new_screen_only() {
     let mut linux = Linux::new();
-    linux.engine.output(2, 1440, 900);
+    linux.engine.output(screen(2, None));
     assert!(linux.guest().is_empty());
-    linux.engine.output(1, 1920, 1080);
+    linux.engine.output(Screen {
+        scale: 1,
+        scale_120: None,
+        width: 1920,
+        height: 1080,
+    });
     assert_eq!(
         linux.guest(),
         [ToGuest::Output {
             scale: 1,
             width: 1920,
-            height: 1080
+            height: 1080,
+            scale_120: None,
         }]
     );
 }

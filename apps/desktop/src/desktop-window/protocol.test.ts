@@ -10,8 +10,10 @@ import {
   utf8Length,
 } from './protocol';
 
+/** `header` as an object, or as JSON text for what `JSON.stringify` cannot write. */
 function frameBuffer(header: unknown, payload: Uint8Array = new Uint8Array(0)): ArrayBuffer {
-  const json = new TextEncoder().encode(JSON.stringify(header));
+  const text = typeof header === 'string' ? header : JSON.stringify(header);
+  const json = new TextEncoder().encode(text);
   const bytes = new Uint8Array(4 + json.length + payload.length);
   new DataView(bytes.buffer).setUint32(0, json.length, true);
   bytes.set(json, 4);
@@ -69,9 +71,27 @@ describe('parseFrame', () => {
     expect(refusal(frameBuffer({ ...header, serial: 2 ** 60 })).frame).toBeUndefined();
   });
 
+  // Windows scales between whole ones (125 %); Linux then renders at that scale exactly.
+  it.each([1, 1.25, 1.5, 1.75, 140 / 120, 2, 4])('takes a frame at scale %s', (scale) => {
+    const { header: parsed } = parseFrame(frameBuffer({ ...header, scale }, new Uint8Array(8)));
+    expect(parsed.scale).toBe(scale);
+  });
+
+  it('refuses an infinite scale, which JSON can spell', () => {
+    const json = JSON.stringify(header).replace('"scale":2', '"scale":1e999');
+    const error = refusal(frameBuffer(json, new Uint8Array(8)));
+    expect(error.message).toMatch(/scale/);
+    expect(error.frame).toEqual({ id: 1, serial: 7 });
+  });
+
   it.each([
     ['scale 0', { scale: 0 }, /scale/],
+    ['scale 0.5', { scale: 0.5 }, /scale/],
+    ['scale 4.5', { scale: 4.5 }, /scale/],
     ['scale 5', { scale: 5 }, /scale/],
+    ['a scale that is text', { scale: '2' }, /scale/],
+    ['NaN, which JSON writes as null', { scale: Number.NaN }, /scale/],
+    ['no scale', { scale: undefined }, /scale/],
     ['an empty buffer', { width: 0 }, /size/],
     ['a buffer over 16384', { height: 16_385 }, /size/],
     ['no rectangles', { rects: [] }, /count/],

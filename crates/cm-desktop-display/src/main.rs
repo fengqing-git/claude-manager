@@ -26,11 +26,13 @@ mod positioner;
 mod presence;
 mod repaint;
 mod roles;
+mod scale;
 mod stopping;
 mod timing;
 mod toplevel_states;
 mod transfers;
 mod url_gate;
+mod viewport;
 mod window_size;
 
 use std::process::ExitCode;

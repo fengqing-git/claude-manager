@@ -16,6 +16,7 @@ fn frame_of(id: WindowId, scale: u32, width: u32, height: u32) -> (ToHost, Vec<u
         id,
         serial: 1,
         scale,
+        scale_120: None,
         width,
         height,
         rects: vec![FrameRect {
