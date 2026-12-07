@@ -92,8 +92,9 @@ pub struct WhpxIrqchipFeatures {
     /// `WinHvPlatform.dll` exports `WHvSetVirtualProcessorInterruptControllerState2`, which
     /// QEMU needs together with the capability bit.
     pub interrupt_controller_state2: bool,
-    /// `WHvGetCapability(WHvCapabilityCodeProcessorPerfmonFeatures)` succeeds. Where it fails
-    /// (Windows 10, error 0x80370300) QEMU treats the OS as legacy and keeps its own APIC.
+    /// `WHvGetCapability(WHvCapabilityCodeProcessorPerfmonFeatures)` succeeds. Where it reports
+    /// `WHV_E_UNKNOWN_CAPABILITY` (Windows 10, 0x80370300) QEMU treats the OS as legacy and keeps
+    /// its own APIC. Any other failure is not a result: it is an error, never `false`.
     pub perfmon_features: bool,
 }
 
@@ -110,6 +111,22 @@ impl WhpxIrqchipFeatures {
             interrupt_controller_state2,
             perfmon_features,
         }
+    }
+}
+
+/// `WHV_E_UNKNOWN_CAPABILITY`: the hypervisor does not know the capability asked for.
+#[cfg(any(windows, test))]
+const UNKNOWN_CAPABILITY: i32 = 0x8037_0300_u32 as i32;
+
+/// Reads the result of asking for `ProcessorPerfmonFeatures`: readable, or unknown to this
+/// Windows. Any other failure, or a missing `WHvGetCapability`, is an error.
+#[cfg(any(windows, test))]
+pub(crate) fn perfmon_readable(result: io::Result<Option<(u64, u32)>>) -> io::Result<bool> {
+    match result {
+        Ok(Some(_)) => Ok(true),
+        Ok(None) => Err(io::Error::other("WHvGetCapability is missing")),
+        Err(error) if error.raw_os_error() == Some(UNKNOWN_CAPABILITY) => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -199,6 +216,18 @@ mod tests {
         assert!(!WhpxMemoryFeatures::new(true, 0).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(true, !1).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(false, 1).advise_gpa_range);
+    }
+
+    #[test]
+    fn only_the_unknown_capability_error_marks_a_legacy_windows() {
+        assert!(perfmon_readable(Ok(Some((0, 8)))).unwrap());
+        assert!(!perfmon_readable(Err(io::Error::from_raw_os_error(UNKNOWN_CAPABILITY))).unwrap());
+        // 0x80070005, access denied as an HRESULT, and a missing function are not "legacy".
+        assert!(
+            perfmon_readable(Err(io::Error::from_raw_os_error(0x8007_0005_u32 as i32))).is_err()
+        );
+        assert!(perfmon_readable(Err(io::Error::other("other"))).is_err());
+        assert!(perfmon_readable(Ok(None)).is_err());
     }
 
     #[test]

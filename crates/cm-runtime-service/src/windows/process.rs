@@ -30,6 +30,8 @@ pub(super) struct Guest {
     pub(super) pid: u32,
     pub(super) stdout: Option<std::io::PipeReader>,
     pub(super) stderr: Option<std::io::PipeReader>,
+    /// What an earlier start with `kernel-irqchip=on` wrote to stderr before it exited.
+    pub(super) earlier_stderr: Option<String>,
     _network: NetworkLease,
     _container: Container,
     _paths: LinuxPaths,
@@ -47,35 +49,40 @@ struct Prepared {
     paths: LinuxPaths,
 }
 
+/// An anonymous pipe holds far less than this, so a peek sees everything not yet read.
+const STDERR_PEEK: usize = 64 * 1024;
+
 static IRQCHIP_FALLBACK: crate::linux_irqchip_fallback::Fallback =
     crate::linux_irqchip_fallback::Fallback::new();
 
 impl Guest {
-    /// Starts QEMU, and once more without `kernel-irqchip=on` if that start fails.
+    /// Starts QEMU, and once more without `kernel-irqchip=on` if that start fails. What the
+    /// failed start wrote to stderr is kept in `earlier_stderr` for the client.
     pub(super) fn start_linux(
         release: &InstalledRelease,
         peer: &Peer,
         request: &crate::linux::Linux,
     ) -> io::Result<Self> {
-        crate::linux_irqchip_fallback::start(
+        let (mut guest, earlier) = crate::linux_irqchip_fallback::start(
             super::linux::kernel_irqchip(),
             &IRQCHIP_FALLBACK,
             |kernel_irqchip| Self::spawn_linux(release, peer, request, kernel_irqchip),
             Self::probe_start,
             super::diagnostics::kernel_irqchip_fallback,
-        )
+        )?;
+        guest.earlier_stderr = earlier;
+        Ok(guest)
     }
 
     /// Waits for the first stdout byte (QEMU's QMP greeting, sent once it is set up), an exit
-    /// or ten seconds. Nothing is consumed from stdout; an exit's stderr is read.
+    /// or ten seconds. Nothing is taken from either pipe: an exit's stderr is only copied, so
+    /// the normal relay still delivers it.
     fn probe_start(&mut self) -> crate::linux_irqchip_fallback::Start {
         use crate::linux_irqchip_fallback::Start;
-        use std::io::Read;
         let ready = |guest: &Self| {
-            guest
-                .stdout
-                .as_ref()
-                .is_none_or(|stdout| available(stdout.as_raw_handle()).unwrap_or(0) > 0)
+            guest.stdout.as_ref().is_none_or(|stdout| {
+                peek(stdout.as_raw_handle(), &mut []).is_ok_and(|(_, available)| available > 0)
+            })
         };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
@@ -87,15 +94,14 @@ impl Guest {
                     if ready(self) {
                         return Start::Running;
                     }
-                    let mut text = Vec::new();
-                    if let Some(stderr) = self.stderr.as_mut() {
-                        let count = available(stderr.as_raw_handle()).unwrap_or(0).min(8192);
-                        text.resize(count as usize, 0);
-                        let read = stderr.read(&mut text).unwrap_or(0);
-                        text.truncate(read);
-                    }
+                    let mut text = vec![0; STDERR_PEEK];
+                    let copied = self
+                        .stderr
+                        .as_ref()
+                        .and_then(|stderr| peek(stderr.as_raw_handle(), &mut text).ok())
+                        .map_or(0, |(copied, _)| copied);
                     return Start::Exited {
-                        stderr: String::from_utf8_lossy(&text).into_owned(),
+                        stderr: crate::linux_irqchip_fallback::tail(&text[..copied], STDERR_PEEK),
                     };
                 }
                 Ok(None) if std::time::Instant::now() < deadline => {}
@@ -320,6 +326,7 @@ impl Guest {
             pid: information.dwProcessId,
             stdout: Some(stdout),
             stderr: Some(stderr),
+            earlier_stderr: None,
             _network: network,
             _container: container,
             _paths: paths,
@@ -454,15 +461,29 @@ impl Drop for Attributes {
     }
 }
 
-/// Bytes waiting in an anonymous pipe, without taking them.
-fn available(pipe: HANDLE) -> io::Result<u32> {
-    let mut bytes = 0;
-    // SAFETY: only the byte count is asked for; no buffer is given.
-    let peeked = unsafe { PeekNamedPipe(pipe, null_mut(), 0, null_mut(), &mut bytes, null_mut()) };
+/// Copies what an anonymous pipe holds into `buffer` without taking it: the bytes copied and
+/// the bytes waiting.
+fn peek(pipe: HANDLE, buffer: &mut [u8]) -> io::Result<(usize, u32)> {
+    let (mut copied, mut waiting) = (0, 0);
+    // SAFETY: the buffer is as long as the size given; both outputs stay live.
+    let peeked = unsafe {
+        PeekNamedPipe(
+            pipe,
+            if buffer.is_empty() {
+                null_mut()
+            } else {
+                buffer.as_mut_ptr().cast()
+            },
+            buffer.len() as u32,
+            &mut copied,
+            &mut waiting,
+            null_mut(),
+        )
+    };
     if peeked == 0 {
         return Err(io::Error::last_os_error());
     }
-    Ok(bytes)
+    Ok((copied as usize, waiting))
 }
 
 fn invalid(message: &'static str) -> io::Error {

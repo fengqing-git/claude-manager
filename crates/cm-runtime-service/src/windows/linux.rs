@@ -128,16 +128,24 @@ impl LinuxPaths {
         })
     }
 }
-/// Decided and logged once per process: neither the library nor the hypervisor changes without
-/// a restart.
+/// Decided and logged once per process once the hypervisor's features were read; a failed read
+/// is not remembered, so the next start reads them again.
 pub(super) fn kernel_irqchip() -> bool {
-    static CHOSEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *CHOSEN.get_or_init(|| {
-        let (on, reason) =
-            crate::linux_cpu_policy::kernel_irqchip(cm_platform::whpx_irqchip_features());
-        super::diagnostics::kernel_irqchip(on, &reason);
-        on
-    })
+    static CHOSEN: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+    let mut chosen = CHOSEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(on) = *chosen {
+        return on;
+    }
+    let features = cm_platform::whpx_irqchip_features();
+    let readable = features.is_ok();
+    let (on, reason) = crate::linux_cpu_policy::kernel_irqchip(features);
+    super::diagnostics::kernel_irqchip(on, &reason);
+    if readable {
+        *chosen = Some(on);
+    }
+    on
 }
 pub(super) fn arguments(
     request: &crate::linux::Linux,

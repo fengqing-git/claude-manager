@@ -1,6 +1,8 @@
 #![allow(unsafe_code)]
 use crate::CommandError;
-use crate::hypervisor::{HypervisorStatus, WhpxIrqchipFeatures, WhpxMemoryFeatures};
+use crate::hypervisor::{
+    HypervisorStatus, WhpxIrqchipFeatures, WhpxMemoryFeatures, perfmon_readable,
+};
 use crate::shortcut::registry::Key;
 use crate::windows::security::wide;
 use std::ffi::{CStr, OsStr, c_void};
@@ -107,7 +109,7 @@ pub fn whpx_irqchip_features() -> io::Result<Option<WhpxIrqchipFeatures>> {
     };
     let features = platform.capability(1)?.map_or(0, |(value, _)| value);
     // WHvCapabilityCodeProcessorPerfmonFeatures, which QEMU reads to tell a modern Windows.
-    let perfmon = matches!(platform.capability(0x1009), Ok(Some(_)));
+    let perfmon = perfmon_readable(platform.capability(0x1009))?;
     Ok(Some(WhpxIrqchipFeatures::new(
         platform
             .procedure(c"WHvSetVirtualProcessorInterruptControllerState2")
