@@ -68,6 +68,13 @@ SetCompressor /SOLID lzma
   ${EndIf}
 !macroend
 
+; Started from PowerShell 7, this program inherits its PSModulePath, with which the Windows
+; PowerShell it starts loads PowerShell 7's modules and fails (Get-Acl among others). Without the
+; variable, Windows PowerShell builds it from the registry, as in a new window.
+!macro WithoutInheritedModulePath
+  System::Call 'kernel32::SetEnvironmentVariable(t "PSModulePath", p 0)'
+!macroend
+
 ; Xray-core runs in the daemon's job object and ends with it; wait until no xray.exe from Folder
 ; is left (Windows needs a moment), and leave $0 at 0 when none is.
 !macro WaitForProxyCores Folder
@@ -273,6 +280,7 @@ SetCompressor /SOLID lzma
 ; `/S` from an older app, which starts the setup program it downloaded into
 ; ...\dev.zoe.claude-manager\updates\<version>\ silently; both get the visible progress window.
 Function .onInit
+  !insertmacro WithoutInheritedModulePath
   StrCpy $UpdateMode 0
   StrCpy $ServiceRemoved 0
   StrCpy $Changed 0
@@ -632,6 +640,7 @@ Function .onInstFailed
 FunctionEnd
 
 Function un.onInit
+  !insertmacro WithoutInheritedModulePath
   SetRegView 64
   SetShellVarContext all
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Global\ClaudeManagerSetup") p .R1 ?e'
@@ -846,11 +855,21 @@ Section "Claude Manager" Main
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ClaudeManager" "NoRepair" 1
   !insertmacro SealInstall
   !insertmacro Step "$(StepRuntime)"
+  ; The script writes its log only once the folder passed its checks. A log that kept its time
+  ; (an earlier run's, or none) says nothing of this run; what the script printed is in the list
+  ; of details.
+  GetFileTime "$INSTDIR\installer\runtime-install.log" $1 $2
   nsExec::ExecToLog '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\installer\install-runtime.ps1" -InstallRoot "$INSTDIR"'
   Pop $0
   ${If} $0 != 0
-    StrCpy $FailDetail "$INSTDIR\installer\runtime-install.log"
-    !insertmacro Fail runtime "$(RuntimeFailed)"
+    GetFileTime "$INSTDIR\installer\runtime-install.log" $3 $4
+    ${If} "$3 $4" != "$1 $2"
+      StrCpy $FailDetail "$INSTDIR\installer\runtime-install.log"
+      !insertmacro Fail runtime "$(RuntimeFailed)"
+    ${Else}
+      StrCpy $FailDetail "install-runtime.ps1 $0"
+      !insertmacro Fail runtime "$(RuntimeFailedNoLog)"
+    ${EndIf}
   ${EndIf}
   StrCpy $ServiceRemoved 0
   ; Microsoft's check for an installed WebView2 Runtime: a version in EdgeUpdate's client key.
