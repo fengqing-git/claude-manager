@@ -1,9 +1,9 @@
 #![allow(unsafe_code)]
 use crate::CommandError;
-use crate::hypervisor::HypervisorStatus;
+use crate::hypervisor::{HypervisorStatus, WhpxMemoryFeatures};
 use crate::shortcut::registry::Key;
 use crate::windows::security::wide;
-use std::ffi::{OsStr, c_void};
+use std::ffi::{CStr, OsStr, c_void};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
@@ -75,53 +75,91 @@ fn restart_pending() -> io::Result<bool> {
 }
 
 /// Whether `WHvGetCapability` reports a hypervisor, or `None` when its library is missing.
-/// The library exists only once the optional feature is on, so it is loaded at run time.
 fn hypervisor_present() -> io::Result<Option<bool>> {
-    type GetCapability = unsafe extern "system" fn(i32, *mut c_void, u32, *mut u32) -> i32;
-    struct Library(HMODULE);
-    impl Drop for Library {
-        fn drop(&mut self) {
-            // SAFETY: this owner holds the module handle LoadLibraryExW returned.
-            unsafe { FreeLibrary(self.0) };
+    let Some(platform) = Platform::load()? else {
+        return Ok(None);
+    };
+    // WHvCapabilityCodeHypervisorPresent; the first 32 bits hold `HypervisorPresent`.
+    Ok(Some(platform.capability(0)?.is_some_and(
+        |(value, written)| written >= 4 && value as u32 != 0,
+    )))
+}
+
+/// What the bundled QEMU needs to refill guest memory it gave back 2 MiB at a time, or `None`
+/// when the library is missing.
+pub fn whpx_memory_features() -> io::Result<Option<WhpxMemoryFeatures>> {
+    let Some(platform) = Platform::load()? else {
+        return Ok(None);
+    };
+    // WHvCapabilityCodeFeatures, read as QEMU does: a zeroed WHV_CAPABILITY_FEATURES it fills.
+    let features = platform.capability(1)?.map_or(0, |(value, _)| value);
+    Ok(Some(WhpxMemoryFeatures::new(
+        platform.procedure(c"WHvAdviseGpaRange").is_some(),
+        features,
+    )))
+}
+
+/// `WinHvPlatform.dll`, from System32 only. It exists only once the optional feature is on, so
+/// it is loaded at run time.
+struct Platform(HMODULE);
+
+impl Drop for Platform {
+    fn drop(&mut self) {
+        // SAFETY: this owner holds the module handle LoadLibraryExW returned.
+        unsafe { FreeLibrary(self.0) };
+    }
+}
+
+impl Platform {
+    /// `None` when the library is missing.
+    fn load() -> io::Result<Option<Self>> {
+        let name = wide(OsStr::new("WinHvPlatform.dll"))?;
+        // SAFETY: the name is terminated; only System32 is searched, never the current folder.
+        let module =
+            unsafe { LoadLibraryExW(name.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
+        if module.is_null() {
+            let error = io::Error::last_os_error();
+            return match error.raw_os_error() {
+                Some(code) if code == ERROR_MOD_NOT_FOUND as i32 => Ok(None),
+                _ => Err(error),
+            };
         }
+        Ok(Some(Self(module)))
     }
-    let name = wide(OsStr::new("WinHvPlatform.dll"))?;
-    // SAFETY: the name is terminated; only System32 is searched, never the current folder.
-    let module = unsafe { LoadLibraryExW(name.as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) };
-    if module.is_null() {
-        let error = io::Error::last_os_error();
-        return match error.raw_os_error() {
-            Some(code) if code == ERROR_MOD_NOT_FOUND as i32 => Ok(None),
-            _ => Err(error),
+
+    fn procedure(&self, name: &CStr) -> Option<unsafe extern "system" fn() -> isize> {
+        // SAFETY: the procedure name is NUL terminated and the module stays loaded.
+        unsafe { GetProcAddress(self.0, name.as_ptr().cast()) }
+    }
+
+    /// The first 64 bits `WHvGetCapability` returns for `code` and how many bytes it wrote, or
+    /// `None` when the library lacks the function.
+    fn capability(&self, code: i32) -> io::Result<Option<(u64, u32)>> {
+        type GetCapability = unsafe extern "system" fn(i32, *mut c_void, u32, *mut u32) -> i32;
+        let Some(procedure) = self.procedure(c"WHvGetCapability") else {
+            return Ok(None);
         };
+        // SAFETY: WHvGetCapability has exactly this documented signature.
+        let get_capability = unsafe {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, GetCapability>(procedure)
+        };
+        // Larger than any WHV_CAPABILITY.
+        let mut capability = [0u64; 16];
+        let mut written = 0;
+        // SAFETY: the buffer is as large as the size given; both outputs stay live.
+        let status = unsafe {
+            get_capability(
+                code,
+                capability.as_mut_ptr().cast(),
+                std::mem::size_of_val(&capability) as u32,
+                &mut written,
+            )
+        };
+        if status < 0 {
+            return Err(io::Error::from_raw_os_error(status));
+        }
+        Ok(Some((capability[0], written)))
     }
-    let library = Library(module);
-    // SAFETY: the procedure name is NUL terminated and the module stays loaded.
-    let Some(procedure) =
-        (unsafe { GetProcAddress(library.0, c"WHvGetCapability".as_ptr().cast()) })
-    else {
-        return Ok(Some(false));
-    };
-    // SAFETY: WHvGetCapability has exactly this documented signature.
-    let get_capability = unsafe {
-        std::mem::transmute::<unsafe extern "system" fn() -> isize, GetCapability>(procedure)
-    };
-    // Larger than any WHV_CAPABILITY; the first 32 bits hold `HypervisorPresent`.
-    let mut capability = [0u64; 16];
-    let mut written = 0;
-    // SAFETY: the code selects WHvCapabilityCodeHypervisorPresent; both outputs stay live.
-    let status = unsafe {
-        get_capability(
-            0,
-            capability.as_mut_ptr().cast(),
-            std::mem::size_of_val(&capability) as u32,
-            &mut written,
-        )
-    };
-    if status < 0 {
-        return Err(io::Error::from_raw_os_error(status));
-    }
-    Ok(Some(written >= 4 && capability[0] as u32 != 0))
 }
 pub fn filevault_status(_mount: &Path, _timeout: Duration) -> Result<Option<bool>, CommandError> {
     Ok(None)

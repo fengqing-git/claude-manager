@@ -25,9 +25,9 @@ impl Hypervisor for QemuHypervisor {
             runtime_share_updates: true,
             seed_format: SeedFormat::NoCloudFat,
             max_mtu: 1500,
-            // The bundled QEMU refills given-back memory 2 MiB at a time (Windows QEMU patch
-            // 0002): reuse costs about 0.2 s per GiB instead of 15-19 s.
-            memory_return: crate::MemoryReturn::Always,
+            // `Always` where the bundled QEMU refills given-back memory 2 MiB at a time (Windows
+            // QEMU patch 0002, about 0.2 s per GiB instead of 15-19 s); not on Windows 10.
+            memory_return: super::memory_return::this_pc(),
         }
     }
     async fn prepare(&self, spec: &VmSpec) -> Result<(), VmError> {

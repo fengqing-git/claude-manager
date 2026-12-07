@@ -1,8 +1,9 @@
 //! Keeps what Linux holds on to close to what its programs use while the account is in use.
 //! Without it, an account with a conversation or a terminal open never hands back its file cache
 //! (`memory_trim` waits for the account to be quiet), and freed memory that Linux cannot report
-//! stays with QEMU. Where free page reporting runs all the time (`MemoryReturn::Always`, macOS),
-//! three things, measured on a 4 GiB VM (docs/instance.md, "Linux 釋放的記憶體"):
+//! stays with QEMU. Where free page reporting runs all the time (`MemoryReturn::Always`: macOS,
+//! and Windows where QEMU refills given-back memory quickly), three things, measured on a 4 GiB
+//! VM (docs/instance.md, "Linux 釋放的記憶體"):
 //!
 //! - Reporting granularity: Linux reports free blocks of at least 2 MiB by default, so memory
 //!   freed between cached files and kernel objects stays put. [`REPORTING_ORDER`] (128 KiB, eight
@@ -16,7 +17,7 @@
 //!   than the reporting granularity, the kernel compacts memory so those pieces become blocks it
 //!   can report.
 //!
-//! Where reporting runs only while the account is quiet (`MemoryReturn::WhileIdle`, WHPX),
+//! Where reporting runs only while the account is quiet (`MemoryReturn::WhileIdle`, Windows 10),
 //! memory freed in use stays with QEMU until then, but the cold cache still goes: Linux then
 //! reuses the memory it freed for the next files it reads, instead of spreading its cache over
 //! memory it never touched, which would join QEMU's working set for good. The working set stays

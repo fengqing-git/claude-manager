@@ -101,13 +101,15 @@ pub use home::program_data_dir;
 #[cfg(windows)]
 pub use home::system_drive;
 pub use home::user_home_dir;
-pub use hypervisor::{EnableOutcome, HypervisorStatus};
+pub use hypervisor::{EnableOutcome, HypervisorStatus, WhpxMemoryFeatures};
 pub use idle::since_last_input;
 pub use keychain_wait::{KEYCHAIN_PROMPT_AFTER, KeychainWait, keychain_wait};
 pub use limits::raise_open_file_limit;
 pub use locale::system_locale;
 pub use lock::SingleInstanceLock;
 pub use login_session::login_session;
+#[cfg(windows)]
+pub use machine::whpx_memory_features;
 #[cfg(not(windows))]
 pub use machine::{HostHardware, host_hardware};
 pub use machine::{

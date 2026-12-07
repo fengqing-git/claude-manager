@@ -60,6 +60,28 @@ impl EnableOutcome {
     }
 }
 
+/// What Windows Hypervisor Platform offers for guest memory QEMU gave back: what the bundled
+/// QEMU's `whpx_release_setup` checks before it refills such memory 2 MiB at a time
+/// (`scripts/windows/qemu-patches/0002-windows-refill-given-back-guest-ram.patch`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WhpxMemoryFeatures {
+    /// `WinHvPlatform.dll` exports `WHvAdviseGpaRange`. Windows 10's does not, 22H2 included.
+    pub advise_gpa_range: bool,
+    /// `WHV_CAPABILITY_FEATURES.PartialUnmap` (`WHvGetCapability(WHvCapabilityCodeFeatures)`).
+    pub partial_unmap: bool,
+}
+
+impl WhpxMemoryFeatures {
+    /// `features` is the whole `WHV_CAPABILITY_FEATURES`; `PartialUnmap` is its lowest bit.
+    #[cfg(any(windows, test))]
+    pub(crate) fn new(advise_gpa_range: bool, features: u64) -> Self {
+        Self {
+            advise_gpa_range,
+            partial_unmap: features & 1 != 0,
+        }
+    }
+}
+
 /// `present` is whether `WHvGetCapability` reports a hypervisor, or `None` when its library
 /// is missing, which it is until the feature is on. `restart_pending` is asked only when
 /// there is no hypervisor.
@@ -137,5 +159,14 @@ mod tests {
             EnableOutcome::from_exit_code(0x800f_081f),
             EnableOutcome::Failed(0x800f_081f)
         );
+    }
+
+    #[test]
+    fn partial_unmap_is_the_lowest_feature_bit() {
+        assert!(WhpxMemoryFeatures::new(true, 1).partial_unmap);
+        assert!(WhpxMemoryFeatures::new(true, 0b111).partial_unmap);
+        assert!(!WhpxMemoryFeatures::new(true, 0).partial_unmap);
+        assert!(!WhpxMemoryFeatures::new(true, !1).partial_unmap);
+        assert!(!WhpxMemoryFeatures::new(false, 1).advise_gpa_range);
     }
 }
