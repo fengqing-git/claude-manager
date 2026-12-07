@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 const SETTLE: Duration = Duration::from_secs(1);
 /// With no large repaint seen, the hidden resize comes anyway this long after the switch.
 const REPAINT_LIMIT: Duration = Duration::from_secs(8);
-/// A toplevel kept busy (a popup open) this long after the switch is left as it is.
+/// A toplevel kept busy (a popup open) this long after a light/dark switch is left as it is.
 const WATCH_LIMIT: Duration = Duration::from_secs(30);
 /// How long the app has to draw the shorter size, and then its own size again.
 const SHORTER_LIMIT: Duration = Duration::from_secs(1);
@@ -48,6 +48,7 @@ pub(crate) struct Watch {
     since: Instant,
     due: Instant,
     has_repainted: bool,
+    is_postponed: bool,
     pub attempt: u8,
     pub cause: Cause,
 }
@@ -58,6 +59,7 @@ impl Watch {
             since: now,
             due: now + REPAINT_LIMIT,
             has_repainted: false,
+            is_postponed: false,
             attempt: 0,
             cause: Cause::Appearance,
         }
@@ -66,11 +68,11 @@ impl Watch {
     /// Another hidden resize, at once.
     pub fn again(now: Instant, attempt: u8, cause: Cause) -> Self {
         Self {
-            since: now,
             due: now,
             has_repainted: true,
             attempt,
             cause,
+            ..Self::new(now)
         }
     }
 
@@ -80,11 +82,10 @@ impl Watch {
     /// scale a moment later gets the hidden resize.
     pub fn rescale(now: Instant) -> Self {
         Self {
-            since: now,
             due: now + RESCALE_SETTLE,
             has_repainted: true,
-            attempt: 0,
             cause: Cause::Scale,
+            ..Self::new(now)
         }
     }
 
@@ -108,13 +109,21 @@ impl Watch {
         self.since
     }
 
-    /// The toplevel was busy when due: looks again at `at`, or gives up past the limit.
+    /// The toplevel was busy when due: looks again at `at`. A light/dark switch's is given up
+    /// past the limit (false); a new scale's waits as long as it takes, the window drawn at the
+    /// old scale meanwhile.
     pub fn postpone(&mut self, at: Instant) -> bool {
-        if at >= self.since + WATCH_LIMIT {
+        if self.cause == Cause::Appearance && at >= self.since + WATCH_LIMIT {
             return false;
         }
         self.due = at;
+        self.is_postponed = true;
         true
+    }
+
+    /// Whether it was busy when due before.
+    pub fn is_postponed(&self) -> bool {
+        self.is_postponed
     }
 }
 
@@ -305,6 +314,18 @@ mod tests {
         assert!(watch.postpone(now + Duration::from_secs(9)));
         assert_eq!(watch.due(), now + Duration::from_secs(9));
         assert!(!watch.postpone(now + WATCH_LIMIT));
+    }
+
+    #[test]
+    fn a_new_scale_waits_for_a_busy_toplevel_as_long_as_it_takes() {
+        let now = Instant::now();
+        let mut watch = Watch::rescale(now);
+        assert!(!watch.is_postponed());
+        assert!(watch.postpone(now + WATCH_LIMIT * 4));
+        assert_eq!(watch.due(), now + WATCH_LIMIT * 4);
+        assert!(watch.is_postponed());
+        assert_eq!(watch.cause, Cause::Scale);
+        assert!(!Watch::new(now).is_postponed());
     }
 
     #[test]

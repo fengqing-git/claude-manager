@@ -100,7 +100,8 @@ impl State {
             .map(|(key, _)| *key)
             .collect();
         for key in toplevels {
-            // A light/dark switch's resize comes anyway, and brings the new scale with it.
+            // A light/dark switch's resize comes anyway and brings the new scale with it; should
+            // it be given up, a new scale's wait takes over (`repaint_tick`).
             let is_switching = self
                 .repaints
                 .watches
@@ -125,14 +126,18 @@ impl State {
             .then_some(surface.drawn_scale)
     }
 
-    /// Whether a toplevel told a new scale a moment ago needs its hidden resize.
-    fn is_rescale_due(&self, key: WindowKey) -> bool {
+    /// Whether a toplevel told a new scale a moment ago needs its hidden resize. Quiet about it
+    /// on a retry (`is_retry`: busy before), but for a toplevel that draws at the scale by now.
+    fn is_rescale_due(&self, key: WindowKey, is_retry: bool) -> bool {
         let scale = self.output.scale;
         let Some(stale) = self.stale_scale(key) else {
             trace(&format!("scale: a toplevel draws at {scale}"));
             return false;
         };
         let is_on = is_rescale_resize_on();
+        if is_retry {
+            return is_on;
+        }
         let then = if is_on {
             "a hidden resize follows"
         } else {
@@ -346,15 +351,15 @@ impl State {
                 Due::GiveUp => self.give_up_refresh(key),
             }
         }
-        let due: Vec<(WindowKey, u8, Cause)> = self
+        let due: Vec<(WindowKey, u8, Cause, bool)> = self
             .repaints
             .watches
             .iter()
             .filter(|(_, watch)| watch.due() <= now)
-            .map(|(key, watch)| (*key, watch.attempt, watch.cause))
+            .map(|(key, watch)| (*key, watch.attempt, watch.cause, watch.is_postponed()))
             .collect();
-        for (key, attempt, cause) in due {
-            if cause == Cause::Scale && !self.is_rescale_due(key) {
+        for (key, attempt, cause, is_retry) in due {
+            if cause == Cause::Scale && !self.is_rescale_due(key, is_retry) {
                 self.repaints.watches.remove(&key);
                 continue;
             }
@@ -368,7 +373,14 @@ impl State {
                         .watches
                         .get_mut(&key)
                         .is_some_and(|watch| watch.postpone(now + BUSY_RETRY));
-                    if !is_waiting {
+                    if is_waiting {
+                        continue;
+                    }
+                    // A light/dark switch's wait is over; a toplevel still at an old scale (a
+                    // new one came meanwhile) waits for its resize as long as it takes.
+                    if self.stale_scale(key).is_some() {
+                        self.repaints.watches.insert(key, Watch::rescale(now));
+                    } else {
                         self.repaints.watches.remove(&key);
                     }
                 }

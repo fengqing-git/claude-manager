@@ -56,22 +56,28 @@ impl Scale {
     /// The scale of a buffer whose shown part is `shown` (256ths of a buffer pixel) on a surface
     /// of `logical` pixels. A client draws a scale it was told as `ceil(logical × scale)` pixels,
     /// cropped to `logical × scale` or not, so a scale of `told` counts when both sides come
-    /// within a pixel of it; anything else is the nearest 120th of the longer side.
+    /// within a pixel of it: the closest such, the newest of equals, since a surface of a few
+    /// pixels comes within a pixel of more than one. Anything else is the nearest 120th of the
+    /// longer side.
     pub fn of_buffer(shown: (i64, i64), logical: (i32, i32), told: &[Scale]) -> Self {
         let (width, height) = (i64::from(logical.0), i64::from(logical.1));
         if width <= 0 || height <= 0 || shown.0 <= 0 || shown.1 <= 0 {
             return Self::ONE;
         }
-        let is_near = |scale: Scale, shown: i64, logical: i64| {
-            // |shown / 256 − logical × scale / 120| ≤ 1, kept in integers.
-            let drawn = logical * i64::from(scale.0) * FIXED_ONE;
-            (shown * DENOMINATOR - drawn).abs() <= FIXED_ONE * DENOMINATOR
+        // |shown / 256 − logical × scale / 120|, in 256ths of 120ths of a pixel.
+        let miss = |scale: Scale, shown: i64, logical: i64| {
+            (shown * DENOMINATOR - logical * i64::from(scale.0) * FIXED_ONE).abs()
         };
-        if let Some(scale) = told
+        let pixel = FIXED_ONE * DENOMINATOR;
+        let closest = told
             .iter()
-            .find(|scale| is_near(**scale, shown.0, width) && is_near(**scale, shown.1, height))
-        {
-            return *scale;
+            .filter_map(|scale| {
+                let (across, down) = (miss(*scale, shown.0, width), miss(*scale, shown.1, height));
+                (across <= pixel && down <= pixel).then_some((across + down, *scale))
+            })
+            .min_by_key(|(miss, _)| *miss);
+        if let Some((_, scale)) = closest {
+            return scale;
         }
         let (shown, logical) = if width >= height {
             (shown.0, width)
@@ -268,6 +274,22 @@ mod tests {
         );
         assert_eq!(
             Scale::of_buffer((px(1502), px(1052)), (1001, 701), &[Scale(180), S125]),
+            Scale(180)
+        );
+    }
+
+    #[test]
+    fn a_surface_of_a_few_pixels_takes_the_told_scale_it_fits_best() {
+        let px = |pixels: i64| pixels * FIXED_ONE;
+        // 125 % to 150 %: 4×4 logical pixels are 5×5 at 1.25 and 6×6 at 1.5, a pixel apart.
+        let told = [Scale(180), Scale::whole(2), S125];
+        assert_eq!(Scale::of_buffer((px(5), px(5)), (4, 4), &told), S125);
+        assert_eq!(Scale::of_buffer((px(6), px(6)), (4, 4), &told), Scale(180));
+        // 3 at 1.25 rounds up to 4, half a pixel from 1.5's 4.5: still 1.25.
+        assert_eq!(Scale::of_buffer((px(4), px(4)), (3, 3), &told), S125);
+        // As close to both: the newest.
+        assert_eq!(
+            Scale::of_buffer((px(11), px(11)), (8, 8), &[Scale(180), S125]),
             Scale(180)
         );
     }

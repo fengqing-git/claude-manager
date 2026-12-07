@@ -3,11 +3,10 @@
 
 use std::collections::HashMap;
 
-use cm_desktop_wire::MAX_BUFFER_SIDE;
 use wayland_server::backend::ObjectId;
 
 use crate::canvas::{Layer, Shared};
-use crate::frame::{FramePlan, fit_rects, take_up_to};
+use crate::frame::{FramePlan, fit_rects, frame_size, take_up_to};
 use crate::geometry::Rect;
 use crate::linux::commit::MAX_SUBSURFACE_DEPTH;
 use crate::linux::frame_out::{FrameJob, FrameLog, Unsent};
@@ -26,7 +25,6 @@ impl State {
             return;
         };
         let limit = self.frames_in_flight;
-        let highest = self.told.highest();
         let is_fractional = self.output.is_fractional;
         let Some(window) = self.windows.get_mut(key) else {
             return;
@@ -41,17 +39,11 @@ impl State {
             return;
         };
         let scale = root.drawn_scale;
-        let width = scale.ceil(geometry.width);
-        let height = scale.ceil(geometry.height);
-        if width <= 0
-            || height <= 0
-            || width > MAX_BUFFER_SIDE as i32
-            || height > MAX_BUFFER_SIDE as i32
-            || scale > highest
-        {
+        let logical = (geometry.width, geometry.height);
+        let Some((width, height)) = frame_size(logical, scale, &self.told) else {
             window.damage.clear();
             return;
-        }
+        };
         let bounds = Rect::from_size(width, height);
         let size = (scale.get_120(), width as u32, height as u32);
         if window.frame_size != Some(size) {

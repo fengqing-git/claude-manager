@@ -1,9 +1,11 @@
 //! A `frame` message: the changed rectangles of a window, one LZ4 block each.
 
-use cm_desktop_wire::{FrameRect, SCALE_DENOMINATOR, ToHost, WindowId, WireError, encode_header};
+use cm_desktop_wire::{
+    FrameRect, MAX_BUFFER_SIDE, SCALE_DENOMINATOR, ToHost, WindowId, WireError, encode_header,
+};
 
 use crate::geometry::Rect;
-use crate::scale::Scale;
+use crate::scale::{Scale, Told};
 
 #[derive(Debug, Clone)]
 pub(crate) struct FramePlan {
@@ -29,6 +31,17 @@ impl FramePlan {
     pub fn scale_shown(&self) -> Scale {
         Scale::from_120(self.scale_120())
     }
+}
+
+/// The buffer pixels of a window of `logical` pixels drawn at `scale`, or `None` when no frame
+/// may go out: nothing to draw, more than the wire carries, or a scale above every one told.
+/// The host ends the session over that last one (a Mac as well as Windows), so a window whose
+/// app draws above them all on its own shows nothing instead; any scale told since the start,
+/// whole or exact, goes out.
+pub(crate) fn frame_size(logical: (i32, i32), scale: Scale, told: &Told) -> Option<(i32, i32)> {
+    let (width, height) = (scale.ceil(logical.0), scale.ceil(logical.1));
+    let fits = |side: i32| side > 0 && side <= MAX_BUFFER_SIDE as i32;
+    (fits(width) && fits(height) && scale <= told.highest()).then_some((width, height))
 }
 
 /// Rectangles whose areas add up to more than the buffer (they overlap) become their bounding
@@ -223,6 +236,39 @@ mod tests {
             };
             assert_eq!((sent, sent_120), (scale, scale_120));
         }
+    }
+
+    #[test]
+    fn a_frame_goes_out_at_any_scale_told_since_the_start_and_none_above() {
+        // A Mac whose window went from a Retina screen to one at 1: an app still at 2 goes on.
+        let mut told = Told::new();
+        told.tell(Scale::whole(2), false);
+        told.tell(Scale::ONE, false);
+        assert_eq!(
+            frame_size((800, 600), Scale::whole(2), &told),
+            Some((1600, 1200))
+        );
+        assert_eq!(frame_size((800, 600), Scale::ONE, &told), Some((800, 600)));
+        // Its own buffer scale of 3, never told: the host would end the session over it.
+        assert_eq!(frame_size((800, 600), Scale::whole(3), &told), None);
+
+        // Windows at 125 %: exact, or the whole scale of apps without fractional scales.
+        let mut told = Told::new();
+        told.tell(Scale::from_120(150), true);
+        assert_eq!(
+            frame_size((1001, 600), Scale::from_120(150), &told),
+            Some((1252, 750))
+        );
+        assert_eq!(
+            frame_size((1001, 600), Scale::whole(2), &told),
+            Some((2002, 1200))
+        );
+        assert_eq!(frame_size((1001, 600), Scale::from_120(300), &told), None);
+
+        let side = MAX_BUFFER_SIDE as i32;
+        assert_eq!(frame_size((0, 600), Scale::ONE, &told), None);
+        assert_eq!(frame_size((side, 1), Scale::ONE, &told), Some((side, 1)));
+        assert_eq!(frame_size((side, 1), Scale::whole(2), &told), None);
     }
 
     #[test]
