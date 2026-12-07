@@ -152,7 +152,7 @@ impl Prepared {
             OsStr::new(&encoded),
         ];
         // Without a console of its own, Windows PowerShell quits before running the helper.
-        cm_platform::spawn_hidden_console(&powershell, &args, |_| true)
+        cm_platform::spawn_hidden_console(&powershell, &args, handover::is_helper_variable)
             .map_err(|error| failed(&format!("could not start the update helper: {error}")))?;
         Ok(())
     }
