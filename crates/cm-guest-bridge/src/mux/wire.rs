@@ -2,6 +2,11 @@ use std::io;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub(super) const LIMIT: usize = 32 * 1024;
+pub(super) const HEADER: usize = 13;
+/// Largest payload that still fits one virtio-serial port write together with its header.
+pub(super) const SEND_LIMIT: usize = PORT_WRITE - HEADER;
+/// Linux virtio_console accepts at most this many bytes per write to a port.
+pub(super) const PORT_WRITE: usize = 32 * 1024;
 pub(super) const WINDOW: usize = 256 * 1024;
 pub(super) const CHANNELS: usize = 32;
 pub(super) const HELLO: u8 = 1;
@@ -55,13 +60,43 @@ pub(super) async fn write(io: &mut (impl AsyncWrite + Unpin), frame: Frame) -> i
     if frame.data.len() > LIMIT {
         return Err(protocol("management frame exceeds limits"));
     }
-    let mut header = Vec::with_capacity(13);
-    header.extend_from_slice(&MAGIC);
-    header.push(frame.kind);
-    header.extend_from_slice(&frame.id.to_be_bytes());
-    header.extend_from_slice(&(frame.data.len() as u32).to_be_bytes());
-    io.write_all(&header).await?;
-    io.write_all(&frame.data).await?;
+    let mut bytes = Vec::with_capacity(HEADER + frame.data.len());
+    encode(&mut bytes, &frame);
+    io.write_all(&bytes).await?;
+    io.flush().await
+}
+/// Appends the frame's header and payload to `out`.
+pub(super) fn encode(out: &mut Vec<u8>, frame: &Frame) {
+    out.extend_from_slice(&MAGIC);
+    out.push(frame.kind);
+    out.extend_from_slice(&frame.id.to_be_bytes());
+    out.extend_from_slice(&(frame.data.len() as u32).to_be_bytes());
+    out.extend_from_slice(&frame.data);
+}
+/// Writes already queued frames as few times as possible, each write at most `PORT_WRITE`
+/// bytes and never waiting for more frames. `next` supplies frames that are ready right now.
+pub(super) async fn write_batch(
+    io: &mut (impl AsyncWrite + Unpin),
+    first: Frame,
+    carry: &mut Option<Frame>,
+    mut next: impl FnMut() -> Option<Frame>,
+) -> io::Result<()> {
+    if first.data.len() > LIMIT {
+        return Err(protocol("management frame exceeds limits"));
+    }
+    let mut bytes = Vec::with_capacity(HEADER + first.data.len());
+    encode(&mut bytes, &first);
+    while let Some(frame) = next() {
+        if frame.data.len() > LIMIT {
+            return Err(protocol("management frame exceeds limits"));
+        }
+        if bytes.len() + HEADER + frame.data.len() > PORT_WRITE {
+            *carry = Some(frame);
+            break;
+        }
+        encode(&mut bytes, &frame);
+    }
+    io.write_all(&bytes).await?;
     io.flush().await
 }
 pub(super) fn protocol(message: &str) -> io::Error {

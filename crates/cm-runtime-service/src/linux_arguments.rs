@@ -98,7 +98,7 @@ pub(crate) fn build(
     add(
         "-chardev",
         format!(
-            "socket,id=management,host=127.0.0.1,port={},server=off",
+            "socket,id=management,host=127.0.0.1,port={},server=off,nodelay=on",
             request.management_port
         ),
     );
