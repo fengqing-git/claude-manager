@@ -25,6 +25,7 @@ mod outbox;
 pub(crate) mod picker;
 mod session;
 mod sessions;
+pub(crate) mod shared_frames;
 mod status;
 mod surfaces;
 mod transport;
@@ -48,6 +49,17 @@ pub(crate) fn page_started<R: Runtime>(app: &AppHandle<R>, label: &str) {
         && let Some(sessions) = app.try_state::<DesktopSessions>()
     {
         sessions.page_started(label);
+    }
+    if is_desktop_window(label)
+        && let Some(frames) = app.try_state::<shared_frames::SharedFrames>()
+        && let Some(tally) = frames.forget(label)
+    {
+        tracing::info!(
+            window = label,
+            shared = tally.shared,
+            fallbacks = tally.fallbacks,
+            "desktop frames through shared memory, for this page"
+        );
     }
 }
 

@@ -98,6 +98,11 @@ pub(crate) fn run() -> ExitCode {
     let autostart = autostart
         .macos_launcher(MacosLauncher::LaunchAgent)
         .arg(lifecycle::LOGIN_ITEM_FLAG);
+    // Large frames reach a Windows page in WebView2 shared memory (`desktop::shared_frames`).
+    #[cfg(windows)]
+    let builder = builder
+        .manage(desktop::shared_frames::SharedFrames::from_env())
+        .channel_interceptor(desktop::shared_frames::intercept);
     let built = builder
         .plugin(logging::plugin(paths.log_dir.clone(), logging::MAIN_FILE))
         .plugin(navigation::guard())

@@ -60,6 +60,11 @@ objc2-core-foundation = { workspace = true, features = ["CFError", "CFURL"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSError", "NSGeometry", "NSObjCRuntime", "NSProcessInfo", "NSRange", "NSString", "NSData", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-user-notifications = { workspace = true, features = ["bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
+[features]
+# Test builds only: lets `CM_DESKTOP_SHARED_FRAMES_FAULT` make every shared-memory post fail
+# (`desktop::shared_frames`). Debug builds have it without the feature; releases never set it.
+shared-frames-fault = []
+
 [target.'cfg(windows)'.dependencies]
 # The same release wry uses, to reach WebView2's settings and context menu (`browser_chrome`).
 webview2-com = "0.39.1"
