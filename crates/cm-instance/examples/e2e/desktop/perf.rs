@@ -47,16 +47,12 @@ const TYPED: &[u32] = &[
 ];
 
 pub async fn perf(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()> {
+    let scales = perf_scales(&std::env::var("E2E_PERF_SCALES").unwrap_or_else(|_| "2,1".into()))?;
     let version = prepare::install(env, runtime).await?;
     let secret = prepare::keyring_secret(env)?;
     stage_app(env, runtime).await?;
     let out = env.path("desktop/perf");
     std::fs::create_dir_all(&out)?;
-    let scales: Vec<PerfScale> = std::env::var("E2E_PERF_SCALES")
-        .unwrap_or_else(|_| "2,1".into())
-        .split(',')
-        .filter_map(PerfScale::parse)
-        .collect();
     let refresh = std::env::var("E2E_PERF_REFRESH_MHZ").ok();
     env.report.note(
         "desktop-perf",
@@ -80,6 +76,19 @@ pub async fn perf(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()
 }
 
 /// A scale as this computer's hello gives it.
+/// `E2E_PERF_SCALES`, every entry a scale: one that is not stops the run before it starts.
+fn perf_scales(list: &str) -> anyhow::Result<Vec<PerfScale>> {
+    list.split(',')
+        .map(|entry| {
+            PerfScale::parse(entry).with_context(|| {
+                format!(
+                    "E2E_PERF_SCALES: {entry:?} is not a scale from 1 to {MAX_SCALE}, whole (2) or with a decimal point (1.25), in a list split by commas"
+                )
+            })
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct PerfScale {
     /// `2`, `1.25`.
@@ -901,4 +910,21 @@ fn env_ms(name: &str) -> Duration {
         .and_then(|ms| ms.parse::<f64>().ok())
         .filter(|ms| ms.is_finite() && *ms >= 0.0)
         .map_or(Duration::ZERO, |ms| Duration::from_secs_f64(ms / 1000.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_a_list_of_scales_only_when_every_entry_is_one() {
+        let scales = perf_scales("2, 1.25,1").unwrap();
+        let labels: Vec<&str> = scales.iter().map(|scale| scale.label.as_str()).collect();
+        assert_eq!(labels, ["2", "1.25", "1"]);
+        assert_eq!(scales[1].scale_120, Some(150));
+        for list in ["1,25", "2,", "1.25;2", "0.5", "x"] {
+            let error = perf_scales(list).unwrap_err().to_string();
+            assert!(error.starts_with("E2E_PERF_SCALES: "), "{list}: {error}");
+        }
+    }
 }
