@@ -8,7 +8,7 @@ pub(crate) fn build(
     disk: &Path,
     seed: &Path,
     chassis: Option<&Path>,
-    kernel_irqchip: bool,
+    pic_off: bool,
 ) -> io::Result<Vec<String>> {
     request.validate()?;
     if request.chassis_table()?.is_some() != chassis.is_some() {
@@ -19,7 +19,6 @@ pub(crate) fn build(
     }
     let presentation = request.presentation.as_ref();
     let cpu = crate::linux_cpu_policy::model(request.cpu_brand.as_deref());
-    let accelerator = crate::linux_cpu_policy::accelerator(kernel_irqchip);
     let mut args = [
         "-no-user-config",
         "-nodefaults",
@@ -38,10 +37,15 @@ pub(crate) fn build(
         "-qmp",
         "stdio",
         "-machine",
-        "q35",
     ]
     .into_iter()
-    .chain(["-accel", accelerator.as_str(), "-cpu", cpu.as_str()])
+    .chain([
+        crate::linux_cpu_policy::machine(pic_off),
+        "-accel",
+        "whpx",
+        "-cpu",
+        cpu.as_str(),
+    ])
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let mut add = |key: &str, value: String| {
@@ -165,23 +169,43 @@ mod tests {
                 ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
             ]
         );
-        let with_irqchip =
-            build(&request, &firmware, &variables, &disk, &seed, None, true).unwrap();
-        let accel = |args: &[String]| {
-            args.windows(2)
-                .filter(|pair| pair[0] == "-accel")
-                .map(|pair| pair[1].clone())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(accel(&args), ["whpx"]);
-        assert_eq!(accel(&with_irqchip), ["whpx,kernel-irqchip=on"]);
-        let strip = |args: &[String]| {
-            args.iter()
-                .filter(|argument| !argument.starts_with("whpx"))
-                .cloned()
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(strip(&args), strip(&with_irqchip));
+        let without_pic = build(&request, &firmware, &variables, &disk, &seed, None, true).unwrap();
+        assert_eq!(
+            args[..18],
+            [
+                "-no-user-config",
+                "-nodefaults",
+                "-no-reboot",
+                "-S",
+                "-display",
+                "none",
+                "-monitor",
+                "none",
+                "-chardev",
+                "ringbuf,id=cm-uart-log,size=65536",
+                "-serial",
+                "chardev:cm-uart-log",
+                "-chardev",
+                "ringbuf,id=cm-hvc-log,size=65536",
+                "-qmp",
+                "stdio",
+                "-machine",
+                "q35",
+            ]
+        );
+        assert_eq!(
+            args[18..22],
+            [
+                "-accel",
+                "whpx",
+                "-cpu",
+                "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt"
+            ]
+        );
+        let mut expected = args.clone();
+        expected[17] = "q35,pic=off".into();
+        assert_eq!(without_pic, expected);
+        assert!(!args.iter().any(|argument| argument.contains("pic=off")));
         assert!(!args.iter().any(|argument| argument.contains("tcg")
             || argument == "qemu64"
             || argument.contains("accel=")));

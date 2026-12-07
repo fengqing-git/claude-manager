@@ -9,7 +9,6 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation};
 use windows_sys::Win32::Security::SECURITY_CAPABILITIES;
 use windows_sys::Win32::System::JobObjects::*;
-use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 use windows_sys::Win32::System::Threading::*;
 
 use super::arguments::quote;
@@ -30,8 +29,6 @@ pub(super) struct Guest {
     pub(super) pid: u32,
     pub(super) stdout: Option<std::io::PipeReader>,
     pub(super) stderr: Option<std::io::PipeReader>,
-    /// What an earlier start with `kernel-irqchip=on` wrote to stderr before it exited.
-    pub(super) earlier_stderr: Option<String>,
     _network: NetworkLease,
     _container: Container,
     _paths: LinuxPaths,
@@ -49,73 +46,11 @@ struct Prepared {
     paths: LinuxPaths,
 }
 
-/// An anonymous pipe holds far less than this, so a peek sees everything not yet read.
-const STDERR_PEEK: usize = 64 * 1024;
-
-static IRQCHIP_FALLBACK: crate::linux_irqchip_fallback::Fallback =
-    crate::linux_irqchip_fallback::Fallback::new();
-
 impl Guest {
-    /// Starts QEMU, and once more without `kernel-irqchip=on` if that start fails. What the
-    /// failed start wrote to stderr is kept in `earlier_stderr` for the client.
-    pub(super) fn start_linux(
+    pub(super) fn spawn_linux(
         release: &InstalledRelease,
         peer: &Peer,
         request: &crate::linux::Linux,
-    ) -> io::Result<Self> {
-        let (mut guest, earlier) = crate::linux_irqchip_fallback::start(
-            super::linux::kernel_irqchip(),
-            &IRQCHIP_FALLBACK,
-            |kernel_irqchip| Self::spawn_linux(release, peer, request, kernel_irqchip),
-            Self::probe_start,
-            super::diagnostics::kernel_irqchip_fallback,
-        )?;
-        guest.earlier_stderr = earlier;
-        Ok(guest)
-    }
-
-    /// Waits for the first stdout byte (QEMU's QMP greeting, sent once it is set up), an exit
-    /// or ten seconds. Nothing is taken from either pipe: an exit's stderr is only copied, so
-    /// the normal relay still delivers it.
-    fn probe_start(&mut self) -> crate::linux_irqchip_fallback::Start {
-        use crate::linux_irqchip_fallback::Start;
-        let ready = |guest: &Self| {
-            guest.stdout.as_ref().is_none_or(|stdout| {
-                peek(stdout.as_raw_handle(), &mut []).is_ok_and(|(_, available)| available > 0)
-            })
-        };
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        loop {
-            if ready(self) {
-                return Start::Running;
-            }
-            match self.exit_code() {
-                Ok(Some(_)) => {
-                    if ready(self) {
-                        return Start::Running;
-                    }
-                    let mut text = vec![0; STDERR_PEEK];
-                    let copied = self
-                        .stderr
-                        .as_ref()
-                        .and_then(|stderr| peek(stderr.as_raw_handle(), &mut text).ok())
-                        .map_or(0, |(copied, _)| copied);
-                    return Start::Exited {
-                        stderr: crate::linux_irqchip_fallback::tail(&text[..copied], STDERR_PEEK),
-                    };
-                }
-                Ok(None) if std::time::Instant::now() < deadline => {}
-                _ => return Start::Running,
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-    }
-
-    fn spawn_linux(
-        release: &InstalledRelease,
-        peer: &Peer,
-        request: &crate::linux::Linux,
-        kernel_irqchip: bool,
     ) -> io::Result<Self> {
         request.validate().at("validate Linux configuration")?;
         if request.release_id != release.manifest.build_id {
@@ -153,7 +88,7 @@ impl Guest {
         let firmware = release
             .launch_path(&assets.firmware_code)
             .at("resolve pinned Linux firmware")?;
-        let argv = super::linux::arguments(request, &paths, &firmware, kernel_irqchip)
+        let argv = super::linux::arguments(request, &paths, &firmware)
             .at("build Linux process arguments")?;
         Self::start(
             peer,
@@ -326,7 +261,6 @@ impl Guest {
             pid: information.dwProcessId,
             stdout: Some(stdout),
             stderr: Some(stderr),
-            earlier_stderr: None,
             _network: network,
             _container: container,
             _paths: paths,
@@ -459,31 +393,6 @@ impl Drop for Attributes {
         // SAFETY: this owner is constructed only after successful initialization.
         unsafe { DeleteProcThreadAttributeList(self.pointer()) };
     }
-}
-
-/// Copies what an anonymous pipe holds into `buffer` without taking it: the bytes copied and
-/// the bytes waiting.
-fn peek(pipe: HANDLE, buffer: &mut [u8]) -> io::Result<(usize, u32)> {
-    let (mut copied, mut waiting) = (0, 0);
-    // SAFETY: the buffer is as long as the size given; both outputs stay live.
-    let peeked = unsafe {
-        PeekNamedPipe(
-            pipe,
-            if buffer.is_empty() {
-                null_mut()
-            } else {
-                buffer.as_mut_ptr().cast()
-            },
-            buffer.len() as u32,
-            &mut copied,
-            &mut waiting,
-            null_mut(),
-        )
-    };
-    if peeked == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok((copied as usize, waiting))
 }
 
 fn invalid(message: &'static str) -> io::Error {

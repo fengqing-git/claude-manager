@@ -62,46 +62,18 @@ pub(super) fn full_speed_failure(error: &io::Error) {
     );
 }
 
-/// Whether Linux guests get `kernel-irqchip=on`, logged once per process with the fixed reason.
-pub(super) fn kernel_irqchip(on: bool, reason: &str) {
+/// Whether Linux guests start without the PIC (`-machine q35,pic=off`), logged once per process
+/// with the fixed reason.
+pub(super) fn pic_off(off: bool, reason: &str) {
     report_as(
         EVENTLOG_INFORMATION_TYPE,
         1007,
-        if on {
-            "Runtime starts Linux guests with kernel-irqchip=on"
+        if off {
+            "Runtime starts Linux guests with -machine q35,pic=off"
         } else {
-            "Runtime starts Linux guests without kernel-irqchip=on"
+            "Runtime starts Linux guests with -machine q35"
         },
         &io::Error::other(reason),
-    );
-}
-
-/// A start with `kernel-irqchip=on` failed and Linux started without it; `reason` holds only
-/// QEMU's last stderr line, which names no account.
-pub(super) fn kernel_irqchip_fallback(reason: &str) {
-    report_as(
-        EVENTLOG_WARNING_TYPE,
-        1008,
-        "Runtime stopped using kernel-irqchip=on",
-        &io::Error::other(reason),
-    );
-}
-
-/// The first start's stderr could not be sent to the client; the start went on. Limited like
-/// start failures.
-pub(super) fn earlier_stderr_failure(error: &io::Error) {
-    static LIMIT: Mutex<RateLimit> = Mutex::new(RateLimit::new());
-    if !LIMIT
-        .lock()
-        .is_ok_and(|mut limit| limit.allow(Instant::now()))
-    {
-        return;
-    }
-    report_as(
-        EVENTLOG_WARNING_TYPE,
-        1009,
-        "Runtime could not send the stderr of a failed kernel-irqchip start",
-        error,
     );
 }
 

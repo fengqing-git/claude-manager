@@ -7,21 +7,20 @@ pub const ARGUMENTS: [&str; 4] = [
     "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt",
 ];
 
-/// `-accel` value. `ARGUMENTS[1]` stays the plain name so an older peer's checks of it still hold.
-pub fn accelerator(kernel_irqchip: bool) -> String {
-    if kernel_irqchip {
-        format!("{},kernel-irqchip=on", ARGUMENTS[1])
-    } else {
-        ARGUMENTS[1].to_owned()
-    }
+/// `-machine` value. Without the PIC, QEMU 11.1's WHPX accelerator runs the APIC in the
+/// hypervisor on its own (see `pic_off`); the plain `q35` is what every other case passes.
+pub fn machine(pic_off: bool) -> &'static str {
+    if pic_off { "q35,pic=off" } else { "q35" }
 }
 
-/// Whether to pass `kernel-irqchip=on` (APIC in the hypervisor), and why or why not. QEMU 11.1
-/// turns it on by itself except on a legacy Windows (`ProcessorPerfmonFeatures` unreadable, as
-/// on Windows 10 build 19044), where it keeps its own slower APIC unless asked. Asking makes
-/// QEMU exit if the hypervisor cannot do it, so it is asked only where both the capability bit
-/// and the export QEMU needs are present; every other case keeps QEMU's own choice.
-pub fn kernel_irqchip(
+/// Whether to drop the PIC (`-machine q35,pic=off`), and why or why not. QEMU 11.1 enables the
+/// hypervisor's APIC unless the Windows is legacy (`ProcessorPerfmonFeatures` unknown, as on
+/// Windows 10 build 19044) and the machine has a PIC; without the PIC it enables it when the
+/// hypervisor has `LocalApicEmulation` and the library exports
+/// `WHvSetVirtualProcessorInterruptControllerState2`, and otherwise stays quietly on its own
+/// APIC. So the PIC is dropped only where all three hold, i.e. where QEMU then changes its
+/// APIC; every other case, Windows 11 and unreadable features included, keeps `q35` as is.
+pub fn pic_off(
     features: std::io::Result<Option<cm_platform::WhpxIrqchipFeatures>>,
 ) -> (bool, String) {
     let features = match features {
@@ -35,7 +34,10 @@ pub fn kernel_irqchip(
         }
     };
     if features.perfmon_features {
-        return (false, "QEMU enables it by itself on this Windows".into());
+        return (
+            false,
+            "QEMU enables the hypervisor APIC by itself on this Windows".into(),
+        );
     }
     let missing = [
         (!features.local_apic_emulation).then_some("the hypervisor reports no LocalApicEmulation"),
@@ -47,8 +49,8 @@ pub fn kernel_irqchip(
     if missing.is_empty() {
         (
             true,
-            "legacy Windows WHPX (no ProcessorPerfmonFeatures) with LocalApicEmulation: QEMU \
-             would keep its own APIC"
+            "legacy Windows WHPX (no ProcessorPerfmonFeatures) with LocalApicEmulation: without \
+             the PIC QEMU runs the APIC in the hypervisor"
                 .into(),
         )
     } else {
@@ -94,15 +96,14 @@ mod tests {
     }
 
     #[test]
-    fn the_accelerator_only_gains_the_irqchip_option() {
-        assert_eq!(accelerator(false), "whpx");
-        assert_eq!(accelerator(true), "whpx,kernel-irqchip=on");
-        assert_eq!(accelerator(false), ARGUMENTS[1]);
+    fn the_machine_only_gains_pic_off() {
+        assert_eq!(machine(false), "q35");
+        assert_eq!(machine(true), "q35,pic=off");
     }
 
     #[test]
-    fn a_legacy_windows_with_hypervisor_apic_asks_for_it() {
-        let (on, reason) = kernel_irqchip(Ok(Some(features(true, true, false))));
+    fn a_legacy_windows_with_hypervisor_apic_drops_the_pic() {
+        let (on, reason) = pic_off(Ok(Some(features(true, true, false))));
         assert!(on);
         assert!(reason.contains("legacy Windows"));
     }
@@ -110,38 +111,41 @@ mod tests {
     #[test]
     fn a_modern_windows_is_left_to_qemu_whatever_else_it_reports() {
         for (apic, state2) in [(true, true), (false, true), (true, false), (false, false)] {
-            let (on, reason) = kernel_irqchip(Ok(Some(features(apic, state2, true))));
+            let (on, reason) = pic_off(Ok(Some(features(apic, state2, true))));
             assert!(!on);
-            assert_eq!(reason, "QEMU enables it by itself on this Windows");
+            assert_eq!(
+                reason,
+                "QEMU enables the hypervisor APIC by itself on this Windows"
+            );
         }
     }
 
     #[test]
-    fn a_legacy_windows_missing_either_part_keeps_qemus_apic_and_says_why() {
+    fn a_legacy_windows_missing_either_part_keeps_the_pic_and_says_why() {
         assert_eq!(
-            kernel_irqchip(Ok(Some(features(false, true, false)))),
+            pic_off(Ok(Some(features(false, true, false)))),
             (false, "the hypervisor reports no LocalApicEmulation".into())
         );
         assert_eq!(
-            kernel_irqchip(Ok(Some(features(true, false, false)))),
+            pic_off(Ok(Some(features(true, false, false)))),
             (
                 false,
                 "WinHvPlatform.dll does not export WHvSetVirtualProcessorInterruptControllerState2"
                     .into()
             )
         );
-        let (on, reason) = kernel_irqchip(Ok(Some(features(false, false, false))));
+        let (on, reason) = pic_off(Ok(Some(features(false, false, false))));
         assert!(!on);
         assert!(reason.contains("LocalApicEmulation") && reason.contains(", and "));
     }
 
     #[test]
-    fn an_unknown_platform_never_asks() {
+    fn an_unknown_platform_keeps_the_pic() {
         assert_eq!(
-            kernel_irqchip(Ok(None)),
+            pic_off(Ok(None)),
             (false, "WinHvPlatform.dll is missing".into())
         );
-        let (on, reason) = kernel_irqchip(Err(std::io::Error::other("access denied")));
+        let (on, reason) = pic_off(Err(std::io::Error::other("access denied")));
         assert!(!on);
         assert_eq!(
             reason,

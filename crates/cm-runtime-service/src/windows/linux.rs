@@ -128,9 +128,10 @@ impl LinuxPaths {
         })
     }
 }
-/// Decided and logged once per process once the hypervisor's features were read. A failed read
-/// is not remembered, so the next start reads again, and the same failure is logged only once.
-pub(super) fn kernel_irqchip() -> bool {
+/// Whether to drop the PIC. Decided and logged once per process once the hypervisor's features
+/// were read; a failed read is not remembered (the next start reads again) and a repeated
+/// identical failure is logged once.
+fn pic_off() -> bool {
     struct State {
         chosen: Option<bool>,
         last_error: Option<String>,
@@ -142,25 +143,26 @@ pub(super) fn kernel_irqchip() -> bool {
     let mut state = STATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(on) = state.chosen {
-        return on;
+    if let Some(off) = state.chosen {
+        return off;
     }
     let features = cm_platform::whpx_irqchip_features();
     let readable = features.is_ok();
-    let (on, reason) = crate::linux_cpu_policy::kernel_irqchip(features);
+    let (off, reason) = crate::linux_cpu_policy::pic_off(features);
     if readable {
-        super::diagnostics::kernel_irqchip(on, &reason);
-        state.chosen = Some(on);
-    } else if crate::linux_irqchip_fallback::is_new(&mut state.last_error, &reason) {
-        super::diagnostics::kernel_irqchip(on, &reason);
+        state.chosen = Some(off);
+    } else if state.last_error.as_deref() == Some(reason.as_str()) {
+        return off;
+    } else {
+        state.last_error = Some(reason.clone());
     }
-    on
+    super::diagnostics::pic_off(off, &reason);
+    off
 }
 pub(super) fn arguments(
     request: &crate::linux::Linux,
     paths: &LinuxPaths,
     firmware: &Path,
-    kernel_irqchip: bool,
 ) -> io::Result<Vec<String>> {
     crate::linux_arguments::build(
         request,
@@ -169,7 +171,7 @@ pub(super) fn arguments(
         &paths.disk,
         &paths.seed,
         paths.chassis.as_ref().map(|chassis| chassis.path.as_path()),
-        kernel_irqchip,
+        pic_off(),
     )
 }
 pub(super) fn environment(directory: &Path) -> io::Result<Vec<u16>> {

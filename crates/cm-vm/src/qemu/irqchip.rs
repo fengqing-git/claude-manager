@@ -1,7 +1,7 @@
-//! Logs once per process whether the runtime service starts Linux with `kernel-irqchip=on`.
-//! The service builds the launch arguments and logs its own decision; this runs the same pure
-//! rule (`linux_cpu_policy::kernel_irqchip`) so the app log says it too. A failed read is
-//! logged but not remembered, as in the service. It cannot see the service's later fallback.
+//! Logs whether the runtime service starts Linux without the PIC (`-machine q35,pic=off`), which
+//! makes QEMU run the APIC in the hypervisor. The service builds the launch arguments and logs
+//! its own decision; this runs the same pure rule (`linux_cpu_policy::pic_off`) so the app log
+//! says it too. A failed read is logged but not remembered, as in the service.
 
 use cm_runtime_service::linux_cpu_policy;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,11 +13,11 @@ pub(super) fn log_once() {
     }
     let features = cm_platform::whpx_irqchip_features();
     let readable = features.is_ok();
-    let (on, reason) = linux_cpu_policy::kernel_irqchip(features);
-    if on {
-        tracing::info!(%reason, "Linux guests start with kernel-irqchip=on (APIC in the hypervisor)");
+    let (off, reason) = linux_cpu_policy::pic_off(features);
+    if off {
+        tracing::info!(%reason, "Linux guests start with -machine q35,pic=off (APIC in the hypervisor)");
     } else {
-        tracing::info!(%reason, "Linux guests start without kernel-irqchip=on");
+        tracing::info!(%reason, "Linux guests start with -machine q35");
     }
     LOGGED.store(readable, Ordering::Relaxed);
 }

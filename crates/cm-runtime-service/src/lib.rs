@@ -48,9 +48,6 @@ mod linux_arguments;
 pub mod linux_cpu_policy;
 
 #[cfg(any(windows, test))]
-mod linux_irqchip_fallback;
-
-#[cfg(any(windows, test))]
 pub mod linux_memory_policy;
 
 #[cfg(any(windows, test))]

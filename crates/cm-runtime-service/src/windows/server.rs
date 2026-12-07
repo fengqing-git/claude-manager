@@ -119,7 +119,7 @@ async fn session(
         let (mut guest, peer) = tokio::task::spawn_blocking(move || {
             let guest = match envelope.request {
                 Request::StartLinux(request) => {
-                    Guest::start_linux(&release_copy, &peer, &request).at("spawn Linux guest")?
+                    Guest::spawn_linux(&release_copy, &peer, &request).at("spawn Linux guest")?
                 }
                 _ => return Err(invalid()),
             };
@@ -151,14 +151,6 @@ async fn session(
         )
         .await
         .at(SEND_STARTED)?;
-        if let Some(earlier) = guest.earlier_stderr.take() {
-            crate::linux_irqchip_fallback::relay_earlier(
-                &mut pipe,
-                &earlier,
-                super::diagnostics::earlier_stderr_failure,
-            )
-            .await;
-        }
         Ok(Some((guest, peer, account, lease, stdin, stdout, stderr)))
     }
     .await;
