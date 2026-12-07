@@ -1,6 +1,7 @@
 //! The Windows hand-over, as text: the setup program's command line and the PowerShell helper
 //! that waits for it and opens the app again (`windows_helper.ps1`).
 
+use std::ffi::OsStr;
 use std::path::Path;
 
 use base64::Engine;
@@ -56,6 +57,13 @@ pub(crate) fn helper_script(helper: &Helper<'_>) -> String {
         version = quoted(helper.version),
         installer = helper.installer,
     )
+}
+
+/// Whether the helper keeps the app's variable `name`: all but PSModulePath. Started from
+/// PowerShell 7, the app has PowerShell 7's, with which Windows PowerShell loads modules it can't
+/// use; without it, Windows PowerShell builds its own from the registry.
+pub(crate) fn is_helper_variable(name: &OsStr) -> bool {
+    !name.eq_ignore_ascii_case("PSModulePath")
 }
 
 /// `-EncodedCommand`'s form: UTF-16LE in base64, so no quoting can break the script.
@@ -170,6 +178,14 @@ mod tests {
         assert!(HELPER.contains("Wait-Process -Id $InstallerPid -Timeout"));
         // The setup program replaces its record while the helper may be reading it.
         assert!(HELPER.contains("[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete"));
+    }
+
+    #[test]
+    fn the_helper_builds_its_own_module_path() {
+        assert!(!is_helper_variable(OsStr::new("PSModulePath")));
+        assert!(!is_helper_variable(OsStr::new("PSMODULEPATH")));
+        assert!(is_helper_variable(OsStr::new("Path")));
+        assert!(is_helper_variable(OsStr::new("SystemRoot")));
     }
 
     #[test]
