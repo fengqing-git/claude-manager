@@ -247,6 +247,29 @@ mod tests {
     }
 
     #[test]
+    fn a_new_scale_follows_the_buffer_through_a_change() {
+        let at = |buffer: (i32, i32), logical: (i32, i32), told: &[Scale]| {
+            let viewport = Viewport {
+                source: None,
+                destination: Some(logical),
+            };
+            Mapping::new(buffer, 1, viewport).scale(told)
+        };
+        let (s125, s150, s200) = (
+            Scale::from_120(150),
+            Scale::from_120(180),
+            Scale::from_120(240),
+        );
+        // A window of 1001 × 701 from 1.25 to 1.5: until the app draws again, its old buffer
+        // still counts as drawn at 1.25.
+        assert_eq!(at((1252, 877), (1001, 701), &[s150, s200, s125]), s125);
+        assert_eq!(at((1502, 1052), (1001, 701), &[s150, s200, s125]), s150);
+        // Maximized on a screen of 2000 × 1250 pixels, from 1.25 to 2: the same buffer.
+        assert_eq!(at((2000, 1250), (1600, 1000), &[s125, s200]), s125);
+        assert_eq!(at((2000, 1250), (1000, 625), &[s200, s125]), s200);
+    }
+
+    #[test]
     fn draws_the_buffer_pixels_its_crop_touches() {
         let whole = Mapping::new((2441, 1641), 2, Viewport::default());
         assert_eq!(
