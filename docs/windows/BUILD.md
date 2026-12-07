@@ -192,6 +192,28 @@ On an AMD Ryzen 7 7840H with Windows build 26300, 0.1.56 never got past 「准�
 
 Patch 0004 adds both leaves to the exit list and still returns the hypervisor's default result for them, unless the guest's vendor is AMD and a descriptor is non-zero with a zero line size: then QEMU's CPU model answers the whole leaf, as it does without WHPX (L1 64 KiB, L2 512 KiB, L3 16 MiB, 64-byte lines). Intel hosts and AMD hosts with valid descriptors see exactly what they saw before; only CPUID 0x80000005/0x80000006 cost an exit, which Linux does a few times per CPU at boot. Which descriptor is zero on the 7840H, and whether other AMD generations or Windows builds return one, is still unknown. Verified so far: the build, and a native check of the decision on real Zen 4 values, each zero line size, an Intel vendor and the upper half of RAX; not yet on an AMD host or as an installed release.
 
+## Hypervisor-emulated APIC on Windows 10 (`-machine q35,pic=off`)
+
+QEMU 11.1 (`84f07211cc5b`, the commit in `qemu-build-lock.json`) decides in `whpx_accel_init` (`target/i386/whpx/whpx-all.c`): `WHvGetCapability(ProcessorPerfmonFeatures)` failing sets `is_modern_os = false` (Windows 10 build 19044 returns `0x80370300`, `WHV_E_UNKNOWN_CAPABILITY`; the comment calls it a crutch for Windows 10). Without `kernel-irqchip` the accelerator has `kernel_irqchip_allowed = true`, `required = false`, and enables the hypervisor's APIC only if `allowed && !(legacy && pic_enabled && !required) && LocalApicEmulation && WHvSetVirtualProcessorInterruptControllerState2` (`whpx-all.c:3152-3170`, `whpx-common.c:448-455`). q35's `pic=auto` counts as enabled, so on a legacy Windows the APIC stays in QEMU's user space: every timer expiry and cross-vCPU wake-up goes through the QEMU process. With `pic=off` the "legacy and PIC" term is false, so QEMU enables the hypervisor APIC itself when the capability bit and the export exist, and otherwise (or if setting the property fails) stays quietly on its own APIC; it does not exit. That is why this is used instead of `kernel-irqchip=on`, which makes QEMU exit when the hypervisor cannot do it and so needs a start fallback. It also gives the guest the Hyper-V APIC bus frequency (200 MHz instead of 1 GHz).
+
+`cm-runtime-service` passes `-machine q35,pic=off` only when all of these hold (`linux_cpu_policy::pic_off`, a pure function with unit tests, fed by `cm_platform::whpx_irqchip_features`): `WHvGetCapability(ProcessorPerfmonFeatures)` (`0x1009`) fails with `0x80370300`; `WHV_CAPABILITY_FEATURES.LocalApicEmulation` (bit 1) is set; `WinHvPlatform.dll` exports `WHvSetVirtualProcessorInterruptControllerState2`. In every other case, Windows 11 (perfmon readable), a missing library or any other read error, the arguments are byte-for-byte the previous ones (`-machine q35`); a read error is not remembered, so the next start reads again. A successful read is decided once per process. The decision is logged once: in the service's Windows Event Log (Application, `ClaudeManagerRuntime`, information, event 1007: `Runtime starts Linux guests with -machine q35,pic=off` or `... with -machine q35`, then the reason; a repeated identical read error is logged once), and in the app log (`tracing`, info, with `reason=...`).
+
+Only the service builds the launch arguments (`linux_arguments.rs`); the app's `cm-vm` `qemu::arguments` result is a validation pass and always has `q35`. Neither side sends the machine string to the other, so an app, daemon and service of different versions never reject each other's arguments: an older service never passes `pic=off`, an older app never needed to. The `-accel` value stays `whpx`.
+
+Measured on the Windows 10 LTSC 2021 test PC (build 19044, i7-10700), separate test QEMU with the product's firmware and a 6.12 kernel, default against `pic=off` (`kernel-irqchip=on` for reference; the two differ by under 1%):
+
+| | default | `pic=off` |
+|---|---|---|
+| cross-vCPU wake-up (median) | 74 µs | about 42 µs |
+| `sleep 1 ms` took | 2.06 ms | 1.07 ms |
+| `sleep 0.1 ms` took | 1.02 ms | 0.17 ms |
+| guest's APIC bus frequency | 1 GHz | 200 MHz (Hyper-V APIC) |
+| boots, OVMF→GRUB→systemd / OVMF→kernel | 20 / 20, no hang | 20 / 20, no hang |
+
+The 25-minute mixed load with `pic=off` had 150 of 150 heartbeats, 720 of 720 disk write/read checks right, no RCU stall, soft lockup, hung task or I/O error, and about 19 ppm clock drift.
+
+Side effects: the guest has no 8259 (the Linux log has `Using NULL legacy PIC` and `/proc/interrupts` has no IRQ0 `timer` row; `noapic` and old firmware or boot loaders that need the PIC cannot be used, the product uses none). QEMU prints `warning: Ignoring request for interrupt vector 0` once during firmware start (`whpx_send_msi`, only with the hypervisor APIC); it is harmless. Not tested: Windows 11 (its command line is unchanged, so nothing there should differ), and a host whose capability bits say the hypervisor APIC is supported but where QEMU's setting the property still fails; QEMU then stays on its own APIC, and the guest has no PIC.
+
 ## Windows CPU compatibility and Linux locale (fix11)
 
 `cm-windows-20261017-fix11` addresses stalls observed after fix10. The Windows Linux guest now uses `qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt`; this leaves the macOS CPU policy unchanged. With this configuration, the official Claude Code 2.1.302 installer completed, its guest version command returned successfully, and the desktop app opened its initial Claude page. These product observations establish compatibility for this tested configuration; they do not prove that every earlier installer stall had the same cause.

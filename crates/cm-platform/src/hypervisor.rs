@@ -82,6 +82,55 @@ impl WhpxMemoryFeatures {
     }
 }
 
+/// What decides whether the bundled QEMU runs the guest's APIC in the hypervisor. Its
+/// `whpx_accel_init` does so by itself when `ProcessorPerfmonFeatures` is readable
+/// (`is_modern_os`; Windows 11 and Server 2022 and later), and on a legacy Windows only if the
+/// machine has no PIC (`-machine q35,pic=off`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WhpxIrqchipFeatures {
+    /// `WHV_CAPABILITY_FEATURES.LocalApicEmulation`.
+    pub local_apic_emulation: bool,
+    /// `WinHvPlatform.dll` exports `WHvSetVirtualProcessorInterruptControllerState2`, which
+    /// QEMU needs together with the capability bit.
+    pub interrupt_controller_state2: bool,
+    /// `WHvGetCapability(WHvCapabilityCodeProcessorPerfmonFeatures)` succeeds. Where it reports
+    /// `WHV_E_UNKNOWN_CAPABILITY` (Windows 10, 0x80370300) QEMU treats the OS as legacy and keeps
+    /// its own APIC. Any other failure is not a result: it is an error, never `false`.
+    pub perfmon_features: bool,
+}
+
+impl WhpxIrqchipFeatures {
+    /// `features` is the whole `WHV_CAPABILITY_FEATURES`; `LocalApicEmulation` is its bit 1.
+    #[cfg(any(windows, test))]
+    pub(crate) fn new(
+        interrupt_controller_state2: bool,
+        features: u64,
+        perfmon_features: bool,
+    ) -> Self {
+        Self {
+            local_apic_emulation: features & 2 != 0,
+            interrupt_controller_state2,
+            perfmon_features,
+        }
+    }
+}
+
+/// `WHV_E_UNKNOWN_CAPABILITY`: the hypervisor does not know the capability asked for.
+#[cfg(any(windows, test))]
+const UNKNOWN_CAPABILITY: i32 = 0x8037_0300_u32 as i32;
+
+/// Reads the result of asking for `ProcessorPerfmonFeatures`: readable, or unknown to this
+/// Windows. Any other failure, or a missing `WHvGetCapability`, is an error.
+#[cfg(any(windows, test))]
+pub(crate) fn perfmon_readable(result: io::Result<Option<(u64, u32)>>) -> io::Result<bool> {
+    match result {
+        Ok(Some(_)) => Ok(true),
+        Ok(None) => Err(io::Error::other("WHvGetCapability is missing")),
+        Err(error) if error.raw_os_error() == Some(UNKNOWN_CAPABILITY) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// `present` is whether `WHvGetCapability` reports a hypervisor, or `None` when its library
 /// is missing, which it is until the feature is on. `restart_pending` is asked only when
 /// there is no hypervisor.
@@ -168,5 +217,25 @@ mod tests {
         assert!(!WhpxMemoryFeatures::new(true, 0).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(true, !1).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(false, 1).advise_gpa_range);
+    }
+
+    #[test]
+    fn only_the_unknown_capability_error_marks_a_legacy_windows() {
+        assert!(perfmon_readable(Ok(Some((0, 8)))).unwrap());
+        assert!(!perfmon_readable(Err(io::Error::from_raw_os_error(UNKNOWN_CAPABILITY))).unwrap());
+        // 0x80070005, access denied as an HRESULT, and a missing function are not "legacy".
+        assert!(
+            perfmon_readable(Err(io::Error::from_raw_os_error(0x8007_0005_u32 as i32))).is_err()
+        );
+        assert!(perfmon_readable(Err(io::Error::other("other"))).is_err());
+        assert!(perfmon_readable(Ok(None)).is_err());
+    }
+
+    #[test]
+    fn local_apic_emulation_is_bit_one_of_the_feature_word() {
+        assert!(WhpxIrqchipFeatures::new(true, 2, false).local_apic_emulation);
+        assert!(WhpxIrqchipFeatures::new(true, 0b111, false).local_apic_emulation);
+        assert!(!WhpxIrqchipFeatures::new(true, 1, false).local_apic_emulation);
+        assert!(!WhpxIrqchipFeatures::new(true, !2, false).local_apic_emulation);
     }
 }

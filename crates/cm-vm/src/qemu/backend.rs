@@ -67,6 +67,7 @@ impl Hypervisor for QemuHypervisor {
         })
         .await
         .map_err(|error| VmError::StartFailed(format!("QEMU preparation task: {error}")))??;
+        super::irqchip::log_once();
         let files = QemuFiles {
             executable: self.assets.executable.path.clone(),
             firmware_code: self.assets.firmware_code.path.clone(),
