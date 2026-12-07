@@ -4,6 +4,7 @@ use cm_desktop_wire::{Role, ToGuest, ToHost, VERSION, WindowAction, encode};
 use cm_model::DesktopApp;
 use tokio::time::Instant;
 
+use super::screen;
 use crate::desktop::engine::*;
 use crate::desktop::surfaces::MAX_TOPLEVELS;
 
@@ -31,7 +32,7 @@ fn receive(engine: &mut Engine, message: &ToHost) -> bool {
 }
 
 fn greet(engine: &mut Engine) {
-    engine.hello(2, 1440, 900, false);
+    engine.hello(screen(2, None), false);
     assert!(receive(
         engine,
         &ToHost::Hello {
@@ -65,7 +66,7 @@ async fn chrome_takes_pages_before_it_has_a_window() {
     // Before Linux is greeted they wait, and follow the greeting.
     assert!(chrome.link("https://example.com/a".into(), Instant::now()));
     assert!(chrome.take_effects().is_empty());
-    chrome.hello(2, 1440, 900, false);
+    chrome.hello(screen(2, None), false);
     let effects = chrome.take_effects();
     assert!(matches!(effects[0], Effect::Guest(ToGuest::Hello { .. })));
     assert_eq!(effects[1], Effect::Guest(page("https://example.com/a")));

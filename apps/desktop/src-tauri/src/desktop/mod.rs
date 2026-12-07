@@ -23,6 +23,7 @@ mod native;
 mod open_path;
 mod outbox;
 pub(crate) mod picker;
+mod scale;
 mod session;
 mod sessions;
 mod status;

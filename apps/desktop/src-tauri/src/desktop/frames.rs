@@ -13,6 +13,8 @@ use cm_desktop_wire::{FrameRect, MAX_FRAMES_IN_FLIGHT, WindowId};
 use serde::Serialize;
 use tokio::time::Instant;
 
+use super::scale::Scale;
+
 /// Frames held for pages still loading, or sent and not yet drawn, in all: 256 MiB for each
 /// frame a surface may have waiting.
 const MAX_PENDING_BYTES: usize = (256 << 20) * MAX_FRAMES_IN_FLIGHT as usize;
@@ -22,7 +24,7 @@ const TOO_MUCH: &str = "too many frames waiting to be drawn";
 struct Header<'a> {
     id: WindowId,
     serial: u64,
-    scale: u32,
+    scale: Scale,
     width: u32,
     height: u32,
     rects: &'a [FrameRect],
@@ -38,7 +40,7 @@ pub(super) struct Packed {
 pub(super) fn pack(
     id: WindowId,
     serial: u64,
-    (scale, width, height): (u32, u32, u32),
+    (scale, width, height): (Scale, u32, u32),
     rects: &[FrameRect],
     payload: &[u8],
 ) -> Packed {
@@ -255,20 +257,44 @@ mod tests {
         }
     }
 
+    fn header(packed: &Packed) -> serde_json::Value {
+        let length = u32::from_le_bytes(packed.bytes[..4].try_into().unwrap()) as usize;
+        serde_json::from_slice(&packed.bytes[4..4 + length]).unwrap()
+    }
+
     #[test]
     fn packs_the_header_length_the_header_and_the_payload() {
         let block = pack_rect(&[7; 2 * 2 * 4]);
         let rects = [rect(2, 2, block.len())];
-        let packed = pack(5, 9, (2, 4, 4), &rects, &block);
+        let packed = pack(5, 9, (Scale::of_frame(2, None), 4, 4), &rects, &block);
         let length = u32::from_le_bytes(packed.bytes[..4].try_into().unwrap()) as usize;
-        let header: serde_json::Value =
-            serde_json::from_slice(&packed.bytes[4..4 + length]).unwrap();
         assert_eq!(
-            header,
+            header(&packed),
             serde_json::json!({"id": 5, "serial": 9, "scale": 2, "width": 4, "height": 4,
                 "rects": [{"x": 0, "y": 0, "width": 2, "height": 2, "len": block.len()}]})
         );
         assert_eq!(&packed.bytes[4 + length..], &block[..]);
+    }
+
+    #[test]
+    fn tells_the_page_an_exact_scale_as_a_fraction() {
+        let block = pack_rect(&[7; 2 * 2 * 4]);
+        let rects = [rect(2, 2, block.len())];
+        for (scale_120, scale) in [(150, 1.25), (180, 1.5), (210, 1.75), (140, 140.0 / 120.0)] {
+            let exact = Scale::of_frame(2, Some(scale_120));
+            let packed = pack(5, 9, (exact, 4, 4), &rects, &block);
+            assert_eq!(
+                header(&packed)["scale"].as_f64(),
+                Some(scale),
+                "{scale_120}"
+            );
+        }
+        let packed = pack(5, 9, (Scale::of_frame(2, None), 4, 4), &rects, &block);
+        assert_eq!(
+            header(&packed)["scale"].as_u64(),
+            Some(2),
+            "whole, as before"
+        );
     }
 
     #[test]

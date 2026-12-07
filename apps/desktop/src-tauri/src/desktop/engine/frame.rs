@@ -7,6 +7,7 @@ use tokio::time::Instant;
 use super::effects::Size;
 use super::{DEFAULT_SIZE, Effect, Engine};
 use crate::desktop::frames;
+use crate::desktop::scale::Scale;
 use crate::desktop::violation::Violation;
 
 /// A buffer may exceed its window by this much, in logical pixels, for rounding.
@@ -17,7 +18,7 @@ impl Engine {
         &mut self,
         id: WindowId,
         serial: u64,
-        size: (u32, u32, u32),
+        (scale, scale_120, width, height): (u32, Option<u32>, u32, u32),
         rects: &[FrameRect],
         payload: &[u8],
         now: Instant,
@@ -30,10 +31,15 @@ impl Engine {
         if self.frames.is_full(id) {
             return Err(Violation::Rule("more frames than may wait to be drawn"));
         }
-        let (scale, width, height) = size;
+        if scale_120.is_some() && !self.told_scale_120 {
+            return Err(Violation::Rule("a scale Linux was never told"));
+        }
+        let exact = Scale::of_frame(scale, scale_120);
         let (logical_width, logical_height) = self.frame_bounds(id);
-        let bound = |logical: u32| logical.saturating_add(FRAME_SLACK).saturating_mul(scale);
-        if scale > self.max_scale || width > bound(logical_width) || height > bound(logical_height)
+        let bound = |logical: u32| exact.buffer_side(logical.saturating_add(FRAME_SLACK));
+        if scale > self.max_scale
+            || u64::from(width) > bound(logical_width)
+            || u64::from(height) > bound(logical_height)
         {
             return Err(Violation::Rule("a frame larger than its window"));
         }
@@ -52,6 +58,7 @@ impl Engine {
             self.guest(ToGuest::FrameDone { id, serial });
             return Ok(());
         }
+        let size = (exact, width, height);
         let packed = frames::pack(id, serial, size, rects, payload);
         if self.is_attached(root) {
             self.flush_surfaces(root);

@@ -262,9 +262,9 @@ impl Session {
             Arrival::Ready => {
                 self.is_ready = true;
                 self.report(DesktopStatus::new(self.key(), Phase::Opening));
-                let (scale, width, height) = native::output_near(&self.app, None);
+                let screen = native::output_near(&self.app, None);
                 self.engine
-                    .hello(scale, width, height, native::system_theme() == Theme::Dark);
+                    .hello(screen, native::system_theme() == Theme::Dark);
             }
             Arrival::OpenUri(url) => {
                 self.engine.link(url, Instant::now());

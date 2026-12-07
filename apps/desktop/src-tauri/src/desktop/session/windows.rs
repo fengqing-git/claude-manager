@@ -168,8 +168,8 @@ impl Session {
             .and_then(|id| self.window(id))
             .or_else(|| self.windows.values().next().map(|shown| &shown.window));
         if let Some(window) = window {
-            let (scale, width, height) = native::output_near(&self.app, Some(window));
-            self.engine.output(scale, width, height);
+            let screen = native::output_near(&self.app, Some(window));
+            self.engine.output(screen);
         }
     }
 }

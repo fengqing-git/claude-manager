@@ -14,7 +14,8 @@ pub(super) mod taskbar;
 use std::path::PathBuf;
 
 use cm_desktop_wire::{
-    Edge, MAX_BUFFER_SIDE, MAX_SCALE, MAX_TRANSFER_FILES, WindowAction, WindowId,
+    Edge, MAX_BUFFER_SIDE, MAX_SCALE, MAX_TRANSFER_FILES, SCALE_DENOMINATOR, WindowAction,
+    WindowId, whole_scale,
 };
 use cm_model::DesktopApp;
 #[cfg(target_os = "macos")]
@@ -29,7 +30,7 @@ use tokio::sync::mpsc;
 
 pub(super) use self::appearance::system_theme;
 use self::geometry::{area_of, centered, fit, window_limits};
-use super::engine::{NativeState, Size};
+use super::engine::{NativeState, Screen, Size};
 
 /// The strip above Linux's window that holds the traffic lights, in logical pixels: the height
 /// of a standard title bar, where macOS centres them on its own.
@@ -51,8 +52,11 @@ const FIRST_TITLE: &str = "Claude";
 const BROWSER_FIRST_TITLE: &str = "Chrome";
 /// The smallest side a window opens with, in logical pixels.
 const MIN_SIDE: f64 = 200.0;
-/// The screen assumed when none can be found.
-const FALLBACK_OUTPUT: (u32, u32, u32) = (1, 1280, 800);
+/// The screen assumed when none can be found: its scale factor and work area.
+const FALLBACK_OUTPUT: (f64, (u32, u32)) = (1.0, (1280, 800));
+/// Windows draws apps at its own exact scale, and Linux renders at it (`scale_120`); macOS
+/// shows whole scales only.
+const EXACT_SCALES: bool = cfg!(windows);
 
 pub(super) struct NativeEvent {
     pub(super) toplevel: WindowId,
@@ -381,22 +385,39 @@ pub(super) fn follow_theme(window: &WebviewWindow, kind: DesktopApp, theme: Them
     }
 }
 
-/// The screen for `hello` and `output`: integer scale, logical work area.
-pub(super) fn output_near(
-    app: &tauri::AppHandle,
-    window: Option<&WebviewWindow>,
-) -> (u32, u32, u32) {
+/// The screen for `hello` and `output`: scale, logical work area.
+pub(super) fn output_near(app: &tauri::AppHandle, window: Option<&WebviewWindow>) -> Screen {
     let main = crate::window::main_window(app);
-    monitor_near(app, window.or(main.as_ref()))
-        .map_or(FALLBACK_OUTPUT, |monitor| output_of(&monitor))
+    let (factor, area) =
+        monitor_near(app, window.or(main.as_ref())).map_or(FALLBACK_OUTPUT, |monitor| {
+            let area = monitor.work_area().size;
+            (monitor.scale_factor(), (area.width, area.height))
+        });
+    screen_of(factor, area, EXACT_SCALES)
 }
 
-fn output_of(monitor: &Monitor) -> (u32, u32, u32) {
-    let factor = monitor.scale_factor();
-    let area = monitor.work_area().size;
+/// A screen of `factor` whose work area is `width` × `height` physical pixels.
+fn screen_of(factor: f64, (width, height): (u32, u32), exact: bool) -> Screen {
     let side =
         |pixels: u32| ((f64::from(pixels) / factor).round() as u32).clamp(1, MAX_BUFFER_SIDE);
-    (scale_of(factor), side(area.width), side(area.height))
+    let (scale, scale_120) = scales_of(factor, exact);
+    Screen {
+        scale,
+        scale_120,
+        width: side(width),
+        height: side(height),
+    }
+}
+
+/// The whole scale Linux is told, and with `exact` the exact one in 120ths it renders at
+/// instead, the whole scale being the next one up from it.
+fn scales_of(factor: f64, exact: bool) -> (u32, Option<u32>) {
+    if exact {
+        let scale_120 = scale_120_of(factor);
+        (whole_scale(scale_120), Some(scale_120))
+    } else {
+        (scale_of(factor), None)
+    }
 }
 
 /// Linux renders at whole scales; 125 % renders at 2 and is drawn smaller here.
@@ -405,6 +426,16 @@ fn scale_of(factor: f64) -> u32 {
         (factor.ceil() as u32).clamp(1, MAX_SCALE)
     } else {
         1
+    }
+}
+
+/// `factor` in 120ths, to the nearest, within the scales Linux renders at.
+fn scale_120_of(factor: f64) -> u32 {
+    if factor.is_finite() {
+        ((factor * f64::from(SCALE_DENOMINATOR)).round() as u32)
+            .clamp(SCALE_DENOMINATOR, MAX_SCALE * SCALE_DENOMINATOR)
+    } else {
+        SCALE_DENOMINATOR
     }
 }
 
@@ -449,7 +480,10 @@ pub(crate) fn is_desktop_window(label: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use cm_desktop_wire::VERSION;
+
     use super::*;
+    use crate::desktop::engine::{Effect, Engine};
 
     #[test]
     fn renders_fractional_scales_at_the_next_whole_one() {
@@ -458,6 +492,85 @@ mod tests {
         assert_eq!(scale_of(2.0), 2);
         assert_eq!(scale_of(9.0), MAX_SCALE);
         assert_eq!(scale_of(f64::NAN), 1);
+    }
+
+    #[test]
+    fn tells_windows_scales_exactly_with_their_whole_scale() {
+        for (factor, scale_120, scale) in [
+            (1.0, 120, 1),
+            (1.25, 150, 2),
+            (1.5, 180, 2),
+            (1.75, 210, 2),
+            (2.0, 240, 2),
+            (2.25, 270, 3),
+            (5.0, 480, 4),
+            (0.5, 120, 1),
+            (f64::NAN, 120, 1),
+            (f64::INFINITY, 120, 1),
+        ] {
+            assert_eq!(
+                scales_of(factor, true),
+                (scale, Some(scale_120)),
+                "{factor}"
+            );
+        }
+        assert_eq!(
+            scale_120_of(1.0 + 1.0 / 240.0 + 1e-9),
+            121,
+            "to the nearest"
+        );
+    }
+
+    #[test]
+    fn tells_macos_whole_scales_only_as_before() {
+        for factor in [1.0, 1.25, 1.5, 2.0, 3.0, 9.0, f64::NAN] {
+            assert_eq!(
+                scales_of(factor, false),
+                (scale_of(factor), None),
+                "{factor}"
+            );
+        }
+        assert_eq!(
+            screen_of(2.0, (2880, 1750), false),
+            Screen {
+                scale: 2,
+                scale_120: None,
+                width: 1440,
+                height: 875
+            }
+        );
+    }
+
+    #[test]
+    fn measures_the_work_area_at_the_exact_scale() {
+        assert_eq!(
+            screen_of(1.25, (2560, 1550), true),
+            Screen {
+                scale: 2,
+                scale_120: Some(150),
+                width: 2048,
+                height: 1240
+            }
+        );
+        let (factor, area) = FALLBACK_OUTPUT;
+        assert_eq!(screen_of(factor, area, true).scale_120, Some(120));
+        assert_eq!(screen_of(factor, area, false).scale_120, None);
+    }
+
+    /// What Linux hears from a Mac is what it heard before exact scales, to the byte.
+    #[test]
+    fn greets_linux_from_a_mac_as_before() {
+        let mut engine = Engine::new();
+        engine.hello(screen_of(2.0, (2880, 1750), false), false);
+        let Some(Effect::Guest(hello)) = engine.take_effects().into_iter().next() else {
+            panic!("no hello");
+        };
+        assert_eq!(
+            serde_json::to_string(&hello).unwrap(),
+            format!(
+                r#"{{"type":"hello","version":{VERSION},"scale":2,"output_width":1440,"output_height":875,"dark":false,"frames_in_flight":2}}"#
+            )
+        );
     }
 
     #[test]
