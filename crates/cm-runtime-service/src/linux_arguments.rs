@@ -166,7 +166,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("-accel", "whpx"),
-                ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
+                (
+                    "-cpu",
+                    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
+                )
             ]
         );
         let without_pic = build(&request, &firmware, &variables, &disk, &seed, None, true).unwrap();
@@ -199,7 +202,7 @@ mod tests {
                 "-accel",
                 "whpx",
                 "-cpu",
-                "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt"
+                "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
             ]
         );
         let mut expected = args.clone();

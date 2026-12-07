@@ -300,7 +300,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("-accel", "whpx"),
-                ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
+                (
+                    "-cpu",
+                    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq"
+                )
             ]
         );
         assert_eq!(
@@ -366,8 +369,7 @@ mod tests {
 
         let args = arguments(&spec, &files, endpoints).unwrap();
         let values: Vec<_> = args.iter().map(|arg| arg.to_str().unwrap()).collect();
-        let cpu =
-            "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,model-id=Example CPU-sse4.2vendor=AuthenticAMD";
+        let cpu = "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq,model-id=Example CPU-sse4.2vendor=AuthenticAMD";
         assert!(values.windows(2).any(|pair| pair == ["-cpu", cpu]));
         assert!(
             values

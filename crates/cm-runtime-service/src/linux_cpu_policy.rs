@@ -4,7 +4,7 @@ pub const ARGUMENTS: [&str; 4] = [
     "-accel",
     "whpx",
     "-cpu",
-    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt",
+    "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+pclmulqdq",
 ];
 
 /// `-machine` value. Without the PIC, QEMU 11.1's WHPX accelerator runs the APIC in the
