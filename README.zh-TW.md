@@ -166,7 +166,7 @@
 | | Mac | Windows |
 |---|---|---|
 | 處理器 | Apple 晶片（M1 或更新） | 64 位元 Intel 或 AMD，並開啟硬體虛擬化（Intel VT-x 或 AMD-V） |
-| 系統 | macOS 26 或更新版本 | Windows 10 22H2（組建 19045）或更新版本，或 Windows 11 |
+| 系統 | macOS 26 或更新版本 | Windows 10 21H2（組建 19044，包括 LTSC 2021）或更新版本，或 Windows 11 |
 | 其他 | 從「應用程式」資料夾開啟 | 安裝需要系統管理員權限；安裝程式會開啟 Windows Hypervisor Platform |
 
 不支援 Intel 處理器的 Mac 與 Arm 處理器的 Windows 電腦。每個執行中的帳號都會使用記憶體與磁碟空間：預設 4 個 CPU 核心、4 GB 記憶體上限與 32 GB 磁碟，記憶體與磁碟都是用多少佔多少。存放帳號的磁碟建議至少保留 30 GB 可用空間。詳見[系統需求](https://cmc.moe/zh-hant/docs/start/requirements/)。

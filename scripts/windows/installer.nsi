@@ -361,8 +361,10 @@ Function .onInit
     Quit
   ${EndIf}
   !endif
+  ; 21H2 (19044, also LTSC 2021) has the same system files and monthly updates as 22H2 (19045),
+  ; which only adds an enablement package. Builds 19041 to 19043 are out of support.
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
-  ${If} $0 < 19045
+  ${If} $0 < 19044
     MessageBox MB_ICONSTOP "$(NeedsBuild)" /SD IDOK
     Abort
   ${EndIf}

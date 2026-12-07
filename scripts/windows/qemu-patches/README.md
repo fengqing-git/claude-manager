@@ -146,7 +146,7 @@ So patch 0002, after a successful discard of a range aligned to 128 KiB:
 QEMU's own view of guest RAM is never unmapped: device DMA keeps working, and
 a range mapped again shows whatever QEMU wrote there meanwhile. Without
 partial unmap support (`WHV_CAPABILITY_FEATURES.PartialUnmap`) or
-`WHvAdviseGpaRange` (Windows 10 20H2; the installer needs 22H2) nothing is
+`WHvAdviseGpaRange` (Windows 10 20H2; the installer needs 21H2) nothing is
 unmapped and memory is given back as before. A map that fails after an unmap
 aborts QEMU, since the guest could no longer reach that memory.
 
