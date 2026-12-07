@@ -75,7 +75,6 @@ pub async fn perf(env: &mut Env, runtime: &InstanceRuntime) -> anyhow::Result<()
     Ok(())
 }
 
-/// A scale as this computer's hello gives it.
 /// `E2E_PERF_SCALES`, every entry a scale: one that is not stops the run before it starts.
 fn perf_scales(list: &str) -> anyhow::Result<Vec<PerfScale>> {
     list.split(',')
@@ -89,6 +88,7 @@ fn perf_scales(list: &str) -> anyhow::Result<Vec<PerfScale>> {
         .collect()
 }
 
+/// A scale as this computer's hello gives it.
 #[derive(Debug, Clone)]
 pub struct PerfScale {
     /// `2`, `1.25`.
