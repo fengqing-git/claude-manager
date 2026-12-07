@@ -192,6 +192,29 @@ On an AMD Ryzen 7 7840H with Windows build 26300, 0.1.56 never got past 「准�
 
 Patch 0004 adds both leaves to the exit list and still returns the hypervisor's default result for them, unless the guest's vendor is AMD and a descriptor is non-zero with a zero line size: then QEMU's CPU model answers the whole leaf, as it does without WHPX (L1 64 KiB, L2 512 KiB, L3 16 MiB, 64-byte lines). Intel hosts and AMD hosts with valid descriptors see exactly what they saw before; only CPUID 0x80000005/0x80000006 cost an exit, which Linux does a few times per CPU at boot. Which descriptor is zero on the 7840H, and whether other AMD generations or Windows builds return one, is still unknown. Verified so far: the build, and a native check of the decision on real Zen 4 values, each zero line size, an Intel vendor and the upper half of RAX; not yet on an AMD host or as an installed release.
 
+## Hypervisor-emulated APIC on Windows 10 (`kernel-irqchip`)
+
+QEMU 11.1 (`84f07211cc5b`, the commit in `qemu-build-lock.json`) decides in `whpx_accel_init` (`target/i386/whpx/whpx-all.c`): `WHvGetCapability(ProcessorPerfmonFeatures)` failing sets `is_modern_os = false` (Windows 10 build 19044 returns `0x80370300`; the comment says it is a crutch for Windows 10). The accelerator's default is `kernel_irqchip_allowed = true`, `required = false`, but the hypervisor APIC is enabled only if `allowed && !(legacy && pic_enabled && !required) && LocalApicEmulation && WHvSetVirtualProcessorInterruptControllerState2`. On q35 `pic=auto` counts as enabled, so on a legacy Windows the APIC stays in QEMU's user space: every timer expiry and cross-vCPU wake-up goes through the QEMU process. On a modern Windows the default already enables it, so nothing is passed there and the command line is unchanged. Explicit `kernel-irqchip=on` sets `required`; if the hypervisor lacks `LocalApicEmulation` or the export, or setting `WHvPartitionPropertyCodeLocalApicEmulationMode` fails, QEMU prints `WHPX: kernel irqchip requested, but unavailable` and exits; it never falls back silently. It also gives the guest the Hyper-V APIC bus frequency (200 MHz instead of QEMU's 1 GHz) and enables nested virtualization where the CPU reports it (only when the irqchip is in the kernel).
+
+`cm-runtime-service` therefore passes `-accel whpx,kernel-irqchip=on` only when all of these hold (`linux_cpu_policy::kernel_irqchip`, a pure function with unit tests; read through `cm_platform::whpx_irqchip_features`): `ProcessorPerfmonFeatures` (capability `0x1009`) is unreadable, `WHV_CAPABILITY_FEATURES.LocalApicEmulation` (bit 1) is set, and `WinHvPlatform.dll` exports `WHvSetVirtualProcessorInterruptControllerState2`. Every other case (modern Windows, a missing capability or export, an unreadable library) passes the plain `-accel whpx`. It is decided once per process and logged once:
+
+- service, Windows Event Log (Application, source `ClaudeManagerRuntime`, information, event 1007): `Runtime starts Linux guests with kernel-irqchip=on: legacy Windows WHPX (no ProcessorPerfmonFeatures) with LocalApicEmulation: QEMU would keep its own APIC`, or `... without kernel-irqchip=on: <reason>`;
+- app log (`tracing`, info): `Linux guests start with kernel-irqchip=on (APIC in the hypervisor)` or `Linux guests start without kernel-irqchip=on`, with `reason=...`.
+
+Only the service builds the launch arguments (`linux_arguments.rs`); the app's `cm-vm` `qemu::arguments` result is only a validation pass and keeps the plain `whpx`. Neither side sends an accelerator string to the other, so an app, daemon and service of different versions never reject each other's arguments: an older service simply never passes the option, an older app never needed to.
+
+Measured on the Windows 10 LTSC 2021 test PC (build 19044, i7-10700), a separate test QEMU with the product's firmware and a 6.12 kernel, default against `kernel-irqchip=on`:
+
+| | default | `kernel-irqchip=on` |
+|---|---|---|
+| cross-vCPU wake-up (median) | 74 µs | about 43 µs |
+| `sleep 1 ms` took | 2.05 ms | 1.07 ms |
+| `sleep 0.1 ms` took | 1.03 ms | 0.17 ms |
+| compute and hash throughput | | within ±4% |
+| guest's APIC bus frequency | 1 GHz | 200 MHz (Hyper-V APIC) |
+
+A 25-minute mixed load had no missed heartbeats, 720 of 720 disk write/read checks right, 0 NIC errors, no RCU stall, soft lockup or I/O error, and about 17 ppm clock drift. With the option on, QEMU also prints `warning: Ignoring request for interrupt vector 0` (`whpx_send_msi`), which is harmless. Not verified: the full product path (desktop, SSH, cm-netstack) with the option, other Windows 10 hosts, AMD hosts, or days of use. The guest has no PMU on this Windows, so only the soft-lockup, RCU and hung-task detectors run.
+
 ## Windows CPU compatibility and Linux locale (fix11)
 
 `cm-windows-20261017-fix11` addresses stalls observed after fix10. The Windows Linux guest now uses `qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt`; this leaves the macOS CPU policy unchanged. With this configuration, the official Claude Code 2.1.302 installer completed, its guest version command returned successfully, and the desktop app opened its initial Claude page. These product observations establish compatibility for this tested configuration; they do not prove that every earlier installer stall had the same cause.

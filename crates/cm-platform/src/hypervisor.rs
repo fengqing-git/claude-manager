@@ -82,6 +82,37 @@ impl WhpxMemoryFeatures {
     }
 }
 
+/// What decides whether the bundled QEMU runs the guest's APIC in the hypervisor
+/// (`kernel-irqchip`). QEMU's `whpx_accel_init` enables it by itself only when
+/// `ProcessorPerfmonFeatures` is readable (`is_modern_os`; Windows 11 and Server 2022 and later).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WhpxIrqchipFeatures {
+    /// `WHV_CAPABILITY_FEATURES.LocalApicEmulation`.
+    pub local_apic_emulation: bool,
+    /// `WinHvPlatform.dll` exports `WHvSetVirtualProcessorInterruptControllerState2`, which
+    /// QEMU needs together with the capability bit.
+    pub interrupt_controller_state2: bool,
+    /// `WHvGetCapability(WHvCapabilityCodeProcessorPerfmonFeatures)` succeeds. Where it fails
+    /// (Windows 10, error 0x80370300) QEMU treats the OS as legacy and keeps its own APIC.
+    pub perfmon_features: bool,
+}
+
+impl WhpxIrqchipFeatures {
+    /// `features` is the whole `WHV_CAPABILITY_FEATURES`; `LocalApicEmulation` is its bit 1.
+    #[cfg(any(windows, test))]
+    pub(crate) fn new(
+        interrupt_controller_state2: bool,
+        features: u64,
+        perfmon_features: bool,
+    ) -> Self {
+        Self {
+            local_apic_emulation: features & 2 != 0,
+            interrupt_controller_state2,
+            perfmon_features,
+        }
+    }
+}
+
 /// `present` is whether `WHvGetCapability` reports a hypervisor, or `None` when its library
 /// is missing, which it is until the feature is on. `restart_pending` is asked only when
 /// there is no hypervisor.
@@ -168,5 +199,13 @@ mod tests {
         assert!(!WhpxMemoryFeatures::new(true, 0).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(true, !1).partial_unmap);
         assert!(!WhpxMemoryFeatures::new(false, 1).advise_gpa_range);
+    }
+
+    #[test]
+    fn local_apic_emulation_is_bit_one_of_the_feature_word() {
+        assert!(WhpxIrqchipFeatures::new(true, 2, false).local_apic_emulation);
+        assert!(WhpxIrqchipFeatures::new(true, 0b111, false).local_apic_emulation);
+        assert!(!WhpxIrqchipFeatures::new(true, 1, false).local_apic_emulation);
+        assert!(!WhpxIrqchipFeatures::new(true, !2, false).local_apic_emulation);
     }
 }

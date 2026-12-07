@@ -104,6 +104,11 @@ pub fn arguments(
         || CPU_ARGUMENTS[3].to_owned(),
         |brand| format!("{},model-id={brand}", CPU_ARGUMENTS[3]),
     );
+    // Checked only: the runtime service builds the launch arguments and decides `kernel-irqchip`.
+    #[cfg(any(windows, test))]
+    let accelerator = linux_cpu_policy::accelerator(false);
+    #[cfg(not(any(windows, test)))]
+    let accelerator = CPU_ARGUMENTS[1].to_owned();
     let mut result: Vec<OsString> = [
         "-no-user-config",
         "-nodefaults",
@@ -127,7 +132,7 @@ pub fn arguments(
     .into_iter()
     .chain([
         CPU_ARGUMENTS[0],
-        CPU_ARGUMENTS[1],
+        accelerator.as_str(),
         CPU_ARGUMENTS[2],
         cpu.as_str(),
     ])

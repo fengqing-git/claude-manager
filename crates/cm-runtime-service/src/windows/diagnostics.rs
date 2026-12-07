@@ -9,8 +9,8 @@ use crate::startup_diagnostics::{RateLimit, message, should_report};
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::EventLog::{
-    DeregisterEventSource, EVENTLOG_ERROR_TYPE, EVENTLOG_WARNING_TYPE, REPORT_EVENT_TYPE,
-    RegisterEventSourceW, ReportEventW,
+    DeregisterEventSource, EVENTLOG_ERROR_TYPE, EVENTLOG_INFORMATION_TYPE, EVENTLOG_WARNING_TYPE,
+    REPORT_EVENT_TYPE, RegisterEventSourceW, ReportEventW,
 };
 
 struct EventSource(HANDLE);
@@ -59,6 +59,20 @@ pub(super) fn full_speed_failure(error: &io::Error) {
         1006,
         "Runtime could not exempt the Linux guest from power throttling",
         error,
+    );
+}
+
+/// Whether Linux guests get `kernel-irqchip=on`, logged once per process with the fixed reason.
+pub(super) fn kernel_irqchip(on: bool, reason: &str) {
+    report_as(
+        EVENTLOG_INFORMATION_TYPE,
+        1007,
+        if on {
+            "Runtime starts Linux guests with kernel-irqchip=on"
+        } else {
+            "Runtime starts Linux guests without kernel-irqchip=on"
+        },
+        &io::Error::other(reason),
     );
 }
 

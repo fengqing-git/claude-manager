@@ -8,6 +8,7 @@ pub(crate) fn build(
     disk: &Path,
     seed: &Path,
     chassis: Option<&Path>,
+    kernel_irqchip: bool,
 ) -> io::Result<Vec<String>> {
     request.validate()?;
     if request.chassis_table()?.is_some() != chassis.is_some() {
@@ -18,6 +19,7 @@ pub(crate) fn build(
     }
     let presentation = request.presentation.as_ref();
     let cpu = crate::linux_cpu_policy::model(request.cpu_brand.as_deref());
+    let accelerator = crate::linux_cpu_policy::accelerator(kernel_irqchip);
     let mut args = [
         "-no-user-config",
         "-nodefaults",
@@ -39,7 +41,7 @@ pub(crate) fn build(
         "q35",
     ]
     .into_iter()
-    .chain(["-accel", "whpx", "-cpu", cpu.as_str()])
+    .chain(["-accel", accelerator.as_str(), "-cpu", cpu.as_str()])
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let mut add = |key: &str, value: String| {
@@ -152,7 +154,7 @@ mod tests {
             disk_identity: None,
             cpu_brand: None,
         };
-        let args = build(&request, &firmware, &variables, &disk, &seed, None).unwrap();
+        let args = build(&request, &firmware, &variables, &disk, &seed, None, false).unwrap();
         assert_eq!(
             args.windows(2)
                 .filter(|pair| matches!(pair[0].as_str(), "-accel" | "-cpu"))
@@ -163,6 +165,23 @@ mod tests {
                 ("-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt")
             ]
         );
+        let with_irqchip =
+            build(&request, &firmware, &variables, &disk, &seed, None, true).unwrap();
+        let accel = |args: &[String]| {
+            args.windows(2)
+                .filter(|pair| pair[0] == "-accel")
+                .map(|pair| pair[1].clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(accel(&args), ["whpx"]);
+        assert_eq!(accel(&with_irqchip), ["whpx,kernel-irqchip=on"]);
+        let strip = |args: &[String]| {
+            args.iter()
+                .filter(|argument| !argument.starts_with("whpx"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(strip(&args), strip(&with_irqchip));
         assert!(!args.iter().any(|argument| argument.contains("tcg")
             || argument == "qemu64"
             || argument.contains("accel=")));
@@ -303,18 +322,18 @@ mod tests {
         let path =
             Path::new(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\vm\chassis,one.bin");
         let root = Path::new("root");
-        let args = build(&request, root, root, root, root, Some(path)).unwrap();
+        let args = build(&request, root, root, root, root, Some(path), false).unwrap();
         assert!(args.windows(2).any(|pair| pair
             == [
                 "-smbios",
                 r"file=\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\vm\chassis,,one.bin"
             ]));
         assert!(!args.iter().any(|value| value.starts_with("type=3,")));
-        assert!(build(&request, root, root, root, root, None).is_err());
+        assert!(build(&request, root, root, root, root, None, false).is_err());
         let mut legacy = request;
         legacy.presentation.as_mut().unwrap().chassis_type = None;
-        assert!(build(&legacy, root, root, root, root, Some(path)).is_err());
-        let args = build(&legacy, root, root, root, root, None).unwrap();
+        assert!(build(&legacy, root, root, root, root, Some(path), false).is_err());
+        let args = build(&legacy, root, root, root, root, None, false).unwrap();
         assert!(args.iter().any(|value| value.starts_with("type=3,")));
     }
 

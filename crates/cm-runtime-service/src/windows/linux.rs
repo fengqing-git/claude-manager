@@ -128,6 +128,17 @@ impl LinuxPaths {
         })
     }
 }
+/// Decided and logged once per process: neither the library nor the hypervisor changes without
+/// a restart.
+fn kernel_irqchip() -> bool {
+    static CHOSEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CHOSEN.get_or_init(|| {
+        let (on, reason) =
+            crate::linux_cpu_policy::kernel_irqchip(cm_platform::whpx_irqchip_features());
+        super::diagnostics::kernel_irqchip(on, &reason);
+        on
+    })
+}
 pub(super) fn arguments(
     request: &crate::linux::Linux,
     paths: &LinuxPaths,
@@ -140,6 +151,7 @@ pub(super) fn arguments(
         &paths.disk,
         &paths.seed,
         paths.chassis.as_ref().map(|chassis| chassis.path.as_path()),
+        kernel_irqchip(),
     )
 }
 pub(super) fn environment(directory: &Path) -> io::Result<Vec<u16>> {
