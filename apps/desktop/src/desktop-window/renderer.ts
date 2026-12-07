@@ -34,13 +34,56 @@ export interface Renderer {
   draw(layers: readonly Layer[], ratio: number): void;
 }
 
-/** Whether a layer's buffer pixels land exactly on device pixels. */
-export function isPixelExact(layer: Layer, ratio: number): boolean {
-  return (
-    Math.abs(layer.scale - ratio) < 1e-3 &&
-    Number.isInteger(layer.x * ratio) &&
-    Number.isInteger(layer.y * ratio)
-  );
+/** Where a layer's buffer lands on the canvas, in device pixels. */
+export interface Placement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** One buffer pixel on each device pixel, so the buffer is drawn unfiltered. */
+  isPixelExact: boolean;
+}
+
+/**
+ * Where to draw a layer's buffer of `size` pixels on a canvas `canvasWidth` device pixels wide
+ * at `ratio` device pixels per logical pixel. A buffer drawn for this canvas's scale goes pixel
+ * for pixel from the device pixel nearest its corner; any other is scaled to its logical size.
+ */
+export function placeLayer(
+  layer: Layer,
+  size: { width: number; height: number },
+  ratio: number,
+  canvasWidth: number,
+): Placement {
+  const { x, y, scale, band } = layer;
+  if (!isDrawnForCanvas(scale, ratio, canvasWidth)) {
+    return {
+      x: x * ratio,
+      y: y * ratio,
+      width: (size.width / scale) * ratio,
+      height: (band ?? size.height / scale) * ratio,
+      isPixelExact: false,
+    };
+  }
+  // Linux placed the surface at its exact scale, which the canvas's measured ratio only
+  // approximates; a band ends where the surface below it starts.
+  const top = Math.round(y * scale);
+  return {
+    x: Math.round(x * scale),
+    y: top,
+    width: size.width,
+    height: band === undefined ? size.height : Math.round((y + band) * scale) - top,
+    isPixelExact: true,
+  };
+}
+
+/**
+ * Whether a buffer at `scale` was drawn for a canvas `canvasWidth` device pixels wide at
+ * `ratio`: sized at `scale`, the canvas would come out within a device pixel of that width, so
+ * they differ only by its rounding to whole device pixels (1251 for 1001 logical at 1.25).
+ */
+export function isDrawnForCanvas(scale: number, ratio: number, canvasWidth: number): boolean {
+  return Math.abs(scale - ratio) * canvasWidth <= ratio;
 }
 
 export function clampSide(limit: number): number {

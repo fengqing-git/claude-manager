@@ -36,6 +36,15 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
   - 殼：每個 surface 最多存兩張（頁面還沒載好時先存著，載好後依序送出），所有 surface 存著的合計上限是每個位子 256 MiB；頁面重新載入或視窗被放掉時，每張都回 `frame_done`。重新載入的頁面材質是空的，而 Linux 可能在收到殼的 configure 之前就用第二個位子送出只蓋一部分的畫面：這種畫面直接回 `frame_done`、不給頁面，直到第一張整張的畫面。頁面收到就解壓、上傳、回 `desktop_frame_done`，在下一個 animation frame 才畫，所以兩張接連到時只畫得到後一張的內容。
 - 像素：BGRA、預乘 alpha；每個變動的矩形一個 LZ4 區塊。
 
+### 縮放倍率（2026-12-08）
+
+- `hello` 與 `output` 帶整數的 `scale`；Windows 的殼另帶 `scale_120`，即螢幕的精確倍率，以 1/120 計（與 `wp_fractional_scale_v1` 相同，125% 是 150），這時 `scale` 是它向上取整的整數（125% 為 2）。Mac 只顯示整數倍率，不帶 `scale_120`，送給 Linux 的內容與以前逐字相同（`native.rs` 的測試鎖住）。殼跟著視窗所在的螢幕：視窗移到另一個螢幕、遠端桌面重新連線後倍率不同、系統縮放改了，殼都送新的 `output`，不必重開視窗。
+- 顯示程式只在 `hello` 帶了 `scale_120` 時才提供 `wp_fractional_scale_manager_v1` 與 `wp_viewporter`，之後的 `output` 也才採用 `scale_120`；不帶時只有整數倍率，和以前相同。`wl_output.scale` 與 `preferred_buffer_scale` 一律是整數（向上取整），給只懂整數倍率的程式；`wl_output` 的 mode 是邏輯大小乘精確倍率、四捨五入。App 要了 `wp_fractional_scale_v1` 就立刻收到 `preferred_scale`（第一次 configure 之前）；倍率改變時，每個要過的 surface 都收到新的。
+- Chromium 在精確倍率下畫 `ceil(邏輯 × 倍率)` 像素的 buffer，以 `wp_viewport` 的 `set_source` 裁成 `邏輯 × 倍率`、`set_destination` 設成邏輯大小（`viewport.rs`）。顯示程式照 viewport 換算：surface 的大小是 destination；buffer 的倍率由裁切與 destination 推出，兩邊都在最近告知的某個倍率一個像素以內就算那個倍率（`scale.rs` 的 `Told`，App 跟上新倍率之前的舊倍率也算）；畫面大小是 `ceil(geometry × 倍率)`，subsurface 的位置向下取整、大小向上取整，damage 換成它碰到的 buffer 像素。倍率與 toplevel 不同的 subsurface 不畫進這張畫面；超過告知過最高倍率的畫面不送。輸入座標本來就是邏輯像素，不用換算。
+- 畫面只在 `hello` 帶了 `scale_120` 時才帶 `scale_120`；殼核對畫面不大於 `ceil((surface + 1) × 倍率)`，從沒告知 `scale_120` 卻收到帶它的畫面算違規。給頁面的畫面標頭 `scale`：整數倍率照舊寫成整數，其他寫成小數（1.25）。頁面在 buffer 的倍率與 canvas 的倍率相差不到一個裝置像素時逐像素畫上，所以 125% 不再把 2× 的 4096 寬縮成 2560。
+- Chromium 160 以前的軟體繪圖（crbug 589797299）：倍率改了而 buffer 的像素大小沒變時（最大化的視窗換倍率就是這樣），可能沿用舊的倍率。顯示程式看到 toplevel 在同樣大小的 buffer 裡換了倍率，就做一次與深淺色切換相同的隱藏 resize（見〈視窗〉的「圓角外的舊顏色」）；`DESKTOP_DISPLAY_RESCALE_RESIZE=0` 關掉它，只給量測用。`e2e desktop-scale` 比較有、無這一步的畫面（結果見〈效能量測〉）。
+- 新舊版本相遇：新的殼配舊的顯示程式，顯示程式不認得 `scale_120`，照整數倍率畫，畫面不帶 `scale_120`，殼照整數倍率處理（和以前一樣畫大再縮小）；舊的殼配新的顯示程式，`hello` 沒有 `scale_120`，兩個協定都不提供，與以前相同。`VERSION` 不變。
+
 ### 顯示程式怎麼做一張畫面
 
 - commit 時只把變動的區域從 App 的 buffer 複製到這個 surface 自己的像素（`canvas.rs`），buffer 立刻還給 App。這一步不分執行緒：試過 6 MiB 以上分 4 段複製，2× 捲動每張只快約 0.2 ms（0.6 → 0.4），顯示程式每張卻多用 0.3–0.8 ms CPU，在 Linux 裡和 Claude 搶 vCPU。
@@ -144,14 +153,14 @@ App 主視窗 ── desktop_open ──▶ Tauri 殼 desktop/ ── desktop.op
     - `{ type: 'closed', id }`、`{ type: 'cursor', shape }`（CSS 游標名稱）。
     - `{ type: 'text_input', id, active, x, y, width, height }`：輸入法游標位置，相對該 surface。
     - `{ type: 'focus', focused }`、`{ type: 'inset', topInset }`（條高改變時，見下方「上方的條」）。
-  - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
+  - ArrayBuffer：一張畫面 `[u32 LE 標頭長度][JSON 標頭][內容]`，標頭 `{ id, serial, scale, width, height, rects: [{ x, y, width, height, len }] }`（`scale` 在 Mac 是整數，在 Windows 是精確倍率，例如 1.25，見〈縮放倍率〉）；內容與 `cm-desktop-wire` 的 `Frame` 相同（每個矩形一個帶 4 位元組長度前綴的 LZ4 區塊，BGRA、預乘）。解壓、上傳到材質後回 `invoke('desktop_frame_done', { id, serial, work, paint })`（畫面在下一個動畫影格才畫上；`work`、`paint` 只給〈順暢度統計〉）。
 - 頁面送輸入：`invoke('desktop_input', { events })`，`events` 是下列物件的陣列（座標都是該 surface 的邏輯像素）：
   `{ type: 'pointer_motion', id, x, y }`、`{ type: 'pointer_leave', id }`、`{ type: 'pointer_button', id, button, pressed }`（Linux 按鍵碼：左 272、右 273、中 274）、`{ type: 'scroll', id, dx, dy, discrete }`、`{ type: 'key', code, pressed }`（Linux 鍵碼，US 配置；Mac 的 ⌘ 送成 Ctrl；自動重複的 keydown 不送）、`{ type: 'preedit', text, cursor_begin, cursor_end }`、`{ type: 'commit', text }`。
 - `invoke('desktop_paste')`：殼讀這台電腦剪貼簿的文字，先送 `clipboard_set` 再送 Ctrl+V 的按下與放開。頁面在 ⌘V／Ctrl+V 時呼叫它，不另送按鍵。
 - `invoke('desktop_window_command', { command })`，`command` 為 `close`（⌘W）、`minimize`（⌘M）、`quit`（⌘Q：關掉這個工作階段的所有視窗）。
 - 上方的條：`topInset` 是 Linux 視窗上方那條的高度（邏輯像素），Mac 為 28、Windows 為 0。原生視窗的內部大小 = Linux toplevel 的大小 +（0, 當時的條高）；殼送給 Linux 的 `configure` 扣掉當時的條高，`limits` 與起始大小加上它。Mac 全螢幕時紅綠燈隱藏，條也拿掉：進入或離開全螢幕時殼經 Channel 送 `{ type: 'inset', topInset: 0 | 28 }`，全螢幕時 `configure` 把整個內部高度給 Linux；頁面重新載入後 attach 時也會收到當時的值。頁面把整個畫面往下畫 `topInset`，條本身畫成 `data-tauri-drag-region`（拖動視窗、按兩下縮放，權限見 `capabilities/desktop.json`）。`surface`、`text_input` 與頁面送出的指標座標仍以該 surface 為準，條的加減由頁面處理。
 - 拖動與調整大小：Linux 送 `request` 的 `move`／`resize` 時，殼呼叫 `start_dragging`／`start_resize_dragging`；除了上方的條，頁面不判斷可拖動的區域。
-- 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× scale），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
+- 殼對 Linux 的限制（Linux 不可信）：視窗 id 只增不減，用過的不再出現；每個工作階段最多 8 個 toplevel、開新視窗有速率上限；畫面不得大於它的 surface（× 倍率，向上取整），送出未畫完與暫存的畫面合計有上限；標題、限制、大小、游標、輸入法位置等只取最新的一筆並限速；最大化、全螢幕、縮小與還原只在使用者剛在該視窗操作後才照做；新視窗與 `activate` 只在使用者正在使用這個工作階段（它的視窗有焦點，或剛按了桌面版、剛輸入）時才取得焦點，否則只請求注意；例外是工作階段的第一個視窗：第一次安裝要好幾分鐘，這時使用者若仍在本 App（它的任一視窗有焦點），第一個視窗直接到前面；視窗最大化、全螢幕或縮小時，Linux 要的大小不套用、大小限制先記著，回到一般狀態時才套用（Windows 上設定限制會重設大小，讓視窗離開最大化）；Windows 開窗時若外框的隱形邊框讓視窗超出工作區，就縮掉那幾像素並重新置中；Linux 不讀輸入時工作階段結束；同一個視窗第二次要求關閉（間隔 2 秒以上）而 Linux 沒關時，殼自己關掉它。
 
 ### 貼上與拖放（圖片、檔案）
 
@@ -261,7 +270,7 @@ desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx
 ```
 
 - 只有次數、大小與時間；沒有標題、內容、帳號或路徑。時間都是毫秒的中位數／第 95 百分位（以每個八度 16 格的直方圖計，誤差 ≤3%；沒有樣本寫 `-`）。
-- `window`：Linux 的視窗編號；`secs`：這段的長度；`frames`、`kib`（每張壓縮後）、`mpx`（每張變動的百萬像素）、`size`（最後一張的 buffer 與倍率）。
+- `window`：Linux 的視窗編號；`secs`：這段的長度；`frames`、`kib`（每張壓縮後）、`mpx`（每張變動的百萬像素）、`size`（最後一張的 buffer 與倍率，Windows 的 125% 寫成 `@1.25`，最多兩位小數）。
 - 連續作畫：同一個 surface 兩張畫面間隔不到 250 毫秒算同一段；`busy` 是這些間隔的總和，`fps` = 間隔數 ÷ `busy`，`gap` 是間隔，`late` 是超過 33 毫秒（60 Hz 的兩格）的間隔數。
 - `turn`：這台電腦回 `frame_done` 到它讓出的位子來了下一張（只算 250 毫秒內的；兩張同時在路上時是隔一張的那張，回覆與畫面都依序號配對）：Linux 的 App 畫下一張、顯示程式合成與壓縮、兩個方向的傳輸（daemon、SSH、虛擬機網路）。顯示程式的畫面沒有帶自己的時間，所以這段拆不開；要拆開時用下方〈效能量測〉的 `DESKTOP_DISPLAY_TIMING`。
 - `shell`：畫面完整到達殼，到交給頁面的 Channel；`page`：交給 Channel 到頁面回覆（Tauri 傳遞、解壓、上傳材質、回覆的 IPC）；`work`：頁面自己量的解壓與上傳（`page` − `work` ≈ 兩個方向的 IPC）。
@@ -273,7 +282,8 @@ desktop frame stats window=1 secs=30 frames=1843 busy=29.8s fps=61.4 kib=212 mpx
 ## 效能量測
 
 - 顯示程式：環境變數 `DESKTOP_DISPLAY_TIMING=<檔案>` 時逐行記下每張畫面的 shm 複製、合成、LZ4、寫出、`frame_done` 與輸入抵達的時間（只有種類、大小與時間，不含內容；`commit` 行的 `shared=1` 表示這次 commit 時還有畫面在等或在壓縮、握著這個 surface 的像素，得先整份複製，`shared_total` 是這個工作階段的累計）；`DESKTOP_DISPLAY_REFRESH_MHZ` 改告訴 Linux 應用程式的螢幕更新率（預設 60000）。兩者都只給量測用，daemon 不設。`send` 行由寫出的執行緒在壓縮完、寫出前記下。合成與壓縮在同幾個執行緒上一起做，`send` 行的 `compose_us`（含主執行緒收集各層的時間）與 `wrote` 行的 `encode_us` 是這段時間依各執行緒花在兩者的時間比例分開，兩者相加仍是整段；`send` 行另記 `pack_us`（整段）、`bands`、`threads`、`prepare_busy_us` 與 `lz4_busy_us`（各執行緒花的實際時間加總，不是 CPU 時間）、`busy_max_us`（最久的一個執行緒）、`late_start_us`（最晚開始的執行緒晚了多久）、`join_us`（接回一個區塊）與 `wait_us`（在寫出佇列裡等了多久）。
-- `e2e desktop-perf`（拋棄式 Linux）：先量 exec channel 的一來一回與大量傳輸，再以 Claude Desktop 自己的 Electron 開長對話替身頁（`examples/e2e/desktop/perf_app/`），每個縮放倍率量閒置、打字、動畫與觸控板捲動、串流回覆、調整大小；這一端收到畫面立即回 `frame_done`、不解碼，所以不含這台電腦畫圖的時間。結果在報告與 `$CM_HOME/desktop/perf/`（逐張 CSV、Linux 端記錄、擷取的畫面）。`E2E_PERF_SCALES`、`E2E_PERF_REFRESH_MHZ`、`E2E_PERF_IN_FLIGHT`（1 或 2，預設 2，用同一支顯示程式比較）、`E2E_PERF_PAGE_MS`（當成有一個頁面每張畫面要畫這麼久、一張畫完才畫下一張，畫完才回 `frame_done`；預設 0，收到就回）、`E2E_PERF_ACK_DELAY_MS`（每個回應再晚這麼久，各張重疊，像很長的回程）、`E2E_PERF_ONLY=transport`、`E2E_PERF_BURSTS`、`E2E_PERF_SPLIT`（以對時拆成去程／Linux／回程）、`E2E_PERF_SPIN`。
+- `e2e desktop-perf`（拋棄式 Linux）：先量 exec channel 的一來一回與大量傳輸，再以 Claude Desktop 自己的 Electron 開長對話替身頁（`examples/e2e/desktop/perf_app/`），每個縮放倍率量閒置、打字、動畫與觸控板捲動、串流回覆、調整大小；這一端收到畫面立即回 `frame_done`、不解碼，所以不含這台電腦畫圖的時間。結果在報告與 `$CM_HOME/desktop/perf/`（逐張 CSV、Linux 端記錄、擷取的畫面）。`E2E_PERF_SCALES`（預設 `2,1`；整數照 Mac 送、只有整數倍率，有小數點的如 `1.25` 照 Windows 送精確倍率；每個倍率另存 Claude 視窗的 PNG 並核對畫面大小）、`E2E_PERF_REFRESH_MHZ`、`E2E_PERF_IN_FLIGHT`（1 或 2，預設 2，用同一支顯示程式比較）、`E2E_PERF_PAGE_MS`（當成有一個頁面每張畫面要畫這麼久、一張畫完才畫下一張，畫完才回 `frame_done`；預設 0，收到就回）、`E2E_PERF_ACK_DELAY_MS`（每個回應再晚這麼久，各張重疊，像很長的回程）、`E2E_PERF_ONLY=transport`、`E2E_PERF_BURSTS`、`E2E_PERF_SPLIT`（以對時拆成去程／Linux／回程）、`E2E_PERF_SPIN`。
+- `e2e desktop-scale`（拋棄式 Linux，Claude Desktop 已裝好）：照 Windows 125% 送精確倍率（2000×1250 像素的螢幕，邏輯 1600×1000），核對 Claude 與替身頁的畫面大小、點擊落在頁面的哪一點、頁面看到的 `devicePixelRatio`；再把倍率改成 2（螢幕像素不變，邏輯 1000×625）、替身頁最大化，buffer 大小不變，比較原地重畫的畫面與真正 resize 一次後的畫面。有、無隱藏 resize（`DESKTOP_DISPLAY_RESCALE_RESIZE=0`）各跑一次。PNG 在 `$CM_HOME/desktop/scale/`。
 - 2026-11-26 的量測與選項見 side notes `desktop-frame-performance.md`。
 - 2026-11-27 兩張同時在路上（同一支顯示程式，`E2E_PERF_IN_FLIGHT=1` 對 `2`，2×）：調整大小每秒張數約加倍（4 vCPU 12 → 22、1 vCPU 加 3 ms 頁面 6 → 11）；觸控板捲動在一來一回長的時候大幅改善（1 vCPU 加 3 ms 頁面 42 → 73 張/秒、2 vCPU 51 → 58）；其他捲動在誤差內（±5%）；打字的按鍵到畫面不變。這一端收到畫面就回時，Chromium 自己的節奏（約 60–75 張/秒）才是上限。
 

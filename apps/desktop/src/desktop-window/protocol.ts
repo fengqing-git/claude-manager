@@ -82,6 +82,7 @@ export interface FrameRect {
 export interface FrameHeader {
   id: number;
   serial: number;
+  /** Buffer pixels per logical pixel, 1 to 4: whole on macOS, Windows' own (1.25) on Windows. */
   scale: number;
   width: number;
   height: number;
@@ -186,6 +187,10 @@ function isInt32(value: unknown): value is number {
 
 const isId = (value: unknown): value is number => isUint(value, 0xffff_ffff);
 const isSide = (value: unknown): value is number => isUint(value, LIMITS.bufferSide);
+
+function isScale(value: unknown): value is number {
+  return Number.isFinite(value) && (value as number) >= 1 && (value as number) <= LIMITS.scale;
+}
 
 /** A JSON message from the shell, or null when it is not one this page knows. */
 export function parseControlMessage(value: unknown): ControlMessage | null {
@@ -302,7 +307,7 @@ function checkHeader(value: unknown, payloadLength: number): FrameHeader {
     throw new FrameError('frame id or serial out of range');
   }
   const refuse = (reason: string) => new FrameError(reason, { id, serial });
-  if (!isUint(scale, LIMITS.scale) || scale < 1) throw refuse('frame scale out of range');
+  if (!isScale(scale)) throw refuse('frame scale out of range');
   if (!isSide(width) || !isSide(height) || width < 1 || height < 1) {
     throw refuse('frame size out of range');
   }
