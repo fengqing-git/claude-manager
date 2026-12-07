@@ -51,6 +51,9 @@ pub enum EnvOverride {
     /// `CM_DESKTOP_DEV_SOCKET`: a Unix socket the app's desktop windows use as the byte
     /// stream of Claude Desktop's display program instead of asking the daemon.
     DesktopDevSocket,
+    /// `CM_DESKTOP_SHARED_FRAMES`: `0` sends Windows desktop frames the usual way instead of in
+    /// WebView2 shared memory.
+    DesktopSharedFrames,
     /// `CM_FAKE_CHATS`: the folder whose scripts play the conversations of a daemon with the
     /// simulated runtime. Only in builds with the `fake` feature.
     #[cfg(feature = "fake")]
@@ -76,6 +79,7 @@ impl EnvOverride {
         Self::ServerUrl,
         Self::ServerKeys,
         Self::DesktopDevSocket,
+        Self::DesktopSharedFrames,
         #[cfg(feature = "fake")]
         Self::FakeChats,
     ];
@@ -99,6 +103,7 @@ impl EnvOverride {
             Self::ServerUrl => "CM_SERVER_URL",
             Self::ServerKeys => "CM_SERVER_KEYS",
             Self::DesktopDevSocket => "CM_DESKTOP_DEV_SOCKET",
+            Self::DesktopSharedFrames => "CM_DESKTOP_SHARED_FRAMES",
             #[cfg(feature = "fake")]
             Self::FakeChats => "CM_FAKE_CHATS",
         }
@@ -106,7 +111,10 @@ impl EnvOverride {
 
     /// Whether the setting changes what the app trusts rather than how much it says.
     pub const fn changes_trust(self) -> bool {
-        !matches!(self, Self::Log | Self::Debug | Self::WindowsBootDiagnostics)
+        !matches!(
+            self,
+            Self::Log | Self::Debug | Self::WindowsBootDiagnostics | Self::DesktopSharedFrames
+        )
     }
 }
 
@@ -235,7 +243,13 @@ mod tests {
             .collect();
         assert_eq!(
             harmless,
-            ["CM_LOG", "CM_DEBUG", "CM_WINDOWS_BOOT_DIAGNOSTICS"]
+            [
+                "CM_LOG",
+                "CM_DEBUG",
+                "CM_WINDOWS_BOOT_DIAGNOSTICS",
+                // Only turns an optimization off, so one installed build can be measured both ways.
+                "CM_DESKTOP_SHARED_FRAMES"
+            ]
         );
         for setting in EnvOverride::ALL {
             assert!(setting.name().starts_with("CM_"), "{setting:?}");

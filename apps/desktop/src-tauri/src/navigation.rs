@@ -20,6 +20,16 @@ pub(crate) fn is_app_window(label: &str) -> bool {
     label == window::MAIN
 }
 
+/// The dev server the pages load from in development builds, otherwise none.
+#[cfg(windows)]
+pub(crate) fn dev_url<R: Runtime>(webview: &tauri::Webview<R>) -> Option<Url> {
+    if tauri::is_dev() {
+        webview.config().build.dev_url.clone()
+    } else {
+        None
+    }
+}
+
 pub(crate) fn guard<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("navigation-guard")
         .js_init_script(FREEZE_PROTOTYPE)
@@ -45,7 +55,7 @@ pub(crate) fn guard<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
+pub(crate) fn is_app_page(url: &Url, dev_url: Option<&Url>) -> bool {
     // `tauri:` origins are opaque, so they are compared by their parts.
     let is_bundled = url.scheme() == "tauri" && url.host_str() == Some("localhost");
     let is_windows_bundle = cfg!(target_os = "windows")

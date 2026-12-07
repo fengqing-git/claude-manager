@@ -32,7 +32,9 @@ export async function startDesktopWindow(options: DesktopWindowOptions): Promise
   let desktop: DesktopWindow | null = null;
   const attached = await options.host.attach((message) => {
     if (desktop) desktop.handle(message);
-    else if (early.length < EARLY_LIMIT) early.push(message);
+    // A frame is copied: the host may take its buffer back once this returns.
+    else if (early.length < EARLY_LIMIT)
+      early.push(isFrameBuffer(message) ? message.slice(0) : message);
   });
   const renderer = createRenderer(options.canvas, options.prefer) ?? blindRenderer();
   desktop = new DesktopWindow(attached, options, renderer);

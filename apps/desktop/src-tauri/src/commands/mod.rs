@@ -22,9 +22,10 @@ mod tests {
     const MAIN: &str = include_str!("../../capabilities/main.json");
     const DESKTOP: &str = include_str!("../../capabilities/desktop.json");
     /// What a desktop window's page may call: its own toplevel's frames and input.
-    const DESKTOP_COMMANDS: [&str; 11] = [
+    const DESKTOP_COMMANDS: [&str; 12] = [
         "desktop_window_attach",
         "desktop_frame_done",
+        "desktop_frame_fallback",
         "desktop_input",
         "desktop_paste",
         "desktop_window_command",

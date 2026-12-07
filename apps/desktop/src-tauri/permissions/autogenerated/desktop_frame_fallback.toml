@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-frame-fallback"
+description = "Enables the desktop_frame_fallback command without any pre-configured scope."
+commands.allow = ["desktop_frame_fallback"]
+
+[[permission]]
+identifier = "deny-desktop-frame-fallback"
+description = "Denies the desktop_frame_fallback command without any pre-configured scope."
+commands.deny = ["desktop_frame_fallback"]
