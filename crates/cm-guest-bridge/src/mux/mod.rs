@@ -3,9 +3,9 @@ mod stream;
 mod wire;
 
 #[cfg(test)]
-mod flow_control_tests;
-#[cfg(test)]
 mod batch_tests;
+#[cfg(test)]
+mod flow_control_tests;
 #[cfg(test)]
 mod tests;
 
