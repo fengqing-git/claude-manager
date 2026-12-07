@@ -51,13 +51,8 @@ pub(crate) async fn relay_earlier(
         stderr: true,
         base64: base64::engine::general_purpose::STANDARD.encode(earlier_text(earlier)),
     };
-    let sent = tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        crate::protocol::write(stream, &event),
-    )
-    .await
-    .map_err(io::Error::other)
-    .and_then(|result| result);
+    // No timeout: cancelling `write` between its length, body and flush leaves half a frame.
+    let sent = crate::protocol::write(stream, &event).await;
     if let Err(error) = sent {
         on_error(&error);
     }
