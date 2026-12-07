@@ -192,7 +192,7 @@ pub fn arguments(
     arg(
         "-chardev",
         format!(
-            "socket,id=management,host=127.0.0.1,port={},server=off",
+            "socket,id=management,host=127.0.0.1,port={},server=off,nodelay=on",
             endpoints.management.port()
         )
         .into(),
