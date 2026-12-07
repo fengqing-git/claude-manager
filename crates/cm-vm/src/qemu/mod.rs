@@ -21,6 +21,8 @@ mod diagnostics;
 mod lifecycle;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(windows, test))]
+mod memory_return;
 #[cfg(windows)]
 mod process;
 mod qmp;

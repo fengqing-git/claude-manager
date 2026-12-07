@@ -1,4 +1,5 @@
-//! Where the hypervisor faults returned memory back in slowly (`MemoryReturn::WhileIdle`, WHPX),
+//! Where the hypervisor faults returned memory back in slowly (`MemoryReturn::WhileIdle`: WHPX
+//! without the bundled QEMU's quick refill, as on Windows 10),
 //! Linux reports free pages, and so hands memory back to the host, only while the account is
 //! quiet: no holds, and no session opened or printed anything for a while. Each boot starts
 //! with reporting off: the driver is blacklisted, so it does not load by itself. `memory_trim`

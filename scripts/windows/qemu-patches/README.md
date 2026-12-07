@@ -15,7 +15,8 @@ the program's `licenses/patches/`, which `package.py` installs in
   touch with one `WHvAdviseGpaRange(Populate)` call on the memory access exit
   that touch causes. Reusing given-back memory then costs about 0.2 s per GiB
   instead of 15-19 s, so Linux can report free pages while the account is in
-  use (`cm_vm::MemoryReturn::Always`), as on macOS. See "Refill in clusters".
+  use (`cm_vm::MemoryReturn::Always`), as on macOS, wherever Windows offers what
+  the patch needs (not Windows 10). See "Refill in clusters".
 - `0003-windows-claude-manager-version-info.patch` changes `version.rc`, the
   version information Task Manager lists the program by: "Claude Manager
   Sandbox", `OriginalFilename` `cm-sandbox.exe` (the name `package.py` installs
@@ -102,7 +103,7 @@ reporting on, memory the guest left free for more than about 2 seconds pays it
 again. Memory the guest keeps, or frees and reuses within about 2 seconds, is
 not affected. That is why Windows reported free pages only while the account was
 quiet (`cm_vm::MemoryReturn::WhileIdle`, docs/instance.md) until patch 0002
-made reuse cheap.
+made reuse cheap, and still does where that patch cannot work, as on Windows 10.
 
 The build itself matches stock QEMU 11.1.0 (weilnetz build of 2026-08-11)
 without the device: 59.7 s against 60.5 s for the first 3 GiB, 5.1 s against
@@ -145,10 +146,14 @@ So patch 0002, after a successful discard of a range aligned to 128 KiB:
 
 QEMU's own view of guest RAM is never unmapped: device DMA keeps working, and
 a range mapped again shows whatever QEMU wrote there meanwhile. Without
-partial unmap support (`WHV_CAPABILITY_FEATURES.PartialUnmap`) or
-`WHvAdviseGpaRange` (Windows 10 20H2; the installer needs 21H2) nothing is
-unmapped and memory is given back as before. A map that fails after an unmap
-aborts QEMU, since the guest could no longer reach that memory.
+partial unmap support (`WHV_CAPABILITY_FEATURES.PartialUnmap`) or an exported
+`WHvAdviseGpaRange` nothing is unmapped and memory is given back as before.
+Windows 10's `WinHvPlatform.dll` has no `WHvAdviseGpaRange`, 22H2 included
+(checked: 19041.6093, and 19044.7807 with its 29 exports). The daemon makes
+the same check (`cm_platform::whpx_memory_features`) and there lets Linux give
+memory back only while the account is quiet (`cm_vm::MemoryReturn::WhileIdle`).
+A map that fails after an unmap aborts QEMU, since the guest could no longer
+reach that memory.
 
 ## After updating QEMU
 
