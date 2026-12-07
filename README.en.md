@@ -166,7 +166,7 @@ Questions, tips and news about new versions: join a group.
 | | Mac | Windows |
 |---|---|---|
 | Processor | Apple silicon (M1 or later) | 64-bit Intel or AMD, with hardware virtualization (Intel VT-x or AMD-V) turned on |
-| System | macOS 26 or later | Windows 10 22H2 (build 19045) or later, or Windows 11 |
+| System | macOS 26 or later | Windows 10 21H2 (build 19044, including LTSC 2021) or later, or Windows 11 |
 | Other | Run it from the Applications folder | Administrator rights to install; the installer turns on Windows Hypervisor Platform |
 
 Intel Macs and Windows on Arm aren't supported. Each running account uses memory and disk space: by default 4 CPU cores, a 4 GB memory limit and a 32 GB disk, and memory and disk are used only as needed. Keep at least 30 GB free on the disk that holds your accounts. See [System requirements](https://cmc.moe/en/docs/start/requirements/).

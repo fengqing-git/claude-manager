@@ -166,7 +166,7 @@
 | | Mac | Windows |
 |---|---|---|
 | 处理器 | Apple 芯片（M1 或更新） | 64 位 Intel 或 AMD，并开启硬件虚拟化（Intel VT-x 或 AMD-V） |
-| 系统 | macOS 26 或更高版本 | Windows 10 22H2（内部版本 19045）或更高版本，或 Windows 11 |
+| 系统 | macOS 26 或更高版本 | Windows 10 21H2（内部版本 19044，包括 LTSC 2021）或更高版本，或 Windows 11 |
 | 其他 | 从“应用程序”文件夹打开 | 安装需要管理员权限；安装程序会开启 Windows Hypervisor Platform |
 
 不支持 Intel 处理器的 Mac 和 Arm 处理器的 Windows 电脑。每个运行中的账号都会使用内存和磁盘空间：默认 4 个 CPU 核心、4 GB 内存上限和 32 GB 磁盘，内存和磁盘都是用多少占多少。存放账号的磁盘建议至少保留 30 GB 可用空间。详见[系统要求](https://cmc.moe/zh-hans/docs/start/requirements/)。

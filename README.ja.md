@@ -166,7 +166,7 @@
 | | Mac | Windows |
 |---|---|---|
 | プロセッサ | Apple シリコン（M1 以降） | 64 ビットの Intel または AMD。ハードウェア仮想化（Intel VT-x または AMD-V）を有効にすること |
-| OS | macOS 26 以降 | Windows 10 22H2（ビルド 19045）以降、または Windows 11 |
+| OS | macOS 26 以降 | Windows 10 21H2（ビルド 19044、LTSC 2021 を含む）以降、または Windows 11 |
 | その他 | 「アプリケーション」フォルダから開くこと | インストールには管理者権限が必要。インストーラが Windows Hypervisor Platform を有効にします |
 
 Intel プロセッサの Mac と Arm プロセッサの Windows PC には対応していません。起動中のアカウントはそれぞれメモリとディスクを使います。既定は CPU 4 コア、メモリ上限 4 GB、ディスク 32 GB で、メモリとディスクは必要な分だけ使われます。アカウントを保存するディスクには、30 GB 以上の空きを残すことをおすすめします。詳しくは[システム要件](https://cmc.moe/ja/docs/start/requirements/)をご覧ください。

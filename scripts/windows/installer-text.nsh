@@ -76,15 +76,15 @@ LangString SetupRunning ${LANG_SIMPCHINESE} "另一个 Claude Manager 安装程�
 LangString SetupRunning ${LANG_JAPANESE} "別の Claude Manager セットアッププログラムが実行中です。終了するまで待ってから、もう一度お試しください。"
 
 ; Errors and questions of the setup program and the uninstaller.
-LangString NeedsAmd64 ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 22H2 or Windows 11 on an Intel or AMD 64-bit computer."
-LangString NeedsAmd64 ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 22H2 版或 Windows 11，並且是 Intel 或 AMD 的 64 位元電腦。"
-LangString NeedsAmd64 ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 22H2 版或 Windows 11，并且是 Intel 或 AMD 的 64 位电脑。"
-LangString NeedsAmd64 ${LANG_JAPANESE} "Claude Manager には、Intel または AMD の 64 ビット PC で動作する Windows 10 バージョン 22H2 または Windows 11 が必要です。"
+LangString NeedsAmd64 ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 21H2 (build 19044) or later, or Windows 11, on an Intel or AMD 64-bit computer."
+LangString NeedsAmd64 ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 21H2 版（組建 19044）或更新的版本，或 Windows 11，並且是 Intel 或 AMD 的 64 位元電腦。"
+LangString NeedsAmd64 ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 21H2 版（内部版本 19044）或更高版本，或 Windows 11，并且是 Intel 或 AMD 的 64 位电脑。"
+LangString NeedsAmd64 ${LANG_JAPANESE} "Claude Manager には、Intel または AMD の 64 ビット PC で動作する Windows 10 バージョン 21H2（ビルド 19044）以降または Windows 11 が必要です。"
 
-LangString NeedsBuild ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 22H2 (build 19045) or later."
-LangString NeedsBuild ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 22H2 版（組建 19045）或更新的版本。"
-LangString NeedsBuild ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 22H2 版（内部版本 19045）或更高版本。"
-LangString NeedsBuild ${LANG_JAPANESE} "Claude Manager には Windows 10 バージョン 22H2（ビルド 19045）以降が必要です。"
+LangString NeedsBuild ${LANG_ENGLISH} "Claude Manager requires Windows 10 version 21H2 (build 19044) or later, including LTSC 2021."
+LangString NeedsBuild ${LANG_TRADCHINESE} "Claude Manager 需要 Windows 10 21H2 版（組建 19044）或更新的版本，包括 LTSC 2021。"
+LangString NeedsBuild ${LANG_SIMPCHINESE} "Claude Manager 需要 Windows 10 21H2 版（内部版本 19044）或更高版本，包括 LTSC 2021。"
+LangString NeedsBuild ${LANG_JAPANESE} "Claude Manager には、LTSC 2021 を含む Windows 10 バージョン 21H2（ビルド 19044）以降が必要です。"
 
 LangString UninstallOtherFolder ${LANG_ENGLISH} "Claude Manager is installed in a different folder. Uninstall it from Installed apps in Windows Settings."
 LangString UninstallOtherFolder ${LANG_TRADCHINESE} "Claude Manager 安裝在另一個資料夾。請從 Windows「設定」的「已安裝的應用程式」解除安裝。"
