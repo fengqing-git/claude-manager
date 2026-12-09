@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { i18n } from '@/i18n';
+import { i18n, LANGUAGES } from '@/i18n';
 import type { ChatItem, ToolItem } from '../chatModel';
 import { groupRows } from '../transcript/rows';
 import {
@@ -141,6 +141,33 @@ describe('a crew call in words', () => {
     expect(words('members', {})).toBe('看了成員');
     expect(words('notes', {})).toBe('看了專案手冊');
     expect(words('brand_new', { task: 't00001' })).toBe('安排了協作');
+  });
+
+  it('gives the goals, watch, ask_user and machines tools words of their own', () => {
+    const said = (name: string, patch: Partial<ToolItem> = {}) => [
+      crewStepTitle(tool(name, { state: 'running', ...patch }), true, t, titleOf),
+      crewStepTitle(tool(name, patch), false, t, titleOf),
+    ];
+    expect(said('goals')).toEqual(['正在查看目標', '看過了目標']);
+    expect(said('watch', { input: { files: ['a'] } })).toEqual([
+      '正在設定要等的事',
+      '設好了要等的事',
+    ]);
+    expect(said('ask_user', { input: { question: '哪一個？' } })).toEqual(['正在問你', '問了你']);
+    expect(said('machines')).toEqual(['正在查看機器', '看過了機器']);
+    const turnedDown = tool('ask_user', { state: 'error', output: '{"error":"太多了"}' });
+    expect(crewStepTitle(turnedDown, false, t)).toBe('沒有成功：問你');
+    for (const language of LANGUAGES) {
+      const words = i18n.getFixedT(language);
+      for (const name of ['goals', 'watch', 'ask_user', 'machines']) {
+        for (const live of [true, false]) {
+          const call = tool(name, { state: live ? 'running' : 'done' });
+          expect(crewStepTitle(call, live, words)).not.toBe(
+            crewStepTitle(tool('brand_new'), live, words),
+          );
+        }
+      }
+    }
   });
 
   it('says an answer with no question open went as a message, or decided nothing', () => {
