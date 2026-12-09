@@ -13,7 +13,7 @@ mod status;
 pub(crate) use delete::delete;
 pub(crate) use index::{
     Indexes, arrange_projects, follow, index, index_besides_windows, index_for_lists,
-    index_for_titles, link,
+    index_for_titles, link, pause_host_reads,
 };
 pub(crate) use labels::{labels, pin, rename};
 pub(crate) use projects::ProjectCounts;

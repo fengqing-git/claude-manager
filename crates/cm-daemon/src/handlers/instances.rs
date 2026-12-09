@@ -17,7 +17,7 @@ use super::preferences::apply_resources;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api, claude_version, claude_version_choice, internal, proxy_managed};
 use crate::views::{self, instance_view};
-use crate::{resolve, sharing, shortcuts, ssh_access};
+use crate::{conversations, resolve, sharing, shortcuts, ssh_access};
 
 pub(crate) async fn list(daemon: &Daemon) -> Result<Vec<InstanceView>, ApiError> {
     views::instance_views(daemon).await
@@ -391,7 +391,10 @@ async fn remove_account(
         .paths
         .trash_dir()
         .join(format!("{id}-{}", Timestamp::now().as_millisecond()));
-    let moved = move_aside(folder.clone(), trashed.clone()).await?;
+    let moved = {
+        let _reads = conversations::pause_host_reads(daemon, id).await;
+        move_aside(folder.clone(), trashed.clone()).await?
+    };
 
     let (records, workspace) = daemon
         .store
@@ -461,12 +464,15 @@ async fn remove_account(
     Ok(())
 }
 
-/// Renames `from` to `to`; reports whether there was anything to move.
+/// Renames `from` to `to`; reports whether there was anything to move. Nothing of the daemon's
+/// may keep a file in `from` open meanwhile ([`conversations::pause_host_reads`]).
 pub(crate) async fn move_aside(from: PathBuf, to: PathBuf) -> Result<bool, ApiError> {
-    let outcome = tokio::task::spawn_blocking(move || match std::fs::rename(&from, &to) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+    let outcome = tokio::task::spawn_blocking(move || {
+        match crate::folder_move::rename_when_free(&from, &to) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
     })
     .await
     .map_err(api)?;

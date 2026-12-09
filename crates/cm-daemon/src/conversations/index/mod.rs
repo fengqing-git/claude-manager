@@ -281,6 +281,32 @@ pub(crate) async fn forget(
     Ok(unlisted || unlinked)
 }
 
+/// Holds off this computer's reads of an account's list, which watch and read its folder,
+/// until dropped.
+pub(crate) struct HostReadsPaused {
+    _memo: tokio::sync::OwnedMutexGuard<HostMemo>,
+}
+
+/// Lets a read of the account's list on this computer end, stops watching its conversations,
+/// and holds off further reads until the result is dropped, so the account's folder can be
+/// moved: Windows refuses to move a folder while anything in it is open.
+pub(crate) async fn pause_host_reads(daemon: &Daemon, id: InstanceId) -> HostReadsPaused {
+    let memo = Arc::clone(&daemon.conversation_index.account(id).host)
+        .lock_owned()
+        .await;
+    let folders = Arc::clone(&daemon.conversation_index.folders);
+    let private = private_folder(daemon, id);
+    if let Err(error) = tokio::task::spawn_blocking(move || folders.forget(&private)).await {
+        tracing::warn!(instance = %id, error = %Chain(&error), "could not stop watching an account's conversations");
+    }
+    HostReadsPaused { _memo: memo }
+}
+
+/// Where the account's own conversations are kept on this computer.
+fn private_folder(daemon: &Daemon, id: InstanceId) -> PathBuf {
+    daemon.paths.instance_dir(id).join("conversations")
+}
+
 /// Tells every window the account's list changed.
 pub(crate) fn changed(daemon: &Daemon, id: InstanceId) {
     // What a client fetches now is what the watcher compares with next.
@@ -330,7 +356,7 @@ async fn build(
         if side == ReadOn::Host {
             let layout = HostLayout {
                 library: daemon.mcp.home().join(".claude").join("projects"),
-                private: folder.join("conversations"),
+                private: private_folder(daemon, id),
                 rules: rules.clone(),
             };
             let logs = daemon

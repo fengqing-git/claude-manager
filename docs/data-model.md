@@ -478,7 +478,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
 
 1. 使用者輸入該帳號的指令名稱（例如 `claude2`）確認；不符時回 `confirmation_mismatch`（參數 `expected`）。
 2. 停止帳號：工作階段收到 `instance_stopping` 通知後結束，VM 停止；狀態變成 `Deleting`。
-3. 把 `instances/<uuid>` 改名移到 `trash/`。
+3. 把 `instances/<uuid>` 改名移到 `trash/`。之前先停止監看帳號的私人對話區，並讓這台電腦對它對話列表的讀取等到改名結束（`docs/conversation-sync.md`）：Windows 在資料夾裡有東西開著時不准改名，而監看一直開著私人區。Windows 仍拒絕（`ERROR_ACCESS_DENIED`、`ERROR_SHARING_VIOLATION`）時，約 5 秒內再試幾次，等剛結束的程式、防毒掃描等放開檔案。
 4. 在同一個交易中刪除帳號列；`folder_access`、`mcp_disabled`、`ssh_access`、`workspaces`（帳號自己的資料夾留在磁碟上）、`ssh_server_access`（它在 SSH 伺服器上的背景工作、傳輸與轉發同時結束），以及它的成員卡（`crew_members`）、舊協作表裡它的列（參與的舊任務連同歷程、通知、交接包與風險標記，由刪除交易明寫刪除）隨之刪除；協作的任務與目標留著（`docs/crew.md`）。交易成功後，帳號在這台電腦 SSH 設定裡的設定段、`known_hosts` 行與私鑰也移除（最後一個開啟的帳號被刪除時，連同 `~/.ssh/config` 裡的區塊與整個受管理的資料夾）。選擇「一併刪除代理伺服器」且已沒有其他帳號使用時，代理伺服器也在這個交易中刪除，之後移除它的 Keychain 項目。
 5. 交易成功後才在背景清除 `trash/` 裡的檔案（不跟隨任何連結）；交易失敗則把檔案搬回原處，帳號恢復為 `Stopped`。它保管中的對話分頁（`chats/<host>/`，程式已隨帳號停止）也刪除，各發一則 `chatHost.removed`。
 6. 發出 `instance.removed`，以及受影響的 `folder.changed`、`proxy.removed`。

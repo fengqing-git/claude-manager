@@ -18,7 +18,7 @@ use crate::errors::{Chain, api};
 use crate::handlers::instances::{erase, move_aside};
 use crate::handlers::proxies::forget_credentials;
 use crate::instance::InstanceHandle;
-use crate::{sharing, shortcuts, ssh_access, wallpaper};
+use crate::{conversations, sharing, shortcuts, ssh_access, wallpaper};
 
 /// Preferences that describe this Mac rather than the user's choices, as in backups; the
 /// wallpaper, which backups also leave out, goes.
@@ -37,6 +37,12 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     let instances = daemon.store.call(|store| store.list_instances()).await?;
     daemon.browsers.close_all().await?;
     let stopped = stop_all(daemon, &instances).await?;
+    let paused = futures::future::join_all(
+        instances
+            .iter()
+            .map(|instance| conversations::pause_host_reads(daemon, instance.id)),
+    )
+    .await;
     let moved = match move_files_aside(daemon, &instances).await {
         Ok(moved) => moved,
         Err(error) => {
@@ -44,6 +50,7 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
             return Err(error);
         }
     };
+    drop(paused);
     let ids = instances
         .iter()
         .map(|instance| instance.id)
